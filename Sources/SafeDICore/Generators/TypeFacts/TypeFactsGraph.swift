@@ -301,6 +301,7 @@ struct TypeFactsGraph: Sendable {
 		var builtInsideSendableFunctionAnswers = [Bool]()
 		var reachedInsideSendableFunctionAnswers = [Bool]()
 		var takenNodeNames: Set<String>?
+		var capturedOverridesLocalNames: Set<String>?
 		var variants: TypeFactsVariants
 		var oneFunctionGroups: [[Int]]
 		var variantBuildsInSendableFunction: [Bool]
@@ -888,6 +889,14 @@ struct TypeFactsGraph: Sendable {
 		set { changeFields { $0.takenNodeNames = newValue } }
 	}
 
+	/// The locals of the root's children that capture their own (`NodeRecords.capturedOverridesLocalNames(in:taken:)`),
+	/// found with `takenNodeNames` ahead of a walk where a node reads its override into a local, after the mock root's
+	/// names, which their bound labels read, are set (`answerOverridesLocalParentChains()`); `nil` until then.
+	var capturedOverridesLocalNames: Set<String>? {
+		get { storage.fields.capturedOverridesLocalNames }
+		set { changeFields { $0.capturedOverridesLocalNames = newValue } }
+	}
+
 	/// The variants of the world's bodies, answered by what each node binds at its edges (`answers(of:reads:…)`).
 	private(set) var variants: TypeFactsVariants {
 		get { storage.fields.variants }
@@ -1042,9 +1051,16 @@ struct TypeFactsGraph: Sendable {
 	/// Rule 1's key for `nil` at a call that fills a place. Each filled call writes its fills' trees in its own function,
 	/// which reads a label by name: where one filled call is passed `nil` for a read only if available and another a value, the
 	/// two key apart, so each call's fills read variants of their own, as the walk's copy of a fill's tree on each route does
-	/// (generate_passesEachPublicMockCallInsideFillsWhatItsCallerHolds_whenOneCallerIsBuiltBeforeLabelAndAnotherAfter). Only
-	/// the call keys so: a place beneath its fills is reached through the call's own key. Its answer reads as
-	/// `optionalParameterKey`'s.
+	/// (generate_passesEachPublicMockCallInsideFillsWhatItsCallerHolds_whenOneCallerIsBuiltBeforeLabelAndAnotherAfter). So does
+	/// every call of a node that reaches a filled call through its calls: a key is applied once, where a call answers the read, and
+	/// passed through below unchanged, so a `nil` handed above the filled call and passed through to it keys there as the
+	/// one it was given; keyed as a value's, the filled call that is passed it and one that is handed a value would share
+	/// their fills' text, spelled from the first call's caller
+	/// (generate_passesEachSeamCallsFillWhatItsCallerHolds_whenFirstCallerDeclaresNoLabelItsFillReadsOnlyIfAvailable). It keys
+	/// `nil` apart from a wrapper too, which an optional wrapper's parameter can carry everywhere else: the fills read the
+	/// wrapper by name as well
+	/// (generate_passesEachSeamCallsFillWhatItsCallerHolds_whenFirstCallerDeclaresLazyWrapperOfLabelItsFillReadsOnlyIfAvailable).
+	/// A place beneath the call's fills is reached through the call's own key. Its answer reads as `optionalParameterKey`'s.
 	static let optionalParameterKeyFillingCall: Int32 = -5
 
 	/// The key rule 1 gives an answer declared with `kind`.
@@ -1916,15 +1932,30 @@ struct TypeFactsGraph: Sendable {
 				rankOffsets[node + 1] = Int32(slotByRank.count)
 			}
 			// Each call that fills a place, whose `nil` keys apart from a value (`optionalParameterKeyFillingCall`): an edge from
-			// it carries fields (`fieldsByEdge`).
-			var isFillingCall = [Bool](repeating: false, count: graph.nodes.count)
+			// it carries fields (`fieldsByEdge`). So does each node that reaches one through its edges, whose `nil` reaches the
+			// filled call passed through.
+			var reachesFillingCall = [Bool](repeating: false, count: graph.nodes.count)
 			var edgeStart = 0
 			for node in graph.nodes.indices {
 				let edgeEnd = edgeStart + graph.edges(from: node).count
-				isFillingCall[node] = (edgeStart..<edgeEnd).contains { fieldsByEdge[$0] != nil }
+				reachesFillingCall[node] = (edgeStart..<edgeEnd).contains { fieldsByEdge[$0] != nil }
 				edgeStart = edgeEnd
 			}
-			self.isFillingCall = isFillingCall
+			let isFillingCall = reachesFillingCall
+			var callersToVisit = graph.nodes.indices.filter { reachesFillingCall[$0] }
+			var callersByNode = [[Int]](repeating: [], count: graph.nodes.count)
+			for node in graph.nodes.indices {
+				for target in graph.edges(from: node) {
+					callersByNode[Int(target)].append(node)
+				}
+			}
+			while let node = callersToVisit.popLast() {
+				for caller in callersByNode[node] where !reachesFillingCall[caller] && !graph.isOnCycle(caller) {
+					reachesFillingCall[caller] = true
+					callersToVisit.append(caller)
+				}
+			}
+			self.reachesFillingCall = reachesFillingCall
 			fixed = Fixed(graph: graph, reads: reads, readTable: readTable, nodeProperties: nodeProperties, propertyLabels: propertyLabels, bindings: bindings, bindingOffsets: bindingOffsets, bindingsBefore: bindingsBefore, forms: forms, onlyIfAvailableReceivesByLabel: onlyIfAvailableReceivesByLabel, propertyFacts: propertyFacts, madeAgain: madeAgain, sourceByEdge: sourceByEdge, declarationsByLabelByNode: declarationsByLabelByNode, edgeTargets: edgeTargets, fieldsByEdge: fieldsByEdge, fieldsByLabelByStart: fieldsByLabelByStart, fillFields: fillFields, firstFieldPositionByLabelByRunStart: firstFieldPositionByLabelByRunStart, fillFieldLabelTexts: fillFieldLabelTexts, fillFieldPropertyTable: fillFieldPropertyTable, reboundByLabelBySet: reboundByLabelBySet, rootDeclarationByLabel: rootDeclarationByLabel, isOptionalRead: isOptionalRead, rankOffsets: rankOffsets, slotByRank: slotByRank)
 			self.ids = ids
 			var reaching = [UInt8](repeating: 0, count: Int(slotCount))
@@ -1939,7 +1970,7 @@ struct TypeFactsGraph: Sendable {
 						guard isOptionalRead[Int(read)], let slot = optionalSlot(of: read, in: Int(target)) else { continue }
 						if let bound = binding(at: edge, of: read) {
 							// A binding answered none passes `nil`, as a read nothing answers does.
-							edgeClasses.append((Int(target), slot, bound.answer < 0 ? 8 : bit(of: bound.answer), nil, false))
+							edgeClasses.append((Int(target), slot, bound.answer < 0 ? 8 : bit(of: bound.answer), nil, fieldsByEdge[edge] != nil))
 						} else if let callerSlot = optionalSlot(of: read, in: node) {
 							edgeClasses.append((Int(target), slot, 0, callerSlot, fieldsByEdge[edge] != nil))
 						} else {
@@ -1997,6 +2028,72 @@ struct TypeFactsGraph: Sendable {
 				}
 			}
 			self.beneath = beneath
+			// Each slot whose read passes through to a filled call: the filled calls' own slots, then up the edges that pass the
+			// read through unbound, to a fixed point over cycles.
+			var passesToFillingCall = [Bool](repeating: false, count: Int(slotCount))
+			for node in graph.nodes.indices where isFillingCall[node] {
+				for rank in rankOffsets[node]..<rankOffsets[node + 1] where slotByRank[Int(rank)] >= 0 {
+					passesToFillingCall[Int(slotByRank[Int(rank)])] = true
+				}
+			}
+			changed = true
+			while changed {
+				changed = false
+				for edge in edgeClasses where passesToFillingCall[edge.slot] {
+					guard let callerSlot = edge.passedFrom, !passesToFillingCall[callerSlot] else { continue }
+					passesToFillingCall[callerSlot] = true
+					changed = true
+				}
+			}
+			// Each slot whose read passes through to a node on a cycle, whose one function takes the label as a parameter both
+			// laps pass: a `nil` keyed apart there must key as the cycle's values do, which only a value's key can
+			// (`valueKeysWithFillingCallNil`).
+			var passesToCycle = [Bool](repeating: false, count: Int(slotCount))
+			for node in graph.nodes.indices where graph.isOnCycle(node) {
+				for rank in rankOffsets[node]..<rankOffsets[node + 1] where slotByRank[Int(rank)] >= 0 {
+					passesToCycle[Int(slotByRank[Int(rank)])] = true
+				}
+			}
+			changed = true
+			while changed {
+				changed = false
+				for edge in edgeClasses where passesToCycle[edge.slot] {
+					guard let callerSlot = edge.passedFrom, !passesToCycle[callerSlot] else { continue }
+					passesToCycle[callerSlot] = true
+					changed = true
+				}
+			}
+			self.passesToCycle = passesToCycle
+			// Each slot a `nil` keyed apart for a filled call (`optionalParameterKeyFillingCall`) reaches: the slots of a node
+			// reaching a filled call that `nil` reaches, then down the edges that pass the read through unbound, to a fixed point
+			// over cycles. A value bound at a call of such a slot keys with that `nil`: a cycle's node reached both ways has one
+			// function, which takes the label as a parameter either route passes
+			// (generate_handsFillTheValueItsCaseCarries_whenFillBuildingCalledTypeAgainAlsoEntersCycleWhoseFunctionTakesParameter).
+			var reachedByFillingCallNil = [Bool](repeating: false, count: Int(slotCount))
+			for node in graph.nodes.indices where reachesFillingCall[node] {
+				for rank in rankOffsets[node]..<rankOffsets[node + 1] where slotByRank[Int(rank)] >= 0 {
+					let slot = Int(slotByRank[Int(rank)])
+					reachedByFillingCallNil[slot] = reaching[slot] & 8 != 0 && passesToFillingCall[slot] && !passesToCycle[slot]
+				}
+			}
+			changed = true
+			while changed {
+				changed = false
+				for edge in edgeClasses where !reachedByFillingCallNil[edge.slot] {
+					guard let callerSlot = edge.passedFrom, reachedByFillingCallNil[callerSlot] else { continue }
+					reachedByFillingCallNil[edge.slot] = true
+					changed = true
+				}
+			}
+			// Of the slots that `nil` reaches, those a value reaches bound at a call that is no fill's, whose read reaches no
+			// filled call: a filled call handed `nil` and one handed a value read apart, as does a fill whose case binds the
+			// value.
+			var valueKeysWithFillingCallNil = [Bool](repeating: false, count: Int(slotCount))
+			for edge in edgeClasses where reachedByFillingCallNil[edge.slot] && !passesToFillingCall[edge.slot] && !edge.isFill && edge.bound & 7 != 0 {
+				valueKeysWithFillingCallNil[edge.slot] = true
+			}
+			self.valueKeysWithFillingCallNil = valueKeysWithFillingCallNil
+			self.passesToFillingCall = passesToFillingCall
 		}
 
 		/// Interns `seeds` as variants of `worklist` and walks on from them, to the end: a seed's keys, by value, interned as
@@ -2264,6 +2361,21 @@ struct TypeFactsGraph: Sendable {
 			}
 		}
 
+		/// `key`, a value's at a call of `target` for `read`, as the `nil` keyed apart for a filled call that reaches the
+		/// same slot keys (`valueKeysWithFillingCallNil`), where both are the one optional parameter.
+		private func keyedWithFillingCallNil(_ key: Int32, of read: Int32, at target: Int32) -> Int32 {
+			guard key == optionalParameterKey, let slot = optionalSlot(of: read, in: Int(target)), valueKeysWithFillingCallNil[slot] else { return key }
+			return optionalParameterKeyFillingCall
+		}
+
+		/// Whether `read`'s slot at `target` passes the read through to a filled call: a `nil` keyed apart there reaches the call.
+		/// A `nil` that passes through to a node on a cycle keys as `nilKey(of:at:)` does: the cycle's one function takes the
+		/// label as a parameter that both laps pass, so a `nil` keyed apart would split the laps' reads of it.
+		private func passesToFillingCall(_ read: Int32, at target: Int32) -> Bool {
+			guard let slot = optionalSlot(of: read, in: Int(target)) else { return true }
+			return passesToFillingCall[slot] && !passesToCycle[slot]
+		}
+
 		/// The key `nil` takes at a call of `target` for `read`.
 		private func nilKey(of read: Int32, at target: Int32) -> Int32 {
 			guard let slot = optionalSlot(of: read, in: Int(target)) else { return optionalParameterKey }
@@ -2294,10 +2406,10 @@ struct TypeFactsGraph: Sendable {
 				if answer >= 0, !(isBeingBuilt[Int(answer)] && isTwin(kinds[Int(answer)])),
 				   !isInReadForm[Int(answer)]
 				{
-					optionalParameterKey(of: kinds[Int(answer)])
+					keyedWithFillingCallNil(optionalParameterKey(of: kinds[Int(answer)]), of: readID, at: target)
 				} else if answer >= 0, isInReadForm[Int(answer)] {
-					optionalParameterKey(of: nil)
-				} else if isFillingCall[Int(target)], nilKey(of: readID, at: target) == optionalParameterKey {
+					keyedWithFillingCallNil(optionalParameterKey, of: readID, at: target)
+				} else if reachesFillingCall[Int(target)], passesToFillingCall(readID, at: target) {
 					optionalParameterKeyFillingCall
 				} else {
 					nilKey(of: readID, at: target)
@@ -2382,8 +2494,8 @@ struct TypeFactsGraph: Sendable {
 
 		private let fixed: Fixed
 
-		/// Whether each node is a call that fills a place (`optionalParameterKeyFillingCall`).
-		private let isFillingCall: [Bool]
+		/// Whether each node is a call that fills a place, or reaches one through its edges (`optionalParameterKeyFillingCall`).
+		private let reachesFillingCall: [Bool]
 
 		/// What each public mock of another module built inline binds of its places' builders, by node and label: whether its
 		/// places read `mock()`'s builder (`TypeFactsInlinePlaceBuilderReads.answersByBinder`). Empty in every world that
@@ -2527,6 +2639,16 @@ struct TypeFactsGraph: Sendable {
 
 		/// What reaches each slot, beneath its call too (rule A's bits).
 		private var beneath = [UInt8]()
+
+		/// Whether a value bound at a call of each slot keys as the `nil` keyed apart for a filled call that reaches the slot
+		/// too (`optionalParameterKeyFillingCall`).
+		private var valueKeysWithFillingCallNil = [Bool]()
+
+		/// Whether the read of each slot passes through to a filled call, unbound on the way.
+		private var passesToFillingCall = [Bool]()
+
+		/// Whether the read of each slot passes through to a node on a cycle, unbound on the way.
+		private var passesToCycle = [Bool]()
 		private var answerIDByText = [String: Int32]()
 		/// Each answer's text, by ID.
 		private(set) var texts = [String]()
@@ -4218,8 +4340,12 @@ struct TypeFactsWalk {
 		let nodes = graph.nodes
 		var isReachedOutsideFills = [Bool](repeating: false, count: nodes.count)
 		var isBeneathFill = [Bool](repeating: false, count: nodes.count)
+		// Beneath a fill of a seam call, only a seam call its own fill builds again is copied, with the declarations between
+		// (below).
+		var isBeneathSeamFill = [Bool](repeating: false, count: nodes.count)
 		var pendingOutside = [Int]()
 		var pendingBeneath = [Int]()
+		var pendingBeneathSeam = [Int]()
 		pendingOutside.append(contentsOf: roots.compactMap(graph.index(of:)))
 		while let node = pendingOutside.popLast() {
 			guard !isReachedOutsideFills[node] else { continue }
@@ -4228,6 +4354,8 @@ struct TypeFactsWalk {
 				if nodes[target].key.isFill {
 					if nodes[node].scope.publicMockCall != nil {
 						pendingBeneath.append(contentsOf: graph.targets(from: target))
+					} else if nodes[node].scope.seamCall != nil {
+						pendingBeneathSeam.append(contentsOf: graph.targets(from: target))
 					}
 				} else {
 					pendingOutside.append(target)
@@ -4239,9 +4367,39 @@ struct TypeFactsWalk {
 			isBeneathFill[node] = true
 			pendingBeneath.append(contentsOf: graph.targets(from: node))
 		}
+		while let node = pendingBeneathSeam.popLast() {
+			guard !isBeneathSeamFill[node] else { continue }
+			isBeneathSeamFill[node] = true
+			pendingBeneathSeam.append(contentsOf: graph.targets(from: node))
+		}
 		var keys = Set<TypeFactsDeclaration.Key>()
 		for node in nodes.indices where isBeneathFill[node] && isReachedOutsideFills[node] && !graph.edges(from: node).isEmpty && isCopiedBeneathFill(node) {
 			keys.insert(nodes[node].key)
+		}
+		// A seam call its own fill builds again, and that a route outside the fills reaches too, is copied beneath the fills
+		// with the declarations a fill reaches it through that a route outside reaches too: a declaration's children are
+		// made once, where the walk first reaches it, so a declaration shared with a route outside would hold the call
+		// itself rather than its copy.
+		var copiedSeamCalls = Set<Int>()
+		for node in nodes.indices where isBeneathSeamFill[node] && !isBeneathFill[node] && isReachedOutsideFills[node] && nodes[node].scope.seamCall != nil && isBuiltAgainByOwnFill(node, throughSeamCalls: false) {
+			copiedSeamCalls.insert(node)
+			keys.insert(nodes[node].key)
+		}
+		if !copiedSeamCalls.isEmpty {
+			var callersByNode = [[Int]](repeating: [], count: nodes.count)
+			for node in nodes.indices where !nodes[node].key.isFill {
+				for target in graph.targets(from: node) {
+					callersByNode[target].append(node)
+				}
+			}
+			var pending = Array(copiedSeamCalls)
+			var isReaching = Set(copiedSeamCalls)
+			while let node = pending.popLast() {
+				for caller in callersByNode[node] where isBeneathSeamFill[caller] && isReachedOutsideFills[caller] && caller != node && isReaching.insert(caller).inserted {
+					keys.insert(nodes[caller].key)
+					pending.append(caller)
+				}
+			}
 		}
 		return keys.isEmpty ? nil : TypeFactsDeclaration.FillCopies(keys: keys)
 	}
@@ -4257,7 +4415,7 @@ struct TypeFactsWalk {
 		// too is copied whole, its fills with it: the copy reads no override, as 2.4.5 builds the call inside the fill, while
 		// the call outside reads the caller's. A call built again through another call's fill re-enters the enclosing call's
 		// functions instead (`NodeRecords.publicMockFilledCallRecords`).
-		guard start.scope.publicMockCall == nil else { return isBuiltAgainByOwnFill(node) }
+		guard start.scope.publicMockCall == nil else { return isBuiltAgainByOwnFill(node, throughSeamCalls: true) }
 		guard !start.key.isFill, start.scope.seamCall == nil else { return false }
 		// A walk down to the calls, in one pass: a target still being walked closes a cycle that avoids every call.
 		var state = [Int: Bool]()
@@ -4287,9 +4445,10 @@ struct TypeFactsWalk {
 		return true
 	}
 
-	/// Whether a fill of `call`, a call of another module's public mock, builds `call` again beneath it through no other
-	/// such call: a walk of the fills' trees that enters no call, each node once.
-	private func isBuiltAgainByOwnFill(_ call: Int) -> Bool {
+	/// Whether a fill of `call`, a call of another module's public mock or of a seam, builds `call` again beneath it through
+	/// no other call of a public mock, nor of a seam where `throughSeamCalls` is false: a walk of the fills' trees, each node
+	/// once.
+	private func isBuiltAgainByOwnFill(_ call: Int, throughSeamCalls: Bool) -> Bool {
 		var isVisited = Set<Int>()
 		var pending = graph.targets(from: call).filter { graph.nodes[$0].key.isFill }
 		while let node = pending.popLast() {
@@ -4297,7 +4456,7 @@ struct TypeFactsWalk {
 			for target in graph.targets(from: node) {
 				if target == call {
 					return true
-				} else if graph.nodes[target].scope.publicMockCall == nil {
+				} else if graph.nodes[target].scope.publicMockCall == nil, throughSeamCalls || graph.nodes[target].scope.seamCall == nil {
 					pending.append(target)
 				}
 			}

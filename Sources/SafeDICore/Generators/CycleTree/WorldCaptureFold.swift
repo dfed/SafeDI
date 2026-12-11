@@ -570,23 +570,27 @@ enum WorldCaptureFold {
 					}
 					// The body's own receives of the label.
 					for receive in receives(ofLabel: context.label, in: variant) where mockReceivesPinned[context.label]?[type(of: declaration)]?.contains(receive.property) != true {
-						guard let builder = context.builder ?? seamDeferralBuilder(ofLabel: context.label, in: variant) else { continue }
+						// A context with no builder reads a binding inside the function around it: the instantiator's own rebinding
+						// (`calleeRebindsLabel` below), which answers only the forms its property provides.
+						let builder = context.builder ?? seamDeferralBuilder(ofLabel: context.label, in: variant)
 						let unwrappedReceive = receive.property.asUnwrappedProperty
 						let declarations = context.field.map { [$0] } ?? declarations(ofLabel: context.label, declaredBy: context.declaring)
 						let wrapper: CaptureFold.Declaration
 						let capturingBuilder: Builder
 						if let declaration = declarations.first(where: { $0.provides(unwrappedReceive) && !$0.property.propertyType.isNonSendableWrapper }) ?? declarations.first(where: { $0.provides(unwrappedReceive) }) {
 							// A receive only if available that the call passes `nil` reads nothing.
-							guard declaration.property.propertyType.isNonSendableWrapper, !receive.isOnlyIfAvailable || !context.isPassedNilOnlyIfAvailable else { continue }
+							guard let builder, declaration.property.propertyType.isNonSendableWrapper, !receive.isOnlyIfAvailable || !context.isPassedNilOnlyIfAvailable else { continue }
 							wrapper = declaration
 							capturingBuilder = builder
 						} else if mockBoundForms.contains(unwrappedReceive), receive.property.propertyType.isNonSendableWrapper,
-						          !receive.isOnlyIfAvailable || !context.requiredReadsAbove.contains(where: { !DependencyTreeGenerator.oneDeclarationFulfills([unwrappedReceive], and: [$0]) })
+						          !receive.isOnlyIfAvailable || !context.requiredReadsAbove.contains(where: { !DependencyTreeGenerator.oneDeclarationFulfills([unwrappedReceive], and: [$0]) }),
+						          let outermostBuilder = context.outermost ?? builder
 						{
 							// No declaration provides the receive's form: `mock()` binds it at the root, also where the declaration of
-							// its label above passes `nil` for that form.
+							// its label above passes `nil` for that form, and an instantiator's rebinding of another form does not
+							// answer it either.
 							wrapper = CaptureFold.Declaration(property: receive.property, instanceProperty: nil, declaringType: nil, declarationLocation: nil)
-							capturingBuilder = context.outermost ?? builder
+							capturingBuilder = outermostBuilder
 						} else {
 							continue
 						}

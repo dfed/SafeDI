@@ -57,7 +57,8 @@ extension NodeRecords {
 
 	/// The node that starts the extraction `declaration`'s overrides are read in, `declaration` itself included, or `nil`
 	/// where it is read in none: the topmost node above it built for an actor's argument whose parent is not, where that
-	/// node has a function of its own.
+	/// node has a function of its own; but the start of the `@Sendable` function's extraction it is built in, where it is
+	/// built in one (`publicMockSendableExtractionStart(of:in:)`).
 	static func publicMockActorExtractionStart(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> DeclarationID? {
 		guard world.mockRootNames.publicMock != nil, declaration != world.rootDeclaration else { return nil }
 		guard isBuiltForPublicMockActorArgument(declaration, in: world) else {
@@ -66,6 +67,11 @@ extension NodeRecords {
 		var start = declaration
 		while let parent = world.parents(of: start).first?.parent, parent != world.rootDeclaration, isBuiltForPublicMockActorArgument(parent, in: world) {
 			start = parent
+		}
+		// An actor a `@Sendable` function builds is inside that function's extraction, which binds the locals of every node
+		// beneath it, so its argument's nodes read those rather than start one of their own in a body with no overrides.
+		if let sendableStart = publicMockSendableExtractionStart(of: declaration, in: world) {
+			return sendableStart
 		}
 		return publicMockActorNodeHasFunction(start, in: world) ? start : nil
 	}
@@ -266,8 +272,8 @@ extension NodeRecords {
 	/// function's parameter, and each node beneath is handed its overrides, with the same values. Each local is named apart
 	/// from every node's label and function (`publicMockActorLocals(of:startedBy:in:)`). Once per world: one pass over its
 	/// declarations, each node beneath a start visited once, and the locals of each start that keeps its extraction. Returns,
-	/// by declaration, the node that starts the extraction whose locals it reads: itself where it starts one, else the
-	/// nearest such node above it along its one parent; `nil` where no node starts one.
+	/// by declaration, the node that starts the extraction whose locals it reads: itself where it starts one beneath no
+	/// other, else the outermost such node above it along its one parent; `nil` where no node starts one.
 	static func checkSendableAutoclosureExtractions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) throws(NodeRecordRefusal) -> [DeclarationID?]? {
 		guard world.isMockWorld, world.mockRootNames.publicMock == nil else { return nil }
 		// A node whose function or whose parent's takes the places entered in place of its overrides (`takesMockEnteredPlaces(_:in:)`),
@@ -285,8 +291,8 @@ extension NodeRecords {
 		}
 		// Each node beneath the starting node reads its locals too, so each has the one path the walk names them by, and none
 		// is built in a `@Sendable` function, whose own locals the walk reads otherwise, nor held in a wrapper, whose
-		// extraction the walk orders otherwise. A start beneath another reads its own extraction's locals, and so does each
-		// node beneath it, which its own pass visits. A start beneath which a node cannot, or beneath which another start
+		// extraction the walk orders otherwise. A start beneath another is visited by its own pass, which claims the nodes
+		// beneath it, and then reads the outermost start's locals, as each node it claimed does. A start beneath which a node cannot, or beneath which another start
 		// keeps no extraction, keeps none either: each start has one parent, so the starts beneath one another form a forest,
 		// and one beneath another comes after it in no fixed order, so whether each keeps its extraction is settled from the
 		// leaves of that forest up, once all are visited.
@@ -324,8 +330,31 @@ extension NodeRecords {
 		for declaration in 1..<world.declarationCount where startByDeclaration[declaration].map({ !keepsExtraction[Int($0)] }) ?? false {
 			startByDeclaration[declaration] = nil
 		}
-		var namesTaken = Set<String>()
+		// The outer start's extraction binds a local for every node beneath it, a start beneath it and the nodes beneath that
+		// one included (`publicMockActorExtractionLocals(startedBy:in:slots:callsNothingConfigures:)`), along the path from the
+		// root, as the walk names them. A start beneath another, whose parent's body is handed no overrides, reads those
+		// locals, and so does each node beneath it: it binds none of its own.
+		var outerStartByStart = [DeclarationID: DeclarationID]()
 		for start in starts where keepsExtraction[Int(start)] {
+			for inner in startsBeneath[start] ?? [] {
+				outerStartByStart[inner] = start
+			}
+		}
+		func outermostStart(of start: DeclarationID) -> DeclarationID {
+			guard let outer = outerStartByStart[start] else { return start }
+			let outermost = outermostStart(of: outer)
+			outerStartByStart[start] = outermost
+			return outermost
+		}
+		if !outerStartByStart.isEmpty {
+			for declaration in 1..<world.declarationCount {
+				if let start = startByDeclaration[declaration] {
+					startByDeclaration[declaration] = outermostStart(of: start)
+				}
+			}
+		}
+		var namesTaken = Set<String>()
+		for start in starts where keepsExtraction[Int(start)] && outerStartByStart[start] == nil {
 			for local in publicMockActorExtractionLocals(startedBy: start, in: world, slots: slots) {
 				guard namesTaken.insert(local.local.label).inserted else { throw .mockDefaultValuedParameter }
 			}
@@ -344,7 +373,10 @@ extension NodeRecords {
 	/// `declaration` those locals read members of, and a function that makes a local of the extraction named after a
 	/// suffix, apart from every node's label and function. `labelsBeneathStart` as `publicMockActorLocals(of:startedBy:labelsBeneathStart:in:)` takes it.
 	private static func publicMockExtractionPath(of declaration: DeclarationID, startedBy start: DeclarationID, labelsBeneathStart givenLabelsBeneathStart: [String]?, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> (path: String, configurationValue: ValuePath, local: (_ suffix: String, _ type: TypeDescription, _ value: ValuePath) -> PublicMockActorLocal)? {
-		guard let startLabel = world.property(of: start)?.label else { return nil }
+		// A child of the mock root's level the mock names apart is built in a function named after that name, and the root's
+		// overrides hold its field under it (`mockBoundLabel(of:property:in:)`), so the path names it so too.
+		guard let startProperty = world.property(of: start) else { return nil }
+		let startLabel = mockBoundLabel(of: start, property: startProperty, in: world)
 		let functionName = ScopeGenerator.functionName(toBuildPropertyNamed: startLabel)
 		// The labels from the node up to the root's child spell the path; those beneath the starting node lead from its
 		// configuration, the field of its parent's overrides, to the node's.
@@ -355,12 +387,14 @@ extension NodeRecords {
 			if node == start {
 				labelsBeneathStart = labels.count
 			}
-			labels.append(nodeProperty.label)
+			labels.append(mockBoundLabel(of: node, property: nodeProperty, in: world))
 			node = world.parents(of: node).first?.parent ?? world.rootDeclaration
 		}
 		let configuration = labels.prefix(labelsBeneathStart)
 		let path = labels.reversed().joined(separator: "_")
-		var configurationValue = mockConfigurationField(named: startLabel)
+		// A child of the root's level the mock root names apart is overridden under that name (`mockConstructionRecord`).
+		let startFieldName = world.isMockWorld && world.edges(from: world.rootDeclaration).contains(start) && !bindsUnderLabelBesideNameApart(start, in: world) ? world.property(of: start).flatMap(world.rootLevelNames.nameApart(of:)) : nil
+		var configurationValue = mockConfigurationField(named: startFieldName ?? startLabel)
 		for label in configuration.reversed() {
 			configurationValue = .member(label, of: configurationValue)
 		}

@@ -942,8 +942,11 @@ extension NodeRecords {
 		      levels.sendableStructByLevel[home] == nil
 		else { return nil }
 		guard component.contains(where: { levels.loopLevelsByMember[$0]?.contains(level) == true }) else {
-			// Only a body whose function takes the level's overrides hands them on (`mockLoopLevelCarriers(entries:in:levels:slots:)`).
-			guard carriedLevel?.parameterName == parameterName else { return nil }
+			// Only a body whose function takes the level's overrides hands them on (`mockLoopLevelCarriers(entries:in:levels:slots:)`),
+			// as a member's own function does that takes them (`MockLoopLevels.takingLevel`), whose body places a mate the
+			// level builds too: the configuration that body hands its children is of the member's own type.
+			let takesLevelAsMember = levels.takingLevel.contains(level) && !levels.membersTakingNoLevel.contains(level) && levels.homeLevelByMember[level].flatMap { levels.parameterNameByLevel[$0] } == parameterName
+			guard carriedLevel?.parameterName == parameterName || takesLevelAsMember else { return nil }
 			return (.passedArgument(parameterName), false)
 		}
 		guard levels.plainStructByLevel[home] == nil,
@@ -1098,7 +1101,24 @@ extension NodeRecords {
 			// override, so the member it configures is not left out, even where `declaration` was entered left out: the walk's
 			// copy of `declaration` nested in the level's function reaches the member's builder function that reads the level's
 			// field. The places are handed on with the mark cleared.
-			let held: ValuePath = if !leavesOut, slots.mayBeEnteredLeftOutByDeclaration[Int(declaration)], handsMockEnteredPlaces(from: declaration, to: member, in: slots) {
+			// A member of the root's loops is made again as 2.4.5 makes it, by the function the root declares, which reads none
+			// of the places entered between the root and the function that rebinds it: a place entered there under a slot the
+			// member's tree enters again would hand that tree its configuration. So the places are handed on from the
+			// member's own place where the path entered it, and otherwise from none entered, as `mock()`'s own body hands
+			// them. A world whose calls read their own field first, or look up the nearest of their type, reads the places
+			// above (`MockEnteredSlots.readsFieldBeforeNearest`, `MockEnteredSlot.nearestOfTypeSlotName`), and so does a member
+			// another body builds too: a receive beneath that body reads the one it builds, under its places.
+			let slot = mockEnteredSlot(of: member, in: slots)
+			let entersFromRoot = levels.homeLevelByMember[member] == world.rootDeclaration && declaration != world.rootDeclaration && handsMockEnteredPlaces(from: declaration, to: member, in: slots) && !slots.readsFieldBeforeNearest && slot != nil && slot?.nearestOfTypeSlotName == nil && world.parents(of: member).allSatisfy { $0.parent == world.rootDeclaration || $0.parent == member }
+			let held: ValuePath = if entersFromRoot {
+				.spliced([
+					.text("\(mockEnteredPlacesDeclarationForm(handedTo: member, in: slots).enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): (), top: "),
+					.value(.member("top", of: handed)),
+					.text("?.has(\(slots.slotIndexByDeclaration[Int(member)])) == true ? "),
+					.value(.member("top", of: handed)),
+					.text(" : nil)"),
+				])
+			} else if !leavesOut, slots.mayBeEnteredLeftOutByDeclaration[Int(declaration)], handsMockEnteredPlaces(from: declaration, to: member, in: slots) {
 				.spliced([
 					.text("\(mockEnteredPlacesDeclarationForm(handedTo: member, in: slots).enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): (), top: "),
 					.value(.member("top", of: handed)),
@@ -1155,12 +1175,17 @@ extension NodeRecords {
 			// which hands the home's existing configuration there; the values are the same, since nothing reads it.
 			let fieldValue: ValuePath = .member(levelFieldLabel(of: member, property: property, in: world, levels: levels), of: levelRead)
 			let fieldIsNilOnlyAtLevelsOfOtherLoops = levels.homeLevelByMember[member].flatMap { levels.plainStructByLevel[$0] }?.fields.contains { $0.member == member && $0.isNilAtLevelsOfOtherLoops && !$0.isNilWhereLeftOut } == true
+			let overrides: ValuePath = fieldIsNilOnlyAtLevelsOfOtherLoops ? .spliced([.value(fieldValue), .text(" ?? .init()")]) : fieldValue
 			arguments.append(PassedArgument(
 				parameterName: ReservedName.mockOverridesParameterName,
 				type: type,
-				value: fieldIsNilOnlyAtLevelsOfOtherLoops ? .spliced([.value(fieldValue), .text(" ?? .init()")]) : fieldValue,
+				value: overrides,
 				staysOutsideSendableFunctions: staysOutsideSendableFunctions,
 			))
+			// After its overrides, a member is handed each field its construction passes to a `@Sendable` `@autoclosure`
+			// (`handsSendableAutoclosureFieldsToItsFunction(_:in:)`), read of the level's field, as every other call of its
+			// function hands it.
+			arguments += sendableAutoclosureFieldArguments(of: member, readOf: fieldIsNilOnlyAtLevelsOfOtherLoops ? .spliced([.text("("), .value(overrides), .text(")")]) : overrides, hasConfiguration: slots?.hasConfigurationByDeclaration[Int(member)] ?? true, staysOutsideSendableFunctions: staysOutsideSendableFunctions, in: world).map(\.argument)
 		}
 		if levels.takingLevel.contains(member), !levels.membersTakingNoLevel.contains(member) {
 			arguments.append(PassedArgument(parameterName: level.parameterName, type: level.type, value: levelRead, staysOutsideSendableFunctions: staysOutsideSendableFunctions))
@@ -1453,12 +1478,22 @@ extension NodeRecords {
 		// level's body below the root, it is out of reach of that body, so it takes each value of the body its returned
 		// call and rebindings read as a parameter of its own, under the value's label, which its binding hands it: what
 		// 2.4.5's function nested in that body captures.
+		var rebindings = function.rebindings
 		if !isWrittenByRootBody, !bindingArguments.isEmpty {
 			let reboundLabels = Set(function.rebindings.map(\.property.label))
 			var takenLabels = Set(function.parameters.map(\.label)).union(bindingArguments.map(\.parameterName))
+			var takenValues = [PassedArgument]()
 			for read in function.rebindings.flatMap(\.cycleArguments) + function.returnedCall.cycleArguments {
 				guard case let .binding(label) = read.source, !reboundLabels.contains(label), takenLabels.insert(label).inserted else { continue }
-				bindingArguments.append(PassedArgument(parameterName: label, type: read.property.typeDescription, value: .read(read), staysOutsideSendableFunctions: read.staysOutsideSendableFunctions))
+				takenValues.append(PassedArgument(parameterName: label, type: read.property.typeDescription, value: .read(read), staysOutsideSendableFunctions: read.staysOutsideSendableFunctions))
+			}
+			bindingArguments += takenValues
+			// A rebinding of the member itself calls the function again, which takes those values too: it hands each the
+			// function's own, as every lap closes on the same call.
+			for index in rebindings.indices where rebindings[index].closedOnFunctionName == function.name {
+				rebindings[index].passedArguments += takenValues.map { value in
+					PassedArgument(parameterName: value.parameterName, type: value.type, value: .passedArgument(value.parameterName), staysOutsideSendableFunctions: value.staysOutsideSendableFunctions)
+				}
 			}
 		}
 		record.function = CallingFunction(
@@ -1467,7 +1502,7 @@ extension NodeRecords {
 			parameters: function.parameters,
 			typesDeclaredEscaping: function.typesDeclaredEscaping,
 			returnType: function.returnType,
-			rebindings: function.rebindings,
+			rebindings: rebindings,
 			returnedCall: function.returnedCall,
 			bindingIsErased: function.bindingIsErased,
 			bindingArguments: bindingArguments,

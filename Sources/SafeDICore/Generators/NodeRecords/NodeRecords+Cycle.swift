@@ -58,6 +58,80 @@ extension NodeRecords {
 		}
 	}
 
+	/// Whether `fill`, a fill of the seam call `call`, closes on `closedOnFill`, a fill of the seam call `closedOnCall` above
+	/// it, whose function the call's dispatcher then re-enters by name. A fill of the same place of the same seam does: the
+	/// dispatcher names the closed-on fill's function. So does a fill of another place where `call`'s seam is among
+	/// `seamsCalledOutsideFills` and both fills read nothing from above but the label each fills: the dispatcher names the
+	/// call's own fill function, which a call of the seam outside every fill declares, and the fill's tree builds what that
+	/// function builds, as 2.4.5 declares each call's fill once at the root's top. Any other fill is built afresh beneath
+	/// the call, as 2.4.5 builds each call's fill from its own function: a fill of another seam's place, or of another place
+	/// of the seam, built only inside fills, whose function no call declares, or one that reads a label its place answers.
+	static func closesOnFill(_ closedOnFill: DeclarationID, ofCall closedOnCall: DeclarationID, as fill: DeclarationID, ofCall call: DeclarationID, seamsCalledOutsideFills: Set<TypeDescription>, in world: some NodeRecordVariantFacts) -> Bool {
+		guard world.scope(of: closedOnCall).seamCall != nil else { return false }
+		let seam = world.scope(of: call).instantiable.concreteInstantiable
+		if world.scope(of: closedOnCall).instantiable.concreteInstantiable == seam, world.property(of: closedOnFill)?.label == world.property(of: fill)?.label {
+			return true
+		} else {
+			return seamsCalledOutsideFills.contains(seam) && readsOnlyItsOwnLabel(fill, in: world) && readsOnlyItsOwnLabel(closedOnFill, in: world)
+		}
+	}
+
+	/// Whether the tree of `fill` reads nothing from above it but the label it fills, which a cycle through the fill reads.
+	static func readsOnlyItsOwnLabel(_ fill: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
+		let ownLabel = world.property(of: fill)?.label
+		return world.reads(of: fill).allSatisfy { read in
+			let label = world.read(read).label
+			return label >= 0 && world.text(ofLabel: label) == ownLabel
+		}
+	}
+
+	/// The seams a call reached from the root along a route that enters no fill calls, and that no call inside a fill lays
+	/// out a fill of afresh: each call outside the fills declares its fills' functions, which the root then declares once at
+	/// its top, where a call of the seam inside a fill may name them (`closesOnFill`). A call inside a fill whose own fill
+	/// builds another type than the fill around it lays that fill out where it is, so the root keeps the seam's fill
+	/// functions where each call declares them, out of reach of a call inside another fill.
+	static func seamsCalledOutsideFills(in world: some NodeRecordVariantFacts) -> Set<TypeDescription> {
+		var seams = Set<TypeDescription>()
+		var isReached = Set<DeclarationID>()
+		var fills = [DeclarationID]()
+		var pending = [world.rootDeclaration]
+		while let declaration = pending.popLast() {
+			guard isReached.insert(declaration).inserted else { continue }
+			if world.scope(of: declaration).seamCall != nil {
+				seams.insert(world.scope(of: declaration).instantiable.concreteInstantiable)
+			}
+			for target in world.edges(from: declaration) {
+				if world.construction(of: target) == .fill {
+					fills.append(target)
+				} else {
+					pending.append(target)
+				}
+			}
+		}
+		// Each fill's tree, down to the fills of the calls inside it, which are walked from their own nodes.
+		var isFillWalked = Set<DeclarationID>()
+		while !seams.isEmpty, let fill = fills.popLast() {
+			guard isFillWalked.insert(fill).inserted else { continue }
+			let fillType = world.scope(of: fill).instantiable.concreteInstantiable
+			var isReachedBeneathFill: Set<DeclarationID> = [fill]
+			var pendingBeneathFill = [fill]
+			while let declaration = pendingBeneathFill.popLast() {
+				let isSeamCall = world.scope(of: declaration).seamCall != nil
+				for target in world.edges(from: declaration) {
+					if world.construction(of: target) == .fill {
+						fills.append(target)
+						if isSeamCall, world.scope(of: target).instantiable.concreteInstantiable != fillType {
+							seams.remove(world.scope(of: declaration).instantiable.concreteInstantiable)
+						}
+					} else if isReachedBeneathFill.insert(target).inserted {
+						pendingBeneathFill.append(target)
+					}
+				}
+			}
+		}
+		return seams
+	}
+
 	/// The labels `declaration`'s body declares: what it instantiates, what it is forwarded and the names it gives aliases.
 	static func labelsDeclared(by declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) -> [String] {
 		world.scope(of: declaration).instantiable.dependencies.compactMap { dependency in
@@ -326,7 +400,7 @@ extension NodeRecords {
 		///   - entries: What each variant's body holds (`BodyEntry`), by variant.
 		///   - variantsClosedOn: The variants above each variant's place that a call in its tree closes a cycle on, by
 		///     variant.
-		init(entries: [[BodyEntry]], variantsClosedOn: [Set<VariantID>], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCycleFacts & NodeRecordRootBody) throws(NodeRecordRefusal) {
+		init(entries: [[BodyEntry]], variantsClosedOn: [Set<VariantID>], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCycleFacts & NodeRecordRootBody & NodeRecordParentFacts) throws(NodeRecordRefusal) {
 			functionNames = Array(repeating: nil, count: world.variantCount)
 			enclosingFunctionNames = Array(repeating: [:], count: world.variantCount)
 			var isNamed = [Bool](repeating: false, count: world.variantCount)
@@ -341,9 +415,11 @@ extension NodeRecords {
 				}
 			}
 			// The name a place's function takes before any body renames it: a child of the mock root's level that the mock
-			// names apart is built in a function named after that name (`mockConstructionRecord`).
+			// names apart is built in a function named after that name (`mockConstructionRecord`), unless another parent builds
+			// it in line too, where its one record binds it, and names its function, by its label
+			// (`bindsUnderLabelBesideNameApart(_:in:)`), so a call that closes a cycle on it calls it by that name.
 			func unrenamedFunctionName(of declaration: DeclarationID, property: Property) -> String {
-				let nameApart = isMockWorld && world.edges(from: world.rootDeclaration).contains(declaration) ? world.rootLevelNames.nameApart(of: property) : nil
+				let nameApart = isMockWorld && world.edges(from: world.rootDeclaration).contains(declaration) && !NodeRecords.bindsUnderLabelBesideNameApart(declaration, in: world) ? world.rootLevelNames.nameApart(of: property) : nil
 				return ScopeGenerator.functionName(toBuildPropertyNamed: nameApart ?? property.label)
 			}
 			func callee(of entry: BodyEntry) -> VariantID {
