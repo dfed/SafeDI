@@ -718,7 +718,7 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 			    }
 			    @Received(fulfilledByDependencyNamed: "value", ofType: Value.self, onlyIfAvailable: true) let readValue: Value?
 			}
-			"""
+			""",
 		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
