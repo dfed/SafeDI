@@ -771,6 +771,28 @@ struct NodeRecords: Sendable {
 				}
 			}
 			madeMockLoopLevels.optionalHomes = optionalHomes
+			// A level that lacks a field of its loop's struct hands `nil` for it, and for every field where it was entered
+			// left out (`MockLoopLevels.plainStructFieldsLackedByLevel`), so each field of such a struct is optional: a
+			// configuration made optional, a closure override optional already.
+			if let whole = world.wholeWorld {
+				let lackedByLevel = Self.mockLoopPlainStructFieldsLackedByLevel(in: whole, levels: madeMockLoopLevels)
+				for level in lackedByLevel.keys where enteredSlots.mayBeEnteredLeftOutByDeclaration[Int(level)] {
+					madeMockLoopLevels.plainStructLevelsMayBeEnteredLeftOut.insert(level)
+				}
+				let homesLacked = Set(lackedByLevel.keys.flatMap { level in
+					madeMockLoopLevels.loopLevelsByMember.compactMap { member, memberLevels in memberLevels.contains(level) ? madeMockLoopLevels.homeLevelByMember[member] : nil }
+				})
+				for home in homesLacked {
+					guard var plainStruct = madeMockLoopLevels.plainStructByLevel[home] else { continue }
+					plainStruct.fields = plainStruct.fields.map { field in
+						var field = field
+						field.isNilWhereLeftOut = field.isNilWhereLeftOut || Self.isConfigured(field.member, in: whole)
+						return field
+					}
+					madeMockLoopLevels.plainStructByLevel[home] = plainStruct
+				}
+				madeMockLoopLevels.plainStructFieldsLackedByLevel = lackedByLevel
+			}
 		}
 		// Held as a constant once made: the bodies and places below hand it to a function at every place, and a variable
 		// they capture is copied out of its box for each such call.
@@ -786,9 +808,6 @@ struct NodeRecords: Sendable {
 				isWrittenOnlyInsideFills.append(world.construction(of: declaration) == .fill || filledCalls.isBuiltOnlyBeneathFill(declaration, in: world))
 				readsOverrideOutsideFills.append(filledCalls.isBuiltBeneathFill(declaration, in: world) && !filledCalls.readsNoOverrideBeneathFill(declaration, in: world))
 			}
-		}
-		if enteredSlots != nil, let whole = world.wholeWorld, Self.mockLoopHandsSharedStructFieldItsLevelLacks(in: whole, levels: mockLoopLevels) {
-			throw NodeRecordRefusal.builderLoop
 		}
 		let sendableAutoclosureExtractionStartByDeclaration = try Self.checkSendableAutoclosureExtractions(in: world, slots: enteredSlots)
 		try Self.checkPublicMockActorExtractions(in: world, slots: enteredSlots)
@@ -2152,11 +2171,8 @@ struct NodeRecords: Sendable {
 			outsidePlacesTakingLabelsByFirstMember = gathered
 			return gathered[variant] ?? []
 		}
-		func twoWaysParameters(of variant: VariantID) -> [TypeFactsParameter] {
-			GenerationWork.record(1, by: .foldingTwoWaysParameters)
-			if let parameters = twoWaysParametersByVariant[Int(variant)] {
-				return parameters
-			}
+		// The parameters of `variant`'s function built two ways before a mock's callers add theirs (`twoWaysParameters(of:)`).
+		func twoWaysParametersBeforeCallers(of variant: VariantID) -> [TypeFactsParameter] {
 			GenerationWork.record(world.reads(of: world.declaration(of: variant)).count, by: .foldingTwoWaysParameters)
 			var parameters = world.cycleFacts.map { world.parameters(of: variant, arrivals: arrivals(), in: $0) } ?? []
 			// A mock's function built two ways takes a label a type between it and a call that closes on it, or a type whose
@@ -2229,29 +2245,67 @@ struct NodeRecords: Sendable {
 			if !edgeBindingParametersByVariant.isEmpty {
 				parameters.append(contentsOf: edgeBindingParametersByVariant[Int(variant)])
 			}
+			return parameters
+		}
+		// The frame of `variant`, whose parameters before its callers are asked are known: a mock's variant answers them to a
+		// caller that asks about it while it is being asked.
+		func twoWaysParametersFrame(of variant: VariantID) -> TwoWaysParametersFrame {
+			let parameters = twoWaysParametersBeforeCallers(of: variant)
+			guard world.isMockWorld else {
+				return TwoWaysParametersFrame(variant: variant, parameters: parameters, labelsReadFromAbove: [], callers: [])
+			}
+			twoWaysParametersByVariant[Int(variant)] = parameters
+			let declaration = world.declaration(of: variant)
+			let labelsReadFromAbove = Set(world.reads(of: declaration).lazy.map { world.read($0) }.filter(\.channel.readsValueOfLabel).map { world.text(ofLabel: $0.label) })
+				.subtracting(Self.labelsDeclared(by: declaration, in: world))
+			guard !labelsReadFromAbove.isEmpty else {
+				return TwoWaysParametersFrame(variant: variant, parameters: parameters, labelsReadFromAbove: [], callers: [])
+			}
+			let callers = callingVariants(of: variant)
+			GenerationWork.record(callers.count, by: .foldingTwoWaysParameters)
+			return TwoWaysParametersFrame(variant: variant, parameters: parameters, labelsReadFromAbove: labelsReadFromAbove, callers: callers.sorted().filter { $0 != world.rootVariant && $0 != variant })
+		}
+		// Adds to `frame` each parameter of its caller `caller`, `callerParameters`, of a label its tree reads from above that
+		// the caller does not declare.
+		func adding(_ callerParameters: [TypeFactsParameter], ofCaller caller: VariantID, to frame: inout TwoWaysParametersFrame) {
+			let callerDeclares = Self.labelsDeclared(by: world.declaration(of: caller), in: world)
+			for parameter in callerParameters where frame.labelsReadFromAbove.contains(parameter.property.label) && !callerDeclares.contains(parameter.property.label) && !frame.parameters.contains(where: { $0.property.label == parameter.property.label }) {
+				frame.parameters.append(parameter)
+			}
+		}
+		func twoWaysParameters(of variant: VariantID) -> [TypeFactsParameter] {
+			GenerationWork.record(1, by: .foldingTwoWaysParameters)
+			if let parameters = twoWaysParametersByVariant[Int(variant)] {
+				return parameters
+			}
 			// A mock's variant whose tree reads from above a label a variant whose body calls it takes as a parameter, and does not
 			// declare, takes that label too: the variant's one function is declared in the root's body, beside its caller's, so
 			// it reads what each call passes, as the walk's function nested in its caller's reads the caller's parameter
 			// (`Screen6` beneath `Screen5`, which takes the `mark` the `Screen0` a cycle builds again declares). A caller still
 			// being asked answers what it takes so far, so a cycle of callers ends.
-			if world.isMockWorld {
-				twoWaysParametersByVariant[Int(variant)] = parameters
-				let declaration = world.declaration(of: variant)
-				let labelsReadFromAbove = Set(world.reads(of: declaration).lazy.map { world.read($0) }.filter(\.channel.readsValueOfLabel).map { world.text(ofLabel: $0.label) })
-					.subtracting(Self.labelsDeclared(by: declaration, in: world))
-				if !labelsReadFromAbove.isEmpty {
-					let callers = callingVariants(of: variant)
-					GenerationWork.record(callers.count, by: .foldingTwoWaysParameters)
-					for caller in callers.sorted() where caller != world.rootVariant && caller != variant {
-						let callerDeclares = Self.labelsDeclared(by: world.declaration(of: caller), in: world)
-						for parameter in twoWaysParameters(of: caller) where labelsReadFromAbove.contains(parameter.property.label) && !callerDeclares.contains(parameter.property.label) && !parameters.contains(where: { $0.property.label == parameter.property.label }) {
-							parameters.append(parameter)
-						}
+			// The callers are asked from a stack of the variants being asked, in the order a call of each caller in turn would ask
+			// them, so a chain of callers as long as the world deepens no thread's stack (`TwoWaysParametersFrame`).
+			var frame = twoWaysParametersFrame(of: variant)
+			var framesAbove = [TwoWaysParametersFrame]()
+			while true {
+				if frame.next < frame.callers.count {
+					let caller = frame.callers[frame.next]
+					GenerationWork.record(1, by: .foldingTwoWaysParameters)
+					if let callerParameters = twoWaysParametersByVariant[Int(caller)] {
+						adding(callerParameters, ofCaller: caller, to: &frame)
+						frame.next += 1
+					} else {
+						framesAbove.append(frame)
+						frame = twoWaysParametersFrame(of: caller)
 					}
+				} else {
+					twoWaysParametersByVariant[Int(frame.variant)] = frame.parameters
+					guard var callee = framesAbove.popLast() else { return frame.parameters }
+					adding(frame.parameters, ofCaller: frame.variant, to: &callee)
+					callee.next += 1
+					frame = callee
 				}
 			}
-			twoWaysParametersByVariant[Int(variant)] = parameters
-			return parameters
 		}
 		if bindsHolesPayloads, holdsCycle {
 			// A world built two ways takes each variant's parameters as its function's (`twoWaysParameters(of:)`), so a value
@@ -3152,10 +3206,35 @@ struct NodeRecords: Sendable {
 				// function (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:in:)`):
 				// the variant's own function hands its rebinding of the variant what it was itself handed, after what its loop
 				// rebinding hands the member (`loopRebindings`).
-				for rebinding in receivedFunctionRebindingsByBody[parent]?[member] ?? [] where !rebinding.passedArguments.isEmpty {
-					guard rebinding.property.label == world.property(of: declaration)?.label else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
-					call.passedArguments += rebinding.passedArguments.map { argument in
-						PassedArgument(parameterName: Self.receivedFunctionParameterName(of: argument, rebinding: rebinding.property.label), type: argument.type, value: .passedArgument(argument.parameterName), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+				// A rebinding of the member itself hands the member's function the same values at each level of the loop
+				// (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:bindsNothing:in:)`),
+				// which the variant's function hands it as the parent's body does: a value read of what the body holds under another
+				// name the variant's function takes reads the variant's parameter instead. The arguments follow the function's
+				// parameters, in the order of its rebindings.
+				let rebindings = receivedFunctionRebindingsByBody[parent]?[member] ?? []
+				let variantArguments = rebindings.filter { $0.property.label == world.property(of: declaration)?.label }.flatMap(\.passedArguments)
+				let variantTakes = Set(variantArguments.map(\.parameterName))
+				for rebinding in rebindings where !rebinding.passedArguments.isEmpty {
+					if rebinding.property.label == property.label {
+						let namesApart = Set(rebinding.passedArguments.map { Self.receivedFunctionParameterName(of: $0, rebinding: property.label) })
+						let handedByParent = Self.mockOverridesOfChildren(of: world.declaration(of: parent), in: world, slots: enteredSlots)
+						let readAsVariantTakes = variantArguments.compactMap { argument -> (name: String, replacement: String)? in
+							guard case let .passedArgument(name) = argument.value.resolvingHandedToChildrenByPlacingBody(to: handedByParent) else { return nil }
+							return (name, argument.parameterName)
+						}
+						for argument in rebinding.passedArguments where !namesApart.contains(argument.parameterName) {
+							var value = argument.value
+							for (name, replacement) in readAsVariantTakes {
+								value = value.readingPassedArgument(name, as: replacement)
+							}
+							guard value.passedArgumentNames.allSatisfy(variantTakes.contains) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+							call.passedArguments.append(PassedArgument(parameterName: Self.receivedFunctionParameterName(of: argument, rebinding: property.label), type: argument.type, value: value, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions))
+						}
+					} else {
+						guard rebinding.property.label == world.property(of: declaration)?.label else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+						call.passedArguments += rebinding.passedArguments.map { argument in
+							PassedArgument(parameterName: Self.receivedFunctionParameterName(of: argument, rebinding: rebinding.property.label), type: argument.type, value: .passedArgument(argument.parameterName), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+						}
 					}
 				}
 				calls[member] = call
@@ -3974,7 +4053,7 @@ extension NodeRecords {
 				case .cycle:
 					try .built(NodeRecords.cycleRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, children: children))
 				case .mockConstruction:
-					try .built(readingRootNames(of: variant, in: NodeRecords.mockDecoratedRecord(of: declaration, variant: variant, in: world, unavailableProperties: onlyIfAvailableAnswers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: instanceProperties, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)].filter { labelsReadAsCallersParameter[variant]?.contains($0.property.label) != true }, enteredSlots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration, sendableAutoclosureExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration, wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)].filter { labelsReadAsCallersParameter[variant]?.contains($0.key.label) != true && labelsTakenUnderTheirOwnName[variant]?.contains($0.key.label) != true }, instanceArgumentNames: mockNamesReadApart.instanceArgumentNames[variant] ?? [:], typesDeclaredEscaping: escaping, children: children)))
+					try .built(readingRootNames(of: variant, in: NodeRecords.mockDecoratedRecord(of: declaration, variant: variant, in: world, unavailableProperties: onlyIfAvailableAnswers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: instanceProperties, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)].filter { labelsReadAsCallersParameter[variant]?.contains($0.property.label) != true }, enteredSlots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration, sendableAutoclosureExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration, wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)].filter { labelsReadAsCallersParameter[variant]?.contains($0.key.label) != true && labelsTakenUnderTheirOwnName[variant]?.contains($0.key.label) != true }, instanceArgumentNames: (mockNamesReadApart.instanceArgumentNames[variant] ?? [:]).filter { !onlyIfAvailableAnswers.unavailableProperties(of: variant).contains($0.key) }, typesDeclaredEscaping: escaping, children: children)))
 				case .mockUnavailableDependency:
 					try .alias(NodeRecords.mockUnavailableDependencyRecord(of: declaration, in: world))
 				case .publicMockCall:
@@ -4189,5 +4268,18 @@ extension NodeRecords {
 			}
 		}
 		return .built(built)
+	}
+}
+
+extension NodeRecords {
+	/// A variant a world built two ways is asking its callers about for the parameters of its function
+	/// (`twoWaysParameters(of:)` in `init(walking:…)`): its parameters so far, the labels its tree reads from above that it does
+	/// not declare, its callers to ask, in order, and the next of them.
+	fileprivate struct TwoWaysParametersFrame {
+		let variant: VariantID
+		var parameters: [TypeFactsParameter]
+		let labelsReadFromAbove: Set<String>
+		let callers: [VariantID]
+		var next = 0
 	}
 }
