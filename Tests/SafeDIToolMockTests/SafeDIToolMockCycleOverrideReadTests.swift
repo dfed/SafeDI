@@ -1681,6 +1681,163 @@ struct SafeDIToolMockCycleOverrideReadTests: ~Copyable {
 		""")
 	}
 
+	/// `Leaf` is built twice: by `Mid`, on the cycle of `Top`, `Mid` and `Loop`, whose configuration holds its override,
+	/// and by `Holder`, which `Loop` builds beneath the edge the configurations leave out, so `Holder` has no configuration
+	/// to hand on. `Leaf`'s type is configured by `Mid`'s, but `Holder`'s `Leaf` is handed none: it is built with no
+	/// override, as 2.4.5 builds it, and `Mid`'s reads its own.
+	@Test
+	mutating func mock_buildsLeafWithNoOverride_whenParentBeneathEdgeConfigurationsLeaveOutHasNoConfigurationAndOtherDeclarationOfLeafTypeIsConfigured() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true)
+				public final class Top: Instantiable {
+				    public init(midBuilder: Instantiator<Mid>) { self.midBuilder = midBuilder }
+				    @Instantiated let midBuilder: Instantiator<Mid>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Mid: Instantiable {
+				    public init(loopBuilder: Instantiator<Loop>, leafBuilder: Instantiator<Leaf>) {
+				        self.loopBuilder = loopBuilder
+				        self.leafBuilder = leafBuilder
+				    }
+				    @Instantiated let loopBuilder: Instantiator<Loop>
+				    @Instantiated let leafBuilder: Instantiator<Leaf>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Loop: Instantiable {
+				    public init(topBuilder: Instantiator<Top>, holderBuilder: Instantiator<Holder>) {
+				        self.topBuilder = topBuilder
+				        self.holderBuilder = holderBuilder
+				    }
+				    @Instantiated let topBuilder: Instantiator<Top>
+				    @Instantiated let holderBuilder: Instantiator<Holder>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Holder: Instantiable {
+				    public init(innerLeafBuilder: Instantiator<Leaf>) { self.innerLeafBuilder = innerLeafBuilder }
+				    @Instantiated let innerLeafBuilder: Instantiator<Leaf>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Leaf: Instantiable {
+				    public init() {}
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.mockFiles["Top+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Top {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            midBuilder: Mid.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                midBuilder: midBuilder
+		            )
+		        }
+
+		        var midBuilder: Mid.SafeDIMockConfiguration { __safeDI_storage.midBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                midBuilder: Mid.SafeDIMockConfiguration
+		            ) {
+		                self.midBuilder = midBuilder
+		            }
+
+		            let midBuilder: Mid.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Top {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_midBuilder(__safeDI_entered: __safeDI_Entered<Mid.SafeDIMockConfiguration>) -> Mid {
+		            let loopBuilder = Instantiator<Loop> { __safeDI_loopBuilder(__safeDI_entered: __safeDI_entered.entering(1, Loop.SafeDIMockConfiguration())) }
+		            let leafBuilder = Instantiator<Leaf> {
+		                __safeDI_leafBuilder(safeDIOverrides: __safeDI_entered.configuration.leafBuilder)
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(loopBuilder, leafBuilder) } else { Mid(loopBuilder: loopBuilder, leafBuilder: leafBuilder) }
+		        }
+		        func __safeDI_loopBuilder(__safeDI_entered: __safeDI_Entered<Loop.SafeDIMockConfiguration>) -> Loop {
+		            let topBuilder = Instantiator<Top> { __safeDI_topBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.topBuilder)) }
+		            let holderBuilder = Instantiator<Holder>(__safeDI_holderBuilder)
+		            return Loop(topBuilder: topBuilder, holderBuilder: holderBuilder)
+		        }
+		        func __safeDI_topBuilder(__safeDI_entered: __safeDI_Entered<Top.SafeDIMockConfiguration>) -> Top {
+		            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.midBuilder)) }
+		            return Top(midBuilder: midBuilder)
+		        }
+		        func __safeDI_holderBuilder() -> Holder {
+		            let innerLeafBuilder = Instantiator<Leaf>(__safeDI_innerLeafBuilder)
+		            return Holder(innerLeafBuilder: innerLeafBuilder)
+		        }
+		        func __safeDI_innerLeafBuilder() -> Leaf {
+		            Leaf()
+		        }
+		        func __safeDI_leafBuilder(safeDIOverrides: (() -> Leaf)?) -> Leaf {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Leaf() }
+		        }
+		        let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.midBuilder)) }
+		        return Top(midBuilder: midBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Top {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            midBuilder: Mid.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Instantiator<Mid>) -> Top)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                midBuilder: midBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var midBuilder: Mid.SafeDIMockConfiguration { __safeDI_storage.midBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Instantiator<Mid>) -> Top)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                midBuilder: Mid.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Instantiator<Mid>) -> Top)?
+		            ) {
+		                self.midBuilder = midBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let midBuilder: Mid.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Instantiator<Mid>) -> Top)?
+		        }
+		    }
+		}
+		#endif
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
