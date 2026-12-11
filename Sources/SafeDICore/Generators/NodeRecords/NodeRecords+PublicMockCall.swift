@@ -496,8 +496,12 @@ extension NodeRecords {
 		guard isPassedNil || !(passesNil && handsDeclaration) || (world.isMockWorld && !isInsideFillTree) else { throw .onlyIfAvailable }
 		// A call inside a fill's tree reads its label by name inside the fill's function, which sees every name its caller's
 		// body declares, a later one too: where every caller passes `nil`, the walk passes `nil`, which the record spells, inside
-		// fills of two calls too.
-		return rootPassesNilOfAnotherType || (!isPassedNil && isInsideFillTree && passesNil) ? .nil : .binding(label: dependency.property.label)
+		// fills of two calls too. The root's `nil` of a label `mock()` takes of another type is one route's `nil`, as a call
+		// answered by nothing is: where another route hands a declaration, the record reads the label, so that route passes
+		// its value, and the layout keeps the function apart on the root's route, whose read resolves to the value of the
+		// other type and so passes `nil`, as 2.4.5 does on each route; spelling `nil` here would pass it on every route
+		// (mock_passesFirstsHolderToCallAndSecondsNil_whenOneRouteToCallReachesRootTakingLabelOfAnotherType).
+		return (rootPassesNilOfAnotherType && !handsDeclaration) || (!isPassedNil && isInsideFillTree && passesNil) ? .nil : .binding(label: dependency.property.label)
 	}
 
 	/// A variant, with the position of a read in its run of keys, and whether the call the walk started from is built
@@ -826,12 +830,11 @@ extension NodeRecords {
 		)
 		// A call a public mock's root promotes reads the value `mock()` takes for it first, as every node the root promotes
 		// does (`mockConstructionRecord`), and as the walk passes it (`ScopeGenerator.passing(_:orBuilding:)`): a constant
-		// in its construction, a wrapper around the binding of the wrapper its function builds the value of.
+		// built in line in its construction, and one built in a function, like a wrapper, around the binding of its call,
+		// since the function's body does not read `mock()`'s parameters.
 		let promotesConstant = property.propertyType.isConstant
 		let promotedAlternatives = promotesConstant ? inputs.promotedParameterName.map { [publicMockPromotedAlternative(named: $0, of: property.typeDescription.unwrapped)] } ?? [] : []
-		if !promotesConstant, let promotedParameterName = inputs.promotedParameterName {
-			record.wrapperValueTriedFirst = promotedParameterName
-		}
+		record.wrapperValueTriedFirst = inputs.promotedParameterName
 		record.sharingFields = PlaceSharingFields(passedArguments: passedArguments, constructionValue: nil, alternatives: promotedAlternatives + alternatives, argumentValues: argumentValues, functionReturnType: nil)
 		// An erased call's function returns the property's type, as an erased construction's does. So does a call's function
 		// that tries a value of the property's type first, the override closure's or the one `mock()` takes for a call it

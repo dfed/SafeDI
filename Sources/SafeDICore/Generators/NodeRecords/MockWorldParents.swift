@@ -63,6 +63,12 @@ final class MockWorldParents {
 		sharedParents.isSentToActor(ofShared: declaration)
 	}
 
+	/// Whether a declaration above `declaration` on a path by which the world reaches it is built in a `@Sendable`
+	/// function (`MockWorldSharedParents.isReachedInsideSendableFunction(ofShared:)`).
+	func isReachedInsideSendableFunction(_ declaration: DeclarationID) -> Bool {
+		sharedParents.isReachedInsideSendableFunction(ofShared: declaration)
+	}
+
 	/// Whether the world reaches `declaration` through exactly one parent. A deliberate gap: a world that takes rows keeps
 	/// refusing a child of a `@Sendable` node with another parent, since rows answer parents from the shared graph, which no
 	/// world logs; a world built whole lays it out (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`).
@@ -493,6 +499,7 @@ enum MockWorldAnswerAbove: Hashable, Sendable {
 /// One question a record asks of its declaration's parents in one world (`MockWorldParents`), with its argument.
 enum MockWorldParentsQuestion: Hashable, Sendable {
 	case isSentToActor(DeclarationID)
+	case isReachedInsideSendableFunction(DeclarationID)
 	case hasExactlyOneParent(DeclarationID)
 	case firstParentCapturesOverridesLocal(DeclarationID)
 	case answersAbove(DeclarationID, reading: Property)
@@ -503,6 +510,7 @@ enum MockWorldParentsQuestion: Hashable, Sendable {
 	var name: String {
 		switch self {
 		case .isSentToActor: "isSentToActor"
+		case .isReachedInsideSendableFunction: "isReachedInsideSendableFunction"
 		case .hasExactlyOneParent: "hasExactlyOneParent"
 		case .firstParentCapturesOverridesLocal: "firstParentCapturesOverridesLocal"
 		case .answersAbove: "answersAbove"
@@ -515,7 +523,7 @@ enum MockWorldParentsQuestion: Hashable, Sendable {
 	/// a read only if available reads, or the label asked of the mock root's bindings.
 	var argument: String {
 		switch self {
-		case let .isSentToActor(declaration), let .hasExactlyOneParent(declaration), let .firstParentCapturesOverridesLocal(declaration):
+		case let .isSentToActor(declaration), let .isReachedInsideSendableFunction(declaration), let .hasExactlyOneParent(declaration), let .firstParentCapturesOverridesLocal(declaration):
 			"d\(declaration)"
 		case let .answersAbove(declaration, property), let .renameAnswers(declaration, property):
 			"d\(declaration) \(property.asSource)"
@@ -529,6 +537,8 @@ enum MockWorldParentsQuestion: Hashable, Sendable {
 		switch self {
 		case let .isSentToActor(declaration):
 			"\(parents.isSentToActor(declaration))"
+		case let .isReachedInsideSendableFunction(declaration):
+			"\(parents.isReachedInsideSendableFunction(declaration))"
 		case let .hasExactlyOneParent(declaration):
 			"\(parents.hasExactlyOneParent(declaration))"
 		case let .firstParentCapturesOverridesLocal(declaration):
