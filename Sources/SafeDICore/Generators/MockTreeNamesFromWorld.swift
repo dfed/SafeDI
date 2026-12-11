@@ -714,7 +714,9 @@ enum MockTreeNamesFromWorld {
 					isOnComponentStack.remove(member)
 					componentByDeclaration[Int(member)] = component
 					members.append(member)
-					if member == frame.declaration { break }
+					if member == frame.declaration {
+						break
+					}
 				}
 				var twinCount = 0
 				var reachesTwinBeneath = false
