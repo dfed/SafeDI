@@ -577,6 +577,21 @@ extension TypeFactsGraph {
 				}
 				return false
 			}
+			/// Whether a path from `start` inside path set `component` that passes none of `avoided` reaches `target`, each
+			/// state and step once.
+			func pathSetReaches(_ target: Int, from start: Int, avoidingAll avoided: Set<Int>, in component: Int) -> Bool {
+				guard !avoided.contains(start) else { return false }
+				var isReached: Set<Int> = [start]
+				var pending = [start]
+				while let state = pending.popLast() {
+					work += 1
+					guard state != target else { return true }
+					for step in steps(of: state) where !step.entersFill && componentByState[step.target] == component && !avoided.contains(step.target) && isReached.insert(step.target).inserted {
+						pending.append(step.target)
+					}
+				}
+				return false
+			}
 			/// The states of path set `component` whose scopes declare `label` before one of their steps into the set. A body builds its children in order, so a declaration built after
 			/// every step's child is no declaration on the paths through the state (2.4.5's builder of the child is declared
 			/// before it, and reads the label from above). One built before only some is counted too: any declarer on the paths
@@ -715,6 +730,30 @@ extension TypeFactsGraph {
 								return declarer == entry || !pathSetReaches(target, from: entry, avoiding: declarer, in: component) ? .some(declaration) : nil
 							}
 						}
+						/// Every declaration that is first on some path entered at `entry` to `target`, a state of the set other than
+						/// the entry, before `target` adds its own, and `nil` where some path declares none, in state order: where
+						/// `firstDeclaration(reaching:)` does not decide one for every path, the place a call builds says which
+						/// (`NodeRecords`' entered places), so the fold records each candidate. A declarer on the paths that another
+						/// always precedes is recorded too, which only adds a declaration a finding names.
+						func candidateFirstDeclarations(reaching target: Int) -> [Int?] {
+							if let declaration = declarers[entry] {
+								return [declaration]
+							} else {
+								let onPaths = declarers.keys.sorted().filter { declarer in
+									declarer != target && pathSetReaches(declarer, from: entry, avoiding: target, in: component) && pathSetReaches(target, from: declarer, avoiding: entry, in: component)
+								}
+								var candidates = [Int?]()
+								if pathSetReaches(target, from: entry, avoidingAll: Set(onPaths), in: component) {
+									candidates.append(nil)
+								}
+								for declarer in onPaths {
+									if let declaration = declarers[declarer], !candidates.contains(declaration) {
+										candidates.append(declaration)
+									}
+								}
+								return candidates
+							}
+						}
 						let members = membersByComponent[component].sorted()
 						/// The first declaration of the label on the paths entered at `entry` to `target`, by each of the target's
 						/// parents on them: one for every parent where `firstDeclaration(reaching:)` decides it, and otherwise each
@@ -722,22 +761,28 @@ extension TypeFactsGraph {
 						/// paths to the parent. A call closing on the target from beneath passes what its place received
 						/// (`NodeRecords`' closed-on arguments), so only the parents that build the target's place count; `nil`
 						/// where the fold does not decide it.
-						func firstDeclarations(reaching target: Int) -> [(parent: Int, first: Int?)]? {
+						func firstDeclarations(reaching target: Int) -> [(parent: Int, first: Int?)] {
 							let parents = pathSetParents(of: target, enteredAt: entry, in: component)
 							if let whole = firstDeclaration(reaching: target) {
 								return parents.map { ($0, whole) }
 							} else {
 								var firsts = [(parent: Int, first: Int?)]()
 								for parent in parents {
-									guard parent != entry, let declaration = declarers[parent], case .some(nil) = firstDeclaration(reaching: parent) else { return nil }
-									firsts.append((parent, declaration))
+									if parent != entry, let declaration = declarers[parent], case .some(nil) = firstDeclaration(reaching: parent) {
+										firsts.append((parent, declaration))
+									} else {
+										// Paths through the parent differ in their first declaration: each candidate is first on some.
+										for first in candidateFirstDeclarations(reaching: target) {
+											firsts.append((parent, first))
+										}
+									}
 								}
 								return firsts
 							}
 						}
 						for reentering in members where !reenteringEdges(of: reentering).isEmpty {
 							// A path that enters the set at the re-entering state meets no state of the set before it.
-							guard let firsts = reentering == entry ? [(frame.state, firstAbove)] : firstDeclarations(reaching: reentering) else { return .closesCycle }
+							let firsts = reentering == entry ? [(frame.state, firstAbove)] : firstDeclarations(reaching: reentering)
 							guard let property = property(of: stateKeys[reentering].declaration) else { continue }
 							let calledType = scope(of: stateKeys[reentering].declaration).instantiable.concreteInstantiable
 							for case let (parent, first?) in firsts {
@@ -754,16 +799,10 @@ extension TypeFactsGraph {
 							var firstsBeforeMember: [Int?]?
 							for exit in steps(of: member).reversed() where reachesReentry.contains(exit.target) && (exit.entersFill || componentByState[exit.target] != component) {
 								if firstsBeforeMember == nil {
-									firstsBeforeMember = member == entry ? [firstAbove] : firstDeclaration(reaching: member).map { [$0] } ?? firstDeclarations(reaching: member).map { firsts in
-										var distinct = [Int?]()
-										for (_, first) in firsts where !distinct.contains(first) {
-											distinct.append(first)
-										}
-										return distinct
-									}
+									firstsBeforeMember = member == entry ? [firstAbove] : firstDeclaration(reaching: member).map { [$0] } ?? candidateFirstDeclarations(reaching: member)
 								}
 								// No declaration before the member leaves the first to the path beneath the exit.
-								guard let firsts = firstsBeforeMember else { return .closesCycle }
+								let firsts = firstsBeforeMember ?? []
 								for first in firsts {
 									takenSteps.append((Frame(state: member, firstDeclaration: first, parent: nil, cycleEntry: nil, membersOnPath: []), exit))
 								}
