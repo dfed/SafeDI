@@ -333,6 +333,17 @@ struct AliasPlaceRecord: Sendable {
 	/// look-up finds the label declared non-optional: a `@Sendable` copy of the function that only calls handing the wrapper
 	/// reach takes it non-optional (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other rename.
 	var textReadingNonOptionalWrapper: String?
+	/// The text of a rename whose `text` reads a lazy wrapper's instance, reading its fulfilling label as a value instead,
+	/// for a place where the type key's look-up finds the label declared as a value: a cycle member's function that takes
+	/// the label as a value, as it does where one call holds the wrapper and another the value
+	/// (`TypeKeyLayout.parameterType(combining:)`), as 2.4.6 writes it there
+	/// (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other rename.
+	var textReadingValue: String?
+	/// The text of a rename whose `text` reads a non-optional lazy wrapper's instance, reading it through the optional
+	/// instead (`x?.instance`), for a place where the type key's look-up finds the wrapper declared optional: a cycle
+	/// member's function that takes the wrapper optionally, as it does where a call passes `nil`
+	/// (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other rename.
+	var textReadingOptionalWrapper: String?
 	/// The names of the functions the text calls, compared as text: where sharing would name a callee apart, the engine
 	/// rewrites the name in the text or keeps the place one per path, never assuming the name stays.
 	var calledFunctionNames = [String]()
