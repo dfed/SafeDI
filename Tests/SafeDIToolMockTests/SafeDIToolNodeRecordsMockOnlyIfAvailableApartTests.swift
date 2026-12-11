@@ -657,6 +657,290 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		""")
 	}
 
+	/// `Hub`’s mock builds `Feed` in a `@Sendable` builder, which builds `Hub` again and `Tray`, whose `Panel` receives
+	/// `hubBuilder` and `feedBuilder` only if available; `Hub`’s own builder of itself makes the world hold a cycle. A
+	/// scope still being built around one call of `Panel`’s builder hides a label `Panel` reads from it, and the calls
+	/// answer `Panel`’s reads of it in more than one way, so each call passes `Panel`’s one function its own answer, and
+	/// the values are the walk’s (graph fuzzer seed 8034638).
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesEachCallsOwnAnswer_whenScopeBeingBuiltHidesLabelFromOneCallOfBuilderInSendableCycle() async throws {
+		let files = [
+			"Feed.swift": """
+			@Instantiable
+			public final class Feed: Instantiable, Sendable {
+			    public init(hubBuilder: SendableInstantiator<Hub>, trayBuilder: SendableInstantiator<Tray>) {
+			        self.hubBuilder = hubBuilder
+			        self.trayBuilder = trayBuilder
+			    }
+
+			    @Instantiated let hubBuilder: SendableInstantiator<Hub>
+			    @Instantiated let trayBuilder: SendableInstantiator<Tray>
+			}
+			""",
+			"Panel.swift": """
+			@Instantiable
+			public final class Panel: Instantiable, Sendable {
+			    public init(feedBuilder: SendableInstantiator<Feed>?, hubBuilder: SendableInstantiator<Hub>?) {
+			        self.feedBuilder = feedBuilder
+			        self.hubBuilder = hubBuilder
+			    }
+
+			    @Received(onlyIfAvailable: true) let feedBuilder: SendableInstantiator<Feed>?
+			    @Received(onlyIfAvailable: true) let hubBuilder: SendableInstantiator<Hub>?
+			}
+			""",
+			"Hub.swift": """
+			@Instantiable(generateMock: true)
+			public final class Hub: Instantiable, Sendable {
+			    public init(feedBuilder: SendableInstantiator<Feed>, nextHubBuilder: SendableInstantiator<Hub>) {
+			        self.feedBuilder = feedBuilder
+			        self.nextHubBuilder = nextHubBuilder
+			    }
+
+			    @Instantiated let feedBuilder: SendableInstantiator<Feed>
+			    @Instantiated let nextHubBuilder: SendableInstantiator<Hub>
+			}
+			""",
+			"Tray.swift": """
+			@Instantiable
+			public final class Tray: Instantiable, Sendable {
+			    public init(panelBuilder: SendableInstantiator<Panel>) {
+			        self.panelBuilder = panelBuilder
+			    }
+
+			    @Received let panelBuilder: SendableInstantiator<Panel>
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["Hub+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Hub {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            feedBuilder: Feed.SafeDIMockConfiguration = .init(),
+		            panelBuilder: (@Sendable (SendableInstantiator<Feed>?, SendableInstantiator<Hub>?) -> Panel)? = nil,
+		            nextHubBuilder: Hub.SafeDIMockConfiguration = .init(),
+		            hubBuilder: SendableInstantiator<Hub>? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                feedBuilder: feedBuilder,
+		                panelBuilder: panelBuilder,
+		                nextHubBuilder: nextHubBuilder
+		            )
+		            self.hubBuilder = hubBuilder
+		        }
+
+		        var feedBuilder: Feed.SafeDIMockConfiguration { __safeDI_storage.feedBuilder }
+		        var panelBuilder: (@Sendable (SendableInstantiator<Feed>?, SendableInstantiator<Hub>?) -> Panel)? { __safeDI_storage.panelBuilder }
+		        var nextHubBuilder: Hub.SafeDIMockConfiguration { __safeDI_storage.nextHubBuilder }
+		        let hubBuilder: SendableInstantiator<Hub>?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                feedBuilder: Feed.SafeDIMockConfiguration,
+		                panelBuilder: (@Sendable (SendableInstantiator<Feed>?, SendableInstantiator<Hub>?) -> Panel)?,
+		                nextHubBuilder: Hub.SafeDIMockConfiguration
+		            ) {
+		                self.feedBuilder = feedBuilder
+		                self.panelBuilder = panelBuilder
+		                self.nextHubBuilder = nextHubBuilder
+		            }
+
+		            let feedBuilder: Feed.SafeDIMockConfiguration
+		            let panelBuilder: (@Sendable (SendableInstantiator<Feed>?, SendableInstantiator<Hub>?) -> Panel)?
+		            let nextHubBuilder: Hub.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Hub {
+		        let hubBuilder: SendableInstantiator<Hub>? = safeDIOverrides.hubBuilder
+		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		        }
+		        nonisolated final class __safeDI_Place: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: found.configuration, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        nonisolated struct __safeDI_Hub_LoopOverrides: Sendable {
+		            let feedBuilder: Feed.SafeDIMockConfiguration
+		        }
+		        let __safeDI_feedBuilder__overrides = safeDIOverrides.feedBuilder
+		        let __safeDI_panelBuilder__safeDIBuilder = safeDIOverrides.panelBuilder
+		        let __safeDI_Hub_loopConfiguration = __safeDI_Hub_LoopOverrides(feedBuilder: __safeDI_feedBuilder__overrides)
+		        @Sendable nonisolated func __safeDI_feedBuilder(__safeDI_entered: __safeDI_Entered<Feed.SafeDIMockConfiguration>, __safeDI_Hub_loopConfiguration: __safeDI_Hub_LoopOverrides) -> Feed {
+		            let panelBuilder = SendableInstantiator<Panel> {
+		                __safeDI_panelBuilder(__safeDI_Hub_loopConfiguration: __safeDI_Hub_loopConfiguration)
+		            }
+		            let hubBuilder = SendableInstantiator<Hub> { __safeDI_hubBuilder(__safeDI_Hub_loopConfiguration: __safeDI_Hub_loopConfiguration, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.hubBuilder, nearestOfType: true)) }
+		            let __safeDI_trayBuilder__safeDIBuilder = __safeDI_entered.configuration.trayBuilder
+		            let trayBuilder = SendableInstantiator<Tray> {
+		                __safeDI_trayBuilder(panelBuilder: panelBuilder, safeDIOverrides: __safeDI_trayBuilder__safeDIBuilder)
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(hubBuilder, trayBuilder) } else { Feed(hubBuilder: hubBuilder, trayBuilder: trayBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_hubBuilder(__safeDI_Hub_loopConfiguration: __safeDI_Hub_LoopOverrides, __safeDI_entered: __safeDI_Entered<Hub.SafeDIMockConfiguration>) -> Hub {
+		            let feedBuilder = SendableInstantiator<Feed> { __safeDI_feedBuilder(__safeDI_entered: __safeDI_entered.entering(0, Feed.SafeDIMockConfiguration()), __safeDI_Hub_loopConfiguration: __safeDI_Hub_loopConfiguration) }
+		            let nextHubBuilder = SendableInstantiator<Hub> { __safeDI_hubBuilder(__safeDI_Hub_loopConfiguration: __safeDI_Hub_loopConfiguration, __safeDI_entered: __safeDI_entered.entering(2, Hub.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(feedBuilder, nextHubBuilder) } else { Hub(feedBuilder: feedBuilder, nextHubBuilder: nextHubBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_panelBuilder(__safeDI_Hub_loopConfiguration: __safeDI_Hub_LoopOverrides) -> Panel {
+		            let feedBuilder = SendableInstantiator<Feed> { __safeDI_feedBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Hub_loopConfiguration.feedBuilder), __safeDI_Hub_loopConfiguration: __safeDI_Hub_loopConfiguration) }
+		            return if let safeDIBuilder = __safeDI_panelBuilder__safeDIBuilder { safeDIBuilder(feedBuilder, hubBuilder) } else { Panel(feedBuilder: feedBuilder, hubBuilder: hubBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_trayBuilder(panelBuilder: SendableInstantiator<Panel>, safeDIOverrides: (@Sendable (SendableInstantiator<Panel>) -> Tray)?) -> Tray {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(panelBuilder) } else { Tray(panelBuilder: panelBuilder) }
+		        }
+		        let feedBuilder = SendableInstantiator<Feed> { __safeDI_feedBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_feedBuilder__overrides), __safeDI_Hub_loopConfiguration: __safeDI_Hub_loopConfiguration) }
+		        let panelBuilder = SendableInstantiator<Panel> {
+		            __safeDI_panelBuilder(__safeDI_Hub_loopConfiguration: __safeDI_Hub_loopConfiguration)
+		        }
+		        let __safeDI_nextHubBuilder__overrides = safeDIOverrides.nextHubBuilder
+		        @Sendable nonisolated func __safeDI_nextHubBuilder(__safeDI_entered: __safeDI_Entered<Hub.SafeDIMockConfiguration>) -> Hub {
+		            let feedBuilder = SendableInstantiator<Feed> { __safeDI_feedBuilder_(__safeDI_entered: __safeDI_entered.entering(0, Feed.SafeDIMockConfiguration()), __safeDI_Hub_loopConfiguration: __safeDI_Hub_loopConfiguration) }
+		            let nextHubBuilder = SendableInstantiator<Hub> { __safeDI_nextHubBuilder(__safeDI_entered: __safeDI_entered.entering(2, Hub.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(feedBuilder, nextHubBuilder) } else { Hub(feedBuilder: feedBuilder, nextHubBuilder: nextHubBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_feedBuilder_(__safeDI_entered: __safeDI_Entered<Feed.SafeDIMockConfiguration>, __safeDI_Hub_loopConfiguration: __safeDI_Hub_LoopOverrides) -> Feed {
+		            let hubBuilder = SendableInstantiator<Hub> { __safeDI_hubBuilder_(__safeDI_Hub_loopConfiguration: __safeDI_Hub_loopConfiguration, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.hubBuilder, nearestOfType: true)) }
+		            let __safeDI_trayBuilder__safeDIBuilder = __safeDI_entered.configuration.trayBuilder
+		            let trayBuilder = SendableInstantiator<Tray> {
+		                __safeDI_trayBuilder(panelBuilder: panelBuilder, safeDIOverrides: __safeDI_trayBuilder__safeDIBuilder)
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(hubBuilder, trayBuilder) } else { Feed(hubBuilder: hubBuilder, trayBuilder: trayBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_hubBuilder_(__safeDI_Hub_loopConfiguration: __safeDI_Hub_LoopOverrides, __safeDI_entered: __safeDI_Entered<Hub.SafeDIMockConfiguration>) -> Hub {
+		            let feedBuilder = SendableInstantiator<Feed> { __safeDI_feedBuilder_(__safeDI_entered: __safeDI_entered.entering(0, Feed.SafeDIMockConfiguration()), __safeDI_Hub_loopConfiguration: __safeDI_Hub_loopConfiguration) }
+		            let nextHubBuilder = SendableInstantiator<Hub> { __safeDI_nextHubBuilder(__safeDI_entered: __safeDI_entered.entering(2, Hub.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(feedBuilder, nextHubBuilder) } else { Hub(feedBuilder: feedBuilder, nextHubBuilder: nextHubBuilder) }
+		        }
+		        let nextHubBuilder = SendableInstantiator<Hub> { __safeDI_nextHubBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_nextHubBuilder__overrides, nearestOfType: true)) }
+		        return Hub(feedBuilder: feedBuilder, nextHubBuilder: nextHubBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Hub {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            _ safeDIBuilder: (@Sendable (SendableInstantiator<Feed>, SendableInstantiator<Hub>) -> Hub)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (SendableInstantiator<Feed>, SendableInstantiator<Hub>) -> Hub)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                safeDIBuilder: (@Sendable (SendableInstantiator<Feed>, SendableInstantiator<Hub>) -> Hub)?
+		            ) {
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let safeDIBuilder: (@Sendable (SendableInstantiator<Feed>, SendableInstantiator<Hub>) -> Hub)?
+		        }
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Hub+SafeDIMock.swift"] ?? "")")
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: files, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: files, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Hub.mock().feedBuilder.instantiate().trayBuilder.instantiate().panelBuilder.instantiate().hubBuilder == nil"),
+				DifferentialValueProbe("Hub.mock().feedBuilder.instantiate().trayBuilder.instantiate().panelBuilder.instantiate().feedBuilder == nil"),
+				DifferentialValueProbe("Hub.mock().nextHubBuilder.instantiate().feedBuilder.instantiate().trayBuilder.instantiate().panelBuilder.instantiate().hubBuilder == nil"),
+				DifferentialValueProbe("Hub.mock(safeDIOverrides: .init(hubBuilder: SendableInstantiator<Hub> { Hub.mock() })).feedBuilder.instantiate().trayBuilder.instantiate().panelBuilder.instantiate().hubBuilder == nil"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
 	/// `Pane`’s builder on a cycle serves the place beneath `pane`, where `Screen`’s lazy `entry` pins the label, and the
 	/// alias’s `paneBuilder`, which reads the mock root’s `entry: Instantiator<Entry>?`, bound under the label itself: the
 	/// one function takes `entry` as a parameter, which `pane`’s body binds to `nil` and the root’s call passes the

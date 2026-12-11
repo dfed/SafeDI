@@ -194,7 +194,15 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// A seam's parameters, and what a mock root binds before its nodes, are available throughout the tree, each the
 		// nearest declaration of its label.
 		var rootContext = [String: [Binding]]()
-		for parameter in rootParameters where labels.contains(parameter.label) {
+		// A public mock's parameter for a child it promotes is no declaration of the child's label: the child's node binds
+		// the label, reading that parameter first, where the root builds it, so a receive only if available of the label
+		// built before the child is passed `nil`, as production builds it (graph fuzzer seed 9109793).
+		let promotedParameters: Set<Property> = world.mockRootNames.publicMock.map { publicMock in
+			Set(publicMock.promotedProperties.map { property in
+				Property(label: publicMock.promotedParameterNames[property] ?? property.label, typeDescription: .optional(property.typeDescription.unwrapped))
+			})
+		} ?? []
+		for parameter in rootParameters where labels.contains(parameter.label) && !promotedParameters.contains(parameter) {
 			// A deferred parameter is held in a wrapper of its own, and a wrapper parameter offers its instance.
 			let instanceProperty = parameter.asLazilyInstantiatedInstancePropertyOfDeclaredBinding ?? parameter.asUnwrappedProperty
 			let rootWrappersInstance = rootLazilyInstantiatedInstanceProperties.contains(instanceProperty) ? instanceProperty : nil
@@ -233,7 +241,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// the call is no such declaration: the world's sibling order, as the tree's, builds what a call's fills read before
 		// the call wherever it can, so one built after it answers the read nothing there.
 		var labelsDeclaredOutOfReachAboveByVariant = [Set<String>](repeating: [], count: world.variantCount)
-		// By variant, in a production world, the labels renamed only if available whose nearest declaration a cycle member's
+		// By variant, the labels renamed only if available whose nearest declaration a cycle member's
 		// function on some path to the variant takes as an optional cycle parameter (`takesOptionallyAsCycleParameter`), with
 		// no declaration of the label between: the variant's renames of such a label read that optional parameter, as the
 		// tree's function binds it, whatever the declaration above the cycle is.
@@ -285,16 +293,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 			let edges = world.edges(from: declaration)
 			// A cycle member's function takes each label it reads from above as a cycle parameter, optionally where nothing in
 			// it requires the label; a declaration the node itself makes inside its function hides that parameter.
-			var labelsReadThroughOptionalCycleParameter = Set<String>()
-			if !world.isMockWorld {
-				labelsReadThroughOptionalCycleParameter = labelsReadThroughOptionalCycleParameterByVariant[Int(variant)]
-				if world.isOnCycle(declaration) {
-					for label in renamedLabels where Self.takesOptionallyAsCycleParameter(label, variant, in: world) {
-						labelsReadThroughOptionalCycleParameter.insert(label)
-					}
+			var labelsReadThroughOptionalCycleParameter = labelsReadThroughOptionalCycleParameterByVariant[Int(variant)]
+			if world.isOnCycle(declaration) {
+				for label in renamedLabels where Self.takesOptionallyAsCycleParameter(label, variant, in: world) {
+					labelsReadThroughOptionalCycleParameter.insert(label)
 				}
-				labelsReadThroughOptionalCycleParameter = labelsReadThroughOptionalCycleParameter.filter { contextInside[$0] == callContext[$0] }
 			}
+			labelsReadThroughOptionalCycleParameter = labelsReadThroughOptionalCycleParameter.filter { contextInside[$0] == callContext[$0] }
 			let positionByEdgeIndex = world.edgeFacts(from: declaration).map(\.buildPosition)
 			// The records of a filled seam call, made once for the call rather than once for each fill it builds. A call of a
 			// public mock has records of another kind (`PublicMockFilledCallRecords`), which a seam call's never make.
@@ -501,15 +506,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// world with a cycle the variant's one function can be hoisted where the call that sees the label is made,
 						// so a read beneath it would find the declaration the walk's copy passes `nil` for at the other call
 						// (corpus seed 21). There each such label is taken from the calls as a parameter: by the function, or the
-						// caller's function it is called in, or, where the calls of the callee answer each read of the label `nil`
-						// or a value (`answersPerCall(_:_:in:)`), by every function that reads it so, which each call passes its
-						// own answer (`labelsAnsweredPerCall`); otherwise the world is refused. A callee whose tree reads no such label from above, which a place of its tree declares before
-						// any read, is passed none, so where its function is written does not matter (`takesAsParameters(_:_:in:)`).
+						// caller's function it is called in, or by every function that reads it, which each call passes its own
+						// answer (`labelsAnsweredPerCall`), whether the calls answer a read `nil` at some calls and a value at others
+						// or one way at all of them (graph fuzzer seed 8034638, where 2.4.5 writes each call's answer). A callee whose
+						// tree reads no such label from above, which a place of its tree declares before any read, is passed none, so
+						// where its function is written does not matter (`takesAsParameters(_:_:in:)`).
 						if holdsCycle {
 							for label in labelsSeenHiddenAtOneCall.sorted() where !Self.takesAsParameters([label], callee, in: world) && !Self.takesAsParameter(label, variant, in: world) && !Self.answersNilAtEveryCall(label, callee, in: world) {
-								guard Self.answersPerCall(label, callee, in: world) else {
-									throw .onlyIfAvailableAnsweredApart
-								}
 								labelsAnsweredPerCall.insert(label)
 							}
 						}
@@ -636,13 +639,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 					}
 					if let binding {
 						renameCallerByVariant[Int(callee)] = (variant, fulfillingProperty.label)
-						// In production, a function a lazy cycle closes on that takes the fulfilling label as a cycle parameter
+						// In production and in a mock's world alike, a function a lazy cycle closes on that takes the fulfilling label as a cycle parameter
 						// takes it optionally where no read of it in the function requires it (`CycleParameter`), and the
 						// rename reads that parameter, whatever the call's declaration is. A lazy wrapper the call declares is the
 						// parameter itself, as it is declared, whose instance the rename reads (`TypeFactsWorld.parameterType(of:_:arrivals:)`).
 						// So does a rename beneath such a function, of a type off the cycle, that reads the parameter
 						// (`labelsReadThroughOptionalCycleParameterByVariant`).
-						let readsOptionalCycleParameter = !world.isMockWorld && binding.property.asLazilyInstantiatedInstanceProperty == nil
+						let readsOptionalCycleParameter = binding.property.asLazilyInstantiatedInstanceProperty == nil
 							&& (world.isOnCycle(declaration) && Self.takesOptionallyAsCycleParameter(fulfillingProperty.label, variant, in: world)
 								|| isBoundFromAbove && labelsReadThroughOptionalCycleParameter.contains(fulfillingProperty.label))
 						if binding.property.asLazilyInstantiatedInstanceProperty != nil {
@@ -789,9 +792,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 	}
 
 	/// Whether the function of `variant` reads `label` and takes it from its calls as a parameter
-	/// (`TypeFactsOutcome.parameter`) at each read of it.
+	/// (`TypeFactsOutcome.parameter`) at each read of it that carries a value. A read that only keys the variant
+	/// (`ReadChannel.carriesValue`), such as a mock root's pin of the label, is no read of the parameter.
 	private static func takesAsParameter(_ label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts) -> Bool {
-		let outcomes = zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)).filter { read, _ in world.text(ofLabel: world.read(read).label) == label }.map(\.1)
+		let outcomes = zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)).filter { read, _ in world.read(read).channel.carriesValue && world.text(ofLabel: world.read(read).label) == label }.map(\.1)
 		return !outcomes.isEmpty && outcomes.allSatisfy { $0 == .parameter }
 	}
 
@@ -1205,25 +1209,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 		/// available reads through it (`optionalWrappersInstancesRead(by:)`).
 		var optionalWrappersInstance: Property?
 
-		/// This declaration as two calls' declarations are compared when they merge: why a declaration is hidden is no part
-		/// of what a call sees, and a merge keeps it if either call's declaration has it.
-		var comparedForMerging: Binding {
-			var binding = self
-			binding.isHiddenByScopeBeingBuilt = false
-			return binding
-		}
-
 		/// Whether a read of `property` is of the instance of the wrapper a seam's root holds.
 		/// - Throws: `lazy` where only some of the calls that see this declaration see that wrapper.
 		func readsRootWrappersInstance(_ property: Property) throws(NodeRecordRefusal) -> Bool {
 			let readsInstance = rootWrappersInstance == property.asUnwrappedProperty
 			guard !(readsInstance && readsRootWrappersInstanceAtSomeCalls) else { throw .lazy }
 			return readsInstance
-		}
-
-		/// The declaration of the unwrapped form of the property, built as this one is.
-		var unwrapped: Binding {
-			Binding(property: property.asUnwrappedProperty, state: state, rootWrappersInstance: rootWrappersInstance, readsRootWrappersInstanceAtSomeCalls: readsRootWrappersInstanceAtSomeCalls, isHiddenByScopeBeingBuilt: isHiddenByScopeBeingBuilt)
 		}
 	}
 

@@ -340,9 +340,148 @@ struct SafeDIToolMockCycleReceiveWalkTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Screen0+SafeDIMock.swift"] ?? "")")
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_passesTheBindingAroundTheRing_whenAThousandScreensOfARingEachReceiveItOnAHalfMegabyteStack() async throws {
+		// Each screen's builder function, which the root's two entries into the ring share, reads `context` from the function
+		// of the screen before it, which reads it from the one before that: a fold that asked each caller by calling itself
+		// overflowed a thread of half a megabyte about sixty screens in.
+		let output = try await withHalfMegabyteStack {
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.ring(of: 1_000),
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				// The ring of five below is compiled instead.
+				skipCompileVerification: true,
+			)
+		}
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == Self.ringRootMock(of: 1_000))
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_passesTheBindingAroundTheRing_whenFiveScreensOfARingEachReceiveItOnAHalfMegabyteStack() async throws {
+		let output = try await withHalfMegabyteStack {
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.ring(of: 5),
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == Self.ringRootMock(of: 5), "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// A ring of `count` screens, each of which receives `context` only if available and builds the next, the last
+	/// building `Screen0`; and `Root`, which generates its mock, and builds the first and the last screen.
+	private static func ring(of count: Int) -> [String] {
+		let screens = (0..<count).map { index in
+			let next = (index + 1) % count
+			return """
+			@Instantiable
+			public final class Screen\(index): Instantiable {
+			    public init(context: Context?, screen\(next)Builder: Instantiator<Screen\(next)>) {
+			        self.context = context
+			        self.screen\(next)Builder = screen\(next)Builder
+			    }
+			    @Received(onlyIfAvailable: true) let context: Context?
+			    @Instantiated let screen\(next)Builder: Instantiator<Screen\(next)>
+			}
+			"""
+		}
+		return screens + [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(firstBuilder: Instantiator<Screen0>, lastBuilder: Instantiator<Screen\(count - 1)>) {
+			        self.firstBuilder = firstBuilder
+			        self.lastBuilder = lastBuilder
+			    }
+			    @Instantiated let firstBuilder: Instantiator<Screen0>
+			    @Instantiated let lastBuilder: Instantiator<Screen\(count - 1)>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Context: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+	}
+
+	/// `Root`'s mock of the ring of `count` screens: one function per screen, each passing `context` on, the first named
+	/// after the root's `firstBuilder`, and the last two entering the ring's slot of their screen's type by its nearest.
+	private static func ringRootMock(of count: Int) -> String {
+		let last = count - 1
+		func functionName(of index: Int) -> String {
+			index == 0 ? "__safeDI_firstBuilder" : "__safeDI_screen\(index)Builder"
+		}
+		let functions = (0..<count).map { index in
+			let next = (index + 1) % count
+			let configuration = next == 0 ? "Screen0.SafeDIMockConfiguration()" : "__safeDI_entered.configuration.screen\(next)Builder"
+			let nearestOfType = index >= count - 2 ? ", nearestOfType: true" : ""
+			return """
+			        func \(functionName(of: index))(__safeDI_entered: __safeDI_Entered<Screen\(index).SafeDIMockConfiguration>) -> Screen\(index) {
+			            let screen\(next)Builder = Instantiator<Screen\(next)> { \(functionName(of: next))(__safeDI_entered: __safeDI_entered.entering(\(index), \(configuration)\(nearestOfType))) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(context, screen\(next)Builder) } else { Screen\(index)(context: context, screen\(next)Builder: screen\(next)Builder) }
+			        }
+			"""
+		}
+		return generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            firstBuilder: Screen0.SafeDIMockConfiguration = .init(),
+		            lastBuilder: Screen\(last).SafeDIMockConfiguration = .init(),
+		            context: Context? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                firstBuilder: firstBuilder,
+		                lastBuilder: lastBuilder
+		            )
+		            self.context = context
+		        }
+
+		        var firstBuilder: Screen0.SafeDIMockConfiguration { __safeDI_storage.firstBuilder }
+		        var lastBuilder: Screen\(last).SafeDIMockConfiguration { __safeDI_storage.lastBuilder }
+		        let context: Context?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                firstBuilder: Screen0.SafeDIMockConfiguration,
+		                lastBuilder: Screen\(last).SafeDIMockConfiguration
+		            ) {
+		                self.firstBuilder = firstBuilder
+		                self.lastBuilder = lastBuilder
+		            }
+
+		            let firstBuilder: Screen0.SafeDIMockConfiguration
+		            let lastBuilder: Screen\(last).SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let context: Context? = safeDIOverrides.context
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		\(functions.joined(separator: "\n"))
+		        let firstBuilder = Instantiator<Screen0> { __safeDI_firstBuilder(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.firstBuilder)) }
+		        let lastBuilder = Instantiator<Screen\(last)> { \(functionName(of: last))(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.lastBuilder)) }
+		        return Root(firstBuilder: firstBuilder, lastBuilder: lastBuilder)
+		    }
+		}
+		#endif
+		"""
+	}
 
 	/// The screens: `Screen0`, which generates its mock, opens `Screen5`, which declares `context`, and `Screen7`; the
 	/// screens beneath open one another, and `Screen6` receives `context` with `screen6ReceivesContext`.
