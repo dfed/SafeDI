@@ -2860,14 +2860,17 @@ struct NodeRecords: Sendable {
 					}
 					// A mock's call of a member of a loop of builders that takes its level's overrides, whose label neither the body's
 					// own type nor another call in it takes, binds what nothing reads: the mates make the member again from their level,
-					// and no other call in it passes it (`twoWaysParameters(of:)`). Its `_received` function is still declared, which calls
-					// elsewhere call.
+					// and no other call in it passes it. A call of another member that takes its level hands that level, and passes
+					// only its cycle's parameters (`cycleParameters(of:)`); any other call passes what it takes either way
+					// (`twoWaysParameters(of:)`). Its `_received` function is still declared, which calls elsewhere call.
 					let bindsNothing = if world.isMockWorld, case let .closer(call) = record, mockLoopLevels.takingLevel.contains(world.declaration(of: callee)) {
 						!world.scope(of: world.declaration(of: variant)).instantiable.dependencies.contains(where: { $0.property.label == call.property.label }) && !entries[Int(variant)].contains(where: { other in
-							switch other {
-							case let .place(other): twoWaysParameters(of: other).contains { $0.property.label == call.property.label }
-							case let .closer(closingOn: closedOn, building: _): twoWaysParameters(of: closedOn).contains { $0.property.label == call.property.label }
+							let otherVariant = switch other {
+							case let .place(other): other
+							case let .closer(closingOn: closedOn, building: _): closedOn
 							}
+							let passed = mockLoopLevels.takingLevel.contains(world.declaration(of: otherVariant)) ? cycleParameters(of: otherVariant) : twoWaysParameters(of: otherVariant)
+							return passed.contains { $0.property.label == call.property.label }
 						})
 					} else {
 						false
