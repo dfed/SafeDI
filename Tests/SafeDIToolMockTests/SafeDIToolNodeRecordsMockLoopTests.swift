@@ -498,6 +498,144 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(walks == Array(repeating: leafCount + 2, count: 3))
 	}
 
+	/// A loop of plain builders, `A` and `B`, built at two levels of two types: `P`, its home, and `Q`. `B` builds a `P`,
+	/// so `P`'s configuration leaves out its edge to `B`, which would hold itself, where `Q`'s holds it. `Q`'s place of `B`
+	/// would hand a field the home level's type has none of: the records refuse the root, which 2.4.5 generates.
+	@Test
+	mutating func mock_refusesLoop_whenLevelOfAnotherTypeHoldsMemberItsHomeLeavesOut() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(pBuilder: Instantiator<P>, qBuilder: Instantiator<Q>) {
+			        self.pBuilder = pBuilder
+			        self.qBuilder = qBuilder
+			    }
+			    @Instantiated let pBuilder: Instantiator<P>
+			    @Instantiated let qBuilder: Instantiator<Q>
+			}
+			""",
+			"P.swift": """
+			@Instantiable
+			public final class P: Instantiable {
+			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
+			        self.aBuilder = aBuilder
+			        self.bBuilder = bBuilder
+			    }
+			    @Instantiated let aBuilder: Instantiator<A>
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
+			""",
+			"Q.swift": """
+			@Instantiable
+			public final class Q: Instantiable {
+			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
+			        self.aBuilder = aBuilder
+			        self.bBuilder = bBuilder
+			    }
+			    @Instantiated let aBuilder: Instantiator<A>
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
+			""",
+			"A.swift": """
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(bBuilder: Instantiator<B>) {
+			        self.bBuilder = bBuilder
+			    }
+			    @Received let bBuilder: Instantiator<B>
+			}
+			""",
+			"B.swift": """
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(aBuilder: Instantiator<A>, pBuilder: Instantiator<P>) {
+			        self.aBuilder = aBuilder
+			        self.pBuilder = pBuilder
+			    }
+			    @Received let aBuilder: Instantiator<A>
+			    @Instantiated let pBuilder: Instantiator<P>
+			}
+			""",
+		]
+		var messages = [String]()
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+			}
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (builderLoop). Please file an issue with this graph."])
+	}
+
+	/// `Parent`, which the mock root builds, makes itself again: `Grandchild`, beneath it, receives `parentBuilder` only if
+	/// available. `Parent` builds `service` only if available, which nothing fulfills, so its function would take the
+	/// override of `service` beside its own: the records refuse the root, which 2.4.5 generates, reading `mock()`'s own
+	/// override of `service` in `Parent`'s function.
+	@Test
+	mutating func mock_refusesLoop_whenMemberMakingItselfAgainBuildsDependencyNothingFulfills() async throws {
+		let fixture = [
+			"Root.swift": """
+			public protocol Service {}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(parentBuilder: Instantiator<Parent>) {
+			        self.parentBuilder = parentBuilder
+			    }
+			    @Instantiated let parentBuilder: Instantiator<Parent>
+			}
+			""",
+			"Parent.swift": """
+			@Instantiable
+			public final class Parent: Instantiable {
+			    public init(childBuilder: Instantiator<Child>, service: Service?) {
+			        self.childBuilder = childBuilder
+			        self.service = service
+			    }
+			    @Instantiated let childBuilder: Instantiator<Child>
+			    @Instantiated(onlyIfAvailable: true) let service: Service?
+			}
+			""",
+			"Child.swift": """
+			@Instantiable
+			public final class Child: Instantiable {
+			    public init(grandchild: Grandchild) {
+			        self.grandchild = grandchild
+			    }
+			    @Instantiated let grandchild: Grandchild
+			}
+			""",
+			"Grandchild.swift": """
+			@Instantiable
+			public final class Grandchild: Instantiable {
+			    public init(parentBuilder: Instantiator<Parent>?) {
+			        self.parentBuilder = parentBuilder
+			    }
+			    @Received(onlyIfAvailable: true) let parentBuilder: Instantiator<Parent>?
+			}
+			""",
+		]
+		var messages = [String]()
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+			}
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (builderLoop). Please file an issue with this graph."])
+	}
+
 	/// A loop of plain builders whose home is `T0`, not the mock root `T2`, which receives `t8Builder` only if available
 	/// and which `T0` makes again leaving out its edge back to `T0`, where every member takes a `Sendable` default with a
 	/// side effect. `T2` made again with no override rebinds `T1` with `T0`'s own field, not left out, so no configuration
