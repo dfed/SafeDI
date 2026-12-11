@@ -251,8 +251,10 @@ extension NodeRecords {
 	/// closure of `declaration`, a node of a public mock's world built in a `@Sendable` function of its own, named along
 	/// `parent`'s path from the start, as the walk's copy of the node in that body reads it; `nil` where `parent` is the
 	/// root or in no extraction, where the extraction reads the configuration of the places entered, and for any other node.
-	static func publicMockExtractedOverrideLocal(of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> PlaceRead? {
-		guard world.mockRootNames.publicMock != nil, parent != world.rootDeclaration, isBuiltInSendableFunction(declaration, in: world), let start = publicMockActorExtractionStart(of: parent, in: world), !readsConfigurationOfEnteredPlaces(start, slots: slots), let labels = labelsBeneathExtractionStart(start, to: declaration, builtBy: parent, in: world) else { return nil }
+	/// - Parameter isInOwnSendableFunction: Whether `declaration` must be built in a `@Sendable` function of its own; a call
+	///   its parent's function writes in place reads the local of its override as well.
+	static func publicMockExtractedOverrideLocal(of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?, isInOwnSendableFunction: Bool = true) -> PlaceRead? {
+		guard world.mockRootNames.publicMock != nil, parent != world.rootDeclaration, isBuiltInSendableFunction(declaration, in: world) == isInOwnSendableFunction, let start = publicMockActorExtractionStart(of: parent, in: world), !readsConfigurationOfEnteredPlaces(start, slots: slots), let labels = labelsBeneathExtractionStart(start, to: declaration, builtBy: parent, in: world) else { return nil }
 		return publicMockActorLocals(of: declaration, startedBy: start, labelsBeneathStart: labels, in: world)?.builder.local
 	}
 
@@ -297,6 +299,12 @@ extension NodeRecords {
 			// In a world with no cycle too: a call reached inside and outside a `@Sendable` function is written in each
 			// parent's body, the `@Sendable` one's reading the local that function captures.
 			guard let record, case let .alias(alias) = record, alias.call != nil, overrides != mockOverridesOfChildren(of: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: slots) else { return place }
+			let readsOverride = world.scope(of: declaration).publicMockCall?.takesOverrides == true || alias.call?.record.alternatives.contains { $0.bindingName == ReservedName.configurationBuilderPropertyName } == true
+			// A call written in place in a parent's body inside a public mock's extraction, which holds no overrides, reads its
+			// member of them from the extraction's local along `parent`'s path, as 2.4.5's copy in that function reads it.
+			if readsOverride, let label = world.property(of: declaration)?.label, let local = publicMockExtractedOverrideLocal(of: declaration, builtBy: parent, in: world, slots: slots, isInOwnSendableFunction: false) {
+				return aliasPlace(of: alias.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? .read(local) : nil }, otherwise: overrides))
+			}
 			let call = aliasPlace(of: alias.resolvingHandedToChildrenByPlacingBody(to: overrides))
 			// A call built in a `@Sendable` function of its own reads its override from a local each body that writes it
 			// binds just before it, of that body's overrides, as a node built so does below: the function a body nests reads
@@ -304,7 +312,6 @@ extension NodeRecords {
 			// A public mock's body inside an extraction holds no overrides, only the extraction's locals, which hold the
 			// call's override along `parent`'s path (`publicMockActorLocals(of:startedBy:labelsBeneathStart:in:)`).
 			// A call that takes no overrides and has no override closure reads no local (`isCallNothingConfigures(_:in:)`).
-			let readsOverride = world.scope(of: declaration).publicMockCall?.takesOverrides == true || alias.call?.record.alternatives.contains { $0.bindingName == ReservedName.configurationBuilderPropertyName } == true
 			guard readsOverride, isBuiltInSendableFunction(declaration, in: world), var binding = mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: slots, hasConfigurationByDeclaration: slots?.hasConfigurationByDeclaration) else { return call }
 			if let local = publicMockExtractedOverrideLocal(of: declaration, builtBy: parent, in: world, slots: slots) {
 				binding.constructionValue = ConstructionValue(value: .read(local), resultWrapper: binding.constructionValue?.resultWrapper)
@@ -332,6 +339,8 @@ extension NodeRecords {
 			// A node built in a `@Sendable` function of its own is called inside that function, which cannot capture the
 			// configuration, so the body binds each member it hands to a local just before it, as 2.4.5's body binds the
 			// locals the node's function reads (`publicMockSendableLocals(of:labeled:in:)`).
+			// A member the node's own locals leave out, as a member of a child's configuration, is named along the node's label
+			// as 2.4.5 names it, apart from the node's own field of the same name.
 			guard isBuiltInSendableFunction(declaration, in: world), let label = world.property(of: declaration)?.label else {
 				built.passedArguments = zip(built.passedArguments, values).map { argument, value in
 					PassedArgument(parameterName: argument.parameterName, type: argument.type, value: value, staysOutsideSendableFunctions: false)
@@ -343,7 +352,7 @@ extension NodeRecords {
 			var bindings = [GeneratedCode]()
 			built.passedArguments = zip(built.passedArguments, values).map { argument, value in
 				let local = ownLocals.first { $0.member == argument.parameterName }?.local ?? {
-					let name = "\(functionName)__\(argument.parameterName)".spelledAsJoinedIdentifier
+					let name = "\(functionName)__\(label)_\(argument.parameterName)".spelledAsJoinedIdentifier
 					return PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: argument.type.strippingEscaping), source: .binding(label: name))
 				}()
 				bindings.append(.place(PlacePlan(code: .empty, record: .built(mockOverridesBinding(of: local, to: value)))))

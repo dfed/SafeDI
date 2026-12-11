@@ -138,10 +138,17 @@ extension AliasPlaceRecord {
 	/// (`InPlaceCall`), whose function captures the configuration of the body that holds it. A record with no such call
 	/// is itself.
 	func resolvingHandedToChildrenByPlacingBody(to handed: ValuePath) -> AliasPlaceRecord {
+		resolvingHandedToChildrenByPlacingBody(readingMember: { _ in nil }, otherwise: handed)
+	}
+
+	/// The record resolved as `resolvingHandedToChildrenByPlacingBody(to:)` resolves it, except that a member of the term
+	/// that `readingMember` gives a value for is that value
+	/// (`ValuePath.resolvingHandedToChildrenByPlacingBody(readingMember:otherwise:)`).
+	func resolvingHandedToChildrenByPlacingBody(readingMember: (String) -> ValuePath?, otherwise handed: ValuePath) -> AliasPlaceRecord {
 		guard let call else { return self }
 		var record = self
 		record.call = InPlaceCall(
-			record: call.record.resolvingHandedToChildrenByPlacingBody(to: handed),
+			record: call.record.resolvingHandedToChildrenByPlacingBody(readingMember: readingMember, otherwise: handed),
 			statementsBeforeLeadingStatement: call.statementsBeforeLeadingStatement,
 			statementsAfterLeadingStatement: call.statementsAfterLeadingStatement,
 		)
