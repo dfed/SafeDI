@@ -135,6 +135,57 @@ extension NodeRecords {
 		return [enteredArgument] + fieldArguments + routeArguments
 	}
 
+	/// Whether the place of `declaration`, which reads it as a plain argument (`MockEnteredSlots.readsLeftOutAsParameterByDeclaration`),
+	/// was entered left out where `parent`'s body builds it, as a function that takes the places would be handed it
+	/// (`mockArgumentsHanded(to:labeled:by:in:slots:)`): always along an edge the configurations leave out and from a fill;
+	/// as the places `parent`'s function takes say where they may say so; as the argument `parent`'s function takes where
+	/// it reads its own so; and never elsewhere, where the body holds `mock()`'s own places, with none entered.
+	static func mockIsLeftOutRead(of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> ValuePath {
+		let isHandedByFill = world.construction(of: parent) == .fill || world.construction(of: declaration) == .fill && !takesMockEnteredPlaces(parent, in: slots)
+		if mockConfigurationLeavesOut(declaration, builtBy: parent, in: world) || isHandedByFill {
+			return .spliced([.text("true")])
+		} else if slots.readsLeftOutAsParameterByDeclaration[Int(parent)] {
+			return .passedArgument(ReservedName.mockIsLeftOutParameterName)
+		} else if takesMockEnteredPlaces(parent, in: slots), slots.mayBeEnteredLeftOutByDeclaration[Int(parent)] {
+			return .member(ReservedName.mockEnteredIsLeftOutMemberName, of: .passedArgument(ReservedName.mockEnteredPlacesParameterName))
+		} else {
+			return .spliced([.text("false")])
+		}
+	}
+
+	/// `code`, a place of `declaration` built by `parent`'s body, or a sequence that ends with one, reading whether the
+	/// place was entered left out as that body says (`mockIsLeftOutRead(of:builtBy:in:slots:)`): in the argument its
+	/// function is handed, or, built in place, in the flag its construction tries first, which reads the first parent's.
+	static func mockPlace(_ code: GeneratedCode, readingIsLeftOutOf declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> GeneratedCode {
+		switch code.node {
+		case let .sequence(pieces):
+			return .sequence(pieces.map { mockPlace($0, readingIsLeftOutOf: declaration, builtBy: parent, in: world, slots: slots) })
+		case let .place(plan):
+			guard case var .built(built) = plan.record else { return code }
+			let firstParent = world.parents(of: declaration).first?.parent ?? world.rootDeclaration
+			let firstParentsRead = mockIsLeftOutRead(of: declaration, builtBy: firstParent, in: world, slots: slots)
+			let read = mockIsLeftOutRead(of: declaration, builtBy: parent, in: world, slots: slots)
+			guard read != firstParentsRead else { return code }
+			built.passedArguments = built.passedArguments.map { argument in
+				argument.parameterName == ReservedName.mockIsLeftOutParameterName
+					? PassedArgument(parameterName: argument.parameterName, type: argument.type, value: read, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+					: argument
+			}
+			if !built.hasFunction {
+				built.alternatives = built.alternatives.map { alternative in
+					guard alternative.closure == firstParentsRead else { return alternative }
+					var readHere = ConstructionAlternative(closure: read, bindingName: alternative.bindingName, requiresAbsent: alternative.requiresAbsent, use: alternative.use, resultWrapper: alternative.resultWrapper)
+					readHere.positionsCalledWithArgumentAsRead = alternative.positionsCalledWithArgumentAsRead
+					readHere.argumentsMadeOfOtherArguments = alternative.argumentsMadeOfOtherArguments
+					return readHere
+				}
+			}
+			return .place(plan.with(record: .built(built)))
+		case .text, .lines, .indented, .rootFunction, .sendableFunction, .omittingRootFunctions:
+			return code
+		}
+	}
+
 	/// The argument a call of the function of `declaration`, which takes the places entered, hands it: `configuration`
 	/// with the places `entered`, looking the node's slot up among them where a path can close on the node, entering the
 	/// nearest place of its type where only that is entered beneath it, and otherwise only handing them on.
@@ -260,6 +311,14 @@ extension NodeRecords {
 	/// the one its first parent's body places (`differsFromFirstParentsPlace`), as where it hands a loop member's function
 	/// another level argument (`mockLoopLevelValue(of:placedBy:in:levels:)`), is made of its record in every body.
 	static func mockPlace(_ place: GeneratedCode, record: PlaceRecord?, of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, slots: MockEnteredSlots?, bindsEnteredConfigurationAhead: Bool, bindsLoopOverridesLocalAhead: Bool, differsFromFirstParentsPlace: Bool, isWrittenInsideFillOnly: Bool = false) -> GeneratedCode {
+		let placed = mockPlaceReadingFirstParentsIsLeftOut(place, record: record, of: declaration, builtBy: parent, in: world, slots: slots, bindsEnteredConfigurationAhead: bindsEnteredConfigurationAhead, bindsLoopOverridesLocalAhead: bindsLoopOverridesLocalAhead, differsFromFirstParentsPlace: differsFromFirstParentsPlace, isWrittenInsideFillOnly: isWrittenInsideFillOnly)
+		guard let slots, slots.readsLeftOutAsParameterByDeclaration[Int(declaration)] else { return placed }
+		return mockPlace(placed, readingIsLeftOutOf: declaration, builtBy: parent, in: world, slots: slots)
+	}
+
+	/// `mockPlace(_:record:of:builtBy:in:slots:bindsEnteredConfigurationAhead:bindsLoopOverridesLocalAhead:differsFromFirstParentsPlace:isWrittenInsideFillOnly:)`
+	/// but that a node that reads whether its place was entered left out as a plain argument reads its first parent's.
+	private static func mockPlaceReadingFirstParentsIsLeftOut(_ place: GeneratedCode, record: PlaceRecord?, of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, slots: MockEnteredSlots?, bindsEnteredConfigurationAhead: Bool, bindsLoopOverridesLocalAhead: Bool, differsFromFirstParentsPlace: Bool, isWrittenInsideFillOnly: Bool) -> GeneratedCode {
 		// A leaf the root's own tree builds too, with its override, is built as production builds it in a body only fills'
 		// trees write, which no override reaches (`NodeRecords.buildsTreeRecordsMake(_:in:)`). A leaf built in a function of
 		// its own that reads a default-valued parameter of its configuration is handed a configuration made afresh, whose

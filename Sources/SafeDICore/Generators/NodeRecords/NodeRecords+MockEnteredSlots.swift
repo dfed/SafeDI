@@ -232,14 +232,14 @@ struct MockEnteredSlots: Sendable {
 			pendingInside.append(contentsOf: world.edges(from: declaration))
 		}
 		// A declaration whose subtree is on no cycle, holds no slot and enters no nearest place (a quiet subtree), built both
-		// inside a `@Sendable` function and outside every one, reads its parent's field of its configuration, as 2.4.6 builds
-		// it in each parent, and is never entered left out, nor is anything it builds: it would take the places only to read
-		// whether it was, and its one function, handed the places of the `@Sendable` group and of the plain one, would join
-		// the two, so every configuration of the plain group would have to be `Sendable` (`handedSendablePlacesBesidePlain(in:takesEnteredPlaces:isInsideSendableFunction:walkStepCount:)`).
-		// Its parent's place entered left out holds a configuration made afresh, whose fields hold the defaults the
-		// subtree's initializers would use, and a quiet subtree holds no configuration of a place entered elsewhere whose
-		// defaults reading that field would evaluate. Whether a subtree is quiet is found once per declaration, each edge
-		// followed once.
+		// inside a `@Sendable` function and outside every one, takes no places, nor does anything it builds: it would take
+		// them only to read whether its place was entered left out, and its one function, handed the places of the
+		// `@Sendable` group and of the plain one, would join the two, so every configuration of the plain group would have
+		// to be `Sendable` (`handedSendablePlacesBesidePlain(in:takesEnteredPlaces:isInsideSendableFunction:walkStepCount:)`).
+		// Where its place may be entered left out, it takes whether it was as a plain `Bool` instead, beside its
+		// configuration (`readsLeftOutAsParameterByDeclaration`), and builds with its initializer's defaults where it was, as
+		// 2.4.6 builds it. Whether a subtree is quiet is found once per declaration, each edge followed once.
+		var readsLeftOutAsParameter = [Bool](repeating: false, count: world.declarationCount)
 		if !isInsideSendableFunction.isEmpty {
 			var isQuiet = [Bool?](repeating: nil, count: world.declarationCount)
 			func isQuietSubtree(_ top: DeclarationID) -> Bool {
@@ -269,11 +269,13 @@ struct MockEnteredSlots: Sendable {
 				walkStepCount += 1
 				guard !isCleared[Int(declaration)] else { continue }
 				isCleared[Int(declaration)] = true
+				readsLeftOutAsParameter[Int(declaration)] = mayBeEnteredLeftOut[Int(declaration)]
 				mayBeEnteredLeftOut[Int(declaration)] = false
 				leftOutNever.append(contentsOf: world.edges(from: declaration))
 			}
 		}
 		mayBeEnteredLeftOutByDeclaration = mayBeEnteredLeftOut
+		readsLeftOutAsParameterByDeclaration = readsLeftOutAsParameter
 		let nearestEntered = nearestEnteredByDeclaration
 		var takes = declarations.map { declaration in
 			declaration != world.rootDeclaration && (world.isOnCycle(declaration)
@@ -348,6 +350,12 @@ struct MockEnteredSlots: Sendable {
 	/// from a place entered so hands a new configuration (`NodeRecords.mockArgumentsHanded(to:labeled:by:in:slots:)`).
 	/// Such a declaration takes the places, which carry whether its place was.
 	let mayBeEnteredLeftOutByDeclaration: [Bool]
+	/// By declaration: whether its place may be entered left out, as `mayBeEnteredLeftOutByDeclaration` says, in a quiet
+	/// subtree built both inside a `@Sendable` function and outside every one, which takes no places: its function takes
+	/// whether its place was entered so as a plain argument (`ReservedName.mockIsLeftOutParameterName`), beside its
+	/// configuration, and builds with its initializer's defaults where it was, as a function that takes the places does.
+	/// A node of the subtree built in place reads its parent's value.
+	let readsLeftOutAsParameterByDeclaration: [Bool]
 	/// Whether each declaration has a configuration: a path from the root reaches it along no edge the configurations
 	/// leave out, or another declaration of its configuration is so reached, whose place it may read as the nearest of its
 	/// type. The walk builds one with none with no override, as its construction's defaults leave it, which its record

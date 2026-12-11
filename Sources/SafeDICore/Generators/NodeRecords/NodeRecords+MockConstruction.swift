@@ -230,11 +230,28 @@ extension NodeRecords {
 		// A place entered along an edge the configurations leave out, or beneath one, is built as the walk builds it there,
 		// with no override: its construction reads none of its empty configuration, which is then never made, and leaves each
 		// default-valued argument to its own default, but those it reads from a configuration built afresh.
-		if let enteredSlots, enteredSlots.mayBeEnteredLeftOutByDeclaration[Int(declaration)] {
+		// A node that reads whether its place was entered so as a plain argument (`MockEnteredSlots.readsLeftOutAsParameterByDeclaration`)
+		// is handed it beside its configuration where it has a function, by each call as the body that calls it says
+		// (`mockIsLeftOutRead(of:builtBy:in:slots:)`), and reads its parent's where it is built in place.
+		if let enteredSlots, enteredSlots.mayBeEnteredLeftOutByDeclaration[Int(declaration)] || enteredSlots.readsLeftOutAsParameterByDeclaration[Int(declaration)] {
 			let readAfresh = mockFieldArgumentsReadAfresh(of: declaration, among: fieldArguments, in: world)
 			let leftToDefaults = Set(fieldArguments.map(\.position)).subtracting(readAfresh.map(\.position))
+			let isLeftOut: ValuePath
+			if !enteredSlots.readsLeftOutAsParameterByDeclaration[Int(declaration)] {
+				isLeftOut = .member(ReservedName.mockEnteredIsLeftOutMemberName, of: .passedArgument(ReservedName.mockEnteredPlacesParameterName))
+			} else if record.hasFunction {
+				isLeftOut = .passedArgument(ReservedName.mockIsLeftOutParameterName)
+				record.passedArguments.append(PassedArgument(
+					parameterName: ReservedName.mockIsLeftOutParameterName,
+					type: .simple(name: "Bool", generics: []),
+					value: mockIsLeftOutRead(of: declaration, builtBy: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: enteredSlots),
+					staysOutsideSendableFunctions: false,
+				))
+			} else {
+				isLeftOut = mockIsLeftOutRead(of: declaration, builtBy: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: enteredSlots)
+			}
 			var leftOut = ConstructionAlternative(
-				closure: .member(ReservedName.mockEnteredIsLeftOutMemberName, of: .passedArgument(ReservedName.mockEnteredPlacesParameterName)),
+				closure: isLeftOut,
 				bindingName: nil,
 				requiresAbsent: [],
 				use: .constructionWhenSet(keepingArgumentsAt: record.arguments.indices.filter { !leftToDefaults.contains($0) }),
@@ -298,7 +315,7 @@ extension NodeRecords {
 			// configuration of them instead, which every call hands it: no parent's body binds the extraction's locals for it.
 			// A public configuration's local holds every field behind a closure, a function's too
 			// (`publicSendableMemberValueType(of:)`).
-			record.passedArguments = takesEnteredPlaces ? record.passedArguments.filter { $0.parameterName == ReservedName.mockEnteredPlacesParameterName } : []
+			record.passedArguments = record.passedArguments.filter { takesEnteredPlaces && $0.parameterName == ReservedName.mockEnteredPlacesParameterName || $0.parameterName == ReservedName.mockIsLeftOutParameterName }
 			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
 				record.argumentValues[position] = world.mockRootNames.publicMock == nil
 					? publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
