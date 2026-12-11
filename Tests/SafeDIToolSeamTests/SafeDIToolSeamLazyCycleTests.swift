@@ -133,6 +133,129 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToSeamReadingLazyValueThatBuildsIt_whenTypeBuildsItselfAgainThroughSendableInstantiator() async throws {
+		// `Screen` builds `Feed`, the seam, through `lazyFeed` and builds itself again through `screenBuilder`; `Feed`'s `Row`
+		// reads `lazyFeed` only if available, which every call of the seam is still building, so each passes `nil`, as inline.
+		// The root is laid out from node records, where `screenBuilder`'s call of its own function once handed that function
+		// its own `lazyFeed` and refused the root.
+		let fixture = [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable, Sendable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Screen: Instantiable, Sendable {
+			    public init(lazyFeed: SendableLazilyInstantiated<AnyFeed>, screenBuilder: SendableInstantiator<Screen>) {
+			        self.lazyFeed = lazyFeed
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated(fulfilledByType: "Feed", erasedToConcreteExistential: true) let lazyFeed: SendableLazilyInstantiated<AnyFeed>
+			    @Instantiated let screenBuilder: SendableInstantiator<Screen>
+			}
+			""",
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class Feed: Instantiable, Sendable {
+			    public init(rowBuilder: SendableInstantiator<Row>) {
+			        self.rowBuilder = rowBuilder
+			    }
+
+			    @Instantiated let rowBuilder: SendableInstantiator<Row>
+			}
+
+			public final class AnyFeed: Sendable {
+			    public init(_ value: Feed) {
+			        self.value = value
+			    }
+
+			    public let value: Feed
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Row: Instantiable, Sendable {
+			    public init(lazyFeed: AnyFeed?) {
+			        self.lazyFeed = lazyFeed
+			    }
+
+			    @Received(onlyIfAvailable: true) let lazyFeed: AnyFeed?
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Feed+SafeDI.swift": generatedFileHeader + """
+			extension Feed {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_lazyFeed: @autoclosure @escaping @Sendable () -> AnyFeed?) {
+			        let lazyFeed = SendableLazilyInstantiated<AnyFeed?>(__safeDI_lazyFeed)
+			        @inline(never) @Sendable nonisolated func __safeDI_rowBuilder() -> Row {
+			            Row(lazyFeed: lazyFeed.instance)
+			        }
+			        let rowBuilder = SendableInstantiator<Row>(__safeDI_rowBuilder)
+			        self.init(rowBuilder: rowBuilder)
+			    }
+			}
+
+			extension Feed {
+			    public enum __safeDI_Feed_76E40454FFA3D32F {}
+			}
+			""",
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
+			            @Sendable nonisolated func __safeDI_lazyFeed() -> Feed {
+			                _ = Feed.__safeDI_Feed_76E40454FFA3D32F.self
+			                return Feed(__safeDI_lazyFeed: nil)
+			            }
+			            let lazyFeed = SendableLazilyInstantiated<AnyFeed> {
+			                AnyFeed(__safeDI_lazyFeed())
+			            }
+			            let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
+			            return Screen(lazyFeed: lazyFeed, screenBuilder: screenBuilder)
+			        }
+			        func __safeDI_screen() -> Screen {
+			            @Sendable nonisolated func __safeDI_lazyFeed() -> Feed {
+			                _ = Feed.__safeDI_Feed_76E40454FFA3D32F.self
+			                return Feed(__safeDI_lazyFeed: nil)
+			            }
+			            let lazyFeed = SendableLazilyInstantiated<AnyFeed> {
+			                AnyFeed(__safeDI_lazyFeed())
+			            }
+			            let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
+			            return Screen(lazyFeed: lazyFeed, screenBuilder: screenBuilder)
+			        }
+			        let screen: Screen = __safeDI_screen()
+			        self.init(screen: screen)
+			    }
+			}
+			""",
+		])
+		let inlineOutput = try await executeSafeDIToolTest(swiftFileContent: inlineFixture(fixture), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: Self.fixtureFiles(fixture), generatedFiles: output.dependencyTreeFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: Self.fixtureFiles(inlineFixture(fixture)), generatedFiles: inlineOutput.dependencyTreeFiles),
+			probes: [
+				DifferentialValueProbe("Root()"),
+				DifferentialValueProbe("Root().screen.lazyFeed.instance.value.rowBuilder.instantiate()"),
+				DifferentialValueProbe("Root().screen.screenBuilder.instantiate().lazyFeed.instance.value.rowBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsHiddenErrorFromSeamsChain_whenTypeInsideSeamDeclaresLabelSeamReceivesWithAnotherType() async {
 		// `T0` declares `t1Builder` as `Instantiator<Other>`, so the nested call's receive of `t1Builder: Instantiator<T1>` is hidden
 		// beneath it: the hidden-label error from the seam's chain.
