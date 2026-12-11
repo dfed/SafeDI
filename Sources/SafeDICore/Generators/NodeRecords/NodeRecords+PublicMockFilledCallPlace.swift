@@ -296,7 +296,8 @@ extension NodeRecords {
 			reenteredRecord.arguments.removeLast()
 		}
 		// Nor does it read the override closure that builds the called type where the called mock takes no overrides: the
-		// body that builds it again inside the fill holds no configuration, and the walk calls the mock with none.
+		// body that builds it again inside the fill holds no configuration, and the walk calls the mock with none. Nor the
+		// value `mock()` takes for a call its root promotes: the call built again is another place's, which builds its own.
 		if !call.takesOverrides {
 			reenteredRecord.alternatives = []
 		}
