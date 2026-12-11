@@ -189,18 +189,15 @@ extension NodeRecords {
 	/// or is the one child of a node that is, down a chain of nodes with one parent each, none built in a `@Sendable`
 	/// function of its own (`isBuiltInSendableFunction(_:in:)`): its function is declared beside the sent node's and
 	/// reads the configuration that node is handed, of the `Sendable` form, as the walk reads the field of the local it binds
-	/// the actor's overrides into. The walk visits each node once, so it is at most linear in the world's nodes.
+	/// the actor's overrides into. Every node is reached from the root, so a chain of nodes with one parent each ends at the
+	/// root or at a node with more parents: the walk ends, and visits each node of the chain once.
 	static func isBeneathActorWithNoSendableFunctionBetween(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		var current = declaration
-		var visited = Set<DeclarationID>()
-		while visited.insert(current).inserted {
-			if world.isSentToActor(current) {
-				return true
-			}
+		while !world.isSentToActor(current) {
 			guard world.hasExactlyOneParent(current), !isBuiltInSendableFunction(current, in: world), let parent = world.parents(of: current).first?.parent, parent != world.rootDeclaration else { return false }
 			current = parent
 		}
-		return false
+		return true
 	}
 
 	/// Whether `declaration`, a node of an internal mock's world sent to an actor the mock builds with its initializer, or
