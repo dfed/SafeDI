@@ -391,10 +391,6 @@ public struct GenerationWork: Sendable {
 		/// for the candidacies of the roots left unbuilt (`MockWorldsCandidacies.init(graphs:)`):
 		/// each declaration of the rows graph the fold visits.
 		case foldingRowsGraphForCandidacy
-		/// Folding the reach of the mock worlds' rows graph's built edges, component by component, once per module for the
-		/// candidates named before names (`MockTreeNamesFromWorld.RowsReach`): each declaration the walk reaches, and each
-		/// again as its component is folded.
-		case foldingRowsGraphReachBeforeNames
 		/// Checking the hand-written mocks a mock root's tree calls take only parameters the generated call passes
 		/// (`DependencyTreeGenerator.validateDeclarations(inMockTreeOf:rows:compilesGeneratedMocks:recordsWithValidatedDeclarations:)`):
 		/// each node of the tree the walk visits, a record an earlier root's walk reached visited without what it builds.

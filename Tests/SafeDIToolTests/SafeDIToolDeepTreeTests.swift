@@ -395,11 +395,11 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func run_foldsMockWorldsRowsReachOnce_whenEachFeatureOfAChainHasAGeneratedMockAndInstantiatesTheNext() async throws {
-		// Whether each mock root's reach in the mock worlds' rows graph holds a twin or a mixed `Sendable` cycle is read from
-		// one fold of the rows graph's components for the module: each declaration is reached once and folded once, and
-		// each root reads its answer once. Walking each root's reach again visited every feature beneath it, so the steps
-		// grew with the square of the depth.
+	mutating func run_readsMockTreeReachAsMuchAtEveryDepth_whenEachFeatureOfAChainHasAGeneratedMockAndInstantiatesTheNext() async throws {
+		// A feature's mock root that is a candidate is made from its type's declaration in the mock worlds' rows graph, which
+		// holds no cycle and no twin, so its reach is not walked; only the roots named from their worlds read one, as many
+		// at every depth. Walking each candidate's reach visited every feature beneath it, so the steps grew with the square
+		// of the depth.
 		var steps = [Int: Int]()
 		for depth in [25, 50, 100] {
 			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
@@ -413,12 +413,11 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 				)
 			}
 			continuation.finish()
-			for await work in stream where work.step == .readingMockTreeNamesReach || work.step == .foldingRowsGraphReachBeforeNames {
+			for await work in stream where work.step == .readingMockTreeNamesReach {
 				steps[depth, default: 0] += work.elementCount
 			}
 		}
-		// One read for each feature's root, and each feature's declaration reached once and folded once as its own component.
-		#expect(steps == [25: 3 * 25, 50: 3 * 50, 100: 3 * 100])
+		#expect(steps == [25: 7, 50: 7, 100: 7])
 	}
 
 	@Test
