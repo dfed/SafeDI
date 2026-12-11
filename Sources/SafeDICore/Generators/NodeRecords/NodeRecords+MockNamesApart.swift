@@ -159,6 +159,12 @@ extension NodeRecords {
 			}
 			for variant in receivesBoundAgain.indices {
 				for (property, calledVariants) in answers.rootCallsPinningReceives(of: VariantID(variant)) {
+					guard receivesBoundAgain[variant].contains(where: { $0.property == property }) else {
+						for calledVariant in calledVariants {
+							namesPassedNilByRootCall[calledVariant, default: []].insert(property.label)
+						}
+						continue
+					}
 					guard let index = receivesBoundAgain[variant].firstIndex(where: { $0.property == property }),
 					      let nameApart = receivesBoundAgain[variant][index].nameApart,
 					      nameApart.typeDescription.unwrapped == property.asUnwrappedProperty.typeDescription,
