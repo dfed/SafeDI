@@ -1055,7 +1055,7 @@ extension NodeRecords {
 			// A member left out, or entered left out, is made from the nearest place of its type entered on the caller's path, as
 			// 2.4.5 makes it beneath the edge left out, so it keeps the places `declaration` holds.
 			let mayBeLeftOut = leavesOut || slots.mayBeEnteredLeftOutByDeclaration[Int(member)] || slots.mayBeEnteredLeftOutByDeclaration[Int(declaration)]
-			let handsDeclarationsPlaces = handsMockEnteredPlaces(from: declaration, to: member, in: slots) && (mayBeLeftOut || !mockLoopMemberIsBoundOnlyByMockRoot(member, in: world, levels: levels))
+			let handsDeclarationsPlaces = handsMockEnteredPlaces(from: declaration, to: member, in: slots) && (mayBeLeftOut || !mockLoopMemberIsBoundOnlyByMockRoot(member, in: world, levels: levels) || !mockLoopLabelIsBoundAboveOnlyByMockRoot(of: member, above: declaration, in: world))
 			let handed: ValuePath = if handsDeclarationsPlaces {
 				.passedArgument(ReservedName.mockEnteredPlacesParameterName)
 			} else if handsMockEnteredPlaces(from: declaration, to: member, in: slots) {
@@ -1138,6 +1138,19 @@ extension NodeRecords {
 		levels.loopLevelsByMember[member] == [world.rootDeclaration]
 			&& world.parents(of: member).contains { $0.parent == world.rootDeclaration }
 			&& world.scope(of: member).instantiable.concreteInstantiable != world.scope(of: world.rootDeclaration).instantiable.concreteInstantiable
+	}
+
+	/// Whether no parent of `declaration` builds a member under `member`'s label but the mock root, `declaration` itself
+	/// where it makes itself again, and `member`, whose own label is the member made again by the function the root's place
+	/// calls: every place `declaration`'s function is called from then reads the label as the mock root's own wrapper, as
+	/// 2.4.5's walk does by Swift's scope. Another parent that builds a member under the label, as a type that builds both
+	/// mates of a loop, nests `declaration`'s function in its own in 2.4.5, whose rebinding reads that parent's wrapper,
+	/// found through the places the parent entered. Linear in `declaration`'s parents' children.
+	static func mockLoopLabelIsBoundAboveOnlyByMockRoot(of member: DeclarationID, above declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> Bool {
+		guard let label = world.property(of: member)?.label else { return false }
+		return world.parents(of: declaration).allSatisfy { parent in
+			parent.parent == world.rootDeclaration || parent.parent == declaration || parent.parent == member || !world.edges(from: parent.parent).contains { world.property(of: $0)?.label == label }
+		}
 	}
 
 	/// The field of `member`'s home level's overrides that holds its override: its label, but the name apart where its
