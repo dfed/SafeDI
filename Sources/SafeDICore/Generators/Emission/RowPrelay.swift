@@ -234,11 +234,13 @@ extension TypeKeyBody {
 				}
 			}
 			var rootReadsByClass = [Set<String>](repeating: [], count: prelaid.classes.count)
+			var work = 0
 			for (label, capturingClasses) in capturingClassesByLabel {
 				var reached = Set(capturingClasses)
 				var pending = capturingClasses
 				while let passClass = pending.popLast() {
 					rootReadsByClass[passClass].insert(label)
+					work += 1 + callersByClass[passClass].count
 					for caller in callersByClass[passClass] where reached.insert(caller).inserted {
 						pending.append(caller)
 					}
@@ -247,10 +249,16 @@ extension TypeKeyBody {
 			var readingApart = Set<Int32>()
 			for row in rows {
 				let typedReads = Set(row.reads.filter { $0.type != nil }.map(\.label))
-				if let skeleton = prelaid.skeletons[row.row], !rootReadsByClass[skeleton.passClass].union(prelaid.classes[skeleton.passClass].passedReadLabels).isSubset(of: typedReads) {
-					readingApart.insert(row.row)
+				work += 1 + row.reads.count
+				if let skeleton = prelaid.skeletons[row.row] {
+					let readsFromAbove = rootReadsByClass[skeleton.passClass].union(prelaid.classes[skeleton.passClass].passedReadLabels)
+					work += readsFromAbove.count
+					if !readsFromAbove.isSubset(of: typedReads) {
+						readingApart.insert(row.row)
+					}
 				}
 			}
+			GenerationWork.record(work, by: .findingRowsReadingRootApart)
 			return readingApart
 		}
 		// A pass that refuses is run again over the rows that each lay out alone; one that reads a row apart is not, since

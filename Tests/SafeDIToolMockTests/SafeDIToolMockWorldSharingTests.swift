@@ -429,6 +429,21 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksEachClassOfThePrelayOnceForTheRootsLabel_whenSharedChainOfKLinksEachBuildingTheNextTwiceReadsRootsToken() async throws {
+		var walkedByK = [Int: Int]()
+		for k in [4, 8, 16] {
+			walkedByK[k] = try await work(by: .findingRowsReadingRootApart, swiftFileContent: Self.diamondChainReadingRootsToken(k: k))
+		}
+		// The pass lays out one row, `link1`, whose functions are one class per link but the last, `k - 1`, each capturing
+		// `token`, which the pass's root declares. The walk back from them over the calls takes each class once, with the
+		// calls to it: 2 for `Link1`, called once by the root, 3 for each of the other `k - 2`, called twice, and 1 for the
+		// root, 3k - 3; the row then takes 1, 1 for its read and 1 for the label it reads from above: 3k. A walk down each
+		// path of calls would take 2^(k-1), the paths to `Link<k>`.
+		#expect(walkedByK == [4: 3 * 4, 8: 3 * 8, 16: 3 * 16])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_expandsNoRowForCleanWorlds_whenNoRowsExpansionReadsWorldsNames() async throws {
 		var expandedByFixture = [String: Int]()
 		for k in [4, 8, 16] {
@@ -4924,6 +4939,21 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			fixture.append(seamFixtureType(named: "Hub\(pair)", declarations: ["@Instantiated let link: Link\(pair)"]))
 			fixture.append(seamFixtureType(named: "Link\(pair)", declarations: ["@Instantiated let tail: Tail\(pair)"]))
 			fixture.append(seamFixtureType(named: "Tail\(pair)", declarations: []))
+		}
+		return fixture
+	}
+
+	/// Two mock roots, `Screen0` and `Screen1`, each building `token: Token` and `shared: Shared`, whose chain of `k` links,
+	/// `Link1` to `Link<k>`, each building the next as both `left` and `right`, ends in a link that receives `token`.
+	private static func diamondChainReadingRootsToken(k: Int) -> [String] {
+		var fixture = (0..<2).map { root in
+			seamFixtureType(named: "Screen\(root)", declarations: ["@Instantiated let token: Token", "@Instantiated let shared: Shared"])
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n")
+		}
+		fixture.append(seamFixtureType(named: "Token", declarations: []))
+		fixture.append(seamFixtureType(named: "Shared", declarations: ["@Instantiated let link1: Link1"]))
+		for link in 1...k {
+			fixture.append(seamFixtureType(named: "Link\(link)", declarations: link < k ? ["@Instantiated let left: Link\(link + 1)", "@Instantiated let right: Link\(link + 1)"] : ["@Received let token: Token"]))
 		}
 		return fixture
 	}
