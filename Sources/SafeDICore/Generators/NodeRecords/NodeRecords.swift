@@ -3551,6 +3551,9 @@ struct NodeRecords: Sendable {
 				if passesNilPerCall {
 					labelsPassedNil.formUnion(Self.labelsPassedNil(byCallOf: callee, from: variant, in: world, amongLabelsTakenForTwins: twinsLabelsTakenBetween(of: callee), labelsCallerTakes: twinsLabelsTakenBetween(of: variant)))
 				}
+				// A call beneath a pin of a label that every other call of the callee sees declared again passes `nil` for it
+				// (`OnlyIfAvailableAnswers.labelsPassedNilByCall(of:from:)`).
+				labelsPassedNil.formUnion(onlyIfAvailableAnswers.labelsPassedNilByCall(of: callee, from: variant))
 				if !onlyIfAvailableAnswers.labelsAnsweredPerCall.isEmpty {
 					let labelsAnsweredNil = Self.labelsPassedNil(byCallOf: callee, from: variant, in: world, amongLabels: onlyIfAvailableAnswers.labelsAnsweredPerCall, answers: answersSeenByFunction(of:at:))
 					labelsPassedNil.formUnion(labelsAnsweredNil)
