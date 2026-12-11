@@ -488,12 +488,17 @@ extension NodeRecords {
 		for level in plainStructHomes.sorted() where plainHomes.contains(level) {
 			let typeIdentifier = world.scope(of: level).instantiable.concreteInstantiable.asIdentifier
 			var fields = [SendableLoopStruct.Field]()
+			let homesOtherLoop = Set(levels.homeLevelByMember.compactMap { $0.value == level ? levels.componentByMember[$0.key] : nil }).count > 1
 			for member in world.edges(from: level) where levels.homeLevelByMember[member] == level && world.property(of: member)?.propertyType.isSendable != true && !mockConfigurationLeavesOut(member, builtBy: level, in: world) {
 				if let property = world.property(of: member), let type = mockLoopOverridesType(of: member, in: world) {
 					var field = SendableLoopStruct.Field(member: member, label: levelFieldLabel(of: member, property: property, in: world, levels: levels), type: type)
 					// A closure override is optional already, and `nil` where left out.
 					let loopLevels = (levels.componentByMember[member] ?? []).reduce(into: Set<DeclarationID>()) { $0.formUnion(levels.loopLevelsByMember[$1] ?? []) }
 					field.isNilWhereLeftOut = isConfigured(member, in: world) && loopLevels.contains { mockLoopLevel($0, leavesOutMemberLabeled: property.label, in: world) }
+					// A home other than the mock root that is home to another loop too has no configuration of its own in scope at a
+					// level of that loop that builds no member of this one, which hands the field `nil`
+					// (`mockLoopPlainStructValue(_:placedBy:component:in:levels:)`).
+					field.isNilWhereLeftOut = field.isNilWhereLeftOut || (isConfigured(member, in: world) && level != world.rootDeclaration && homesOtherLoop)
 					fields.append(field)
 				}
 			}
@@ -680,9 +685,27 @@ extension NodeRecords {
 			segments.append(.text("\(index == 0 ? "" : ", ")\(field.label.spelledAsArgumentLabel): "))
 			let label = world.property(of: field.member)?.label ?? field.label
 			if let level, let component, !component.contains(field.member), level != world.rootDeclaration, !world.edges(from: level).contains(where: { world.property(of: $0)?.label == label }) {
-				// A field of another loop the root is home to, which `level` builds no member of, is never read beneath it: the
-				// members of this loop make none of that loop's members. It takes its default.
-				segments.append(.text(field.type.isOptional ? "nil" : ".init()"))
+				// A field of another loop the home is home to, which `level` builds no member of, is never read beneath `level`.
+				// The struct `level` makes here is handed only to the functions of this loop's members (`mockLoopLevelArgument(of:variant:in:loopsOfBuilders:levels:)`),
+				// and to the declarations that carry it to a call closing a cycle on one of them (`mockLoopLevelCarriers(entries:in:levels:slots:)`).
+				// A field is read only where a member of its own loop is placed from the struct: by that member's function, to make
+				// a mate again or to read its own overrides, or by a closer of that member. This loop's members make again only
+				// members of this loop (`component` is closed under `madeAgainByAnyVariant`, `mockLoopComponent(of:in:)`), so no
+				// function called with this struct is the other loop's; a member of the other loop that something beneath builds
+				// fresh is placed by its own level from that level's overrides (`mockLoopLevelValue(ofHome:component:placedBy:in:levels:)`'s
+				// `handedToChildrenByPlacingBody`), one that something beneath receives reads the declaration above it, a fill's
+				// tree reads no override (`insideFillClaim(of:in:filledCalls:)`), and a promoted child is the root's; and `level`
+				// builds no child under the field's label itself.
+				// So the field holds what 2.4.5 holds without making it again: `mock()`'s own configuration at the mock root, and
+				// `nil` at any other home, whose configuration is in scope only in its own builder function
+				// (`SendableLoopStruct.Field.isNilWhereLeftOut`). That `nil` is a deliberate difference from 2.4.5, which hands the
+				// home's existing configuration; the values are the same, since nothing reads the field. `.init()` would make the
+				// configuration again on every call, evaluating each of its defaults where 2.4.5 evaluates them once.
+				if field.type.isOptional || field.isNilWhereLeftOut {
+					segments.append(.text("nil"))
+				} else {
+					segments.append(.text("\(ReservedName.mockOverridesParameterName).\((world.property(of: field.member).flatMap { world.rootLevelNames.nameApart(of: $0) } ?? label).spelledAsMemberDeclarationName)"))
+				}
 			} else if let level, mockLoopLevel(level, leavesOutMemberLabeled: label, in: world) {
 				// The field is optional where configured (`SendableLoopStruct.Field.isNilWhereLeftOut`), so no configuration is made here.
 				segments.append(mockLoopLeftOutFieldValue(of: field.member, level: level, in: world, levels: levels) ?? .text("nil"))
@@ -1014,13 +1037,18 @@ extension NodeRecords {
 		          // A member that reads its field of the local a `@Sendable` function above it captures takes no overrides.
 		          !readsOverridesCapturedBySendableFunction(member, in: world, slots: slots)
 		{
-			// A member read here takes no places entered, and its struct field is `nil` where left out
-			// (`SendableLoopStruct.Field.isNilWhereLeftOut`) only beside a member that takes them (the branch above): no test
-			// or fuzzer corpus graph draws a loop of plain members whose field is optional for a member taking none.
+			// A member read here takes no places entered. Its struct field is optional where a level that leaves the member out,
+			// or a level of another loop of a home other than the mock root, hands `nil` (`SendableLoopStruct.Field.isNilWhereLeftOut`),
+			// so it is read with the empty configuration the member is made again with where left out. Where the level of another
+			// loop handed `nil`, the fallback never runs: nothing beneath that level reads the field
+			// (`mockLoopPlainStructValue(_:placedBy:component:in:levels:)`). That `nil` is a deliberate difference from 2.4.5,
+			// which hands the home's existing configuration there; the values are the same, since nothing reads it.
+			let fieldValue: ValuePath = .member(levelFieldLabel(of: member, property: property, in: world, levels: levels), of: .passedArgument(level.parameterName))
+			let fieldIsOptional = levels.homeLevelByMember[member].flatMap { levels.plainStructByLevel[$0] }?.fields.contains { $0.member == member && $0.isNilWhereLeftOut } == true
 			arguments.append(PassedArgument(
 				parameterName: ReservedName.mockOverridesParameterName,
 				type: type,
-				value: .member(levelFieldLabel(of: member, property: property, in: world, levels: levels), of: .passedArgument(level.parameterName)),
+				value: fieldIsOptional ? .spliced([.value(fieldValue), .text(" ?? .init()")]) : fieldValue,
 				staysOutsideSendableFunctions: staysOutsideSendableFunctions,
 			))
 		}
