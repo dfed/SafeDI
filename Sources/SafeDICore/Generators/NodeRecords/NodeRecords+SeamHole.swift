@@ -469,8 +469,9 @@ extension NodeRecords {
 	/// (`SeamSignature.Hole.pathBeforePropertyInItsFill`): the seam that holds the hole, where the called seam passes it up,
 	/// and the properties from that seam's root to the hole's owner. A call's fills are its edges after its properties'.
 	/// - Parameter isEdge: Whether the edge to `declaration` at the offset given is the one the path takes. A path that
-	///   reaches the fill along its one parent takes its first edge to it; a fill shared by two holes of the call, one built
-	///   in a `@Sendable` function and one not, is two variants, each its own edge's (`NodeRecords+SeamHolePaths`).
+	///   reaches the fill along its one parent takes its first edge to it; a walk of the paths to holes reached along several
+	///   takes the edge of the body's entry it walks, or its case's first fill's, since two fills of one call can be one
+	///   variant (`NodeRecords.pathEdgeOffsets(ofEntriesFollowing:from:in:)`).
 	static func sitePathSegment(to declaration: DeclarationID, building property: Property, from parent: DeclarationID, in world: some NodeRecordVariantFacts, isEdge: (_ edgeOffset: Int) -> Bool) -> [Property] {
 		let scope = world.scope(of: parent)
 		let edges = world.edges(from: parent)

@@ -105,6 +105,8 @@ extension NodeRecords {
 	/// The work is one place for each of the tree's sites of such a hole, and one for each node of the tree on a route to
 	/// one, which the tree builds too.
 	/// - Parameters:
+	///   - edgeOffsets: The offsets of the edges of a variant's declaration (`NodeRecordSources.edges(from:)`) that the
+	///     entries of its body follow, one for each entry, in the entries' order.
 	///   - makePlace: The place of a variant at the path given, from its body's places by variant, and what the scopes
 	///     above it hold as the instances of `LazilyInstantiated` properties; for a hole, its site's code.
 	///   - rootBody: The root's body, from its body's places by variant.
@@ -112,6 +114,7 @@ extension NodeRecords {
 	static func placesOfHolesOnSeveralPaths<RootBody>(
 		isPlacedPerPath: [Bool],
 		entries: [[BodyEntry]],
+		edgeOffsets: (_ variant: VariantID) -> [Int],
 		kinds: [NodeRecordKind],
 		seamHoles: SeamHoles,
 		heldInstanceProperties: HeldInstanceProperties,
@@ -147,14 +150,16 @@ extension NodeRecords {
 		}
 		var sitePath = [Property]()
 		var stack = [SeamHolePathFrame]()
-		// The variant `entry` places, where it is placed per path, entered beneath `frame`.
-		func enter(_ entry: BodyEntry, beneath frame: SeamHolePathFrame) {
-			guard case let .place(callee) = entry, isPlacedPerPath[Int(callee)] else { return }
+		// The variant the entry at `entryIndex` of `frame`'s body places, where it is placed per path, entered beneath `frame`.
+		func enter(entryAt entryIndex: Int, beneath frame: SeamHolePathFrame) {
+			guard case let .place(callee) = entries[Int(frame.variant)][entryIndex], isPlacedPerPath[Int(callee)] else { return }
 			let sitePathCount = sitePath.count
-			// Every node a call reaches is built as a property: the root is called by none.
+			// Every node a call reaches is built as a property: the root is called by none. The path follows the entry's own
+			// edge (`pathEdgeOffsets`), never the first edge that reaches its variant: two fills of one call that read the same
+			// declarations are one variant.
 			if let property = world.property(of: world.declaration(of: callee)) {
-				let calls = world.calls(of: frame.variant)
-				sitePath += sitePathSegment(to: world.declaration(of: callee), building: property, from: world.declaration(of: frame.variant), in: world, isEdge: { calls[calls.startIndex + $0] == callee })
+				let edgeOffset = frame.pathEdgeOffsets[entryIndex]
+				sitePath += sitePathSegment(to: world.declaration(of: callee), building: property, from: world.declaration(of: frame.variant), in: world, isEdge: { $0 == edgeOffset })
 			}
 			// The structs the place's member calls read that a place above it on this path binds, rather than the seam's
 			// builders: each path's place reads its own path's (`entered`).
@@ -169,6 +174,7 @@ extension NodeRecords {
 			entered(callee, structsBoundAbove)
 			stack.append(SeamHolePathFrame(
 				variant: callee,
+				pathEdgeOffsets: pathEdgeOffsets(ofEntriesFollowing: edgeOffsets(callee), from: world.declaration(of: callee), in: world),
 				sitePathCount: sitePathCount,
 				structsBound: Dictionary(bindings.map { ($0.bindingName, $0.boundType) }, uniquingKeysWith: { first, _ in first }),
 				instancePropertiesAbove: lazilyInstantiatedInstanceProperties(
@@ -178,14 +184,13 @@ extension NodeRecords {
 				),
 			))
 		}
-		var root = SeamHolePathFrame(variant: world.rootVariant, instancePropertiesAbove: heldInstanceProperties.root)
-		for entry in entries[Int(world.rootVariant)] {
-			enter(entry, beneath: root)
+		var root = SeamHolePathFrame(variant: world.rootVariant, pathEdgeOffsets: pathEdgeOffsets(ofEntriesFollowing: edgeOffsets(world.rootVariant), from: world.rootDeclaration, in: world), instancePropertiesAbove: heldInstanceProperties.root)
+		for entryIndex in entries[Int(world.rootVariant)].indices {
+			enter(entryAt: entryIndex, beneath: root)
 			while let top = stack.last {
-				let topEntries = entries[Int(top.variant)]
-				if top.next < topEntries.count {
+				if top.next < entries[Int(top.variant)].count {
 					stack[stack.count - 1].next += 1
-					enter(topEntries[top.next], beneath: top)
+					enter(entryAt: top.next, beneath: top)
 					continue
 				}
 				stack.removeLast()
@@ -215,11 +220,36 @@ extension NodeRecords {
 		return try rootBody(childPlaces(of: root))
 	}
 
-	/// A place the walk of `placesOfHolesOnSeveralPaths` is making: its variant, the next entry of its body to walk, what
-	/// the scopes above it hold as the instances of `LazilyInstantiated` properties, the sites of its children's places,
-	/// and the first site beneath it.
+	/// The edge whose path each entry of `parent`'s body takes, by entry, where `edgeOffsets` are the edges the entries
+	/// follow: the entry's own, or, for a fill of a place of a case nested by type, the edge of the case's first fill, the
+	/// one that writes the case's code (`Scope.Fill.emitsCode`), at whose path the signature holds the places inside it.
+	private static func pathEdgeOffsets(ofEntriesFollowing edgeOffsets: [Int], from parent: DeclarationID, in world: some NodeRecordVariantFacts) -> [Int] {
+		let scope = world.scope(of: parent)
+		// A call's fills are its edges after its properties', in the order of its fill arguments.
+		var caseKeyByFillOrdinal = [String?]()
+		for case let .fill(hole, _, _) in scope.holeArguments {
+			caseKeyByFillOrdinal.append(hole.enumPlace == nil ? nil : hole.fillCaseKey)
+		}
+		func caseKey(ofEdge edgeOffset: Int) -> String? {
+			let fillOrdinal = edgeOffset - scope.propertiesToGenerate.count
+			return caseKeyByFillOrdinal.indices.contains(fillOrdinal) ? caseKeyByFillOrdinal[fillOrdinal] : nil
+		}
+		var firstEdgeOffsetByCaseKey = [String: Int]()
+		for edgeOffset in edgeOffsets {
+			if let caseKey = caseKey(ofEdge: edgeOffset) {
+				firstEdgeOffsetByCaseKey[caseKey] = min(firstEdgeOffsetByCaseKey[caseKey] ?? edgeOffset, edgeOffset)
+			}
+		}
+		return edgeOffsets.map { edgeOffset in caseKey(ofEdge: edgeOffset).flatMap { firstEdgeOffsetByCaseKey[$0] } ?? edgeOffset }
+	}
+
+	/// A place the walk of `placesOfHolesOnSeveralPaths` is making: its variant, the edge whose path each entry of its body
+	/// takes, the next entry of its body to walk, what the scopes above it hold as the instances of `LazilyInstantiated`
+	/// properties, the sites of its children's places, and the first site beneath it.
 	private struct SeamHolePathFrame {
 		let variant: VariantID
+		/// The offset of the edge whose path each entry of the place's body takes, by entry (`pathEdgeOffsets`).
+		let pathEdgeOffsets: [Int]
 		var next = 0
 		/// How many properties lead to the place's parent.
 		var sitePathCount = 0

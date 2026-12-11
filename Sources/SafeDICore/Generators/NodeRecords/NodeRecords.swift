@@ -3300,6 +3300,8 @@ struct NodeRecords: Sendable {
 			try Self.placesOfHolesOnSeveralPaths(
 				isPlacedPerPath: isPlacedPerPath,
 				entries: entries,
+				// The walk made one entry of each body for each edge, in this order.
+				edgeOffsets: { edgeIndices(of: world.declaration(of: $0)) },
 				kinds: kinds,
 				seamHoles: seamHoles ?? SeamHoles(),
 				heldInstanceProperties: heldInstanceProperties,
