@@ -4675,24 +4675,25 @@ extension NodeRecords {
 			func finished(_ madeRecord: PlaceRecord) -> PlaceRecord {
 				var record = NodeRecords.record(madeRecord, functionName: functionName, isMadeSendable: isMadeSendable, cycleParameters: cycleParameters, callCycleArguments: callCycleArguments)
 				// A mock's member of a loop of builders is handed its level's overrides after its own (`NodeRecords+Loops.swift`).
-				if case var .built(built) = record, let level = NodeRecords.mockLoopLevelArgument(of: declaration, variant: variant, in: world, loopsOfBuilders: loopsOfBuilders, levels: mockLoopLevels) ?? carriedLoopLevelByDeclaration[declaration]?.argument {
+				// Each test runs before the record is bound, which copies it.
+				if case .built = record, let level = NodeRecords.mockLoopLevelArgument(of: declaration, variant: variant, in: world, loopsOfBuilders: loopsOfBuilders, levels: mockLoopLevels) ?? carriedLoopLevelByDeclaration[declaration]?.argument, case var .built(built) = record {
 					built.passedArguments.append(level)
 					record = .built(built)
 				}
 				// A member of a mock root's loop of builders that nothing outside its loop reads has its function declared and its
 				// wrapper bound nowhere, as the walk writes it (`ScopeGenerator.loopMembersReadOnlyInsideTheirLoop`). The set holds
 				// the member's declared property, which a member the root names apart is not built as.
-				if case var .built(built) = record, world.parents(of: declaration).contains(where: { $0.parent == world.rootDeclaration }), world.rootLevelNames.loopMembersBoundNowhere.contains(world.property(of: declaration) ?? built.property) {
+				if !world.rootLevelNames.loopMembersBoundNowhere.isEmpty, world.parents(of: declaration).contains(where: { $0.parent == world.rootDeclaration }), case var .built(built) = record, world.rootLevelNames.loopMembersBoundNowhere.contains(world.property(of: declaration) ?? built.property) {
 					built.declaresOnlyItsFunction = true
 					record = .built(built)
 				}
 				// A fill of a wrapper's place returns what the seam's builder of the wrapper takes, as the tree's fill does.
-				if case var .built(built) = record, NodeRecordsObservation.recordsFilledCalls(inMockWorld: world.isMockWorld), world.construction(of: declaration) == .fill, !built.property.propertyType.isConstant {
+				if world.construction(of: declaration) == .fill, NodeRecordsObservation.recordsFilledCalls(inMockWorld: world.isMockWorld), case var .built(built) = record, !built.property.propertyType.isConstant {
 					built.returnsInsteadOfBindingItsWrapper = true
 					record = .built(built)
 				}
 				// So does a fill's node built as a call of a seam, whose function the call declares where its place is (`InPlaceCall`).
-				if case var .alias(alias) = record, let call = alias.call, NodeRecordsObservation.recordsFilledCalls(inMockWorld: world.isMockWorld), world.construction(of: declaration) == .fill, !call.record.property.propertyType.isConstant {
+				if world.construction(of: declaration) == .fill, NodeRecordsObservation.recordsFilledCalls(inMockWorld: world.isMockWorld), case var .alias(alias) = record, let call = alias.call, !call.record.property.propertyType.isConstant {
 					var returning = call.record
 					returning.returnsInsteadOfBindingItsWrapper = true
 					alias.call = InPlaceCall(record: returning, statementsBeforeLeadingStatement: call.statementsBeforeLeadingStatement, statementsAfterLeadingStatement: call.statementsAfterLeadingStatement)
