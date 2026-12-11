@@ -300,6 +300,7 @@ struct TypeFactsGraph: Sendable {
 		var parentChainAnswers = [NodeRecordParentChainAnswers]()
 		var builtInsideSendableFunctionAnswers = [Bool]()
 		var reachedInsideSendableFunctionAnswers = [Bool]()
+		var reachedBeneathActorArgumentAnswers = [Bool]()
 		var takenNodeNames: Set<String>?
 		var variants: TypeFactsVariants
 		var oneFunctionGroups: [[Int]]
@@ -872,11 +873,18 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// Whether some body that builds each declaration is built in a `@Sendable` function or beneath one
-	/// (`NodeRecords.reachedInsideSendableFunctionAnswers(in:)`), folded once ahead of a walk of the whole world
+	/// (`NodeRecords.reachedInsideAnswers(in:)`), folded once ahead of a walk of the whole world
 	/// (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`); empty until then.
 	var reachedInsideSendableFunctionAnswers: [Bool] {
 		get { storage.fields.reachedInsideSendableFunctionAnswers }
 		set { changeFields { $0.reachedInsideSendableFunctionAnswers = newValue } }
+	}
+
+	/// Whether some body that builds each declaration is built for an actor's argument or beneath one
+	/// (`NodeRecords.reachedInsideAnswers(in:)`), folded with `reachedInsideSendableFunctionAnswers`; empty until then.
+	var reachedBeneathActorArgumentAnswers: [Bool] {
+		get { storage.fields.reachedBeneathActorArgumentAnswers }
+		set { changeFields { $0.reachedBeneathActorArgumentAnswers = newValue } }
 	}
 
 	/// The labels and builder functions of every node but the root (`NodeRecords.takenNames(in:)`), which a local the

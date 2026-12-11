@@ -235,10 +235,14 @@ protocol NodeRecordParentFacts {
 	/// world that was not.
 	var parentChainAnswers: [NodeRecordParentChainAnswers] { get }
 	/// Whether some body that builds each declaration is built in a `@Sendable` function or beneath one
-	/// (`NodeRecords.reachedInsideSendableFunctionAnswers(in:)`), folded once for every declaration of a whole world ahead of
+	/// (`NodeRecords.reachedInsideAnswers(in:)`), folded once for every declaration of a whole world ahead of
 	/// its walk (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`), or of the shared graph a row's world reads
 	/// (`MockWorldsRowWorld`); empty for any other world, whose nodes nothing fulfills keep the walk.
 	var reachedInsideSendableFunctionAnswers: [Bool] { get }
+	/// Whether some body that builds each declaration is built for an actor's argument or beneath one
+	/// (`NodeRecords.reachedInsideAnswers(in:)`), folded with `reachedInsideSendableFunctionAnswers` for a whole world;
+	/// empty for any other world, which no public mock is.
+	var reachedBeneathActorArgumentAnswers: [Bool] { get }
 }
 
 extension NodeRecordParentFacts {
@@ -563,11 +567,12 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 		if NodeRecords.readsOverridesIntoLocal(in: self) {
 			takenNodeNames = NodeRecords.takenNames(in: self)
 			builtInsideSendableFunctionAnswers = NodeRecords.builtInsideSendableFunctionAnswers(in: self)
-			reachedInsideSendableFunctionAnswers = NodeRecords.reachedInsideSendableFunctionAnswers(in: self)
+			(reachedInsideSendableFunctionAnswers, reachedBeneathActorArgumentAnswers) = NodeRecords.reachedInsideAnswers(in: self)
 		} else {
-			// No node is built in a `@Sendable` function, so no body runs inside one.
+			// No node is built in a `@Sendable` function, or for an actor's argument, so no body runs inside one.
 			builtInsideSendableFunctionAnswers = [Bool](repeating: false, count: declarationCount)
 			reachedInsideSendableFunctionAnswers = builtInsideSendableFunctionAnswers
+			reachedBeneathActorArgumentAnswers = builtInsideSendableFunctionAnswers
 		}
 	}
 
