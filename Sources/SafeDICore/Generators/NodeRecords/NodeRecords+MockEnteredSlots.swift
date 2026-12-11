@@ -274,8 +274,6 @@ struct MockEnteredSlots: Sendable {
 				leftOutNever.append(contentsOf: world.edges(from: declaration))
 			}
 		}
-		mayBeEnteredLeftOutByDeclaration = mayBeEnteredLeftOut
-		readsLeftOutAsParameterByDeclaration = readsLeftOutAsParameter
 		let nearestEntered = nearestEnteredByDeclaration
 		var takes = declarations.map { declaration in
 			declaration != world.rootDeclaration && (world.isOnCycle(declaration)
@@ -305,6 +303,15 @@ struct MockEnteredSlots: Sendable {
 			}
 		}
 		takesEnteredPlacesByDeclaration = takes
+		// A member of a loop of builders that takes the places all the same reads whether its place was entered left out of
+		// them, as every function that takes them does.
+		for declaration in declarations where takes[Int(declaration)] && readsLeftOutAsParameter[Int(declaration)] {
+			walkStepCount += 1
+			readsLeftOutAsParameter[Int(declaration)] = false
+			mayBeEnteredLeftOut[Int(declaration)] = true
+		}
+		mayBeEnteredLeftOutByDeclaration = mayBeEnteredLeftOut
+		readsLeftOutAsParameterByDeclaration = readsLeftOutAsParameter
 		let takesEnteredPlaces = takesEnteredPlacesByDeclaration
 		// A function inside a `@Sendable` one, a `Sendable` wrapper's node or a node beneath it, is called there, so a
 		// function that takes the places inside one is handed `Sendable` places: so is every function its group hands them
