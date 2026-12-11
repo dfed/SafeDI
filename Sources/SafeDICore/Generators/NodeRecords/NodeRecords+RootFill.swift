@@ -1672,6 +1672,10 @@ struct FillCallerSources {
 					// as declared there (a `LazilyInstantiated` whose instance a required read takes as `.instance`). Only a
 					// declaration bound under the label answers so: a mock binds one under a name apart where it names it apart.
 					return above
+				} else if readsOnlyBindingsUnderLabel, cycleMembersPassed.isEmpty, binder != world.rootDeclaration {
+					// A receive below the mock's root binds nothing under the label: the body reads the declaration above it, which
+					// may be one the root binds apart, so the walk goes on.
+					variant = caller
 				} else {
 					return declaration(declared, seenThrough: cycleMembersPassed)
 				}

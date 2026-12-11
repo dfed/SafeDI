@@ -440,6 +440,237 @@ struct SafeDIToolCallingMockCallersWrapperBesideOptionalReceiveTests: ~Copyable 
 		"""])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsMockParameter_whenTypeAboveOptionalReceiveRequiresWrapperMockBindsApart() async throws {
+		// As above, but `Root` instantiates `Middle`, which requires `session: LazilyInstantiated<Session>` and instantiates
+		// `Screen`: `Middle` is passed `session_lazilyInstantiated` and binds nothing under the label, so `session` still
+		// names the value `mock()` takes, and the fill passes `Reader` that value, as 2.4.6 does.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.modulesWhereTypeBetweenRequiresWrapperMockBindsApart, integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+		#if canImport(Shelf)
+		import Shelf
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            middle: Middle.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                middle: middle
+		            )
+		        }
+
+		        var middle: Middle.SafeDIMockConfiguration { __safeDI_storage.middle }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                middle: Middle.SafeDIMockConfiguration
+		            ) {
+		                self.middle = middle
+		            }
+
+		            let middle: Middle.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        rowBuilder: (() -> any Row)? = nil,
+		        session: Session,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let session_lazilyInstantiated = LazilyInstantiated<Session> { session }
+		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+		            func __safeDI_shelf() -> Shelf {
+		                func __safeDI_rowBuilder_Feed_Page_Scope_row(_ scope: Feed.SafeDIMockScope_Row.Page_Scope.row_Values) -> any Row {
+		                    func __safeDI_row() -> DefaultRow {
+		                        let reader = Reader(session: session)
+		                        return DefaultRow(reader: reader)
+		                    }
+		                    let row: any Row = __safeDI_row()
+		                    return row
+		                }
+		                func __safeDI_rowBuilder_Shelf() -> Shelf.SafeDIMockScope_Row.__safeDI_Builder<any Row> {
+		                    .init(feedBuilder: { _ in __safeDI_rowBuilder_Feed() })
+		                }
+		                func __safeDI_rowBuilder_Feed() -> Feed.SafeDIMockScope_Row.__safeDI_Builder<any Row> {
+		                    .init(pagesBuilder: { _ in __safeDI_rowBuilder_Feed_Pages_Scope() })
+		                }
+		                func __safeDI_rowBuilder_Feed_Pages_Scope() -> Feed.SafeDIMockScope_Row.Pages_Scope.__safeDI_Builder<any Row> {
+		                    .init(pageBuilder: { _ in __safeDI_rowBuilder_Feed_Page_Scope() })
+		                }
+		                func __safeDI_rowBuilder_Feed_Page_Scope() -> Feed.SafeDIMockScope_Row.Page_Scope.__safeDI_Builder<any Row> {
+		                    .init(row: { scope in __safeDI_rowBuilder_Feed_Page_Scope_row(scope) })
+		                }
+		                _ = Shelf.__safeDI_Shelf_mock_3A4AAFEE6F0CAA1F.self // If this line does not compile, compile the code SafeDI generates for module Shelf into Shelf: under Bazel, add Shelf’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return Shelf.__safeDI_mock(rowBuilder: rowBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_rowBuilder_Shelf(), session: session_lazilyInstantiated, safeDIOverrides: safeDIOverrides.shelf)
+		            }
+		            let shelf: Shelf = __safeDI_shelf()
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session_lazilyInstantiated, shelf) } else { Screen(session: session_lazilyInstantiated, shelf: shelf) }
+		        }
+		        func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(screen, session_lazilyInstantiated) } else { Middle(screen: screen, session: session_lazilyInstantiated) }
+		        }
+		        let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
+		        return Root(middle: middle, session: session_lazilyInstantiated)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            shelf: Shelf.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                shelf: shelf
+		            )
+		        }
+
+		        var shelf: Shelf.SafeDIOverrides { __safeDI_storage.shelf }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                shelf: Shelf.SafeDIOverrides
+		            ) {
+		                self.shelf = shelf
+		            }
+
+		            let shelf: Shelf.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        rowBuilder: (() -> any Row)? = nil,
+		        session: Session,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let session_lazilyInstantiated = LazilyInstantiated<Session> { session }
+		        func __safeDI_shelf() -> Shelf {
+		            func __safeDI_rowBuilder_Feed_Page_Scope_row(_ scope: Feed.SafeDIMockScope_Row.Page_Scope.row_Values) -> any Row {
+		                func __safeDI_row() -> DefaultRow {
+		                    let reader = Reader(session: session)
+		                    return DefaultRow(reader: reader)
+		                }
+		                let row: any Row = __safeDI_row()
+		                return row
+		            }
+		            func __safeDI_rowBuilder_Shelf() -> Shelf.SafeDIMockScope_Row.__safeDI_Builder<any Row> {
+		                .init(feedBuilder: { _ in __safeDI_rowBuilder_Feed() })
+		            }
+		            func __safeDI_rowBuilder_Feed() -> Feed.SafeDIMockScope_Row.__safeDI_Builder<any Row> {
+		                .init(pagesBuilder: { _ in __safeDI_rowBuilder_Feed_Pages_Scope() })
+		            }
+		            func __safeDI_rowBuilder_Feed_Pages_Scope() -> Feed.SafeDIMockScope_Row.Pages_Scope.__safeDI_Builder<any Row> {
+		                .init(pageBuilder: { _ in __safeDI_rowBuilder_Feed_Page_Scope() })
+		            }
+		            func __safeDI_rowBuilder_Feed_Page_Scope() -> Feed.SafeDIMockScope_Row.Page_Scope.__safeDI_Builder<any Row> {
+		                .init(row: { scope in __safeDI_rowBuilder_Feed_Page_Scope_row(scope) })
+		            }
+		            _ = Shelf.__safeDI_Shelf_mock_3A4AAFEE6F0CAA1F.self // If this line does not compile, compile the code SafeDI generates for module Shelf into Shelf: under Bazel, add Shelf’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Shelf.__safeDI_mock(rowBuilder: rowBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_rowBuilder_Shelf(), session: session_lazilyInstantiated, safeDIOverrides: safeDIOverrides.shelf)
+		        }
+		        let shelf: Shelf = __safeDI_shelf()
+		        return Screen(session: session_lazilyInstantiated, shelf: shelf)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            shelf: Shelf.SafeDIOverrides = .init(),
+		            _ safeDIBuilder: ((LazilyInstantiated<Session>?, Shelf) -> Screen)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                shelf: shelf,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var shelf: Shelf.SafeDIOverrides { __safeDI_storage.shelf }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((LazilyInstantiated<Session>?, Shelf) -> Screen)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                shelf: Shelf.SafeDIOverrides,
+		                safeDIBuilder: ((LazilyInstantiated<Session>?, Shelf) -> Screen)?
+		            ) {
+		                self.shelf = shelf
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let shelf: Shelf.SafeDIOverrides
+		            let safeDIBuilder: ((LazilyInstantiated<Session>?, Shelf) -> Screen)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Middle {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            screen: Screen.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Screen, LazilyInstantiated<Session>) -> Middle)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var screen: Screen.SafeDIMockConfiguration { __safeDI_storage.screen }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Screen, LazilyInstantiated<Session>) -> Middle)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: Screen.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Screen, LazilyInstantiated<Session>) -> Middle)?
+		            ) {
+		                self.screen = screen
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let screen: Screen.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Screen, LazilyInstantiated<Session>) -> Middle)?
+		        }
+		    }
+		}
+		#endif
+
+		"""])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -534,6 +765,64 @@ struct SafeDIToolCallingMockCallersWrapperBesideOptionalReceiveTests: ~Copyable 
 		    }
 
 		    @Instantiated let screen: Screen
+		    @Received let session: LazilyInstantiated<Session>
+		}
+		""",
+	)
+
+	/// The modules above where `Root` receives the wrapper of a value no mock builds, as
+	/// `modulesWhereRootReceivesWrapperOfValueNoMockBuilds` describes, and instantiates `Middle`, which requires the wrapper
+	/// and instantiates `Screen`.
+	private static let modulesWhereTypeBetweenRequiresWrapperMockBindsApart = fixtures(
+		coreFile: """
+		import SafeDI
+
+		public protocol Row {}
+
+		@Instantiable
+		public final class Session: Instantiable {
+		    public init(id: Int) {
+		        self.id = id
+		    }
+
+		    @Forwarded let id: Int
+		}
+		""",
+		feedFile: """
+		import SafeDI
+
+		@Instantiable(generateMock: .public)
+		public final class Feed: Instantiable {
+		    init(pagesBuilder: Instantiator<Pages>) {
+		        self.pagesBuilder = pagesBuilder
+		    }
+
+		    @Instantiated let pagesBuilder: Instantiator<Pages>
+		}
+		""",
+		rootFile: """
+		import Core
+		import SafeDI
+
+		@Instantiable
+		public final class Middle: Instantiable {
+		    public init(screen: Screen, session: LazilyInstantiated<Session>) {
+		        self.screen = screen
+		        self.session = session
+		    }
+
+		    @Instantiated let screen: Screen
+		    @Received let session: LazilyInstantiated<Session>
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(middle: Middle, session: LazilyInstantiated<Session>) {
+		        self.middle = middle
+		        self.session = session
+		    }
+
+		    @Instantiated let middle: Middle
 		    @Received let session: LazilyInstantiated<Session>
 		}
 		""",
