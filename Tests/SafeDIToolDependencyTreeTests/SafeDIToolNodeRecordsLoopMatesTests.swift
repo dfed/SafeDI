@@ -91,6 +91,67 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesBuilderItsFunctionMakesAgainToCycleBeneath_whenRootBuilderFunctionMakesItselfAgainAboveCycle() async throws {
+		// The root's `t0Builder` function makes `t0Builder` again at its top, since the `T1` beneath receives it. The `T1`
+		// and `T0` cycle beneath, laid out from the per-type plan since two bodies close it on different places, reads that
+		// `t0Builder`: each function of the cycle takes it as a parameter, where a capture would read a binding the root's
+		// body does not hold.
+		let fixtureFiles = ["Root.swift": Self.builderMadeAgainAboveCycleFixture]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let generatedFiles = try #require(output.generatedFiles)
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + Self.builderMadeAgainAboveCycleText)
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": generatedFileHeader + Self.builderMadeAgainAboveCycleTreeText]) { $1 }),
+			probes: [
+				DifferentialValueProbe("Root()"),
+				DifferentialValueProbe(
+					name: "builder handed through the cycle",
+					expression: "{ let t0 = Root().t0Builder.instantiate(); let inner = t0.t1.otherT0Builder.instantiate(); return [t0.t1.t0Builder === t0.t1Builder.instantiate().t0Builder, inner.t1.t0Builder === t0.t1.t0Builder, inner.t1Builder.instantiate().t0Builder === t0.t1.t0Builder] }()",
+				),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		for difference in comparison.differences {
+			Issue.record("The records' code builds other values than 2.4.5's for \(difference)\n\(comparison.report)")
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsBuilderSeamCallBindsAgainInsideItsFunction_whenTypeBuiltTwoWaysCallsSeamPassingItsOwnBuilder() async throws {
+		// `T4` is built two ways, lazily by the root and through `t4Builder` by `T6` beneath it, so the world is laid out
+		// from the per-type plan, which writes `T6`'s function at the root's body. `T4` builds the seam `T2` through
+		// `t2Builder`, and `T2`'s tree builds `Ext`, which takes `t2Builder`: the call of the seam passes its own builder,
+		// which its function binds again at its top. The call reads that binding, never a `t2Builder` outside its
+		// function, so `T6`'s function takes no `t2Builder`, and the root generates.
+		let fixtureFiles = ["Root.swift": Self.seamCallPassingItsOwnBuilderFixture]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let generatedFiles = try #require(output.generatedFiles)
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + Self.seamCallPassingItsOwnBuilderText)
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": generatedFileHeader + Self.seamCallPassingItsOwnBuilderTreeText]) { $1 }),
+			probes: [
+				DifferentialValueProbe("Root()"),
+				DifferentialValueProbe(
+					name: "builder the seam is handed",
+					expression: "{ let t4 = Root().lazyT4.instance; let again = t4.t6Builder.instantiate().t4Builder.instantiate(); return [t4.t2Builder.instantiate() !== t4.t2Builder.instantiate(), again !== t4, again.t2Builder.instantiate() !== t4.t2Builder.instantiate()] }()",
+				),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		for difference in comparison.differences {
+			Issue.record("The records' code builds other values than 2.4.5's for \(difference)\n\(comparison.report)")
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_makesMateAgainThroughRootsReceivedFunction_whenMateFunctionTakesItsOwnBuilder() async throws {
 		// `hubBuilder`, `panelBuilder` and `openerBuilder` are a loop of builders the root wraps through `_received`
 		// functions. `panelBuilder`'s function takes its own builder, which `Reader`, beneath the `Hub`, `Panel` cycle,
@@ -158,6 +219,152 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 
 	/// A root whose `anyT2Builder` and `t0Builder` are a loop of builders, with the `T2`, `T3`, `T1` cycle beneath
 	/// `anyT2Builder` reading `t0Builder`, and a tangle cycle the root builds two ways.
+	/// A root that builds `T4` lazily, whose `T6` builds `T4` again through `t4Builder`, and whose `T4` calls the seam `T2`,
+	/// whose tree builds `Ext`, which takes `t2Builder`.
+	private static let seamCallPassingItsOwnBuilderFixture = """
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, Sendable {
+	    public init(lazyT4: SendableLazilyInstantiated<T4>, seamShared: SeamShared) {
+	        self.lazyT4 = lazyT4
+	        self.seamShared = seamShared
+	    }
+
+	    @Instantiated let lazyT4: SendableLazilyInstantiated<T4>
+	    @Instantiated let seamShared: SeamShared
+	}
+
+	@Instantiable
+	public final class SeamShared: Instantiable, Sendable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class T4: Instantiable, Sendable {
+	    public init(t2Builder: SendableInstantiator<T2>, t6Builder: SendableInstantiator<T6>) {
+	        self.t2Builder = t2Builder
+	        self.t6Builder = t6Builder
+	    }
+
+	    @Instantiated let t2Builder: SendableInstantiator<T2>
+	    @Instantiated let t6Builder: SendableInstantiator<T6>
+	}
+
+	@Instantiable
+	public final class T6: Instantiable, Sendable {
+	    public init(t4Builder: SendableInstantiator<T4>) {
+	        self.t4Builder = t4Builder
+	    }
+
+	    @Instantiated let t4Builder: SendableInstantiator<T4>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class T2: Instantiable, Sendable {
+	    public init(ext: Ext, seamShared: SeamShared) {
+	        self.ext = ext
+	        self.seamShared = seamShared
+	    }
+
+	    @Instantiated let ext: Ext
+	    @Received let seamShared: SeamShared
+	}
+
+	@Instantiable
+	extension Ext: Instantiable {
+	    public static func instantiate(t2Builder: SendableInstantiator<T2>) -> Ext {
+	        Ext()
+	    }
+	}
+
+	public final class Ext: Sendable {
+	    public init() {}
+	}
+	"""
+
+	private static let seamCallPassingItsOwnBuilderText = """
+	extension Root {
+	    public convenience init() {
+	        let seamShared = SeamShared()
+	        @Sendable nonisolated func __safeDI_lazyT4() -> T4 {
+	            @Sendable nonisolated func __safeDI_t2Builder() -> T2 {
+	                let t2Builder = SendableInstantiator<T2>(__safeDI_t2Builder)
+	                _ = T2.__safeDI_T2_BAA03CC8B00CE84C.self
+	                return T2(__safeDI_seamShared: seamShared, __safeDI_t2Builder: t2Builder)
+	            }
+	            let t2Builder = SendableInstantiator<T2>(__safeDI_t2Builder)
+	            let t6Builder = SendableInstantiator<T6>(__safeDI_t6Builder)
+	            return T4(t2Builder: t2Builder, t6Builder: t6Builder)
+	        }
+	        @Sendable nonisolated func __safeDI_t6Builder() -> T6 {
+	            let t4Builder = SendableInstantiator<T4>(__safeDI_lazyT4)
+	            return T6(t4Builder: t4Builder)
+	        }
+	        let lazyT4 = SendableLazilyInstantiated<T4>(__safeDI_lazyT4)
+	        self.init(lazyT4: lazyT4, seamShared: seamShared)
+	    }
+	}
+
+	extension T2 {
+	    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+	    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+	    public convenience init(__safeDI_seamShared seamShared: SeamShared, __safeDI_t2Builder t2Builder: SendableInstantiator<T2>) {
+	        let ext: Ext = Ext.instantiate(t2Builder: t2Builder)
+	        self.init(ext: ext, seamShared: seamShared)
+	    }
+	}
+
+	extension T2 {
+	    public enum __safeDI_T2_BAA03CC8B00CE84C {}
+	}
+	"""
+
+	private static let seamCallPassingItsOwnBuilderTreeText = """
+	extension Root {
+	    public convenience init() {
+	        let seamShared = SeamShared()
+	        @Sendable nonisolated func __safeDI_lazyT4() -> T4 {
+	            @Sendable nonisolated func __safeDI_t2Builder() -> T2 {
+	                let t2Builder = SendableInstantiator<T2>(__safeDI_t2Builder)
+	                _ = T2.__safeDI_T2_BAA03CC8B00CE84C.self
+	                return T2(__safeDI_seamShared: seamShared, __safeDI_t2Builder: t2Builder)
+	            }
+	            let t2Builder = SendableInstantiator<T2>(__safeDI_t2Builder)
+	            @Sendable nonisolated func __safeDI_t6Builder() -> T6 {
+	                @Sendable nonisolated func __safeDI_t4Builder() -> T4 {
+	                    @Sendable nonisolated func __safeDI_t2Builder() -> T2 {
+	                        let t2Builder = SendableInstantiator<T2>(__safeDI_t2Builder)
+	                        _ = T2.__safeDI_T2_BAA03CC8B00CE84C.self
+	                        return T2(__safeDI_seamShared: seamShared, __safeDI_t2Builder: t2Builder)
+	                    }
+	                    let t2Builder = SendableInstantiator<T2>(__safeDI_t2Builder)
+	                    let t6Builder = SendableInstantiator<T6>(__safeDI_t6Builder)
+	                    return T4(t2Builder: t2Builder, t6Builder: t6Builder)
+	                }
+	                let t4Builder = SendableInstantiator<T4>(__safeDI_t4Builder)
+	                return T6(t4Builder: t4Builder)
+	            }
+	            let t6Builder = SendableInstantiator<T6>(__safeDI_t6Builder)
+	            return T4(t2Builder: t2Builder, t6Builder: t6Builder)
+	        }
+	        let lazyT4 = SendableLazilyInstantiated<T4>(__safeDI_lazyT4)
+	        self.init(lazyT4: lazyT4, seamShared: seamShared)
+	    }
+	}
+
+	extension T2 {
+	    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+	    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+	    public convenience init(__safeDI_seamShared seamShared: SeamShared, __safeDI_t2Builder t2Builder: SendableInstantiator<T2>) {
+	        let ext: Ext = Ext.instantiate(t2Builder: t2Builder)
+	        self.init(ext: ext, seamShared: seamShared)
+	    }
+	}
+
+	extension T2 {
+	    public enum __safeDI_T2_BAA03CC8B00CE84C {}
+	}
+	"""
+
 	private static let mateMadeAgainAboveCycleFixture = """
 	@Instantiable(isRoot: true)
 	public final class Root: Instantiable {
@@ -392,6 +599,106 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	        }
 	        let tangleTValue: TangleT = __safeDI_tangleTValue()
 	        self.init(anyT2Builder: anyT2Builder, t0Builder: t0Builder, tangleT: tangleT, tangleC: tangleC, tangleTValue: tangleTValue)
+	    }
+	}
+	"""
+
+	/// A root whose `t0Builder` builds a `T0` that builds `T1` both as a builder and as a value, each `T1` building another
+	/// `T0` and receiving the root's `t0Builder`.
+	private static let builderMadeAgainAboveCycleFixture = """
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(t0Builder: Instantiator<T0>) {
+	        self.t0Builder = t0Builder
+	    }
+	    @Instantiated let t0Builder: Instantiator<T0>
+	}
+
+	@Instantiable
+	public final class T0: Instantiable {
+	    public init(t1Builder: Instantiator<T1>, t1: T1) {
+	        self.t1Builder = t1Builder
+	        self.t1 = t1
+	    }
+	    @Instantiated let t1Builder: Instantiator<T1>
+	    @Instantiated let t1: T1
+	}
+
+	@Instantiable
+	public final class T1: Instantiable {
+	    public init(otherT0Builder: Instantiator<T0>, t0Builder: Instantiator<T0>) {
+	        self.otherT0Builder = otherT0Builder
+	        self.t0Builder = t0Builder
+	    }
+	    @Instantiated let otherT0Builder: Instantiator<T0>
+	    @Received let t0Builder: Instantiator<T0>
+	}
+	"""
+
+	private static let builderMadeAgainAboveCycleText = """
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_t0Builder(t0Builder: Instantiator<T0>) -> T0 {
+	            let t1Builder = Instantiator<T1> {
+	                __safeDI_t1Builder(t0Builder: t0Builder)
+	            }
+	            let t1: T1 = __safeDI_t1Builder(t0Builder: t0Builder)
+	            return T0(t1Builder: t1Builder, t1: t1)
+	        }
+	        func __safeDI_t1Builder(t0Builder: Instantiator<T0>) -> T1 {
+	            let otherT0Builder = Instantiator<T0> {
+	                __safeDI_t0Builder(t0Builder: t0Builder)
+	            }
+	            return T1(otherT0Builder: otherT0Builder, t0Builder: t0Builder)
+	        }
+	        func __safeDI_t0Builder_received() -> T0 {
+	            let t0Builder = Instantiator<T0>(__safeDI_t0Builder_received)
+	            return __safeDI_t0Builder(t0Builder: t0Builder)
+	        }
+	        let t0Builder = Instantiator<T0>(__safeDI_t0Builder_received)
+	        self.init(t0Builder: t0Builder)
+	    }
+	}
+	"""
+
+	/// 2.4.5's text of the root.
+	private static let builderMadeAgainAboveCycleTreeText = """
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_t0Builder() -> T0 {
+	            let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
+	            func __safeDI_t1Builder() -> T1 {
+	                func __safeDI_otherT0Builder() -> T0 {
+	                    let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
+	                    func __safeDI_t1() -> T1 {
+	                        let otherT0Builder = Instantiator<T0>(__safeDI_otherT0Builder)
+	                        return T1(otherT0Builder: otherT0Builder, t0Builder: t0Builder)
+	                    }
+	                    let t1: T1 = __safeDI_t1()
+	                    return T0(t1Builder: t1Builder, t1: t1)
+	                }
+	                let otherT0Builder = Instantiator<T0>(__safeDI_otherT0Builder)
+	                return T1(otherT0Builder: otherT0Builder, t0Builder: t0Builder)
+	            }
+	            let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
+	            func __safeDI_t1() -> T1 {
+	                func __safeDI_otherT0Builder() -> T0 {
+	                    func __safeDI_t1Builder() -> T1 {
+	                        let otherT0Builder = Instantiator<T0>(__safeDI_otherT0Builder)
+	                        return T1(otherT0Builder: otherT0Builder, t0Builder: t0Builder)
+	                    }
+	                    let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
+	                    let t1: T1 = __safeDI_t1()
+	                    return T0(t1Builder: t1Builder, t1: t1)
+	                }
+	                let otherT0Builder = Instantiator<T0>(__safeDI_otherT0Builder)
+	                return T1(otherT0Builder: otherT0Builder, t0Builder: t0Builder)
+	            }
+	            let t1: T1 = __safeDI_t1()
+	            return T0(t1Builder: t1Builder, t1: t1)
+	        }
+	        let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
+	        self.init(t0Builder: t0Builder)
 	    }
 	}
 	"""
