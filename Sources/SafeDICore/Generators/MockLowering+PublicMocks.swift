@@ -240,8 +240,9 @@ extension PublicMockPlan {
 	/// (`optionalBuilderNames`).
 	var filledCallBuildersByFamily: [MockFilledCallBuilder.Family: MockFilledCallBuilder] {
 		var builders = [MockFilledCallBuilder.Family: MockFilledCallBuilder]()
-		for (family, internalName) in optionalBuilderNames {
-			builders[MockFilledCallBuilder.Family(holeType: family.holeType, isSendable: family.isSendable)] = MockFilledCallBuilder(name: internalName, isOptional: true)
+		for parameter in parameters {
+			guard let family = parameter.optionalBuilderFamily, let internalName = parameter.internalName else { continue }
+			builders[MockFilledCallBuilder.Family(holeType: family.holeType, isSendable: family.isSendable)] = MockFilledCallBuilder(name: internalName, isOptional: true, parameterType: parameter.type)
 		}
 		return builders
 	}
