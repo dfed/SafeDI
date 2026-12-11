@@ -121,7 +121,14 @@ extension TypeKeyLayout {
 				callingFunctionNames[owner] = function.name
 			}
 		}
+		// A function the root's body declares at its own statement shares the root's body with the hoisted ones, so a hoisted
+		// function of its name is named apart from it too.
 		var hoistedNames = Set<String>()
+		for owner in membersByClass.indices.dropFirst() where !isHoistedCallingFunctionClass(owner) && membersByClass[owner].contains(where: { bodies[$0].parent == 0 }) {
+			if let name = callingFunctionNames[owner] {
+				hoistedNames.insert(name)
+			}
+		}
 		for owner in membersByClass.indices where isHoistedCallingFunctionClass(owner) {
 			if let name = callingFunctionNames[owner] {
 				if hoistedNames.contains(name) {

@@ -2775,13 +2775,18 @@ struct NodeRecords: Sendable {
 				let callsFunctionTakingMates = takesLevel && call.placed.flatMap { placed in
 					cycleVariantIndex[Int(placed)] == nil ? cycleVariantsByConcreteType[world.scope(of: declaration).instantiable.concreteInstantiable]?.first : nil
 				}.map { !mockLoopLevels.takingLevel.contains(world.declaration(of: $0)) } ?? false
-				// A mate the body's own function takes and the body does not build is the one the body's caller handed it, which
-				// the returned call reads as it is: made again here, the mate's function would read what the body declares, such as
-				// a `badge` the body builds where the caller's mate reads the one above (graph fuzzer seed 100421).
+				// A mate the body's own function takes and the body does not build, whose function takes a label the body builds,
+				// is the one the body's caller handed it, which the returned call reads as it is: made again here, the mate's function
+				// would read the body's declaration of that label, such as a `badge` the body builds where the caller's mate reads the
+				// one above. Any other such mate is made again, as before.
 				let takenByBody = Set(parametersOfCall(of: parent).map(\.property.label))
 				let builtByBody = Set(world.edges(from: parentDeclaration))
+				let labelsBuiltByBody = Set(builtByBody.compactMap { world.property(of: $0)?.label })
+				func readsLabelBuiltByBody(_ mate: DeclarationID) -> Bool {
+					cycleVariantsByConcreteType[world.scope(of: mate).instantiable.concreteInstantiable]?.first.map { twoWaysParameters(of: $0).contains { labelsBuiltByBody.contains($0.property.label) } } ?? false
+				}
 				let madeAgain = takesLevel && !callsFunctionTakingMates ? [] : call.madeAgain.filter { mate in
-					mate.member == declaration || builtByBody.contains(mate.member) || !takenByBody.contains(mate.rebound.label)
+					mate.member == declaration || builtByBody.contains(mate.member) || !takenByBody.contains(mate.rebound.label) || !readsLabelBuiltByBody(mate.member)
 				}
 				// A mate the body wraps through no `_received` function of its own, which the root's body wraps through one,
 				// is made again through the root's: its own function can take its own wrapper as a parameter, which a
