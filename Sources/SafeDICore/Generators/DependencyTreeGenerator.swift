@@ -1038,6 +1038,8 @@ public actor DependencyTreeGenerator {
 			let (table, record) = frozenRoots.isEmpty ? frozenScopeMap.freezing(rootScope: scope) : frozenRoots[index]
 			let constructionScope = ConstructionScope(table: table, record: record)
 			TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
+			// The last root's world is the module's last one: the freeze follows (`TypeFactsModuleSet.Builder.handsOnToLaterWorlds`).
+			typeFacts.handsOnToLaterWorlds = index + 1 < rootScopes.count
 			// A root whose world node records accept, and whose tree nothing forces, is laid out from them and builds no
 			// tree. Node records refuse a world with a cycle (`cycle`), so no such root has a plan by type.
 			var treeForcers: [TreeForcer] = []
