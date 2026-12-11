@@ -4491,7 +4491,8 @@ extension NodeRecords {
 
 extension NodeRecords {
 	/// The labels of the reads only if available of `callee` that `variant`'s call of it answers `nil` (`TypeFactsCallAnswers`)
-	/// while another call of `callee` answers them otherwise, and the label of the property the call binds where the call
+	/// while another call of `callee`, or of another variant of its type built alike, whose one function serves both, answers
+	/// them otherwise, and the label of the property the call binds where the call
 	/// answers it `nil`: the call is made while that property is being built, which hides every other declaration of its
 	/// label from what the call builds, and the type's one function may serve another variant of it whose calls see one.
 	/// A type built inside a `@Sendable` function or outside one: one function may serve the variants of one such.
@@ -4522,7 +4523,10 @@ extension NodeRecords {
 		}
 		for (position, read) in world.reads(of: world.declaration(of: callee)).enumerated() where answersNil(world.callAnswer(ofCall: edgeIndex, of: variant, at: position)) && world.callAnswers(of: callee, at: position).contains(.nilValue) {
 			let label = world.text(ofLabel: world.read(read).label)
-			if world.callAnswers(of: callee, at: position) != .nilValue || label == boundLabel {
+			// Where every call of `callee` answers the read `nil`, a variant built alike that a call answers otherwise still
+			// makes the one function take the label: a parent that builds a declaration of it after the call hides the one
+			// above from the call, which passes `nil` where the function would read that declaration (2.4.5 passes `nil`).
+			if world.callAnswers(of: callee, at: position) != .nilValue || label == boundLabel || labelsAnsweredByVariantsBuiltAlike(callee)?.contains(world.read(read).label) == true {
 				labels.insert(label)
 			}
 		}
