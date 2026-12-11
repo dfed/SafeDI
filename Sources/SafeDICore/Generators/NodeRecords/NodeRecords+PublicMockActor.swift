@@ -536,11 +536,12 @@ extension NodeRecords {
 		}
 	}
 
-	/// Whether `declaration`, a configured node of a public mock's world that builds no child, is built by parents that each
-	/// build it in an extraction (`isBuiltAlongEachParentsPath(_:in:besideRoot:)`), two `@Sendable` functions building one type, or one
-	/// building it twice: each extraction binds the node's locals along each parent's path, as the walk's copy of the node in
-	/// each parent's body reads them, so the node's one function takes those locals as its arguments, which each parent
-	/// hands from its own path (`publicMockExtractionLocals(handedBy:to:in:)`).
+	/// Whether `declaration`, a configured node of a public mock's world that builds no child but holes and leaves built in
+	/// place (`isLeafBuiltInPlace(_:in:)`), is built by parents that each build it in an extraction
+	/// (`isBuiltAlongEachParentsPath(_:in:besideRoot:)`), two `@Sendable` functions building one type, or one building it
+	/// twice: each extraction binds the node's locals along each parent's path, its leaves' too, as the walk's copy of the
+	/// node in each parent's body reads them, so the node's one function takes those locals as its arguments, which each
+	/// parent hands from its own path (`publicMockExtractionLocals(handedBy:to:in:slots:)`).
 	static func isBuiltInExtractionOfEachParent(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		isBuiltAlongEachParentsPath(declaration, in: world, besideRoot: true) && isOverriddenByConfiguration(declaration, in: world)
 	}
@@ -555,14 +556,15 @@ extension NodeRecords {
 	/// grow with the node's parents. A place of a public mock's own tree, which its caller fills, keeps refusing.
 	///
 	/// `besideRoot` also takes a configured node the root builds too, which the root's body hands the members of its own
-	/// configuration in place of locals (`publicMockRootHandedFields(to:in:overrides:)`), and holes beneath the node, which
-	/// read no override: each family's function builds them from the builder of its own family.
+	/// configuration in place of locals (`publicMockRootHandedFields(to:in:overrides:)`); holes beneath the node, which
+	/// read no override: each family's function builds them from the builder of its own family; and leaves beneath it built
+	/// in place, whose builders and fields, or override closures, the node's function takes after its own fields.
 	static func isBuiltAlongEachParentsPath(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, besideRoot: Bool = false) -> Bool {
 		guard world.mockRootNames.publicMock != nil,
 		      declaration != world.rootDeclaration,
 		      !world.hasExactlyOneParent(declaration),
 		      !world.isOnCycle(declaration),
-		      besideRoot ? world.edges(from: declaration).allSatisfy({ world.kind(of: $0) == .hole }) : world.edges(from: declaration).isEmpty,
+		      besideRoot ? world.edges(from: declaration).allSatisfy({ world.kind(of: $0) == .hole || isLeafBuiltInPlace($0, in: world) }) : world.edges(from: declaration).isEmpty,
 		      world.kind(of: declaration) != .hole,
 		      publicMockActorExtractionStart(of: declaration, in: world) == nil
 		else { return false }
@@ -581,21 +583,74 @@ extension NodeRecords {
 
 	/// The values the root's body hands `declaration`, a node each other parent builds in an extraction of its own
 	/// (`isBuiltInExtractionOfEachParent(_:in:)`) and the root builds too, in place of an extraction's locals: the builder
-	/// and fields of its configuration, the field of `overrides` under its label, in the order of the locals.
+	/// and fields of its configuration, the field of `overrides` under its label, then those of each leaf it builds in place
+	/// (`isLeafBuiltInPlace(_:in:)`), or its override closure, in the order of the locals.
 	static func publicMockRootHandedFields(to declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, overrides: ValuePath) -> [ValuePath]? {
 		guard isBuiltInExtractionOfEachParent(declaration, in: world), let label = world.property(of: declaration)?.label else { return nil }
-		let configuration = ValuePath.member(label, of: overrides)
-		return [.member(ReservedName.configurationBuilderPropertyName, of: configuration)] + mockConfigurationFieldArguments(of: declaration, in: world).map { _, argument in
-			.member(argument.label, of: configuration)
+		func handed(of node: DeclarationID, configuration: ValuePath) -> [ValuePath] {
+			guard isOverriddenByConfiguration(node, in: world) else { return [configuration] }
+			return [.member(ReservedName.configurationBuilderPropertyName, of: configuration)] + mockConfigurationFieldArguments(of: node, in: world).map { _, argument in
+				.member(argument.label, of: configuration)
+			}
 		}
+		let configuration = ValuePath.member(label, of: overrides)
+		var values = handed(of: declaration, configuration: configuration)
+		for leaf in world.edges(from: declaration) {
+			guard isLeafBuiltInPlace(leaf, in: world), let leafLabel = world.property(of: leaf)?.label else { continue }
+			values += handed(of: leaf, configuration: .member(leafLabel, of: configuration))
+		}
+		return values
+	}
+
+	/// Whether `declaration`, a node of a public mock's world, is a constant leaf off every cycle that its one parent
+	/// builds in place, by its initializer or its hand-written mock. Where that parent is built in an extraction of each of
+	/// its own parents (`isBuiltInExtractionOfEachParent(_:in:)`), the parent's one function takes the leaf's builder and
+	/// fields, or the closure that overrides it, as its arguments (`publicMockLeafParameterNames(of:in:)`), which each of
+	/// its parents hands from its own path, as the walk's copy of the leaf in each parent's body reads them.
+	static func isLeafBuiltInPlace(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		// A seam's call, another module's public mock's call and a fill are built as their calls build them, by no override.
+		let construction = world.construction(of: declaration)
+		return construction != .seamCall && construction != .publicMockCall && construction != .fill
+			&& world.kind(of: declaration) == .constant
+			&& world.edges(from: declaration).isEmpty
+			&& world.hasExactlyOneParent(declaration)
+			&& !world.isOnCycle(declaration)
+			&& isChildWithOverride(kind: world.kind(of: declaration), scope: world.scope(of: declaration))
+	}
+
+	/// The parameters under which the one function of the parent of `declaration`, a leaf built in place
+	/// (`isLeafBuiltInPlace(_:in:)`) whose parent each of its own parents builds in an extraction
+	/// (`isBuiltInExtractionOfEachParent(_:in:)`), takes what the leaf's construction reads: its builder, then its fields,
+	/// each the leaf's label then the member's, or, for a leaf no configuration overrides, its override closure, under its
+	/// label then the builder's name. `nil` for any other node.
+	static func publicMockLeafParameterNames(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [String]? {
+		guard isLeafBuiltInPlace(declaration, in: world), let parent = world.parents(of: declaration).first?.parent, isBuiltInExtractionOfEachParent(parent, in: world), let label = world.property(of: declaration)?.label else { return nil }
+		return ["\(label)_\(ReservedName.configurationBuilderPropertyName)"] + mockConfigurationFieldArguments(of: declaration, in: world).map { _, argument in
+			"\(label)_\(argument.label)"
+		}
+	}
+
+	/// The parameters of the one function of the parent of `declaration`, a leaf built in place whose parent each of its own
+	/// parents builds in an extraction (`publicMockLeafParameterNames(of:in:)`), with the types of the locals each
+	/// extraction hands them from. `nil` for any other node.
+	static func publicMockLeafParameters(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> [(name: String, type: TypeDescription)]? {
+		guard let parent = world.parents(of: declaration).first?.parent, let locals = world.parents(of: parent).lazy.compactMap({ publicMockExtractionLocals(handedBy: $0.parent, to: parent, in: world, slots: slots) }).first, let leaf = locals.leaves.first(where: { $0.leaf == declaration }) else { return nil }
+		return leaf.arguments.map { ($0.parameterName, $0.local.local.property.typeDescription) }
 	}
 
 	/// The locals of `declaration`'s extraction that `parent`'s body hands its function, where each parent builds it in an
 	/// extraction of its own (`isBuiltInExtractionOfEachParent(_:in:)`): the builder and the fields of the extraction `parent`
-	/// is in, named along the path from its start down through `parent`.
-	static func publicMockExtractionLocals(handedBy parent: DeclarationID, to declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> (builder: PublicMockActorLocal, fields: [PublicMockActorLocal])? {
-		guard isBuiltInExtractionOfEachParent(declaration, in: world), let start = publicMockActorExtractionStart(of: parent, in: world), !readsConfigurationOfEnteredPlaces(start, slots: slots), let labels = labelsBeneathExtractionStart(start, to: declaration, builtBy: parent, in: world) else { return nil }
-		return publicMockActorLocals(of: declaration, startedBy: start, labelsBeneathStart: labels, in: world)
+	/// is in, then those of each leaf `declaration` builds in place, or its override closure (`isLeafBuiltInPlace(_:in:)`),
+	/// each with its parameter's name (`publicMockLeafParameterNames(of:in:)`), named along the path from its start down
+	/// through `parent`.
+	static func publicMockExtractionLocals(handedBy parent: DeclarationID, to declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> (builder: PublicMockActorLocal, fields: [PublicMockActorLocal], leaves: [(leaf: DeclarationID, arguments: [(parameterName: String, local: PublicMockActorLocal)])])? {
+		guard isBuiltInExtractionOfEachParent(declaration, in: world), let start = publicMockActorExtractionStart(of: parent, in: world), !readsConfigurationOfEnteredPlaces(start, slots: slots), let labels = labelsBeneathExtractionStart(start, to: declaration, builtBy: parent, in: world), let own = publicMockActorLocals(of: declaration, startedBy: start, labelsBeneathStart: labels, in: world) else { return nil }
+		var leaves = [(leaf: DeclarationID, arguments: [(parameterName: String, local: PublicMockActorLocal)])]()
+		for leaf in world.edges(from: declaration) {
+			guard let parameterNames = publicMockLeafParameterNames(of: leaf, in: world), let leafLabel = world.property(of: leaf)?.label, let leafLocals = publicMockActorLocals(of: leaf, startedBy: start, labelsBeneathStart: labels + [leafLabel], in: world) else { continue }
+			leaves.append((leaf, Array(zip(parameterNames, [leafLocals.builder] + leafLocals.fields))))
+		}
+		return (own.builder, own.fields, leaves)
 	}
 
 	/// The labels from the child of `start` down to `declaration`, which `parent` builds: those of the nodes from the start's
@@ -642,7 +697,7 @@ extension NodeRecords {
 			// node by, two parents of one type included, as each parent is met once.
 			let readsEnteredPlacesWhole = !startReadsPlaces && readsConfigurationOfEnteredPlaces(node, inExtractionStartedBy: start, in: world, slots: slots)
 			// A node each parent's place reads along that parent's own path is bound along each.
-			guard visited.insert(node).inserted || readsEnteredPlacesWhole || isBuiltAlongEachParentsPath(node, in: world) || isBuiltInExtractionOfEachParent(node, in: world) else { continue }
+			guard visited.insert(node).inserted || readsEnteredPlacesWhole || isBuiltAlongEachParentsPath(node, in: world) || isBuiltInExtractionOfEachParent(node, in: world) || publicMockLeafParameterNames(of: node, in: world) != nil else { continue }
 			GenerationWork.record(1, by: .findingPublicMockActorExtractionLocals)
 			if readsEnteredPlacesWhole {
 				if let configuration = publicMockEnteredConfigurationLocal(of: node, startedBy: start, labelsBeneathStart: labelsBeneathStart, in: world), enteredConfigurationLocalNames.insert(configuration.local.label).inserted {

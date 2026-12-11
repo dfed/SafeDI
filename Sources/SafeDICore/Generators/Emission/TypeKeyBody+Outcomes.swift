@@ -352,8 +352,9 @@ extension TypeKeyLayout {
 					// A type set here can complete a class that passes this parameter on and was typed before it in this pass,
 					// so setting one asks for another pass, as the calls' combined types below do.
 					if let parameter = variantParameter(labeled: label, inClass: owner) {
-						changed = changed || parameterTypes[owner][label]?.asSource != parameter.typeDescription.asSource
-						parameterTypes[owner][label] = parameter.typeDescription
+						let taken = wrapperPassed(label, inClass: owner, ofValue: parameter.typeDescription) ?? parameter.typeDescription
+						changed = changed || parameterTypes[owner][label]?.asSource != taken.asSource
+						parameterTypes[owner][label] = taken
 					} else if let cycleParameterType = cycleParameterTypesReadAsText[owner][label] {
 						// Each call passes the value or its wrapper's instance (`spelledArgument(_:passing:to:)`).
 						changed = changed || parameterTypes[owner][label]?.asSource != cycleParameterType.asSource
@@ -423,6 +424,21 @@ extension TypeKeyLayout {
 			}
 		}
 		return true
+	}
+
+	/// The lazy wrapper of `value` the calls of class `owner` hold for `label`, where some call holds one and every call
+	/// that holds one holds the same wrapper: the function takes it in place of the value, as 2.4.5 takes a lazy cycle's
+	/// parameter wherever any call holds a lazy wrapper of it, so the value is created at its first read and a call that
+	/// holds the value passes it wrapped. `nil` where no call holds one, or calls hold two wrappers.
+	func wrapperPassed(_ label: String, inClass owner: Int, ofValue value: TypeDescription) -> TypeDescription? {
+		var wrapper: TypeDescription?
+		for site in callSitesByClass[owner] where !everyMemberPassesNil(label, inClass: site.owner, at: site.index) {
+			let name = nameRead(label, byCallInClass: site.owner, at: site.index)
+			guard let type = type(of: typeLookUp(name, inClass: site.owner, before: site.index), label: name)?.unwrapped, type.lazilyInstantiatedInstanceType == value.unwrapped else { continue }
+			guard wrapper == nil || wrapper == type else { return nil }
+			wrapper = type
+		}
+		return wrapper.map { value.isOptional ? .optional($0) : $0 }
 	}
 
 	/// The parameter labeled `label` of the variant of the per-type plan among the members of class `owner`, if any.
