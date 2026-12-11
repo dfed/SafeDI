@@ -153,14 +153,6 @@ extension NodeRecords {
 			}
 			for variant in receivesBoundAgain.indices {
 				for (property, calledVariants) in answers.rootCallsPinningReceives(of: VariantID(variant)) {
-					guard receivesBoundAgain[variant].contains(where: { $0.property == property }) || world.rootLevelNames.onlyIfAvailableOverrideNames[property.label] != nil else {
-						for calledVariant in calledVariants {
-							namesPassedNilByRootCall[calledVariant, default: []].insert(property.label)
-						}
-						continue
-					}
-					// A root override of the label is left to the walk's names apart: with no receive bound again it refuses.
-					guard receivesBoundAgain[variant].contains(where: { $0.property == property }) else { throw .onlyIfAvailableAnsweredApart }
 					let nameApart = try takeNameRead(of: property, by: variant, in: world)
 					for calledVariant in calledVariants {
 						namesPassedNilByRootCall[calledVariant, default: []].insert(nameApart.label)
