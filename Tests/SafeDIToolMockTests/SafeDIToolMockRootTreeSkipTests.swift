@@ -2963,6 +2963,236 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_leavesTreesUnbuilt_whenFillBuildingCalledMockAgainEntersPathSetAtOneStateHoldingCycleWithoutIt() async throws {
+		// The fill's tree enters the cycles of `E`, `B`, `C` and `X` at `B` alone, through `Mid`'s `bBuilder`, but `X`, `E`
+		// and `C` hold a cycle without `B`, so the set is a path set (`pathSetEntries`): which step closes follows the path.
+		// No state above the set declares `tag`, and `B` and `C` build it after `x`, so the paths to the call that builds
+		// `Screen` again meet no first declaration the fold must decide: the roots are left unbuilt with the trees' code.
+		try await expectFilledCallReports(
+			["Root0": MockRootTreeSkipReport.leftUnbuilt, "Root1": MockRootTreeSkipReport.leftUnbuilt],
+			sharesMockWorlds: true,
+			whenFeedDeclares: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			appDeclares: """
+			@Instantiable(generateMock: true)
+			public final class Root0: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root1: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(mid: Mid, tag: Tag?) {
+			        self.mid = mid
+			        self.tag = tag
+			    }
+
+			    @Instantiated let mid: Mid
+			    @Received(onlyIfAvailable: true) let tag: Tag?
+			}
+
+			@Instantiable
+			public final class Mid: Instantiable {
+			    public init(bBuilder: Instantiator<B>) {
+			        self.bBuilder = bBuilder
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
+
+			@Instantiable
+			public final class E: Instantiable {
+			    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>) {
+			        self.bBuilder = bBuilder
+			        self.cBuilder = cBuilder
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(x: X, tag: Tag) {
+			        self.x = x
+			        self.tag = tag
+			    }
+
+			    @Instantiated let x: X
+			    @Instantiated let tag: Tag
+			}
+
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(x: X, tag: Tag) {
+			        self.x = x
+			        self.tag = tag
+			    }
+
+			    @Instantiated let x: X
+			    @Instantiated let tag: Tag
+			}
+
+			@Instantiable
+			public final class X: Instantiable {
+			    public init(eBuilder: Instantiator<E>, screenBuilder: Instantiator<Screen>) {
+			        self.eBuilder = eBuilder
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let eBuilder: Instantiator<E>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			public final class Tag: Instantiable {
+			    public init() {}
+			}
+
+			""",
+		)
+	}
+
+	@Test
+	mutating func mock_leavesTreesUnbuilt_whenLabelIsDeclaredAbovePathSetTheFillBuildingCalledMockAgainEntersAtOneState() async throws {
+		// As above, but `Mid` builds `tag` before `bBuilder`, so `tag` is declared above the path set on every path into
+		// it, and that first declaration reaches every state of the set (`firstDeclaration(reaching:)`): the paths out of
+		// the set to the call that builds `Screen` again meet `Mid`'s `tag` first, and the roots are left unbuilt with the
+		// trees' code.
+		try await expectFilledCallReports(
+			["Root0": MockRootTreeSkipReport.leftUnbuilt, "Root1": MockRootTreeSkipReport.leftUnbuilt],
+			sharesMockWorlds: true,
+			whenFeedDeclares: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			appDeclares: """
+			@Instantiable(generateMock: true)
+			public final class Root0: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root1: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(mid: Mid, tag: Tag?) {
+			        self.mid = mid
+			        self.tag = tag
+			    }
+
+			    @Instantiated let mid: Mid
+			    @Received(onlyIfAvailable: true) let tag: Tag?
+			}
+
+			@Instantiable
+			public final class Mid: Instantiable {
+			    public init(tag: Tag, bBuilder: Instantiator<B>) {
+			        self.tag = tag
+			        self.bBuilder = bBuilder
+			    }
+
+			    @Instantiated let tag: Tag
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
+
+			@Instantiable
+			public final class E: Instantiable {
+			    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>) {
+			        self.bBuilder = bBuilder
+			        self.cBuilder = cBuilder
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(x: X, tag: Tag) {
+			        self.x = x
+			        self.tag = tag
+			    }
+
+			    @Instantiated let x: X
+			    @Instantiated let tag: Tag
+			}
+
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(x: X, tag: Tag) {
+			        self.x = x
+			        self.tag = tag
+			    }
+
+			    @Instantiated let x: X
+			    @Instantiated let tag: Tag
+			}
+
+			@Instantiable
+			public final class X: Instantiable {
+			    public init(eBuilder: Instantiator<E>, screenBuilder: Instantiator<Screen>) {
+			        self.eBuilder = eBuilder
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let eBuilder: Instantiator<E>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			public final class Tag: Instantiable {
+			    public init() {}
+			}
+
+			""",
+		)
+	}
+
+	@Test
 	mutating func mock_leavesTreesUnbuilt_whenFillBuildingCalledMockAgainHoldsCyclesEnteredAtTwoStates() async throws {
 		// The fill's tree enters the cycles through `A` at `A` and at `B`, so which step closes follows the path, which the
 		// fold does not model; but the call that builds `Screen` again is no step beneath the cycles, so whichever closes, the
