@@ -51,40 +51,40 @@ struct SafeDIToolMockPinnedOverrideTests: ~Copyable {
 		// A call written with 2.4.5's overrides and one written with 2.4.6's both compile.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
-			"""
-			@Instantiable(generateMock: true)
-			public final class Screen: Instantiable {
-			    public init(detail: Instantiator<Detail>, screen: Instantiator<Screen>) {
-			        self.detail = detail
-			        self.screen = screen
-			    }
+				"""
+				@Instantiable(generateMock: true)
+				public final class Screen: Instantiable {
+				    public init(detail: Instantiator<Detail>, screen: Instantiator<Screen>) {
+				        self.detail = detail
+				        self.screen = screen
+				    }
 
-			    @Instantiated let detail: Instantiator<Detail>
-			    @Received let screen: Instantiator<Screen>
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Detail: Instantiable {
-			    public init(screen: Screen?) {
-			        self.screen = screen
-			    }
+				    @Instantiated let detail: Instantiator<Detail>
+				    @Received let screen: Instantiator<Screen>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Detail: Instantiable {
+				    public init(screen: Screen?) {
+				        self.screen = screen
+				    }
 
-			    @Received(onlyIfAvailable: true) let screen: Screen?
-			}
-			""",
-			"""
-			#if DEBUG
-			func screenMocksCalledWithEachReleasesOverrides() -> [Screen] {
-			    [
-			        // The overrides 2.4.5 declared.
-			        Screen.mock(safeDIOverrides: .init(detail: { _ in Detail(screen: nil) }, screen: .init(), screen_Screen: nil)),
-			        // The overrides 2.4.6 declared.
-			        Screen.mock(safeDIOverrides: .init(detail: { _ in Detail(screen: nil) }, screen: .init())),
-			    ]
-			}
-			#endif
-			""",
+				    @Received(onlyIfAvailable: true) let screen: Screen?
+				}
+				""",
+				"""
+				#if DEBUG
+				func screenMocksCalledWithEachReleasesOverrides() -> [Screen] {
+				    [
+				        // The overrides 2.4.5 declared.
+				        Screen.mock(safeDIOverrides: .init(detail: { _ in Detail(screen: nil) }, screen: .init(), screen_Screen: nil)),
+				        // The overrides 2.4.6 declared.
+				        Screen.mock(safeDIOverrides: .init(detail: { _ in Detail(screen: nil) }, screen: .init())),
+				    ]
+				}
+				#endif
+				""",
 			],
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
@@ -205,56 +205,56 @@ struct SafeDIToolMockPinnedOverrideTests: ~Copyable {
 		// compile.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
-			"""
-			@Instantiable(generateMock: true)
-			public final class Screen: Instantiable {
-			    public init(reader: Reader, token: Token) {
-			        self.reader = reader
-			        self.token = token
-			    }
+				"""
+				@Instantiable(generateMock: true)
+				public final class Screen: Instantiable {
+				    public init(reader: Reader, token: Token) {
+				        self.reader = reader
+				        self.token = token
+				    }
 
-			    @Instantiated let reader: Reader
-			    @Received let token: Token
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Reader: Instantiable {
-			    public init(token: Session?) {
-			        self.token = token
-			    }
+				    @Instantiated let reader: Reader
+				    @Received let token: Token
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Reader: Instantiable {
+				    public init(token: Session?) {
+				        self.token = token
+				    }
 
-			    @Received(onlyIfAvailable: true) let token: Session?
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Token: Instantiable {
-			    public init(reader: Reader) {
-			        self.reader = reader
-			    }
+				    @Received(onlyIfAvailable: true) let token: Session?
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Token: Instantiable {
+				    public init(reader: Reader) {
+				        self.reader = reader
+				    }
 
-			    @Received let reader: Reader
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Session: Instantiable {
-			    public init() {}
-			}
-			""",
-			"""
-			#if DEBUG
-			func screenMocksCalledWithEachReleasesOverrides() -> [Screen] {
-			    [
-			        // The overrides 2.4.5 declared.
-			        Screen.mock(safeDIOverrides: .init(reader: { Reader(token: $0) }, token: { Token(reader: $0) }, token_Session: Session())),
-			        // The overrides 2.4.6 declared.
-			        Screen.mock(safeDIOverrides: .init(reader: { Reader(token: $0) }, token: { Token(reader: $0) })),
-			    ]
-			}
-			#endif
-			""",
+				    @Received let reader: Reader
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Session: Instantiable {
+				    public init() {}
+				}
+				""",
+				"""
+				#if DEBUG
+				func screenMocksCalledWithEachReleasesOverrides() -> [Screen] {
+				    [
+				        // The overrides 2.4.5 declared.
+				        Screen.mock(safeDIOverrides: .init(reader: { Reader(token: $0) }, token: { Token(reader: $0) }, token_Session: Session())),
+				        // The overrides 2.4.6 declared.
+				        Screen.mock(safeDIOverrides: .init(reader: { Reader(token: $0) }, token: { Token(reader: $0) })),
+				    ]
+				}
+				#endif
+				""",
 			],
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
@@ -325,56 +325,56 @@ struct SafeDIToolMockPinnedOverrideTests: ~Copyable {
 		// required receive that would pin `Reader`'s receive an alias of `token: Token`.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
-			"""
-			@Instantiable(generateMock: true)
-			public final class Screen: Instantiable {
-			    public init(reader: Reader, currentToken: Token) {
-			        self.reader = reader
-			        self.currentToken = currentToken
-			    }
+				"""
+				@Instantiable(generateMock: true)
+				public final class Screen: Instantiable {
+				    public init(reader: Reader, currentToken: Token) {
+				        self.reader = reader
+				        self.currentToken = currentToken
+				    }
 
-			    @Instantiated let reader: Reader
-			    @Received(fulfilledByDependencyNamed: "token", ofType: Token.self) let currentToken: Token
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Reader: Instantiable {
-			    public init(token: Session?) {
-			        self.token = token
-			    }
+				    @Instantiated let reader: Reader
+				    @Received(fulfilledByDependencyNamed: "token", ofType: Token.self) let currentToken: Token
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Reader: Instantiable {
+				    public init(token: Session?) {
+				        self.token = token
+				    }
 
-			    @Received(onlyIfAvailable: true) let token: Session?
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Token: Instantiable {
-			    public init(reader: Reader) {
-			        self.reader = reader
-			    }
+				    @Received(onlyIfAvailable: true) let token: Session?
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Token: Instantiable {
+				    public init(reader: Reader) {
+				        self.reader = reader
+				    }
 
-			    @Received let reader: Reader
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Session: Instantiable {
-			    public init() {}
-			}
-			""",
-			"""
-			#if DEBUG
-			func screenMocksCalledWithEachReleasesOverrides() -> [Screen] {
-			    [
-			        // The overrides 2.4.5 declared.
-			        Screen.mock(safeDIOverrides: .init(reader: { Reader(token: $0) }, token: { Token(reader: $0) }, token_Session: Session())),
-			        // The overrides 2.4.6 declared.
-			        Screen.mock(safeDIOverrides: .init(reader: { Reader(token: $0) }, token: { Token(reader: $0) })),
-			    ]
-			}
-			#endif
-			""",
+				    @Received let reader: Reader
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Session: Instantiable {
+				    public init() {}
+				}
+				""",
+				"""
+				#if DEBUG
+				func screenMocksCalledWithEachReleasesOverrides() -> [Screen] {
+				    [
+				        // The overrides 2.4.5 declared.
+				        Screen.mock(safeDIOverrides: .init(reader: { Reader(token: $0) }, token: { Token(reader: $0) }, token_Session: Session())),
+				        // The overrides 2.4.6 declared.
+				        Screen.mock(safeDIOverrides: .init(reader: { Reader(token: $0) }, token: { Token(reader: $0) })),
+				    ]
+				}
+				#endif
+				""",
 			],
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
@@ -446,66 +446,66 @@ struct SafeDIToolMockPinnedOverrideTests: ~Copyable {
 		// requirement of `Screen`'s own `reader` one type beneath the promoted `Token`, in the `Editor` it builds.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
-			"""
-			@Instantiable(generateMock: true)
-			public final class Screen: Instantiable {
-			    public init(reader: Reader, token: Token) {
-			        self.reader = reader
-			        self.token = token
-			    }
+				"""
+				@Instantiable(generateMock: true)
+				public final class Screen: Instantiable {
+				    public init(reader: Reader, token: Token) {
+				        self.reader = reader
+				        self.token = token
+				    }
 
-			    @Instantiated let reader: Reader
-			    @Received let token: Token
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Reader: Instantiable {
-			    public init(token: Session?) {
-			        self.token = token
-			    }
+				    @Instantiated let reader: Reader
+				    @Received let token: Token
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Reader: Instantiable {
+				    public init(token: Session?) {
+				        self.token = token
+				    }
 
-			    @Received(onlyIfAvailable: true) let token: Session?
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Token: Instantiable {
-			    public init(editor: Editor) {
-			        self.editor = editor
-			    }
+				    @Received(onlyIfAvailable: true) let token: Session?
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Token: Instantiable {
+				    public init(editor: Editor) {
+				        self.editor = editor
+				    }
 
-			    @Instantiated let editor: Editor
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Editor: Instantiable {
-			    public init(reader: Reader) {
-			        self.reader = reader
-			    }
+				    @Instantiated let editor: Editor
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Editor: Instantiable {
+				    public init(reader: Reader) {
+				        self.reader = reader
+				    }
 
-			    @Received let reader: Reader
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Session: Instantiable {
-			    public init() {}
-			}
-			""",
-			"""
-			#if DEBUG
-			func screenMocksCalledWithEachReleasesOverrides() -> [Screen] {
-			    [
-			        // The overrides 2.4.5 declared.
-			        Screen.mock(safeDIOverrides: .init(reader: { Reader(token: $0) }, token: .init(), token_Session: Session())),
-			        // The overrides 2.4.6 declared.
-			        Screen.mock(safeDIOverrides: .init(reader: { Reader(token: $0) }, token: .init())),
-			    ]
-			}
-			#endif
-			""",
+				    @Received let reader: Reader
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Session: Instantiable {
+				    public init() {}
+				}
+				""",
+				"""
+				#if DEBUG
+				func screenMocksCalledWithEachReleasesOverrides() -> [Screen] {
+				    [
+				        // The overrides 2.4.5 declared.
+				        Screen.mock(safeDIOverrides: .init(reader: { Reader(token: $0) }, token: .init(), token_Session: Session())),
+				        // The overrides 2.4.6 declared.
+				        Screen.mock(safeDIOverrides: .init(reader: { Reader(token: $0) }, token: .init())),
+				    ]
+				}
+				#endif
+				""",
 			],
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
@@ -581,46 +581,46 @@ struct SafeDIToolMockPinnedOverrideTests: ~Copyable {
 		// takes an override of it named apart from the forwarded parameter, and `Reader` reads it, as 2.4.5's and 2.4.6's did.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
-			"""
-			@Instantiable(generateMock: true)
-			public final class Screen: Instantiable {
-			    public init(token: Token?, reader: Reader) {
-			        self.token = token
-			        self.reader = reader
-			    }
+				"""
+				@Instantiable(generateMock: true)
+				public final class Screen: Instantiable {
+				    public init(token: Token?, reader: Reader) {
+				        self.token = token
+				        self.reader = reader
+				    }
 
-			    @Forwarded let token: Token?
-			    @Instantiated let reader: Reader
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Reader: Instantiable {
-			    public init(currentToken: Token?) {
-			        self.currentToken = currentToken
-			    }
+				    @Forwarded let token: Token?
+				    @Instantiated let reader: Reader
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Reader: Instantiable {
+				    public init(currentToken: Token?) {
+				        self.currentToken = currentToken
+				    }
 
-			    @Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let currentToken: Token?
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Token: Instantiable {
-			    public init() {}
-			}
-			""",
-			"""
-			#if DEBUG
-			func screenMocksCalledWithEachReleasesOverrides() -> [Screen] {
-			    [
-			        // The overrides 2.4.5 and 2.4.6 declared.
-			        Screen.mock(token: Token(), safeDIOverrides: .init(reader: { Reader(currentToken: $0) }, token_Token: Token())),
-			        // A call that sets no override.
-			        Screen.mock(token: Token()),
-			    ]
-			}
-			#endif
-			""",
+				    @Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let currentToken: Token?
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Token: Instantiable {
+				    public init() {}
+				}
+				""",
+				"""
+				#if DEBUG
+				func screenMocksCalledWithEachReleasesOverrides() -> [Screen] {
+				    [
+				        // The overrides 2.4.5 and 2.4.6 declared.
+				        Screen.mock(token: Token(), safeDIOverrides: .init(reader: { Reader(currentToken: $0) }, token_Token: Token())),
+				        // A call that sets no override.
+				        Screen.mock(token: Token()),
+				    ]
+				}
+				#endif
+				""",
 			],
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
