@@ -120,6 +120,38 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesMateAgainThroughRootsReceivedFunction_whenCycleMemberBuiltTwoWaysClosesLoopInBodyWrappingNoMate() async throws {
+		// `Page` is built two ways, plainly and through `pageBuilder`, so the world is laid out from the per-type plan, whose
+		// `Page` and `Menu` functions each take the other's builder. `Panel`'s body closes the loop on `Menu` through a
+		// `_received` function that makes `pageBuilder` again first, though `Panel`'s body wraps no `pageBuilder` of its own:
+		// the rebinding calls the root's `_received` function of `pageBuilder`, which makes `menuBuilder` again before it
+		// calls `Page`'s function. `Page`'s own function, called with nothing, would read a `menuBuilder` the body has not
+		// made yet, and the root was refused.
+		let fixtureFiles = ["Root.swift": Self.mateOutsideBodysLoopsFixture]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let generatedFiles = try #require(output.generatedFiles)
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + Self.mateOutsideBodysLoopsText)
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": generatedFileHeader + Self.mateOutsideBodysLoopsTreeText]) { $1 }),
+			probes: [
+				DifferentialValueProbe("Root()"),
+				DifferentialValueProbe(
+					name: "builders made again around the loop",
+					expression: "{ let root = Root(); let menu = root.menuBuilder.instantiate(); let page = menu.pageBuilderAlias.instantiate(); let again = menu.panelBuilder.instantiate().menuBuilder.instantiate(); return [page !== root.page, page.menuBuilderAlias.instantiate() !== menu, again !== menu, again.pageBuilderAlias.instantiate() !== page, root.pageBuilder.instantiate() !== page] }()",
+				),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		for difference in comparison.differences {
+			Issue.record("The records' code builds other values than 2.4.5's for \(difference)\n\(comparison.report)")
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -606,4 +638,148 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		"""
 		return fixture
 	}
+
+	private static let mateOutsideBodysLoopsFixture = """
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, Sendable {
+		public init(menuBuilder: SendableInstantiator<Menu>, page: Page, pageBuilder: SendableInstantiator<Page>) {
+			self.menuBuilder = menuBuilder
+			self.page = page
+			self.pageBuilder = pageBuilder
+		}
+		@Instantiated let menuBuilder: SendableInstantiator<Menu>
+		@Instantiated let page: Page
+		@Instantiated let pageBuilder: SendableInstantiator<Page>
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable, Sendable {
+		public init(menuBuilder: SendableInstantiator<Menu>) {
+			self.menuBuilder = menuBuilder
+		}
+		@Instantiated let menuBuilder: SendableInstantiator<Menu>
+	}
+
+	@Instantiable
+	public final class Page: Instantiable, Sendable {
+		public init(leaf: Leaf, menuBuilderAlias: SendableInstantiator<Menu>) {
+			self.leaf = leaf
+			self.menuBuilderAlias = menuBuilderAlias
+		}
+		@Instantiated let leaf: Leaf
+		@Received(fulfilledByDependencyNamed: "menuBuilder", ofType: SendableInstantiator<Menu>.self) let menuBuilderAlias: SendableInstantiator<Menu>
+	}
+
+	@Instantiable
+	public final class Leaf: Instantiable, Sendable {
+		public init(leafBuilder: SendableInstantiator<Leaf>) {
+			self.leafBuilder = leafBuilder
+		}
+		@Instantiated let leafBuilder: SendableInstantiator<Leaf>
+	}
+
+	@Instantiable
+	public final class Menu: Instantiable, Sendable {
+		public init(panelBuilder: SendableInstantiator<Panel>, pageBuilderAlias: SendableInstantiator<Page>) {
+			self.panelBuilder = panelBuilder
+			self.pageBuilderAlias = pageBuilderAlias
+		}
+		@Instantiated let panelBuilder: SendableInstantiator<Panel>
+		@Received(fulfilledByDependencyNamed: "pageBuilder", ofType: SendableInstantiator<Page>.self) let pageBuilderAlias: SendableInstantiator<Page>
+	}
+	"""
+
+	private static let mateOutsideBodysLoopsText = """
+	extension Root {
+	    public convenience init() {
+	        @Sendable nonisolated func __safeDI_menuBuilder_received() -> Menu {
+	            let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder_received)
+	            return __safeDI_menuBuilder(pageBuilder: pageBuilder)
+	        }
+	        @Sendable nonisolated func __safeDI_menuBuilder(pageBuilder: SendableInstantiator<Page>) -> Menu {
+	            let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder)
+	            let pageBuilderAlias: SendableInstantiator<Page> = pageBuilder // Declared as Menu.pageBuilderAlias
+	            return Menu(panelBuilder: panelBuilder, pageBuilderAlias: pageBuilderAlias)
+	        }
+	        @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
+	            let menuBuilder = SendableInstantiator<Menu>(__safeDI_menuBuilder_received)
+	            return Panel(menuBuilder: menuBuilder)
+	        }
+	        @Sendable nonisolated func __safeDI_pageBuilder_received() -> Page {
+	            let menuBuilder = SendableInstantiator<Menu>(__safeDI_menuBuilder_received)
+	            return __safeDI_pageBuilder(menuBuilder: menuBuilder)
+	        }
+	        @Sendable nonisolated func __safeDI_pageBuilder(menuBuilder: SendableInstantiator<Menu>) -> Page {
+	            let leaf: Leaf = __safeDI_leaf()
+	            let menuBuilderAlias: SendableInstantiator<Menu> = menuBuilder // Declared as Page.menuBuilderAlias
+	            return Page(leaf: leaf, menuBuilderAlias: menuBuilderAlias)
+	        }
+	        @Sendable nonisolated func __safeDI_leaf() -> Leaf {
+	            let leafBuilder = SendableInstantiator<Leaf>(__safeDI_leaf)
+	            return Leaf(leafBuilder: leafBuilder)
+	        }
+	        let menuBuilder = SendableInstantiator<Menu>(__safeDI_menuBuilder_received)
+	        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder_received)
+	        func __safeDI_leaf_() -> Leaf {
+	            let leafBuilder = SendableInstantiator<Leaf>(__safeDI_leaf)
+	            return Leaf(leafBuilder: leafBuilder)
+	        }
+	        func __safeDI_page() -> Page {
+	            let leaf: Leaf = __safeDI_leaf_()
+	            let menuBuilderAlias: SendableInstantiator<Menu> = menuBuilder // Declared as Page.menuBuilderAlias
+	            return Page(leaf: leaf, menuBuilderAlias: menuBuilderAlias)
+	        }
+	        let page: Page = __safeDI_page()
+	        self.init(menuBuilder: menuBuilder, page: page, pageBuilder: pageBuilder)
+	    }
+	}
+	"""
+
+	private static let mateOutsideBodysLoopsTreeText = """
+	extension Root {
+	    public convenience init() {
+	        @Sendable nonisolated func __safeDI_menuBuilder() -> Menu {
+	            let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+	            @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
+	                let menuBuilder = SendableInstantiator<Menu>(__safeDI_menuBuilder)
+	                return Panel(menuBuilder: menuBuilder)
+	            }
+	            let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder)
+	            let pageBuilderAlias: SendableInstantiator<Page> = pageBuilder // Declared as Menu.pageBuilderAlias
+	            return Menu(panelBuilder: panelBuilder, pageBuilderAlias: pageBuilderAlias)
+	        }
+	        let menuBuilder = SendableInstantiator<Menu>(__safeDI_menuBuilder)
+	        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
+	            let menuBuilder = SendableInstantiator<Menu>(__safeDI_menuBuilder)
+	            func __safeDI_leaf() -> Leaf {
+	                @Sendable nonisolated func __safeDI_leafBuilder() -> Leaf {
+	                    let leafBuilder = SendableInstantiator<Leaf>(__safeDI_leafBuilder)
+	                    return Leaf(leafBuilder: leafBuilder)
+	                }
+	                let leafBuilder = SendableInstantiator<Leaf>(__safeDI_leafBuilder)
+	                return Leaf(leafBuilder: leafBuilder)
+	            }
+	            let leaf: Leaf = __safeDI_leaf()
+	            let menuBuilderAlias: SendableInstantiator<Menu> = menuBuilder // Declared as Page.menuBuilderAlias
+	            return Page(leaf: leaf, menuBuilderAlias: menuBuilderAlias)
+	        }
+	        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+	        func __safeDI_page() -> Page {
+	            func __safeDI_leaf() -> Leaf {
+	                @Sendable nonisolated func __safeDI_leafBuilder() -> Leaf {
+	                    let leafBuilder = SendableInstantiator<Leaf>(__safeDI_leafBuilder)
+	                    return Leaf(leafBuilder: leafBuilder)
+	                }
+	                let leafBuilder = SendableInstantiator<Leaf>(__safeDI_leafBuilder)
+	                return Leaf(leafBuilder: leafBuilder)
+	            }
+	            let leaf: Leaf = __safeDI_leaf()
+	            let menuBuilderAlias: SendableInstantiator<Menu> = menuBuilder // Declared as Page.menuBuilderAlias
+	            return Page(leaf: leaf, menuBuilderAlias: menuBuilderAlias)
+	        }
+	        let page: Page = __safeDI_page()
+	        self.init(menuBuilder: menuBuilder, page: page, pageBuilder: pageBuilder)
+	    }
+	}
+	"""
 }
