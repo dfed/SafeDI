@@ -527,11 +527,21 @@ extension NodeRecords {
 		guard !world.takesRows else { return name }
 		let taken = (world as? TypeFactsGraph)?.takenNodeNames ?? takenNames(in: world)
 		// Each parent's own local is named apart from its parents' alone, one level up: a chain of three nodes of one label,
-		// each built in a `@Sendable` function, could name two of them alike, which the layout's check refuses.
+		// each built in a `@Sendable` function, could name two of them alike, which the layout's check refuses. A parent
+		// built in no such function reads its configuration from the local of the nearest node above it that is, which
+		// the parent's body would hide with the node's local of the same name (a `t3Builder` built beneath a `t4` that the
+		// function of the root's `t3Builder` builds, where the `t3Builder` beneath the `t4` has another parent too), so the
+		// walk climbs through such parents to the nodes whose locals they read.
 		var parentLocalNames = Set<String>()
-		for edge in world.parents(of: declaration) where edge.parent != world.rootDeclaration && isBuiltInSendableFunction(edge.parent, in: world) && capturesOverridesLocal(edge.parent, in: world) {
-			if let property = world.property(of: edge.parent) {
-				parentLocalNames.insert(freshName(mockOverridesLocalName(ofNodeLabeled: mockBoundLabel(of: edge.parent, property: property, in: world), isConfigured: Self.isConfigured(edge.parent, in: world)), apartFrom: taken))
+		var parentsToRead = world.parents(of: declaration).map(\.parent)
+		var visited = Set<DeclarationID>()
+		while let parent = parentsToRead.popLast() {
+			guard parent != world.rootDeclaration, visited.insert(parent).inserted else { continue }
+			if isBuiltInSendableFunction(parent, in: world) {
+				guard capturesOverridesLocal(parent, in: world), let property = world.property(of: parent) else { continue }
+				parentLocalNames.insert(freshName(mockOverridesLocalName(ofNodeLabeled: mockBoundLabel(of: parent, property: property, in: world), isConfigured: Self.isConfigured(parent, in: world)), apartFrom: taken))
+			} else {
+				parentsToRead.append(contentsOf: world.parents(of: parent).map(\.parent))
 			}
 		}
 		var fresh = freshName(name, apartFrom: taken)
