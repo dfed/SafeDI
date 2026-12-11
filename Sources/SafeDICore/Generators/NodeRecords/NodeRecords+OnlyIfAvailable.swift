@@ -580,7 +580,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// parameter, which each call passes as its own answer spells it, `nil` where it sees the label declared as
 					// another type: such a call hands the rename no value of that type.
 					let renamedLabelsAnsweredPerCall = world.isMockWorld ? Set<String>() : renamedLabelsAnsweredApart.filter { Self.answersPerCall($0, callee, in: world) }
-					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, readersByLabel: readersBeneathDeclaration[Int(world.declaration(of: callee))], labelsRenamed: labelsRenamed, renameReadersByLabel: renameReadersByLabel, renamedLabelsAnsweredPerCall: renamedLabelsAnsweredPerCall, isMockWorld: world.isMockWorld)
+					// In a production world, a rename whose label nothing the callee builds reads from above it, as where the rename's
+					// own scope declares the label it renames, reads that declaration at every call, so the calls answer it alike
+					// whatever each sees above (graph fuzzer seed 11493).
+					let labelsRenamedFromAbove = world.isMockWorld ? labelsRenamed : labelsRenamed.filter { Self.readsFromAbove($0, callee, in: world) }
+					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, readersByLabel: readersBeneathDeclaration[Int(world.declaration(of: callee))], labelsRenamed: labelsRenamedFromAbove, renameReadersByLabel: renameReadersByLabel, renamedLabelsAnsweredPerCall: renamedLabelsAnsweredPerCall, isMockWorld: world.isMockWorld)
 					// A call that answers a label another call does not: the variant, and everything it calls, is read again.
 					guard mergedContext != existingContext || calleeIsReadAgain else { continue }
 					contextByVariant[Int(callee)] = mergedContext
@@ -654,8 +658,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// their own, the statement reads the mock root's name apart of the label, which each pinning variant
 						// binds to `nil` for everything it builds, as for a receive only if available
 						// (`NodeRecords.MockNamesReadApart.bindNamesToNil(beneathPinsFoundBy:in:)`). A pin the mock root's own
-						// type makes after it binds the label has no function of its own to bind `nil` in, so it is refused.
-						guard pinning.pins.isEmpty || (world.isMockWorld && !pinning.pins.contains(where: \.isMadeAfterMockRootsBinding)) else { throw .onlyIfAvailableAnsweredApart }
+						// type makes after it binds the label moves to the variant the mock root calls, whose function binds
+						// `nil` for everything it builds where every call of that variant is beneath the pin; where another call
+						// is not, that function has nothing of its own to bind `nil` in, so it is refused.
+						guard pinning.pins.isEmpty || (world.isMockWorld && !pinning.pins.contains(where: { pin in
+							pin.isMadeAfterMockRootsBinding && !(pinsByVariant[Int(pin.variant)][fulfillingProperty.label] ?? []).allSatisfy { $0.contains(pin) }
+						})) else { throw .onlyIfAvailableAnsweredApart }
 						pinsOfRenameByVariant[Int(callee)] = pinning.pins
 						// A rename that keeps its label is no declaration of it where its own value is read.
 						let childBindings = edges.indices.compactMap { siblingEdgeIndex -> Binding? in

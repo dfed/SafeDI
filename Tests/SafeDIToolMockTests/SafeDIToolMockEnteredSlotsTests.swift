@@ -318,6 +318,28 @@ struct SafeDIToolMockEnteredSlotsTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mockEnteredSlots_walksEachEdgeAFixedNumberOfTimes_whenFortyEightTypesBeneathAQuietLeafAreBuiltInsideAndOutsideSendableSelfBuilder() async throws {
+		// `Leaf` is built both inside `Screen`’s `@Sendable` self-builder and outside it, and holds a chain of forty-eight
+		// quiet links beneath it: whether its subtree is quiet is found once per declaration, each edge followed once, not
+		// again for each link above it. The test reads the world, not the generated code.
+		let count = 48
+		let graph = try await mockWorld(of: [
+			Self.type(named: "Root", isMockRoot: true, declarations: ["@Instantiated let first: Screen", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let service: Service"]),
+			Self.type(named: "Screen", declarations: ["@Instantiated let screenBuilder: SendableInstantiator<Screen>", "@Instantiated let leaf: Leaf", "@Received let service: Service"]),
+			Self.type(named: "Leaf", declarations: ["@Instantiated let link0: Link0", "@Received let service: Service"]),
+			Self.type(named: "Service", declarations: []),
+		] + (0..<count).map { index in
+			Self.type(named: "Link\(index)", declarations: index + 1 < count ? ["@Instantiated let link\(index + 1): Link\(index + 1)"] : [])
+		}, skipCompileVerification: true)
+
+		let slots = MockEnteredSlots(world: graph)
+		let declarations = 0..<Int32(graph.declarationCount)
+		let edgeCount = declarations.reduce(0) { $0 + graph.edges(from: $1).count }
+		#expect(slots.walkStepCount <= 6 * (graph.declarationCount + edgeCount), "\(slots.walkStepCount) steps over \(graph.declarationCount) declarations and \(edgeCount) edges")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

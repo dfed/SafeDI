@@ -16743,14 +16743,14 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_model(__safeDI_entered: __safeDI_Entered<__safeDI_App_Model_MockConfiguration>) -> Model {
 		            let secondBuilder = SendableInstantiator<Second> { __safeDI_secondBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.isLeftOut ? __safeDI_App_Second_MockConfiguration() : __safeDI_entered.configuration.secondBuilder)) }
 		            let leaf: Leaf = __safeDI_leaf(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? __safeDI_App_Leaf_MockConfiguration() : __safeDI_entered.configuration.leaf))
-		            return Model.__safeDI_init(secondBuilder: secondBuilder, value: __safeDI_entered.configuration.value(), leaf: leaf, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		            return Model.__safeDI_init(secondBuilder: secondBuilder, value: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.value(), leaf: leaf, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_secondBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_App_Second_MockConfiguration>) -> Second {
 		            let model: Model = __safeDI_model(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, __safeDI_App_Model_MockConfiguration()))
-		            return Second.__safeDI_init(model: model, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		            return Second.__safeDI_init(model: model, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_leaf(__safeDI_entered: __safeDI_Entered<__safeDI_App_Leaf_MockConfiguration>) -> Leaf {
-		            return Leaf.__safeDI_init(count: __safeDI_entered.configuration.count(), safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		            return Leaf.__safeDI_init(count: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.count(), safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        func __safeDI_first(safeDIOverrides: __safeDI_App_First_MockConfiguration) -> First {
 		            let __safeDI_model__overrides = safeDIOverrides.model
@@ -16938,10 +16938,11 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesMockActor_whenActorsSendableCycleSharesPlacesWithCycleBeneathNoActor() async {
-		// `Store`, an actor, is sent `A`, whose `@Sendable` cycle enters places, so the places take their `Sendable` form;
-		// `C` and `D`, beneath no actor, are on another cycle of the mock and hand the places a configuration of the plain
-		// form: the `Sendable` places cannot hold it, so the world stays refused.
+	mutating func mock_reportsNothing_whenActorsSendableCycleAndCycleBeneathNoActorBuildOneLeaf() async {
+		// `Store`, an actor, is sent `A`, whose `@Sendable` cycle enters places, so its places take their `Sendable` form;
+		// `C` and `D`, beneath no actor, are on another cycle of the mock and keep the plain places. `Leaf`, which both
+		// cycles build, reads its parent’s field of its configuration and takes no places, so it joins neither group to the
+		// other, and the mock is generated.
 		let messages = await errorMessagesOfMockOfRoot(
 			feed: Self.screen(receivesSession: false),
 			app: """
@@ -16998,6 +16999,172 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 			@Instantiable
 			public final class Leaf: Instantiable, Sendable {
+			    public init(value: Int = 3) {
+			        self.value = value
+			    }
+
+			    let value: Int
+			}
+			""",
+		)
+		#expect(messages == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_reportsNothing_whenLeafBothCyclesBuildBuildsChildOnNoCycle() async {
+		// As where the leaf builds nothing, but `Leaf` builds `Inner`: the subtree beneath `Leaf` is on no cycle, holds no
+		// slot and enters no nearest place, so each of its declarations reads its parent’s field of its configuration and
+		// takes no places, and the mock is generated.
+		let messages = await errorMessagesOfMockOfRoot(
+			feed: Self.screen(receivesSession: false),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(store: Store, cBuilder: Instantiator<C>) {
+			        self.store = store
+			        self.cBuilder = cBuilder
+			    }
+
+			    @Instantiated let store: Store
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+
+			@Instantiable
+			public actor Store: Instantiable {
+			    public init(aBuilder: SendableInstantiator<A>) {
+			        self.aBuilder = aBuilder
+			    }
+
+			    @Instantiated let aBuilder: SendableInstantiator<A>
+			}
+
+			@Instantiable
+			public final class A: Instantiable, Sendable {
+			    public init(again: SendableInstantiator<A>, leaf: Leaf) {
+			        self.again = again
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let again: SendableInstantiator<A>
+			    @Instantiated let leaf: Leaf
+			}
+
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(dBuilder: Instantiator<D>, leaf: Leaf) {
+			        self.dBuilder = dBuilder
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let dBuilder: Instantiator<D>
+			    @Instantiated let leaf: Leaf
+			}
+
+			@Instantiable
+			public final class D: Instantiable {
+			    public init(cBuilder: Instantiator<C>) {
+			        self.cBuilder = cBuilder
+			    }
+
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init(inner: Inner) {
+			        self.inner = inner
+			    }
+
+			    @Instantiated let inner: Inner
+			}
+
+			@Instantiable
+			public final class Inner: Instantiable, Sendable {
+			    public init(value: Int = 3) {
+			        self.value = value
+			    }
+
+			    let value: Int
+			}
+			""",
+		)
+		#expect(messages == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesMockActor_whenLeafBothCyclesBuildIsOnSendableCycleOfItsOwn() async {
+		// `Leaf`, which `A`’s `@Sendable` cycle beneath the actor `Store` and the plain `C` and `D` cycle both build, is on a
+		// `@Sendable` cycle of its own, so it takes the places: its one function joins the `Sendable` group to the plain
+		// one, whose configurations the `Sendable` places cannot hold, so the world stays refused.
+		let messages = await errorMessagesOfMockOfRoot(
+			feed: Self.screen(receivesSession: false),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(store: Store, cBuilder: Instantiator<C>) {
+			        self.store = store
+			        self.cBuilder = cBuilder
+			    }
+
+			    @Instantiated let store: Store
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+
+			@Instantiable
+			public actor Store: Instantiable {
+			    public init(aBuilder: SendableInstantiator<A>) {
+			        self.aBuilder = aBuilder
+			    }
+
+			    @Instantiated let aBuilder: SendableInstantiator<A>
+			}
+
+			@Instantiable
+			public final class A: Instantiable, Sendable {
+			    public init(again: SendableInstantiator<A>, leaf: Leaf) {
+			        self.again = again
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let again: SendableInstantiator<A>
+			    @Instantiated let leaf: Leaf
+			}
+
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(dBuilder: Instantiator<D>, leaf: Leaf) {
+			        self.dBuilder = dBuilder
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let dBuilder: Instantiator<D>
+			    @Instantiated let leaf: Leaf
+			}
+
+			@Instantiable
+			public final class D: Instantiable {
+			    public init(cBuilder: Instantiator<C>) {
+			        self.cBuilder = cBuilder
+			    }
+
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init(inner: Inner, againBuilder: SendableInstantiator<Leaf>) {
+			        self.inner = inner
+			        self.againBuilder = againBuilder
+			    }
+
+			    @Instantiated let inner: Inner
+			    @Instantiated let againBuilder: SendableInstantiator<Leaf>
+			}
+
+			@Instantiable
+			public final class Inner: Instantiable, Sendable {
 			    public init(value: Int = 3) {
 			        self.value = value
 			    }
@@ -19326,11 +19493,11 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        }
 		        @Sendable nonisolated func __safeDI_model(__safeDI_entered: __safeDI_Entered<__safeDI_App_Model_MockConfiguration>) -> Model {
 		            let secondBuilder = SendableInstantiator<Second> { __safeDI_secondBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.isLeftOut ? __safeDI_App_Second_MockConfiguration() : __safeDI_entered.configuration.secondBuilder)) }
-		            return Model.__safeDI_init(secondBuilder: secondBuilder, value: __safeDI_entered.configuration.value(), safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		            return Model.__safeDI_init(secondBuilder: secondBuilder, value: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.value(), safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_secondBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_App_Second_MockConfiguration>) -> Second {
 		            let model: Model = __safeDI_model(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, __safeDI_App_Model_MockConfiguration()))
-		            return Second.__safeDI_init(model: model, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		            return Second.__safeDI_init(model: model, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        func __safeDI_first(safeDIOverrides: __safeDI_App_First_MockConfiguration) -> First {
 		            let __safeDI_holder__first_holder_model = safeDIOverrides.holder.model
