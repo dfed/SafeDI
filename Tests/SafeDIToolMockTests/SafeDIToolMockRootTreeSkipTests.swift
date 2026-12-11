@@ -3193,6 +3193,159 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_refusesRoots_whenStateOfSimpleCycleEnteredAtTwoStatesDeclaresLabelOnPathsToCall() async {
+		// The fill's tree holds two sets above the calls that build `Screen` again: `E`, `B`, `C` and `X`, entered at `B`
+		// alone but holding a cycle without it, which declares no `tag` before stepping on, and the simple cycle of `Q`, `R`
+		// and `S`, entered at `Q` and at `S`, so both are path sets (`pathSetEntries`). `Q` builds `tag` before `rBuilder`,
+		// and a path entering at `S` meets `Q` before `R`, which calls `Screen` (`pathSetReaches`), while one entering at
+		// `Q` meets it first: which `tag` the re-entered fill reads follows the path, which the fold does not decide, so each
+		// root is refused.
+		let messages = await errorMessagesGenerating(
+			feed: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root0: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root1: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(qBuilder: Instantiator<Q>, sBuilder: Instantiator<S>, mid: Mid, tag: Tag?) {
+			        self.qBuilder = qBuilder
+			        self.sBuilder = sBuilder
+			        self.mid = mid
+			        self.tag = tag
+			    }
+
+			    @Instantiated let qBuilder: Instantiator<Q>
+			    @Instantiated let sBuilder: Instantiator<S>
+			    @Instantiated let mid: Mid
+			    @Received(onlyIfAvailable: true) let tag: Tag?
+			}
+
+			@Instantiable
+			public final class Mid: Instantiable {
+			    public init(bBuilder: Instantiator<B>) {
+			        self.bBuilder = bBuilder
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
+
+			@Instantiable
+			public final class E: Instantiable {
+			    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>) {
+			        self.bBuilder = bBuilder
+			        self.cBuilder = cBuilder
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(x: X, tag: Tag) {
+			        self.x = x
+			        self.tag = tag
+			    }
+
+			    @Instantiated let x: X
+			    @Instantiated let tag: Tag
+			}
+
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(x: X, tag: Tag) {
+			        self.x = x
+			        self.tag = tag
+			    }
+
+			    @Instantiated let x: X
+			    @Instantiated let tag: Tag
+			}
+
+			@Instantiable
+			public final class X: Instantiable {
+			    public init(eBuilder: Instantiator<E>, screenBuilder: Instantiator<Screen>) {
+			        self.eBuilder = eBuilder
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let eBuilder: Instantiator<E>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			public final class Tag: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Q: Instantiable {
+			    public init(tag: Tag, rBuilder: Instantiator<R>) {
+			        self.tag = tag
+			        self.rBuilder = rBuilder
+			    }
+
+			    @Instantiated let tag: Tag
+			    @Instantiated let rBuilder: Instantiator<R>
+			}
+
+			@Instantiable
+			public final class R: Instantiable {
+			    public init(sBuilder: Instantiator<S>, screenBuilder: Instantiator<Screen>) {
+			        self.sBuilder = sBuilder
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let sBuilder: Instantiator<S>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			public final class S: Instantiable {
+			    public init(qBuilder: Instantiator<Q>) {
+			        self.qBuilder = qBuilder
+			    }
+
+			    @Instantiated let qBuilder: Instantiator<Q>
+			}
+
+			""",
+		)
+		#expect(messages == [
+			"SafeDI cannot yet generate code for `Root0`: mock keeps tree (treeCheck). Please file an issue with this graph.",
+			"SafeDI cannot yet generate code for `Root1`: mock keeps tree (treeCheck). Please file an issue with this graph.",
+		])
+	}
+
+	@Test
 	mutating func mock_leavesTreesUnbuilt_whenFillBuildingCalledMockAgainHoldsCyclesEnteredAtTwoStates() async throws {
 		// The fill's tree enters the cycles through `A` at `A` and at `B`, so which step closes follows the path, which the
 		// fold does not model; but the call that builds `Screen` again is no step beneath the cycles, so whichever closes, the
