@@ -139,6 +139,29 @@ def graph_mock_of_mock(depth):
     return [("App", [], source)]
 
 
+# The deepest a type nests in a `.safedi` file, which `generate` refuses to write for a deeper one
+# (`BinaryReader.maximumNestingDepth`).
+MAXIMUM_NESTING_DEPTH = 32
+
+
+def graph_nested_types(depth):
+    """A feature, with a mock, and the service it instantiates, both declared in the innermost of `depth` enums, each
+    declared in an extension of the one before it, so each spelling of either type names every enum. At most
+    thirty-one enums, so that the two types nest as deep as a type nests in the `.safedi` file each run here writes,
+    whatever `--depth` says."""
+    depth = min(depth, MAXIMUM_NESTING_DEPTH - 1)
+    source = "import SafeDI\n\npublic enum Level0 {}\n"
+    for level in range(1, depth):
+        source += f"extension {'.'.join(f'Level{index}' for index in range(level))} {{\n\tpublic enum Level{level} {{}}\n}}\n"
+    enclosing_types = ".".join(f"Level{index}" for index in range(depth))
+    source += f"extension {enclosing_types} {{\n" + declaration("@Instantiable(generateMock: true)", "Feature", [("@Instantiated", "service", "Service")]) + "}\n"
+    source += f"extension {enclosing_types} {{\n" + declaration("@Instantiable", "Service", []) + "}\n"
+    return [("App", [], source)]
+
+
+# A mock's root above a chain of `Sendable` features built by value beneath a `SendableInstantiator`, which
+# `SafeDIToolDeepGraphTests` generates, is not here: each feature's override path is as deep as the feature, and the
+# release tool overflows half a megabyte on a thousand levels of it.
 GRAPHS = {
     "chain of callers": graph_chain_of_callers,
     "received chain": graph_received_chain,
@@ -146,6 +169,7 @@ GRAPHS = {
     "long cycle": graph_long_cycle,
     "seam under a seam": graph_seam_under_seam,
     "mock of a mock": graph_mock_of_mock,
+    "nested types": graph_nested_types,
 }
 
 
