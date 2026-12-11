@@ -300,32 +300,58 @@ final class MockWorldSharedParents {
 
 	/// Whether some declaration above the shared declaration `node`, on a path by which the world reaches it, other than
 	/// `node` itself, is built in a `@Sendable` function, as `NodeRecords.reachedInsideSendableFunctionAnswers(in:)` answers
-	/// a world built whole: the shared graph alone lacks the world's own declarations above its frontiers. A walk up the
-	/// parents the world reaches each declaration through, each once, and of a top parent the top graph's own answer.
+	/// a world built whole: the shared graph alone lacks the world's own declarations above its frontiers. Only a world whose
+	/// shared graph answers no is asked (`MockWorldsRowWorld.isReachedInsideSendableFunction(_:)`), and the shared graph's
+	/// answer covers every shared declaration above `node`, so only a top parent of `node` or of a shared declaration above
+	/// it can answer yes: one built in a `@Sendable` function, or reached inside one in the top graph. The first question
+	/// about a declaration answers it for every declaration above it too (`findReachedThroughTop(above:)`), so the world
+	/// reads each parent once however many declarations it asks about.
 	func isReachedInsideSendableFunction(ofShared node: Int32) -> Bool {
-		var seen: Set<Int32> = [node]
+		if reachedThroughTop[node] == nil {
+			findReachedThroughTop(above: node)
+		}
+		return reachedThroughTop[node] ?? false
+	}
+
+	/// Answers `reachedThroughTop` for `node` and every shared declaration above it no earlier question answered: one with a
+	/// top parent built in a `@Sendable` function or reached inside one is, and so is every declaration below it on the
+	/// walk. A declaration an earlier question answered was answered with every declaration above it, so its answer passes
+	/// down from it and the walk stops there.
+	private func findReachedThroughTop(above node: Int32) {
+		var found: Set<Int32> = [node]
 		var stack = [node]
+		var children = [Int32: [Int32]]()
+		var reached = [Int32]()
 		while let current = stack.popLast() {
+			reachedThroughTop[current] = false
 			for parent in parents(ofShared: current) {
 				visits += 1
 				switch parent {
 				case let .top(tableID):
 					guard let declaration = topDeclarationByTableID[tableID] else { continue }
 					if NodeRecords.isBuiltInSendableFunction(declaration, in: topGraph) || topReachedInsideSendableFunction()[Int(declaration)] {
-						return true
+						reached.append(current)
 					}
 				case let .shared(sharedDeclaration):
-					guard sharedDeclaration != node else { continue }
-					if NodeRecords.isBuiltInSendableFunction(sharedDeclaration, in: shared) {
-						return true
-					}
-					if seen.insert(sharedDeclaration).inserted {
-						stack.append(sharedDeclaration)
+					if let known = reachedThroughTop[sharedDeclaration], !found.contains(sharedDeclaration) {
+						if known {
+							reached.append(current)
+						}
+					} else {
+						children[sharedDeclaration, default: []].append(current)
+						if found.insert(sharedDeclaration).inserted {
+							stack.append(sharedDeclaration)
+						}
 					}
 				}
 			}
 		}
-		return false
+		while let declaration = reached.popLast() {
+			visits += 1
+			guard reachedThroughTop[declaration] == false else { continue }
+			reachedThroughTop[declaration] = true
+			reached += children[declaration, default: []]
+		}
 	}
 
 	/// The top graph's own answers of `NodeRecords.reachedInsideSendableFunctionAnswers(in:)`, folded once for the world.
@@ -477,6 +503,9 @@ final class MockWorldSharedParents {
 	private let frontierTopNodeBySharedNode: [Int32: Int32]
 	private var isReached = [Int32: Bool]()
 	private var topReachedInsideSendableFunctionAnswers: [Bool]?
+	/// Whether a top parent of each shared declaration asked about, or of one above it, is built in a `@Sendable` function
+	/// or reached inside one (`findReachedThroughTop(above:)`).
+	private var reachedThroughTop = [Int32: Bool]()
 	private var parentsByShared = [Int32: [MockWorldsSharedGraph.Parent]]()
 	private var parentsByTopDeclaration = [Int32: [MockWorldsSharedGraph.Parent]?]()
 	private var walk: MockWorldsSharedGraph.ParentsInWalkOrder?
