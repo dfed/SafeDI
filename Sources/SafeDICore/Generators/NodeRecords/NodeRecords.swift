@@ -2860,13 +2860,13 @@ struct NodeRecords: Sendable {
 					}
 					// A mock's call of a member of a loop of builders that takes its level's overrides, whose label neither the body's
 					// own type nor another call in it takes, binds what nothing reads: the mates make the member again from their level,
-					// and take it as no parameter (`cycleParameters(of:)`). Its `_received` function is still declared, which calls
+					// and no other call in it passes it (`twoWaysParameters(of:)`). Its `_received` function is still declared, which calls
 					// elsewhere call.
 					let bindsNothing = if world.isMockWorld, case let .closer(call) = record, mockLoopLevels.takingLevel.contains(world.declaration(of: callee)) {
 						!world.scope(of: world.declaration(of: variant)).instantiable.dependencies.contains(where: { $0.property.label == call.property.label }) && !entries[Int(variant)].contains(where: { other in
 							switch other {
-							case let .place(other): cycleParameters(of: other).contains { $0.property.label == call.property.label }
-							case let .closer(closingOn: closedOn, building: _): cycleParameters(of: closedOn).contains { $0.property.label == call.property.label }
+							case let .place(other): twoWaysParameters(of: other).contains { $0.property.label == call.property.label }
+							case let .closer(closingOn: closedOn, building: _): twoWaysParameters(of: closedOn).contains { $0.property.label == call.property.label }
 							}
 						})
 					} else {
@@ -4036,7 +4036,7 @@ extension NodeRecords {
 			// A member whose variant makes only itself again rebinds itself with what its own function takes, which the record
 			// says once it is made (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`).
 			// The variant's own set says so: another variant of the member may make nothing again.
-			if world.madeAgain(of: variant).contains(declaration), NodeRecords.mockLoopLevelArgument(of: declaration, variant: nil, in: world, loopsOfBuilders: loopsOfBuilders, levels: mockLoopLevels) == nil, case let .built(built) = madeRecord, !built.passedArguments.isEmpty {
+			if world.madeAgain(of: variant).contains(declaration), NodeRecords.mockLoopLevelArgument(of: declaration, variant: variant, in: world, loopsOfBuilders: loopsOfBuilders, levels: mockLoopLevels) == nil, case let .built(built) = madeRecord, !built.passedArguments.isEmpty {
 				madeRecord = try makeRecord(children: childrenRebindingItself(with: built.passedArguments))
 			}
 			var record = NodeRecords.record(madeRecord, functionName: functionName, isMadeSendable: isMadeSendable, cycleParameters: cycleParameters, callCycleArguments: callCycleArguments)
