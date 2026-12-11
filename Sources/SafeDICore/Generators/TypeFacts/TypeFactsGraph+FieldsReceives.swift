@@ -453,69 +453,74 @@ extension TypeFactsGraph {
 		// A fill a call above every route to its call already takes is re-entered (`OrderedGraph.isReentered`): its tree reads
 		// what that outer call's caller declares, outside the fill, never a sibling of the call inside it, so it orders none
 		// (2.4.5's re-entered fill reads the enclosing fill's binding, whatever the call's siblings declare).
-		for (edge, hole) in fillHoles where !graph.isReentered(Int(edge)) {
-			let source = TypeFactsGraph.source(ofEdge: Int(edge), in: graph)
-			// A public mock call's fill counts every label of its run's prefix as bound, but a label it binds without hiding the
-			// fill's read of it from the caller (`TypeFactsReceives.hiddenFromCaller(atEdge:)`): a route to its place where a
-			// level of the called mock takes the caller's value, as a seam call's fill leaves such a label out
-			// (`fillCallerReadLabelsByEdge`). The caller builds that declaration before the call, as the tree does.
-			if let run = TypeFactsGraph.fillFieldRun(of: hole, madeBy: nodes[source], calledType: builtTypes[source]) {
-				let (key, placement, runs) = (run.key, run.placement, run.runs)
-				let firstPositions = firstPositionByLabelByRun[key] ?? {
-					var firstPositions = [Int32: Int]()
-					for (position, field) in runs.internedRuns[placement.run].enumerated() {
-						let label = ids.id(of: field.label)
-						if firstPositions[label] == nil {
-							firstPositions[label] = position
+		// What each fill edge's caller reads, from what each fill's tree requires and receives only if available unwrapped,
+		// as `targetRequired` and `targetOnlyIfAvailableUnwrapped` hold it at the fill's place.
+		func addFillCallerReads(targetRequired: BitRows, targetOnlyIfAvailableUnwrapped: BitRows) {
+			fillCallerRequired = [[Int32]](repeating: [], count: nodes.count)
+			fillCallerOnlyIfAvailableUnwrapped = [[Int32]](repeating: [], count: nodes.count)
+			for (edge, hole) in fillHoles where !graph.isReentered(Int(edge)) {
+				let source = TypeFactsGraph.source(ofEdge: Int(edge), in: graph)
+				// A public mock call's fill counts every label of its run's prefix as bound, but a label it binds without hiding the
+				// fill's read of it from the caller (`TypeFactsReceives.hiddenFromCaller(atEdge:)`): a route to its place where a
+				// level of the called mock takes the caller's value, as a seam call's fill leaves such a label out
+				// (`fillCallerReadLabelsByEdge`). The caller builds that declaration before the call, as the tree does.
+				if let run = TypeFactsGraph.fillFieldRun(of: hole, madeBy: nodes[source], calledType: builtTypes[source]) {
+					let (key, placement, runs) = (run.key, run.placement, run.runs)
+					let firstPositions = firstPositionByLabelByRun[key] ?? {
+						var firstPositions = [Int32: Int]()
+						for (position, field) in runs.internedRuns[placement.run].enumerated() {
+							let label = ids.id(of: field.label)
+							if firstPositions[label] == nil {
+								firstPositions[label] = position
+							}
 						}
-					}
-					firstPositionByLabelByRun[key] = firstPositions
-					return firstPositions
-				}()
-				// The labels are gathered only once a property's label lies past the placement's prefix: a call's fills whose trees
-				// read nothing from above would otherwise gather the call's labels once per fill.
-				var callerReadLabels: Set<Int32>?
-				func callerReads(_ label: Int32) -> Bool {
-					let labels = callerReadLabels ?? {
-						let hiddenLabels = Set(receives.hiddenFromCaller(atEdge: Int(edge)).map { propertyFactsOfNodes.labels[Int($0)] })
-						return Set(receives.boundFromScopeStruct(atEdge: Int(edge)).map { propertyFactsOfNodes.labels[Int($0)] }).subtracting(hiddenLabels)
+						firstPositionByLabelByRun[key] = firstPositions
+						return firstPositions
 					}()
-					callerReadLabels = labels
-					return labels.contains(label)
-				}
-				func readsCaller(_ property: Int32) -> Bool {
-					let label = propertyFactsOfNodes.labels[Int(property)]
-					return (firstPositions[label] ?? Int.max) >= placement.count || callerReads(label)
-				}
-				for property in requiredRows.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where readsCaller(property) {
-					fillCallerRequired[source].append(property)
-				}
-				for property in onlyIfAvailableUnwrapped.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where readsCaller(property) {
-					fillCallerOnlyIfAvailableUnwrapped[source].append(property)
-				}
-			} else {
-				// A fill binds each field of its place but one bound from a parameter the seam defers, which it reads from the
-				// caller's scope, as the fill channel's fields say (`fillFields`, below), and but one it reads of the caller's
-				// scope on some route to its place, where a level of the place's case takes the caller's value
-				// (`Scope.callerReads(of:child:)`'s `callerReadLabels`).
-				let bindsDeferredFields = hole.innerSeamType != nil && nodes[source].scope.publicMockCall == nil
-				let callerReadLabels = fillCallerReadLabelsByEdge[edge] ?? []
-				var boundLabels = Set<Int32>(minimumCapacity: hole.fields.count)
-				for field in hole.fields where (!field.isDeferredParameter || bindsDeferredFields) && !callerReadLabels.contains(field.property.label) {
-					boundLabels.insert(ids.id(ofLabel: field.property.label))
-				}
-				for property in requiredRows.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where !boundLabels.contains(propertyFactsOfNodes.labels[Int(property)]) {
-					fillCallerRequired[source].append(property)
-				}
-				for property in onlyIfAvailableUnwrapped.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where !boundLabels.contains(propertyFactsOfNodes.labels[Int(property)]) {
-					fillCallerOnlyIfAvailableUnwrapped[source].append(property)
+					// The labels are gathered only once a property's label lies past the placement's prefix: a call's fills whose trees
+					// read nothing from above would otherwise gather the call's labels once per fill.
+					var callerReadLabels: Set<Int32>?
+					func callerReads(_ label: Int32) -> Bool {
+						let labels = callerReadLabels ?? {
+							let hiddenLabels = Set(receives.hiddenFromCaller(atEdge: Int(edge)).map { propertyFactsOfNodes.labels[Int($0)] })
+							return Set(receives.boundFromScopeStruct(atEdge: Int(edge)).map { propertyFactsOfNodes.labels[Int($0)] }).subtracting(hiddenLabels)
+						}()
+						callerReadLabels = labels
+						return labels.contains(label)
+					}
+					func readsCaller(_ property: Int32) -> Bool {
+						let label = propertyFactsOfNodes.labels[Int(property)]
+						return (firstPositions[label] ?? Int.max) >= placement.count || callerReads(label)
+					}
+					for property in targetRequired.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where readsCaller(property) {
+						fillCallerRequired[source].append(property)
+					}
+					for property in targetOnlyIfAvailableUnwrapped.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where readsCaller(property) {
+						fillCallerOnlyIfAvailableUnwrapped[source].append(property)
+					}
+				} else {
+					// A fill binds each field of its place but one bound from a parameter the seam defers, which it reads from the
+					// caller's scope, as the fill channel's fields say (`fillFields`, below), and but one it reads of the caller's
+					// scope on some route to its place, where a level of the place's case takes the caller's value
+					// (`Scope.callerReads(of:child:)`'s `callerReadLabels`).
+					let bindsDeferredFields = hole.innerSeamType != nil && nodes[source].scope.publicMockCall == nil
+					let callerReadLabels = fillCallerReadLabelsByEdge[edge] ?? []
+					var boundLabels = Set<Int32>(minimumCapacity: hole.fields.count)
+					for field in hole.fields where (!field.isDeferredParameter || bindsDeferredFields) && !callerReadLabels.contains(field.property.label) {
+						boundLabels.insert(ids.id(ofLabel: field.property.label))
+					}
+					for property in targetRequired.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where !boundLabels.contains(propertyFactsOfNodes.labels[Int(property)]) {
+						fillCallerRequired[source].append(property)
+					}
+					for property in targetOnlyIfAvailableUnwrapped.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where !boundLabels.contains(propertyFactsOfNodes.labels[Int(property)]) {
+						fillCallerOnlyIfAvailableUnwrapped[source].append(property)
+					}
 				}
 			}
 		}
+		addFillCallerReads(targetRequired: requiredRows, targetOnlyIfAvailableUnwrapped: onlyIfAvailableUnwrapped)
 		let fillCallersReadNothing = fillCallerRequired.allSatisfy(\.isEmpty) && fillCallerOnlyIfAvailableUnwrapped.allSatisfy(\.isEmpty)
-		let siblingOrderReceives = if fillCallersReadNothing {
-			receives
-		} else {
+		func siblingOrderReceivesAddingFillCallerReads() -> TypeFactsReceives {
 			TypeFactsGraph.receives(
 				addingRequired: fillCallerRequired,
 				addingOnlyIfAvailableUnwrapped: fillCallerOnlyIfAvailableUnwrapped,
@@ -529,6 +534,19 @@ extension TypeFactsGraph {
 				hiddenFromOnlyIfAvailableUnwrapped: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in providesAFormRead(by: node, insert) },
 				followsEdge: followsEdge,
 			)
+		}
+		var siblingOrderReceives = receives
+		if !fillCallersReadNothing {
+			siblingOrderReceives = siblingOrderReceivesAddingFillCallerReads()
+			// A fill's tree that holds a call with fills of its own reads what those fills' trees read of the call's caller,
+			// which its own caller builds before it, as 2.4.5's tree orders a fill's caller after every read inside it, at any
+			// depth: the reads a call's caller adds reach the fill above it once more for each fill nested around it.
+			while true {
+				let (previousRequired, previousOnlyIfAvailableUnwrapped) = (fillCallerRequired, fillCallerOnlyIfAvailableUnwrapped)
+				addFillCallerReads(targetRequired: siblingOrderReceives.required, targetOnlyIfAvailableUnwrapped: siblingOrderReceives.onlyIfAvailableUnwrapped)
+				guard fillCallerRequired.map(Set.init) != previousRequired.map(Set.init) || fillCallerOnlyIfAvailableUnwrapped.map(Set.init) != previousOnlyIfAvailableUnwrapped.map(Set.init) else { break }
+				siblingOrderReceives = siblingOrderReceivesAddingFillCallerReads()
+			}
 		}
 		// A mock root's world, whose root is its first node, with the mock root's pins applied at the root's level: to what
 		// the root's level receives, and to what orders its children, which adds what its calls' fills require.
