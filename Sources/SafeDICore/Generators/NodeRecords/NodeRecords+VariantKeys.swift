@@ -80,6 +80,21 @@ extension NodeRecords {
 		return Property(label: label, typeDescription: declared.typeDescription)
 	}
 
+	/// Whether `declaration`'s type receives `label` only if available by value and, in `variant`, a `LazilyInstantiated` or a
+	/// `SendableLazilyInstantiated` above it answers that read: the type binds nothing of its own, and reads the wrapper's
+	/// instance (`lazilyInstantiatedInstanceProperties(of:variant:in:)`), so a fill beneath it reads the wrapper above.
+	static func readsLazilyInstantiatedInstanceOnlyIfAvailable(_ label: String, of declaration: DeclarationID, variant: VariantID, in world: some NodeRecordVariantFacts) -> Bool {
+		// A later read of one label and channel answers for both, so the last read's key stands.
+		var optionalValueKey: AnswerID?
+		for (read, key) in zip(world.reads(of: declaration).lazy.map(world.read), world.keys(of: variant)) where read.channel == .optionalValue && world.text(ofLabel: read.label) == label {
+			optionalValueKey = key
+		}
+		guard let optionalValueKey, isLazyWrapperOfAValueRead(optionalValueKey) else { return false }
+		return world.scope(of: declaration).instantiable.dependencies.contains { dependency in
+			dependency.source == .received(onlyIfAvailable: true) && dependency.property.label == label && dependency.property.asUnwrappedProperty.propertyType.isConstant
+		}
+	}
+
 	/// Whether `key`, a read's key that rule 1 projected, is a lazy wrapper answering a read of its value.
 	static func isLazyWrapperOfAValueRead(_ key: AnswerID) -> Bool {
 		key == TypeFactsGraph.optionalLazilyInstantiatedParameterKey || key == TypeFactsGraph.optionalSendableLazilyInstantiatedParameterKey

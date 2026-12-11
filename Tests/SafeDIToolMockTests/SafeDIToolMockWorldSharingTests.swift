@@ -1709,10 +1709,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		rows:
 		0: panel: Panel, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
 		1: card: Card, reading sendableConfigurationTypeNames(): []
-		2: ticket: Ticket?, reading unavailableDependencyOverrideName(ticket: Ticket?): ticket
+		2: ticket: Ticket?, reading unavailableDependencyOverrideName(ticket: Ticket?): ticket, isReachedInsideSendableFunction(d2): false
 		0: panel: Panel, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
 		1: card: Card, reading sendableConfigurationTypeNames(): []
-		2: ticket: Ticket?, reading unavailableDependencyOverrideName(ticket: Ticket?): ticket_Ticket
+		2: ticket: Ticket?, reading unavailableDependencyOverrideName(ticket: Ticket?): ticket_Ticket, isReachedInsideSendableFunction(d2): false
 		worlds:
 		AlphaScreen: clean, own 1, shared 1, built whole 4
 		BetaScreen: clean, own 1, shared 1, built whole 4
