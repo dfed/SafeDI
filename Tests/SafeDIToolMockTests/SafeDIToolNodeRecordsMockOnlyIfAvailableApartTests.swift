@@ -189,6 +189,213 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		""")
 	}
 
+	/// `Session`’s one function serves the `sessionBuilder` `Screen`’s mock builds, beneath which `Reader` sees the `session`
+	/// `mock()` takes, and the `session` `Panel` builds, beneath which `Reader` sees nothing, since that `session` is still
+	/// being built: the function takes `session`, which `Panel`’s call passes `nil`, as production code and 2.4.5 build it,
+	/// where the records before handed every `Reader` the `session` `mock()` takes.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesNilToReaderBeneathSessionStillBeingBuilt_whenOneFunctionServesItAndBuilderReadingMockRootsSession() async throws {
+		let files = ["Fixture.swift": Self.sessionBuiltBesideBuilderReadingMockRootsSession]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Fixture+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            sessionBuilder: Session.SafeDIMockConfiguration = .init(),
+		            panelBuilder: Panel.SafeDIMockConfiguration = .init(),
+		            menuBuilder: Menu.SafeDIMockConfiguration = .init(),
+		            session: Session? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                sessionBuilder: sessionBuilder,
+		                panelBuilder: panelBuilder,
+		                menuBuilder: menuBuilder
+		            )
+		            self.session = session
+		        }
+
+		        var sessionBuilder: Session.SafeDIMockConfiguration { __safeDI_storage.sessionBuilder }
+		        var panelBuilder: Panel.SafeDIMockConfiguration { __safeDI_storage.panelBuilder }
+		        var menuBuilder: Menu.SafeDIMockConfiguration { __safeDI_storage.menuBuilder }
+		        let session: Session?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                sessionBuilder: Session.SafeDIMockConfiguration,
+		                panelBuilder: Panel.SafeDIMockConfiguration,
+		                menuBuilder: Menu.SafeDIMockConfiguration
+		            ) {
+		                self.sessionBuilder = sessionBuilder
+		                self.panelBuilder = panelBuilder
+		                self.menuBuilder = menuBuilder
+		            }
+
+		            let sessionBuilder: Session.SafeDIMockConfiguration
+		            let panelBuilder: Panel.SafeDIMockConfiguration
+		            let menuBuilder: Menu.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let session: Session? = safeDIOverrides.session
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_sessionBuilder(session: Session?, safeDIOverrides: Session.SafeDIMockConfiguration) -> Session {
+		            let readerBuilder = Instantiator<Reader> {
+		                __safeDI_readerBuilder(session: session, safeDIOverrides: safeDIOverrides.readerBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(readerBuilder) } else { Session(readerBuilder: readerBuilder) }
+		        }
+		        func __safeDI_readerBuilder(session: Session?, safeDIOverrides: ((Session?) -> Reader)?) -> Reader {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session) } else { Reader(session: session) }
+		        }
+		        let sessionBuilder = Instantiator<Session> {
+		            __safeDI_sessionBuilder(session: session, safeDIOverrides: safeDIOverrides.sessionBuilder)
+		        }
+		        func __safeDI_panelBuilder(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+		            let session: Session = __safeDI_sessionBuilder(session: nil, safeDIOverrides: safeDIOverrides.session)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session, sessionBuilder) } else { Panel(session: session, sessionBuilder: sessionBuilder) }
+		        }
+		        let panelBuilder = Instantiator<Panel> {
+		            __safeDI_panelBuilder(safeDIOverrides: safeDIOverrides.panelBuilder)
+		        }
+		        func __safeDI_menuBuilder(__safeDI_entered: __safeDI_Entered<Menu.SafeDIMockConfiguration>) -> Menu {
+		            let menuBuilder = Instantiator<Menu> { __safeDI_menuBuilder(__safeDI_entered: __safeDI_entered.entering(0, Menu.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(menuBuilder, panelBuilder) } else { Menu(menuBuilder: menuBuilder, panelBuilder: panelBuilder) }
+		        }
+		        let menuBuilder = Instantiator<Menu> { __safeDI_menuBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.menuBuilder)) }
+		        return Screen(menuBuilder: menuBuilder)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Fixture+SafeDIMock.swift"] ?? "")")
+		let session = "Session(readerBuilder: Instantiator { Reader(session: nil) })"
+		let screen = "Screen.mock(safeDIOverrides: .init(session: \(session)))"
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: files, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "beneath sessionBuilder", expression: "\(screen).menuBuilder.instantiate().panelBuilder.instantiate().sessionBuilder.instantiate().readerBuilder.instantiate().session"),
+				DifferentialValueProbe(name: "beneath panel's session", expression: "\(screen).menuBuilder.instantiate().panelBuilder.instantiate().session.readerBuilder.instantiate().session"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		// The `session` passed to `mock()` is the one whose `Reader`s read `nil`.
+		#expect(description == """
+		probe beneath sessionBuilder
+		<1> Session
+		  readerBuilder: <2> Instantiator<Reader>
+		    instantiate(): <3> Reader
+		      session: nil
+		    instantiate() again: <4> Reader
+		      session: nil
+		probe beneath panel's session
+		nil
+
+		""")
+	}
+
+	/// The rename `currentSession` of `session` only if available beneath `Session`’s one function reads what its caller’s
+	/// function takes, as a constant built in its caller’s body does: `Session`’s function takes `session`, which the call
+	/// of `Panel`’s `session` passes `nil`, as 2.4.5 builds it, where the records before refused the mock.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesNilToRenameBeneathSessionStillBeingBuilt_whenOneFunctionServesItAndBuilderReadingMockRootsSession() async throws {
+		let files = ["Fixture.swift": Self.sessionBuiltBesideBuilderReadingMockRootsSessionThroughRename]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Fixture+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            sessionBuilder: Session.SafeDIMockConfiguration = .init(),
+		            panelBuilder: Panel.SafeDIMockConfiguration = .init(),
+		            menuBuilder: Menu.SafeDIMockConfiguration = .init(),
+		            session: Session? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                sessionBuilder: sessionBuilder,
+		                panelBuilder: panelBuilder,
+		                menuBuilder: menuBuilder
+		            )
+		            self.session = session
+		        }
+
+		        var sessionBuilder: Session.SafeDIMockConfiguration { __safeDI_storage.sessionBuilder }
+		        var panelBuilder: Panel.SafeDIMockConfiguration { __safeDI_storage.panelBuilder }
+		        var menuBuilder: Menu.SafeDIMockConfiguration { __safeDI_storage.menuBuilder }
+		        let session: Session?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                sessionBuilder: Session.SafeDIMockConfiguration,
+		                panelBuilder: Panel.SafeDIMockConfiguration,
+		                menuBuilder: Menu.SafeDIMockConfiguration
+		            ) {
+		                self.sessionBuilder = sessionBuilder
+		                self.panelBuilder = panelBuilder
+		                self.menuBuilder = menuBuilder
+		            }
+
+		            let sessionBuilder: Session.SafeDIMockConfiguration
+		            let panelBuilder: Panel.SafeDIMockConfiguration
+		            let menuBuilder: Menu.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let session: Session? = safeDIOverrides.session
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_sessionBuilder(session: Session?, safeDIOverrides: Session.SafeDIMockConfiguration) -> Session {
+		            let readerBuilder = Instantiator<Reader> {
+		                __safeDI_readerBuilder(session: session, safeDIOverrides: safeDIOverrides.readerBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(readerBuilder) } else { Session(readerBuilder: readerBuilder) }
+		        }
+		        func __safeDI_readerBuilder(session: Session?, safeDIOverrides: ((Session?) -> Reader)?) -> Reader {
+		            let currentSession: Session? = session // Declared as Reader.currentSession
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(currentSession) } else { Reader(currentSession: currentSession) }
+		        }
+		        let sessionBuilder = Instantiator<Session> {
+		            __safeDI_sessionBuilder(session: session, safeDIOverrides: safeDIOverrides.sessionBuilder)
+		        }
+		        func __safeDI_panelBuilder(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+		            let session: Session = __safeDI_sessionBuilder(session: nil, safeDIOverrides: safeDIOverrides.session)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session, sessionBuilder) } else { Panel(session: session, sessionBuilder: sessionBuilder) }
+		        }
+		        let panelBuilder = Instantiator<Panel> {
+		            __safeDI_panelBuilder(safeDIOverrides: safeDIOverrides.panelBuilder)
+		        }
+		        func __safeDI_menuBuilder(__safeDI_entered: __safeDI_Entered<Menu.SafeDIMockConfiguration>) -> Menu {
+		            let menuBuilder = Instantiator<Menu> { __safeDI_menuBuilder(__safeDI_entered: __safeDI_entered.entering(0, Menu.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(menuBuilder, panelBuilder) } else { Menu(menuBuilder: menuBuilder, panelBuilder: panelBuilder) }
+		        }
+		        let menuBuilder = Instantiator<Menu> { __safeDI_menuBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.menuBuilder)) }
+		        return Screen(menuBuilder: menuBuilder)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Fixture+SafeDIMock.swift"] ?? "")")
+	}
+
 	/// `Holder`’s mock function builds `Screen` beneath `Owner`, which builds its own `value`, and beneath `Plain`, which sees
 	/// the mock root’s: the `Screen` beneath `Owner` reads `Owner`’s `value`, in either declaration order, as 2.4.5
 	/// builds it, where the records’ layout before it read the mock root’s there (corpus seed 938, in reverse declaration order).
@@ -658,6 +865,102 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `Screen`’s mock builds `Menu`, which builds itself again and receives `panelBuilder`; `Panel` builds its own
+	/// `session` and receives `sessionBuilder`, and `Reader` beneath each `Session` receives `session` only if available.
+	private static let sessionBuiltBesideBuilderReadingMockRootsSession = """
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable {
+		public init(menuBuilder: Instantiator<Menu>) {
+			self.menuBuilder = menuBuilder
+		}
+		@Instantiated let menuBuilder: Instantiator<Menu>
+	}
+
+	@Instantiable
+	public final class Menu: Instantiable {
+		public init(menuBuilder: Instantiator<Menu>, panelBuilder: Instantiator<Panel>) {
+			self.menuBuilder = menuBuilder
+			self.panelBuilder = panelBuilder
+		}
+		@Instantiated let menuBuilder: Instantiator<Menu>
+		@Received let panelBuilder: Instantiator<Panel>
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable {
+		public init(session: Session, sessionBuilder: Instantiator<Session>) {
+			self.session = session
+			self.sessionBuilder = sessionBuilder
+		}
+		@Instantiated let session: Session
+		@Received let sessionBuilder: Instantiator<Session>
+	}
+
+	@Instantiable
+	public final class Session: Instantiable {
+		public init(readerBuilder: Instantiator<Reader>) {
+			self.readerBuilder = readerBuilder
+		}
+		@Instantiated let readerBuilder: Instantiator<Reader>
+	}
+
+	@Instantiable
+	public final class Reader: Instantiable {
+		public init(session: Session?) {
+			self.session = session
+		}
+		@Received(onlyIfAvailable: true) let session: Session?
+	}
+	"""
+
+	/// `sessionBuiltBesideBuilderReadingMockRootsSession`, whose `Reader` reads `session` through the rename
+	/// `currentSession`.
+	private static let sessionBuiltBesideBuilderReadingMockRootsSessionThroughRename = """
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable {
+		public init(menuBuilder: Instantiator<Menu>) {
+			self.menuBuilder = menuBuilder
+		}
+		@Instantiated let menuBuilder: Instantiator<Menu>
+	}
+
+	@Instantiable
+	public final class Menu: Instantiable {
+		public init(menuBuilder: Instantiator<Menu>, panelBuilder: Instantiator<Panel>) {
+			self.menuBuilder = menuBuilder
+			self.panelBuilder = panelBuilder
+		}
+		@Instantiated let menuBuilder: Instantiator<Menu>
+		@Received let panelBuilder: Instantiator<Panel>
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable {
+		public init(session: Session, sessionBuilder: Instantiator<Session>) {
+			self.session = session
+			self.sessionBuilder = sessionBuilder
+		}
+		@Instantiated let session: Session
+		@Received let sessionBuilder: Instantiator<Session>
+	}
+
+	@Instantiable
+	public final class Session: Instantiable {
+		public init(readerBuilder: Instantiator<Reader>) {
+			self.readerBuilder = readerBuilder
+		}
+		@Instantiated let readerBuilder: Instantiator<Reader>
+	}
+
+	@Instantiable
+	public final class Reader: Instantiable {
+		public init(currentSession: Session?) {
+			self.currentSession = currentSession
+		}
+		@Received(fulfilledByDependencyNamed: "session", ofType: Session?.self, onlyIfAvailable: true) let currentSession: Session?
+	}
+	"""
 
 	/// The types of `mock_readsValueItsCallerBuilds_…`, `Value` declared first.
 	private static let callerBuildsValueBesideMockRoots = """
