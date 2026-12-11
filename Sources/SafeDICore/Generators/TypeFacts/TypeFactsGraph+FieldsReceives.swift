@@ -450,7 +450,10 @@ extension TypeFactsGraph {
 		// The first position of each label in each run of a call's fill fields the world meets, by the world's label ID:
 		// a fill of a call binds a label where its run's prefix holds it, so a call's fills ask one map, not a set each.
 		var firstPositionByLabelByRun = [TypeFactsGraph.FillFieldRunKey: [Int32: Int]]()
-		for (edge, hole) in fillHoles {
+		// A fill a call above every route to its call already takes is re-entered (`OrderedGraph.isReentered`): its tree reads
+		// what that outer call's caller declares, outside the fill, never a sibling of the call inside it, so it orders none
+		// (2.4.5's re-entered fill reads the enclosing fill's binding, whatever the call's siblings declare).
+		for (edge, hole) in fillHoles where !graph.isReentered(Int(edge)) {
 			let source = TypeFactsGraph.source(ofEdge: Int(edge), in: graph)
 			// A public mock call's fill counts every label of its run's prefix as bound, but a label it binds without hiding the
 			// fill's read of it from the caller (`TypeFactsReceives.hiddenFromCaller(atEdge:)`): a route to its place where a

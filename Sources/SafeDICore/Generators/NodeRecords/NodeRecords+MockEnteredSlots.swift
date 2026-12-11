@@ -167,8 +167,25 @@ struct MockEnteredSlots: Sendable {
 		for (declaration, _) in declarationsBuiltAsProperties where isReachedAlongKeptEdges[Int(declaration)] {
 			configuredConfigurations.insert(configurationBuilt(by: declaration))
 		}
-		let hasConfiguration = declarations.map { declaration in
-			isReachedAlongKeptEdges[Int(declaration)] || configuredConfigurations.contains(configurationBuilt(by: declaration))
+		// A declaration has one where it is reached along kept edges from the root, or from a declaration that enters a
+		// place of its type (a slot, or the nearest place of its type above one) with a configured configuration: a
+		// declaration beneath only places with none, such as a leaf built beneath an edge left out whose type another
+		// parent configures, is handed none, and the walk builds it with no override.
+		var hasConfiguration = isReachedAlongKeptEdges
+		var pendingHanded = declarations.filter { declaration in
+			!hasConfiguration[Int(declaration)]
+				&& (slotIndexByDeclaration[Int(declaration)] >= 0 || nearestEnteredByDeclaration[Int(declaration)] != nil)
+				&& configuredConfigurations.contains(configurationBuilt(by: declaration))
+		}
+		for declaration in pendingHanded {
+			hasConfiguration[Int(declaration)] = true
+		}
+		while let declaration = pendingHanded.popLast() {
+			walkStepCount += 1
+			for child in world.edges(from: declaration) where !hasConfiguration[Int(child)] && !NodeRecords.mockConfigurationLeavesOut(child, builtBy: declaration, in: world) {
+				hasConfiguration[Int(child)] = true
+				pendingHanded.append(child)
+			}
 		}
 		hasConfigurationByDeclaration = hasConfiguration
 		// A declaration that enters a slot of its own, built beneath a child of an edge the configurations leave out, of the

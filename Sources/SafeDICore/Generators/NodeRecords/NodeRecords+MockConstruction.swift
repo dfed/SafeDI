@@ -469,12 +469,21 @@ extension NodeRecords {
 	/// `children` with the receives `receivesBoundAgain` binds again at their top, but after the loop rebinding of each
 	/// name apart one of them reads: a loop member the mock's root names apart is made again in the node's function under
 	/// that name (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`),
-	/// which a receive of the member's label bound again then reads.
+	/// which a receive of the member's label bound again then reads; and after the node's own binding of a name apart one
+	/// of them reads.
 	static func childrenAfterReceivesBoundAgain(_ receivesBoundAgain: [MockReceiveBoundAgain], children: [GeneratedCode]) -> [GeneratedCode] {
 		let namesRead = Set(receivesBoundAgain.compactMap(\.nameApart?.label))
 		let rebindingCount = children.lastIndex { child in
-			guard case let .closer(closer)? = child.placeRecord else { return false }
-			return namesRead.contains(closer.property.label)
+			switch child.placeRecord {
+			case let .closer(closer)?:
+				namesRead.contains(closer.property.label)
+			case let .alias(binding)?:
+				// So is the binding the node makes at its top of a dependency `mock()` takes as a `@Sendable` autoclosure, under
+				// its name apart (`mockBindingsAtTopOfFunction(of:in:)`), which a receive bound again from that name reads.
+				namesRead.contains(binding.property.label)
+			case .built?, nil:
+				false
+			}
 		}.map { $0 + 1 } ?? 0
 		return Array(children.prefix(rebindingCount)) + receivesBoundAgain.map(\.place) + children.dropFirst(rebindingCount)
 	}
