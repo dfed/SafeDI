@@ -293,6 +293,8 @@ extension TypeKeyLayout {
 			"\(record.isExtension)",
 			"\(record.isSendable)",
 			record.functionName,
+			// The value `mock()` takes that the binding tries first (`bindingOfInPlaceCall(of:)`).
+			record.wrapperValueTriedFirst ?? "",
 			record.lineEnd,
 			record.typesDeclaredEscaping.map(\.asSource).sorted().joined(separator: ","),
 			record.leadingStatement.map { "\($0)" } ?? "",

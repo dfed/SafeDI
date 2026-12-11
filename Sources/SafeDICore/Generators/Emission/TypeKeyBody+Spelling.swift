@@ -699,10 +699,12 @@ extension TypeKeyLayout {
 		     .sendableInstantiator,
 		     .sendableErasedInstantiator:
 			// The wrapper hands the function the values it is forwarded, as a built place's call does (`spelledCall`).
-			.text(ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: record.isExtension, isErased: record.isErased && !record.returnsPropertyType, handing: record.functionName, forwardedArguments: spreadForwardedArguments(of: record.forwardedProperties).joined(separator: ", ")))
+			// A wrapper a public mock's root promotes tries the one `mock()` takes first (`BuiltPlaceRecord.wrapperValueTriedFirst`),
+			// as a built place's call does (`spelledCall`).
+			.text(ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: record.isExtension, isErased: record.isErased && !record.returnsPropertyType, handing: record.functionName, forwardedArguments: spreadForwardedArguments(of: record.forwardedProperties).joined(separator: ", "), triedFirst: record.wrapperValueTriedFirst))
 		case .lazilyInstantiated,
 		     .sendableLazilyInstantiated:
-			.text("\(BindingDeclaration(property: record.property, rule: .lazilyInstantiated).spelled) = \(ScopeGenerator.lazilyInstantiatedInstantiation(of: record.property, callingFunctionNamed: record.functionName, cycleArguments: "", erasedToConcreteExistential: record.isErased && !record.returnsPropertyType))")
+			.text("\(BindingDeclaration(property: record.property, rule: .lazilyInstantiated).spelled) = \(tryingFirst(record.wrapperValueTriedFirst, orBuilding: ScopeGenerator.lazilyInstantiatedInstantiation(of: record.property, callingFunctionNamed: record.functionName, cycleArguments: "", erasedToConcreteExistential: record.isErased && !record.returnsPropertyType)))")
 		case .constant:
 			SafeDICore.Statement.binding(
 				BindingDeclaration(
@@ -718,6 +720,12 @@ extension TypeKeyLayout {
 				lineEnd: "",
 			).spelled
 		}
+	}
+
+	/// `instantiation`, or, where `triedFirst` names a value `mock()` takes, that value when it is passed.
+	private static func tryingFirst(_ triedFirst: String?, orBuilding instantiation: String) -> String {
+		guard let triedFirst else { return instantiation }
+		return ScopeGenerator.passing(triedFirst, orBuilding: instantiation)
 	}
 
 	/// The return of a fill's node built as a call where its place is, whose fill returns what the node's wrapper would wrap
