@@ -126,6 +126,41 @@ struct SafeDIToolSeamFillBuildingSeamHeldPlainlyAndSendablyTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + Self.expectedAppWhenAnotherTypeHoldsSeamAndFillHoldsBoth])
 	}
 
+	/// Two seams whose fills each build the other: the root holds both plainly, `Drawer`’s fill holds `Panel` plainly and in a
+	/// `SendableInstantiator`, and `Panel`’s fill holds `Drawer`. Each call inside the other’s `@Sendable` fill would declare
+	/// plain fills and dispatchers that a `@Sendable` function captures, so the root is refused rather than generated in code
+	/// that does not compile.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesRoot_whenEachSeamsFillBuildsTheOtherAndOneFillHoldsItPlainlyAndSendably(declaredInReverse: Bool) async {
+		let drawerServiceDeclarations = ["@Instantiated let panelBuilder: Instantiator<Panel>", "@Instantiated let panelSendableBuilder: SendableInstantiator<Panel>"]
+		let rootDeclarations = ["@Instantiated let drawerBuilder: Instantiator<Drawer>", "@Instantiated let panelBuilder: Instantiator<Panel>"]
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol DrawerService: Sendable {}",
+				"public protocol PanelService: Sendable {}",
+				seamFixtureType(named: "Drawer", isSeam: true, declarations: ["@Instantiated let drawerService: any DrawerService"], conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let panelService: any PanelService"], conformances: ", @unchecked Sendable"),
+			]),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+				seamFixtureType(named: "DefaultDrawerService", declarations: declaredInReverse ? drawerServiceDeclarations.reversed() : drawerServiceDeclarations, conformances: ", @unchecked Sendable, DrawerService")
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [DrawerService.self])\n"),
+				seamFixtureType(named: "DefaultPanelService", declarations: ["@Instantiated let drawerBuilder: Instantiator<Drawer>"], conformances: ", @unchecked Sendable, PanelService")
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [PanelService.self])\n"),
+				seamFixtureType(named: "Root", isRoot: true, declarations: declaredInReverse ? rootDeclarations.reversed() : rootDeclarations),
+			].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		]
+		var filesToDelete = [URL]()
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Root.swift"]):3:1: error: SafeDI cannot yet generate code for `Root`: seam-world root tree (kind fill). Please file an issue with this graph.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		self.filesToDelete += filesToDelete
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
