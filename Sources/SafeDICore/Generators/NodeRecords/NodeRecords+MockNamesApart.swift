@@ -159,7 +159,7 @@ extension NodeRecords {
 			}
 			for variant in receivesBoundAgain.indices {
 				for (property, calledVariants) in answers.rootCallsPinningReceives(of: VariantID(variant)) {
-					guard receivesBoundAgain[variant].contains(where: { $0.property == property }) else {
+					guard receivesBoundAgain[variant].contains(where: { $0.property == property }) || world.rootLevelNames.onlyIfAvailableOverrideNames[property.label] != nil else {
 						for calledVariant in calledVariants {
 							namesPassedNilByRootCall[calledVariant, default: []].insert(property.label)
 						}
