@@ -530,6 +530,41 @@ extension TypeFactsGraph {
 			// Beside a set that is not one simple cycle, the members of a group on a path follow the path through it, so the
 			// walk keeps none, which only `placeEntered` reads, and `foldsAtOneEntry` holds no entry that would.
 			let keepsMembersOnPath = allSimple
+			/// The cycle groups whose members on a path to each state can still name the place a step into a cycle builds beneath
+			/// it (`placeEntered(atDeclaration:after:)`, which reads only the members of the entered declaration’s group): the
+			/// groups of the states whose places take different parameters that the state reaches over steps entering no fill,
+			/// which leave the members above behind, and one last step. The members of any other group name no place beneath the
+			/// state, so the walk visits a state once per members it keeps of these groups, not once per path through the cycles
+			/// above it. Each such group is walked back once over the steps into the states.
+			var decidingGroupsByState: [Int: Set<Int32>]?
+			func decidingGroups(of state: Int) -> Set<Int32> {
+				if let decidingGroupsByState {
+					return decidingGroupsByState[state, default: []]
+				} else {
+					var targetsByGroup = [Int32: [Int]]()
+					for target in reached where componentByState[target] != nil {
+						work += 1
+						if case .differing = entryParameters(of: target) {
+							targetsByGroup[cycleGroups[Int(stateKeys[target].declaration)], default: []].append(target)
+						}
+					}
+					var byState = [Int: Set<Int32>]()
+					for (group, targets) in targetsByGroup {
+						var isMarked = Set<Int>()
+						var pending = targets.flatMap { stepsInto[$0, default: []] }
+						while let marked = pending.popLast() {
+							guard isMarked.insert(marked).inserted else { continue }
+							work += 1
+							byState[marked, default: []].insert(group)
+							for source in stepsInto[marked, default: []] where !isMarked.contains(source) && steps(of: source).contains(where: { $0.target == marked && !$0.entersFill }) {
+								pending.append(source)
+							}
+						}
+					}
+					decidingGroupsByState = byState
+					return byState[state, default: []]
+				}
+			}
 			var entriesByPathSet = [Int: Set<Int>]()
 			if !allSimple {
 				guard let found = pathSetEntries(reached: reached, componentByState: componentByState, membersByComponent: membersByComponent, components: setsAboveReentry) else { return .closesCycle }
@@ -670,7 +705,13 @@ extension TypeFactsGraph {
 							}
 						}
 					}
-					guard visitedWithFirst.insert(Visit(state: frame.state, firstDeclaration: frame.firstDeclaration, cycleEntry: frame.cycleEntry, membersOnPath: frame.membersOnPath)).inserted else { continue }
+					// The members of a group no step beneath the state enters change nothing the walk records beneath it.
+					var decidingMembers = [DeclarationID]()
+					if !frame.membersOnPath.isEmpty {
+						let groups = decidingGroups(of: frame.state)
+						decidingMembers = frame.membersOnPath.filter { groups.contains(cycleGroups[Int($0)]) }
+					}
+					guard visitedWithFirst.insert(Visit(state: frame.state, firstDeclaration: frame.firstDeclaration, cycleEntry: frame.cycleEntry, membersOnPath: decidingMembers)).inserted else { continue }
 					/// The steps the walk takes from `frame`, with the frame they are taken from: its own, and, for a step into a path
 					/// set, the steps out of the set from each of its states, each from a frame of that state carrying the label's
 					/// first declaration on every path through the set, or `nil` where that follows the path.

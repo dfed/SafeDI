@@ -4765,6 +4765,125 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		"""], "Unexpected output \(generatedFiles)")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_answersFilledCallInWorkLinearInLayers_whenEveryLayerHoldsTwoSelfCycles() async throws {
+		// Each layer holds two types, each with an instantiator of itself and both types of the next layer, so a path to the
+		// re-entering call at the bottom passes one of two self cycles per layer. The fold's walk once visited a state once
+		// per set of cycle members on the path above it, 2 to the power of the layers; it now keeps of those only the members
+		// of the groups a step beneath the state enters, so each state is visited once per label, first declaration and members kept.
+		var work = [Int]()
+		for layerCount in [3, 4, 5, 6] {
+			var layers = [String]()
+			for layer in 1...layerCount {
+				for type in ["A", "B"] {
+					let name = "\(type)\(layer)"
+					let selfLabel = "s\(type.lowercased())\(layer)"
+					var dependencies = [(label: selfLabel, type: "Instantiator<\(name)>")]
+					if layer < layerCount {
+						dependencies.append((label: "na\(layer + 1)", type: "A\(layer + 1)"))
+						dependencies.append((label: "nb\(layer + 1)", type: "B\(layer + 1)"))
+					} else {
+						dependencies.append((label: "x", type: "X"))
+					}
+					layers.append("""
+					@Instantiable
+					public final class \(name): Instantiable {
+					    public init(\(dependencies.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+					\(dependencies.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))
+					    }
+
+					\(dependencies.map { "    @Instantiated let \($0.label): \($0.type)" }.joined(separator: "\n"))
+					}
+					""")
+				}
+			}
+			let modules = [
+				ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
+				import SafeDI
+
+				public protocol Service {}
+
+				@Instantiable(generateMock: .public)
+				public final class Screen: Instantiable {
+				    init(service: Service) {
+				        self.service = service
+				    }
+
+				    @Instantiated let service: Service
+				}
+				"""]),
+				ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+				import Feed
+				import SafeDI
+
+				@Instantiable(generateMock: true)
+				public final class Root0: Instantiable {
+				    public init(screen: Screen) {
+				        self.screen = screen
+				    }
+
+				    @Instantiated let screen: Screen
+				}
+
+				@Instantiable
+				public final class Tag: Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable(fulfillingAdditionalTypes: [Service.self])
+				public final class DefaultService: Service, Instantiable {
+				    public init(t0: T0, tag: Tag?) {
+				        self.t0 = t0
+				        self.tag = tag
+				    }
+
+				    @Instantiated let t0: T0
+				    @Received(onlyIfAvailable: true) let tag: Tag?
+				}
+
+				@Instantiable
+				public final class T0: Instantiable {
+				    public init(tag: Tag, na1: A1, nb1: B1) {
+				        self.tag = tag
+				        self.na1 = na1
+				        self.nb1 = nb1
+				    }
+
+				    @Instantiated let tag: Tag
+				    @Instantiated let na1: A1
+				    @Instantiated let nb1: B1
+				}
+
+				@Instantiable
+				public final class X: Instantiable {
+				    public init(screenBuilder: Instantiator<Screen>) {
+				        self.screenBuilder = screenBuilder
+				    }
+
+				    @Instantiated let screenBuilder: Instantiator<Screen>
+				}
+
+				\(layers.joined(separator: "\n\n"))
+				"""], dependencies: ["Feed"]),
+			]
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+				}
+			}
+			continuation.finish()
+			var count = 0
+			for await generationWork in stream where generationWork.step == .answeringFilledCalls {
+				count += generationWork.elementCount
+			}
+			work.append(count)
+		}
+		// Each layer adds the same work. Keyed by every member on the path, the work was 416, 746, 1,580 and 3,926.
+		#expect(work == [322, 410, 498, 586])
+	}
+
 	private mutating func errorMessagesGenerating(feed: String, app: String) async -> [String] {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": "import SafeDI\n\n" + feed]),
