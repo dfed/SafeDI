@@ -2353,6 +2353,25 @@ struct NodeRecords: Sendable {
 			outsidePlacesTakingLabelsByFirstMember = gathered
 			return gathered[variant] ?? []
 		}
+		// A mock's cycle built two ways inside a fill's tree whose members' trees read a label only through a call that
+		// re-enters a fill (`isReenteredFill(from:edgeIndex:)`) reads, as 2.4.5's nested functions capture it, the value the
+		// place a call returns to received: a call that closes on a place above hands it nothing of the label, and one that
+		// enters a new place hands its own nearest declaration. Whether a call of a member's one function returns to a place
+		// above or enters a new one is known only when the mock runs, so each member's function takes the places entered
+		// above it (`MockEnteredPlacesDeclaration`), each holding the labels its place captured (`capturedPlaces`).
+		let capturedLabelsByVariant = Self.labelsCapturedFromReenteredFills(
+			cycleVariants: isBuiltTwoWays && world.isMockWorld && enteredSlots == nil ? cycleVariants : [],
+			labelsDeclaredBetween: labelsDeclaredBetween,
+			in: world,
+		)
+		var capturedParametersByVariant = [VariantID: [TypeFactsParameter]]()
+		/// The parameters of the labels `variant`'s place captures (`capturedLabelsByVariant`), `nil` where the world's places
+		/// capture none.
+		func capturedParameters(of variant: VariantID) -> [TypeFactsParameter]? {
+			guard !capturedLabelsByVariant.isEmpty else { return nil }
+			_ = twoWaysParameters(of: variant)
+			return capturedParametersByVariant[variant] ?? []
+		}
 		// The parameters of `variant`'s function built two ways before a mock's callers add theirs (`twoWaysParameters(of:)`).
 		func twoWaysParametersBeforeCallers(of variant: VariantID) -> [TypeFactsParameter] {
 			GenerationWork.record(world.reads(of: world.declaration(of: variant)).count, by: .foldingTwoWaysParameters)
@@ -2466,6 +2485,13 @@ struct NodeRecords: Sendable {
 				frame.parameters.append(parameter)
 			}
 		}
+		// `parameters` of `variant` without the labels its place captures, which its function takes as the captured places'
+		// parameters instead (`capturedParameters(of:)`).
+		func withoutCapturedLabels(_ parameters: [TypeFactsParameter], of variant: VariantID) -> [TypeFactsParameter] {
+			guard let captured = capturedLabelsByVariant[variant] else { return parameters }
+			capturedParametersByVariant[variant] = captured.map { property in parameters.first { $0.property.label == property.label } ?? TypeFactsParameter(property: property, readsInstanceOfWrapper: false) }
+			return parameters.filter { parameter in !captured.contains { $0.label == parameter.property.label } }
+		}
 		func twoWaysParameters(of variant: VariantID) -> [TypeFactsParameter] {
 			GenerationWork.record(1, by: .foldingTwoWaysParameters)
 			if let parameters = twoWaysParametersByVariant[Int(variant)] {
@@ -2492,9 +2518,10 @@ struct NodeRecords: Sendable {
 						frame = twoWaysParametersFrame(of: caller)
 					}
 				} else {
-					twoWaysParametersByVariant[Int(frame.variant)] = frame.parameters
-					guard var callee = framesAbove.popLast() else { return frame.parameters }
-					adding(frame.parameters, ofCaller: frame.variant, to: &callee)
+					let parameters = withoutCapturedLabels(frame.parameters, of: frame.variant)
+					twoWaysParametersByVariant[Int(frame.variant)] = parameters
+					guard var callee = framesAbove.popLast() else { return parameters }
+					adding(parameters, ofCaller: frame.variant, to: &callee)
 					callee.next += 1
 					frame = callee
 				}
@@ -3118,6 +3145,12 @@ struct NodeRecords: Sendable {
 		func body(of variant: VariantID, placesOnPath: [VariantID: PlaceOnPath] = [:]) throws -> (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>) {
 			let indentation = variant == world.rootVariant ? TypeKeyBody.rootStatementIndentation : ScopeGenerator.standardIndent
 			var children = [GeneratedCode]()
+			// A place that captures labels binds them first, of the place its function returned to or entered.
+			if cycleVariantIndex[Int(variant)] != nil, let captured = capturedParameters(of: variant) {
+				for place in Self.capturedLabelBindings(of: captured, declaredBy: world.declaration(of: variant), in: world) {
+					children.append(.indented(place, by: indentation))
+				}
+			}
 			// Each child's declaration and place before it is indented, which a filled call's fills are built from.
 			var childPlaces = [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)]()
 			var escaping = Set<TypeDescription>()
@@ -3169,6 +3202,13 @@ struct NodeRecords: Sendable {
 						in: world,
 						enteredSlots: enteredSlots,
 					)
+					// A call of a member whose world's places capture labels enters the member's place, or returns to it.
+					if let captured = capturedParameters(of: callee), case var .closer(closer) = record {
+						let reads = Self.cycleArguments(of: captured, lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 }.map { argument in call.map { argumentPassingNilWhereNothingIsAvailable(argument, at: $0, inBodyOf: variant, parameters: twoWaysParameters(of:)) } ?? argument }
+						let handed = Self.capturedValuesHanded(reads: reads, captured: captured, byCallerCapturing: cycleVariantIndex[Int(variant)] != nil ? capturedParameters(of: variant) ?? [] : [], building: builtDeclaration, from: world.declaration(of: variant), in: world)
+						closer.passedArguments = [Self.capturedPlacesArgument(slot: index, captured: captured, handed: handed, takesPlaces: cycleVariantIndex[Int(variant)] != nil)]
+						record = .closer(closer)
+					}
 					// A mock's call of a member of a loop of builders hands the member's function its level's overrides, as a call
 					// that closes a cycle on it does.
 					if enteredSlots != nil, case var .closer(call) = record, let level = Self.mockCloserLevelArgument(closingOn: world.declaration(of: callee), variant: callee, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) ?? Self.mockCarriedLevelArgument(recordMaker.carriedLoopLevelByDeclaration[world.declaration(of: callee)]?.argument, handedBy: world.declaration(of: variant), in: world, slots: enteredSlots) {
@@ -3559,7 +3599,11 @@ struct NodeRecords: Sendable {
 		func cycleVariantsMadeBefore() -> [CycleVariantRecord] {
 			guard sharedAcrossFamilies == nil else { return [] }
 			for variant in cycleVariants.dropFirst(cycleVariantRecordsMade.count) {
-				guard case let .built(built)? = records[Int(variant)], let isInSendableFamily = world.wholeWorld?.sendableMarkOfOwnCalls(variant) else { break }
+				guard case var .built(built)? = records[Int(variant)], let isInSendableFamily = world.wholeWorld?.sendableMarkOfOwnCalls(variant) else { break }
+				// A variant whose world's places capture labels takes the places it entered, as `self.cycleVariants` records it.
+				if let captured = capturedParameters(of: variant) {
+					built.passedArguments = [Self.capturedPlacesArgument(slot: cycleVariantIndex[Int(variant)] ?? 0, captured: captured, handed: [], takesPlaces: true)]
+				}
 				cycleVariantRecordsMade.append(CycleVariantRecord(record: built, isInSendableFamily: isInSendableFamily, parameters: twoWaysParameters(of: variant).map(\.property)))
 			}
 			return cycleVariantRecordsMade
@@ -3744,7 +3788,15 @@ struct NodeRecords: Sendable {
 				// A member reached from a `@Sendable` function and from one that is not is one function, `@Sendable` once any call
 				// builds it inside one, as the facts fold it over every call (`TypeFactsGraph.sendableMarks(of:graph:edgeOpens:oneFunctionGroups:initiallyMarked:)`)
 				// and today's tree's plan marks its body (`VariantBodies.isSendable(_:)`).
-				return CycleVariantRecord(record: built, isInSendableFamily: try ownSendableMark(of: variant), parameters: parameters)
+				let isInSendableFamily = try ownSendableMark(of: variant)
+				guard let captured = capturedParameters(of: variant) else {
+					return CycleVariantRecord(record: built, isInSendableFamily: isInSendableFamily, parameters: parameters)
+				}
+				// The places stay outside `@Sendable` functions (`capturedPlacesArgument`), so a world that hands them to one is
+				// not laid out (`TypeKeyLayout.checkSendableMarks()`).
+				var withPlaces = built
+				withPlaces.passedArguments = [Self.capturedPlacesArgument(slot: cycleVariantIndex[Int(variant)] ?? 0, captured: captured, handed: [], takesPlaces: true)]
+				return CycleVariantRecord(record: withPlaces, isInSendableFamily: isInSendableFamily, parameters: parameters)
 			}
 		}
 		// Last, so that a world refused for a kind reports that kind first.
@@ -3761,6 +3813,7 @@ struct NodeRecords: Sendable {
 		mockLoopSendableStructDeclarations = mockLoopLevels.sendableStructByLevel.sorted(by: { $0.key < $1.key }).flatMap(\.value.declaration)
 			+ mockLoopLevels.plainStructByLevel.sorted(by: { $0.key < $1.key }).flatMap(\.value.declaration)
 		mockEnteredPlacesUse = enteredSlots.flatMap { $0.slots.isEmpty ? nil : $0.use }
+			?? (capturedLabelsByVariant.isEmpty ? nil : MockEnteredPlacesUse(entersNearest: false, passes: false, leavesOut: false, readsFieldBeforeNearest: false, slotCount: cycleVariants.count))
 		mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable = enteredSlots.flatMap { Self.mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in: world, slots: $0) }
 		self.kinds = kinds
 		bodyEntries = world.isMockWorld ? entries : []
