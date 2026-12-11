@@ -1054,7 +1054,16 @@ struct NodeRecords: Sendable {
 			// A member of a loop of builders calls the functions of the others, which capture their locals, so its level
 			// binds every member's local before the first member (`mockLoopOverridesBindings`).
 			let isMockLoopMember = world.wholeWorld.map { Self.isMockLoopMember(declaration, in: $0) } == true
-			var leadingBindings = publicMockBindings ?? (isMockLoopMember ? [] : bindingRecord.map { [$0] } ?? [])
+			// A node a public mock's bindings hand its own fields, whose function hands its children the configuration they
+			// read from the local of its overrides, binds that local too: a `@Sendable` function of a type more than one
+			// parent builds, each of whose bodies binds the field of its own overrides, as the walk's copy in each reads it.
+			let overridesBindingBesidePublicMockBindings: BuiltPlaceRecord? = if publicMockBindings != nil, !readsNoOverride, !callsNothingConfigures.contains(declaration), case let .built(built) = record, let overridesBinding = Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration), let local = built.passedArguments.lazy.flatMap(\.value.reads).first(where: { $0.label == overridesBinding.property.label }) {
+				// The local holds the configuration whole, in the type the function's parameter takes.
+				Self.mockOverridesBinding(of: local, to: Self.mockConfigurationField(named: built.property.label))
+			} else {
+				nil
+			}
+			var leadingBindings = publicMockBindings.map { $0 + (overridesBindingBesidePublicMockBindings.map { [$0] } ?? []) } ?? (isMockLoopMember ? [] : bindingRecord.map { [$0] } ?? [])
 			// A call of another module's public mock writes its guard line before the locals its parent binds for it, as the
 			// walk writes the guard before the call's override locals (`MockLowering+PublicMockCalls.swift`).
 			let movedLeadingLine: String? = if !leadingBindings.isEmpty, case let .built(built) = placedRecord, !built.children.contains(where: \.holdsRootFunction) {
