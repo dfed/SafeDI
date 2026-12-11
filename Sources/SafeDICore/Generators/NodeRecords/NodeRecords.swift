@@ -2842,7 +2842,8 @@ struct NodeRecords: Sendable {
 			// dependency, so the call passes what the mock root names apart, as the walk does.
 			let callingVariantIsRoot = callingVariant < 0 || callingVariant == world.rootVariant
 			if !callingVariantIsRoot, cycleParameters(of: callingVariant).contains(where: { $0.property.label == argument.label && ScopeGenerator.provides($0.property, aFormReadBy: argument.property) }),
-			   !world.scope(of: world.declaration(of: callingVariant)).instantiable.dependencies.contains(where: { $0.property.label == argument.label && !ScopeGenerator.provides($0.property, aFormReadBy: argument.property) }) {
+			   !world.scope(of: world.declaration(of: callingVariant)).instantiable.dependencies.contains(where: { $0.property.label == argument.label && !ScopeGenerator.provides($0.property, aFormReadBy: argument.property) })
+			{
 				return argument
 			}
 			// The root's body sees a lazy wrapper `mock()` makes of a value it takes under the wrapper's name apart: a call there
