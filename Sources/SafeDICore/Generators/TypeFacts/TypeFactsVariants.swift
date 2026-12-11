@@ -273,6 +273,16 @@ struct TypeFactsVariants: Sendable {
 						// A member's answers are one run per read of it, so two runs of one member compare by their contents.
 						scratchMembers.sort { $0.lexicographicallyPrecedes($1) }
 						scratchContext.removeAll(keepingCapacity: true)
+						// A parent on the cycle of a member it builds, at its own place rather than beneath a member, comes first
+						// (-1 for any other parent): a call beneath the member that closes the cycle on the parent's node closes on
+						// that place, above the member, so the member's variant beneath it is told apart from one beneath a parent
+						// whose node has no place above it there.
+						let parentOnCycle: Int32 = if keepsCycleApartBeneathMember, columns.loopContexts[caller] > -2, graph.isOnCycle(node), scratchMembers.contains(where: { graph.componentByNode[Int($0[0])] == graph.componentByNode[node] }) {
+							Int32(node)
+						} else {
+							-1
+						}
+						scratchContext.append(parentOnCycle)
 						for answers in scratchMembers {
 							scratchContext.append(contentsOf: answers)
 						}
@@ -281,24 +291,32 @@ struct TypeFactsVariants: Sendable {
 						} else {
 							loopContext = Int32(loopContextByAnswers.count)
 							loopContextByAnswers[scratchContext] = loopContext
+							parentOnCycleByLoopContext.append(parentOnCycle)
 						}
 					}
 				}
 				// A member that makes a set again is told apart from another variant of its node beneath its own place, so the
 				// nodes of its cycle beneath it, down to the member's node met again, are too: a call there that closes the cycle
 				// closes on the nearest place of the member's node, which differs between the two (`NodeRecords`' walk closes on
-				// the place on the path), so one body cannot serve both.
-				var beneathMember: (marker: Int32, node: Int32)?
+				// the place on the path), so one body cannot serve both. A call of the node of a parent on the member's cycle, whose
+				// place is above the member (`parentOnCycleByLoopContext`), closes on that place instead: it is the parent's own
+				// variant, as 2.4.5's mock closes the cycle there.
+				var beneathMember: (marker: Int32, node: Int32, parentNode: Int32)?
 				if keepsCycleApartBeneathMember, madeAgain != nil {
-					if columns.sets[caller] != 0 {
-						beneathMember = (-2 - Int32(caller), Int32(node))
+					let member: Int? = if columns.sets[caller] != 0 {
+						caller
 					} else if columns.loopContexts[caller] <= -2 {
-						beneathMember = (columns.loopContexts[caller], columns.nodes[Int(-2 - columns.loopContexts[caller])])
+						Int(-2 - columns.loopContexts[caller])
+					} else {
+						nil
+					}
+					if let member {
+						beneathMember = (-2 - Int32(member), columns.nodes[member], parentOnCycleByLoopContext[Int(columns.loopContexts[member])])
 					}
 				}
 				for (edgeIndex, target) in graph.edges(from: node).enumerated() {
 					let edge = graph.edgeOffset(of: node) + edgeIndex
-					let marker: Int32 = if let beneathMember, target != beneathMember.node, graph.componentByNode[Int(target)] == graph.componentByNode[Int(beneathMember.node)], graph.isOnCycle(Int(target)) {
+					let marker: Int32 = if let beneathMember, target != beneathMember.node, target != beneathMember.parentNode, graph.componentByNode[Int(target)] == graph.componentByNode[Int(beneathMember.node)], graph.isOnCycle(Int(target)) {
 						beneathMember.marker
 					} else {
 						-1
@@ -406,6 +424,9 @@ struct TypeFactsVariants: Sendable {
 		private var scratchSources = [AnswerSource]()
 		/// Each loop context's interned answers, while the variants are made; dropped with the worklist.
 		private var loopContextByAnswers = [[Int32]: Int32]()
+		/// Per loop context, the node of the parent that hands it where that parent is on the cycle of a member it builds, at
+		/// its own place rather than beneath a member; -1 for any other.
+		private var parentOnCycleByLoopContext = [Int32]()
 		private var scratchContext = [Int32]()
 		private var scratchMembers = [[Int32]]()
 		/// The next variant to walk: every variant before it is walked.
