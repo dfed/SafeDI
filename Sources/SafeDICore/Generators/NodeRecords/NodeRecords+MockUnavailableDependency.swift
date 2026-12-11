@@ -47,7 +47,7 @@ extension NodeRecords {
 		// world, from the shared graph's parents (`MockWorldsRowWorld`). A world that folded none keeps the walk.
 		let reachedInsideSendableFunction = world.reachedInsideSendableFunctionAnswers
 		guard !reachedInsideSendableFunction.isEmpty else { throw .sendable }
-		let textInsideSendableFunctions = reachedInsideSendableFunction[Int(declaration)] ? record.text : nil
+		let textInsideSendableFunctions = world.isReachedInsideSendableFunction(declaration) ? record.text : nil
 		guard name != record.property.label else {
 			// Outside every `@Sendable` function the node reads `mock()`'s binding of the label, so its place there is empty.
 			var alias = AliasPlaceRecord(property: record.property, fulfillingProperty: nil, text: "", reads: [])
@@ -130,7 +130,7 @@ extension NodeRecords {
 	static func isBoundBeforeMockNodes(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
 		guard world.isMockWorld, world.scope(of: declaration).isUnavailableDependency, let property = world.property(of: declaration) else { return false }
 		let reachedInsideSendableFunction = world.reachedInsideSendableFunctionAnswers
-		guard reachedInsideSendableFunction.isEmpty || !reachedInsideSendableFunction[Int(declaration)] else { return false }
+		guard reachedInsideSendableFunction.isEmpty || !world.isReachedInsideSendableFunction(declaration) else { return false }
 		return world.mockRootNames.unavailableDependencyOverrideName(of: property) == property.label
 	}
 }
