@@ -79,9 +79,21 @@ extension NodeRecords {
 		// A parent that hands the declaration its places is in the declaration's group, and is handed the same form; any
 		// other hands `mock()`'s own with none entered (`handsMockEnteredPlaces(from:to:in:)`).
 		let form = mockEnteredPlacesDeclarationForm(handedTo: declaration, in: slots)
-		let held: ValuePath = handsMockEnteredPlaces(from: parent, to: declaration, in: slots)
-			? .passedArgument(ReservedName.mockEnteredPlacesParameterName)
-			: .rootDeclaration(form.noneEnteredName)
+		let handsPlaces = handsMockEnteredPlaces(from: parent, to: declaration, in: slots)
+		let noneEntered = ValuePath.rootDeclaration(form.noneEnteredName)
+		// A parent that takes the places in the other form hands `mock()`'s with none entered, left out where its own
+		// place was entered left out: no construction beneath reads a configuration another lap stored. A declaration built
+		// in a `@Sendable` function of its own is handed them inside that function, which cannot capture the parent's plain
+		// places to ask, so it is handed `mock()`'s with none entered, and the configuration its parent's body binds before
+		// the function.
+		let parentTakesOtherForm = !handsPlaces && takesMockEnteredPlaces(parent, in: slots) && slots.mayBeEnteredLeftOutByDeclaration[Int(parent)] && !isBuiltInSendableFunction(declaration, in: world)
+		let held: ValuePath = if handsPlaces {
+			.passedArgument(ReservedName.mockEnteredPlacesParameterName)
+		} else if parentTakesOtherForm {
+			.spliced([.text("("), .value(.choice(byMember: ReservedName.mockEnteredIsLeftOutMemberName, of: .passedArgument(ReservedName.mockEnteredPlacesParameterName), whenSet: .member(ReservedName.mockEnteredLeavingOutMemberName, of: noneEntered), otherwise: noneEntered)), .text(")")])
+		} else {
+			noneEntered
+		}
 		let leavesOut = mockConfigurationLeavesOut(declaration, builtBy: parent, in: world)
 		let mayBeEnteredLeftOut = slots.mayBeEnteredLeftOutByDeclaration[Int(declaration)]
 		// A public mock's module-level configuration of a type holds members only for the places it configures, so a parent
@@ -512,11 +524,19 @@ extension NodeRecords {
 		}
 		guard actorIsSentValue || slots.handsPlacesToSendableFunction else { return nil }
 		return MockConfigurationTypeNamesThatMustBeSendable(
-			// A hole's fill reads no configuration: the fill's call leaves each default-valued parameter to its default.
-			typeNames: Set(declarationsHandedPlaces.filter { isConfigured($0, in: world) && world.construction(of: $0) != .fill }.map { world.scope(of: $0).instantiable.concreteInstantiable.asSource }),
+			// A hole's fill reads no configuration: the fill's call leaves each default-valued parameter to its default. A call
+			// of another module's public mock is handed its override with the places in the `Sendable` form where its parent's
+			// configuration holds it so (`publicMockCallEnteredOverrides(of:in:)`), not a configuration of this module.
+			typeNames: Set(declarationsHandedPlaces.filter { isConfigured($0, in: world) && world.construction(of: $0) != .fill && !handsPublicMockCallOverridesOfSendableForm($0, in: world) }.map { world.scope(of: $0).instantiable.concreteInstantiable.asSource }),
 			refusalWhereOneIsNot: actorIsSentValue ? .mockActor : .sendable,
 			declaresPlainPlacesBeside: declaresPlainPlacesBeside,
 		)
+	}
+
+	/// Whether `declaration` is a call of another module's public mock whose function is handed its override with the places
+	/// entered in the `Sendable` form (`publicMockCallEnteredOverrides(of:in:)`).
+	static func handsPublicMockCallOverridesOfSendableForm(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
+		world.construction(of: declaration) == .publicMockCall && (isBuiltInSendableFunction(declaration, in: world) || callReadsOverridesOfSendableForm(declaration, in: world) == true)
 	}
 
 	/// The configurations a mock's functions are handed with the places entered, where the places must be `Sendable`
