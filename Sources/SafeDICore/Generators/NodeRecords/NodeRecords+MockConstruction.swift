@@ -322,9 +322,9 @@ extension NodeRecords {
 			record.passedArguments = [PassedArgument(parameterName: builderName, type: locals.builder.local.property.typeDescription, value: .read(locals.builder.local), staysOutsideSendableFunctions: false)]
 			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
 				record.passedArguments.append(PassedArgument(parameterName: argument.label, type: field.local.property.typeDescription, value: .read(field.local), staysOutsideSendableFunctions: false))
-				record.argumentValues[position] = mockConfigurationStoresAsClosure(argument, storesFieldsAsClosures: storesFieldsAsClosures)
-					? .spliced([.value(.passedArgument(argument.label)), .text("()")])
-					: .passedArgument(argument.label)
+				// A public configuration's local holds every field behind a closure, a function's too
+				// (`publicSendableMemberValueType(of:)`).
+				record.argumentValues[position] = .spliced([.value(.passedArgument(argument.label)), .text("()")])
 			}
 			record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: .passedArgument(builderName))
 		} else if isConfigured {
@@ -333,8 +333,9 @@ extension NodeRecords {
 			// takes the places its world's cycles enter reads its configuration there instead, which is `Sendable` where the
 			// places must be.
 			let sendableLocals = record.isSendable && !takesEnteredPlaces ? publicMockSendableLocals(of: declaration, labeled: record.property.label, in: world) : []
-			for ((position, argument), (local, _)) in zip(fieldArguments, sendableLocals) {
-				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: local, storesFieldsAsClosures: storesFieldsAsClosures)
+			// Each local holds its field behind a closure, a function's too (`publicSendableMemberValueType(of:)`).
+			for ((position, _), (local, _)) in zip(fieldArguments, sendableLocals) {
+				record.argumentValues[position] = .spliced([.value(.read(local)), .text("()")])
 			}
 			// The function reads those locals alone where no child reads its overrides, so it is handed no configuration, which
 			// its parent holds no local of.
