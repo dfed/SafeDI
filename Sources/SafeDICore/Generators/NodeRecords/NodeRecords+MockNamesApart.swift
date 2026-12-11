@@ -86,6 +86,9 @@ extension NodeRecords {
 		/// call is beneath a required receive of the mock root's own type that pins them, and another call of the variant
 		/// is not (`OnlyIfAvailableAnswers.rootCallsPinningReceives(of:)`).
 		var namesPassedNilByRootCall: [VariantID: Set<String>] = [:]
+		/// The name each variant's function takes each receive pinned at only some of its calls under, once taken
+		/// (`takeNameRead(of:by:in:)`): a receive both a pin beneath a lower node and the mock root's call pin is taken once.
+		var namesTakenAsParameters: [Int: [Property: Property]] = [:]
 		/// The labels each variant reads that two of its calls see under different names apart, where no parent can bind
 		/// the name again (`mockNamesReadApart(in:)`): the variant's one function takes each as a cycle parameter, which
 		/// each call passes the name its body sees (`namesApartSeenInBodies`). Empty where every call sees the same names.
@@ -184,6 +187,9 @@ extension NodeRecords {
 		///   optional, such as a lazy wrapper's, or its variant is a call of another module's public mock, whose record
 		///   passes no name.
 		private mutating func takeNameRead(of property: Property, by variant: Int, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRootBody) throws(NodeRecordRefusal) -> Property {
+			if let taken = namesTakenAsParameters[variant]?[property] {
+				return taken
+			}
 			guard world.scope(of: world.declaration(of: VariantID(variant))).publicMockCall == nil else { throw .onlyIfAvailableAnsweredApart }
 			let nameApart: Property
 			if let index = receivesBoundAgain[variant].firstIndex(where: { $0.property == property }) {
@@ -197,6 +203,7 @@ extension NodeRecords {
 				nameApart = property.asUnwrappedProperty
 			}
 			wrapperArgumentNames[variant][property] = nameApart.label
+			namesTakenAsParameters[variant, default: [:]][property] = nameApart
 			return nameApart
 		}
 	}

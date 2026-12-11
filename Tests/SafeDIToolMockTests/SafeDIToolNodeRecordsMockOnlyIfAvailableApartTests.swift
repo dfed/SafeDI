@@ -2920,6 +2920,81 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		""")
 	}
 
+	@Test
+	mutating func mock_passesReceiveItsCallerDeclares_whenMockRootPinsLabelAtItsOwnCallAndBeneathAnotherNode() async throws {
+		let fixture = """
+		@Instantiable
+		public final class Logger: Instantiable {
+		    public init() {
+		    }
+		}
+
+		@Instantiable
+		public final class X: Instantiable {
+		    public init(logger: Logger?) {
+		        self.logger = logger
+		    }
+		    @Received(onlyIfAvailable: true) public let logger: Logger?
+		}
+
+		@Instantiable
+		public final class B: Instantiable {
+		    public init(logger: Logger, x: X) {
+		        self.logger = logger
+		        self.x = x
+		    }
+		    @Instantiated public let logger: Logger
+		    @Instantiated public let x: X
+		}
+
+		@Instantiable
+		public final class N: Instantiable {
+		    public init(x: X) {
+		        self.x = x
+		    }
+		    @Instantiated public let x: X
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Top: Instantiable {
+		    public init(logger: String, b: B, n: N, x: X) {
+		        self.logger = logger
+		        self.b = b
+		        self.n = n
+		        self.x = x
+		    }
+		    @Received public let logger: String
+		    @Instantiated public let b: B
+		    @Instantiated public let n: N
+		    @Instantiated public let x: X
+		}
+		"""
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.isLaidOutFromNodeRecords)" }.sorted() == ["Top true"])
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Fixture.swift": fixture], generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "the mock root's X has no logger", expression: "Top.mock(logger: \"top\").x.logger == nil"),
+				DifferentialValueProbe(name: "N's X has no logger", expression: "Top.mock(logger: \"top\").n.x.logger == nil"),
+				DifferentialValueProbe(name: "B's X reads B's logger", expression: "{ let b = Top.mock(logger: \"top\").b; return b.x.logger === b.logger }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe the mock root's X has no logger
+		Bool true
+		probe N's X has no logger
+		Bool true
+		probe B's X reads B's logger
+		Bool true
+
+		""")
+	}
+
 	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
 	/// root of the run.
 	private static func layingOutMockRoots<Output>(
