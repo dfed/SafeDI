@@ -2622,7 +2622,11 @@ struct NodeRecords: Sendable {
 					cycleVariantIndex[Int(placed)] == nil ? cycleVariantsByConcreteType[world.scope(of: declaration).instantiable.concreteInstantiable]?.first : nil
 				}.map { !mockLoopLevels.takingLevel.contains(world.declaration(of: $0)) } ?? false
 				let madeAgain = takesLevel && !callsFunctionTakingMates ? [] : call.madeAgain
-				var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: receivedFunctionNames[parent] ?? [:], in: world)
+				// A mate the body wraps through no `_received` function of its own, which the root's body wraps through one,
+				// is made again through the root's: its own function can take its own wrapper as a parameter, which a
+				// rebinding of it would have nothing to pass for, where today's tree calls the root's function, which makes
+				// the root's builders again at its top (graph fuzzer seed 30000495).
+				var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: receivedFunctionNames[world.rootVariant, default: [:]].merging(receivedFunctionNames[parent] ?? [:]) { $1 }, in: world)
 				// In a mock, each rebinding hands its mate's function what a call closing a cycle on it in the body hands it. A
 				// member that makes itself again calls its own `_received` function, which also takes what it hands that rebinding
 				// named apart (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:bindsNothing:in:)`):
