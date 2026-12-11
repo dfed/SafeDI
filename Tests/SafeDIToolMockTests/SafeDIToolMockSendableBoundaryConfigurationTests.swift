@@ -1130,9 +1130,9 @@ struct SafeDIToolMockSendableBoundaryConfigurationTests: ~Copyable {
 		        }
 		        let bBuilder = if let bBuilder { bBuilder } else { SendableInstantiator<B>(__safeDI_bBuilder) }
 		        let __safeDI_aBuilder__safeDIBuilder = safeDIOverrides.aBuilder.safeDIBuilder
-		        let __safeDI_aBuilder__name = safeDIOverrides.aBuilder.name
+		        let __safeDI_aBuilder__aBuilder_name = safeDIOverrides.aBuilder.name
 		        let aBuilder = SendableInstantiator<A> {
-		            __safeDI_aBuilder(bBuilder: bBuilder, safeDIBuilder: __safeDI_aBuilder__safeDIBuilder, name: __safeDI_aBuilder__name)
+		            __safeDI_aBuilder(bBuilder: bBuilder, safeDIBuilder: __safeDI_aBuilder__safeDIBuilder, name: __safeDI_aBuilder__aBuilder_name)
 		        }
 		        return Root(aBuilder: aBuilder)
 		    }
