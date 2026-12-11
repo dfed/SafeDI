@@ -7431,6 +7431,50 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_readsBuilderMockTakesAtRootOnly_whenRootReceivesBuilderOfItsOwnTypeThatItsChildMakes() async throws {
+		let fixture = """
+		@Instantiable(generateMock: .public)
+		public final class Middle: Instantiable {
+		    public init(memberBuilder: Instantiator<Member>) {
+		        self.memberBuilder = memberBuilder
+		    }
+		    @Instantiated let memberBuilder: Instantiator<Member>
+		}
+
+		@Instantiable(generateMock: .public)
+		public final class Member: Instantiable {
+		    public init(middle: Middle, memberBuilder: Instantiator<Member>) {
+		        self.middle = middle
+		        self.memberBuilder = memberBuilder
+		    }
+		    @Instantiated let middle: Middle
+		    @Received let memberBuilder: Instantiator<Member>
+		}
+		"""
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true])
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Fixture.swift": fixture], generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "the root's builder is the one mock() takes", expression: "{ var made = 0; let member = Member.mock(memberBuilder: Instantiator<Member> { made += 1; return Member.mock() }); _ = member.memberBuilder.instantiate(); return made }()"),
+				DifferentialValueProbe(name: "a member Middle builds builds its own", expression: "{ var made = 0; let member = Member.mock(memberBuilder: Instantiator<Member> { made += 1; return Member.mock() }); _ = member.middle.memberBuilder.instantiate().memberBuilder.instantiate(); return made }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe the root's builder is the one mock() takes
+		Int 1
+		probe a member Middle builds builds its own
+		Int 0
+
+		""")
+	}
+
+	@Test
 	mutating func mock_handsCallClosingCycleOnMateWhetherItIsTheRoots_whenMateBuildsTypeWhoseOwnBuilderMakesMateAgain() async throws {
 		let fixture = """
 		@Instantiable(generateMock: .public)

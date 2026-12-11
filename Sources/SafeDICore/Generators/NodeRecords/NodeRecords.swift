@@ -3002,6 +3002,14 @@ struct NodeRecords: Sendable {
 						in: world,
 						enteredSlots: enteredSlots,
 					)
+					// The root's own call of a function that builds a child a public mock's root promotes reads first the value
+					// `mock()` takes, as the root's binding of it does where it calls no other body's function
+					// (`BuiltPlaceRecord.wrapperValueTriedFirst`): 2.4.5's root binding reads it whatever builds the child's type
+					// again beneath it.
+					if variant == world.rootVariant, case var .closer(call) = record, call.wrapperValueTriedFirst == nil, world.edges(from: world.rootDeclaration).contains(builtDeclaration), let property = world.property(of: builtDeclaration), let name = Self.promotedWrapperTriedFirst(binding: property, in: world) {
+						call.wrapperValueTriedFirst = name
+						record = .closer(call)
+					}
 					// A mock's call of a member of a loop of builders hands the member's function its level's overrides, as a call
 					// that closes a cycle on it does.
 					if enteredSlots != nil, case var .closer(call) = record, let level = Self.mockCloserLevelArgument(closingOn: world.declaration(of: callee), variant: callee, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) ?? Self.mockCarriedLevelArgument(recordMaker.carriedLoopLevelByDeclaration[world.declaration(of: callee)]?.argument, handedBy: world.declaration(of: variant), in: world, slots: enteredSlots) {
