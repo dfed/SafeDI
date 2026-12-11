@@ -549,6 +549,22 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsSeamCallInsideAnotherSeamsFill_whenFillBuildsThatSeamAsConstantUnderLabelRootBuildsItUnder() async throws {
+		// As above, where `B` builds `Other` as a constant under the label `Root` builds it under: the walk copies no call
+		// of `Other` beneath the fills, as it copies a builder of it, and the call inside `Home`'s fill builds what inline does.
+		try await expectFillBuildsVisibleBuildsValues(
+			feature: Self.homeAndOtherFeature,
+			fulfillers: [
+				Self.fulfilling("Live", "Api", ["@Instantiated public let bBuilder: Instantiator<B>"]),
+				seamFixtureType(named: "B", declarations: ["@Instantiated public let other: Other"]),
+			],
+			root: seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let home: Home", "@Instantiated public let other: Other"]),
+			probe: "{ () -> Any in\n\tlet root = Root()\n\tlet other = (root.home.api as! Live).bBuilder.instantiate().other\n\treturn (root, other, (other.api as! Live).bBuilder.instantiate(), (root.other.api as! Live).bBuilder.instantiate())\n}()",
+		)
+	}
+
 	// `Live` fills both `Home`'s and `Other`'s `api` and builds `Other`, which `Root` builds too, and `Live2` fills `Home`'s
 	// `api2` and builds `Other` as well: `Other`'s call inside `Live2` lays out a fill of `Other` of its own, so the root
 	// keeps `Other`'s fill functions where each call declares them, and `Other`'s call inside `Home`'s `api` fill builds its

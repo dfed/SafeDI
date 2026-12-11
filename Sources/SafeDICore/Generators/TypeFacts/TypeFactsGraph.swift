@@ -4387,9 +4387,11 @@ struct TypeFactsWalk {
 		// A seam call its own fill builds again, and that a route outside the fills reaches too, is copied beneath the fills
 		// with the declarations a fill reaches it through that a route outside reaches too: a declaration's children are
 		// made once, where the walk first reaches it, so a declaration shared with a route outside would hold the call
-		// itself rather than its copy.
+		// itself rather than its copy. Only a builder of the seam is: it is the fill's own builder, which 2.4.5 builds inside
+		// the fill. A call built as a constant is not: the call its own fill makes again closes its cycle on the call's place
+		// above, as 2.4.5 closes it.
 		var copiedSeamCalls = Set<Int>()
-		for node in nodes.indices where isBeneathSeamFill[node] && !isBeneathFill[node] && isReachedOutsideFills[node] && nodes[node].scope.seamCall != nil && isBuiltAgainByOwnFill(node, throughSeamCalls: false) {
+		for node in nodes.indices where isBeneathSeamFill[node] && !isBeneathFill[node] && isReachedOutsideFills[node] && nodes[node].scope.seamCall != nil && nodes[node].property?.propertyType.isConstant == false && isBuiltAgainByOwnFill(node, throughSeamCalls: false) {
 			copiedSeamCalls.insert(node)
 			keys.insert(nodes[node].key)
 		}

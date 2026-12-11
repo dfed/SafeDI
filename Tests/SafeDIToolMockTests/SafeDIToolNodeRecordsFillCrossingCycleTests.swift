@@ -772,19 +772,19 @@ struct SafeDIToolNodeRecordsFillCrossingCycleTests: ~Copyable {
 		            return __safeDI_fillBody_46A3CE89CDA1D3BF()
 		        }
 		        func __safeDI_fillBody_46A3CE89CDA1D3BF() -> any Navigator {
-		            func __safeDI_dial() -> Dial {
-		                let routerBuilder = Instantiator<Router>(__safeDI_routerBuilder)
-		                return Dial(routerBuilder: routerBuilder)
-		            }
-		            func __safeDI_routerBuilder() -> Router {
-		                func __safeDI_panel() -> Panel {
-		                    _ = Panel.__safeDI_Panel_E302A3E120D8C597.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                    return Panel(__safeDI_navigatorBuilder: __safeDI_navigatorBuilder_Panel())
-		                }
-		                let panel: Panel = __safeDI_panel()
-		                return Router(panel: panel)
-		            }
 		            func __safeDI_navigator() -> LiveNavigator {
+		                func __safeDI_dial() -> Dial {
+		                    func __safeDI_routerBuilder() -> Router {
+		                        func __safeDI_panel() -> Panel {
+		                            _ = Panel.__safeDI_Panel_E302A3E120D8C597.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                            return Panel(__safeDI_navigatorBuilder: __safeDI_navigatorBuilder_Panel())
+		                        }
+		                        let panel: Panel = __safeDI_panel()
+		                        return Router(panel: panel)
+		                    }
+		                    let routerBuilder = Instantiator<Router>(__safeDI_routerBuilder)
+		                    return Dial(routerBuilder: routerBuilder)
+		                }
 		                let dial: Dial = __safeDI_dial()
 		                return LiveNavigator(dial: dial)
 		            }
