@@ -3089,7 +3089,10 @@ struct NodeRecords: Sendable {
 		func argumentReadingNameSeen(_ argument: PlaceRead, byCallOf variant: VariantID, inBodyOf callingVariant: VariantID) -> PlaceRead {
 			// A call of a variant above a rename or constant that reads the label itself passes it too, unless the body it is
 			// made in takes the label as a parameter, which is what that body sees (`labelsReadAsCallersParameter`).
-			let takesLabelAsParameter = callingVariant >= 0 && cycleParameters(of: callingVariant).contains { $0.property.label == argument.label }
+			// Not where the body's own type has a dependency of the label that provides no form the call reads: the body's name
+			// is that dependency, so the call reads what the mock root names apart, as the walk does.
+			let callingTypeDeclaresLabelInAnotherForm = callingVariant >= 0 && world.scope(of: world.declaration(of: callingVariant)).instantiable.dependencies.contains { $0.property.label == argument.label && !ScopeGenerator.provides($0.property, aFormReadBy: argument.property) }
+			let takesLabelAsParameter = callingVariant >= 0 && !callingTypeDeclaresLabelInAnotherForm && cycleParameters(of: callingVariant).contains { $0.property.label == argument.label }
 			let isReadByCallersParameter = recordMaker.labelsReadAsCallersParameter.values.contains { $0.contains(argument.label) } && !takesLabelAsParameter
 			// A body that takes the label as a parameter providing the form the call passes sees that parameter, its nearest
 			// declaration, whatever the mock root names apart above it, as the walk's function reads its own parameter.

@@ -6921,12 +6921,12 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		            let a: A = __safeDI_a(x: x, safeDIOverrides: safeDIOverrides.a)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, a) } else { H(x: x, a: a) }
 		        }
-		        func __safeDI_g(safeDIOverrides: G.SafeDIMockConfiguration) -> G {
-		            let a: A = __safeDI_a(x: x_P, safeDIOverrides: safeDIOverrides.a)
+		        func __safeDI_g(x: (any P)?, safeDIOverrides: G.SafeDIMockConfiguration) -> G {
+		            let a: A = __safeDI_a(x: x, safeDIOverrides: safeDIOverrides.a)
 		            let h: H = __safeDI_h(safeDIOverrides: safeDIOverrides.h)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(a, h) } else { G(a: a, h: h) }
 		        }
-		        let g: G = __safeDI_g(safeDIOverrides: safeDIOverrides.g)
+		        let g: G = __safeDI_g(x: x_P, safeDIOverrides: safeDIOverrides.g)
 		        func __safeDI_q() -> Q {
 		            let x: X? = x_X
 		            return if let safeDIBuilder = safeDIOverrides.q { safeDIBuilder(x) } else { Q(x: x) }
@@ -7177,12 +7177,12 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		            let a: A = __safeDI_a(x: x, safeDIOverrides: safeDIOverrides.a)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, a) } else { H(x: x, a: a) }
 		        }
-		        func __safeDI_k(safeDIOverrides: K.SafeDIMockConfiguration) -> K {
-		            let a: A = __safeDI_a(x: x_P, safeDIOverrides: safeDIOverrides.a)
+		        func __safeDI_k(x: (any P)?, safeDIOverrides: K.SafeDIMockConfiguration) -> K {
+		            let a: A = __safeDI_a(x: x, safeDIOverrides: safeDIOverrides.a)
 		            let h: H = __safeDI_h(safeDIOverrides: safeDIOverrides.h)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(a, h) } else { K(a: a, h: h) }
 		        }
-		        let k: K = __safeDI_k(safeDIOverrides: safeDIOverrides.k)
+		        let k: K = __safeDI_k(x: x_P, safeDIOverrides: safeDIOverrides.k)
 		        return G(x: x, k: k)
 		    }
 		}
