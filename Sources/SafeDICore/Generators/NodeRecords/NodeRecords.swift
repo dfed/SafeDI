@@ -771,6 +771,28 @@ struct NodeRecords: Sendable {
 				}
 			}
 			madeMockLoopLevels.optionalHomes = optionalHomes
+			// A level that lacks a field of its loop's struct hands `nil` for it, and for every field where it was entered
+			// left out (`MockLoopLevels.plainStructFieldsLackedByLevel`), so each field of such a struct is optional: a
+			// configuration made optional, a closure override optional already.
+			if let whole = world.wholeWorld {
+				let lackedByLevel = Self.mockLoopPlainStructFieldsLackedByLevel(in: whole, levels: madeMockLoopLevels)
+				for level in lackedByLevel.keys where enteredSlots.mayBeEnteredLeftOutByDeclaration[Int(level)] {
+					madeMockLoopLevels.plainStructLevelsMayBeEnteredLeftOut.insert(level)
+				}
+				let homesLacked = Set(lackedByLevel.keys.flatMap { level in
+					madeMockLoopLevels.loopLevelsByMember.compactMap { member, memberLevels in memberLevels.contains(level) ? madeMockLoopLevels.homeLevelByMember[member] : nil }
+				})
+				for home in homesLacked {
+					guard var plainStruct = madeMockLoopLevels.plainStructByLevel[home] else { continue }
+					plainStruct.fields = plainStruct.fields.map { field in
+						var field = field
+						field.isNilWhereLeftOut = field.isNilWhereLeftOut || Self.isConfigured(field.member, in: whole)
+						return field
+					}
+					madeMockLoopLevels.plainStructByLevel[home] = plainStruct
+				}
+				madeMockLoopLevels.plainStructFieldsLackedByLevel = lackedByLevel
+			}
 		}
 		// Held as a constant once made: the bodies and places below hand it to a function at every place, and a variable
 		// they capture is copied out of its box for each such call.
@@ -786,9 +808,6 @@ struct NodeRecords: Sendable {
 				isWrittenOnlyInsideFills.append(world.construction(of: declaration) == .fill || filledCalls.isBuiltOnlyBeneathFill(declaration, in: world))
 				readsOverrideOutsideFills.append(filledCalls.isBuiltBeneathFill(declaration, in: world) && !filledCalls.readsNoOverrideBeneathFill(declaration, in: world))
 			}
-		}
-		if enteredSlots != nil, let whole = world.wholeWorld, Self.mockLoopHandsSharedStructFieldItsLevelLacks(in: whole, levels: mockLoopLevels) {
-			throw NodeRecordRefusal.builderLoop
 		}
 		let sendableAutoclosureExtractionStartByDeclaration = try Self.checkSendableAutoclosureExtractions(in: world, slots: enteredSlots)
 		try Self.checkPublicMockActorExtractions(in: world, slots: enteredSlots)
@@ -1488,6 +1507,8 @@ struct NodeRecords: Sendable {
 		// The parameters of the function of each variant a call beneath it closes a cycle on, and what each call of it passes
 		// them, made once per variant (`NodeRecords+CycleParameters.swift`).
 		var cycleParametersByVariant = [[TypeFactsParameter]?](repeating: nil, count: world.variantCount)
+		// What `cycleParameters(of:)` chooses each variant's parameters from, while the variant waits on another one.
+		var cycleParameterCandidatesByVariant = [VariantID: CycleParameterCandidates]()
 		// The type each label a scope being built around one call hides (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`) is
 		// received only if available as, by the world's declarations, folded once; a label received as two types answers none.
 		var foldedTypesReceivedOnlyIfAvailable: [String: TypeDescription?]?
@@ -1684,10 +1705,17 @@ struct NodeRecords: Sendable {
 			let declaration = world.declaration(of: variant)
 			return world.kind(of: declaration) == .constant && world.calls(of: variant).isEmpty && !(world.isMockWorld && world.cycleFacts == nil && Self.isConfigured(declaration, in: world))
 		}
-		func cycleParameters(of variant: VariantID) -> [TypeFactsParameter] {
-			if let parameters = cycleParametersByVariant[Int(variant)] {
-				return parameters
-			}
+		// Where a production function takes the wrapper that answers a read of its value, today's tree takes the value, and
+		// so do the records while they are compared with the tree's: the generator's form, as check 35 projects it in
+		// `TypeFactsChecks`. Once the tree goes, the records take the fact's wrapper unchanged; a world whose calls see a
+		// label apart in the generator's form takes it already (`takesCycleParameterWrappers`).
+		func generatorForm(of parameter: TypeFactsParameter) -> TypeFactsParameter {
+			guard !takesCycleParameterWrappers else { return parameter }
+			return parameter.generatorProperty.map { TypeFactsParameter(property: $0, readsInstanceOfWrapper: false) } ?? parameter
+		}
+		/// Starts `cycleParameters(of:)` for `variant`: marks it asked, so a variant between it and a closer that reads it
+		/// meanwhile finds no parameter, and returns what it chooses from, or nil where it is settled already.
+		func startingCycleParameters(of variant: VariantID) -> CycleParameterCandidates? {
 			// The facts list every read their outcomes fold marks a parameter, which holds today's parameters in their order
 			// and also values today's function captures where a call nested in its scope closes on it. Today's function
 			// takes a label as a parameter only where a place between it and a call that closes on it declares that label,
@@ -1723,42 +1751,85 @@ struct NodeRecords: Sendable {
 				}
 				parameters.sort { $0.property.label < $1.property.label }
 				cycleParametersByVariant[Int(variant)] = parameters
-				return parameters
+				return nil
 			}
 			let labelsSeenApart = mockNamesReadApart.labelsReadSeenApart[variant] ?? []
 			let labelsAnsweredPerCall = world.isMockWorld ? labelsAnsweredApartPerCall(of: variant) : []
 			guard let cycleFacts = world.cycleFacts, !labelsDeclaredBetween[Int(variant)].isEmpty || !labelsOnlyLaterCallsDeclare[Int(variant)].isEmpty || !labelsSeenApart.isEmpty || !labelsAnsweredPerCall.isEmpty || labelsTakenForCalleesBeneath[variant] != nil || variantsBetween[Int(variant)].contains(where: { $0 != variant }) else {
-				return []
-			}
-			// Where a production function takes the wrapper that answers a read of its value, today's tree takes the value, and
-			// so do the records while they are compared with the tree's: the generator's form, as check 35 projects it in
-			// `TypeFactsChecks`. Once the tree goes, the records take the fact's wrapper unchanged; a world whose calls see a
-			// label apart in the generator's form takes it already (`takesCycleParameterWrappers`).
-			func isTaken(_ parameter: TypeFactsParameter) -> Bool {
-				let label = parameter.property.label
-				return labelsDeclaredBetween[Int(variant)].contains(label)
-					|| labelsOnlyLaterCallsDeclare[Int(variant)].contains(label)
-					|| variantsBetween[Int(variant)].contains { $0 != variant && cycleParameters(of: $0).contains { $0.property.label == label } }
-			}
-			func generatorForm(of parameter: TypeFactsParameter) -> TypeFactsParameter {
-				guard !takesCycleParameterWrappers else { return parameter }
-				return parameter.generatorProperty.map { TypeFactsParameter(property: $0, readsInstanceOfWrapper: false) } ?? parameter
+				return nil
 			}
 			// A world built two ways that closes on places built again only on members of loops of builders that make mates
 			// again (not `closesOnPlacesBuiltAgainOutsideLoops`) takes their two-ways parameters: the facts' parameters serve it,
 			// where solving every place's parameters grows faster than the loop.
-			let factsParameters = closesOnPlacesBuiltAgain && (!isBuiltTwoWays || closesOnPlacesBuiltAgainOutsideLoops) ? placeParameters(of: variant, in: cycleFacts) : world.parameters(of: variant, arrivals: arrivals(), in: cycleFacts).filter(isTaken)
-			var parameters = factsParameters.map(generatorForm(of:))
+			let takesPlaceParameters = closesOnPlacesBuiltAgain && (!isBuiltTwoWays || closesOnPlacesBuiltAgainOutsideLoops)
+			let facts = takesPlaceParameters ? placeParameters(of: variant, in: cycleFacts) : world.parameters(of: variant, arrivals: arrivals(), in: cycleFacts)
+			return CycleParameterCandidates(
+				cycleFacts: cycleFacts,
+				parameters: takesPlaceParameters ? facts.map(generatorForm(of:)) : [],
+				checked: (takesPlaceParameters ? [] : facts.map { ($0, false) }) + twinsClosedOn[Int(variant)].flatMap { twin in world.parameters(of: twin, arrivals: arrivals(), in: cycleFacts).map { ($0, true) } },
+				variantsBetween: Array(variantsBetween[Int(variant)]).filter { $0 != variant },
+			)
+		}
+		func cycleParameters(of variant: VariantID) -> [TypeFactsParameter] {
+			if let parameters = cycleParametersByVariant[Int(variant)] {
+				return parameters
+			}
+			// A variant's parameters read those of each variant between it and a closer (`isTaken`), which read those of the
+			// variants between them in turn, as deep as cycles nest. The variants asked wait on a stack of their own, never on the
+			// thread's, whose stack is half a megabyte on Apple platforms: a step that meets a variant not asked yet stops before
+			// it changes anything but its own candidates, that variant is settled, and the step runs again, so the variants are
+			// met in the order a step that asked each one as it met it would meet them.
+			var asked = [variant]
+			while let next = asked.last {
+				if let waitedFor = cycleParametersStep(of: next) {
+					asked.append(waitedFor)
+				} else {
+					asked.removeLast()
+				}
+			}
+			return cycleParametersByVariant[Int(variant)] ?? []
+		}
+		/// Settles `cycleParameters(of:)` for `variant` and returns nil, or returns a variant between it and a closer whose
+		/// parameters it reads and that is not asked yet, having changed nothing but `variant`'s candidates, which the next
+		/// step resumes from the parameter it stopped at.
+		func cycleParametersStep(of variant: VariantID) -> VariantID? {
+			var candidates: CycleParameterCandidates
+			if let started = cycleParameterCandidatesByVariant[variant] {
+				candidates = started
+			} else if let started = startingCycleParameters(of: variant) {
+				candidates = started
+			} else {
+				return nil
+			}
+			let cycleFacts = candidates.cycleFacts
 			// A call that closes the cycle on its twin's place, in a mock's world, calls this variant's function, which the
 			// facts fold no parameter for where only the twin's own place is closed on: the function takes the twin's too.
 			// Its body and its calls read each from this variant's view, which finds what the twin's does: a label only
 			// one of the two has available is refused before this (`onlyIfAvailableAnsweredApart`), and one some
 			// declaration holds lazily below.
-			for twin in twinsClosedOn[Int(variant)] {
-				for parameter in world.parameters(of: twin, arrivals: arrivals(), in: cycleFacts) where isTaken(parameter) && !parameters.contains(where: { $0.property.label == parameter.property.label }) {
-					parameters.append(generatorForm(of: parameter))
+			while candidates.next < candidates.checked.count {
+				let (parameter, isTwins) = candidates.checked[candidates.next]
+				let label = parameter.property.label
+				var isTaken = labelsDeclaredBetween[Int(variant)].contains(label) || labelsOnlyLaterCallsDeclare[Int(variant)].contains(label)
+				while !isTaken, candidates.nextBetween < candidates.variantsBetween.count {
+					let between = candidates.variantsBetween[candidates.nextBetween]
+					guard let parameters = cycleParametersByVariant[Int(between)] else {
+						cycleParameterCandidatesByVariant[variant] = candidates
+						return between
+					}
+					isTaken = parameters.contains { $0.property.label == label }
+					candidates.nextBetween += 1
 				}
+				if isTaken, !isTwins || !candidates.parameters.contains(where: { $0.property.label == label }) {
+					candidates.parameters.append(generatorForm(of: parameter))
+				}
+				candidates.next += 1
+				candidates.nextBetween = 0
 			}
+			cycleParameterCandidatesByVariant[variant] = nil
+			var parameters = candidates.parameters
+			let labelsSeenApart = mockNamesReadApart.labelsReadSeenApart[variant] ?? []
+			let labelsAnsweredPerCall = world.isMockWorld ? labelsAnsweredApartPerCall(of: variant) : []
 			// A mock's variant whose calls see a label read only if available under different names apart, which no
 			// declaration between binds (`MockNamesReadApart.labelsReadSeenApart`), finds its read answered by the mock root's
 			// value at some calls and `nil` at others, where a scope being built around the call hides it: the outcomes answer
@@ -1822,7 +1893,7 @@ struct NodeRecords: Sendable {
 			}
 			parameters = takingAutoclosureBindingsNamedApart(parameters, of: variant)
 			cycleParametersByVariant[Int(variant)] = parameters
-			return parameters
+			return nil
 		}
 		// A variant whose calls see a label under different names apart, where no parent binds the name again
 		// (`MockNamesReadApart.labelsReadSeenApart`), takes the label as a cycle parameter, which each call passes the name
@@ -2171,11 +2242,8 @@ struct NodeRecords: Sendable {
 			_ = twoWaysParameters(of: variant)
 			return capturedParametersByVariant[variant] ?? []
 		}
-		func twoWaysParameters(of variant: VariantID) -> [TypeFactsParameter] {
-			GenerationWork.record(1, by: .foldingTwoWaysParameters)
-			if let parameters = twoWaysParametersByVariant[Int(variant)] {
-				return parameters
-			}
+		// The parameters of `variant`'s function built two ways before a mock's callers add theirs (`twoWaysParameters(of:)`).
+		func twoWaysParametersBeforeCallers(of variant: VariantID) -> [TypeFactsParameter] {
 			GenerationWork.record(world.reads(of: world.declaration(of: variant)).count, by: .foldingTwoWaysParameters)
 			var parameters = world.cycleFacts.map { world.parameters(of: variant, arrivals: arrivals(), in: $0) } ?? []
 			// A mock's function built two ways takes a label a type between it and a call that closes on it, or a type whose
@@ -2248,33 +2316,75 @@ struct NodeRecords: Sendable {
 			if !edgeBindingParametersByVariant.isEmpty {
 				parameters.append(contentsOf: edgeBindingParametersByVariant[Int(variant)])
 			}
+			return parameters
+		}
+		// The frame of `variant`, whose parameters before its callers are asked are known: a mock's variant answers them to a
+		// caller that asks about it while it is being asked.
+		func twoWaysParametersFrame(of variant: VariantID) -> TwoWaysParametersFrame {
+			let parameters = twoWaysParametersBeforeCallers(of: variant)
+			guard world.isMockWorld else {
+				return TwoWaysParametersFrame(variant: variant, parameters: parameters, labelsReadFromAbove: [], callers: [])
+			}
+			twoWaysParametersByVariant[Int(variant)] = parameters
+			let declaration = world.declaration(of: variant)
+			let labelsReadFromAbove = Set(world.reads(of: declaration).lazy.map { world.read($0) }.filter(\.channel.readsValueOfLabel).map { world.text(ofLabel: $0.label) })
+				.subtracting(Self.labelsDeclared(by: declaration, in: world))
+			guard !labelsReadFromAbove.isEmpty else {
+				return TwoWaysParametersFrame(variant: variant, parameters: parameters, labelsReadFromAbove: [], callers: [])
+			}
+			let callers = callingVariants(of: variant)
+			GenerationWork.record(callers.count, by: .foldingTwoWaysParameters)
+			return TwoWaysParametersFrame(variant: variant, parameters: parameters, labelsReadFromAbove: labelsReadFromAbove, callers: callers.sorted().filter { $0 != world.rootVariant && $0 != variant })
+		}
+		// Adds to `frame` each parameter of its caller `caller`, `callerParameters`, of a label its tree reads from above that
+		// the caller does not declare.
+		func adding(_ callerParameters: [TypeFactsParameter], ofCaller caller: VariantID, to frame: inout TwoWaysParametersFrame) {
+			let callerDeclares = Self.labelsDeclared(by: world.declaration(of: caller), in: world)
+			for parameter in callerParameters where frame.labelsReadFromAbove.contains(parameter.property.label) && !callerDeclares.contains(parameter.property.label) && !frame.parameters.contains(where: { $0.property.label == parameter.property.label }) {
+				frame.parameters.append(parameter)
+			}
+		}
+		// `parameters` of `variant` without the labels its place captures, which its function takes as the captured places'
+		// parameters instead (`capturedParameters(of:)`).
+		func withoutCapturedLabels(_ parameters: [TypeFactsParameter], of variant: VariantID) -> [TypeFactsParameter] {
+			guard let captured = capturedLabelsByVariant[variant] else { return parameters }
+			capturedParametersByVariant[variant] = captured.map { property in parameters.first { $0.property.label == property.label } ?? TypeFactsParameter(property: property, readsInstanceOfWrapper: false) }
+			return parameters.filter { parameter in !captured.contains { $0.label == parameter.property.label } }
+		}
+		func twoWaysParameters(of variant: VariantID) -> [TypeFactsParameter] {
+			GenerationWork.record(1, by: .foldingTwoWaysParameters)
+			if let parameters = twoWaysParametersByVariant[Int(variant)] {
+				return parameters
+			}
 			// A mock's variant whose tree reads from above a label a variant whose body calls it takes as a parameter, and does not
 			// declare, takes that label too: the variant's one function is declared in the root's body, beside its caller's, so
 			// it reads what each call passes, as the walk's function nested in its caller's reads the caller's parameter
 			// (`Screen6` beneath `Screen5`, which takes the `mark` the `Screen0` a cycle builds again declares). A caller still
 			// being asked answers what it takes so far, so a cycle of callers ends.
-			if world.isMockWorld {
-				twoWaysParametersByVariant[Int(variant)] = parameters
-				let declaration = world.declaration(of: variant)
-				let labelsReadFromAbove = Set(world.reads(of: declaration).lazy.map { world.read($0) }.filter(\.channel.readsValueOfLabel).map { world.text(ofLabel: $0.label) })
-					.subtracting(Self.labelsDeclared(by: declaration, in: world))
-				if !labelsReadFromAbove.isEmpty {
-					let callers = callingVariants(of: variant)
-					GenerationWork.record(callers.count, by: .foldingTwoWaysParameters)
-					for caller in callers.sorted() where caller != world.rootVariant && caller != variant {
-						let callerDeclares = Self.labelsDeclared(by: world.declaration(of: caller), in: world)
-						for parameter in twoWaysParameters(of: caller) where labelsReadFromAbove.contains(parameter.property.label) && !callerDeclares.contains(parameter.property.label) && !parameters.contains(where: { $0.property.label == parameter.property.label }) {
-							parameters.append(parameter)
-						}
+			// The callers are asked from a stack of the variants being asked, in the order a call of each caller in turn would ask
+			// them, so a chain of callers as long as the world deepens no thread's stack (`TwoWaysParametersFrame`).
+			var frame = twoWaysParametersFrame(of: variant)
+			var framesAbove = [TwoWaysParametersFrame]()
+			while true {
+				if frame.next < frame.callers.count {
+					let caller = frame.callers[frame.next]
+					GenerationWork.record(1, by: .foldingTwoWaysParameters)
+					if let callerParameters = twoWaysParametersByVariant[Int(caller)] {
+						adding(callerParameters, ofCaller: caller, to: &frame)
+						frame.next += 1
+					} else {
+						framesAbove.append(frame)
+						frame = twoWaysParametersFrame(of: caller)
 					}
+				} else {
+					let parameters = withoutCapturedLabels(frame.parameters, of: frame.variant)
+					twoWaysParametersByVariant[Int(frame.variant)] = parameters
+					guard var callee = framesAbove.popLast() else { return parameters }
+					adding(parameters, ofCaller: frame.variant, to: &callee)
+					callee.next += 1
+					frame = callee
 				}
 			}
-			if let captured = capturedLabelsByVariant[variant] {
-				capturedParametersByVariant[variant] = captured.map { property in parameters.first { $0.property.label == property.label } ?? TypeFactsParameter(property: property, readsInstanceOfWrapper: false) }
-				parameters.removeAll { parameter in captured.contains { $0.label == parameter.property.label } }
-			}
-			twoWaysParametersByVariant[Int(variant)] = parameters
-			return parameters
 		}
 		if bindsHolesPayloads, holdsCycle {
 			// A world built two ways takes each variant's parameters as its function's (`twoWaysParameters(of:)`), so a value
@@ -2651,6 +2761,10 @@ struct NodeRecords: Sendable {
 				}.map { !mockLoopLevels.takingLevel.contains(world.declaration(of: $0)) } ?? false
 				let madeAgain = takesLevel && !callsFunctionTakingMates ? [] : call.madeAgain
 				var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: receivedFunctionNames[parent] ?? [:], in: world)
+				// A call of a seam among the mates is made again through its own function, declared where its place is in the body.
+				for (index, (member, _)) in madeAgain.enumerated() where !world.isMockWorld && kinds[Int(member)] == .seamCall {
+					rebindings[index].callsFunctionDeclaredWhereItsPlaceIs = true
+				}
 				// In a mock, each rebinding hands its mate's function what a call closing a cycle on it in the body hands it. A
 				// member that makes itself again calls its own `_received` function, which also takes what it hands that rebinding
 				// named apart (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:bindsNothing:in:)`):
@@ -2660,7 +2774,9 @@ struct NodeRecords: Sendable {
 					// handed the level its place in the body is handed.
 					for (index, (member, _)) in madeAgain.enumerated() where callsFunctionTakingMates && member != declaration && receivedFunctionNames[parent]?[member] != nil {
 						if let levelArgument = Self.mockLoopLevelArgument(of: member, variant: callsByDeclaration[member]?.placed, in: world, loopsOfBuilders: world.loopsOfBuilders, levels: mockLoopLevels) {
-							rebindings[index].passedArguments = [levelArgument]
+							// The mate's function takes its own overrides too where it takes them of its level's (`mockLoopRebindingArguments`),
+							// read of the level its place in the body is handed.
+							rebindings[index].passedArguments = Self.mockLoopRebindingArguments(of: member, level: levelArgument, readingLevelAs: levelArgument.value, reboundIn: declaration, in: world, levels: mockLoopLevels, slots: enteredSlots)
 						}
 					}
 					for (index, (member, _)) in madeAgain.enumerated() where receivedFunctionNames[parent]?[member] == nil || member == declaration {
@@ -3184,10 +3300,35 @@ struct NodeRecords: Sendable {
 				// function (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:in:)`):
 				// the variant's own function hands its rebinding of the variant what it was itself handed, after what its loop
 				// rebinding hands the member (`loopRebindings`).
-				for rebinding in receivedFunctionRebindingsByBody[parent]?[member] ?? [] where !rebinding.passedArguments.isEmpty {
-					guard rebinding.property.label == world.property(of: declaration)?.label else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
-					call.passedArguments += rebinding.passedArguments.map { argument in
-						PassedArgument(parameterName: Self.receivedFunctionParameterName(of: argument, rebinding: rebinding.property.label), type: argument.type, value: .passedArgument(argument.parameterName), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+				// A rebinding of the member itself hands the member's function the same values at each level of the loop
+				// (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:bindsNothing:in:)`),
+				// which the variant's function hands it as the parent's body does: a value read of what the body holds under another
+				// name the variant's function takes reads the variant's parameter instead. The arguments follow the function's
+				// parameters, in the order of its rebindings.
+				let rebindings = receivedFunctionRebindingsByBody[parent]?[member] ?? []
+				let variantArguments = rebindings.filter { $0.property.label == world.property(of: declaration)?.label }.flatMap(\.passedArguments)
+				let variantTakes = Set(variantArguments.map(\.parameterName))
+				for rebinding in rebindings where !rebinding.passedArguments.isEmpty {
+					if rebinding.property.label == property.label {
+						let namesApart = Set(rebinding.passedArguments.map { Self.receivedFunctionParameterName(of: $0, rebinding: property.label) })
+						let handedByParent = Self.mockOverridesOfChildren(of: world.declaration(of: parent), in: world, slots: enteredSlots)
+						let readAsVariantTakes = variantArguments.compactMap { argument -> (name: String, replacement: String)? in
+							guard case let .passedArgument(name) = argument.value.resolvingHandedToChildrenByPlacingBody(to: handedByParent) else { return nil }
+							return (name, argument.parameterName)
+						}
+						for argument in rebinding.passedArguments where !namesApart.contains(argument.parameterName) {
+							var value = argument.value
+							for (name, replacement) in readAsVariantTakes {
+								value = value.readingPassedArgument(name, as: replacement)
+							}
+							guard value.passedArgumentNames.allSatisfy(variantTakes.contains) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+							call.passedArguments.append(PassedArgument(parameterName: Self.receivedFunctionParameterName(of: argument, rebinding: property.label), type: argument.type, value: value, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions))
+						}
+					} else {
+						guard rebinding.property.label == world.property(of: declaration)?.label else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+						call.passedArguments += rebinding.passedArguments.map { argument in
+							PassedArgument(parameterName: Self.receivedFunctionParameterName(of: argument, rebinding: rebinding.property.label), type: argument.type, value: .passedArgument(argument.parameterName), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+						}
 					}
 				}
 				calls[member] = call
@@ -4019,7 +4160,7 @@ extension NodeRecords {
 				case .cycle:
 					try .built(NodeRecords.cycleRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, children: children))
 				case .mockConstruction:
-					try .built(readingRootNames(of: variant, in: NodeRecords.mockDecoratedRecord(of: declaration, variant: variant, in: world, unavailableProperties: onlyIfAvailableAnswers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: instanceProperties, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)].filter { labelsReadAsCallersParameter[variant]?.contains($0.property.label) != true }, enteredSlots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration, sendableAutoclosureExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration, wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)].filter { labelsReadAsCallersParameter[variant]?.contains($0.key.label) != true && labelsTakenUnderTheirOwnName[variant]?.contains($0.key.label) != true }, instanceArgumentNames: mockNamesReadApart.instanceArgumentNames[variant] ?? [:], typesDeclaredEscaping: escaping, children: children)))
+					try .built(readingRootNames(of: variant, in: NodeRecords.mockDecoratedRecord(of: declaration, variant: variant, in: world, unavailableProperties: onlyIfAvailableAnswers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: instanceProperties, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)].filter { labelsReadAsCallersParameter[variant]?.contains($0.property.label) != true }, enteredSlots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration, sendableAutoclosureExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration, wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)].filter { labelsReadAsCallersParameter[variant]?.contains($0.key.label) != true && labelsTakenUnderTheirOwnName[variant]?.contains($0.key.label) != true }, instanceArgumentNames: (mockNamesReadApart.instanceArgumentNames[variant] ?? [:]).filter { !onlyIfAvailableAnswers.unavailableProperties(of: variant).contains($0.key) }, typesDeclaredEscaping: escaping, children: children)))
 				case .mockUnavailableDependency:
 					try .alias(NodeRecords.mockUnavailableDependencyRecord(of: declaration, in: world))
 				case .publicMockCall:
@@ -4234,5 +4375,33 @@ extension NodeRecords {
 			}
 		}
 		return .built(built)
+	}
+}
+
+extension NodeRecords {
+	/// What `cycleParameters(of:)` chooses a variant's parameters from: the parameters taken so far, which start as the
+	/// places' where the facts' parameters are those, and the candidates still to check in order (the facts' parameters
+	/// otherwise, then those of each twin a call closes the cycle on, which a label taken already skips).
+	fileprivate struct CycleParameterCandidates {
+		let cycleFacts: TypeFactsCycleFacts
+		var parameters: [TypeFactsParameter]
+		let checked: [(parameter: TypeFactsParameter, isTwins: Bool)]
+		/// The variants between this one and a closer, in the order the scan for each checked parameter meets them.
+		let variantsBetween: [VariantID]
+		var next = 0
+		/// Where the scan of `variantsBetween` for the parameter at `next` resumes after a wait, so each variant between is
+		/// met once per parameter, as a scan that asked each one as it met it would.
+		var nextBetween = 0
+	}
+
+	/// A variant a world built two ways is asking its callers about for the parameters of its function
+	/// (`twoWaysParameters(of:)` in `init(walking:…)`): its parameters so far, the labels its tree reads from above that it does
+	/// not declare, its callers to ask, in order, and the next of them.
+	fileprivate struct TwoWaysParametersFrame {
+		let variant: VariantID
+		var parameters: [TypeFactsParameter]
+		let labelsReadFromAbove: Set<String>
+		let callers: [VariantID]
+		var next = 0
 	}
 }
