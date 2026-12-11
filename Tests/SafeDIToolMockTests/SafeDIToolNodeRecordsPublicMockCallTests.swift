@@ -1933,10 +1933,10 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		                            func __safeDI_dial(__safeDI_entered: __safeDI_Entered<__safeDI_App_Dial_MockConfiguration>) -> Dial {
 		                                func __safeDI_meterBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_App_Meter_MockConfiguration>) -> Meter {
 		                                    let dial: Dial = __safeDI_dial(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, __safeDI_App_Dial_MockConfiguration()))
-		                                    return Meter.__safeDI_init(dial: dial, stamp: __safeDI_entered.configuration.stamp, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		                                    return Meter.__safeDI_init(dial: dial, stamp: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.stamp, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		                                }
 		                                let meterBuilder = Instantiator<Meter> { __safeDI_meterBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.isLeftOut ? __safeDI_App_Meter_MockConfiguration() : __safeDI_entered.configuration.meterBuilder, nearestOfType: true)) }
-		                                return Dial.__safeDI_init(meterBuilder: meterBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		                                return Dial.__safeDI_init(meterBuilder: meterBuilder, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		                            }
 		                            let dial: Dial = __safeDI_dial(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, __safeDI_App_Dial_MockConfiguration()))
 		                            return Meter(dial: dial)
@@ -1959,11 +1959,11 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        let panel: Panel = __safeDI_panel()
 		        func __safeDI_dial(__safeDI_entered: __safeDI_Entered<__safeDI_App_Dial_MockConfiguration>) -> Dial {
 		            let meterBuilder = Instantiator<Meter> { __safeDI_meterBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.isLeftOut ? __safeDI_App_Meter_MockConfiguration() : __safeDI_entered.configuration.meterBuilder, nearestOfType: true)) }
-		            return Dial.__safeDI_init(meterBuilder: meterBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		            return Dial.__safeDI_init(meterBuilder: meterBuilder, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        func __safeDI_meterBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_App_Meter_MockConfiguration>) -> Meter {
 		            let dial: Dial = __safeDI_dial(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, __safeDI_App_Dial_MockConfiguration()))
-		            return Meter.__safeDI_init(dial: dial, stamp: __safeDI_entered.configuration.stamp, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		            return Meter.__safeDI_init(dial: dial, stamp: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.stamp, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        let dial: Dial = __safeDI_dial(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.dial))
 		        return Root(panel: panel, dial: dial)
@@ -12858,13 +12858,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holder, middle) } else { First(holder: holder, middle: middle) }
 		        }
 		        let first: First = __safeDI_first(safeDIOverrides: safeDIOverrides.first)
-		        func __safeDI_middle_(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
-		            _ = Screen.__safeDI_Screen_mock_7DA295844564D49E.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let screen = if let safeDIBuilder = safeDIOverrides.screen { safeDIBuilder(nil) } else { Screen.__safeDI_mock(holder: nil) }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(screen) } else { Middle(screen: screen) }
-		        }
 		        func __safeDI_second(safeDIOverrides: Second.SafeDIMockConfiguration) -> Second {
-		            let middle: Middle = __safeDI_middle_(safeDIOverrides: safeDIOverrides.middle)
+		            let middle: Middle = __safeDI_middle(holder: nil, safeDIOverrides: safeDIOverrides.middle)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(middle) } else { Second(middle: middle) }
 		        }
 		        let second: Second = __safeDI_second(safeDIOverrides: safeDIOverrides.second)
