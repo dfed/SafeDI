@@ -294,7 +294,14 @@ extension NodeRecords {
 		// A child whose function takes the places entered is handed the field under the name apart as its place entered.
 		let rootLabelApart = parent == world.rootDeclaration && bindsUnderLabelBesideNameApart(declaration, in: world) ? world.property(of: declaration).flatMap { world.rootLevelNames.nameApart(of: $0) } : nil
 		if parent == world.rootDeclaration, !(slots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false), case let .built(unresolved)? = record, bindsUnderLabelBesideNameApart(declaration, in: world), let property = world.property(of: declaration), let nameApart = world.rootLevelNames.nameApart(of: property) {
-			let built = unresolved.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == property.label ? .member(nameApart, of: overrides) : nil }, otherwise: overrides)
+			var built = unresolved.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == property.label ? .member(nameApart, of: overrides) : nil }, otherwise: overrides)
+			// Where the root's scope holds the label, the root's place binds the name apart, which the root's readers and the
+			// mocked type are passed (`rootPlaceKeepsNameApart(_:in:)`); only the other parent's place binds the label.
+			// The place is a plan node of its own: the layout reads a node's binding from one of its places.
+			if rootPlaceKeepsNameApart(declaration, in: world) {
+				built.property = Property(label: nameApart, typeDescription: built.property.typeDescription)
+				built.node = PlanNode()
+			}
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}
 		guard let unresolvedRecord = record, case let .built(unresolved) = unresolvedRecord else {
