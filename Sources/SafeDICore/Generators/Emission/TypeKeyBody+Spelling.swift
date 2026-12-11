@@ -348,16 +348,19 @@ extension TypeKeyLayout {
 		if representative.property.propertyType.isConstant, representative.wrapperValueTriedFirst != nil {
 			representative.alternatives.removeFirst()
 		}
-		// A builder that replaces the place whole is tried before the body builds the place's children
-		// (`ConstructionAlternative.isTriedBeforeChildren`).
-		if !body.isEmpty, let returnBeforeChildren = spelledReturnBeforeChildren(of: representative, argumentValues: argumentValues, erasingKeptCallTo: functionReturnType, inClass: owner) {
-			body.insert(.text("\(ScopeGenerator.standardIndent)\(returnBeforeChildren)"), at: 0)
-			representative.alternatives.removeFirst()
-		}
 		if !representative.alternatives.isEmpty || representative.constructionValue != nil {
 			let end = statements(ofClass: owner).count
+			let recordArguments = representative.arguments
+			let replacedArgumentValues = representative.argumentValues
 			let argumentValuesAsRead: (Set<Int>) -> [String]? = { positions in
-				self.spelledArgumentValues(representative.arguments, replacedAt: representative.argumentValues.filter { !positions.contains($0.key) }, inClass: owner, before: end, sourceAtMember: { member, position in self.bodies[member].record?.arguments[position].source })
+				self.spelledArgumentValues(recordArguments, replacedAt: replacedArgumentValues.filter { !positions.contains($0.key) }, inClass: owner, before: end, sourceAtMember: { member, position in self.bodies[member].record?.arguments[position].source })
+			}
+			// A builder that answers with nothing the body builds is tried before the body builds the place's children
+			// (`ConstructionAlternative.answersBeforeBody`).
+			if !body.isEmpty {
+				guard let early = spelledEarlyReturns(of: representative, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, erasingKeptCallTo: functionReturnType, inClass: owner, before: end) else { return nil }
+				body = early.statements.map { GeneratedCode.indented(.text($0), by: ScopeGenerator.standardIndent) } + body
+				representative = early.record
 			}
 			guard let construction = spelledConstruction(of: representative, call: value.spelled, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, erasingKeptCallTo: functionReturnType, inClass: owner, before: end) else { return nil }
 			value = .spelledConstruction(construction)
