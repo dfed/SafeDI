@@ -221,7 +221,62 @@ struct MockEnteredSlots: Sendable {
 				declarationsBySlot[slot] = []
 			}
 		}
-		mayBeEnteredLeftOutByDeclaration = mayBeEnteredLeftOut
+		// A function inside a `@Sendable` one is called there (`isInsideSendableFunction`): a `Sendable` wrapper's node, and
+		// every node beneath it. Empty where the world builds no such wrapper.
+		let sendableFunctions = declarations.filter { NodeRecords.isBuiltInSendableFunction($0, in: world) }
+		var isInsideSendableFunction = [Bool](repeating: false, count: sendableFunctions.isEmpty ? 0 : world.declarationCount)
+		var pendingInside = sendableFunctions
+		while let declaration = pendingInside.popLast() {
+			walkStepCount += 1
+			guard !isInsideSendableFunction[Int(declaration)] else { continue }
+			isInsideSendableFunction[Int(declaration)] = true
+			pendingInside.append(contentsOf: world.edges(from: declaration))
+		}
+		// A declaration whose subtree is on no cycle, holds no slot and enters no nearest place (a quiet subtree), built both
+		// inside a `@Sendable` function and outside every one, takes no places, nor does anything it builds: it would take
+		// them only to read whether its place was entered left out, and its one function, handed the places of the
+		// `@Sendable` group and of the plain one, would join the two, so every configuration of the plain group would have
+		// to be `Sendable` (`handedSendablePlacesBesidePlain(in:takesEnteredPlaces:isInsideSendableFunction:walkStepCount:)`).
+		// Where its place may be entered left out, it takes whether it was as a plain `Bool` instead, beside its
+		// configuration (`readsLeftOutAsParameterByDeclaration`), and builds with its initializer's defaults where it was, as
+		// 2.4.6 builds it. Whether a subtree is quiet is found once per declaration, each edge followed once.
+		var readsLeftOutAsParameter = [Bool](repeating: false, count: world.declarationCount)
+		// A public mock's node reads the local its configuration is read into before a `@Sendable` function
+		// (`publicMockSendableBindingPlaces(of:record:in:slots:)`), which the flag is not laid out beside: it takes the places.
+		if !isInsideSendableFunction.isEmpty, world.mockRootNames.publicMock == nil {
+			var isQuiet = [Bool?](repeating: nil, count: world.declarationCount)
+			func isQuietSubtree(_ top: DeclarationID) -> Bool {
+				var pending = [(declaration: top, isExpanded: false)]
+				while let item = pending.popLast() {
+					let (declaration, isExpanded) = (item.declaration, item.isExpanded)
+					guard isQuiet[Int(declaration)] == nil else { continue }
+					let isQuietItself = !world.isOnCycle(declaration) && slotIndexByDeclaration[Int(declaration)] < 0 && nearestEnteredByDeclaration[Int(declaration)] == nil
+					let children = world.edges(from: declaration)
+					if isExpanded || !isQuietItself {
+						walkStepCount += 1 + children.count
+						isQuiet[Int(declaration)] = isQuietItself && children.allSatisfy { isQuiet[Int($0)] == true }
+					} else {
+						pending.append((declaration, true))
+						pending.append(contentsOf: children.map { ($0, false) })
+					}
+				}
+				return isQuiet[Int(top)] == true
+			}
+			var leftOutNever = [DeclarationID]()
+			for declaration in declarations where isInsideSendableFunction[Int(declaration)] && mayBeEnteredLeftOut[Int(declaration)] && !world.isSentToActor(declaration) && !world.parents(of: declaration).contains(where: { NodeRecords.isActorBuiltWithInitializer($0.parent, in: world) }) && world.parents(of: declaration).contains(where: { !isInsideSendableFunction[Int($0.parent)] }) && isQuietSubtree(declaration) {
+				walkStepCount += 1
+				leftOutNever.append(declaration)
+			}
+			var isCleared = [Bool](repeating: false, count: world.declarationCount)
+			while let declaration = leftOutNever.popLast() {
+				walkStepCount += 1
+				guard !isCleared[Int(declaration)] else { continue }
+				isCleared[Int(declaration)] = true
+				readsLeftOutAsParameter[Int(declaration)] = mayBeEnteredLeftOut[Int(declaration)]
+				mayBeEnteredLeftOut[Int(declaration)] = false
+				leftOutNever.append(contentsOf: world.edges(from: declaration))
+			}
+		}
 		let nearestEntered = nearestEnteredByDeclaration
 		var takes = declarations.map { declaration in
 			declaration != world.rootDeclaration && (world.isOnCycle(declaration)
@@ -251,22 +306,21 @@ struct MockEnteredSlots: Sendable {
 			}
 		}
 		takesEnteredPlacesByDeclaration = takes
+		// A member of a loop of builders that takes the places all the same reads whether its place was entered left out of
+		// them, as every function that takes them does.
+		for declaration in declarations where takes[Int(declaration)] && readsLeftOutAsParameter[Int(declaration)] {
+			walkStepCount += 1
+			readsLeftOutAsParameter[Int(declaration)] = false
+			mayBeEnteredLeftOut[Int(declaration)] = true
+		}
+		mayBeEnteredLeftOutByDeclaration = mayBeEnteredLeftOut
+		readsLeftOutAsParameterByDeclaration = readsLeftOutAsParameter
 		let takesEnteredPlaces = takesEnteredPlacesByDeclaration
 		// A function inside a `@Sendable` one, a `Sendable` wrapper's node or a node beneath it, is called there, so a
 		// function that takes the places inside one is handed `Sendable` places: so is every function its group hands them
 		// to. A function beneath the wrapper's node that takes them, though the node and its children take none, is called
 		// by a function the wrapper's captures, which captures `mock()`'s places.
-		let sendableFunctions = declarations.filter { NodeRecords.isBuiltInSendableFunction($0, in: world) }
-		var isInsideSendableFunction = [Bool](repeating: false, count: sendableFunctions.isEmpty ? 0 : world.declarationCount)
-		var pendingInside = sendableFunctions
-		var takesPlacesInsideSendableFunction = false
-		while let declaration = pendingInside.popLast() {
-			walkStepCount += 1
-			guard !isInsideSendableFunction[Int(declaration)] else { continue }
-			isInsideSendableFunction[Int(declaration)] = true
-			takesPlacesInsideSendableFunction = takesPlacesInsideSendableFunction || takesEnteredPlaces[Int(declaration)]
-			pendingInside.append(contentsOf: world.edges(from: declaration))
-		}
+		let takesPlacesInsideSendableFunction = isInsideSendableFunction.indices.contains { isInsideSendableFunction[$0] && takesEnteredPlaces[$0] }
 		handsPlacesToSendableFunction = takesPlacesInsideSendableFunction
 		placesMustBeSendable = takesPlacesInsideSendableFunction || declarations.contains { declaration in
 			takesEnteredPlaces[Int(declaration)] && world.parents(of: declaration).contains { NodeRecords.isActorBuiltWithInitializer($0.parent, in: world) }
@@ -306,6 +360,12 @@ struct MockEnteredSlots: Sendable {
 	/// from a place entered so hands a new configuration (`NodeRecords.mockArgumentsHanded(to:labeled:by:in:slots:)`).
 	/// Such a declaration takes the places, which carry whether its place was.
 	let mayBeEnteredLeftOutByDeclaration: [Bool]
+	/// By declaration: whether its place may be entered left out, as `mayBeEnteredLeftOutByDeclaration` says, in a quiet
+	/// subtree built both inside a `@Sendable` function and outside every one, which takes no places: its function takes
+	/// whether its place was entered so as a plain argument (`ReservedName.mockIsLeftOutParameterName`), beside its
+	/// configuration, and builds with its initializer's defaults where it was, as a function that takes the places does.
+	/// A node of the subtree built in place reads its parent's value.
+	let readsLeftOutAsParameterByDeclaration: [Bool]
 	/// Whether each declaration has a configuration: a path from the root reaches it along no edge the configurations
 	/// leave out, or another declaration of its configuration is so reached, whose place it may read as the nearest of its
 	/// type. The walk builds one with none with no override, as its construction's defaults leave it, which its record

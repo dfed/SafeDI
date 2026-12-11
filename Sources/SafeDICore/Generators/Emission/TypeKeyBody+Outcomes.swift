@@ -266,6 +266,11 @@ extension TypeKeyLayout {
 	func closerValue(of label: String, closing closer: (body: Int, index: Int), onPlace place: Int) -> PathValue {
 		guard bodies[place].cycleParameterLabels.contains(label) else { return resolution(of: label, atPlace: place) }
 		guard let argument = cycleArgumentsByCloser[CallSite(owner: closer.body, index: closer.index)]?[label] else { return .none }
+		// An argument read by a name apart reads the label itself where a body around the closer hides that name
+		// (`nameSeen(by:atEdge:)`), as a call that builds its place reads it (`resolution(of:atPlace:edge:)`).
+		guard argument.label == argument.argumentLabel || nameSeen(by: argument, atEdge: (parent: closer.body, position: closer.index)) == argument.label else {
+			return pathValue(of: PlaceRead(argumentLabel: argument.argumentLabel, label: argument.argumentLabel, property: Property(label: argument.argumentLabel, typeDescription: argument.property.typeDescription), source: .binding(label: argument.argumentLabel), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions), inBody: closer.body, before: closer.index)
+		}
 		return pathValue(of: argument, inBody: closer.body, before: closer.index)
 	}
 

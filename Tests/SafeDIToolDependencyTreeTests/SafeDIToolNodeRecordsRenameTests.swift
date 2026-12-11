@@ -43,6 +43,61 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsTheWrapperItself_whenRenameIsOfALazyWrapperTheRootHolds() async throws {
+		// `Reader` renames `value`, which `Root` holds as a `LazilyInstantiated<Value>`, as that wrapper type, so the rename
+		// reads the wrapper, never its instance.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [
+				"""
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable {
+				    public init(value: LazilyInstantiated<Value>, reader: Reader) {
+				        self.value = value
+				        self.reader = reader
+				    }
+				    @Instantiated let value: LazilyInstantiated<Value>
+				    @Instantiated let reader: Reader
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Reader: Instantiable {
+				    public init(renamed: LazilyInstantiated<Value>) {
+				        self.renamed = renamed
+				    }
+				    @Received(fulfilledByDependencyNamed: "value", ofType: LazilyInstantiated<Value>.self) let renamed: LazilyInstantiated<Value>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Value: Instantiable {
+				    public init() {}
+				}
+				""",
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_value() -> Value {
+		            Value()
+		        }
+		        let value = LazilyInstantiated<Value>(__safeDI_value)
+		        func __safeDI_reader() -> Reader {
+		            let renamed: LazilyInstantiated<Value> = value // Declared as Reader.renamed
+		            return Reader(renamed: renamed)
+		        }
+		        let reader: Reader = __safeDI_reader()
+		        self.init(value: value, reader: reader)
+		    }
+		}
+		"""])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootFromNodeRecords_whenTypeRenamesRequiredProperty() async throws {
 		// `Profile` receives `user` as `account`, which its sibling `user` provides.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in

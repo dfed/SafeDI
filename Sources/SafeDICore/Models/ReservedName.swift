@@ -243,6 +243,9 @@ public enum ReservedName: Hashable, Sendable {
 	/// The member of that struct that says whether its place was entered along an edge the configurations leave out, or
 	/// from a place entered so, which `mock()` declares where some place may be.
 	static let mockEnteredIsLeftOutMemberName = "isLeftOut"
+	/// The name of the argument through which the function of a node that takes no places, though its place may be entered
+	/// left out, takes whether it was (`MockEnteredSlots.readsLeftOutAsParameterByDeclaration`).
+	static let mockIsLeftOutParameterName = "__safeDI_isLeftOut"
 	/// The member of that struct a call along an edge the configurations leave out reads the value it enters a place
 	/// with from: the same configuration and places, entered left out.
 	static let mockEnteredLeavingOutMemberName = "leavingOut"
