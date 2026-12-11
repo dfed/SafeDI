@@ -1790,6 +1790,227 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
+	/// `Hub` builds `A` and `B`, each of which builds `Hub` again and a `Leaf` that receives both builders, so `A`’s mock
+	/// root is the level of the loop through `Hub` and `B` that its own `hubBuilder` enters. Its root hands that loop its
+	/// own overrides where the loop’s functions take them, and binds `aBuilder` and `bBuilder` for the `Leaf` that reads
+	/// them by capture, though no member of the loop receives them by parameter.
+	@Test
+	mutating func mock_laysOutLoop_whenMockRootIsLevelOfLoopItsChildEnters() async throws {
+		let fixture = [
+			"Hub.swift": """
+			@Instantiable(generateMock: true)
+			public final class Hub: Instantiable {
+			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
+			        self.aBuilder = aBuilder
+			        self.bBuilder = bBuilder
+			    }
+			    @Instantiated public let aBuilder: Instantiator<A>
+			    @Instantiated public let bBuilder: Instantiator<B>
+			}
+			""",
+			"A.swift": """
+			@Instantiable(generateMock: true)
+			public final class A: Instantiable {
+			    public init(leafBuilder: Instantiator<Leaf>, hubBuilder: Instantiator<Hub>) {
+			        self.leafBuilder = leafBuilder
+			        self.hubBuilder = hubBuilder
+			    }
+			    @Instantiated public let leafBuilder: Instantiator<Leaf>
+			    @Instantiated public let hubBuilder: Instantiator<Hub>
+			}
+			""",
+			"B.swift": """
+			@Instantiable(generateMock: true)
+			public final class B: Instantiable {
+			    public init(hubBuilder: Instantiator<Hub>, leafBuilder: Instantiator<Leaf>) {
+			        self.hubBuilder = hubBuilder
+			        self.leafBuilder = leafBuilder
+			    }
+			    @Instantiated public let hubBuilder: Instantiator<Hub>
+			    @Instantiated public let leafBuilder: Instantiator<Leaf>
+			}
+			""",
+			"Leaf.swift": """
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
+			        self.aBuilder = aBuilder
+			        self.bBuilder = bBuilder
+			    }
+			    @Received public let aBuilder: Instantiator<A>
+			    @Received public let bBuilder: Instantiator<B>
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true, true])
+		#expect(output.mockFiles["A+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension A {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            aBuilder: A.SafeDIMockConfiguration = .init(),
+		            bBuilder: B.SafeDIMockConfiguration = .init(),
+		            leafBuilder: ((Instantiator<A>, Instantiator<B>) -> Leaf)? = nil,
+		            hubBuilder: Hub.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                aBuilder: aBuilder,
+		                bBuilder: bBuilder,
+		                leafBuilder: leafBuilder,
+		                hubBuilder: hubBuilder
+		            )
+		        }
+
+		        var aBuilder: A.SafeDIMockConfiguration { __safeDI_storage.aBuilder }
+		        var bBuilder: B.SafeDIMockConfiguration { __safeDI_storage.bBuilder }
+		        var leafBuilder: ((Instantiator<A>, Instantiator<B>) -> Leaf)? { __safeDI_storage.leafBuilder }
+		        var hubBuilder: Hub.SafeDIMockConfiguration { __safeDI_storage.hubBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                aBuilder: A.SafeDIMockConfiguration,
+		                bBuilder: B.SafeDIMockConfiguration,
+		                leafBuilder: ((Instantiator<A>, Instantiator<B>) -> Leaf)?,
+		                hubBuilder: Hub.SafeDIMockConfiguration
+		            ) {
+		                self.aBuilder = aBuilder
+		                self.bBuilder = bBuilder
+		                self.leafBuilder = leafBuilder
+		                self.hubBuilder = hubBuilder
+		            }
+
+		            let aBuilder: A.SafeDIMockConfiguration
+		            let bBuilder: B.SafeDIMockConfiguration
+		            let leafBuilder: ((Instantiator<A>, Instantiator<B>) -> Leaf)?
+		            let hubBuilder: Hub.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> A {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_aBuilder_received(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>, __safeDI_A_loopConfiguration: SafeDIOverrides) -> A {
+		            __safeDI_aBuilder(__safeDI_entered: __safeDI_entered, __safeDI_A_loopConfiguration: __safeDI_A_loopConfiguration)
+		        }
+		        func __safeDI_aBuilder(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>, __safeDI_A_loopConfiguration: SafeDIOverrides) -> A {
+		            let aBuilder = Instantiator<A> { __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_A_loopConfiguration.aBuilder), __safeDI_A_loopConfiguration: __safeDI_A_loopConfiguration) }
+		            let bBuilder = Instantiator<B> {
+		                __safeDI_bBuilder_received(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_A_loopConfiguration.bBuilder), __safeDI_A_loopConfiguration: __safeDI_A_loopConfiguration)
+		            }
+		            let leafBuilder = Instantiator<Leaf> {
+		                __safeDI_leafBuilder(aBuilder: aBuilder, bBuilder: bBuilder, safeDIOverrides: __safeDI_entered.configuration.leafBuilder)
+		            }
+		            let hubBuilder = Instantiator<Hub> { __safeDI_hubBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.hubBuilder), __safeDI_A_loopConfiguration: __safeDI_A_loopConfiguration) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leafBuilder, hubBuilder) } else { A(leafBuilder: leafBuilder, hubBuilder: hubBuilder) }
+		        }
+		        func __safeDI_hubBuilder(__safeDI_entered: __safeDI_Entered<Hub.SafeDIMockConfiguration>, __safeDI_A_loopConfiguration: SafeDIOverrides) -> Hub {
+		            let aBuilder = Instantiator<A> {
+		                __safeDI_aBuilder_received(__safeDI_entered: __safeDI_entered.entering(1, A.SafeDIMockConfiguration()), __safeDI_A_loopConfiguration: __safeDI_A_loopConfiguration)
+		            }
+		            let bBuilder = Instantiator<B> {
+		                __safeDI_bBuilder_received(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.bBuilder), __safeDI_A_loopConfiguration: __safeDI_A_loopConfiguration)
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder, bBuilder) } else { Hub(aBuilder: aBuilder, bBuilder: bBuilder) }
+		        }
+		        func __safeDI_bBuilder_received(__safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>, __safeDI_A_loopConfiguration: SafeDIOverrides) -> B {
+		            __safeDI_bBuilder(__safeDI_entered: __safeDI_entered, __safeDI_A_loopConfiguration: __safeDI_A_loopConfiguration)
+		        }
+		        func __safeDI_bBuilder(__safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>, __safeDI_A_loopConfiguration: SafeDIOverrides) -> B {
+		            let aBuilder = Instantiator<A> {
+		                __safeDI_aBuilder_received(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_A_loopConfiguration.aBuilder), __safeDI_A_loopConfiguration: __safeDI_A_loopConfiguration)
+		            }
+		            let bBuilder = Instantiator<B> { __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_A_loopConfiguration.bBuilder), __safeDI_A_loopConfiguration: __safeDI_A_loopConfiguration) }
+		            let hubBuilder = Instantiator<Hub> { __safeDI_hubBuilder(__safeDI_entered: __safeDI_entered.entering(0, Hub.SafeDIMockConfiguration()), __safeDI_A_loopConfiguration: __safeDI_A_loopConfiguration) }
+		            let leafBuilder = Instantiator<Leaf> {
+		                __safeDI_leafBuilder(aBuilder: aBuilder, bBuilder: bBuilder, safeDIOverrides: __safeDI_entered.configuration.leafBuilder)
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(hubBuilder, leafBuilder) } else { B(hubBuilder: hubBuilder, leafBuilder: leafBuilder) }
+		        }
+		        func __safeDI_leafBuilder(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, safeDIOverrides: ((Instantiator<A>, Instantiator<B>) -> Leaf)?) -> Leaf {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(aBuilder, bBuilder) } else { Leaf(aBuilder: aBuilder, bBuilder: bBuilder) }
+		        }
+		        let aBuilder = Instantiator<A> {
+		            __safeDI_aBuilder_received(__safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.aBuilder), __safeDI_A_loopConfiguration: safeDIOverrides)
+		        }
+		        let bBuilder = Instantiator<B> {
+		            __safeDI_bBuilder_received(__safeDI_entered: __safeDI_entered.entering(2, safeDIOverrides.bBuilder), __safeDI_A_loopConfiguration: safeDIOverrides)
+		        }
+		        let leafBuilder = Instantiator<Leaf> {
+		            __safeDI_leafBuilder(aBuilder: aBuilder, bBuilder: bBuilder, safeDIOverrides: safeDIOverrides.leafBuilder)
+		        }
+		        let hubBuilder = Instantiator<Hub> { __safeDI_hubBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.hubBuilder), __safeDI_A_loopConfiguration: safeDIOverrides) }
+		        return A(leafBuilder: leafBuilder, hubBuilder: hubBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension A {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            leafBuilder: ((Instantiator<A>, Instantiator<B>) -> Leaf)? = nil,
+		            hubBuilder: Hub.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Instantiator<Leaf>, Instantiator<Hub>) -> A)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leafBuilder: leafBuilder,
+		                hubBuilder: hubBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var leafBuilder: ((Instantiator<A>, Instantiator<B>) -> Leaf)? { __safeDI_storage.leafBuilder }
+		        var hubBuilder: Hub.SafeDIMockConfiguration { __safeDI_storage.hubBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Instantiator<Leaf>, Instantiator<Hub>) -> A)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                leafBuilder: ((Instantiator<A>, Instantiator<B>) -> Leaf)?,
+		                hubBuilder: Hub.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Instantiator<Leaf>, Instantiator<Hub>) -> A)?
+		            ) {
+		                self.leafBuilder = leafBuilder
+		                self.hubBuilder = hubBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let leafBuilder: ((Instantiator<A>, Instantiator<B>) -> Leaf)?
+		            let hubBuilder: Hub.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Instantiator<Leaf>, Instantiator<Hub>) -> A)?
+		        }
+		    }
+		}
+		#endif
+		""")
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				// Each type builds the loop again, so a probe returns a value rather than an instance whose walk never ends.
+				DifferentialValueProbe(name: "A’s loop builds new instances", expression: "{ let a = A.mock(); let b = a.hubBuilder.instantiate().bBuilder.instantiate(); return b.leafBuilder.instantiate().aBuilder.instantiate().hubBuilder.instantiate().bBuilder.instantiate() !== b && a.leafBuilder.instantiate().aBuilder.instantiate() !== a }()"),
+				DifferentialValueProbe(name: "root leaf override", expression: "{ var built = 0; let a = A.mock(safeDIOverrides: .init(leafBuilder: { aBuilder, bBuilder in built += 1; return Leaf(aBuilder: aBuilder, bBuilder: bBuilder) })); _ = a.leafBuilder.instantiate(); return built }()", knownRightExpression: "1"),
+				DifferentialValueProbe(name: "received builder override", expression: "{ var built = 0; let b = B.mock(safeDIOverrides: .init(aBuilder: .init({ leafBuilder, hubBuilder in built += 1; return A(leafBuilder: leafBuilder, hubBuilder: hubBuilder) }))); _ = b.leafBuilder.instantiate().aBuilder.instantiate(); return built }()", knownRightExpression: "1"),
+				DifferentialValueProbe(name: "root override reaches the loop", expression: "{ var built = 0; let a = A.mock(safeDIOverrides: .init(hubBuilder: .init(bBuilder: .init({ hubBuilder, leafBuilder in built += 1; return B(hubBuilder: hubBuilder, leafBuilder: leafBuilder) })))); _ = a.hubBuilder.instantiate().bBuilder.instantiate(); return built == 1 }()", knownRightExpression: "true"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
 	/// The loop of builders above, whose `Grandchild` also receives `config`, which `Root` instantiates above the loop
 	/// and no member of the loop is, by another label. The records do not hand such a property through the loop's
 	/// rebindings and levels as 2.4.5 does yet where a member builds a property nothing fulfills, so the mock root is refused.
