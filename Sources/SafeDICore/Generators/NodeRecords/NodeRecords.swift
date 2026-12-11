@@ -239,9 +239,17 @@ protocol NodeRecordParentFacts {
 	/// its walk (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`), or of the shared graph a row's world reads
 	/// (`MockWorldsRowWorld`); empty for any other world, whose nodes nothing fulfills keep the walk.
 	var reachedInsideSendableFunctionAnswers: [Bool] { get }
+	/// Whether some body that builds `declaration` is built in a `@Sendable` function or beneath one, as
+	/// `reachedInsideSendableFunctionAnswers` answers it, which a row's world asks of the world it is made for
+	/// (`MockWorldsRowWorld`): the shared graph alone lacks the world's declarations above its frontiers.
+	func isReachedInsideSendableFunction(_ declaration: DeclarationID) -> Bool
 }
 
 extension NodeRecordParentFacts {
+	func isReachedInsideSendableFunction(_ declaration: DeclarationID) -> Bool {
+		reachedInsideSendableFunctionAnswers[Int(declaration)]
+	}
+
 	var parentChainAnswers: [NodeRecordParentChainAnswers] {
 		[]
 	}

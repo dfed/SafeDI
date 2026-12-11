@@ -721,6 +721,13 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		parents.map { logged(.isSentToActor(declaration), constant: $0.fold.constantIsSentToActor(of: declaration), in: $0) { $0.isSentToActor(declaration) } } ?? graph.isSentToActor(declaration)
 	}
 
+	/// Where the shared graph's own parents reach `declaration` inside a `@Sendable` function, every world's do; otherwise
+	/// the world's parents above the shared graph answer it, logged.
+	func isReachedInsideSendableFunction(_ declaration: DeclarationID) -> Bool {
+		let sharedAnswer = reachedInsideSendableFunctionAnswers[Int(declaration)]
+		return parents.map { logged(.isReachedInsideSendableFunction(declaration), constant: sharedAnswer ? true : nil, in: $0) { $0.isReachedInsideSendableFunction(declaration) } } ?? sharedAnswer
+	}
+
 	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool {
 		parents.map { logged(.hasExactlyOneParent(declaration), constant: $0.fold.constantHasExactlyOneParent(of: declaration), in: $0) { $0.hasExactlyOneParent(declaration) } } ?? graph.hasExactlyOneParent(declaration)
 	}
