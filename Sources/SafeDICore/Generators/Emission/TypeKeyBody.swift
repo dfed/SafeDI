@@ -440,6 +440,13 @@ struct TypeKeyLayout {
 	/// that declaration hidden (`OnlyIfAvailableAnswers.context(merging:with:isMockWorld:)`). Production refuses such
 	/// calls, and keeps look-ups that climb past a body's later declarations until F5 lifts that refusal.
 	var hidesDeclarationsAboveLaterOnes = false
+	/// The labels a seam call's fill captures from its caller and receives only if available (`InPlaceCall.statementsAfterLeadingStatementByLabelsUnseen`),
+	/// whose reads a body that declares them after the read answers as a mock's layout does (`hidesDeclarationsAboveLaterOnes`).
+	var labelsHidingDeclarationsAboveLaterOnes = Set<String>()
+	/// Whether a body that declares `label` after a read of it answers the read.
+	func hidesDeclarationsAboveLaterOnes(of label: String) -> Bool {
+		hidesDeclarationsAboveLaterOnes || labelsHidingDeclarationsAboveLaterOnes.contains(label)
+	}
 	/// The parameters of the function the root's body is written in that a value path of the root's body may name as a
 	/// passed argument.
 	var rootPassedArgumentNames = Set<String>()
