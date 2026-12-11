@@ -138,12 +138,12 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		        }
 		        func __safeDI_maker(token: Instantiator<Token>) -> Maker {
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(token: token)
+		                __safeDI_leafBuilder(token: nil)
 		            }
 		            return Maker(leafBuilder: leafBuilder)
 		        }
-		        func __safeDI_leafBuilder(token: Instantiator<Token>) -> Leaf {
-		            let tokenAlias: Token? = nil // Declared as Leaf.tokenAlias
+		        func __safeDI_leafBuilder(token: Token?) -> Leaf {
+		            let tokenAlias: Token? = token // Declared as Leaf.tokenAlias
 		            return Leaf(tokenAlias: tokenAlias)
 		        }
 		        func __safeDI_middle(source: Source) -> Middle {
@@ -152,12 +152,8 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		            return Middle(token: token, screen: screen)
 		        }
 		        func __safeDI_screen(source: Source, token: Token) -> Screen {
-		            let leaf: Leaf = __safeDI_leaf(token: token)
+		            let leaf: Leaf = __safeDI_leafBuilder(token: token)
 		            return Screen(leaf: leaf, source: source)
-		        }
-		        func __safeDI_leaf(token: Token) -> Leaf {
-		            let tokenAlias: Token? = token // Declared as Leaf.tokenAlias
-		            return Leaf(tokenAlias: tokenAlias)
 		        }
 		        func __safeDI_host() -> Host {
 		            let token = Instantiator<Token>(__safeDI_token)
@@ -915,6 +911,78 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		        }
 		        let b: B = __safeDI_b()
 		        self.init(a: a, b: b)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsRenamesOwnDeclarationAtEveryCall_whenCallersSeeRenamedLabelAsOtherTypes() async throws {
+		// `T4` renames `v5` only if available and declares `v5` itself, so the rename reads `T4`’s own `v5` at every call:
+		// `Root`’s call sees `v5: T5` above and `T3`’s sees `v5: Q5`, which neither call answers, so one function serves
+		// both, as 2.4.6 writes it (graph fuzzer seed 11493).
+		let (output, _) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable {
+						public init(v5: T5, v4Builder: Instantiator<T4>, v3: T3) {
+							self.v5 = v5
+							self.v4Builder = v4Builder
+							self.v3 = v3
+						}
+						@Instantiated let v5: T5
+						@Instantiated let v4Builder: Instantiator<T4>
+						@Instantiated let v3: T3
+					}
+					@Instantiable
+					public final class T3: Instantiable {
+						public init(v5: Q5, v4Builder: Instantiator<T4>) {
+							self.v5 = v5
+							self.v4Builder = v4Builder
+						}
+						@Instantiated let v5: Q5
+						@Instantiated let v4Builder: Instantiator<T4>
+					}
+					@Instantiable
+					public final class T4: Instantiable {
+						public init(yv5: T5?, v5: T5) {
+							self.yv5 = yv5
+							self.v5 = v5
+						}
+						@Received(fulfilledByDependencyNamed: "v5", ofType: T5.self, onlyIfAvailable: true) let yv5: T5?
+						@Instantiated let v5: T5
+					}
+					public protocol Q5: AnyObject {}
+					@Instantiable(fulfillingAdditionalTypes: [Q5.self])
+					public final class T5: Instantiable, Q5 {
+						public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        let v5 = T5()
+		        func __safeDI_v4Builder() -> T4 {
+		            let v5 = T5()
+		            let yv5: T5? = v5 // Declared as T4.yv5
+		            return T4(yv5: yv5, v5: v5)
+		        }
+		        let v4Builder = Instantiator<T4>(__safeDI_v4Builder)
+		        func __safeDI_v3() -> T3 {
+		            let v5: Q5 = T5()
+		            let v4Builder = Instantiator<T4>(__safeDI_v4Builder)
+		            return T3(v5: v5, v4Builder: v4Builder)
+		        }
+		        let v3: T3 = __safeDI_v3()
+		        self.init(v5: v5, v4Builder: v4Builder, v3: v3)
 		    }
 		}
 		"""])

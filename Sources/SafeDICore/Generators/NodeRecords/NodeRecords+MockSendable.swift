@@ -234,9 +234,14 @@ extension NodeRecords {
 	private static func readsOverridesOfChildCapturingLocal(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
 		let answers = world.parentChainAnswers
 		guard answers.isEmpty else { return answers[Int(declaration)].readsOverridesOfChildCapturingLocal }
-		GenerationWork.record(1, by: .readingOverridesLocalParentChain)
-		guard let parent = overridesLocalChainParent(of: declaration, in: world) else { return false }
-		return world.firstParentCapturesOverridesLocal(parent) || readsOverridesOfChildCapturingLocal(parent, in: world)
+		// The chain is climbed in a loop: it is as deep as the mock's tree.
+		var declaration = declaration
+		while true {
+			GenerationWork.record(1, by: .readingOverridesLocalParentChain)
+			guard let parent = overridesLocalChainParent(of: declaration, in: world) else { return false }
+			guard !world.firstParentCapturesOverridesLocal(parent) else { return true }
+			declaration = parent
+		}
 	}
 
 	/// The answers of `readsOverridesOfChildCapturingLocal(_:in:)` for every declaration of `world`, folding each chain of
@@ -392,22 +397,46 @@ extension NodeRecords {
 	/// local a node built in a `@Sendable` function captures; and otherwise the overrides `parent`'s body was handed, which the root's body
 	/// reads of `mock()`'s own.
 	static func mockOverridesOfChildren(of parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> ValuePath {
+		// A node that hands its children its own field of its parent's reads it of its parent's parent's overrides, so the
+		// chain of such parents is climbed in a loop, since it is as deep as the mock's tree, and its labels are read
+		// as one chain of members, the nearest the root first.
+		var labels = [String]()
+		var parent = parent
+		while true {
+			switch mockOverridesOfChildrenStep(of: parent, in: world, slots: slots) {
+			case let .overrides(overrides):
+				return .members(Array(labels.reversed()), of: overrides)
+			case let .field(label, of: parentsParent):
+				labels.append(label)
+				parent = parentsParent
+			}
+		}
+	}
+
+	/// Where the children of `parent` read their overrides (`mockOverridesOfChildren(of:in:slots:)`): a value, or the field
+	/// `label` of the overrides the children of `parentsParent` read.
+	private enum MockOverridesOfChildrenStep {
+		case overrides(ValuePath)
+		case field(String, of: DeclarationID)
+	}
+
+	private static func mockOverridesOfChildrenStep(of parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> MockOverridesOfChildrenStep {
 		if let slots, takesMockEnteredPlaces(parent, in: slots) {
-			mockEnteredConfiguration
+			.overrides(mockEnteredConfiguration)
 		} else if parent != world.rootDeclaration, isBuiltInSendableFunction(parent, in: world), capturesOverridesLocal(parent, in: world), let property = world.property(of: parent) {
-			.read(mockOverridesLocal(
+			.overrides(.read(mockOverridesLocal(
 				of: parent,
 				labeled: mockBoundLabel(of: parent, property: property, in: world),
 				typed: mockConfigurationType(of: world.scope(of: parent).instantiable, in: world),
 				isConfigured: true,
 				in: world,
-			))
+			)))
 		} else if !world.takesRows, parent != world.rootDeclaration, world.hasExactlyOneParent(parent), world.firstParentCapturesOverridesLocal(parent) || readsOverridesOfChildCapturingLocal(parent, in: world), let property = world.property(of: parent), let parentsParent = world.parents(of: parent).first?.parent {
 			// A child of a `@Sendable` function that captures its local, or a node beneath one, hands its children its own
 			// field of its parent's, as the walk's copy nested in the `@Sendable` function reads it.
-			.member(property.label, of: mockOverridesOfChildren(of: parentsParent, in: world, slots: slots))
+			.field(property.label, of: parentsParent)
 		} else {
-			.passedArgument(ReservedName.mockOverridesParameterName)
+			.overrides(.passedArgument(ReservedName.mockOverridesParameterName))
 		}
 	}
 
@@ -518,27 +547,45 @@ extension NodeRecords {
 
 	/// The name of the local the override of `declaration`, a node labeled `label`, is read into, named apart from every
 	/// node's label and function (`freshName(_:apartFrom:)`), so it shadows none of them and none shadows it, and from
-	/// the local of each parent built in a `@Sendable` function that captures its own: each parent's body binds the
-	/// node's local of the parent's, which a local of one name would read before declaring it (a `t1Builder` built in
-	/// the function of the root's `t1Builder`). A world that takes rows refuses a node whose local's name a node takes
-	/// (`mockSendableRefusals(of:in:filledCalls:)`), so its locals keep their names.
+	/// the local of every node that captures its own (`capturedOverridesLocalNames(in:taken:)`): a body that binds the
+	/// node's local is built inside such a node's function, or beneath it, where a body reads its configuration from that
+	/// local, which a local of one name would hide (a `t1Builder` built in the function of the root's `t1Builder`, or a
+	/// `t3Builder` built beneath a plain `t4` that the function of the root's `t3Builder` builds). A world that takes rows
+	/// refuses a node whose local's name a node takes (`mockSendableRefusals(of:in:filledCalls:)`), so its locals keep
+	/// their names.
 	private static func mockOverridesLocalName(of declaration: DeclarationID, labeled label: String, isConfigured: Bool, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> String {
 		let name = mockOverridesLocalName(ofNodeLabeled: label, isConfigured: isConfigured)
 		guard !world.takesRows else { return name }
 		let taken = (world as? TypeFactsGraph)?.takenNodeNames ?? takenNames(in: world)
-		// Each parent's own local is named apart from its parents' alone, one level up: a chain of three nodes of one label,
-		// each built in a `@Sendable` function, could name two of them alike, which the layout's check refuses.
-		var parentLocalNames = Set<String>()
-		for edge in world.parents(of: declaration) where edge.parent != world.rootDeclaration && isBuiltInSendableFunction(edge.parent, in: world) && capturesOverridesLocal(edge.parent, in: world) {
-			if let property = world.property(of: edge.parent) {
-				parentLocalNames.insert(freshName(mockOverridesLocalName(ofNodeLabeled: mockBoundLabel(of: edge.parent, property: property, in: world), isConfigured: Self.isConfigured(edge.parent, in: world)), apartFrom: taken))
+		let fresh = freshName(name, apartFrom: taken)
+		// A node that captures its own local is the root's child alone, and the root's body binds its local beside those of
+		// the root's other children, none of which a body of the root reads its configuration from.
+		guard !(isBuiltInSendableFunction(declaration, in: world) && capturesOverridesLocal(declaration, in: world)) else { return fresh }
+		let capturedLocalNames = (world as? TypeFactsGraph)?.capturedOverridesLocalNames ?? capturedOverridesLocalNames(in: world, taken: taken)
+		var apart = fresh
+		while capturedLocalNames.contains(apart) {
+			apart = freshName(apart + "_", apartFrom: taken)
+		}
+		return apart
+	}
+
+	/// The locals of the root's children that capture their own (`capturesOverridesLocal(_:in:)`), each named apart from
+	/// `taken`, the labels and functions of every node: read in each body inside such a child's function, or beneath it,
+	/// so every other node's local is named apart from them all (`mockOverridesLocalName(of:labeled:isConfigured:in:)`).
+	/// Linear in the root's children: each is the root's child by construction, so its bound label is read without asking
+	/// that again, or whether another parent builds it (`mockBoundLabel(of:property:in:)`).
+	static func capturedOverridesLocalNames(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, taken: Set<String>) -> Set<String> {
+		var names = Set<String>()
+		let children = world.edges(from: world.rootDeclaration)
+		GenerationWork.record(children.count, by: .findingCapturedOverridesLocals)
+		for child in children where isBuiltInSendableFunction(child, in: world) && capturesOverridesLocal(child, in: world) {
+			if let property = world.property(of: child) {
+				// A child that captures its local has the root alone for a parent (`capturesOverridesLocal(_:in:)`), so it binds
+				// under no label beside its name apart (`bindsUnderLabelBesideNameApart(_:in:)`).
+				names.insert(freshName(mockOverridesLocalName(ofNodeLabeled: world.rootLevelNames.nameApart(of: property) ?? property.label, isConfigured: isConfigured(child, in: world)), apartFrom: taken))
 			}
 		}
-		var fresh = freshName(name, apartFrom: taken)
-		while parentLocalNames.contains(fresh) {
-			fresh = freshName(fresh + "_", apartFrom: taken)
-		}
-		return fresh
+		return names
 	}
 
 	/// Whether a node of a mock root's world is built in a `@Sendable` function of its own.

@@ -170,7 +170,7 @@ extension MockLowering {
 			for builder in seamMockBuilders where !builder.passedUpProperties.isEmpty {
 				let family = MockFilledCallBuilder.Family(holeType: builder.family.holeType, isSendable: builder.family.isSendable)
 				guard builders[family] == nil else { continue }
-				builders[family] = MockFilledCallBuilder(name: builder.internalName, isOptional: false)
+				builders[family] = MockFilledCallBuilder(name: builder.internalName, isOptional: false, parameterType: builder.parameterType)
 			}
 			return builders
 		}
@@ -182,7 +182,7 @@ extension MockLowering {
 		/// The builder of each family among `seamMockBuilders` that a call fills places of.
 		static func filledCallBuildersByFamily(of seamMockBuilders: [ScopeGenerator.MockRootParameters.SeamMockBuilder]) -> [MockFilledCallBuilder.Family: MockFilledCallBuilder] {
 			Dictionary(
-				seamMockBuilders.filter { !$0.filledCallBuilders.isEmpty }.map { (MockFilledCallBuilder.Family(holeType: $0.family.holeType, isSendable: $0.family.isSendable), MockFilledCallBuilder(name: $0.internalName, isOptional: $0.isOptional)) },
+				seamMockBuilders.filter { !$0.filledCallBuilders.isEmpty }.map { (MockFilledCallBuilder.Family(holeType: $0.family.holeType, isSendable: $0.family.isSendable), MockFilledCallBuilder(name: $0.internalName, isOptional: $0.isOptional, parameterType: $0.parameterType)) },
 				uniquingKeysWith: { first, _ in first },
 			)
 		}
@@ -581,8 +581,16 @@ extension ScopeGenerator {
 		signature.filledCallBuildersByFamilyOfSharedCall = parameters.filledCallBuildersByFamilyOfSharedCall
 		signature.instancesReadThroughWrapperParameters = Set(parameters.publicMockWrapperParameterByInstance.keys)
 		signature.labelsPassedNilByPublicMockCalls = Set(parameters.receivedOnlyByPublicMockCallsLeftOut.map(\.label))
+		// An override that a type binds beneath another declaration of its label, which hides `mock()`'s binding of the
+		// label there, is bound under a name apart, which the type binds the label from, as 2.4.5 binds it from the override
+		// there (read review A-19: `T7`'s `v2: Q?`, beneath `T5`'s `v2: Instantiator<T6>`). Its field keeps the label.
+		let namesTaken = forwardedAndDefaultLabels.union(flatUncoveredNames).union(treeBindingNames).union(flatReceivedNames).union(builderLabels).union(onlyIfAvailableOverrides.map(\.name))
 		for override in onlyIfAvailableOverrides where parameters.unavailableDependencyOverrideProperties.contains(override.receivedProperty) {
-			signature.unavailableDependencyOverrideNames[override.receivedProperty] = override.name
+			signature.unavailableDependencyOverrideNames[override.receivedProperty] = if parameters.treeNames.unavailableDependencyPropertiesHiddenBeneath.contains(override.receivedProperty) {
+				ScopeGenerator.namesApart(preferredNames: [override.name], typeDescriptions: [override.typeDescription], namesInScope: namesTaken, reservedNames: namesDeclaredInBuilderFunctions, hiddenEntries: [0])[0]
+			} else {
+				override.name
+			}
 		}
 		// The overrides' bindings, and the receives of parameters and overrides named apart, are
 		// `mock()`'s and the walk's (`lowerMockRootWithTree(of:context:)`).
