@@ -2243,6 +2243,7 @@ struct NodeRecords: Sendable {
 			for member in cycleVariants where firstMemberByType[world.scope(of: world.declaration(of: member)).instantiable.concreteInstantiable] == nil {
 				firstMemberByType[world.scope(of: world.declaration(of: member)).instantiable.concreteInstantiable] = member
 			}
+			GenerationWork.record(cycleVariants.count + world.variantCount, by: .foldingTwoWaysParameters)
 			var gathered = [VariantID: [VariantID]]()
 			for outside in 0..<VariantID(world.variantCount) where outside != world.rootVariant && cycleVariantIndex[Int(outside)] == nil {
 				if let firstMember = firstMemberByType[world.scope(of: world.declaration(of: outside)).instantiable.concreteInstantiable] {
@@ -2256,6 +2257,7 @@ struct NodeRecords: Sendable {
 		// declaration.
 		func labelsAnsweredByDeclaration(at variant: VariantID) -> Set<String> {
 			let reads = world.reads(of: world.declaration(of: variant))
+			GenerationWork.record(reads.count, by: .foldingTwoWaysParameters)
 			let outcomes = world.outcomes(of: variant)
 			var labels = Set<String>()
 			for (offset, read) in reads.enumerated() where outcomes[outcomes.startIndex + offset] == .parameter && world.callAnswers(of: variant, at: offset).contains(.declaration) {
@@ -2263,16 +2265,14 @@ struct NodeRecords: Sendable {
 			}
 			return labels
 		}
-		// The labels only if available the first member of a type takes for the places outside the cycle that call its function
-		// (`twoWaysParameters(of:)`), which its own construction reads from that parameter too.
-		func labelsTakenForOutsidePlaces(ofTypeFirstBuiltBy variant: VariantID) -> Set<String> {
-			guard isBuiltTwoWays, world.cycleFacts != nil else { return [] }
-			var labels = Set<String>()
-			for outside in outsidePlaces(ofTypeFirstBuiltBy: variant) + twinsClosedOn[Int(variant)] {
-				labels.formUnion(labelsAnsweredByDeclaration(at: outside))
-			}
-			return labels
-		}
+		// The labels only if available each member of a production cycle's function takes for the places outside the cycle
+		// that call it and the twins closed on it (`twoWaysParametersBeforeCallers(of:)`), exactly those that rule appends,
+		// which the member's own construction reads from that parameter (`labelsReadFromParameters`). Filled once per
+		// variant, where its parameters are first folded, and held for the world's layout. A mock world's stay empty: the
+		// per-call machinery of a mock's functions owns its cycles, where a function takes what its callers take
+		// (`twoWaysParametersFrame(of:)`) and each call passes `nil` where its facts answer it
+		// (`MockNamesReadApart.labelsPassedNilByPinnedCalls`).
+		var labelsTakenForCallsAnsweredByDeclarationByVariant = [Set<String>](repeating: [], count: isBuiltTwoWays ? world.variantCount : 0)
 		// The parameters of `variant`'s function built two ways before a mock's callers add theirs (`twoWaysParameters(of:)`).
 		func twoWaysParametersBeforeCallers(of variant: VariantID) -> [TypeFactsParameter] {
 			GenerationWork.record(world.reads(of: world.declaration(of: variant)).count, by: .foldingTwoWaysParameters)
@@ -2344,18 +2344,27 @@ struct NodeRecords: Sendable {
 					}
 				}
 			}
-			// So it takes each label only if available such a place reads from its calls where they hand it a declaration
-			// (the facts' parameter), as today's function nested in that place's caller reads the caller's nearest declaration:
-			// each call passes its own, `nil` where it sees none. The function the first member's calls answer `nil` would
-			// otherwise read `nil` for every place outside (a `T1` the root builds before its `t3`, whose type a `T4` beneath the
-			// root's later `t2Builder` builds again, reading that `t3`).
-			if let cycleFacts = world.cycleFacts {
-				for outside in outsidePlaces(ofTypeFirstBuiltBy: variant) + twinsClosedOn[Int(variant)] {
-					let labels = labelsAnsweredByDeclaration(at: outside)
-					for parameter in world.parameters(of: outside, arrivals: arrivals(), in: cycleFacts) where labels.contains(parameter.property.label) && !parameters.contains(where: { $0.property.label == parameter.property.label }) {
+			// So it takes each label only if available such a place, or a twin closed on it, reads from its calls where they
+			// hand it a declaration (the facts' parameter), as today's function nested in that place's caller reads the
+			// caller's nearest declaration: each call passes its own, `nil` where it sees none. The function the first member's
+			// calls answer `nil` would otherwise read `nil` for every place outside (a `T1` the root builds before its `t3`,
+			// whose type a `T4` beneath the root's later `t2Builder` builds again, reading that `t3`). The member's own
+			// construction reads exactly the labels appended here from the parameter
+			// (`labelsTakenForCallsAnsweredByDeclarationByVariant`). Production worlds only: the per-call machinery of a mock's
+			// functions owns a mock world's cycles (`twoWaysParametersFrame(of:)`,
+			// `MockNamesReadApart.labelsPassedNilByPinnedCalls`), and a mock's construction (`mockConstruction`) reads no such
+			// parameter.
+			if !world.isMockWorld, cycleVariantIndex[Int(variant)] != nil, let cycleFacts = world.cycleFacts {
+				var appended = Set<String>()
+				for (outside, labels) in (outsidePlaces(ofTypeFirstBuiltBy: variant) + twinsClosedOn[Int(variant)]).lazy.map({ ($0, labelsAnsweredByDeclaration(at: $0)) }) where !labels.isEmpty {
+					let parametersOfOutside = world.parameters(of: outside, arrivals: arrivals(), in: cycleFacts)
+					GenerationWork.record(parametersOfOutside.count, by: .foldingTwoWaysParameters)
+					for parameter in parametersOfOutside where labels.contains(parameter.property.label) && !parameters.contains(where: { $0.property.label == parameter.property.label }) {
 						parameters.append(parameter)
+						appended.insert(parameter.property.label)
 					}
 				}
+				labelsTakenForCallsAnsweredByDeclarationByVariant[Int(variant)] = appended
 			}
 			if !edgeBindingParametersByVariant.isEmpty {
 				parameters.append(contentsOf: edgeBindingParametersByVariant[Int(variant)])
@@ -2421,6 +2430,12 @@ struct NodeRecords: Sendable {
 					frame = callee
 				}
 			}
+		}
+		// The labels `variant`'s function takes for the calls of it a declaration answers
+		// (`labelsTakenForCallsAnsweredByDeclarationByVariant`), once its parameters are folded.
+		func labelsTakenForCallsAnsweredByDeclaration(of variant: VariantID) -> Set<String> {
+			_ = twoWaysParameters(of: variant)
+			return labelsTakenForCallsAnsweredByDeclarationByVariant[Int(variant)]
 		}
 		if bindsHolesPayloads, holdsCycle {
 			// A world built two ways takes each variant's parameters as its function's (`twoWaysParameters(of:)`), so a value
@@ -2654,7 +2669,9 @@ struct NodeRecords: Sendable {
 		// member's, while today's function for it takes each label a place between declares that its tree reads
 		// (`cycleParameters(of:)`). Where that member's function takes no such label, as where every call closes on the place
 		// outside the cycle and none on the member, the one function would capture the declaration above it, where the tree
-		// passes each call's nearest: a type the cycle builds again would read another value. The world keeps its tree.
+		// passes each call's nearest: a type the cycle builds again would read another value. The root is refused
+		// (`cycleVariantsPartitionApart`), which, with no tree left to build it from, is the error that SafeDI cannot yet
+		// generate code for it.
 		if isBuiltTwoWays {
 			for variant in 0..<Int32(world.variantCount) where variant != world.rootVariant && cycleVariantIndex[Int(variant)] == nil && !labelsDeclaredBetween[Int(variant)].isEmpty {
 				let labelsTaken = Set(entryParameters(of: variant).map(\.property.label))
@@ -3487,9 +3504,11 @@ struct NodeRecords: Sendable {
 				// A variant of the per-type plan takes its parameters as the plan's function, where its loop's members are made
 				// again by the `_received` function that calls it (`receivedFunctionRebindingsByBody`).
 				labelsTakenAsParameters: isBuiltTwoWays && cycleVariantIndex[Int(variant)] != nil && !world.isMockWorld && makesMatesAgain(variant) ? Set(twoWaysParameters(of: variant).map(\.property.label)) : [],
-				// The first member of a type reads each label only if available it takes for the places outside the cycle that
-				// call its function from that parameter (`labelsTakenForOutsidePlaces(ofTypeFirstBuiltBy:)`).
-				labelsReadFromParameters: cycleVariantIndex[Int(variant)] != nil ? labelsTakenForOutsidePlaces(ofTypeFirstBuiltBy: variant) : [],
+				// A member of a production cycle reads from its function's parameter each label only if available that function
+				// takes for the places outside the cycle that call it and the twins closed on it: exactly the labels
+				// `twoWaysParametersBeforeCallers(of:)` appended for them. Production worlds only, as there: the per-call machinery
+				// of a mock's functions owns a mock world's cycles (`MockNamesReadApart.labelsPassedNilByPinnedCalls`).
+				labelsReadFromParameters: isBuiltTwoWays && cycleVariantIndex[Int(variant)] != nil && !world.isMockWorld ? labelsTakenForCallsAnsweredByDeclaration(of: variant) : [],
 				rebindingCalls: try rebindingCalls(of: variant),
 				rebindingCallsTakingNoLevel: parentByVariant[variant].flatMap { receivedFunctionsTakingNoLevelByBody[$0] } ?? [],
 				callCycleArguments: (isBuiltTwoWays

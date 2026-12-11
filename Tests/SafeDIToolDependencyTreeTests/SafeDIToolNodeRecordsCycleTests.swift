@@ -3249,8 +3249,9 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		}
 		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
 		// Linear in the families: each variant's parameters are folded once, and the callers of each variant whose tree reads
-		// a label from above are asked once, however many calls and places ask for them.
-		#expect(workByFamilyCount == [1_150, 2_300, 4_600, 9_200])
+		// a label from above are asked once, however many calls and places ask for them. The places outside the cycle are
+		// gathered once for the world, and each one's labels read once, for its type's first member.
+		#expect(workByFamilyCount == [2_001, 4_001, 8_001, 16_001])
 	}
 
 	@Test
@@ -3319,6 +3320,78 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	/// A root that builds `count` families of a cycle `T0 -> T2 -> T1 -> T0`, each holding its `T2` outside the cycle and
 	/// its `T0` through it, whose `T1` receives that `T2` only if available.
+	@Test
+	mutating func generate_foldsLabelsOfPlacesOutsideCycleOncePerMember_whenRootHoldsGrowingNumberOfCyclesWhosePlaceOutsideReadsLaterDeclaration() async throws {
+		// Each family is shape A of `SafeDIToolNodeRecordsCycleMemberOnlyIfAvailableTests`: the `T1` beneath the root's `T4`
+		// is a place outside the cycle that reads the root's later `t3`, so the root's `T1` function takes it. The labels of
+		// the places outside the cycle and their parameters are folded once per member, whatever asks for them.
+		var workByFamilyCount = [Int]()
+		var laidOutByFamilyCount = [[Bool]]()
+		for familyCount in [50, 100, 200, 400] {
+			let (work, reports) = try await Self.countingWork(of: .foldingTwoWaysParameters, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.placeOutsideCycleReadingLaterDeclarationFamilies(count: familyCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			workByFamilyCount.append(work)
+			laidOutByFamilyCount.append(reports.map(\.isLaidOutFromNodeRecords))
+		}
+		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
+		// Linear in the families: the places outside the cycle are gathered once for the world, and each one's labels and
+		// parameters are read once, for its type's first member.
+		#expect(workByFamilyCount == [2_351, 4_701, 9_401, 18_801])
+	}
+
+	private static func placeOutsideCycleReadingLaterDeclarationFamilies(count: Int) -> String {
+		var rootProperties = [(label: String, type: String, attributes: String)]()
+		var families = ""
+		for family in 0..<count {
+			rootProperties += [
+				(label: "t1Builderx\(family)", type: "Instantiator<T1x\(family)>", attributes: "@Instantiated"),
+				(label: "t3x\(family)", type: "T3x\(family)", attributes: "@Instantiated"),
+				(label: "t2Builderx\(family)", type: "Instantiator<T2x\(family)>", attributes: "@Instantiated"),
+				(label: "anyT3Builderx\(family)", type: "ErasedInstantiator<(), AnyT3x\(family)>", attributes: "@Instantiated(fulfilledByType: \"T3x\(family)\", erasedToConcreteExistential: true)"),
+			]
+			families += """
+			@Instantiable public final class T1x\(family): Instantiable {
+			    @Instantiated let t2Builderx\(family): Instantiator<T2x\(family)>
+			    @Received(onlyIfAvailable: true) let t3x\(family): T3x\(family)?
+			    @Received let anyT3Builderx\(family): ErasedInstantiator<(), AnyT3x\(family)>
+			    public init(t2Builderx\(family): Instantiator<T2x\(family)>, t3x\(family): T3x\(family)?, anyT3Builderx\(family): ErasedInstantiator<(), AnyT3x\(family)>) { self.t2Builderx\(family) = t2Builderx\(family); self.t3x\(family) = t3x\(family); self.anyT3Builderx\(family) = anyT3Builderx\(family) }
+			}
+			@Instantiable public final class T2x\(family): Instantiable {
+			    @Instantiated let t4Builderx\(family): Instantiator<T4x\(family)>
+			    public init(t4Builderx\(family): Instantiator<T4x\(family)>) { self.t4Builderx\(family) = t4Builderx\(family) }
+			}
+			@Instantiable public final class T3x\(family): Instantiable {
+			    @Received let t1Builderx\(family): Instantiator<T1x\(family)>
+			    public init(t1Builderx\(family): Instantiator<T1x\(family)>) { self.t1Builderx\(family) = t1Builderx\(family) }
+			}
+			@Instantiable public final class T4x\(family): Instantiable {
+			    @Instantiated let t1Builderx\(family): Instantiator<T1x\(family)>
+			    public init(t1Builderx\(family): Instantiator<T1x\(family)>) { self.t1Builderx\(family) = t1Builderx\(family) }
+			}
+			public final class AnyT3x\(family) {
+			    public init(_ value: T3x\(family)) { self.value = value }
+			    public let value: T3x\(family)
+			}
+
+			"""
+		}
+		let declarations = rootProperties.map { "    \($0.attributes) let \($0.label): \($0.type)\n" }.joined()
+		let parameters = rootProperties.map { "\($0.label): \($0.type)" }.joined(separator: ", ")
+		let assignments = rootProperties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")
+		return """
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		\(declarations)    public init(\(parameters)) { \(assignments) }
+		}
+
+		""" + families
+	}
+
 	private static func twoWaysFamilies(count: Int) -> String {
 		var rootProperties = [(label: String, type: String)]()
 		var families = ""

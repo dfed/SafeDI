@@ -1511,9 +1511,9 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			laidOutByLinkCount.append(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords))
 		}
 		#expect(laidOutByLinkCount == [[true], [true], [true]])
-		// Linear in the links, eight a link: each variant's parameters are folded once and its callers asked once, however
-		// many variants beneath it read the label.
-		#expect(workByLinkCount == [189, 269, 429])
+		// Linear in the links, eleven a link: each variant's parameters are folded once and its callers asked once, however
+		// many variants beneath it read the label, and the places outside the cycle are gathered once for the world.
+		#expect(workByLinkCount == [253, 363, 583])
 	}
 
 	private static func screenBuiltAgainDeclaresValueFixture(linkCount: Int) -> [String: String] {
