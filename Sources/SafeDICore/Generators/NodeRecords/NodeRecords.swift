@@ -3051,14 +3051,6 @@ struct NodeRecords: Sendable {
 				switch entry {
 				case let .closer(closingOn: callee, building: builtDeclaration):
 					let closedOnDeclaration = world.declaration(of: callee)
-					// A fill's tree that builds again the public mock call it fills re-enters the call's function, whose route structs
-					// the fill binds again from the builder it is handed, before the call, as 2.4.5 writes it: the payloads at the
-					// closer's own path.
-					if world.isMockWorld, let seamHoles, !Self.reenteredCallCycleDischarges(of: closedOnDeclaration, in: world).isEmpty {
-						for place in Self.payloadPlacesOnEdge(to: closedOnDeclaration, from: world.declaration(of: variant), in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties, namesReadApart: mockNamesReadApart.wrapperArgumentNames[Int(variant)]) {
-							children.append(.indented(place, by: indentation))
-						}
-					}
 					let functionName = functionNames?.closedOnFunctionName(of: callee, inBodyOf: variant)
 					let arguments = cycleArguments(of: callee, holding: instancePropertiesInBody(of: variant), at: .closer(inBodyOf: variant, entry: entryIndex), inBodyOf: variant) + structsReadOnPath[Int(callee)].map(Self.structRead)
 					var closer = try Self.closingRecord(
