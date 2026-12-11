@@ -1659,12 +1659,16 @@ struct FillCallerSources {
 			} else if let bound = fillBinding(ofLabel: label, fill: caller) {
 				return declaration(bound, seenThrough: cycleMembersPassed)
 			} else if let declared = receivedDeclaration(number, by: binder) {
-				return declaration(
-					fillParameter(ofLabel: label, fill: caller)
-						?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world)
-						?? declared,
-					seenThrough: cycleMembersPassed,
-				)
+				if let answered = fillParameter(ofLabel: label, fill: caller) ?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world) {
+					return declaration(answered, seenThrough: cycleMembersPassed)
+				} else if cycleMembersPassed.isEmpty, declared.typeDescription.isOptional, let above = nearestDeclaration(of: label, above: caller), above.typeDescription == declared.typeDescription.unwrapped {
+					// A receive of an optional form binds nothing of its own: the label names the declaration above it, which
+					// generated code reads, so where that is the non-optional form the receive is answered by, the body reads it
+					// as declared there (a `LazilyInstantiated` whose instance a required read takes as `.instance`).
+					return above
+				} else {
+					return declaration(declared, seenThrough: cycleMembersPassed)
+				}
 			} else {
 				if world.isOnCycle(binder) {
 					cycleMembersPassed.append(binder)
