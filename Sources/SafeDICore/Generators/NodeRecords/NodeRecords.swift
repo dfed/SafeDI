@@ -2993,8 +2993,9 @@ struct NodeRecords: Sendable {
 							switch other {
 							case let .place(other):
 								cycleParameters(of: other).contains { $0.property.label == call.property.label }
-									// A place whose tree reads the label from above reads the binding by capture.
-									|| world.reads(of: world.declaration(of: other)).contains { world.text(ofLabel: world.read($0).label) == call.property.label }
+									// A place that reads the label and is no member taking a level, whose function binds its reads
+									// itself, is handed the binding.
+									|| !mockLoopLevels.takingLevel.contains(world.declaration(of: other)) && world.reads(of: world.declaration(of: other)).contains { world.text(ofLabel: world.read($0).label) == call.property.label }
 							case let .closer(closingOn: closedOn, building: _): cycleParameters(of: closedOn).contains { $0.property.label == call.property.label }
 							}
 						})
