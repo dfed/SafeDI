@@ -642,7 +642,10 @@ extension NodeRecords {
 	/// `T` closes on the `T` above it. Both are values of the one scope type of `T`'s level, so the function takes one
 	/// closure from what it holds to that type, and each call makes the closure from what it holds: from the payload its
 	/// edge binds, or from the payload it holds itself. A call that holds neither takes the closure from its own callers
-	/// (`edgeBindingParametersByVariant`'s fold).
+	/// (`edgeBindingParametersByVariant`'s fold). A function that holds `T`'s payload, which a call from a function that
+	/// takes the closure binds, takes the closure too and hands it on, so that each lap makes `T`'s payload from its own
+	/// values where the one function is also called apart from the loop, whose call makes the closure from the payload it
+	/// binds for `T`, unless that call's body also makes the closure from `C`'s payload, which would declare it twice.
 	struct SeamPayloadMaker {
 		/// The binding of the payload the function makes, as its tree binds it on the edge to the call.
 		let binding: SeamHoles.ValuesBinding

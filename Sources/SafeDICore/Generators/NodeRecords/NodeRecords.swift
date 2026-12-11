@@ -1963,11 +1963,16 @@ struct NodeRecords: Sendable {
 		var payloadMakers = [SeamPayloadMaker]()
 		var payloadsHeldByVariant = [Set<String>]()
 		// Whether the call `entry` of `caller`'s body makes `maker`'s closure itself: from the payload its edge binds (`true`),
-		// from the payload it holds (`false`), or neither (`nil`), where it takes the closure from its own callers.
+		// from the payload it holds or its edge binds (`false`), or neither (`nil`), where it takes the closure from its own
+		// callers. A caller that takes the closure hands it on, even where it holds the payload: a function several paths call
+		// holds the payload of whichever call entered it, which a lap of a cycle makes again from its own values.
 		func makesFromBinding(_ maker: SeamPayloadMaker, at entry: BodyEntry, inBodyOf caller: VariantID) -> Bool? {
-			if edgeBindings(of: entry, inBodyOf: caller).contains(where: { $0.bindingName == maker.madeFromName }) {
+			let bindings = edgeBindings(of: entry, inBodyOf: caller)
+			return if bindings.contains(where: { $0.bindingName == maker.madeFromName }) {
 				true
-			} else if payloadsHeldByVariant[Int(caller)].contains(maker.binding.bindingName) {
+			} else if edgeBindingParametersByVariant[Int(caller)].contains(where: { $0.property.label == maker.name }) {
+				nil
+			} else if payloadsHeldByVariant[Int(caller)].contains(maker.binding.bindingName) || bindings.contains(where: { $0.bindingName == maker.binding.bindingName }) {
 				false
 			} else {
 				nil
@@ -2031,6 +2036,38 @@ struct NodeRecords: Sendable {
 				let runStructNames = Set(callsInto[Int(variant)].flatMap { edgeBindings(of: $0.entry, inBodyOf: $0.caller).filter { $0.formsRunAfter != nil }.map(\.bindingName) })
 				edgeBindingParametersByVariant[Int(variant)].removeAll { (madeFromNames.contains($0.property.label) || runStructNames.contains($0.property.label)) && !keptBindingReads.contains($0.property.label) }
 				edgeBindingParametersByVariant[Int(variant)].append(contentsOf: payloadMakersByVariant[Int(variant)].map(\.parameter))
+			}
+			// A function that holds a maker's payload, which a call from a function that takes the maker's closure binds, takes
+			// the closure too, and hands it on where it calls the maker's function again: its other calls bind the payload
+			// apart from the cycle, and hand on that payload (`makesFromBinding(_:at:inBodyOf:)`). One function then serves
+			// both, and each lap makes its payload from its own values, as each of the tree's laps does. A body that would make
+			// the closure both ways, from the payload one call binds and from the payload another binds to make it from, would
+			// declare it twice, so its function keeps handing on the payload it holds.
+			func makesClosureOneWay(_ maker: SeamPayloadMaker, forCallsInto callee: VariantID) -> Bool {
+				callsInto[Int(callee)].allSatisfy { call in
+					GenerationWork.record(entries[Int(call.caller)].count, by: .foldingEdgeBindingParameters)
+					return edgeBindingParametersByVariant[Int(call.caller)].contains { $0.property.label == maker.name }
+						|| !edgeBindings(of: call.entry, inBodyOf: call.caller).contains { $0.bindingName == maker.binding.bindingName }
+						|| !entries[Int(call.caller)].contains { entry in edgeBindings(of: entry, inBodyOf: call.caller).contains { $0.bindingName == maker.madeFromName } }
+				}
+			}
+			var takersToHandOn = (0..<Int32(world.variantCount)).filter { !payloadMakersByVariant[Int($0)].isEmpty }.reversed().map(\.self)
+			while let caller = takersToHandOn.popLast() {
+				let makersTaken = payloadMakersTaken(by: caller)
+				for entry in entries[Int(caller)] {
+					guard let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) else { continue }
+					let callee = cycleVariants[index]
+					let bound = Set(edgeBindings(of: entry, inBodyOf: caller).map(\.bindingName))
+					GenerationWork.record(makersTaken.count, by: .foldingEdgeBindingParameters)
+					var takesNewMaker = false
+					for maker in makersTaken where bound.contains(maker.binding.bindingName) && payloadsHeldByVariant[Int(callee)].contains(maker.binding.bindingName) && !edgeBindingParametersByVariant[Int(callee)].contains(where: { $0.property.label == maker.name }) && makesClosureOneWay(maker, forCallsInto: callee) {
+						edgeBindingParametersByVariant[Int(callee)].append(maker.parameter)
+						takesNewMaker = true
+					}
+					if takesNewMaker {
+						takersToHandOn.append(callee)
+					}
+				}
 			}
 			// A variant whose body calls a function that takes a payload no binding on that edge binds passes what it reads of
 			// the label above its call: inside an enclosing function's body, the payload that function took, which a capture
