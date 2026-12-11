@@ -547,6 +547,30 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 		)
 	}
 
+	// `Live` fills both `Home`'s and `Other`'s `api` and builds `Other`, which `Root` builds too, and `Live2` fills `Home`'s
+	// `api2` and builds `Other` as well: `Other`'s call inside `Live2` lays out a fill of `Other` of its own, so the root
+	// keeps `Other`'s fill functions where each call declares them, and `Other`'s call inside `Home`'s `api` fill builds its
+	// fill afresh, as the call inside `Live2` does, rather than naming a fill function nothing around it declares.
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsSeamCallInsideAnotherSeamsFill_whenAnotherFillOfThatSeamsCallerBuildsThatSeamToo() async throws {
+		try await expectFillBuildsVisibleBuildsValues(
+			feature: [
+				"public protocol Api {}",
+				"public protocol Api2 {}",
+				seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated public let api: any Api", "@Instantiated public let api2: any Api2"]),
+				seamFixtureType(named: "Other", isSeam: true, declarations: ["@Instantiated public let api: any Api"]),
+			],
+			fulfillers: [
+				Self.fulfilling("Live", "Api", ["@Instantiated public let otherBuilder: Instantiator<Other>"]),
+				Self.fulfilling("Live2", "Api2", ["@Instantiated public let otherBuilder: Instantiator<Other>"]),
+			],
+			root: seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let home: Home", "@Instantiated public let other: Other", "@Instantiated public let otherBuilder: Instantiator<Other>"]),
+			probe: "{ () -> Any in\n\tlet root = Root()\n\tlet other = (root.home.api as! Live).otherBuilder.instantiate()\n\treturn (root, other, (other.api as! Live).otherBuilder.instantiate(), (root.home.api2 as! Live2).otherBuilder.instantiate(), root.otherBuilder.instantiate())\n}()",
+		)
+	}
+
 	// MARK: A fill's shared body holding a call that re-enters its own call's levels
 
 	// `Impl` fills both of `HoleSeam`'s holes and builds `HoleSeam`, which `Root` calls and `HoleBoth`'s tree calls again,

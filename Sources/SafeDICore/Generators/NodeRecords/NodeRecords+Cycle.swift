@@ -85,18 +85,49 @@ extension NodeRecords {
 		}
 	}
 
-	/// The seams a call reached from the root along a route that enters no fill calls: each such call declares its fills'
-	/// functions, which a call of the seam inside a fill may name (`closesOnFill`).
+	/// The seams a call reached from the root along a route that enters no fill calls, and that no call inside a fill lays
+	/// out a fill of afresh: each call outside the fills declares its fills' functions, which the root then declares once at
+	/// its top, where a call of the seam inside a fill may name them (`closesOnFill`). A call inside a fill whose own fill
+	/// builds another type than the fill around it lays that fill out where it is, so the root keeps the seam's fill
+	/// functions where each call declares them, out of reach of a call inside another fill.
 	static func seamsCalledOutsideFills(in world: some NodeRecordVariantFacts) -> Set<TypeDescription> {
 		var seams = Set<TypeDescription>()
 		var isReached = Set<DeclarationID>()
+		var fills = [DeclarationID]()
 		var pending = [world.rootDeclaration]
 		while let declaration = pending.popLast() {
 			guard isReached.insert(declaration).inserted else { continue }
 			if world.scope(of: declaration).seamCall != nil {
 				seams.insert(world.scope(of: declaration).instantiable.concreteInstantiable)
 			}
-			pending.append(contentsOf: world.edges(from: declaration).filter { world.construction(of: $0) != .fill })
+			for target in world.edges(from: declaration) {
+				if world.construction(of: target) == .fill {
+					fills.append(target)
+				} else {
+					pending.append(target)
+				}
+			}
+		}
+		// Each fill's tree, down to the fills of the calls inside it, which are walked from their own nodes.
+		var isFillWalked = Set<DeclarationID>()
+		while !seams.isEmpty, let fill = fills.popLast() {
+			guard isFillWalked.insert(fill).inserted else { continue }
+			let fillType = world.scope(of: fill).instantiable.concreteInstantiable
+			var isReachedBeneathFill: Set<DeclarationID> = [fill]
+			var pendingBeneathFill = [fill]
+			while let declaration = pendingBeneathFill.popLast() {
+				let isSeamCall = world.scope(of: declaration).seamCall != nil
+				for target in world.edges(from: declaration) {
+					if world.construction(of: target) == .fill {
+						fills.append(target)
+						if isSeamCall, world.scope(of: target).instantiable.concreteInstantiable != fillType {
+							seams.remove(world.scope(of: declaration).instantiable.concreteInstantiable)
+						}
+					} else if isReachedBeneathFill.insert(target).inserted {
+						pendingBeneathFill.append(target)
+					}
+				}
+			}
 		}
 		return seams
 	}
