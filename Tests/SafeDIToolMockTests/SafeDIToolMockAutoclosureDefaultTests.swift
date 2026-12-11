@@ -660,6 +660,288 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsFunctionOfTypeNoSendableAutoclosureField_whenTypeIsReachedOnlyBeneathEdgeConfigurationsLeaveOut() async throws {
+		// `Screen` is built only through `Session`'s builder, an edge the configurations leave out, so it has no configuration
+		// and its construction leaves `pollInterval` to its own default. Its function takes no field of a configuration:
+		// a call that read one would make a configuration, evaluating its defaults, at each build.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				public func defaultTitle(_ name: String) -> String { name }
+
+				@Instantiable(generateMock: true)
+				public final class Window: Instantiable {
+				    public init(session: Session, title: String = defaultTitle("Window")) {
+				        self.session = session
+				        self.title = title
+				    }
+
+				    @Instantiated let session: Session
+				    let title: String
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Session: Instantiable {
+				    public init(screenBuilder: Instantiator<Screen>, title: String = defaultTitle("Session")) {
+				        self.screenBuilder = screenBuilder
+				        self.title = title
+				    }
+
+				    @Instantiated let screenBuilder: Instantiator<Screen>
+				    let title: String
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Screen: Instantiable {
+				    public init(session: Session, pollInterval: @autoclosure @escaping @Sendable () -> Int = 3, title: String = defaultTitle("Screen")) {
+				        self.session = session
+				        self.pollInterval = pollInterval()
+				        self.title = title
+				    }
+
+				    @Instantiated let session: Session
+				    let pollInterval: Int
+				    let title: String
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.generatedFiles == [
+			"SafeDIMockConfiguration.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Screen {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    struct SafeDIMockConfiguration {
+			        init(
+			            session: Session.SafeDIMockConfiguration = .init(),
+			            pollInterval: @autoclosure @escaping @Sendable () -> Int = 3,
+			            title: String = defaultTitle("Screen"),
+			            _ safeDIBuilder: ((Session, Int, String) -> Screen)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                session: session,
+			                pollInterval: pollInterval,
+			                title: title,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var session: Session.SafeDIMockConfiguration { __safeDI_storage.session }
+			        var pollInterval: @Sendable () -> Int { __safeDI_storage.pollInterval }
+			        var title: String { __safeDI_storage.title }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: ((Session, Int, String) -> Screen)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                session: Session.SafeDIMockConfiguration,
+			                pollInterval: @escaping @Sendable () -> Int,
+			                title: String,
+			                safeDIBuilder: ((Session, Int, String) -> Screen)?
+			            ) {
+			                self.session = session
+			                self.pollInterval = pollInterval
+			                self.title = title
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let session: Session.SafeDIMockConfiguration
+			            let pollInterval: @Sendable () -> Int
+			            let title: String
+			            let safeDIBuilder: ((Session, Int, String) -> Screen)?
+			        }
+			    }
+			}
+
+			extension Session {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    struct SafeDIMockConfiguration {
+			        init(
+			            title: String = defaultTitle("Session"),
+			            _ safeDIBuilder: ((Instantiator<Screen>, String) -> Session)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                title: title,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var title: String { __safeDI_storage.title }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: ((Instantiator<Screen>, String) -> Session)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                title: String,
+			                safeDIBuilder: ((Instantiator<Screen>, String) -> Session)?
+			            ) {
+			                self.title = title
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let title: String
+			            let safeDIBuilder: ((Instantiator<Screen>, String) -> Session)?
+			        }
+			    }
+			}
+
+			final class __safeDI_Made<Configuration> {
+			    init(_ make: @escaping () -> Configuration) {
+			        self.make = make
+			    }
+			    lazy var configuration: Configuration = make()
+			    let make: () -> Configuration
+			}
+			struct __safeDI_Configured<Configuration> {
+			    let made: __safeDI_Made<Configuration>
+			}
+			final class __safeDI_Place {
+			    let slot: Int?
+			    let isNearestOfType: Bool
+			    let configured: Any
+			    let above: __safeDI_Place?
+			    let jump: __safeDI_Place?
+			    let nearestOfTypeAbove: __safeDI_Place?
+			    let configuredType: ObjectIdentifier
+			    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+			    let depth: Int
+			    let isLeftOut: Bool
+			    let entered0: UInt64
+			    init(slot: Int?, isNearestOfType: Bool, configured: Any, isLeftOut: Bool, above: __safeDI_Place?) {
+			        self.slot = slot
+			        self.isNearestOfType = isNearestOfType
+			        self.configured = configured
+			        self.above = above
+			        self.isLeftOut = isLeftOut
+			        let depthAbove = above?.depth ?? 0
+			        let near = above?.jump
+			        let nearDepth = near?.depth ?? 0
+			        depth = depthAbove + 1
+			        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+			        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			        nearestOfTypeAbove = nearestAbove
+			        configuredType = ObjectIdentifier(type(of: configured))
+			        if isNearestOfType, let nearestAbove {
+			            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+			            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+			            nearestOfEachTypeAbove = nearestOfEachType
+			        } else {
+			            nearestOfEachTypeAbove = [:]
+			        }
+			        let word = slot.map { $0 >> 6 } ?? -1
+			        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+			        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+			    }
+			    func has(_ slot: Int) -> Bool {
+			        let bit: UInt64 = 1 << UInt64(slot & 63)
+			        switch slot >> 6 {
+			        case 0: return entered0 & bit != 0
+			        default: return false
+			        }
+			    }
+			}
+			struct __safeDI_Entered<Configuration> {
+			    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil, isLeftOut: Bool = false) {
+			        self.init(made: __safeDI_Made(configuration), top: top, isLeftOut: isLeftOut)
+			    }
+			    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?, isLeftOut: Bool = false) {
+			        self.made = made
+			        self.top = top
+			        self.isLeftOut = isLeftOut
+			    }
+			    let made: __safeDI_Made<Configuration>
+			    var configuration: Configuration { made.configuration }
+			    let top: __safeDI_Place?
+			    let isLeftOut: Bool
+			    var leavingOut: __safeDI_Entered<Configuration> { .init(made: made, top: top, isLeftOut: true) }
+			    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+			        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+			        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			        if let candidate = place, candidate.configuredType != type {
+			            place = candidate.nearestOfEachTypeAbove[type]
+			        }
+			        guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
+			        return found.made
+			    }
+			    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+			        if var place = top, place.has(slot) {
+			            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+			                place = next
+			            }
+			            if let found = place.configured as? __safeDI_Configured<Handed> {
+			                return .init(made: place.isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
+			            }
+			        }
+			        if nearestOfType, let nearest = nearest(Handed.self) {
+			            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), isLeftOut: false, above: top))
+			        }
+			        let made = __safeDI_Made(handed)
+			        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+			    }
+			}
+			#endif
+
+			""",
+			"Window+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Window {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            session: Session.SafeDIMockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                session: session
+			            )
+			        }
+
+			        var session: Session.SafeDIMockConfiguration { __safeDI_storage.session }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                session: Session.SafeDIMockConfiguration
+			            ) {
+			                self.session = session
+			            }
+
+			            let session: Session.SafeDIMockConfiguration
+			        }
+			    }
+
+			    static func mock(
+			        title: String = defaultTitle("Window"),
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Window {
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
+			        func __safeDI_session(__safeDI_entered: __safeDI_Entered<Session.SafeDIMockConfiguration>) -> Session {
+			            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Screen.SafeDIMockConfiguration())) }
+			            return if __safeDI_entered.isLeftOut { Session(screenBuilder: screenBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, __safeDI_entered.configuration.title) } else { Session(screenBuilder: screenBuilder, title: __safeDI_entered.configuration.title) }
+			        }
+			        func __safeDI_screenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
+			            let session: Session = __safeDI_session(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Session.SafeDIMockConfiguration() : __safeDI_entered.configuration.session))
+			            return Screen(session: session)
+			        }
+			        let session: Session = __safeDI_session(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.session))
+			        return Window(session: session, title: title)
+			    }
+			}
+			#endif
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesCallOfOwnAutoclosureParameter_whenInitializerParameterIsAlreadyEscapingAutoclosure() async throws {
 		// A parameter declared `@escaping @autoclosure` is passed the call too, which it wraps in a closure that evaluates the value each time the type calls it, as the default does in production.
 		let output = try await executeSafeDIToolTest(
