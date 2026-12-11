@@ -272,6 +272,58 @@ struct SafeDIToolCallingMockPromotedWrapperFilledCallTests: ~Copyable {
 		"""])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsOwnInstantiatorInOtherParent_whenRootPromotesSameWrapperItsCallOfPublicMockFills() async throws {
+		let modules = [
+			ModuleFixture(name: "Feat", packageName: "Feat", swiftFileContentByFilePath: ["FeatTypes.swift": """
+			import SafeDI
+
+			public protocol Api: AnyObject {}
+
+			@Instantiable(generateMock: .public)
+			public final class F: Instantiable {
+			    init(api: any Api) {
+			        self.api = api
+			    }
+
+			    @Instantiated let api: any Api
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": """
+			import Feat
+			import SafeDI
+
+			@Instantiable(fulfillingAdditionalTypes: [Api.self])
+			public final class Live: Instantiable, Api {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Kid: Instantiable {
+			    public init(fBuilder: Instantiator<F>) {}
+
+			    @Instantiated let fBuilder: Instantiator<F>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Root: Instantiable {
+			    public init(fBuilder: Instantiator<F>, kid: Kid) {
+			        self.fBuilder = fBuilder
+			    }
+
+			    @Received let fBuilder: Instantiator<F>
+			    @Instantiated let kid: Kid
+			}
+			"""], dependencies: ["Feat"], activeCompilationConditions: ["DEBUG"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": """
+		PLACEHOLDER
+		"""])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
