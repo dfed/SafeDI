@@ -219,52 +219,51 @@ extension TypeKeyBody {
 		// the pass makes for another row's read, a value none of the row's worlds hands it. Such a row is left to the worlds
 		// that read it, and the pass runs once more without it; a pass that still has one lays out none.
 		func rowsReadingApart(in prelaid: PrelaidRows, of rows: [RowPrelayInput]) -> Set<Int32> {
-			// What each class and the classes it calls, at every depth, capture of the root's declarations: each class's set
-			// once, after its callees' (a callee still being walked, on a loop of calls, adds what it has so far).
-			var rootReadsByClass = [Int: Set<String>]()
-			func rootReads(ofClass passClass: Int) -> Set<String> {
-				if let reads = rootReadsByClass[passClass] {
-					return reads
+			// The labels of the root's declarations each class captures itself or through a class it calls, at any depth: for
+			// each label, a walk back from the classes that capture it over the calls, so a loop of calls is walked once.
+			var callersByClass = [[Int]](repeating: [], count: prelaid.classes.count)
+			var capturingClassesByLabel = [String: [Int]]()
+			for (passClass, prelaidClass) in prelaid.classes.enumerated() {
+				for case let callee? in prelaidClass.calleeClasses {
+					callersByClass[callee].append(passClass)
 				}
-				var frames = [(passClass: passClass, next: 0)]
-				rootReadsByClass[passClass] = Set(prelaid.classes[passClass].rootCapturedReadLabels)
-				while let frame = frames.last {
-					let callees = prelaid.classes[frame.passClass].calleeClasses
-					guard frame.next < callees.count else {
-						frames.removeLast()
-						if let caller = frames.last?.passClass, let reads = rootReadsByClass[frame.passClass] {
-							rootReadsByClass[caller, default: []].formUnion(reads)
-						}
-						continue
-					}
-					frames[frames.count - 1].next += 1
-					guard let callee = callees[frame.next] else { continue }
-					if rootReadsByClass[callee] == nil {
-						rootReadsByClass[callee] = Set(prelaid.classes[callee].rootCapturedReadLabels)
-						frames.append((callee, 0))
-					} else if let reads = rootReadsByClass[callee] {
-						rootReadsByClass[frame.passClass, default: []].formUnion(reads)
+				for label in prelaidClass.rootCapturedReadLabels {
+					capturingClassesByLabel[label, default: []].append(passClass)
+				}
+			}
+			var rootReadsByClass = [Set<String>](repeating: [], count: prelaid.classes.count)
+			for (label, capturingClasses) in capturingClassesByLabel {
+				var reached = Set(capturingClasses)
+				var pending = capturingClasses
+				while let passClass = pending.popLast() {
+					rootReadsByClass[passClass].insert(label)
+					for caller in callersByClass[passClass] where reached.insert(caller).inserted {
+						pending.append(caller)
 					}
 				}
-				return rootReadsByClass[passClass] ?? []
 			}
 			var readingApart = Set<Int32>()
 			for row in rows {
 				let typedReads = Set(row.reads.filter { $0.type != nil }.map(\.label))
-				if let skeleton = prelaid.skeletons[row.row], !rootReads(ofClass: skeleton.passClass).union(prelaid.classes[skeleton.passClass].passedReadLabels).isSubset(of: typedReads) {
+				if let skeleton = prelaid.skeletons[row.row], !rootReadsByClass[skeleton.passClass].union(prelaid.classes[skeleton.passClass].passedReadLabels).isSubset(of: typedReads) {
 					readingApart.insert(row.row)
 				}
 			}
 			return readingApart
 		}
-		func checkedPass(of rows: [RowPrelayInput]) -> PrelaidRows? {
-			guard let prelaid = pass(of: rows) else { return nil }
+		// A pass that refuses is run again over the rows that each lay out alone; one that reads a row apart is not, since
+		// leaving that row to its worlds is what the second pass already did.
+		func checkedPass(_ prelaid: PrelaidRows, of rows: [RowPrelayInput]) -> PrelaidRows? {
 			let readingApart = rowsReadingApart(in: prelaid, of: rows)
 			guard !readingApart.isEmpty else { return prelaid }
 			let kept = rows.filter { !readingApart.contains($0.row) }
 			return pass(of: kept).flatMap { rowsReadingApart(in: $0, of: kept).isEmpty ? $0 : nil }
 		}
-		return checkedPass(of: rows) ?? checkedPass(of: rows.filter { pass(of: [$0]) != nil })
+		if let prelaid = pass(of: rows) {
+			return checkedPass(prelaid, of: rows)
+		}
+		let rowsLaidOutAlone = rows.filter { pass(of: [$0]) != nil }
+		return pass(of: rowsLaidOutAlone).flatMap { checkedPass($0, of: rowsLaidOutAlone) }
 	}
 
 	/// The statements of a clean world's root, `leadingStatements` and then `rootBody` laid out reading each row
