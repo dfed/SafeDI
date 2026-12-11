@@ -253,6 +253,20 @@ extension NodeRecords {
 		return publicMockActorLocals(of: declaration, startedBy: start, labelsBeneathStart: labels, in: world)?.builder.local
 	}
 
+	/// A configuration of `type` made afresh, holding the defaults production's call takes: a configuration stored as an
+	/// optional closure, which the records spell as text (`mockOverrideType(of:usesHandWrittenMock:isConfigured:isSendable:instantiable:)`), is `nil`, the places entered of
+	/// a configuration are made afresh around its configuration initialized empty, since neither has an initializer that
+	/// takes nothing, and any other configuration is initialized empty.
+	static func configurationMadeAfresh(_ type: TypeDescription, handedAsPlacesEntered: Bool) -> ValuePath {
+		if case let .unknown(text) = type, text.hasSuffix("?") {
+			return .spliced([.text("nil")])
+		}
+		if handedAsPlacesEntered, case let .simple(_, generics) = type, generics.count == 1, let configuration = generics.first {
+			return .spliced([.text("\(type.asSource)(\(ReservedName.mockEnteredConfigurationMemberName): \(configuration.asSource)())")])
+		}
+		return .emptyInitialization(type)
+	}
+
 	/// `place`, the place of `declaration` whose record is `record`, as the body of `parent`'s place holds it. One place
 	/// stands for a node in every body that builds it, its record resolved for its first parent's body
 	/// (`.handedToChildrenByPlacingBody`), and a function that takes the places entered is handed by each parent a
@@ -276,7 +290,7 @@ extension NodeRecords {
 		if isWrittenInsideFillOnly, world.edges(from: declaration).isEmpty, case var .built(built)? = record, !built.alternatives.isEmpty || !built.passedArguments.isEmpty {
 			built.alternatives = []
 			built.passedArguments = built.passedArguments.map { argument in
-				PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .emptyInitialization(argument.type), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+				PassedArgument(parameterName: argument.parameterName, type: argument.type, value: configurationMadeAfresh(argument.type, handedAsPlacesEntered: argument.parameterName == ReservedName.mockEnteredPlacesParameterName), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 			}
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}
@@ -308,25 +322,28 @@ extension NodeRecords {
 			}
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}
-		// The root's body hands such a node the members of its own configuration.
+		// The root's body hands such a node the members of its own configuration. A node built in a `@Sendable` wrapper, or in
+		// a wrapper an actor's initializer is sent, reads them in the wrapper's closure, which cannot capture the configuration,
+		// which is not `Sendable`: the root binds each member to a local before it, as the node's first parent's body binds
+		// those it hands its function (`publicMockSendableLocals(of:labeled:in:)`).
 		if parent == world.rootDeclaration, let values = publicMockRootHandedFields(to: declaration, in: world, overrides: overrides) {
 			var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
-			// A node built in a `@Sendable` function, or in a wrapper an actor's initializer is sent, is called inside a
-			// closure that cannot capture the root's `SafeDIOverrides`, which is not `Sendable`: the root's body binds each
-			// member it hands to a local before the place, `<function>__<parameter>`, and the call reads the locals.
-			let bindsHandedMembers = built.isSendable || isWrapperSentToActor(declaration, in: world)
-			var bindings = [BuiltPlaceRecord]()
-			built.passedArguments = zip(built.passedArguments, values).map { argument, value in
-				guard bindsHandedMembers else {
-					return PassedArgument(parameterName: argument.parameterName, type: argument.type, value: value, staysOutsideSendableFunctions: false)
+			guard built.isSendable || isWrapperSentToActor(declaration, in: world), let label = world.property(of: declaration)?.label else {
+				built.passedArguments = zip(built.passedArguments, values).map { argument, value in
+					PassedArgument(parameterName: argument.parameterName, type: argument.type, value: value, staysOutsideSendableFunctions: false)
 				}
-				let name = "\(built.functionName)__\(argument.parameterName)".spelledAsJoinedIdentifier
-				let local = PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: argument.type), source: .binding(label: name))
-				bindings.append(mockOverridesBinding(of: local, to: value))
-				return PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .read(local), staysOutsideSendableFunctions: false)
+				return .place(PlacePlan(code: .empty, record: .built(built)))
 			}
-			let builtPlace = GeneratedCode.place(PlacePlan(code: .empty, record: .built(built)))
-			return bindings.isEmpty ? builtPlace : .sequence(bindings.map { .place(PlacePlan(code: .empty, record: .built($0))) } + [builtPlace])
+			// The locals hold the fields, then the builder; the values the builder, then the fields.
+			let locals = publicMockSendableLocals(of: declaration, labeled: label, in: world)
+			let localsInHandedOrder = locals.suffix(1) + locals.dropLast()
+			built.passedArguments = zip(built.passedArguments, localsInHandedOrder).map { argument, local in
+				PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .read(local.local), staysOutsideSendableFunctions: false)
+			}
+			let bindings = zip(localsInHandedOrder, values).map { local, value in
+				GeneratedCode.place(PlacePlan(code: .empty, record: .built(mockOverridesBinding(of: local.local, to: value))))
+			}
+			return .sequence(bindings + [.place(PlacePlan(code: .empty, record: .built(built)))])
 		}
 		if let local = publicMockOverrideLocalOfNodeBuiltAgain(declaration, builtBy: parent, in: world, slots: slots) {
 			let label = world.property(of: declaration)?.label
