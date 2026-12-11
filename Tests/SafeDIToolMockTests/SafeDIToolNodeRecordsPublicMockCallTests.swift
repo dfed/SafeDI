@@ -16023,6 +16023,532 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsOwnExtractionLocalOfCall_whenCallBuiltForActorArgumentIsBuiltAgainInSendableFunction() async throws {
+		// `Card` is built for `MidActor`’s argument, which starts an extraction of its own, and again by `Mid`, which `m2`’s
+		// `@Sendable` function builds. The record, resolved for `MidActor`’s body, reads the local `MidActor`’s extraction
+		// binds; `Mid`’s copy reads the local of `m2`’s extraction for its path, as 2.4.5 does, never `nil`.
+		let (output, reports) = try await mockOfRoot(
+			feed: """
+			import SafeDI
+
+			public protocol Source: AnyObject, Sendable {}
+
+			@Instantiable(generateMock: .public)
+			public final class Card: Instantiable, Sendable {
+			    init(source: any Source) {
+			        self.source = source
+			    }
+
+			    @Instantiated public let source: any Source
+			}
+			""",
+			app: """
+			@Instantiable(fulfillingAdditionalTypes: [(any Source).self])
+			public final class DefaultSource: Source, Instantiable, Sendable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Root: Instantiable, Sendable {
+			    public init(mid: MidActor, m2: SendableInstantiator<Mid>) {
+			        self.mid = mid
+			        self.m2 = m2
+			    }
+
+			    @Instantiated let mid: MidActor
+			    @Instantiated let m2: SendableInstantiator<Mid>
+			}
+
+			@Instantiable
+			public actor MidActor: Instantiable {
+			    public init(card: Card) {
+			        self.card = card
+			    }
+
+			    @Instantiated let card: Card
+			}
+
+			@Instantiable
+			public final class Mid: Instantiable, Sendable {
+			    public init(card: Card) {
+			        self.card = card
+			    }
+
+			    @Instantiated let card: Card
+			}
+			""",
+		)
+		#expect(reports.map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            mid: __safeDI_App_MidActor_MockConfiguration = .init(),
+		            m2: __safeDI_App_Mid_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                mid: mid,
+		                m2: m2
+		            )
+		        }
+
+		        public var mid: __safeDI_App_MidActor_MockConfiguration { __safeDI_storage.mid }
+		        public var m2: __safeDI_App_Mid_MockConfiguration { __safeDI_storage.m2 }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                mid: __safeDI_App_MidActor_MockConfiguration,
+		                m2: __safeDI_App_Mid_MockConfiguration
+		            ) {
+		                self.mid = mid
+		                self.m2 = m2
+		            }
+
+		            let mid: __safeDI_App_MidActor_MockConfiguration
+		            let m2: __safeDI_App_Mid_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        sourceBuilder: (() -> any Source)? = nil,
+		        sourceSendableBuilder: (@Sendable () -> any Source)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(sourceBuilder: sourceBuilder, sourceSendableBuilder: sourceSendableBuilder, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        sourceBuilder __safeDI_sourceBuilder: (() -> any Source)? = nil,
+		        sourceSendableBuilder __safeDI_sourceSendableBuilder: (@Sendable () -> any Source)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_mid(safeDIOverrides: __safeDI_App_MidActor_MockConfiguration) -> MidActor {
+		            let __safeDI_card__mid_card_safeDIBuilder = safeDIOverrides.card
+		            func __safeDI_card() -> Card {
+		                func __safeDI_sourceBuilder_Card_source() -> any Source {
+		                    let source: any Source = DefaultSource()
+		                    return source
+		                }
+		                func __safeDI_sourceBuilder_Card() -> Card.SafeDIMockScope_Source.__safeDI_Builder<any Source> {
+		                    .init(source: { _ in __safeDI_sourceBuilder_Card_source() })
+		                }
+		                _ = Card.__safeDI_Card_mock_4BB9C3C136C16C10.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return if let safeDIBuilder = __safeDI_card__mid_card_safeDIBuilder { safeDIBuilder({ if let __safeDI_sourceBuilder { __safeDI_sourceBuilder() } else { __safeDI_sourceBuilder_Card_source() } }) } else { Card.__safeDI_mock(sourceBuilder: __safeDI_sourceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_sourceBuilder_Card()) }
+		            }
+		            let card: Card = __safeDI_card()
+		            return MidActor.__safeDI_init(card: card, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let mid: MidActor = __safeDI_mid(safeDIOverrides: safeDIOverrides.mid)
+		        let __safeDI_m2__m2_card_safeDIBuilder = safeDIOverrides.m2.card
+		        let __safeDI_m2__safeDIBuilder = safeDIOverrides.m2.safeDIBuilder
+		        @Sendable nonisolated func __safeDI_m2() -> Mid {
+		            func __safeDI_card() -> Card {
+		                func __safeDI_sourceBuilder_Card_source() -> any Source {
+		                    let source: any Source = DefaultSource()
+		                    return source
+		                }
+		                func __safeDI_sourceBuilder_Card() -> Card.SafeDIMockScope_Source.__safeDI_Builder<any Source> {
+		                    .init(source: { _ in __safeDI_sourceBuilder_Card_source() })
+		                }
+		                _ = Card.__safeDI_Card_mock_4BB9C3C136C16C10.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return if let safeDIBuilder = __safeDI_m2__m2_card_safeDIBuilder { safeDIBuilder({ if let __safeDI_sourceSendableBuilder { __safeDI_sourceSendableBuilder() } else { __safeDI_sourceBuilder_Card_source() } }) } else { Card.__safeDI_mock(sourceBuilder: __safeDI_sourceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_sourceBuilder_Card()) }
+		            }
+		            let card: Card = __safeDI_card()
+		            return Mid.__safeDI_init(card: card, safeDIBuilder: __safeDI_m2__safeDIBuilder)
+		        }
+		        let m2 = SendableInstantiator<Mid>(__safeDI_m2)
+		        return Root(mid: mid, m2: m2)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_9B2200D69C597BEE {}
+		}
+		#endif
+
+		#if DEBUG
+		/// Configuration for how `MidActor` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_MidActor_MockConfiguration {
+		    public init(
+		        card: ((@escaping () -> any Source) -> Card)? = nil,
+		        _ safeDIBuilder: ((sending Card) -> MidActor)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            card: card,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var card: ((@escaping () -> any Source) -> Card)? { __safeDI_storage.card }
+		    /// Overrides how `MidActor` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((sending Card) -> MidActor)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            card: ((@escaping () -> any Source) -> Card)?,
+		            safeDIBuilder: ((sending Card) -> MidActor)?
+		        ) {
+		            self.card = card
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let card: ((@escaping () -> any Source) -> Card)?
+		        let safeDIBuilder: ((sending Card) -> MidActor)?
+		    }
+		}
+
+		extension MidActor {
+		    static func __safeDI_init(card: sending Card, safeDIBuilder: ((sending Card) -> MidActor)?) -> MidActor {
+		        if let safeDIBuilder { safeDIBuilder(card) } else { MidActor(card: card) }
+		    }
+		}
+
+		/// Configuration for how `Mid` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Mid_MockConfiguration: Sendable {
+		    public init(
+		        card: (@Sendable (@escaping () -> any Source) -> Card)? = nil,
+		        _ safeDIBuilder: (@Sendable (Card) -> Mid)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            card: card,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var card: (@Sendable (@escaping () -> any Source) -> Card)? { __safeDI_storage.card }
+		    /// Overrides how `Mid` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (Card) -> Mid)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            card: (@Sendable (@escaping () -> any Source) -> Card)?,
+		            safeDIBuilder: (@Sendable (Card) -> Mid)?
+		        ) {
+		            self.card = card
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let card: (@Sendable (@escaping () -> any Source) -> Card)?
+		        let safeDIBuilder: (@Sendable (Card) -> Mid)?
+		    }
+		}
+
+		extension Mid {
+		    static func __safeDI_init(card: Card, safeDIBuilder: (@Sendable (Card) -> Mid)?) -> Mid {
+		        if let safeDIBuilder { safeDIBuilder(card) } else { Mid(card: card) }
+		    }
+		}
+		#endif
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsOverridesMemberOfCall_whenCallBuiltInSendableFunctionFirstIsBuiltForActorArgumentOutsideEveryExtraction() async throws {
+		// `Card` is built first by `Mid`, which `m2`’s `@Sendable` function builds, so its record reads the local of `m2`’s
+		// extraction, and again for `MidActor`’s argument, which `W` builds outside every extraction: `MidActor`’s copy reads
+		// `card` of the configuration its body holds, as 2.4.5 does, never `nil`.
+		let (output, reports) = try await mockOfRoot(
+			feed: """
+			import SafeDI
+
+			public protocol Source: AnyObject, Sendable {}
+
+			@Instantiable(generateMock: .public)
+			public final class Card: Instantiable, Sendable {
+			    init(source: any Source) {
+			        self.source = source
+			    }
+
+			    @Instantiated public let source: any Source
+			}
+			""",
+			app: """
+			@Instantiable(fulfillingAdditionalTypes: [(any Source).self])
+			public final class DefaultSource: Source, Instantiable, Sendable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Root: Instantiable, Sendable {
+			    public init(m2: SendableInstantiator<Mid>, w: W) {
+			        self.m2 = m2
+			        self.w = w
+			    }
+
+			    @Instantiated let m2: SendableInstantiator<Mid>
+			    @Instantiated let w: W
+			}
+
+			@Instantiable
+			public final class W: Instantiable, Sendable {
+			    public init(mid: MidActor) {
+			        self.mid = mid
+			    }
+
+			    @Instantiated let mid: MidActor
+			}
+
+			@Instantiable
+			public actor MidActor: Instantiable {
+			    public init(card: Card) {
+			        self.card = card
+			    }
+
+			    @Instantiated let card: Card
+			}
+
+			@Instantiable
+			public final class Mid: Instantiable, Sendable {
+			    public init(card: Card) {
+			        self.card = card
+			    }
+
+			    @Instantiated let card: Card
+			}
+			""",
+		)
+		#expect(reports.map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            m2: __safeDI_App_Mid_MockConfiguration = .init(),
+		            w: __safeDI_App_W_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                m2: m2,
+		                w: w
+		            )
+		        }
+
+		        public var m2: __safeDI_App_Mid_MockConfiguration { __safeDI_storage.m2 }
+		        public var w: __safeDI_App_W_MockConfiguration { __safeDI_storage.w }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                m2: __safeDI_App_Mid_MockConfiguration,
+		                w: __safeDI_App_W_MockConfiguration
+		            ) {
+		                self.m2 = m2
+		                self.w = w
+		            }
+
+		            let m2: __safeDI_App_Mid_MockConfiguration
+		            let w: __safeDI_App_W_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        sourceBuilder: (() -> any Source)? = nil,
+		        sourceSendableBuilder: (@Sendable () -> any Source)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(sourceBuilder: sourceBuilder, sourceSendableBuilder: sourceSendableBuilder, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        sourceBuilder __safeDI_sourceBuilder: (() -> any Source)? = nil,
+		        sourceSendableBuilder __safeDI_sourceSendableBuilder: (@Sendable () -> any Source)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_m2__m2_card_safeDIBuilder = safeDIOverrides.m2.card
+		        let __safeDI_m2__safeDIBuilder = safeDIOverrides.m2.safeDIBuilder
+		        @Sendable nonisolated func __safeDI_m2() -> Mid {
+		            func __safeDI_card() -> Card {
+		                func __safeDI_sourceBuilder_Card_source() -> any Source {
+		                    let source: any Source = DefaultSource()
+		                    return source
+		                }
+		                func __safeDI_sourceBuilder_Card() -> Card.SafeDIMockScope_Source.__safeDI_Builder<any Source> {
+		                    .init(source: { _ in __safeDI_sourceBuilder_Card_source() })
+		                }
+		                _ = Card.__safeDI_Card_mock_4BB9C3C136C16C10.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return if let safeDIBuilder = __safeDI_m2__m2_card_safeDIBuilder { safeDIBuilder({ if let __safeDI_sourceSendableBuilder { __safeDI_sourceSendableBuilder() } else { __safeDI_sourceBuilder_Card_source() } }) } else { Card.__safeDI_mock(sourceBuilder: __safeDI_sourceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_sourceBuilder_Card()) }
+		            }
+		            let card: Card = __safeDI_card()
+		            return Mid.__safeDI_init(card: card, safeDIBuilder: __safeDI_m2__safeDIBuilder)
+		        }
+		        let m2 = SendableInstantiator<Mid>(__safeDI_m2)
+		        func __safeDI_mid(safeDIOverrides: __safeDI_App_MidActor_MockConfiguration) -> MidActor {
+		            func __safeDI_card() -> Card {
+		                func __safeDI_sourceBuilder_Card_source() -> any Source {
+		                    let source: any Source = DefaultSource()
+		                    return source
+		                }
+		                func __safeDI_sourceBuilder_Card() -> Card.SafeDIMockScope_Source.__safeDI_Builder<any Source> {
+		                    .init(source: { _ in __safeDI_sourceBuilder_Card_source() })
+		                }
+		                _ = Card.__safeDI_Card_mock_4BB9C3C136C16C10.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return if let safeDIBuilder = safeDIOverrides.card { safeDIBuilder({ if let __safeDI_sourceBuilder { __safeDI_sourceBuilder() } else { __safeDI_sourceBuilder_Card_source() } }) } else { Card.__safeDI_mock(sourceBuilder: __safeDI_sourceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_sourceBuilder_Card()) }
+		            }
+		            let card: Card = __safeDI_card()
+		            return MidActor.__safeDI_init(card: card, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        func __safeDI_w(safeDIOverrides: __safeDI_App_W_MockConfiguration) -> W {
+		            let mid: MidActor = __safeDI_mid(safeDIOverrides: safeDIOverrides.mid)
+		            return W.__safeDI_init(mid: mid, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let w: W = __safeDI_w(safeDIOverrides: safeDIOverrides.w)
+		        return Root(m2: m2, w: w)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_9B2200D69C597BEE {}
+		}
+		#endif
+
+		#if DEBUG
+		/// Configuration for how `Mid` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Mid_MockConfiguration: Sendable {
+		    public init(
+		        card: (@Sendable (@escaping () -> any Source) -> Card)? = nil,
+		        _ safeDIBuilder: (@Sendable (Card) -> Mid)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            card: card,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var card: (@Sendable (@escaping () -> any Source) -> Card)? { __safeDI_storage.card }
+		    /// Overrides how `Mid` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (Card) -> Mid)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            card: (@Sendable (@escaping () -> any Source) -> Card)?,
+		            safeDIBuilder: (@Sendable (Card) -> Mid)?
+		        ) {
+		            self.card = card
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let card: (@Sendable (@escaping () -> any Source) -> Card)?
+		        let safeDIBuilder: (@Sendable (Card) -> Mid)?
+		    }
+		}
+
+		extension Mid {
+		    static func __safeDI_init(card: Card, safeDIBuilder: (@Sendable (Card) -> Mid)?) -> Mid {
+		        if let safeDIBuilder { safeDIBuilder(card) } else { Mid(card: card) }
+		    }
+		}
+
+		/// Configuration for how `MidActor` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_MidActor_MockConfiguration {
+		    public init(
+		        card: ((@escaping () -> any Source) -> Card)? = nil,
+		        _ safeDIBuilder: ((sending Card) -> MidActor)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            card: card,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var card: ((@escaping () -> any Source) -> Card)? { __safeDI_storage.card }
+		    /// Overrides how `MidActor` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((sending Card) -> MidActor)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            card: ((@escaping () -> any Source) -> Card)?,
+		            safeDIBuilder: ((sending Card) -> MidActor)?
+		        ) {
+		            self.card = card
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let card: ((@escaping () -> any Source) -> Card)?
+		        let safeDIBuilder: ((sending Card) -> MidActor)?
+		    }
+		}
+
+		extension MidActor {
+		    static func __safeDI_init(card: sending Card, safeDIBuilder: ((sending Card) -> MidActor)?) -> MidActor {
+		        if let safeDIBuilder { safeDIBuilder(card) } else { MidActor(card: card) }
+		    }
+		}
+
+		/// Configuration for how `W` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_W_MockConfiguration {
+		    public init(
+		        mid: __safeDI_App_MidActor_MockConfiguration = .init(),
+		        _ safeDIBuilder: ((MidActor) -> W)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            mid: mid,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var mid: __safeDI_App_MidActor_MockConfiguration { __safeDI_storage.mid }
+		    /// Overrides how `W` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((MidActor) -> W)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            mid: __safeDI_App_MidActor_MockConfiguration,
+		            safeDIBuilder: ((MidActor) -> W)?
+		        ) {
+		            self.mid = mid
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let mid: __safeDI_App_MidActor_MockConfiguration
+		        let safeDIBuilder: ((MidActor) -> W)?
+		    }
+		}
+
+		extension W {
+		    static func __safeDI_init(mid: MidActor, safeDIBuilder: ((MidActor) -> W)?) -> W {
+		        if let safeDIBuilder { safeDIBuilder(mid) } else { W(mid: mid) }
+		    }
+		}
+		#endif
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsExtractionLocalOfCall_whenFirstParentBuildingCallOfAnotherModulesPublicMockIsBuiltInSendableFunction() async throws {
 		// `Card` is called by `Kid`’s body, which `kidBuilder`’s `@Sendable` function builds, and by `Other`’s. `Kid` is the
 		// call’s first parent, whose place the record is resolved for: `Kid`’s body holds no overrides, only the locals of

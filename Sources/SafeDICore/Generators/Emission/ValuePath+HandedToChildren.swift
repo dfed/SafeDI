@@ -156,6 +156,21 @@ extension AliasPlaceRecord {
 	}
 }
 
+extension AliasPlaceRecord {
+	/// The record with each read `replacement` gives a value for replaced by that value in the call it writes where its
+	/// place is (`BuiltPlaceRecord.replacingReads(by:)`). A record with no such call is itself.
+	func replacingReads(by replacement: (PlaceRead) -> ValuePath?) -> AliasPlaceRecord {
+		guard let call else { return self }
+		var record = self
+		record.call = InPlaceCall(
+			record: call.record.replacingReads(by: replacement),
+			statementsBeforeLeadingStatement: call.statementsBeforeLeadingStatement,
+			statementsAfterLeadingStatement: call.statementsAfterLeadingStatement,
+		)
+		return record
+	}
+}
+
 extension ValuePath {
 	/// The path with each read of the passed argument `name` reading the passed argument `replacement` instead: a value a
 	/// function's caller reads of its own parameter, read where another function takes the same value under another name.
@@ -196,5 +211,74 @@ extension ValuePath {
 			wrapped = .member(member, of: wrapped)
 		}
 		return wrapped
+	}
+}
+
+extension ValuePath {
+	/// The path with each read `replacement` gives a value for replaced by that value. The chain of member reads above a
+	/// read is walked without recursing, as `resolvingHandedToChildrenByPlacingBody(readingMember:otherwise:)` walks it.
+	func replacingReads(by replacement: (PlaceRead) -> ValuePath?) -> ValuePath {
+		var members = [String]()
+		var current = self
+		while case let .memberRead(name, base) = current {
+			members.append(name)
+			current = base.value
+		}
+		var replaced: ValuePath = switch current {
+		case let .read(read):
+			replacement(read) ?? current
+		case let .call(name, base, arguments, argumentsWrapper):
+			.call(name, of: base.replacingReads(by: replacement), arguments: arguments, argumentsWrapper: argumentsWrapper)
+		case let .spliced(segments):
+			.spliced(segments.map { segment in
+				switch segment {
+				case let .value(value):
+					.value(value.replacingReads(by: replacement))
+				case .text,
+				     .declaredFunction:
+					segment
+				}
+			})
+		// The loop above leaves no member read.
+		case .memberRead,
+		     .rootDeclaration,
+		     .passedArgument,
+		     .implicitMemberCall,
+		     .emptyInitialization:
+			current
+		}
+		for member in members.reversed() {
+			replaced = .member(member, of: replaced)
+		}
+		return replaced
+	}
+}
+
+extension BuiltPlaceRecord {
+	/// The record with each read `replacement` gives a value for replaced by that value (`ValuePath.replacingReads(by:)`) in
+	/// every value it holds: what its calls hand its function, the closures its construction tries first and the values
+	/// they must find absent, its arguments' values and its construction value.
+	func replacingReads(by replacement: (PlaceRead) -> ValuePath?) -> BuiltPlaceRecord {
+		guard let sharingFields else { return self }
+		var record = self
+		record.sharingFields = PlaceSharingFields(
+			passedArguments: sharingFields.passedArguments.map { PassedArgument(parameterName: $0.parameterName, type: $0.type, value: $0.value.replacingReads(by: replacement), staysOutsideSendableFunctions: $0.staysOutsideSendableFunctions) },
+			constructionValue: sharingFields.constructionValue.map { ConstructionValue(value: $0.value.replacingReads(by: replacement), resultWrapper: $0.resultWrapper) },
+			alternatives: sharingFields.alternatives.map { alternative in
+				var replaced = ConstructionAlternative(
+					closure: alternative.closure.replacingReads(by: replacement),
+					bindingName: alternative.bindingName,
+					requiresAbsent: alternative.requiresAbsent.map { $0.replacingReads(by: replacement) },
+					use: alternative.use,
+					resultWrapper: alternative.resultWrapper,
+				)
+				replaced.positionsCalledWithArgumentAsRead = alternative.positionsCalledWithArgumentAsRead
+				replaced.argumentsMadeOfOtherArguments = alternative.argumentsMadeOfOtherArguments
+				return replaced
+			},
+			argumentValues: sharingFields.argumentValues.mapValues { $0.replacingReads(by: replacement) },
+			functionReturnType: sharingFields.functionReturnType,
+		)
+		return record
 	}
 }

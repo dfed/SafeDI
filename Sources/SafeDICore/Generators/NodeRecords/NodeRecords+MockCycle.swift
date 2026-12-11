@@ -303,10 +303,23 @@ extension NodeRecords {
 			// A call written in place in a parent's body inside a public mock's extraction, which holds no overrides, reads its
 			// member of them from the extraction's local along `parent`'s path, as 2.4.5's copy in that function reads it: the
 			// first parent's body too, whose place the record was resolved for with the overrides that body lacks.
+			// The record, resolved for its first parent's body, reads there the local of that body's extraction, or, for a call
+			// that starts an extraction of its own for an actor's argument, the local that extraction binds: another parent's
+			// body reads its own extraction's local instead.
+			let firstParent = world.parents(of: declaration).first?.parent ?? world.rootDeclaration
+			let firstParentsLocals = Set([
+				publicMockActorExtractionStart(of: declaration, in: world).flatMap { publicMockActorLocals(of: declaration, startedBy: $0, in: world)?.builder.local.label },
+				publicMockExtractedOverrideLocal(of: declaration, builtBy: firstParent, in: world, slots: slots, isInOwnSendableFunction: false)?.label,
+			].compactMap(\.self))
 			if readsOverride, let label = world.property(of: declaration)?.label, let local = publicMockExtractedOverrideLocal(of: declaration, builtBy: parent, in: world, slots: slots, isInOwnSendableFunction: false) {
-				return aliasPlace(of: alias.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? .read(local) : nil }, otherwise: overrides))
+				return aliasPlace(of: alias.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? .read(local) : nil }, otherwise: overrides).replacingReads { firstParentsLocals.contains($0.label) && $0.label != local.label ? .read(local) : nil })
 			}
-			guard overrides != mockOverridesOfChildren(of: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: slots) else { return place }
+			// A parent's body outside every extraction reads the call's member of the overrides it hands its children where the
+			// record, resolved for its first parent's body, reads a local only an extraction binds.
+			if readsOverride, firstParent != parent, let label = world.property(of: declaration)?.label, !firstParentsLocals.isEmpty {
+				return aliasPlace(of: alias.resolvingHandedToChildrenByPlacingBody(to: overrides).replacingReads { firstParentsLocals.contains($0.label) ? .member(label, of: overrides) : nil })
+			}
+			guard overrides != mockOverridesOfChildren(of: firstParent, in: world, slots: slots) else { return place }
 			let call = aliasPlace(of: alias.resolvingHandedToChildrenByPlacingBody(to: overrides))
 			// A call built in a `@Sendable` function of its own reads its override from a local each body that writes it
 			// binds just before it, of that body's overrides, as a node built so does below: the function a body nests reads
@@ -321,6 +334,13 @@ extension NodeRecords {
 				binding = binding.resolvingHandedToChildrenByPlacingBody(to: overrides)
 			}
 			return .sequence([.place(PlacePlan(code: .empty, record: .built(binding))), call])
+		}
+		// A node of an extraction (`publicMockActorExtractionStart(of:in:)`) that a parent outside it builds too, such as the
+		// root building it in a lazy wrapper's function, reads there the members of the configuration that parent's body
+		// hands its children, as 2.4.5's copy in that body reads them, never the locals only the extraction binds
+		// (`publicMockActorLocals(of:startedBy:in:)`).
+		if let outsideRecord = publicMockActorNodeRecordOutsideExtraction(unresolved, of: declaration, builtBy: parent, overrides: overrides, in: world, slots: slots) {
+			return .place(PlacePlan(code: .empty, record: .built(outsideRecord)))
 		}
 		// A node with another parent that a public mock's `@Sendable` function builds again, beneath the start of the
 		// function's extraction, is written again there, reading its override from a local of that extraction named along
