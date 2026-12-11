@@ -1660,6 +1660,287 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
+	/// A loop of builders that makes only `Parent` again, through `Grandchild`'s receive of `parentBuilder` only if
+	/// available, where `Parent` builds `service`, a property nothing fulfills, which `mock()` takes as a flat parameter.
+	/// `mock()` binds the override before its nodes, and `Parent`'s function, which makes itself again, reads it by capture
+	/// on every lap, as the walk's function reads `mock()`'s own: the records lay the root out, and its values equal the
+	/// walk's.
+	@Test
+	mutating func mock_laysOutLoop_whenMemberMakingItselfAgainBuildsDependencyNothingFulfills() async throws {
+		let fixture = [
+			"Root.swift": """
+			public protocol Service: AnyObject {}
+
+			public final class ServiceStub: Service {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(parentBuilder: Instantiator<Parent>) {
+			        self.parentBuilder = parentBuilder
+			    }
+			    @Instantiated public let parentBuilder: Instantiator<Parent>
+			}
+			""",
+			"Parent.swift": """
+			@Instantiable
+			public final class Parent: Instantiable {
+			    public init(childBuilder: Instantiator<Child>, service: Service?) {
+			        self.childBuilder = childBuilder
+			        self.service = service
+			    }
+			    @Instantiated public let childBuilder: Instantiator<Child>
+			    @Instantiated(onlyIfAvailable: true) public let service: Service?
+			}
+			""",
+			"Child.swift": """
+			@Instantiable
+			public final class Child: Instantiable {
+			    public init(grandchild: Grandchild) {
+			        self.grandchild = grandchild
+			    }
+			    @Instantiated public let grandchild: Grandchild
+			}
+			""",
+			"Grandchild.swift": """
+			@Instantiable
+			public final class Grandchild: Instantiable {
+			    public init(parentBuilder: Instantiator<Parent>?) {
+			        self.parentBuilder = parentBuilder
+			    }
+			    @Received(onlyIfAvailable: true) public let parentBuilder: Instantiator<Parent>?
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            parentBuilder: Parent.SafeDIMockConfiguration = .init(),
+		            service: Service? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                parentBuilder: parentBuilder
+		            )
+		            self.service = service
+		        }
+
+		        var parentBuilder: Parent.SafeDIMockConfiguration { __safeDI_storage.parentBuilder }
+		        let service: Service?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                parentBuilder: Parent.SafeDIMockConfiguration
+		            ) {
+		                self.parentBuilder = parentBuilder
+		            }
+
+		            let parentBuilder: Parent.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let service: Service? = safeDIOverrides.service
+		        func __safeDI_parentBuilder(safeDIOverrides: Parent.SafeDIMockConfiguration) -> Parent {
+		            let parentBuilder = Instantiator<Parent> {
+		                __safeDI_parentBuilder(safeDIOverrides: safeDIOverrides)
+		            }
+		            let childBuilder = Instantiator<Child> {
+		                __safeDI_childBuilder(parentBuilder: parentBuilder, safeDIOverrides: safeDIOverrides.childBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(childBuilder, service) } else { Parent(childBuilder: childBuilder, service: service) }
+		        }
+		        func __safeDI_childBuilder(parentBuilder: Instantiator<Parent>?, safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		            let grandchild = if let safeDIBuilder = safeDIOverrides.grandchild { safeDIBuilder(parentBuilder) } else { Grandchild(parentBuilder: parentBuilder) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(grandchild) } else { Child(grandchild: grandchild) }
+		        }
+		        let parentBuilder = Instantiator<Parent> {
+		            __safeDI_parentBuilder(safeDIOverrides: safeDIOverrides.parentBuilder)
+		        }
+		        return Root(parentBuilder: parentBuilder)
+		    }
+		}
+		#endif
+		""")
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe("Root.mock().parentBuilder.instantiate().childBuilder.instantiate().grandchild.parentBuilder?.instantiate()"),
+				DifferentialValueProbe("Root.mock(safeDIOverrides: .init(service: ServiceStub())).parentBuilder.instantiate().childBuilder.instantiate().grandchild.parentBuilder?.instantiate().childBuilder.instantiate().grandchild.parentBuilder?.instantiate()"),
+				DifferentialValueProbe(name: "service read on every lap", expression: "{ let service = ServiceStub(); let parent = Root.mock(safeDIOverrides: .init(service: service)).parentBuilder.instantiate(); return parent.service === service && parent.childBuilder.instantiate().grandchild.parentBuilder?.instantiate().service === service }()", knownRightExpression: "true"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	/// The mock root `Root` receives its own builder, promoted to `mock()`, so it is a member of a loop of builders that
+	/// makes only itself again, and its child `Child` builds `service`, a property nothing fulfills, which `mock()` takes
+	/// as a flat parameter. `Root`'s function reads `mock()`'s binding of it by capture on every lap, as the walk's does:
+	/// the records lay the root out, and its values equal the walk's.
+	@Test
+	mutating func mock_laysOutLoop_whenMockRootReceivingItsOwnBuilderBuildsDependencyNothingFulfillsBeneathIt() async throws {
+		let fixture = [
+			"Root.swift": """
+			public protocol Service: AnyObject {}
+
+			public final class ServiceStub: Service {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(rootBuilder: Instantiator<Root>, child: Child) {
+			        self.rootBuilder = rootBuilder
+			        self.child = child
+			    }
+			    @Received public let rootBuilder: Instantiator<Root>
+			    @Instantiated public let child: Child
+			}
+			""",
+			"Child.swift": """
+			@Instantiable
+			public final class Child: Instantiable {
+			    public init(service: Service?) {
+			        self.service = service
+			    }
+			    @Instantiated(onlyIfAvailable: true) public let service: Service?
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            child: ((Service?) -> Child)? = nil,
+		            rootBuilder: Root.SafeDIMockConfiguration = .init(),
+		            service: Service? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                child: child,
+		                rootBuilder: rootBuilder
+		            )
+		            self.service = service
+		        }
+
+		        var child: ((Service?) -> Child)? { __safeDI_storage.child }
+		        var rootBuilder: Root.SafeDIMockConfiguration { __safeDI_storage.rootBuilder }
+		        let service: Service?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                child: ((Service?) -> Child)?,
+		                rootBuilder: Root.SafeDIMockConfiguration
+		            ) {
+		                self.child = child
+		                self.rootBuilder = rootBuilder
+		            }
+
+		            let child: ((Service?) -> Child)?
+		            let rootBuilder: Root.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let service: Service? = safeDIOverrides.service
+		        func __safeDI_child(safeDIOverrides: ((Service?) -> Child)?) -> Child {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(service) } else { Child(service: service) }
+		        }
+		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
+		        func __safeDI_rootBuilder(safeDIOverrides: Root.SafeDIMockConfiguration) -> Root {
+		            let rootBuilder = Instantiator<Root> {
+		                __safeDI_rootBuilder(safeDIOverrides: safeDIOverrides)
+		            }
+		            let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(rootBuilder, child) } else { Root(rootBuilder: rootBuilder, child: child) }
+		        }
+		        let rootBuilder = Instantiator<Root> {
+		            __safeDI_rootBuilder(safeDIOverrides: safeDIOverrides.rootBuilder)
+		        }
+		        return Root(rootBuilder: rootBuilder, child: child)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            child: ((Service?) -> Child)? = nil,
+		            _ safeDIBuilder: ((Instantiator<Root>, Child) -> Root)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                child: child,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var child: ((Service?) -> Child)? { __safeDI_storage.child }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Instantiator<Root>, Child) -> Root)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                child: ((Service?) -> Child)?,
+		                safeDIBuilder: ((Instantiator<Root>, Child) -> Root)?
+		            ) {
+		                self.child = child
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let child: ((Service?) -> Child)?
+		            let safeDIBuilder: ((Instantiator<Root>, Child) -> Root)?
+		        }
+		    }
+		}
+		#endif
+		""")
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe("Root.mock().rootBuilder.instantiate().rootBuilder.instantiate()"),
+				DifferentialValueProbe("Root.mock(safeDIOverrides: .init(service: ServiceStub())).rootBuilder.instantiate()"),
+				DifferentialValueProbe(name: "service read on every lap", expression: "{ let service = ServiceStub(); let root = Root.mock(safeDIOverrides: .init(service: service)); return root.child.service === service && root.rootBuilder.instantiate().rootBuilder.instantiate().child.service === service }()", knownRightExpression: "true"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
 	/// The mock root alone builds `aBuilder` and `bBuilder`, a loop of `@Sendable` builders whose members take no level: each
 	/// makes the other again. `A` builds itself again through `C` under another label, a cycle of the mock, so `A`'s function
 	/// takes the places the mock entered, and `B`'s function, which makes `A` again, hands them on: the root's override of
