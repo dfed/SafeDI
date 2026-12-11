@@ -865,6 +865,9 @@ struct GraphFuzzerPublicMockDraw {
 			var sharedCallRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockSharedCallCallerFormsRandomSeedMask)
 			drawCallerValueFormsOfSharedCall(random: &sharedCallRandom)
 		}
+		// Drawn after every other draw, from a stream of its own, so that no other graph changes.
+		var sendableErasedBuilderRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockSendableErasedBuilderRandomSeedMask)
+		drawSendableErasedBuildersOfPublicMock(random: &sendableErasedBuilderRandom)
 	}
 
 	/// The files of the graph, each beginning with its module's marker: as drawn, or, for the known-right path of the
@@ -1053,6 +1056,7 @@ struct GraphFuzzerPublicMockDraw {
 	/// Draws a holder of a call of a public mock that one mocked consumer builds inside a `@Sendable` function and another by
 	/// value (`drawSendableHolderOfPublicMockCall`): a roll added after the rest of the draw was pinned.
 	static let publicMockSendableHolderRandomSeedMask: UInt64 = 0x7075626D6B73686C
+	static let publicMockSendableErasedBuilderRandomSeedMask: UInt64 = 0x5365457261734275
 	/// Draws only one configured type two sibling `@Sendable` functions of a public mock build
 	/// (`drawSharedTypeOfTwoSendableFunctions`): a roll added after the rest of the draw was pinned.
 	static let publicMockSharedAcrossSendableFunctionsRandomSeedMask: UInt64 = 0x7075626D6B737366
@@ -2584,6 +2588,76 @@ struct GraphFuzzerPublicMockDraw {
 	/// module-level configuration and `KeywordLocal`'s internal configuration each declare a keyword member, which Swift
 	/// rejects written bare for `Type` and `Protocol`. Never `self`, which the fixture's initializer would take as the name of
 	/// a parameter that hides the instance it assigns to. Every roll is made before any is read.
+	/// A read-review dimension, drawn only while `GraphFuzzerGenerator.drawsReadReviewFinds` is set (off in every corpus),
+	/// in a graph whose types are all `Sendable`: `ErasedHome`, a `.public` type of the declaring module with an
+	/// `internal` initializer, builds `ErasedPanel` through `SendableErasedInstantiator`s fulfilled by it, erased to
+	/// the concrete existential `AnyErasedPanel`, to `any ErasedPanelProtocol`, or both, and in a third of graphs
+	/// through a `SendableInstantiator<ErasedPanel>` beside them, so that one type is built as itself and in its erased
+	/// forms. `ErasedPanel` builds `ErasedPart`, which half the time builds `ErasedPanel` again through an erased
+	/// `Sendable` builder, closing a cycle. `ErasedApp`, a mocked consumer, builds `ErasedHome`, so that its mock calls
+	/// the public mock, and 40 times in 100 builds `ErasedPanel` through its own erased builder too. Every roll is made
+	/// before any is read.
+	private mutating func drawSendableErasedBuildersOfPublicMock(random: inout GraphFuzzerRandomNumberGenerator) {
+		let drawsShape = random.percentChance(50)
+		let formRoll = random.integer(in: 0...2)
+		let buildsPlainBeside = random.percentChance(33)
+		let closesCycle = random.percentChance(50)
+		let consumerBuildsPanel = random.percentChance(40)
+		let consumerModuleRoll = random.integer(in: 0...1)
+		let consumerModules = consumerModules
+		guard GraphFuzzerGenerator.drawsReadReviewFinds, drawsShape, isSendableGraph, !consumerModules.isEmpty, !hasDifferingMockCondition else { return }
+		let consumerModule = consumerModules[consumerModuleRoll % consumerModules.count]
+		let conformances = ["@unchecked Sendable"]
+		let protocolName = name("ErasedPanelProtocol")
+		let erasedName = name("AnyErasedPanel")
+		var panel = InstantiableClass(name: name("ErasedPanel"), conformances: conformances + [protocolName])
+		var part = InstantiableClass(name: name("ErasedPart"), conformances: conformances)
+		let concreteAttribute = "@Instantiated(fulfilledByType: \"\(panel.name)\", erasedToConcreteExistential: true)"
+		let protocolAttribute = "@Instantiated(fulfilledByType: \"\(panel.name)\")"
+		let concreteBuilder = Property(attribute: concreteAttribute, label: "anyErasedPanelBuilder", type: "SendableErasedInstantiator<(), \(erasedName)>")
+		let protocolBuilder = Property(attribute: protocolAttribute, label: "erasedPanelProtocolBuilder", type: "SendableErasedInstantiator<(), any \(protocolName)>")
+		panel.properties = [Property(attribute: "@Instantiated", label: "erasedPart", type: part.name)]
+		if closesCycle {
+			part.properties = [formRoll == 1 ? protocolBuilder : concreteBuilder]
+		}
+		var home = InstantiableClass(name: name("ErasedHome"), conformances: conformances)
+		home.mockGeneration = ".public"
+		// An `internal` initializer, which no consumer module can call, so that a consumer's mock calls the public mock.
+		home.initializerAccess = .internal
+		switch formRoll {
+		case 0:
+			home.properties = [concreteBuilder]
+		case 1:
+			home.properties = [protocolBuilder]
+		default:
+			home.properties = [concreteBuilder, protocolBuilder]
+		}
+		if buildsPlainBeside {
+			home.properties.append(Property(attribute: "@Instantiated", label: "erasedPanelBuilder", type: "SendableInstantiator<\(panel.name)>"))
+		}
+		var app = InstantiableClass(name: name("ErasedApp"), conformances: conformances)
+		app.mockGeneration = "true"
+		app.properties = [Property(attribute: "@Instantiated", label: "erasedHome", type: home.name)]
+		if consumerBuildsPanel {
+			app.properties.append(concreteBuilder)
+		}
+		let erasure: (Rendering) -> String = { rendering in
+			[
+				"\(rendering.modifier(.public))protocol \(protocolName): Sendable {}",
+				"",
+				"\(rendering.modifier(.public))struct \(erasedName): \(protocolName) {",
+				"\t\(rendering.modifier(.public))init(_ value: any \(protocolName)) {",
+				"\t\tself.value = value",
+				"\t}",
+				"",
+				"\t\(rendering.modifier(.public))let value: any \(protocolName)",
+				"}",
+			].joined(separator: "\n")
+		}
+		files.append(File(module: .seamModule, declarations: [Self.renderer(of: home), Self.renderer(of: panel), Self.renderer(of: part), erasure]))
+		files.append(File(module: consumerModule, declarations: [Self.renderer(of: app)]))
+	}
+
 	private mutating func drawKeywordLabeledPublicMock(random: inout GraphFuzzerRandomNumberGenerator) {
 		let drawsShape = random.percentChance(30)
 		let buildsLocal = random.percentChance(40)
