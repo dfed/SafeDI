@@ -635,6 +635,28 @@ enum MockTreeNamesFromWorld {
 		/// (`MockWorldsCandidacies.rowsDeclaration(of:)`).
 		mutating func reachesBeforeNames(of instantiable: Instantiable, from start: DeclarationID) -> Bool {
 			GenerationWork.record(1, by: .readingMockTreeNamesReach)
+			// CHECK ONLY, NOT FOR LANDING: every declaration's answer against the walk from it, outside counted work.
+			if !checkedAll {
+				checkedAll = true
+				GenerationWork.unobserved {
+					for index in 0..<world.declarationCount {
+						let declaration = DeclarationID(index)
+						let fast = answer(of: world.scope(of: declaration).instantiable, from: declaration)
+						var visits = 0
+						var fillVisits = 0
+						let reach = MockTreeNamesFromWorld.reach(of: world.scope(of: declaration).instantiable, world: world, from: declaration, visits: &visits, fillVisits: &fillVisits)
+						if fast != (!reach.holdsSendableWrapperOnCycle && !reach.holdsTwin) {
+							fatalError("REACHCHECK mismatch at \(index)")
+						}
+					}
+				}
+			}
+			return answer(of: instantiable, from: start)
+		}
+
+		private var checkedAll = false
+
+		private mutating func answer(of instantiable: Instantiable, from start: DeclarationID) -> Bool {
 			if componentByDeclaration[Int(start)] < 0 {
 				fold(from: start)
 			}
