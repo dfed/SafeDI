@@ -215,7 +215,7 @@ extension NodeRecords {
 					&& mockLoopMemberIsBuiltOnlyByRoot(field, component: component, in: world)
 			}
 			// A member only the root builds, made again with a level that may be `nil`, reads `mock()`'s field where it is
-			// (`mockLoopLeftOutLevelFieldDefault(of:property:type:in:levels:)`), in the function of each mate that makes it again.
+			// (`mockLoopRebindingArguments`), in the function of each mate that makes it again.
 			let rebindingMates = levels.optionalHomes.contains(home) && mockLoopMemberIsBuiltOnlyByRoot(member, component: component, in: world)
 				? component.filter { world.madeAgainByAnyVariant(from: $0).contains(member) }
 				: []
@@ -1090,11 +1090,15 @@ extension NodeRecords {
 			// (`SendableLoopStruct.Field.isNilWhereLeftOut`) only beside a member that takes them (the branch above): no test
 			// or fuzzer corpus graph draws a loop of plain members whose field is optional for a member taking none.
 			let label = levelFieldLabel(of: member, property: property, in: world, levels: levels)
-			// The level's overrides are optional where its home may be entered left out (`MockLoopLevels.optionalHomes`): the
-			// member is then made again with no override, an empty configuration or no closure, as the branch above enters
-			// it left out.
-			let overrides: ValuePath = if case .optional = level.type {
-				.spliced([.value(.passedArgument(level.parameterName)), .text("?.\(label.spelledAsMemberDeclarationName)")] + mockLoopLeftOutLevelFieldDefault(of: member, property: property, type: type, in: world, levels: levels))
+			// The level's overrides are optional where its home may be entered left out (`MockLoopLevels.optionalHomes`). A
+			// member only the root builds, whose every rebinding the walk closes on the root's function, then reads `mock()`'s
+			// own field. Only such a member reads an optional level here in any test or fuzzer corpus graph: a member others
+			// build, read of an optional level, is a deliberate gap until a graph draws it.
+			let overrides: ValuePath = if case .optional = level.type, mockLoopMemberIsBuiltOnlyByRoot(member, component: Set(levels.componentByMember[member] ?? []), in: world) {
+				.spliced([
+					.value(.passedArgument(level.parameterName)),
+					.text("?.\(label.spelledAsMemberDeclarationName) ?? \(levels.rootOverridesName).\((world.rootLevelNames.nameApart(of: property) ?? property.label).spelledAsMemberDeclarationName)"),
+				])
 			} else {
 				.member(label, of: .passedArgument(level.parameterName))
 			}
@@ -1113,20 +1117,6 @@ extension NodeRecords {
 			arguments.append(PassedArgument(parameterName: level.parameterName, type: level.type, value: .passedArgument(level.parameterName), staysOutsideSendableFunctions: staysOutsideSendableFunctions))
 		}
 		return arguments
-	}
-
-	/// What a rebinding of `member` hands it where the optional level it was handed is `nil`, after ` ?? `: `mock()`'s own
-	/// field for a member only the root builds, whose every rebinding the walk closes on the root's function, which reads
-	/// that field, and otherwise an empty configuration, or nothing for a closure, which makes the member again with no
-	/// override, as the walk does beneath an edge left out.
-	private static func mockLoopLeftOutLevelFieldDefault(of member: DeclarationID, property: Property, type: TypeDescription, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> [ValueSegment] {
-		if mockLoopMemberIsBuiltOnlyByRoot(member, component: Set(levels.componentByMember[member] ?? []), in: world) {
-			[.text(" ?? \(levels.rootOverridesName).\((world.rootLevelNames.nameApart(of: property) ?? property.label).spelledAsMemberDeclarationName)")]
-		} else if isConfigured(member, in: world) {
-			[.text(" ?? "), .value(.emptyInitialization(type))]
-		} else {
-			[]
-		}
 	}
 
 	/// The field of `member`'s home level's overrides that holds its override: its label, but the name apart where its
