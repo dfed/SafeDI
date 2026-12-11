@@ -2643,6 +2643,12 @@ enum GraphFuzzerGenerator {
 	/// cycle's own; on in the draw's own rolls, which generate and compile `SelfScreen`'s mock.
 	@TaskLocal static var drawsTypeBuildingItselfBesideSendableChildWithDefault = false
 
+	/// Whether a graph may gain `PollRoot`'s tree (`addingSendableAutoclosureBeneathNamedCycle`). Off in the corpora, whose
+	/// graphs drew no `PollRoot` until its mock builds a `@Sendable` `@autoclosure` default beneath an edge the
+	/// configurations leave out with the default; on in the draw's own rolls, which lay `PollRoot`'s mock out and compare
+	/// its values.
+	@TaskLocal static var drawsSendableAutoclosureBeneathNamedCycle = false
+
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
 	///   default-valued parameters of a type's initializer, and the parameters of an extension's `instantiate(…)`,
@@ -3103,6 +3109,7 @@ enum GraphFuzzerGenerator {
 			mainActorBuilderRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.mainActorBuilderRandomSeedMask)
 			cycleMockBindingsRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.cycleMockBindingsRandomSeedMask)
 			sendableChildWithDefaultRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.sendableChildWithDefaultRandomSeedMask)
+			namedCyclePollRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.namedCyclePollRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3214,6 +3221,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingRootDeclaringWhatCycleMockBinds(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingTypeBuildingItselfBesideSendableChildWithDefault(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingSendableAutoclosureBeneathNamedCycle(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3772,6 +3781,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingTypeBuildingItselfBesideSendableChildWithDefault`'s choices: whether a graph gains
 		/// `SelfScreen`'s tree, and every shape of it.
 		private var sendableChildWithDefaultRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingSendableAutoclosureBeneathNamedCycle`'s choices: whether a graph gains `PollRoot`'s tree, and
+		/// every shape of it.
+		private var namedCyclePollRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -9689,6 +9701,72 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let sendableChildWithDefaultRandomSeedMask: UInt64 = 0x53656C6653637265
+
+		// MARK: A `@Sendable` `@autoclosure` default beneath a cycle whose names pick the edge left out
+
+		/// Adds, to two base corpus graphs of non-`Sendable` types in twenty-five, `PollRoot`'s tree. `PollRoot`
+		/// (`generateMock: true`) receives the builder of `PollAlpha` or `PollBravo`, which nothing above declares, so its
+		/// mock promotes it; the two build each other through `Instantiator`s, and the one not received builds `PollTicker`,
+		/// an extension whose `instantiate(…)` takes a `@Sendable` `@autoclosure` with a default, directly or beneath
+		/// `PollHolder`. The configurations leave out the edge the cycle's names pick, so where `PollBravo` is received,
+		/// `PollTicker` is reached only beneath the edge left out, has no configuration, and is built with its own default.
+		/// `namedCyclePollRandom` draws only for this pass, after every other, and only in the base corpus.
+		private mutating func addingSendableAutoclosureBeneathNamedCycle(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability == .nonSendable, namedCyclePollRandom.percentChance(8), GraphFuzzerGenerator.drawsSendableAutoclosureBeneathNamedCycle else { return declarations }
+			var declarations = declarations
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			let (entry, other) = namedCyclePollRandom.percentChance(50) ? ("PollAlpha", "PollBravo") : ("PollBravo", "PollAlpha")
+			let ticker = PropertyDeclaration(attribute: "@Instantiated", label: "pollTicker", type: name("PollTicker"))
+			let tickerExtension = """
+			public final class \(name("PollTicker")) {
+			\tpublic init(interval: Int) {
+			\t\tself.interval = interval
+			\t}
+
+			\tpublic let interval: Int
+			}
+
+			@Instantiable
+			extension \(name("PollTicker")): Instantiable {
+			\tpublic static func instantiate(interval: @autoclosure @escaping @Sendable () -> Int = 3) -> \(name("PollTicker")) {
+			\t\t\(name("PollTicker"))(interval: interval())
+			\t}
+			}
+			"""
+			var otherProperties = [PropertyDeclaration(attribute: "@Instantiated", label: "\(entry.prefix(1).lowercased())\(entry.dropFirst())Builder", type: "Instantiator<\(name(entry))>")]
+			var holder: TypeDeclaration?
+			if namedCyclePollRandom.percentChance(50) {
+				otherProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "pollHolderBuilder", type: "Instantiator<\(name("PollHolder"))>"))
+				holder = TypeDeclaration(name: name("PollHolder"), instantiableArguments: [], properties: [ticker], declaresHelperTypes: false)
+			} else {
+				otherProperties.append(ticker)
+			}
+			// The other type's properties in either order, so that no order the walk relies on is always drawn.
+			if namedCyclePollRandom.percentChance(50) {
+				otherProperties.reverse()
+			}
+			declarations.append(TypeDeclaration(name: name("PollRoot"), instantiableArguments: ["generateMock: true"], properties: [
+				PropertyDeclaration(attribute: "@Received", label: "\(entry.prefix(1).lowercased())\(entry.dropFirst())Builder", type: "Instantiator<\(name(entry))>"),
+			], declaresHelperTypes: false))
+			declarations.append(TypeDeclaration(name: name(entry), instantiableArguments: [], properties: [
+				PropertyDeclaration(attribute: "@Instantiated", label: "\(other.prefix(1).lowercased())\(other.dropFirst())Builder", type: "Instantiator<\(name(other))>"),
+			], declaresHelperTypes: false))
+			var otherDeclaration = TypeDeclaration(name: name(other), instantiableArguments: [], properties: otherProperties, declaresHelperTypes: false)
+			if holder == nil {
+				otherDeclaration.additionalDeclarations = [tickerExtension]
+			}
+			declarations.append(otherDeclaration)
+			if var holder {
+				holder.additionalDeclarations = [tickerExtension]
+				declarations.append(holder)
+			}
+			return declarations
+		}
+
+		/// "PollCycl" in ASCII.
+		private static let namedCyclePollRandomSeedMask: UInt64 = 0x506F6C6C4379636C
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
