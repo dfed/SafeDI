@@ -5290,6 +5290,136 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 	// MARK: Tests – A lazy cycle's label passed as the wrapper
 
 	@Test
+	mutating func generate_passesWrappersInstanceAlongCycle_whenOnlyIfAvailableLabelIsDeclaredLazilyInsideCycle() async throws {
+		// `Redeclarer` declares `label` lazily inside the cycle of `Outer` and `Inner`, but `Mid` and `Reader` receive it
+		// only if available: every function of the cycle takes the optional value, and `Redeclarer`'s closing call passes
+		// its wrapper's instance, as 2.4.5 does, so the value is made when that call is.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let label: Label", "@Instantiated let outerBuilder: SendableInstantiator<Outer>", "@Instantiated let midBuilder: SendableInstantiator<Mid>"], conformances: ", Sendable"),
+			seamFixtureType(named: "Outer", isFinalClass: true, declarations: ["@Instantiated let innerBuilder: SendableInstantiator<Inner>", "@Instantiated let readerBuilder: SendableInstantiator<Reader>"], conformances: ", Sendable"),
+			seamFixtureType(named: "Mid", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let label: Label?", "@Instantiated let outerBuilder: SendableInstantiator<Outer>"], conformances: ", Sendable"),
+			seamFixtureType(named: "Inner", isFinalClass: true, declarations: ["@Instantiated let outerBuilder: SendableInstantiator<Outer>", "@Instantiated let lazyBuilder: SendableInstantiator<Redeclarer>"], conformances: ", Sendable"),
+			seamFixtureType(named: "Redeclarer", isFinalClass: true, declarations: ["@Instantiated let label: SendableLazilyInstantiated<Label>", "@Instantiated let innerBuilder: SendableInstantiator<Inner>"], conformances: ", Sendable"),
+			seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let label: Label?"], conformances: ", Sendable"),
+			seamFixtureType(named: "Label", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        let label = Label()
+		        @Sendable nonisolated func __safeDI_outerBuilder(label: Label?) -> Outer {
+		            let innerBuilder = SendableInstantiator<Inner> {
+		                __safeDI_innerBuilder(label: label)
+		            }
+		            let readerBuilder = SendableInstantiator<Reader> {
+		                __safeDI_readerBuilder(label: label)
+		            }
+		            return Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_innerBuilder(label: Label?) -> Inner {
+		            let outerBuilder = SendableInstantiator<Outer> {
+		                __safeDI_outerBuilder(label: label)
+		            }
+		            let lazyBuilder = SendableInstantiator<Redeclarer>(__safeDI_lazyBuilder)
+		            return Inner(outerBuilder: outerBuilder, lazyBuilder: lazyBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_lazyBuilder() -> Redeclarer {
+		            let label = SendableLazilyInstantiated<Label>(__safeDI_label)
+		            let innerBuilder = SendableInstantiator<Inner> {
+		                __safeDI_innerBuilder(label: label.instance)
+		            }
+		            return Redeclarer(label: label, innerBuilder: innerBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_label() -> Label {
+		            Label()
+		        }
+		        @Sendable nonisolated func __safeDI_readerBuilder(label: Label?) -> Reader {
+		            Reader(label: label)
+		        }
+		        let outerBuilder = SendableInstantiator<Outer> {
+		            __safeDI_outerBuilder(label: label)
+		        }
+		        @Sendable nonisolated func __safeDI_midBuilder() -> Mid {
+		            let outerBuilder = SendableInstantiator<Outer> {
+		                __safeDI_outerBuilder(label: label)
+		            }
+		            return Mid(label: label, outerBuilder: outerBuilder)
+		        }
+		        let midBuilder = SendableInstantiator<Mid>(__safeDI_midBuilder)
+		        self.init(label: label, outerBuilder: outerBuilder, midBuilder: midBuilder)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	mutating func generate_passesValueAlongCycle_whenCycleMembersDeclareLabelInTwoLazyWrappers() async throws {
+		// Inside the cycle of `Outer` and `Inner`, `Redeclarer` declares `label` as a `LazilyInstantiated` and
+		// `SRedeclarer` as a `SendableLazilyInstantiated`: no one wrapper serves every call, so every function of the
+		// cycle takes the value, and each closing call passes its wrapper's instance.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let label: Label", "@Instantiated let outerBuilder: Instantiator<Outer>"], conformances: ", Sendable"),
+			seamFixtureType(named: "Outer", isFinalClass: true, declarations: ["@Instantiated let innerBuilder: Instantiator<Inner>", "@Instantiated let readerBuilder: Instantiator<Reader>"], conformances: ", Sendable"),
+			seamFixtureType(named: "Inner", isFinalClass: true, declarations: ["@Instantiated let outerBuilder: Instantiator<Outer>", "@Instantiated let lazyBuilder: Instantiator<Redeclarer>", "@Instantiated let sBuilder: Instantiator<SRedeclarer>"], conformances: ", Sendable"),
+			seamFixtureType(named: "Redeclarer", isFinalClass: true, declarations: ["@Instantiated let label: LazilyInstantiated<Label>", "@Instantiated let innerBuilder: Instantiator<Inner>"], conformances: ", Sendable"),
+			seamFixtureType(named: "SRedeclarer", isFinalClass: true, declarations: ["@Instantiated let label: SendableLazilyInstantiated<Label>", "@Instantiated let innerBuilder: Instantiator<Inner>"], conformances: ", Sendable"),
+			seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Received let label: Label"], conformances: ", Sendable"),
+			seamFixtureType(named: "Label", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        let label = Label()
+		        func __safeDI_outerBuilder(label: Label) -> Outer {
+		            let innerBuilder = Instantiator<Inner> {
+		                __safeDI_innerBuilder(label: label)
+		            }
+		            let readerBuilder = Instantiator<Reader> {
+		                __safeDI_readerBuilder(label: label)
+		            }
+		            return Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder)
+		        }
+		        func __safeDI_innerBuilder(label: Label) -> Inner {
+		            let outerBuilder = Instantiator<Outer> {
+		                __safeDI_outerBuilder(label: label)
+		            }
+		            let lazyBuilder = Instantiator<Redeclarer>(__safeDI_lazyBuilder)
+		            let sBuilder = Instantiator<SRedeclarer>(__safeDI_sBuilder)
+		            return Inner(outerBuilder: outerBuilder, lazyBuilder: lazyBuilder, sBuilder: sBuilder)
+		        }
+		        func __safeDI_lazyBuilder() -> Redeclarer {
+		            let label = LazilyInstantiated<Label>(__safeDI_label)
+		            let innerBuilder = Instantiator<Inner> {
+		                __safeDI_innerBuilder(label: label.instance)
+		            }
+		            return Redeclarer(label: label, innerBuilder: innerBuilder)
+		        }
+		        func __safeDI_sBuilder() -> SRedeclarer {
+		            let label = SendableLazilyInstantiated<Label>(__safeDI_label_)
+		            let innerBuilder = Instantiator<Inner> {
+		                __safeDI_innerBuilder(label: label.instance)
+		            }
+		            return SRedeclarer(label: label, innerBuilder: innerBuilder)
+		        }
+		        func __safeDI_label() -> Label {
+		            Label()
+		        }
+		        @Sendable nonisolated func __safeDI_label_() -> Label {
+		            Label()
+		        }
+		        func __safeDI_readerBuilder(label: Label) -> Reader {
+		            Reader(label: label)
+		        }
+		        let outerBuilder = Instantiator<Outer> {
+		            __safeDI_outerBuilder(label: label)
+		        }
+		        self.init(label: label, outerBuilder: outerBuilder)
+		    }
+		}
+		"""])
+	}
+
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesLazyWrapperAlongCycle_whenTypeInsideCycleDeclaresLabelAsSendableLazilyInstantiated() async throws {
 		// `Redeclarer` declares `label` lazily inside the cycle of `Outer` and `Inner`: every function of the cycle takes the
