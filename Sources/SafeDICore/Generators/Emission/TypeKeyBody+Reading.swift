@@ -409,10 +409,11 @@ extension TypeKeyLayout {
 	}
 
 	/// The body of the nearest enclosing place, from `body` outward, whose function is named `name`, or the root's body
-	/// where none is.
+	/// where none is. A variant's body is never one: the root declares its function under the name the layout claims, not
+	/// its record's, and every call of a variant names it by index (`ClosingPlaceRecord.targetVariant`).
 	func enclosingFunction(named name: String, from body: Int) -> Int {
 		var target = body
-		while target != 0, bodies[target].record?.functionName != name {
+		while target != 0, variantBodies.contains(target) || bodies[target].record?.functionName != name {
 			target = bodies[target].parent
 		}
 		return target
@@ -420,8 +421,8 @@ extension TypeKeyLayout {
 
 	/// The function named `name` that code in `body` calls, as Swift resolves the name: from `body` outward, a function a
 	/// statement of the body declares, at any position, since a local function is in scope throughout the body declaring
-	/// it, then the body's own function. `nil` where no place's function has the name, or a place written as text declares
-	/// it.
+	/// it, then the body's own function, a variant's excepted (`enclosingFunction(named:from:)`). `nil` where no place's
+	/// function has the name, or a place written as text declares it.
 	func resolvedFunction(named name: String, from body: Int) -> ResolvedFunction? {
 		var next: Int? = body
 		while let body = next {
@@ -431,7 +432,7 @@ extension TypeKeyLayout {
 			}
 			if body == 0 {
 				next = nil
-			} else if bodies[body].record?.functionName == name {
+			} else if !variantBodies.contains(body), bodies[body].record?.functionName == name {
 				return .enclosing(body)
 			} else {
 				next = bodies[body].parent

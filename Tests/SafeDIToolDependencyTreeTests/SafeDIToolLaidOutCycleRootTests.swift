@@ -324,6 +324,87 @@ struct SafeDIToolLaidOutCycleRootTests: ~Copyable {
 		""")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_callsFunctionOfRootsLazyValue_whenCycleClosesOnItBeneathFunctionOfSameLabel() async throws {
+		// `Screen` builds a `page: Detail`, which closes on the root's lazy `page` beneath `Shell`'s `page: Panel`, whose
+		// function is declared in the root's body under a name apart. The call builds `Detail`, never `Panel`.
+		try await generate(of: """
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		    @Instantiated let page: LazilyInstantiated<Detail>
+		    @Instantiated let shell: Shell
+		    public init(page: LazilyInstantiated<Detail>, shell: Shell) { self.page = page; self.shell = shell }
+		}
+
+		@Instantiable public final class Shell: Instantiable {
+		    @Instantiated let page: Panel
+		    public init(page: Panel) { self.page = page }
+		}
+
+		@Instantiable public final class Panel: Instantiable {
+		    @Instantiated let screen: Screen
+		    public init(screen: Screen) { self.screen = screen }
+		}
+
+		@Instantiable public final class Screen: Instantiable {
+		    @Instantiated let page: Detail
+		    @Instantiated let nextBuilder: Instantiator<Next>
+		    public init(page: Detail, nextBuilder: Instantiator<Next>) { self.page = page; self.nextBuilder = nextBuilder }
+		}
+
+		@Instantiable public final class Next: Instantiable {
+		    @Instantiated let shell: Shell
+		    public init(shell: Shell) { self.shell = shell }
+		}
+
+		@Instantiable public final class Detail: Instantiable {
+		    @Instantiated let footer: Footer
+		    public init(footer: Footer) { self.footer = footer }
+		}
+
+		@Instantiable public final class Footer: Instantiable {
+		    @Instantiated let screenBuilder: Instantiator<Screen>
+		    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+		}
+		""")
+
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_page() -> Detail {
+		            let footer: Footer = __safeDI_footer()
+		            return Detail(footer: footer)
+		        }
+		        func __safeDI_footer() -> Footer {
+		            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		            return Footer(screenBuilder: screenBuilder)
+		        }
+		        func __safeDI_screenBuilder() -> Screen {
+		            let page: Detail = __safeDI_page()
+		            let nextBuilder = Instantiator<Next>(__safeDI_nextBuilder)
+		            return Screen(page: page, nextBuilder: nextBuilder)
+		        }
+		        func __safeDI_nextBuilder() -> Next {
+		            let shell: Shell = __safeDI_shell()
+		            return Next(shell: shell)
+		        }
+		        func __safeDI_shell() -> Shell {
+		            let page: Panel = __safeDI_page_()
+		            return Shell(page: page)
+		        }
+		        func __safeDI_page_() -> Panel {
+		            let screen: Screen = __safeDI_screenBuilder()
+		            return Panel(screen: screen)
+		        }
+		        let page = LazilyInstantiated<Detail>(__safeDI_page)
+		        let shell: Shell = __safeDI_shell()
+		        self.init(page: page, shell: shell)
+		    }
+		}
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
