@@ -1090,12 +1090,17 @@ extension NodeRecords {
 			// A member read here takes no places entered, and its struct field is `nil` where left out
 			// (`SendableLoopStruct.Field.isNilWhereLeftOut`) only beside a member that takes them (the branch above): no test
 			// or fuzzer corpus graph draws a loop of plain members whose field is optional for a member taking none.
+			let overrides: ValuePath = .member(levelFieldLabel(of: member, property: property, in: world, levels: levels), of: levelRead)
 			arguments.append(PassedArgument(
 				parameterName: ReservedName.mockOverridesParameterName,
 				type: type,
-				value: .member(levelFieldLabel(of: member, property: property, in: world, levels: levels), of: levelRead),
+				value: overrides,
 				staysOutsideSendableFunctions: staysOutsideSendableFunctions,
 			))
+			// After its overrides, a member is handed each field its construction passes to a `@Sendable` `@autoclosure`
+			// (`handsSendableAutoclosureFieldsToItsFunction(_:in:)`), read of the level's field, as every other call of its
+			// function hands it.
+			arguments += sendableAutoclosureFieldArguments(of: member, readOf: overrides, hasConfiguration: slots?.hasConfigurationByDeclaration[Int(member)] ?? true, staysOutsideSendableFunctions: staysOutsideSendableFunctions, in: world).map(\.argument)
 		}
 		if levels.takingLevel.contains(member), !levels.membersTakingNoLevel.contains(member) {
 			arguments.append(PassedArgument(parameterName: level.parameterName, type: level.type, value: levelRead, staysOutsideSendableFunctions: staysOutsideSendableFunctions))
