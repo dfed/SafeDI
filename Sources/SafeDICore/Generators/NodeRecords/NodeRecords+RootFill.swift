@@ -1646,7 +1646,10 @@ struct FillCallerSources {
 	/// (`NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf:of:variant:in:)`). A fill's node is one variant for every
 	/// route to it, keyed by the route met first, while its function takes the wrapper where any route hands it one: what
 	/// the fill takes of the label is its function's parameter (`fillParameter(ofLabel:fill:)`).
-	private func nearestDeclaration(of label: String, above variant: VariantID) -> Property? {
+	/// - Parameter readsOnlyBindingsUnderLabel: Whether only a declaration bound under the label answers, so that its declared
+	///   type is what the label names in the body: neither what the mock's body is declared inside nor what the mock's root
+	///   binds apart (`v1_lazilyInstantiated` beside the instance `mock()` takes, `MockRootNames.bindingNameApart(of:)`).
+	private func nearestDeclaration(of label: String, above variant: VariantID, readsOnlyBindingsUnderLabel: Bool = false) -> Property? {
 		let number = ownDeclarations.number(ofLabel: label)
 		var variant = variant
 		// The types on a cycle the walk passes before it meets a declaration, nearest first: each is built by a function a
@@ -1654,17 +1657,20 @@ struct FillCallerSources {
 		var cycleMembersPassed = [DeclarationID]()
 		while let (caller, _) = callerByVariant[Int(variant)] {
 			let binder = world.declaration(of: caller)
-			if let declared = ownDeclarations.built(number, by: binder) {
+			if readsOnlyBindingsUnderLabel, binder == world.rootDeclaration, !FillFacts.mockRootBindingsApart(ofLabel: label, in: world).isEmpty {
+				return nil
+			} else if let declared = ownDeclarations.built(number, by: binder) {
 				return declaration(declared, seenThrough: cycleMembersPassed)
 			} else if let bound = fillBinding(ofLabel: label, fill: caller) {
 				return declaration(bound, seenThrough: cycleMembersPassed)
 			} else if let declared = receivedDeclaration(number, by: binder) {
 				if let answered = fillParameter(ofLabel: label, fill: caller) ?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world) {
 					return declaration(answered, seenThrough: cycleMembersPassed)
-				} else if cycleMembersPassed.isEmpty, declared.typeDescription.isOptional, let above = nearestDeclaration(of: label, above: caller), above.typeDescription == declared.typeDescription.unwrapped {
+				} else if cycleMembersPassed.isEmpty, declared.typeDescription.isOptional, let above = nearestDeclaration(of: label, above: caller, readsOnlyBindingsUnderLabel: true), above.typeDescription == declared.typeDescription.unwrapped {
 					// A receive of an optional form binds nothing of its own: the label names the declaration above it, which
 					// generated code reads, so where that is the non-optional form the receive is answered by, the body reads it
-					// as declared there (a `LazilyInstantiated` whose instance a required read takes as `.instance`).
+					// as declared there (a `LazilyInstantiated` whose instance a required read takes as `.instance`). Only a
+					// declaration bound under the label answers so: a mock binds one under a name apart where it names it apart.
 					return above
 				} else {
 					return declaration(declared, seenThrough: cycleMembersPassed)
@@ -1676,6 +1682,7 @@ struct FillCallerSources {
 				variant = caller
 			}
 		}
+		guard !readsOnlyBindingsUnderLabel else { return nil }
 		return rootDeclarations.first { $0.label == label }.map { declaration($0, seenThrough: cycleMembersPassed) }
 	}
 
