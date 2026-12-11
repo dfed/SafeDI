@@ -1,0 +1,117 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+/// The places a mock's cycle built two ways enters where its members' trees read a label only through a call that
+/// re-enters a fill: 2.4.5 nests each member's function in the body of the place that first builds it, so the call
+/// re-entering the fill reads the label that place captured, and a call that closes the cycle on a place above returns
+/// to that place's function, with what it captured. The per-type plan has one function per member, which every call of
+/// the member reaches, whether 2.4.5 would return to a place above or build a new one there: only the mock, as it runs,
+/// knows which. So each member's function takes the places entered above it (`MockEnteredPlacesDeclaration`), each
+/// place under its member's slot holding the labels it captured, and a call enters its callee's slot: where the slot is
+/// entered above, the call returns to that place, with the places as they were there, and otherwise it enters a new one
+/// holding the call's own nearest declarations. What a place holds is the captured labels alone, so the record grows with
+/// the labels a fill reads, never with the paths.
+extension NodeRecords {
+	/// The labels each member of `cycleVariants` captures: each one a call closing on the member passes because a body
+	/// between declares it (`labelsDeclaredBetween`), which the member's tree reads, and which no declaration reachable
+	/// from the members, other than through a re-entered fill, receives. Empty where the world re-enters no fill or no
+	/// member captures a label.
+	static func labelsCapturedFromReenteredFills(cycleVariants: [VariantID], labelsDeclaredBetween: [Set<String>], in world: some NodeRecordSources) -> [VariantID: [String]] {
+		guard !cycleVariants.isEmpty, let whole = world.wholeWorld, whole.holdsReenteredFill else { return [:] }
+		// The labels a declaration the members reach without re-entering a fill receives, which 2.4.5 passes each call's
+		// nearest declaration of, as the per-type plan does.
+		var receivedOutsideFills = Set<String>()
+		var isVisited = [Bool](repeating: false, count: world.declarationCount)
+		var pending = cycleVariants.map(world.declaration(of:))
+		while let declaration = pending.popLast() {
+			guard !isVisited[Int(declaration)] else { continue }
+			isVisited[Int(declaration)] = true
+			for dependency in world.scope(of: declaration).instantiable.dependencies {
+				switch dependency.source {
+				case .received:
+					receivedOutsideFills.insert(dependency.property.label)
+				case let .aliased(fulfillingProperty, _, _):
+					receivedOutsideFills.insert(fulfillingProperty.label)
+				case .instantiated, .forwarded:
+					break
+				}
+			}
+			for (edgeIndex, child) in world.edges(from: declaration).enumerated() where !whole.isReenteredFill(from: declaration, edgeIndex: edgeIndex) {
+				pending.append(child)
+			}
+		}
+		var captured = [VariantID: [String]]()
+		for variant in cycleVariants {
+			let labelsRead = Set(world.reads(of: world.declaration(of: variant)).map { world.text(ofLabel: world.read($0).label) })
+			let labels = labelsDeclaredBetween[Int(variant)].intersection(labelsRead).subtracting(receivedOutsideFills)
+			if !labels.isEmpty {
+				captured[variant] = labels.sorted()
+			}
+		}
+		guard !captured.isEmpty else { return [:] }
+		for variant in cycleVariants where captured[variant] == nil {
+			captured[variant] = []
+		}
+		return captured
+	}
+
+	/// The places that bind each of `captured`, a member's captured labels, of the places its function is handed, first in
+	/// its body: the one label is what the place holds, and several are the members of the tuple it holds.
+	static func capturedLabelBindings(of captured: [TypeFactsParameter]) -> [GeneratedCode] {
+		let configuration = "\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredConfigurationMemberName)"
+		return captured.enumerated().map { position, parameter in
+			let property = parameter.property
+			let value = captured.count == 1 ? configuration : "\(configuration).\(position)"
+			let text = "let \(property.label): \(property.typeDescription.asSource) = \(value)"
+			return .place(PlacePlan(code: .text("\(text)\n"), record: .alias(AliasPlaceRecord(property: property, fulfillingProperty: nil, text: text, reads: []))))
+		}
+	}
+
+	/// The places a call of the member at `slot` hands its function: those `takesPlaces`'s body holds, its function's own
+	/// or else `mock()`'s with none entered, with the member's slot entered, holding the call's `handed` reads of the labels
+	/// the member captures, `captured`, or `()` where it captures none.
+	static func capturedPlacesArgument(slot: Int, captured: [TypeFactsParameter], handed: [PlaceRead], takesPlaces: Bool) -> PassedArgument {
+		let held: ValuePath = takesPlaces ? .passedArgument(ReservedName.mockEnteredPlacesParameterName) : .rootDeclaration(ReservedName.mockEnteredPlacesParameterName)
+		let configurationType: TypeDescription
+		let value: ValuePath
+		switch captured.count {
+		case 0:
+			configurationType = .simple(name: "Void")
+			value = .spliced([.text("()")])
+		case 1:
+			configurationType = captured[0].property.typeDescription
+			value = handed.first.map(ValuePath.read) ?? .spliced([.text("nil")])
+		default:
+			configurationType = .tuple(captured.map { TypeDescription.TupleElement(label: nil, $0.property.typeDescription) })
+			var segments = [ValueSegment.text("(")]
+			for (position, read) in handed.enumerated() {
+				segments.append(.value(.read(read)))
+				segments.append(.text(position == handed.count - 1 ? ")" : ", "))
+			}
+			value = .spliced(segments)
+		}
+		return PassedArgument(
+			parameterName: ReservedName.mockEnteredPlacesParameterName,
+			type: .simple(name: ReservedName.mockEnteredTypeName, generics: [configurationType]),
+			value: .callHanding(ReservedName.mockEnteringFunctionName, of: held, slot: slot, value: value, flags: []),
+			staysOutsideSendableFunctions: true,
+		)
+	}
+}
