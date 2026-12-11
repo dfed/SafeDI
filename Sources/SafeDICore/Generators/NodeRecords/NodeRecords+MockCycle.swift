@@ -433,11 +433,12 @@ extension NodeRecords {
 			}
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}
-		// The root's body hands such a node the members of its own configuration. A node built in a `@Sendable` wrapper reads
-		// them in the wrapper's closure, which cannot capture the configuration, which is not `Sendable`: the root binds each
-		// member to a local before it, as the node's first parent's body binds those it hands its function
+		// The root's body, or a plain parent's outside every extraction, hands such a node the members of the configuration
+		// it holds (`handsMembersOfOwnConfiguration(_:in:)`). A node built in a `@Sendable` wrapper reads them in the
+		// wrapper's closure, which cannot capture the configuration, which is not `Sendable`: the body binds each member to a
+		// local before it, as the node's first parent's body binds those it hands its function
 		// (`publicMockSendableLocals(of:labeled:in:)`).
-		if parent == world.rootDeclaration, let values = publicMockRootHandedFields(to: declaration, in: world, overrides: overrides) {
+		if handsMembersOfOwnConfiguration(parent, in: world), let values = publicMockRootHandedFields(to: declaration, in: world, overrides: overrides) {
 			var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
 			guard built.isSendable, let label = world.property(of: declaration)?.label else {
 				built.passedArguments = zip(built.passedArguments, values).map { argument, value in
