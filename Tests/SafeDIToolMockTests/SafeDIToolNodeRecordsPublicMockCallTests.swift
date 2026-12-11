@@ -446,6 +446,81 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
+	/// The graph of `mock_triesPassedValueAtCallOfEachFunction_whenPublicMockBuildsPromotedCallsInFunctionsRebindingLabelSpelledTwoWays`,
+	/// with each type carrying a marker. `Desk` holds the `Reader` and the `Writer` `mock()` is passed, and builds each one it
+	/// is not passed, passing both, one, or neither.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_holdsEachPassedValueAndBuildsTheOthers_whenPublicMockBuildsPromotedCallsInFunctionsRebindingLabelSpelledTwoWays() async throws {
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Reader.swift": """
+			import SafeDI
+
+			public protocol Marked: AnyObject {
+			    var marker: String { get set }
+			}
+
+			public func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
+			    value.marker = marker
+			    return value
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Reader: Instantiable, Marked {
+			    package init(count: Swift.Int?) { self.count = count }
+			    @Received(onlyIfAvailable: true) let count: Swift.Int?
+			    public var marker = "built"
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Writer: Instantiable, Marked {
+			    package init(count: Int?) { self.count = count }
+			    @Received(onlyIfAvailable: true) let count: Int?
+			    public var marker = "built"
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Desk.swift": """
+			import Feature
+			import SafeDI
+
+			@Instantiable(generateMock: .public)
+			public final class Desk: Instantiable {
+			    public init(reader: Reader, writer: Writer) { self.reader = reader; self.writer = writer }
+			    @Received public let reader: Reader
+			    @Received public let writer: Writer
+			}
+			"""], dependencies: ["Feature"]),
+		]
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let output = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+		}
+		let probes = [
+			("neither", "Desk.mock()"),
+			("reader", "Desk.mock(reader: marked(Reader.mock(), \"passed reader\"))"),
+			("writer", "Desk.mock(writer: marked(Writer.mock(), \"passed writer\"))"),
+			("both", "Desk.mock(reader: marked(Reader.mock(), \"passed reader\"), writer: marked(Writer.mock(), \"passed writer\"))"),
+		]
+		var descriptionsByProbe = [String: String]()
+		for (name, expression) in probes {
+			let description = try await DifferentialValueOracle.describe(
+				DifferentialValuePath(output: output, modules: modules),
+				probes: [DifferentialValueProbe(name: name, expression: "{ let desk = \(expression); return desk.reader.marker + \"/\" + desk.writer.marker }()")],
+				filesToDelete: &filesToDelete,
+			)
+			// Nothing is described where compile verification is off.
+			guard let description else { return }
+			descriptionsByProbe[name] = description
+		}
+		#expect(descriptionsByProbe == [
+			"neither": "probe neither\nString \"built/built\"\n",
+			"reader": "probe reader\nString \"passed reader/built\"\n",
+			"writer": "probe writer\nString \"built/passed writer\"\n",
+			"both": "probe both\nString \"passed reader/passed writer\"\n",
+		])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenCallIsHeldLazily() async throws {
