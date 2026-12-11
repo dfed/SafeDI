@@ -1164,6 +1164,8 @@ struct NodeRecords: Sendable {
 		// receive.
 		let followedLabels = holdsCycle ? onlyIfAvailableAnswers.followedLabels : []
 		var nearestDeclarations = [CallIntoCycle: [String: NearestDeclaration]]()
+		// What each call that closes a cycle on a variant sees of the followed labels, by the variant closed on.
+		var nearestDeclarationsSeenByClosersOf = [VariantID: [[String: NearestDeclaration]]]()
 		// Each place's parent and depth along the walk, by which a call's frames are found again once every function's
 		// parameters are known.
 		var walkParent = [VariantID](repeating: -1, count: followedLabels.isEmpty ? 0 : world.variantCount)
@@ -1326,6 +1328,7 @@ struct NodeRecords: Sendable {
 					}
 					if !followedLabels.isEmpty {
 						nearestDeclarations[.closer(inBodyOf: top.variant, entry: stack[stack.count - 1].entries.count)] = top.nearestFollowedDeclarations
+						nearestDeclarationsSeenByClosersOf[callee, default: []].append(top.nearestFollowedDeclarations)
 						let declarations = world.edges(from: world.declaration(of: top.variant))
 						if let property = followedProperty(of: declarations[declarations.startIndex + top.edgeIndices[top.next]]) {
 							stack[stack.count - 1].nearestFollowedDeclarations[property.label] = NearestDeclaration(depth: stack.count - 1, property: property)
@@ -1927,7 +1930,12 @@ struct NodeRecords: Sendable {
 				let passedOn = world.scope(of: world.declaration(of: variant)).instantiable.dependencies.compactMap { dependency in
 					dependency.source == .received(onlyIfAvailable: true) ? dependency.property.label : nil
 				}
-				let labels = labelsDeclaredBetweenReceivedOnlyIfAvailable(by: variant).intersection(passedOn)
+				// A label whose nearest declaration a call closing on the variant sees still being built is passed `nil` there, as the
+				// first call's answer is.
+				let closersSee = nearestDeclarationsSeenByClosersOf[variant] ?? []
+				let labels = labelsDeclaredBetweenReceivedOnlyIfAvailable(by: variant).intersection(passedOn).filter { label in
+					closersSee.allSatisfy { $0[label]?.property != nil }
+				}
 				if !labels.isEmpty {
 					recordMaker.labelsReadByNameWhereCallsCloseOn[variant] = labels
 				}
