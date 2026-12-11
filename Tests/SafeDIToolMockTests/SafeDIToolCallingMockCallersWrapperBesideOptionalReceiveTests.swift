@@ -1133,6 +1133,406 @@ struct SafeDIToolCallingMockCallersWrapperBesideOptionalReceiveTests: ~Copyable 
 		"""])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsMockParameter_whenCycleMemberBetweenTakesNoParameterOfLabelMockBindsApart() async throws {
+		// As `generate_readsMockParameter_whenTypeAboveOptionalReceiveRequiresWrapperMockBindsApart`, but `Middle` builds
+		// `Screen` through `Loop`, which a lazy cycle closes on (`Loop` builds `Next` through an instantiator, and `Next`
+		// builds `Loop`). `Loop`’s function takes nothing of `session`, so `session` still names the value `mock()` takes,
+		// and the fill passes `Reader` that value, as 2.4.6 does.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.modulesWhereCycleMemberBetweenTakesNoParameterOfLabel, integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+		#if canImport(Shelf)
+		import Shelf
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            middle: Middle.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                middle: middle
+		            )
+		        }
+
+		        var middle: Middle.SafeDIMockConfiguration { __safeDI_storage.middle }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                middle: Middle.SafeDIMockConfiguration
+		            ) {
+		                self.middle = middle
+		            }
+
+		            let middle: Middle.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        rowBuilder: (() -> any Row)? = nil,
+		        session: Session,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let session_lazilyInstantiated = LazilyInstantiated<Session> { session }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_loop(__safeDI_entered: __safeDI_Entered<Loop.SafeDIMockConfiguration>) -> Loop {
+		            let screen: Screen = __safeDI_screen(safeDIOverrides: __safeDI_entered.configuration.screen)
+		            let nextBuilder = Instantiator<Next> { __safeDI_nextBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.nextBuilder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screen, nextBuilder) } else { Loop(screen: screen, nextBuilder: nextBuilder) }
+		        }
+		        func __safeDI_nextBuilder(__safeDI_entered: __safeDI_Entered<Next.SafeDIMockConfiguration>) -> Next {
+		            let loop: Loop = __safeDI_loop(__safeDI_entered: __safeDI_entered.entering(0, Loop.SafeDIMockConfiguration()))
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(loop) } else { Next(loop: loop) }
+		        }
+		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+		            func __safeDI_shelf() -> Shelf {
+		                func __safeDI_rowBuilder_Feed_Page_Scope_row(_ scope: Feed.SafeDIMockScope_Row.Page_Scope.row_Values) -> any Row {
+		                    func __safeDI_row() -> DefaultRow {
+		                        let reader = Reader(session: session)
+		                        return DefaultRow(reader: reader)
+		                    }
+		                    let row: any Row = __safeDI_row()
+		                    return row
+		                }
+		                func __safeDI_rowBuilder_Shelf() -> Shelf.SafeDIMockScope_Row.__safeDI_Builder<any Row> {
+		                    .init(feedBuilder: { _ in __safeDI_rowBuilder_Feed() })
+		                }
+		                func __safeDI_rowBuilder_Feed() -> Feed.SafeDIMockScope_Row.__safeDI_Builder<any Row> {
+		                    .init(pagesBuilder: { _ in __safeDI_rowBuilder_Feed_Pages_Scope() })
+		                }
+		                func __safeDI_rowBuilder_Feed_Pages_Scope() -> Feed.SafeDIMockScope_Row.Pages_Scope.__safeDI_Builder<any Row> {
+		                    .init(pageBuilder: { _ in __safeDI_rowBuilder_Feed_Page_Scope() })
+		                }
+		                func __safeDI_rowBuilder_Feed_Page_Scope() -> Feed.SafeDIMockScope_Row.Page_Scope.__safeDI_Builder<any Row> {
+		                    .init(row: { scope in __safeDI_rowBuilder_Feed_Page_Scope_row(scope) })
+		                }
+		                _ = Shelf.__safeDI_Shelf_mock_3A4AAFEE6F0CAA1F.self // If this line does not compile, compile the code SafeDI generates for module Shelf into Shelf: under Bazel, add Shelf’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return Shelf.__safeDI_mock(rowBuilder: rowBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_rowBuilder_Shelf(), session: session_lazilyInstantiated, safeDIOverrides: safeDIOverrides.shelf)
+		            }
+		            let shelf: Shelf = __safeDI_shelf()
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session_lazilyInstantiated, shelf) } else { Screen(session: session_lazilyInstantiated, shelf: shelf) }
+		        }
+		        func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let loop: Loop = __safeDI_loop(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.loop))
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(loop, session_lazilyInstantiated) } else { Middle(loop: loop, session: session_lazilyInstantiated) }
+		        }
+		        let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
+		        return Root(middle: middle, session: session_lazilyInstantiated)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            shelf: Shelf.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                shelf: shelf
+		            )
+		        }
+
+		        var shelf: Shelf.SafeDIOverrides { __safeDI_storage.shelf }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                shelf: Shelf.SafeDIOverrides
+		            ) {
+		                self.shelf = shelf
+		            }
+
+		            let shelf: Shelf.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        rowBuilder: (() -> any Row)? = nil,
+		        session: Session,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let session_lazilyInstantiated = LazilyInstantiated<Session> { session }
+		        func __safeDI_shelf() -> Shelf {
+		            func __safeDI_rowBuilder_Feed_Page_Scope_row(_ scope: Feed.SafeDIMockScope_Row.Page_Scope.row_Values) -> any Row {
+		                func __safeDI_row() -> DefaultRow {
+		                    let reader = Reader(session: session)
+		                    return DefaultRow(reader: reader)
+		                }
+		                let row: any Row = __safeDI_row()
+		                return row
+		            }
+		            func __safeDI_rowBuilder_Shelf() -> Shelf.SafeDIMockScope_Row.__safeDI_Builder<any Row> {
+		                .init(feedBuilder: { _ in __safeDI_rowBuilder_Feed() })
+		            }
+		            func __safeDI_rowBuilder_Feed() -> Feed.SafeDIMockScope_Row.__safeDI_Builder<any Row> {
+		                .init(pagesBuilder: { _ in __safeDI_rowBuilder_Feed_Pages_Scope() })
+		            }
+		            func __safeDI_rowBuilder_Feed_Pages_Scope() -> Feed.SafeDIMockScope_Row.Pages_Scope.__safeDI_Builder<any Row> {
+		                .init(pageBuilder: { _ in __safeDI_rowBuilder_Feed_Page_Scope() })
+		            }
+		            func __safeDI_rowBuilder_Feed_Page_Scope() -> Feed.SafeDIMockScope_Row.Page_Scope.__safeDI_Builder<any Row> {
+		                .init(row: { scope in __safeDI_rowBuilder_Feed_Page_Scope_row(scope) })
+		            }
+		            _ = Shelf.__safeDI_Shelf_mock_3A4AAFEE6F0CAA1F.self // If this line does not compile, compile the code SafeDI generates for module Shelf into Shelf: under Bazel, add Shelf’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Shelf.__safeDI_mock(rowBuilder: rowBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_rowBuilder_Shelf(), session: session_lazilyInstantiated, safeDIOverrides: safeDIOverrides.shelf)
+		        }
+		        let shelf: Shelf = __safeDI_shelf()
+		        return Screen(session: session_lazilyInstantiated, shelf: shelf)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            shelf: Shelf.SafeDIOverrides = .init(),
+		            _ safeDIBuilder: ((LazilyInstantiated<Session>?, Shelf) -> Screen)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                shelf: shelf,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var shelf: Shelf.SafeDIOverrides { __safeDI_storage.shelf }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((LazilyInstantiated<Session>?, Shelf) -> Screen)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                shelf: Shelf.SafeDIOverrides,
+		                safeDIBuilder: ((LazilyInstantiated<Session>?, Shelf) -> Screen)?
+		            ) {
+		                self.shelf = shelf
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let shelf: Shelf.SafeDIOverrides
+		            let safeDIBuilder: ((LazilyInstantiated<Session>?, Shelf) -> Screen)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Next {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            _ safeDIBuilder: ((Loop) -> Next)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Loop) -> Next)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                safeDIBuilder: ((Loop) -> Next)?
+		            ) {
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let safeDIBuilder: ((Loop) -> Next)?
+		        }
+		    }
+		}
+
+		extension Loop {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            screen: Screen.SafeDIMockConfiguration = .init(),
+		            nextBuilder: Next.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Screen, Instantiator<Next>) -> Loop)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen,
+		                nextBuilder: nextBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var screen: Screen.SafeDIMockConfiguration { __safeDI_storage.screen }
+		        var nextBuilder: Next.SafeDIMockConfiguration { __safeDI_storage.nextBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Screen, Instantiator<Next>) -> Loop)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: Screen.SafeDIMockConfiguration,
+		                nextBuilder: Next.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Screen, Instantiator<Next>) -> Loop)?
+		            ) {
+		                self.screen = screen
+		                self.nextBuilder = nextBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let screen: Screen.SafeDIMockConfiguration
+		            let nextBuilder: Next.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Screen, Instantiator<Next>) -> Loop)?
+		        }
+		    }
+		}
+
+		extension Middle {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            loop: Loop.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Loop, LazilyInstantiated<Session>) -> Middle)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                loop: loop,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var loop: Loop.SafeDIMockConfiguration { __safeDI_storage.loop }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Loop, LazilyInstantiated<Session>) -> Middle)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                loop: Loop.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Loop, LazilyInstantiated<Session>) -> Middle)?
+		            ) {
+		                self.loop = loop
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let loop: Loop.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Loop, LazilyInstantiated<Session>) -> Middle)?
+		        }
+		    }
+		}
+
+		final class __safeDI_Made<Configuration> {
+		    init(_ make: @escaping () -> Configuration) {
+		        self.make = make
+		    }
+		    lazy var configuration: Configuration = make()
+		    let make: () -> Configuration
+		}
+		struct __safeDI_Configured<Configuration> {
+		    let made: __safeDI_Made<Configuration>
+		}
+		final class __safeDI_Place {
+		    let slot: Int?
+		    let isNearestOfType: Bool
+		    let configured: Any
+		    let above: __safeDI_Place?
+		    let jump: __safeDI_Place?
+		    let nearestOfTypeAbove: __safeDI_Place?
+		    let configuredType: ObjectIdentifier
+		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		    let depth: Int
+		    let entered0: UInt64
+		    init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+		        self.slot = slot
+		        self.isNearestOfType = isNearestOfType
+		        self.configured = configured
+		        self.above = above
+		        let depthAbove = above?.depth ?? 0
+		        let near = above?.jump
+		        let nearDepth = near?.depth ?? 0
+		        depth = depthAbove + 1
+		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		        nearestOfTypeAbove = nearestAbove
+		        configuredType = ObjectIdentifier(type(of: configured))
+		        if isNearestOfType, let nearestAbove {
+		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		            nearestOfEachTypeAbove = nearestOfEachType
+		        } else {
+		            nearestOfEachTypeAbove = [:]
+		        }
+		        let word = slot.map { $0 >> 6 } ?? -1
+		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		    }
+		    func has(_ slot: Int) -> Bool {
+		        let bit: UInt64 = 1 << UInt64(slot & 63)
+		        switch slot >> 6 {
+		        case 0: return entered0 & bit != 0
+		        default: return false
+		        }
+		    }
+		}
+		struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+		        self.init(made: __safeDI_Made(configuration), top: top)
+		    }
+		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+		        self.made = made
+		        self.top = top
+		    }
+		    let made: __safeDI_Made<Configuration>
+		    var configuration: Configuration { made.configuration }
+		    let top: __safeDI_Place?
+		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		        if let candidate = place, candidate.configuredType != type {
+		            place = candidate.nearestOfEachTypeAbove[type]
+		        }
+		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		        return found.made
+		    }
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		        if var place = top, place.has(slot) {
+		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                place = next
+		            }
+		            if let found = place.configured as? __safeDI_Configured<Handed> {
+		                return .init(made: found.made, top: place)
+		            }
+		        }
+		        if nearestOfType, let nearest = nearest(Handed.self) {
+		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
+		        }
+		        let made = __safeDI_Made(handed)
+		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+		    }
+		}
+		#endif
+
+		"""])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -1398,6 +1798,83 @@ struct SafeDIToolCallingMockCallersWrapperBesideOptionalReceiveTests: ~Copyable 
 		    }
 
 		    @Instantiated let pane: Pane
+		    @Received let session: LazilyInstantiated<Session>
+		}
+		""",
+	)
+
+	/// The modules above where `Middle` instantiates `Loop`, which instantiates `Screen` and `nextBuilder:
+	/// Instantiator<Next>`, and `Next` instantiates `Loop`, closing a lazy cycle whose members declare nothing of `session`.
+	private static let modulesWhereCycleMemberBetweenTakesNoParameterOfLabel = fixtures(
+		coreFile: """
+		import SafeDI
+
+		public protocol Row {}
+
+		@Instantiable
+		public final class Session: Instantiable {
+		    public init(id: Int) {
+		        self.id = id
+		    }
+
+		    @Forwarded let id: Int
+		}
+		""",
+		feedFile: """
+		import SafeDI
+
+		@Instantiable(generateMock: .public)
+		public final class Feed: Instantiable {
+		    init(pagesBuilder: Instantiator<Pages>) {
+		        self.pagesBuilder = pagesBuilder
+		    }
+
+		    @Instantiated let pagesBuilder: Instantiator<Pages>
+		}
+		""",
+		rootFile: """
+		import Core
+		import SafeDI
+
+		@Instantiable
+		public final class Loop: Instantiable {
+		    public init(screen: Screen, nextBuilder: Instantiator<Next>) {
+		        self.screen = screen
+		        self.nextBuilder = nextBuilder
+		    }
+
+		    @Instantiated let screen: Screen
+		    @Instantiated let nextBuilder: Instantiator<Next>
+		}
+
+		@Instantiable
+		public final class Next: Instantiable {
+		    public init(loop: Loop) {
+		        self.loop = loop
+		    }
+
+		    @Instantiated let loop: Loop
+		}
+
+		@Instantiable
+		public final class Middle: Instantiable {
+		    public init(loop: Loop, session: LazilyInstantiated<Session>) {
+		        self.loop = loop
+		        self.session = session
+		    }
+
+		    @Instantiated let loop: Loop
+		    @Received let session: LazilyInstantiated<Session>
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(middle: Middle, session: LazilyInstantiated<Session>) {
+		        self.middle = middle
+		        self.session = session
+		    }
+
+		    @Instantiated let middle: Middle
 		    @Received let session: LazilyInstantiated<Session>
 		}
 		""",

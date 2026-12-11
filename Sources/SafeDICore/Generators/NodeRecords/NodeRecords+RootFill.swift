@@ -1661,6 +1661,8 @@ struct FillCallerSources {
 		// The types on a cycle the walk passes before it meets a declaration, nearest first: each is built by a function a
 		// lazy cycle closes on, which may take the label as a parameter.
 		var cycleMembersPassed = [DeclarationID]()
+		// Whether the function of a cycle member passed takes the label as a parameter, which binds it beneath that member.
+		var cycleMemberPassedTakesLabel = false
 		// The optional receive the walk passed, with no cycle member beneath it, looking for the declaration bound under the
 		// label above it.
 		var optionalReceive: Property?
@@ -1684,7 +1686,7 @@ struct FillCallerSources {
 				} else if optionalReceive == nil, cycleMembersPassed.isEmpty, declared.typeDescription.isOptional {
 					optionalReceive = declared
 					variant = caller
-				} else if optionalReceive != nil, cycleMembersPassed.isEmpty, binder != world.rootDeclaration, ownDeclarations.received(number, by: binder, forwardedOnly: true) == nil {
+				} else if optionalReceive != nil, !cycleMemberPassedTakesLabel, binder != world.rootDeclaration, ownDeclarations.received(number, by: binder, forwardedOnly: true) == nil {
 					// A type below the mock's root that receives the label binds nothing under it.
 					variant = caller
 				} else {
@@ -1693,6 +1695,7 @@ struct FillCallerSources {
 			} else {
 				if world.isOnCycle(binder) {
 					cycleMembersPassed.append(binder)
+					cycleMemberPassedTakesLabel = cycleMemberPassedTakesLabel || world.labelsDeclaredBetweenFunctionAndItsClosers(of: binder).contains(label)
 				}
 				variant = caller
 			}
