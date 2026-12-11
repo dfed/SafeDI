@@ -836,6 +836,11 @@ struct NodeRecords: Sendable {
 		)
 		mockNamesReadApart.removeReceivesBoundAgain(passedNilBy: onlyIfAvailableAnswers)
 		try mockNamesReadApart.bindNamesToNil(beneathPinsFoundBy: onlyIfAvailableAnswers, in: world)
+		// The labels a call answers per call: those a scope being built around one call of a variant hides
+		// (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`), and in a mock's world those a required receive pins at only some
+		// calls of a variant whose receive no name apart binds (`MockNamesReadApart.labelsPassedNilByPinnedCalls`), joined
+		// once rather than at every call.
+		let labelsAnsweredOrPinnedPerCall = mockNamesReadApart.labelsPassedNilByPinnedCalls.isEmpty ? onlyIfAvailableAnswers.labelsAnsweredPerCall : onlyIfAvailableAnswers.labelsAnsweredPerCall.union(mockNamesReadApart.labelsPassedNilByPinnedCalls)
 		if world.isMockWorld, world.cycleFacts == nil {
 			mockNamesReadApart.passLabelsReadSeenApartAsParameters()
 		}
@@ -1971,6 +1976,25 @@ struct NodeRecords: Sendable {
 				}
 				guard someCallPassesNil || everyCallerTakesLabel || cycleParameters(of: variant).contains(where: { names.contains($0.property.label) }) else {
 					throw NodeRecordRefusal.onlyIfAvailableAnsweredApart
+				}
+			}
+		}
+		// A call that closes a cycle on a variant a required receive pins at only some calls, where no name apart of the receive
+		// is bound (`MockNamesReadApart.labelsPassedNilByPinnedCalls`), re-enters, in the walk, the function its path entered
+		// the cycle by: one entered beneath the pin reads `nil`, which it binds in place of the label, and one entered
+		// elsewhere what the closing call passes. A closing call that hands the read a declaration of its own is made by one
+		// function on both paths, so it cannot pass both, and that world is refused.
+		if !mockNamesReadApart.labelsPassedNilByPinnedCalls.isEmpty {
+			for caller in 0..<VariantID(world.variantCount) {
+				for (edgeIndex, callee) in world.calls(of: caller).enumerated() where Self.closesCycle(onMember: world.declaration(of: callee), from: world.declaration(of: caller), in: world) {
+					for (position, read) in world.reads(of: world.declaration(of: callee)).enumerated() where mockNamesReadApart.labelsPassedNilByPinnedCalls.contains(world.text(ofLabel: world.read(read).label)) && world.callAnswers(of: callee, at: position).contains(.nilValue) {
+						switch world.callAnswer(ofCall: edgeIndex, of: caller, at: position) {
+						case .nilValue, .callersOwn:
+							break
+						case .mockRootValue, .declaration:
+							throw NodeRecordRefusal.onlyIfAvailableAnsweredApart
+						}
+					}
 				}
 			}
 		}
@@ -3167,8 +3191,11 @@ struct NodeRecords: Sendable {
 					} else {
 						[]
 					}
-					if !onlyIfAvailableAnswers.labelsAnsweredPerCall.isEmpty {
-						let labelsAnsweredNil = Self.labelsPassedNil(byCallOf: callee, from: variant, in: world, amongLabels: onlyIfAvailableAnswers.labelsAnsweredPerCall)
+					// So does a call in a mock's world beneath a required receive that pins a label only some calls of the callee's
+					// one function see pinned, where no name apart of the receive is bound
+					// (`MockNamesReadApart.labelsPassedNilByPinnedCalls`).
+					if !labelsAnsweredOrPinnedPerCall.isEmpty {
+						let labelsAnsweredNil = Self.labelsPassedNil(byCallOf: callee, from: variant, in: world, amongLabels: labelsAnsweredOrPinnedPerCall)
 						labelsPassedNil.formUnion(labelsAnsweredNil)
 						// A parameter named by the wrapper the mock root binds apart is passed `nil` under that name.
 						labelsPassedNil.formUnion(mockNamesReadApart.wrapperArgumentNames[Int(callee)].compactMap { labelsAnsweredNil.contains($0.key.label) ? $0.value : nil })
