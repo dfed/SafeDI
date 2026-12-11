@@ -3705,41 +3705,6 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		}
 	}
 
-	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
-	/// root of the run.
-	private static func layingOutMockRoots<Output>(
-		filesToDelete: inout [URL],
-		_ body: (inout [URL]) async throws -> Output,
-	) async throws -> (Output, [NodeRecordsReport]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await body(&filesMade)
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream {
-			reports.append(report)
-		}
-		return (output, reports)
-	}
-}
-
-/// A fixture whose mock root’s calls answer a receive only if available apart.
-struct OnlyIfAvailableApartShape: Sendable, CustomTestStringConvertible {
-	let name: String
-	let mockRoot: String
-	/// The call of the mock root’s `mock()`, where it takes a parameter.
-	var mockCall: String?
-	/// Values the mock builds only when a builder it returns is called, such as a cycle’s second lap.
-	var laterProbes: [String] = []
-	let files: [String: String]
-
-	var testDescription: String {
-		name
-	}
-
 	@Test
 	mutating func mock_passesReceiveItsCallerDeclares_whenMockRootPinsLabelAtItsOwnCallAndBeneathAnotherNode() async throws {
 		let fixture = """
@@ -3813,5 +3778,40 @@ struct OnlyIfAvailableApartShape: Sendable, CustomTestStringConvertible {
 		Bool true
 
 		""")
+	}
+
+	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
+	/// root of the run.
+	private static func layingOutMockRoots<Output>(
+		filesToDelete: inout [URL],
+		_ body: (inout [URL]) async throws -> Output,
+	) async throws -> (Output, [NodeRecordsReport]) {
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await body(&filesMade)
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream {
+			reports.append(report)
+		}
+		return (output, reports)
+	}
+}
+
+/// A fixture whose mock root’s calls answer a receive only if available apart.
+struct OnlyIfAvailableApartShape: Sendable, CustomTestStringConvertible {
+	let name: String
+	let mockRoot: String
+	/// The call of the mock root’s `mock()`, where it takes a parameter.
+	var mockCall: String?
+	/// Values the mock builds only when a builder it returns is called, such as a cycle’s second lap.
+	var laterProbes: [String] = []
+	let files: [String: String]
+
+	var testDescription: String {
+		name
 	}
 }
