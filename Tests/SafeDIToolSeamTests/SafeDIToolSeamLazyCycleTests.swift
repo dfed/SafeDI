@@ -3160,6 +3160,189 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		""" + "\n"])
 	}
 
+	// MARK: A function the cycle closes on that calls a seam whose tree receives the seam's builder
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_closesCycleOnFunctionCallingSeam_whenSeamsTreeReceivesSeamsOwnBuilder() async throws {
+		// `T3` builds the seam `T2` through an instantiator and itself again through an erased instantiator. `T2`'s tree
+		// builds `T5`, which receives `t2Builder`, so the call of `T2` makes `t2Builder` again at the top of its function
+		// and passes that binding, which no declaration outside the function answers.
+		let fixture = Self.seamReceivingOwnBuilderFixture
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_t3Builder() -> T3 {
+			            func __safeDI_t2Builder() -> T2 {
+			                let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+			                _ = T2.__safeDI_T2_DF24D2D69A5FE4EB.self
+			                return T2(__safeDI_t2Builder: t2Builder)
+			            }
+			            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+			            let anyT3Builder = ErasedInstantiator<(), AnyT3> {
+			                AnyT3(__safeDI_t3Builder())
+			            }
+			            return T3(t2Builder: t2Builder, anyT3Builder: anyT3Builder)
+			        }
+			        let t3Builder = Instantiator<T3>(__safeDI_t3Builder)
+			        self.init(t3Builder: t3Builder)
+			    }
+			}
+			""",
+			"T2+SafeDI.swift": generatedFileHeader + """
+			extension T2 {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_t2Builder t2Builder: Instantiator<T2>) {
+			        @inline(never) func __safeDI_anyT5Builder(t2: T2) -> T5 {
+			            T5(t2: t2, t2Builder: t2Builder)
+			        }
+			        let anyT5Builder = ErasedInstantiator<T2, AnyT5> {
+			            AnyT5(__safeDI_anyT5Builder(t2: $0))
+			        }
+			        self.init(anyT5Builder: anyT5Builder)
+			    }
+			}
+
+			extension T2 {
+			    public enum __safeDI_T2_DF24D2D69A5FE4EB {}
+			}
+			""",
+		])
+		let inlineOutput = try await executeSafeDIToolTest(swiftFileContent: inlineFixture(fixture), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(inlineOutput.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_t3Builder() -> T3 {
+			            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+			            let anyT3Builder = ErasedInstantiator<(), AnyT3> {
+			                AnyT3(__safeDI_t3Builder())
+			            }
+			            return T3(t2Builder: t2Builder, anyT3Builder: anyT3Builder)
+			        }
+			        func __safeDI_t2Builder() -> T2 {
+			            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+			            let anyT5Builder = ErasedInstantiator<T2, AnyT5> {
+			                AnyT5(__safeDI_anyT5Builder(t2: $0, t2Builder: t2Builder))
+			            }
+			            return T2(anyT5Builder: anyT5Builder)
+			        }
+			        func __safeDI_anyT5Builder(t2: T2, t2Builder: Instantiator<T2>) -> T5 {
+			            T5(t2: t2, t2Builder: t2Builder)
+			        }
+			        let t3Builder = Instantiator<T3>(__safeDI_t3Builder)
+			        self.init(t3Builder: t3Builder)
+			    }
+			}
+			""",
+		])
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: Self.fixtureFiles(fixture), generatedFiles: output.dependencyTreeFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: Self.fixtureFiles(inlineFixture(fixture)), generatedFiles: inlineOutput.dependencyTreeFiles),
+			probes: [
+				DifferentialValueProbe("Root()"),
+				DifferentialValueProbe(#"{ () -> (AnyT3, AnyT5) in let t3 = Root().t3Builder.instantiate(); let t2 = t3.t2Builder.instantiate(); return (t3.anyT3Builder.instantiate(), t2.anyT5Builder.instantiate(t2)) }()"#),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_closesCycleOnFunctionCallingFilledSeam_whenSeamsTreeReceivesSeamsOwnBuilder() async throws {
+		// As above, with a hole in `T2`'s tree that `App` fills: the filled call makes `t2Builder` again at the top of its
+		// function too, and passes that binding, which no declaration outside the function answers.
+		let feature = [
+			"public protocol P {}",
+			seamFixtureType(named: "T2", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let p: any P", #"@Instantiated(fulfilledByType: "T5", erasedToConcreteExistential: true) let anyT5Builder: ErasedInstantiator<T2, AnyT5>"#]),
+			seamFixtureType(named: "T5", isFinalClass: true, declarations: ["@Forwarded let t2: T2", "@Received let t2Builder: Instantiator<T2>"]),
+			"public final class AnyT5 {\n    public init(_ value: T5) { self.value = value }\n    public let value: T5\n}",
+		]
+		let app = [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let t3Builder: Instantiator<T3>"]),
+			seamFixtureType(named: "T3", isFinalClass: true, declarations: ["@Instantiated let t2Builder: Instantiator<T2>", #"@Instantiated(fulfilledByType: "T3", erasedToConcreteExistential: true) let anyT3Builder: ErasedInstantiator<(), AnyT3>"#]),
+			"public final class AnyT3 {\n    public init(_ value: T3) { self.value = value }\n    public let value: T3\n}",
+			"@Instantiable(fulfillingAdditionalTypes: [(any P).self])\npublic final class PImpl: Instantiable, P {\n    public init() {}\n}",
+		]
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "pkg", swiftFileContentByFilePath: Self.fixtureFiles(feature)),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContent: app.map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let appOutput = try #require(output.modules["App"])
+		#expect(appOutput.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_pBuilder_T2() -> T2.__safeDI_PCarrier<any P> {
+		            .init(p: { scope_t2Builder, scope_anyT5Builder in
+		                let p: any P = PImpl()
+		                return p
+		            })
+		        }
+		        func __safeDI_t3Builder() -> T3 {
+		            func __safeDI_t2Builder() -> T2 {
+		                let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+		                _ = T2.__safeDI_T2_765C473D7CF3D7AD.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return T2(__safeDI_t2Builder: t2Builder, __safeDI_pBuilder: __safeDI_pBuilder_T2())
+		            }
+		            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+		            let anyT3Builder = ErasedInstantiator<(), AnyT3> {
+		                AnyT3(__safeDI_t3Builder())
+		            }
+		            return T3(t2Builder: t2Builder, anyT3Builder: anyT3Builder)
+		        }
+		        let t3Builder = Instantiator<T3>(__safeDI_t3Builder)
+		        self.init(t3Builder: t3Builder)
+		    }
+		}
+		"""])
+		let inlineModules = [ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: Self.fixtureFiles(inlineFixture(feature)).merging(Self.fixtureFiles(app)) { first, _ in first })]
+		let inlineOutput = try await executeSafeDIToolMultiModuleTest(modules: inlineModules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let inlineAppOutput = try #require(inlineOutput.modules["App"])
+		#expect(inlineAppOutput.generatedFiles == ["App.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_t3Builder() -> T3 {
+		            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+		            let anyT3Builder = ErasedInstantiator<(), AnyT3> {
+		                AnyT3(__safeDI_t3Builder())
+		            }
+		            return T3(t2Builder: t2Builder, anyT3Builder: anyT3Builder)
+		        }
+		        func __safeDI_t2Builder() -> T2 {
+		            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+		            let p: any P = PImpl()
+		            let anyT5Builder = ErasedInstantiator<T2, AnyT5> {
+		                AnyT5(__safeDI_anyT5Builder(t2: $0, t2Builder: t2Builder))
+		            }
+		            return T2(p: p, anyT5Builder: anyT5Builder)
+		        }
+		        func __safeDI_anyT5Builder(t2: T2, t2Builder: Instantiator<T2>) -> T5 {
+		            T5(t2: t2, t2Builder: t2Builder)
+		        }
+		        let t3Builder = Instantiator<T3>(__safeDI_t3Builder)
+		        self.init(t3Builder: t3Builder)
+		    }
+		}
+		"""])
+		try await expectDifferentialValuesAgree(
+			feature: Self.differentialValuePath(of: output, modules: modules),
+			knownRight: Self.differentialValuePath(of: inlineOutput, modules: inlineModules),
+			probes: [
+				DifferentialValueProbe("Root()"),
+				DifferentialValueProbe(#"{ () -> (AnyT3, AnyT5) in let t3 = Root().t3Builder.instantiate(); let t2 = t3.t2Builder.instantiate(); return (t3.anyT3Builder.instantiate(), t2.anyT5Builder.instantiate(t2)) }()"#),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -3284,6 +3467,16 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		t1,
 		t3,
 		seamFixtureType(named: "Other", isFinalClass: true, declarations: []),
+	]
+	/// `Root` builds `T3`, which builds the seam `T2` and itself again, erased; `T2`'s tree builds `T5`, which receives
+	/// `t2Builder`.
+	private static let seamReceivingOwnBuilderFixture = [
+		seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let t3Builder: Instantiator<T3>"]),
+		seamFixtureType(named: "T3", isFinalClass: true, declarations: ["@Instantiated let t2Builder: Instantiator<T2>", #"@Instantiated(fulfilledByType: "T3", erasedToConcreteExistential: true) let anyT3Builder: ErasedInstantiator<(), AnyT3>"#]),
+		seamFixtureType(named: "T2", isSeam: true, isFinalClass: true, declarations: [#"@Instantiated(fulfilledByType: "T5", erasedToConcreteExistential: true) let anyT5Builder: ErasedInstantiator<T2, AnyT5>"#]),
+		seamFixtureType(named: "T5", isFinalClass: true, declarations: ["@Forwarded let t2: T2", "@Received let t2Builder: Instantiator<T2>"]),
+		"public final class AnyT3 {\n    public init(_ value: T3) { self.value = value }\n    public let value: T3\n}",
+		"public final class AnyT5 {\n    public init(_ value: T5) { self.value = value }\n    public let value: T5\n}",
 	]
 
 	/// `files` named as `executeSafeDIToolTest` names them, after the type each declares.
