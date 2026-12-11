@@ -163,6 +163,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// declaration of, which a mock's world with a cycle reads together across the variants of one type (below).
 		var receivesFoundByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		var receivesFoundNoDeclarationByVariant = [Set<Property>](repeating: [], count: world.variantCount)
+		// The same of renames only if available: by rename variant, its caller and the label it fulfills from, where the
+		// rename binds a declaration its calls see, and where it binds `nil` because it finds none.
+		var renamesFound = [(rename: Int, caller: VariantID, fulfillingProperty: Property)]()
+		var renamesFoundNoDeclaration = [(rename: Int, caller: VariantID, fulfillingProperty: Property)]()
 		var renameBindingByVariant = [RenameBinding?](repeating: nil, count: world.variantCount)
 		// The renames whose binding is a lazy wrapper, which a function its calls answer apart takes as an optional parameter.
 		var renamesBoundToLazyWrapper = Set<Int>()
@@ -783,6 +787,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 							&& binding.property.asLazilyInstantiatedInstanceProperty != nil && !binding.property.typeDescription.isOptional
 							&& world.isOnCycle(declaration) && Self.takesOptionallyAsCycleParameter(fulfillingProperty.label, variant, in: world)
 						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional || readsOptionalCycleParameter || !pinsOfRenameByVariant[Int(callee)].isEmpty, fulfillingBindingIsLazyWrapper: binding.property.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty), readsWrapperFromOptionalParameter: readsWrapperThroughOptionalCycleParameter, readsOptionalWrapper: binding.property.typeDescription.isOptional && binding.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType != nil, readsOptionalCycleParameter: readsOptionalCycleParameter)
+						renamesFound.append((Int(callee), variant, fulfillingProperty))
 					} else {
 						// In production, where another call of the rename's variant binds its fulfilling label, the one statement
 						// binds that label as an optional parameter, which this call passes `nil` (`labelsPassedNil`); in a mock's
@@ -797,6 +802,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 						}
 						if renameCallerByVariant[Int(callee)] == nil {
 							renameBindingByVariant[Int(callee)] = .boundToNil
+							renamesFoundNoDeclaration.append((Int(callee), variant, fulfillingProperty))
 						}
 						if world.isMockWorld {
 							renamesFindingNoneAtACall.insert(Int(callee))
@@ -861,6 +867,26 @@ struct OnlyIfAvailableAnswers: Sendable {
 			}
 			for (variant, foundNothing) in receivesFoundNoDeclarationByVariant.enumerated() where !foundNothing.isEmpty {
 				unavailablePropertiesByVariant[variant].subtract(foundNothing.intersection(foundByDeclaration[world.declaration(of: VariantID(variant))] ?? []))
+			}
+			// A rename reads the parameter alike: the variant that binds `nil` binds what its calls pass, as the variant that
+			// finds the declaration does, through an optional, since a call passes `nil`. Where the variants that find it bind
+			// it in different forms (a value and a lazy wrapper's instance), they are no one function, and the variant keeps
+			// `nil`.
+			var renameBindingFoundByDeclaration = [DeclarationID: RenameBinding?]()
+			for found in renamesFound {
+				guard case let .bound(_, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance, readsWrapperFromOptionalParameter, readsOptionalWrapper, readsOptionalCycleParameter) = renameBindingByVariant[found.rename] else { continue }
+				let binding = RenameBinding.bound(fulfillingBindingIsOptional: true, fulfillingBindingIsLazyWrapper: fulfillingBindingIsLazyWrapper, readsRootWrappersInstance: readsRootWrappersInstance, readsWrapperFromOptionalParameter: readsWrapperFromOptionalParameter, readsOptionalWrapper: readsOptionalWrapper, readsOptionalCycleParameter: readsOptionalCycleParameter)
+				let declaration = world.declaration(of: VariantID(found.rename))
+				if let earlier = renameBindingFoundByDeclaration[declaration] {
+					renameBindingFoundByDeclaration[declaration] = earlier == binding ? binding : RenameBinding?.none
+				} else {
+					renameBindingFoundByDeclaration[declaration] = binding
+				}
+			}
+			for foundNothing in renamesFoundNoDeclaration {
+				guard let binding = renameBindingFoundByDeclaration[world.declaration(of: VariantID(foundNothing.rename))] ?? nil else { continue }
+				renameBindingByVariant[foundNothing.rename] = binding
+				unavailablePropertiesByVariant[Int(foundNothing.caller)].remove(foundNothing.fulfillingProperty)
 			}
 		}
 		oneVariantsAnswers = nil
