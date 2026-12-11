@@ -2213,17 +2213,17 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_leaf(__safeDI_entered: __safeDI_Entered<Leaf.SafeDIMockConfiguration>, __safeDI_leaf__tag: @escaping @Sendable () -> String) -> Leaf {
-		            return if __safeDI_entered.isLeftOut { Leaf() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_leaf__tag()) } else { Leaf(tag: __safeDI_leaf__tag()) }
+		        func __safeDI_leaf(__safeDI_entered: __safeDI_Entered<Leaf.SafeDIMockConfiguration>, __safeDI_leaf__tag: (@Sendable () -> String)?) -> Leaf {
+		            return if let __safeDI_leaf__tag { if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_leaf__tag()) } else { Leaf(tag: __safeDI_leaf__tag()) } } else { Leaf() }
 		        }
-		        let leaf: Leaf = __safeDI_leaf(__safeDI_entered: __safeDI_entered.passing(safeDIOverrides.leaf), __safeDI_leaf__tag: safeDIOverrides.leaf.tag)
+		        let leaf: Leaf = __safeDI_leaf(__safeDI_entered: __safeDI_entered.passing(safeDIOverrides.leaf), __safeDI_leaf__tag: __safeDI_entered.passing(safeDIOverrides.leaf).isLeftOut ? nil : safeDIOverrides.leaf.tag)
 		        func __safeDI_panelBuilder(__safeDI_entered: __safeDI_Entered<Panel.SafeDIMockConfiguration>) -> Panel {
-		            let leaf: Leaf = __safeDI_leaf(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Leaf.SafeDIMockConfiguration() : __safeDI_entered.configuration.leaf), __safeDI_leaf__tag: (__safeDI_entered.isLeftOut ? Leaf.SafeDIMockConfiguration() : __safeDI_entered.configuration.leaf).tag)
+		            let leaf: Leaf = __safeDI_leaf(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Leaf.SafeDIMockConfiguration() : __safeDI_entered.configuration.leaf), __safeDI_leaf__tag: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Leaf.SafeDIMockConfiguration() : __safeDI_entered.configuration.leaf).isLeftOut ? nil : (__safeDI_entered.isLeftOut ? Leaf.SafeDIMockConfiguration() : __safeDI_entered.configuration.leaf).tag)
 		            let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Panel.SafeDIMockConfiguration(), nearestOfType: true)) }
 		            return if __safeDI_entered.isLeftOut { Panel(leaf: leaf, panelBuilder: panelBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leaf, panelBuilder) } else { Panel(leaf: leaf, panelBuilder: panelBuilder) }
 		        }
 		        func __safeDI_panel(__safeDI_entered: __safeDI_Entered<Panel.SafeDIMockConfiguration>) -> Panel {
-		            let leaf: Leaf = __safeDI_leaf(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.leaf), __safeDI_leaf__tag: __safeDI_entered.configuration.leaf.tag)
+		            let leaf: Leaf = __safeDI_leaf(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.leaf), __safeDI_leaf__tag: __safeDI_entered.passing(__safeDI_entered.configuration.leaf).isLeftOut ? nil : __safeDI_entered.configuration.leaf.tag)
 		            let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Panel.SafeDIMockConfiguration(), nearestOfType: true)) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leaf, panelBuilder) } else { Panel(leaf: leaf, panelBuilder: panelBuilder) }
 		        }
@@ -2397,12 +2397,12 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		    ) -> Root {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_leaf(__safeDI_entered: __safeDI_Entered<Leaf.SafeDIMockConfiguration>, __safeDI_leaf__tag: @escaping @Sendable () -> String) -> Leaf {
-		            let leafBuilder = Instantiator<Leaf> { __safeDI_leafBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Leaf.SafeDIMockConfiguration(), nearestOfType: true), __safeDI_leafBuilder__tag: __safeDI_entered.leavingOut.entering(0, Leaf.SafeDIMockConfiguration(), nearestOfType: true).configuration.tag) }
+		            let leafBuilder = Instantiator<Leaf> { __safeDI_leafBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Leaf.SafeDIMockConfiguration(), nearestOfType: true), __safeDI_leafBuilder__tag: __safeDI_entered.leavingOut.entering(0, Leaf.SafeDIMockConfiguration(), nearestOfType: true).isLeftOut ? nil : __safeDI_entered.leavingOut.entering(0, Leaf.SafeDIMockConfiguration(), nearestOfType: true).configuration.tag) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leafBuilder, __safeDI_leaf__tag()) } else { Leaf(leafBuilder: leafBuilder, tag: __safeDI_leaf__tag()) }
 		        }
-		        func __safeDI_leafBuilder(__safeDI_entered: __safeDI_Entered<Leaf.SafeDIMockConfiguration>, __safeDI_leafBuilder__tag: @escaping @Sendable () -> String) -> Leaf {
-		            let leafBuilder = Instantiator<Leaf> { __safeDI_leafBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Leaf.SafeDIMockConfiguration(), nearestOfType: true), __safeDI_leafBuilder__tag: __safeDI_entered.leavingOut.entering(0, Leaf.SafeDIMockConfiguration(), nearestOfType: true).configuration.tag) }
-		            return if __safeDI_entered.isLeftOut { Leaf(leafBuilder: leafBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leafBuilder, __safeDI_leafBuilder__tag()) } else { Leaf(leafBuilder: leafBuilder, tag: __safeDI_leafBuilder__tag()) }
+		        func __safeDI_leafBuilder(__safeDI_entered: __safeDI_Entered<Leaf.SafeDIMockConfiguration>, __safeDI_leafBuilder__tag: (@Sendable () -> String)?) -> Leaf {
+		            let leafBuilder = Instantiator<Leaf> { __safeDI_leafBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Leaf.SafeDIMockConfiguration(), nearestOfType: true), __safeDI_leafBuilder__tag: __safeDI_entered.leavingOut.entering(0, Leaf.SafeDIMockConfiguration(), nearestOfType: true).isLeftOut ? nil : __safeDI_entered.leavingOut.entering(0, Leaf.SafeDIMockConfiguration(), nearestOfType: true).configuration.tag) }
+		            return if let __safeDI_leafBuilder__tag { if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leafBuilder, __safeDI_leafBuilder__tag()) } else { Leaf(leafBuilder: leafBuilder, tag: __safeDI_leafBuilder__tag()) } } else { Leaf(leafBuilder: leafBuilder) }
 		        }
 		        let leaf: Leaf = __safeDI_leaf(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.leaf), __safeDI_leaf__tag: safeDIOverrides.leaf.tag)
 		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
@@ -2994,11 +2994,11 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        func __safeDI_panelBuilder(__safeDI_entered: __safeDI_Entered<Panel.SafeDIMockConfiguration>) -> Panel {
 			            let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Panel.SafeDIMockConfiguration())) }
-			            let poller: Poller = __safeDI_poller(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Poller.SafeDIMockConfiguration() : __safeDI_entered.configuration.poller), __safeDI_poller__interval: (__safeDI_entered.isLeftOut ? Poller.SafeDIMockConfiguration() : __safeDI_entered.configuration.poller).interval)
+			            let poller: Poller = __safeDI_poller(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Poller.SafeDIMockConfiguration() : __safeDI_entered.configuration.poller), __safeDI_poller__interval: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Poller.SafeDIMockConfiguration() : __safeDI_entered.configuration.poller).isLeftOut ? nil : (__safeDI_entered.isLeftOut ? Poller.SafeDIMockConfiguration() : __safeDI_entered.configuration.poller).interval)
 			            return if __safeDI_entered.isLeftOut { Panel(panelBuilder: panelBuilder, poller: poller) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(panelBuilder, poller) } else { Panel(panelBuilder: panelBuilder, poller: poller) }
 			        }
-			        func __safeDI_poller(__safeDI_entered: __safeDI_Entered<Poller.SafeDIMockConfiguration>, __safeDI_poller__interval: @escaping @Sendable () -> Int) -> Poller {
-			            return if __safeDI_entered.isLeftOut { Poller() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_poller__interval()) } else { Poller(interval: __safeDI_poller__interval()) }
+			        func __safeDI_poller(__safeDI_entered: __safeDI_Entered<Poller.SafeDIMockConfiguration>, __safeDI_poller__interval: (@Sendable () -> Int)?) -> Poller {
+			            return if let __safeDI_poller__interval { if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_poller__interval()) } else { Poller(interval: __safeDI_poller__interval()) } } else { Poller() }
 			        }
 			        let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.panelBuilder)) }
 			        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(panelBuilder) } else { Leaf(panelBuilder: panelBuilder) }
@@ -3090,11 +3090,11 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			            return if __safeDI_entered.isLeftOut { Cycle(cycleBuilder: cycleBuilder, panelBuilder: panelBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cycleBuilder, panelBuilder) } else { Cycle(cycleBuilder: cycleBuilder, panelBuilder: panelBuilder) }
 			        }
 			        func __safeDI_panelBuilder(__safeDI_entered: __safeDI_Entered<Panel.SafeDIMockConfiguration>) -> Panel {
-			            let poller: Poller = __safeDI_poller(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Poller.SafeDIMockConfiguration() : __safeDI_entered.configuration.poller), __safeDI_poller__interval: (__safeDI_entered.isLeftOut ? Poller.SafeDIMockConfiguration() : __safeDI_entered.configuration.poller).interval)
+			            let poller: Poller = __safeDI_poller(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Poller.SafeDIMockConfiguration() : __safeDI_entered.configuration.poller), __safeDI_poller__interval: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Poller.SafeDIMockConfiguration() : __safeDI_entered.configuration.poller).isLeftOut ? nil : (__safeDI_entered.isLeftOut ? Poller.SafeDIMockConfiguration() : __safeDI_entered.configuration.poller).interval)
 			            return if __safeDI_entered.isLeftOut { Panel(poller: poller) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(poller) } else { Panel(poller: poller) }
 			        }
-			        func __safeDI_poller(__safeDI_entered: __safeDI_Entered<Poller.SafeDIMockConfiguration>, __safeDI_poller__interval: @escaping @Sendable () -> Int) -> Poller {
-			            return if __safeDI_entered.isLeftOut { Poller() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_poller__interval()) } else { Poller(interval: __safeDI_poller__interval()) }
+			        func __safeDI_poller(__safeDI_entered: __safeDI_Entered<Poller.SafeDIMockConfiguration>, __safeDI_poller__interval: (@Sendable () -> Int)?) -> Poller {
+			            return if let __safeDI_poller__interval { if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_poller__interval()) } else { Poller(interval: __safeDI_poller__interval()) } } else { Poller() }
 			        }
 			        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
 			            let cycleBuilder = Instantiator<Cycle> { __safeDI_cycleBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.cycleBuilder)) }
