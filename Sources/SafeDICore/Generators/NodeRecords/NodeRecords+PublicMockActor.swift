@@ -585,9 +585,11 @@ extension NodeRecords {
 	/// Whether `parent`'s body hands a child it shares with parents in extractions the members of the configuration it hands
 	/// its children (`publicMockRootHandedFields(to:in:overrides:)`) in place of an extraction's locals: the root, or a
 	/// configured node off every cycle outside every extraction (`publicMockActorExtractionStart(of:in:)`), whose body
-	/// holds its configuration as a value it reads members of, as the walk's copy of the child in that body reads them.
+	/// holds its configuration as a value it reads members of, as the walk's copy of the child in that body reads them. No
+	/// body of such a node runs inside a `@Sendable` function (`isBuiltInsideSendableFunction(_:in:)`), through any of its
+	/// parents: that body holds no configuration it could hand, only the locals of its own path.
 	static func handsMembersOfOwnConfiguration(_ parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		parent == world.rootDeclaration || (!world.isOnCycle(parent) && !isBuiltInSendableFunction(parent, in: world) && publicMockActorExtractionStart(of: parent, in: world) == nil && isOverriddenByConfiguration(parent, in: world))
+		parent == world.rootDeclaration || (!world.isOnCycle(parent) && !isBuiltInsideSendableFunction(parent, in: world) && publicMockActorExtractionStart(of: parent, in: world) == nil && isOverriddenByConfiguration(parent, in: world))
 	}
 
 	/// The values the body of a parent that hands members of its own configuration (`handsMembersOfOwnConfiguration(_:in:)`),
