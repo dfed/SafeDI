@@ -586,10 +586,13 @@ extension NodeRecords {
 	/// its children (`publicMockRootHandedFields(to:in:overrides:)`) in place of an extraction's locals: the root, or a
 	/// configured node off every cycle outside every extraction (`publicMockActorExtractionStart(of:in:)`), whose body
 	/// holds its configuration as a value it reads members of, as the walk's copy of the child in that body reads them. No
-	/// body of such a node runs inside a `@Sendable` function (`isBuiltInsideSendableFunction(_:in:)`), through any of its
-	/// parents: that body holds no configuration it could hand, only the locals of its own path.
+	/// body of such a node runs inside a `@Sendable` function, through any of its parents, those on a cycle above it too
+	/// (`isBuiltInsideSendableFunction(_:in:)`, `NodeRecordParentFacts.reachedInsideSendableFunctionAnswers`): that body
+	/// holds no configuration it could hand, only the locals of its own path. A world that folded no answers hands none.
 	static func handsMembersOfOwnConfiguration(_ parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		parent == world.rootDeclaration || (!world.isOnCycle(parent) && !isBuiltInsideSendableFunction(parent, in: world) && publicMockActorExtractionStart(of: parent, in: world) == nil && isOverriddenByConfiguration(parent, in: world))
+		guard parent != world.rootDeclaration else { return true }
+		let reachedInsideSendableFunction = world.reachedInsideSendableFunctionAnswers
+		return !world.isOnCycle(parent) && !isBuiltInsideSendableFunction(parent, in: world) && !(reachedInsideSendableFunction.isEmpty || reachedInsideSendableFunction[Int(parent)]) && publicMockActorExtractionStart(of: parent, in: world) == nil && isOverriddenByConfiguration(parent, in: world)
 	}
 
 	/// The values the body of a parent that hands members of its own configuration (`handsMembersOfOwnConfiguration(_:in:)`),
