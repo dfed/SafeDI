@@ -1994,7 +1994,7 @@ struct NodeRecords: Sendable {
 				let label = world.text(ofLabel: world.read(read).label)
 				let names = [label] + mockNamesReadApart.wrapperArgumentNames[Int(variant)].compactMap { $0.key.label == label ? $0.value : nil }
 				let someCallPassesNil = callersOfVariant[Int(variant)].contains { caller in
-					Self.labelsPassedNil(byCallOf: variant, from: caller, in: world, amongLabels: [label], answersOfVariantsBuiltAlike: answersOfVariantsBuiltAlike(of:at:)).contains(label)
+					Self.labelsPassedNil(byCallOf: variant, from: caller, in: world, amongLabels: [label], answersOfVariantsBuiltAlike: { world.callAnswers(of: $0, at: $1) }).contains(label)
 				}
 				// A constant built in its caller's body (`isBuiltInCallersBody(_:)`) has no function: it reads what its caller's
 				// body sees, so the read is answered per call where every caller's function takes the label.
