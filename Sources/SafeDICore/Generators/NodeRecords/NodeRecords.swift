@@ -899,6 +899,8 @@ struct NodeRecords: Sendable {
 		// A mock's place of a loop member wrapped through a `_received` function, which the mock's place made of the record
 		// in each body (`mockPlace(_:record:of:builtBy:in:slots:)`) leaves out: each body writes it after that place.
 		var mockReceivedFunctionPlaces = [DeclarationID: (DeclarationID, PlaceRecord?) -> GeneratedCode]()
+		// The labels each mock body's binding of a member's `_received` function hands it (`receivedFunctionArguments(of:callArguments:)`).
+		var labelsReadFromEachBindingByMember = [DeclarationID: Set<String>]()
 		// In a public mock's world, the calls of other modules' public mocks whose records hold no override closure, each placed
 		// before its parent: an extraction above one binds no local for it (`publicMockActorExtractionLocals(startedBy:in:slots:callsNothingConfigures:)`).
 		var callsNothingConfigures = Set<DeclarationID>()
@@ -916,7 +918,7 @@ struct NodeRecords: Sendable {
 			rebindingCallsTakingNoLevel: Set<DeclarationID> = [],
 			callCycleArguments: [PlaceRead],
 			instanceProperties: Set<Property>,
-			receivedFunction: (name: String, arguments: [PlaceRead], rebindings: [ClosingPlaceRecord])?,
+			receivedFunction: (name: String, arguments: [PlaceRead], rebindings: [ClosingPlaceRecord], labelsReadFromEachBinding: Set<String>)?,
 			path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil,
 			functionsClosedOnOutsideOf: (VariantID) -> Set<String> = { _ in [] },
 			cycleVariantsMadeBefore: (() throws(NodeRecordRefusal) -> [CycleVariantRecord])?,
@@ -1000,6 +1002,7 @@ struct NodeRecords: Sendable {
 				// hands its function: its level's overrides (`mockLoopRecord(_:handingLevelValue:of:levels:)`), and the places
 				// that body enters where the function takes them (`mockPlace(_:record:of:builtBy:in:slots:)`).
 				if world.isMockWorld, let receivedFunctionPlace {
+					labelsReadFromEachBindingByMember[declaration] = receivedFunction.labelsReadFromEachBinding
 					let firstParent = world.parents(of: declaration).first?.parent ?? world.rootDeclaration
 					mockReceivedFunctionPlaces[declaration] = { parent, placedRecord in
 						guard parent != firstParent, case let .built(placed)? = placedRecord else { return receivedFunctionPlace }
@@ -2803,11 +2806,15 @@ struct NodeRecords: Sendable {
 		// it, unless a function the call is in, nearer than that label's nearest declaration, takes the label as its
 		// parameter.
 		func cycleArguments(of variant: VariantID, holding instanceProperties: Set<Property>, at call: CallIntoCycle, inBodyOf callingVariant: VariantID) -> [PlaceRead] {
-			let arguments = Self.cycleArguments(
+			cycleArgumentsRead(of: variant, holding: instanceProperties, inBodyOf: callingVariant).map { argumentPassingNilWhereNothingIsAvailable($0, at: call, inBodyOf: callingVariant, parameters: cycleParameters(of:)) }
+		}
+		// The arguments a call of `variant` made in `callingVariant`'s body reads, before any is passed `nil` where nothing is
+		// available (`cycleArguments(of:holding:at:inBodyOf:)`).
+		func cycleArgumentsRead(of variant: VariantID, holding instanceProperties: Set<Property>, inBodyOf callingVariant: VariantID) -> [PlaceRead] {
+			Self.cycleArguments(
 				of: cycleParameters(of: variant),
 				lazilyInstantiatedInstanceProperties: instanceProperties,
 			).map { argumentReadingNameSeen($0, byCallOf: variant, inBodyOf: callingVariant) }.map { world.isMockWorld && callingVariant >= 0 ? argumentReadingNameApart($0, inBodyOf: callingVariant) : $0 }
-			return arguments.map { argumentPassingNilWhereNothingIsAvailable($0, at: call, inBodyOf: callingVariant, parameters: cycleParameters(of:)) }
 		}
 		// Today's tree passes `nil` for a parameter whose label a receive only if available reads where the nearest
 		// declaration at the call is still being built or provides no form the receive reads, unless a function between
@@ -3238,7 +3245,7 @@ struct NodeRecords: Sendable {
 						nil as ((DeclarationID, PlaceRecord?) -> GeneratedCode)?
 					}
 					let placeWithReceivedFunction = receivedFunctionOfPlace.map { receivedFunction in
-						GeneratedCode.sequence(builtPieces + [Self.receivedFunctionPlace(receivedFunction(world.declaration(of: variant), record), resolvingHandedToChildrenByPlacingBodyTo: Self.mockOverridesOfChildren(of: world.declaration(of: variant), in: world, slots: enteredSlots), isWrittenByRootBody: variant == world.rootVariant)])
+						GeneratedCode.sequence(builtPieces + [Self.receivedFunctionPlace(receivedFunction(world.declaration(of: variant), record), resolvingHandedToChildrenByPlacingBodyTo: Self.mockOverridesOfChildren(of: world.declaration(of: variant), in: world, slots: enteredSlots), isWrittenByRootBody: variant == world.rootVariant, labelsReadFromEachBinding: labelsReadFromEachBindingByMember[world.declaration(of: callee)] ?? [])])
 					} ?? builtPlace
 					// The payloads join the pieces of a place that is itself a sequence, as a place on a path in a `@Sendable` function
 					// is, so the body still reads one level of places.
@@ -3391,6 +3398,21 @@ struct NodeRecords: Sendable {
 			}
 		}
 
+		// The arguments a loop member's `_received` function hands the member's function. In a mock, the member's one function
+		// serves every call of it, and a label whose answer differs among those calls (`labelsOnlyLaterCallsDeclare`) is read,
+		// not passed what its first call sees: the one `_received` function takes it as a parameter, which each body's binding
+		// of it hands (`receivedFunctionPlace(_:resolvingHandedToChildrenByPlacingBodyTo:isWrittenByRootBody:labelsReadFromEachBinding:)`),
+		// so each parent's place hands its own nearest declaration, the first parent's included, and the functions above it
+		// take the label from their callers in turn: a call made where the label is still being built hands `nil`.
+		func receivedFunctionArguments(of variant: VariantID, callArguments: [PlaceRead]) -> (arguments: [PlaceRead], labelsReadFromEachBinding: Set<String>) {
+			let labelsAnsweredApart = world.isMockWorld ? labelsOnlyLaterCallsDeclare[Int(variant)] : []
+			guard !labelsAnsweredApart.isEmpty else { return (callArguments, []) }
+			let argumentsRead = cycleArgumentsRead(of: variant, holding: instancePropertiesAtCall[Int(variant)], inBodyOf: walkParent[Int(variant)])
+			let arguments = zip(callArguments, argumentsRead).map { argument, read in
+				argument.source == .nil && labelsAnsweredApart.contains(argument.label) ? read : argument
+			}
+			return (arguments, labelsAnsweredApart)
+		}
 		func place(of variant: VariantID, body: (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>), path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: BuiltPlaceRecord?) {
 			let declaration = world.declaration(of: variant)
 			let entryParameters = entryParameters(of: variant)
@@ -3419,13 +3441,14 @@ struct NodeRecords: Sendable {
 						: argument
 				}
 			}
-			var receivedFunction: (name: String, arguments: [PlaceRead], rebindings: [ClosingPlaceRecord])?
+			var receivedFunction: (name: String, arguments: [PlaceRead], rebindings: [ClosingPlaceRecord], labelsReadFromEachBinding: Set<String>)?
 			if let parent = parentByVariant[variant], let name = receivedFunctionNames[parent]?[declaration] {
 				if isBuiltTwoWays {
 					// The mates whose labels the member's function takes are made again first (`receivedFunctionRebindingsByBody`).
-					receivedFunction = (name, Self.cycleArguments(of: entryParameters, lazilyInstantiatedInstanceProperties: answeringDeclarations.lazilyInstantiatedInstanceProperties(readBy: variant)), receivedFunctionRebindingsByBody[parent]?[declaration] ?? [])
+					receivedFunction = (name, Self.cycleArguments(of: entryParameters, lazilyInstantiatedInstanceProperties: answeringDeclarations.lazilyInstantiatedInstanceProperties(readBy: variant)), receivedFunctionRebindingsByBody[parent]?[declaration] ?? [], [])
 				} else {
-					receivedFunction = (name, callArguments, try receivedFunctionRebindings(of: variant, inBodyOf: parent))
+					let arguments = receivedFunctionArguments(of: variant, callArguments: callArguments)
+					receivedFunction = (name, arguments.arguments, try receivedFunctionRebindings(of: variant, inBodyOf: parent), arguments.labelsReadFromEachBinding)
 				}
 			}
 			// Only a function a cycle closes on takes parameters; every other captures what it reads. A member of a loop of
