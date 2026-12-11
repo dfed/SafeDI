@@ -697,13 +697,13 @@ enum MockTreeNamesFromWorld {
 					if discoveryByDeclaration[Int(child)] < 0 {
 						open(child)
 					} else if isOnComponentStack.contains(child) {
-						lowest[frame.declaration] = min(lowest[frame.declaration]!, discoveryByDeclaration[Int(child)])
+						lowest[frame.declaration] = min(lowest[frame.declaration, default: .max], discoveryByDeclaration[Int(child)])
 					}
 					continue
 				}
 				frames.removeLast()
 				if let parent = frames.last {
-					lowest[parent.declaration] = min(lowest[parent.declaration]!, lowest[frame.declaration]!)
+					lowest[parent.declaration] = min(lowest[parent.declaration, default: .max], lowest[frame.declaration, default: .max])
 				}
 				guard lowest[frame.declaration] == discoveryByDeclaration[Int(frame.declaration)] else { continue }
 				// The declarations of the component the walk finishes, each of whose edges leaves to a folded component or
@@ -753,7 +753,7 @@ enum MockTreeNamesFromWorld {
 					while let member = removable.popLast() {
 						removedCount += 1
 						for child in childrenByDeclaration[member] ?? [] where !child.isSendable && componentByDeclaration[Int(child.declaration)] == component {
-							remainingEdgesInto[child.declaration]! -= 1
+							remainingEdgesInto[child.declaration, default: 0] -= 1
 							if remainingEdgesInto[child.declaration] == 0 {
 								removable.append(child.declaration)
 							}
