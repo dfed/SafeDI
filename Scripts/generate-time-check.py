@@ -2194,9 +2194,7 @@ def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, 
                 print(f"{shape}: {label}'s peak memory of each run with one arena, lowest first, in MB: {' '.join(f'{peak / 1024 / 1024:.1f}' for peak in sorted(peaks[label]))}", flush=True)
         figure = lambda label: f"{median[label][0]:.3f} s / {median[label][1]:.3f} s"
         verdict = " and ".join(name for name, failed in (("time", over), ("memory", memory_over)) if failed)
-        # Named apart from the row: before Python 3.12 an f-string cannot nest another in the same quotes.
-        code_against_ceiling = f"; {head_code} characters, {'over its' if code_over else 'within its'} ceiling of {code_ceiling}" if code_ceiling is not None else ""
-        rows.append(f"| {shape} | {runs}{f', and {one_arena_runs} with one arena' if one_arena_runs else ''} | {figure('base')} | {figure('head')} | {ratio:.2f} | {megabytes(median['base'][2])} | {megabytes(median['head'][2])} | {memory_ratio:.2f}{one_arena} | {'identical' if code['base'] == code['head'] else 'differs'}{code_against_ceiling} | {f'**{verdict} over the limit**' if verdict else 'within the limits'} |")
+        rows.append(f"| {shape} | {runs}{f', and {one_arena_runs} with one arena' if one_arena_runs else ''} | {figure('base')} | {figure('head')} | {ratio:.2f} | {megabytes(median['base'][2])} | {megabytes(median['head'][2])} | {memory_ratio:.2f}{one_arena} | {'identical' if code['base'] == code['head'] else 'differs'}{f"; {head_code} characters, {'over its' if code_over else 'within its'} ceiling of {code_ceiling}" if code_ceiling is not None else ''} | {f'**{verdict} over the limit**' if verdict else 'within the limits'} |")
         print(f"{shape}: base {figure('base')}, head {figure('head')} (wall / CPU), ratio {ratio:.2f}; peak memory base {megabytes(median['base'][2])}, head {megabytes(median['head'][2])}, ratio {memory_ratio:.2f}{one_arena}", flush=True)
     return rows, size_rows, failures
 
