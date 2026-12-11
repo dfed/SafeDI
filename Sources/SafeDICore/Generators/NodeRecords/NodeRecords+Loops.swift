@@ -226,6 +226,17 @@ extension NodeRecords {
 		}
 	}
 
+	/// Whether the only functions that read `member`'s field of a level's value are those of mates only the mock root
+	/// builds: at least one mate other than `member` makes it again, and every such mate is one only the root builds
+	/// (`mockLoopMemberIsBuiltOnlyByRoot(_:component:in:)`). `member` making itself again reads no field of the level, as
+	/// its own configuration holds none of it. 2.4.5 declares such a mate's function in `mock()`'s body, so every member
+	/// it makes again reads `mock()`'s own override, at whatever level the loop was entered: a level of another type that
+	/// builds a member under the same label hands that override, not its own field, which is another place's.
+	private static func mockLoopMemberIsReadOnlyByMatesTheRootBuilds(_ member: DeclarationID, component: Set<DeclarationID>, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordLoopFacts) -> Bool {
+		let makers = component.filter { $0 != member && world.loopsOfBuilders?.madeAgain(from: $0).contains(member) == true }
+		return !makers.isEmpty && makers.allSatisfy { mockLoopMemberIsBuiltOnlyByRoot($0, component: component, in: world) }
+	}
+
 	/// Whether `member`, a member of a loop, `component`, is one only the mock root builds: every member of the loop under
 	/// its label is a child of the root alone. Every level then receives the root's, whose function reads `mock()`'s own
 	/// override of it, as 2.4.5's does, so a level that receives it hands that override
@@ -635,9 +646,11 @@ extension NodeRecords {
 			guard !isLeftOut || leftOutValue != nil else { continue }
 			segments.append(.text("\(index == 0 ? "" : ", ")\(property.label.spelledAsArgumentLabel): "))
 			// A member only the mock root builds is read of `mock()`'s own overrides at every level, which a level that
-			// receives it has no field of (`mockLoopMemberIsBuiltOnlyByRoot(_:component:in:)`).
+			// receives it has no field of (`mockLoopMemberIsBuiltOnlyByRoot(_:component:in:)`), and so is a member read only
+			// by mates the root alone builds (`mockLoopMemberIsReadOnlyByMatesTheRootBuilds(_:component:in:)`).
 			let rootField: ValueSegment? = mockLoopMemberIsBuiltOnlyByRoot(field, component: component, in: world)
 				|| (mockLoopLevelsPlacing(component, placedBy: level, levels: levels).contains { !mockLoopLevel($0, buildsMemberLabeled: property.label, in: world) } && mockLoopMemberIsReadOfRootOverrides(field, component: component, in: world))
+				|| mockLoopMemberIsReadOnlyByMatesTheRootBuilds(field, component: component, in: world)
 				? .text("\(ReservedName.mockOverridesParameterName).\((world.rootLevelNames.nameApart(of: property) ?? property.label).spelledAsMemberDeclarationName)")
 				: nil
 			segments.append(leftOutValue ?? rootField ?? .value(.member(property.label.spelledAsMemberDeclarationName, of: .handedToChildrenByPlacingBody)))
