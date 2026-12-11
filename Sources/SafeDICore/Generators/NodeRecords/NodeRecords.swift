@@ -677,7 +677,18 @@ struct NodeRecords: Sendable {
 	/// `init(cleanWorld:frontierCalls:rows:rowOfVariant:expandedRows:outerDeclarations:)`, whose world is a mock world's top graph and
 	/// whose frontier's variants take the rows' records (`FrontierRowRecords`) where any other walk makes one.
 	init(world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, seamHoles: SeamHoles?, outerDeclarations: [Property], declaredTypeNames: DeclaredTypeNames?, frontierRows: FrontierRowRecords?, filledCalls madeFilledCalls: FilledCallRecordsMemo? = nil, solvedCycleFunctionParameters: TypeFactsCycleFunctionParameters? = nil) throws {
-		let walked = try NodeRecords(walking: world, seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: frontierRows, filledCalls: madeFilledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters)
+		// A production function a lazy cycle closes on takes the value where its facts' parameter is the wrapper that answers
+		// the read (`TypeFactsParameter.generatorProperty`), as today's tree does. Where two calls of one variant then see the
+		// label apart, one through an enclosing function's value and another through a wrapper's instance, so no one call
+		// passes both (`cycleTakesParameters`), the records are made again with every such function taking the facts'
+		// wrapper, which each call passes and whose instance the body reads, as 2.4.6 writes it. Made again at most once, and
+		// only where the first walk refuses, so every world the first walk lays out keeps its text.
+		let walked: NodeRecords
+		do {
+			walked = try NodeRecords(walking: world, seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: frontierRows, filledCalls: madeFilledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters)
+		} catch NodeRecordRefusal.cycleTakesParameters where !world.isMockWorld {
+			walked = try NodeRecords(walking: world, seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: frontierRows, filledCalls: madeFilledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters, takesCycleParameterWrappers: true)
+		}
 		// A mock's member whose function reads none of its level takes none: the records are made again with the level left
 		// out of its function and of every call of it. Made again at most once, since a member that takes no level hands its
 		// function nothing a second walk could find unread.
@@ -685,8 +696,9 @@ struct NodeRecords: Sendable {
 		self = readingNoLevel.isEmpty ? walked : try NodeRecords(walking: world, seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: frontierRows, filledCalls: madeFilledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters, membersTakingNoLevel: readingNoLevel)
 	}
 
-	/// The walk the entry point above makes once, or twice for a mock whose loop member's function reads none of its level.
-	private init(walking world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, seamHoles: SeamHoles?, outerDeclarations: [Property], declaredTypeNames: DeclaredTypeNames?, frontierRows: FrontierRowRecords?, filledCalls madeFilledCalls: FilledCallRecordsMemo? = nil, solvedCycleFunctionParameters: TypeFactsCycleFunctionParameters? = nil, membersTakingNoLevel: Set<DeclarationID> = []) throws {
+	/// The walk the entry point above makes once, or twice for a mock whose loop member's function reads none of its level,
+	/// or for a production world whose cycle functions take their facts' wrappers (`takesCycleParameterWrappers`).
+	private init(walking world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, seamHoles: SeamHoles?, outerDeclarations: [Property], declaredTypeNames: DeclaredTypeNames?, frontierRows: FrontierRowRecords?, filledCalls madeFilledCalls: FilledCallRecordsMemo? = nil, solvedCycleFunctionParameters: TypeFactsCycleFunctionParameters? = nil, membersTakingNoLevel: Set<DeclarationID> = [], takesCycleParameterWrappers: Bool = false) throws {
 		// A mock root's walk asks each node whether it reads its overrides beneath a child of a `@Sendable` function that
 		// captures the local, whose answer is its chain of parents up to the root: folded once here, the chain is read once
 		// for the world rather than once for each node beneath it.
@@ -1745,7 +1757,8 @@ struct NodeRecords: Sendable {
 			}
 			// Where a production function takes the wrapper that answers a read of its value, today's tree takes the value, and
 			// so do the records while they are compared with the tree's: the generator's form, as check 35 projects it in
-			// `TypeFactsChecks`. Once the tree goes, the records take the fact's wrapper unchanged.
+			// `TypeFactsChecks`. Once the tree goes, the records take the fact's wrapper unchanged; a world whose calls see a
+			// label apart in the generator's form takes it already (`takesCycleParameterWrappers`).
 			func isTaken(_ parameter: TypeFactsParameter) -> Bool {
 				let label = parameter.property.label
 				return labelsDeclaredBetween[Int(variant)].contains(label)
@@ -1753,7 +1766,8 @@ struct NodeRecords: Sendable {
 					|| variantsBetween[Int(variant)].contains { $0 != variant && cycleParameters(of: $0).contains { $0.property.label == label } }
 			}
 			func generatorForm(of parameter: TypeFactsParameter) -> TypeFactsParameter {
-				parameter.generatorProperty.map { TypeFactsParameter(property: $0, readsInstanceOfWrapper: false) } ?? parameter
+				guard !takesCycleParameterWrappers else { return parameter }
+				return parameter.generatorProperty.map { TypeFactsParameter(property: $0, readsInstanceOfWrapper: false) } ?? parameter
 			}
 			// A world built two ways that closes on places built again only on members of loops of builders that make mates
 			// again (not `closesOnPlacesBuiltAgainOutsideLoops`) takes their two-ways parameters: the facts' parameters serve it,
@@ -3383,6 +3397,8 @@ struct NodeRecords: Sendable {
 			try cycleVariants.map { variant in
 				guard case let .built(built) = records[Int(variant)] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 				let parameters = twoWaysParameters(of: variant).map(\.property)
+				// The plan's function takes these, which the fold of `@Sendable` captures reads a call that closes on it as passing.
+				functionParametersByVariant[Int(variant)] = parameters
 				let labelsMadeAgain = refusesParametersMadeAgain ? Set(world.madeAgainProperties(of: variant).map(\.label)) : []
 				guard !parameters.contains(where: { labelsMadeAgain.contains($0.label) }) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 				// A member reached from a `@Sendable` function and from one that is not is one function, `@Sendable` once any call

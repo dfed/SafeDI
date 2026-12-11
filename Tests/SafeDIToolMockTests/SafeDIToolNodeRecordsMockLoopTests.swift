@@ -8048,6 +8048,28 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		""")
 	}
 
+	/// `A` and `S` are on a cycle passing no `Sendable` wrapper, in a component that also holds `S`’s cycle through `B`’s
+	/// `SendableInstantiator`, and `A` calls `Plug`’s public mock, whose `plugApi` the module fills. The mock root builds `A`
+	/// first, outside every `@Sendable` function, and the world cannot tell whether every path builds the call inside one,
+	/// which decides the family of the builder it fills: the world refuses to name the root
+	/// (`MockTreeNamesFromWorld.Refusal.sendableCycle`).
+	@Test
+	mutating func mock_refusesRootItsWorldDoesNotName_whenTypeOfMixedSendableCycleCallsPublicMockThatFillsBuilder() async {
+		let messages = await errorMessagesOfMixedSendableCycleCallingPublicMock(receivingItems: false)
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock keeps tree (treeNames). Please file an issue with this graph."])
+	}
+
+	/// The graph of
+	/// `mock_refusesRootItsWorldDoesNotName_whenTypeOfMixedSendableCycleCallsPublicMockThatFillsBuilder`, with `Root` and `B`
+	/// receiving `items: Instantiator<Value>`: `B` is built in `S`’s `SendableInstantiator`, so its `@Sendable` builder
+	/// function captures `items`. The root’s world does not name its tree, and its world built whole still finds the capture,
+	/// which is the error.
+	@Test
+	mutating func mock_throwsCaptureError_whenRootItsWorldDoesNotNameBecauseTypeOfMixedSendableCycleCallsPublicMockThatFillsBuilder() async {
+		let messages = await errorMessagesOfMixedSendableCycleCallingPublicMock(receivingItems: true)
+		#expect(messages == ["@Received property `items: Instantiator<Value>` cannot be received inside a `@Sendable` function in chain: Root -> S -> B. SafeDI builds `sBuilder: Instantiator<S>` on `Root` in a `@Sendable` function (a `@Sendable` builder function in the tree of `S` builds it again), which cannot capture `items: Instantiator<Value>`, which the tree of `Root` receives from outside it, because `Instantiator<Value>` is not `Sendable`. Declare `items` as `SendableInstantiator<Value>` where it is declared and where it is received as `Instantiator<Value>` to fix. `SendableInstantiator<Value>` builds `Value` in a `@Sendable` function, so what the tree of `Value` receives from outside that function must be `Sendable` too."])
+	}
+
 	/// The mock root `Screen` builds `Detail` twice, as a constant and as `detailBuilder`, and each `Detail` builds `Screen`
 	/// again. `Screen` receives `openerBuilder`, which the mock builds, and `Opener` builds itself again and receives
 	/// `detailBuilder` only if it is available: `detailBuilder` and `openerBuilder` are a loop of builders whose level is
@@ -8568,28 +8590,6 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		// Nothing is compared where compile verification is off.
 		guard let comparison else { return }
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-	}
-
-	/// `A` and `S` are on a cycle passing no `Sendable` wrapper, in a component that also holds `S`’s cycle through `B`’s
-	/// `SendableInstantiator`, and `A` calls `Plug`’s public mock, whose `plugApi` the module fills. The mock root builds `A`
-	/// first, outside every `@Sendable` function, and the world cannot tell whether every path builds the call inside one,
-	/// which decides the family of the builder it fills: the world refuses to name the root
-	/// (`MockTreeNamesFromWorld.Refusal.sendableCycle`).
-	@Test
-	mutating func mock_refusesRootItsWorldDoesNotName_whenTypeOfMixedSendableCycleCallsPublicMockThatFillsBuilder() async {
-		let messages = await errorMessagesOfMixedSendableCycleCallingPublicMock(receivingItems: false)
-		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock keeps tree (treeNames). Please file an issue with this graph."])
-	}
-
-	/// The graph of
-	/// `mock_refusesRootItsWorldDoesNotName_whenTypeOfMixedSendableCycleCallsPublicMockThatFillsBuilder`, with `Root` and `B`
-	/// receiving `items: Instantiator<Value>`: `B` is built in `S`’s `SendableInstantiator`, so its `@Sendable` builder
-	/// function captures `items`. The root’s world does not name its tree, and its world built whole still finds the capture,
-	/// which is the error.
-	@Test
-	mutating func mock_throwsCaptureError_whenRootItsWorldDoesNotNameBecauseTypeOfMixedSendableCycleCallsPublicMockThatFillsBuilder() async {
-		let messages = await errorMessagesOfMixedSendableCycleCallingPublicMock(receivingItems: true)
-		#expect(messages == ["@Received property `items: Instantiator<Value>` cannot be received inside a `@Sendable` function in chain: Root -> S -> B. SafeDI builds `sBuilder: Instantiator<S>` on `Root` in a `@Sendable` function (a `@Sendable` builder function in the tree of `S` builds it again), which cannot capture `items: Instantiator<Value>`, which the tree of `Root` receives from outside it, because `Instantiator<Value>` is not `Sendable`. Declare `items` as `SendableInstantiator<Value>` where it is declared and where it is received as `Instantiator<Value>` to fix. `SendableInstantiator<Value>` builds `Value` in a `@Sendable` function, so what the tree of `Value` receives from outside that function must be `Sendable` too."])
 	}
 
 	// MARK: Private

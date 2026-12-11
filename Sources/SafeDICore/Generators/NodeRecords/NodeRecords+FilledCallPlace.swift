@@ -158,6 +158,10 @@ extension NodeRecords {
 		// The fills are declared in the call's order of its fills, as the tree declares them, one per case: two cases whose
 		// fills share a node are declared where each case's fill falls in that order, not side by side at the node.
 		var declaredFillKeys = Set<String>()
+		// The root functions of calls inside the fills' trees held after an earlier fill, by name: a later fill's tree that
+		// holds one of the same key leaves it to that earlier fill, whose declaration the call's body shares, since where the
+		// root keeps it in place (`RootFunctionHoisting`) the body would otherwise declare it once per fill.
+		var keyByRootFunctionHeldAfterFills = [String: RootFunctionKey]()
 		for fill in records.fills {
 			if let variant = fill.variant,
 			   let place = placeByVariantByDeclaration[fill.facts.declaration]?[variant],
@@ -185,8 +189,16 @@ extension NodeRecords {
 					// declaring them at its own top.
 					let (code, rootFunctions) = try fill.functionCodeAndRootFunctions(place: place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, functionsDeclaredOutside: outside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: fillReenteredCalls, variants: variants)
 					statements.append(.indented(code, by: indent))
-					if !rootFunctions.isEmpty {
-						statements.append(.lines(rootFunctions))
+					let rootFunctionsNotHeldYet = rootFunctions.filter { rootFunction in
+						guard case let .rootFunction(record, _) = rootFunction.node else { return true }
+						guard let heldKey = keyByRootFunctionHeldAfterFills[record.name] else {
+							keyByRootFunctionHeldAfterFills[record.name] = record.key
+							return true
+						}
+						return heldKey != record.key
+					}
+					if !rootFunctionsNotHeldYet.isEmpty {
+						statements.append(.lines(rootFunctionsNotHeldYet))
 					}
 				}
 			}
