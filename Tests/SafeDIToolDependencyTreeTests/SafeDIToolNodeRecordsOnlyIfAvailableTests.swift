@@ -565,8 +565,9 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootFromNodeRecords_whenTypeBuiltOutsideCycleReadsForwardedValueItsCycleMemberReadsAsNil() async throws {
 		// `B` receives `b` only if available. Built by `bBuilder`, it reads the `b` that `Host` forwards; built again as `A`'s
-		// `b` around the cycle through the erased `anyABuilder`, it reads `nil`, since `b` is being built. Its two places are
-		// two functions: the cycle's member takes no parameter for `b`.
+		// `b` around the cycle through the erased `anyABuilder`, it reads `nil`, since `b` is being built. Its two places share
+		// the cycle member's one function, which takes `b` as an optional parameter: `A`'s call passes `nil`, and `bBuilder`'s
+		// the forwarded `b`.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
 			"""
 			@Instantiable(isRoot: true)
@@ -622,16 +623,10 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        @Sendable nonisolated func __safeDI_aBuilder() -> A {
-		            let b: B = __safeDI_b()
+		            let b: B = __safeDI_b(b: nil)
 		            return A(b: b)
 		        }
-		        @Sendable nonisolated func __safeDI_b() -> B {
-		            let anyABuilder = SendableErasedInstantiator<(), AnyA> {
-		                AnyA(__safeDI_aBuilder())
-		            }
-		            return B(anyABuilder: anyABuilder, b: nil)
-		        }
-		        @Sendable nonisolated func __safeDI_bBuilder(b: B?) -> B {
+		        @Sendable nonisolated func __safeDI_b(b: B?) -> B {
 		            let anyABuilder = SendableErasedInstantiator<(), AnyA> {
 		                AnyA(__safeDI_aBuilder())
 		            }
@@ -640,7 +635,7 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		        func __safeDI_hostBuilder(b: B?) -> Host {
 		            let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)
 		            let bBuilder = SendableInstantiator<B> {
-		                __safeDI_bBuilder(b: b)
+		                __safeDI_b(b: b)
 		            }
 		            return Host(b: b, aBuilder: aBuilder, bBuilder: bBuilder)
 		        }
