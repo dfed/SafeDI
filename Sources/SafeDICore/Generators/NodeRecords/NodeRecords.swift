@@ -771,6 +771,28 @@ struct NodeRecords: Sendable {
 				}
 			}
 			madeMockLoopLevels.optionalHomes = optionalHomes
+			// A level that lacks a field of its loop's struct hands `nil` for it, and for every field where it was entered
+			// left out (`MockLoopLevels.plainStructFieldsLackedByLevel`), so each field of such a struct is optional: a
+			// configuration made optional, a closure override optional already.
+			if let whole = world.wholeWorld {
+				let lackedByLevel = Self.mockLoopPlainStructFieldsLackedByLevel(in: whole, levels: madeMockLoopLevels)
+				for level in lackedByLevel.keys where enteredSlots.mayBeEnteredLeftOutByDeclaration[Int(level)] {
+					madeMockLoopLevels.plainStructLevelsMayBeEnteredLeftOut.insert(level)
+				}
+				let homesLacked = Set(lackedByLevel.keys.flatMap { level in
+					madeMockLoopLevels.loopLevelsByMember.compactMap { member, memberLevels in memberLevels.contains(level) ? madeMockLoopLevels.homeLevelByMember[member] : nil }
+				})
+				for home in homesLacked {
+					guard var plainStruct = madeMockLoopLevels.plainStructByLevel[home] else { continue }
+					plainStruct.fields = plainStruct.fields.map { field in
+						var field = field
+						field.isNilWhereLeftOut = field.isNilWhereLeftOut || Self.isConfigured(field.member, in: whole)
+						return field
+					}
+					madeMockLoopLevels.plainStructByLevel[home] = plainStruct
+				}
+				madeMockLoopLevels.plainStructFieldsLackedByLevel = lackedByLevel
+			}
 		}
 		// Held as a constant once made: the bodies and places below hand it to a function at every place, and a variable
 		// they capture is copied out of its box for each such call.
@@ -786,9 +808,6 @@ struct NodeRecords: Sendable {
 				isWrittenOnlyInsideFills.append(world.construction(of: declaration) == .fill || filledCalls.isBuiltOnlyBeneathFill(declaration, in: world))
 				readsOverrideOutsideFills.append(filledCalls.isBuiltBeneathFill(declaration, in: world) && !filledCalls.readsNoOverrideBeneathFill(declaration, in: world))
 			}
-		}
-		if enteredSlots != nil, let whole = world.wholeWorld, Self.mockLoopHandsSharedStructFieldItsLevelLacks(in: whole, levels: mockLoopLevels) {
-			throw NodeRecordRefusal.builderLoop
 		}
 		let sendableAutoclosureExtractionStartByDeclaration = try Self.checkSendableAutoclosureExtractions(in: world, slots: enteredSlots)
 		try Self.checkPublicMockActorExtractions(in: world, slots: enteredSlots)
