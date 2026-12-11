@@ -5977,6 +5977,70 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		""")
 	}
 
+	/// The public mock root `Screen` promotes `aBuilder`, which `Holder` also instantiates, and `A`'s `B` receives it, so
+	/// both parents' `aBuilder` call one function of `A`, which makes `aBuilder` again for its `B`. Holder's `A` hands its
+	/// `B` a builder of its own, never the one `mock()` takes, as 2.4.5 builds it, while the root's `aBuilder` is still the
+	/// one `mock()` takes.
+	@Test
+	mutating func mock_handsHolderItsOwnBuilder_whenFunctionSharedWithPromotedBuilderMakesItAgain() async throws {
+		let fixture = """
+		@Instantiable(generateMock: .public)
+		public final class Screen: Instantiable {
+		    public init(aBuilder: Instantiator<A>, holder: Holder) {
+		        self.aBuilder = aBuilder
+		        self.holder = holder
+		    }
+		    @Received let aBuilder: Instantiator<A>
+		    @Instantiated let holder: Holder
+		}
+
+		@Instantiable
+		public final class Holder: Instantiable {
+		    public init(aBuilder: Instantiator<A>) {
+		        self.aBuilder = aBuilder
+		    }
+		    @Instantiated let aBuilder: Instantiator<A>
+		}
+
+		@Instantiable
+		public final class A: Instantiable {
+		    public init(b: B) {
+		        self.b = b
+		    }
+		    @Instantiated let b: B
+		}
+
+		@Instantiable
+		public final class B: Instantiable {
+		    public init(aBuilder: Instantiator<A>) {
+		        self.aBuilder = aBuilder
+		    }
+		    @Received let aBuilder: Instantiator<A>
+		}
+		"""
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Fixture.swift": fixture], generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "Holder's B builds with Holder's builder", expression: "{ var made = 0; let screen = Screen.mock(aBuilder: Instantiator<A> { made += 1; return Screen.mock().holder.aBuilder.instantiate() }); _ = screen.holder.aBuilder.instantiate().b.aBuilder.instantiate(); return made }()"),
+				DifferentialValueProbe(name: "Screen builds with the builder mock() takes", expression: "{ var made = 0; let screen = Screen.mock(aBuilder: Instantiator<A> { made += 1; return Screen.mock().holder.aBuilder.instantiate() }); _ = screen.aBuilder.instantiate(); return made }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe Holder's B builds with Holder's builder
+		Int 0
+		probe Screen builds with the builder mock() takes
+		Int 1
+
+		""")
+	}
+
 	private static func layingOutMockRoots<Output>(
 		filesToDelete: inout [URL],
 		_ body: (inout [URL]) async throws -> Output,
