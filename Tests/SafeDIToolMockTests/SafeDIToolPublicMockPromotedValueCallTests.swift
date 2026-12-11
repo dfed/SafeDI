@@ -363,6 +363,331 @@ struct SafeDIToolPublicMockPromotedValueCallTests: ~Copyable {
 		])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_rootReadsPromotedSendableValueFirst_whenChildBuildsOwnSendableValueThroughSharedFunctionFirst() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable
+				public final class Value: Instantiable, Sendable {
+				    public init() {}
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Holder: Instantiable {
+				    public init(value: SendableLazilyInstantiated<Value>) {
+				        self.value = value
+				    }
+
+				    @Instantiated let value: SendableLazilyInstantiated<Value>
+				}
+				""",
+				"""
+				@Instantiable(generateMock: .public)
+				public final class Screen: Instantiable {
+				    public init(value: SendableLazilyInstantiated<Value>, holder: Holder) {
+				        self.value = value
+				        self.holder = holder
+				    }
+
+				    @Received let value: SendableLazilyInstantiated<Value>
+				    @Instantiated let holder: Holder
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.generatedFiles == [
+			"SafeDIMockConfiguration.swift": generatedFileHeader + """
+			#if DEBUG
+			/// Configuration for how `Holder` is constructed within the public mock trees of this module.
+			nonisolated public struct __safeDI_Holder_MockConfiguration {
+			    public init(
+			        value: (@Sendable () -> Value)? = nil,
+			        _ safeDIBuilder: ((SendableLazilyInstantiated<Value>) -> Holder)? = nil
+			    ) {
+			        __safeDI_storage = __safeDI_Storage(
+			            value: value,
+			            safeDIBuilder: safeDIBuilder
+			        )
+			    }
+
+			    public var value: (@Sendable () -> Value)? { __safeDI_storage.value }
+			    /// Overrides how `Holder` is constructed. Parameters match the type’s initializer or custom mock method.
+			    public var safeDIBuilder: ((SendableLazilyInstantiated<Value>) -> Holder)? { __safeDI_storage.safeDIBuilder }
+
+			    private let __safeDI_storage: __safeDI_Storage
+
+			    private final class __safeDI_Storage {
+			        init(
+			            value: (@Sendable () -> Value)?,
+			            safeDIBuilder: ((SendableLazilyInstantiated<Value>) -> Holder)?
+			        ) {
+			            self.value = value
+			            self.safeDIBuilder = safeDIBuilder
+			        }
+
+			        let value: (@Sendable () -> Value)?
+			        let safeDIBuilder: ((SendableLazilyInstantiated<Value>) -> Holder)?
+			    }
+			}
+
+			extension Holder {
+			    static func __safeDI_init(value: SendableLazilyInstantiated<Value>, safeDIBuilder: ((SendableLazilyInstantiated<Value>) -> Holder)?) -> Holder {
+			        if let safeDIBuilder { safeDIBuilder(value) } else { Holder(value: value) }
+			    }
+			}
+			#endif
+
+			""",
+			"Screen+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Screen {
+			    /// Overrides for the mock dependency tree.
+			    nonisolated public struct SafeDIOverrides {
+			        public init(
+			            holder: __safeDI_Holder_MockConfiguration = .init(),
+			            value: (@Sendable () -> Value)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                holder: holder,
+			                value: value
+			            )
+			        }
+
+			        public var holder: __safeDI_Holder_MockConfiguration { __safeDI_storage.holder }
+			        public var value: (@Sendable () -> Value)? { __safeDI_storage.value }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                holder: __safeDI_Holder_MockConfiguration,
+			                value: (@Sendable () -> Value)?
+			            ) {
+			                self.holder = holder
+			                self.value = value
+			            }
+
+			            let holder: __safeDI_Holder_MockConfiguration
+			            let value: (@Sendable () -> Value)?
+			        }
+			    }
+
+			    public static func mock(
+			        value: SendableLazilyInstantiated<Value>? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Screen {
+			        Screen.__safeDI_mock(value: value, safeDIOverrides: safeDIOverrides)
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        value: SendableLazilyInstantiated<Value>? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Screen {
+			        @Sendable nonisolated func __safeDI_value(safeDIOverrides: (@Sendable () -> Value)?) -> Value {
+			            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Value() }
+			        }
+			        func __safeDI_holder(safeDIOverrides: __safeDI_Holder_MockConfiguration) -> Holder {
+			            let __safeDI_value__safeDIBuilder = safeDIOverrides.value
+			            let value = SendableLazilyInstantiated<Value> {
+			                __safeDI_value(safeDIOverrides: __safeDI_value__safeDIBuilder)
+			            }
+			            return Holder.__safeDI_init(value: value, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+			        }
+			        let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
+			        let __safeDI_value__safeDIBuilder = safeDIOverrides.value
+			        let value = if let value { value } else { SendableLazilyInstantiated<Value> {
+			            __safeDI_value(safeDIOverrides: __safeDI_value__safeDIBuilder)
+			        } }
+			        return Screen(value: value, holder: holder)
+			    }
+			}
+
+			extension Screen {
+			    public enum __safeDI_Screen_mock_5EF076478FDB0CB6 {}
+			}
+			#endif
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_childBuildsOwnSendableValueWithoutReadingPromotedValue_whenRootReadsPromotedSendableValueThroughSharedFunctionFirst() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable
+				public final class Value: Instantiable, Sendable {
+				    public init() {}
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Owner: Instantiable {
+				    public init(value: SendableLazilyInstantiated<Value>) {
+				        self.value = value
+				    }
+
+				    @Instantiated let value: SendableLazilyInstantiated<Value>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Reader: Instantiable {
+				    public init(value: SendableLazilyInstantiated<Value>) {
+				        self.value = value
+				    }
+
+				    @Received let value: SendableLazilyInstantiated<Value>
+				}
+				""",
+				"""
+				@Instantiable(generateMock: .public)
+				public final class Screen: Instantiable {
+				    public init(reader: Reader, owner: Owner) {
+				        self.reader = reader
+				        self.owner = owner
+				    }
+
+				    @Instantiated let reader: Reader
+				    @Instantiated let owner: Owner
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.generatedFiles == [
+			"SafeDIMockConfiguration.swift": generatedFileHeader + """
+			#if DEBUG
+			/// Configuration for how `Owner` is constructed within the public mock trees of this module.
+			nonisolated public struct __safeDI_Owner_MockConfiguration {
+			    public init(
+			        value: (@Sendable () -> Value)? = nil,
+			        _ safeDIBuilder: ((SendableLazilyInstantiated<Value>) -> Owner)? = nil
+			    ) {
+			        __safeDI_storage = __safeDI_Storage(
+			            value: value,
+			            safeDIBuilder: safeDIBuilder
+			        )
+			    }
+
+			    public var value: (@Sendable () -> Value)? { __safeDI_storage.value }
+			    /// Overrides how `Owner` is constructed. Parameters match the type’s initializer or custom mock method.
+			    public var safeDIBuilder: ((SendableLazilyInstantiated<Value>) -> Owner)? { __safeDI_storage.safeDIBuilder }
+
+			    private let __safeDI_storage: __safeDI_Storage
+
+			    private final class __safeDI_Storage {
+			        init(
+			            value: (@Sendable () -> Value)?,
+			            safeDIBuilder: ((SendableLazilyInstantiated<Value>) -> Owner)?
+			        ) {
+			            self.value = value
+			            self.safeDIBuilder = safeDIBuilder
+			        }
+
+			        let value: (@Sendable () -> Value)?
+			        let safeDIBuilder: ((SendableLazilyInstantiated<Value>) -> Owner)?
+			    }
+			}
+
+			extension Owner {
+			    static func __safeDI_init(value: SendableLazilyInstantiated<Value>, safeDIBuilder: ((SendableLazilyInstantiated<Value>) -> Owner)?) -> Owner {
+			        if let safeDIBuilder { safeDIBuilder(value) } else { Owner(value: value) }
+			    }
+			}
+			#endif
+
+			""",
+			"Screen+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Screen {
+			    /// Overrides for the mock dependency tree.
+			    nonisolated public struct SafeDIOverrides {
+			        public init(
+			            value: (@Sendable () -> Value)? = nil,
+			            reader: ((SendableLazilyInstantiated<Value>) -> Reader)? = nil,
+			            owner: __safeDI_Owner_MockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                value: value,
+			                reader: reader,
+			                owner: owner
+			            )
+			        }
+
+			        public var value: (@Sendable () -> Value)? { __safeDI_storage.value }
+			        public var reader: ((SendableLazilyInstantiated<Value>) -> Reader)? { __safeDI_storage.reader }
+			        public var owner: __safeDI_Owner_MockConfiguration { __safeDI_storage.owner }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                value: (@Sendable () -> Value)?,
+			                reader: ((SendableLazilyInstantiated<Value>) -> Reader)?,
+			                owner: __safeDI_Owner_MockConfiguration
+			            ) {
+			                self.value = value
+			                self.reader = reader
+			                self.owner = owner
+			            }
+
+			            let value: (@Sendable () -> Value)?
+			            let reader: ((SendableLazilyInstantiated<Value>) -> Reader)?
+			            let owner: __safeDI_Owner_MockConfiguration
+			        }
+			    }
+
+			    public static func mock(
+			        value: SendableLazilyInstantiated<Value>? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Screen {
+			        Screen.__safeDI_mock(value: value, safeDIOverrides: safeDIOverrides)
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        value: SendableLazilyInstantiated<Value>? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Screen {
+			        let __safeDI_value__safeDIBuilder = safeDIOverrides.value
+			        @Sendable nonisolated func __safeDI_value(safeDIOverrides: (@Sendable () -> Value)?) -> Value {
+			            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Value() }
+			        }
+			        let value = if let value { value } else { SendableLazilyInstantiated<Value> {
+			            __safeDI_value(safeDIOverrides: __safeDI_value__safeDIBuilder)
+			        } }
+			        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(value) } else { Reader(value: value) }
+			        func __safeDI_owner(safeDIOverrides: __safeDI_Owner_MockConfiguration) -> Owner {
+			            let __safeDI_value__safeDIBuilder = safeDIOverrides.value
+			            let value = SendableLazilyInstantiated<Value> {
+			                __safeDI_value(safeDIOverrides: __safeDI_value__safeDIBuilder)
+			            }
+			            return Owner.__safeDI_init(value: value, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+			        }
+			        let owner: Owner = __safeDI_owner(safeDIOverrides: safeDIOverrides.owner)
+			        return Screen(reader: reader, owner: owner)
+			    }
+			}
+
+			extension Screen {
+			    public enum __safeDI_Screen_mock_5EF076478FDB0CB6 {}
+			}
+			#endif
+			""",
+		])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
