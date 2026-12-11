@@ -2836,7 +2836,18 @@ struct NodeRecords: Sendable {
 			// made in takes the label as a parameter, which is what that body sees (`labelsReadAsCallersParameter`).
 			let isReadByCallersParameter = recordMaker.labelsReadAsCallersParameter.values.contains { $0.contains(argument.label) }
 				&& !(callingVariant >= 0 && cycleParameters(of: callingVariant).contains { $0.property.label == argument.label })
-			guard mockNamesReadApart.labelsReadSeenApart[variant]?.contains(argument.label) == true || isReadByCallersParameter,
+			// A body that takes the label as a parameter providing the form the call passes sees that parameter, its nearest
+			// declaration, whatever the mock root names apart above it, as the walk's function reads its own parameter.
+			let callingVariantIsRoot = callingVariant < 0 || callingVariant == world.rootVariant
+			if !callingVariantIsRoot, cycleParameters(of: callingVariant).contains(where: { $0.property.label == argument.label && ScopeGenerator.provides($0.property, aFormReadBy: argument.property) }) {
+				return argument
+			}
+			// The root's body sees a lazy wrapper `mock()` makes of a value it takes under the wrapper's name apart: a call there
+			// that passes the wrapper passes that name, as the walk's root passes it, where its label names the value.
+			let passesWrapperRootNamesApart = callingVariantIsRoot
+				&& argument.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType != nil
+				&& mockNamesReadApart.namesApartSeenInBodies[world.rootVariant]?[argument.label]?[argument.property.typeDescription] != nil
+			guard mockNamesReadApart.labelsReadSeenApart[variant]?.contains(argument.label) == true || isReadByCallersParameter || passesWrapperRootNamesApart,
 			      let names = mockNamesReadApart.namesApartSeenInBodies[callingVariant >= 0 ? callingVariant : world.rootVariant]?[argument.label],
 			      let name = [argument.property.typeDescription, argument.property.typeDescription.unwrapped].lazy.compactMap({ names[$0] }).first
 			else { return argument }
