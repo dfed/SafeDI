@@ -500,6 +500,131 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		)
 	}
 
+	@Test(arguments: [true, false])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsSendableRouteTheSeamsForwardedValue_whenPlainRouteCarriesItToTheSameFill(receivesOnlyIfAvailable: Bool) async throws {
+		// `Panel` is built behind `Shell`'s `panelBuilder: SendableInstantiator<Panel>` and behind `Host`'s own
+		// `plainPanelBuilder: Instantiator<Panel>`, and `DefaultWidget` reads `Host`'s forwarded `name`. The plain route carries
+		// `name` in its carrier's values, so the one fill takes it as a parameter; the `@Sendable` route carries no values, and
+		// its root level function hands the fill the value the call forwards to `Host`, as inline reads it, never `nil`.
+		let nameType = receivesOnlyIfAvailable ? "String?" : "String"
+		try await expectSeam(
+			feature: [
+				"public protocol Widget {}",
+				seamFixtureType(named: "Panel", declarations: ["@Instantiated public let widget: any Widget"]),
+				seamFixtureType(named: "Shell", declarations: ["@Instantiated public let panelBuilder: SendableInstantiator<Panel>"]),
+				seamFixtureType(named: "Host", isSeam: true, declarations: ["@Forwarded public let name: String", "@Instantiated public let shell: Shell", "@Instantiated public let plainPanelBuilder: Instantiator<Panel>"]),
+			],
+			fulfillers: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: [receivesOnlyIfAvailable ? "@Received(onlyIfAvailable: true) public let name: String?" : "@Received public let name: String"]),
+			],
+			root: seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let hostBuilder: Instantiator<Host>"]),
+			probes: [
+				DifferentialValueProbe(#"Root().hostBuilder.instantiate("host").shell.panelBuilder.instantiate()"#),
+				DifferentialValueProbe(#"Root().hostBuilder.instantiate("host").plainPanelBuilder.instantiate()"#),
+			],
+			expectedFeature: """
+			extension Host {
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_WidgetCarrier<__safeDI_Built> {
+			        public let plainPanelBuilder: (String, Shell) -> __safeDI_WidgetCarrier_Panel<__safeDI_Built>
+
+			        public init(plainPanelBuilder: @escaping (String, Shell) -> __safeDI_WidgetCarrier_Panel<__safeDI_Built>) {
+			            self.plainPanelBuilder = plainPanelBuilder
+			        }
+			    }
+
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_WidgetCarrier_Panel<__safeDI_Built> {
+			        public let widget: () -> __safeDI_Built
+
+			        public init(widget: @escaping () -> __safeDI_Built) {
+			            self.widget = widget
+			        }
+			    }
+
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_WidgetSendableCarrier<__safeDI_Built>: Sendable {
+			        public let shell_Sendable: __safeDI_WidgetSendableCarrier_Shell<__safeDI_Built>
+
+			        public init(shell_Sendable: __safeDI_WidgetSendableCarrier_Shell<__safeDI_Built>) {
+			            self.shell_Sendable = shell_Sendable
+			        }
+			    }
+
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_WidgetSendableCarrier_Shell<__safeDI_Built>: Sendable {
+			        public let panelBuilder: @Sendable () -> __safeDI_WidgetCarrier_Panel<__safeDI_Built>
+
+			        public init(panelBuilder: @escaping @Sendable () -> __safeDI_WidgetCarrier_Panel<__safeDI_Built>) {
+			            self.panelBuilder = panelBuilder
+			        }
+			    }
+
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public init(__safeDI_name name: String, __safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>, __safeDI_widgetSendableBuilder: __safeDI_WidgetSendableCarrier<any Widget>) {
+			        let __safeDI_widgetSendableBuilder_shell_Sendable = __safeDI_widgetSendableBuilder.shell_Sendable
+			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
+			            let __safeDI_widgetSendableBuilder_panelBuilder = __safeDI_widgetSendableBuilder_shell_Sendable.panelBuilder()
+			            let widget: any Widget = __safeDI_widgetSendableBuilder_panelBuilder.widget()
+			            return Panel(widget: widget)
+			        }
+			        @inline(never) func __safeDI_shell() -> Shell {
+			            let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder)
+			            return Shell(panelBuilder: panelBuilder)
+			        }
+			        let shell: Shell = __safeDI_shell()
+			        let __safeDI_widgetBuilder_plainPanelBuilder = __safeDI_widgetBuilder.plainPanelBuilder(name, shell)
+			        @inline(never) func __safeDI_plainPanelBuilder() -> Panel {
+			            let widget: any Widget = __safeDI_widgetBuilder_plainPanelBuilder.widget()
+			            return Panel(widget: widget)
+			        }
+			        let plainPanelBuilder = Instantiator<Panel>(__safeDI_plainPanelBuilder)
+			        self.init(name: name, shell: shell, plainPanelBuilder: plainPanelBuilder)
+			    }
+			}
+
+			extension Host {
+			    public enum __safeDI_Host_A6F266D0F926A922 {}
+			}
+			""",
+			expectedApp: """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			extension Root {
+			    public init() {
+			        func __safeDI_widgetBuilder_Host() -> Host.__safeDI_WidgetCarrier<any Widget> {
+			            .init(plainPanelBuilder: { values_name, values_shell in __safeDI_widgetBuilder_Host_Panel_Scope(name: values_name) })
+			        }
+			        @Sendable nonisolated func __safeDI_widgetBuilder_Host_Panel_Scope(name: \(nameType)) -> Host.__safeDI_WidgetCarrier_Panel<any Widget> {
+			            .init(widget: {
+			                let widget: any Widget = DefaultWidget(name: name)
+			                return widget
+			            })
+			        }
+			        @Sendable nonisolated func __safeDI_widgetSendableBuilder_Host_Shell_Scope(name: \(nameType)) -> Host.__safeDI_WidgetSendableCarrier_Shell<any Widget> {
+			            .init(panelBuilder: { __safeDI_widgetBuilder_Host_Panel_Scope(name: name) })
+			        }
+			        func __safeDI_hostBuilder(name: String) -> Host {
+			            _ = Host.__safeDI_Host_A6F266D0F926A922.self // \(Self.moduleInfoComment)
+			            @Sendable nonisolated func __safeDI_widgetSendableBuilder_Host() -> Host.__safeDI_WidgetSendableCarrier<any Widget> {
+			                .init(shell_Sendable: __safeDI_widgetSendableBuilder_Host_Shell_Scope(name: name))
+			            }
+			            return Host(__safeDI_name: name, __safeDI_widgetBuilder: __safeDI_widgetBuilder_Host(), __safeDI_widgetSendableBuilder: __safeDI_widgetSendableBuilder_Host())
+			        }
+			        let hostBuilder = Instantiator<Host> {
+			            __safeDI_hostBuilder(name: $0)
+			        }
+			        self.init(hostBuilder: hostBuilder)
+			    }
+			}
+			""",
+		)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_namesSendableBeneathCaseApart_whenTypeDeclaresPropertyOfThatName() async throws {
