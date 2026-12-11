@@ -766,6 +766,127 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesEachSeamCallsFillWhatItsCallerHolds_whenFirstCallerDeclaresLazyWrapperOfLabelTypeBetweenReceivesOnlyIfAvailable() async throws {
+		// As above, with `Screen` called from `P`, which `B` and `A` each build and which receives `token` only if available
+		// by value. `P` binds nothing of its own beneath `B`, as it reads the wrapper's instance, so the fill there reads
+		// `B`'s wrapper's instance, as `P`'s own argument does, and `nil` beneath `A`, as 2.4.5 does.
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: ["""
+			import SafeDI
+
+			public protocol Api {}
+
+			@Instantiable
+			public final class Token: Instantiable {
+				public init() {}
+			}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Screen: Instantiable {
+				public init(api: any Api) { self.api = api }
+				@Instantiated public let api: any Api
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: ["""
+			import Feature
+			import SafeDI
+
+			@Instantiable(fulfillingAdditionalTypes: [Api.self])
+			public final class LiveApi: Instantiable, Api {
+				public init(token: Token?) { self.token = token }
+				@Received(onlyIfAvailable: true) public let token: Token?
+			}
+
+			@Instantiable
+			public final class P: Instantiable {
+				public init(token: Token?, screen: Screen) { self.token = token; self.screen = screen }
+				@Received(onlyIfAvailable: true) public let token: Token?
+				@Instantiated public let screen: Screen
+			}
+
+			@Instantiable
+			public final class A: Instantiable {
+				public init(p: P) { self.p = p }
+				@Instantiated public let p: P
+			}
+
+			@Instantiable
+			public final class B: Instantiable {
+				public init(token: LazilyInstantiated<Token>, p: P) { self.token = token; self.p = p }
+				@Instantiated public let token: LazilyInstantiated<Token>
+				@Instantiated public let p: P
+			}
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(b: B, a: A) { self.b = b; self.a = a }
+				@Instantiated public let b: B
+				@Instantiated public let a: A
+			}
+			"""], dependencies: ["Feature"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_token() -> Token {
+		            Token()
+		        }
+		        func __safeDI_p(token: LazilyInstantiated<Token>) -> P {
+		            func __safeDI_screen() -> Screen {
+		                _ = Screen.__safeDI_Screen_AD974FF4533A0485.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
+		                    .init(api: {
+		                        let api: any Api = LiveApi(token: token.instance)
+		                        return api
+		                    })
+		                }
+		                return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
+		            }
+		            let screen: Screen = __safeDI_screen()
+		            return P(token: token.instance, screen: screen)
+		        }
+		        func __safeDI_b() -> B {
+		            let token = LazilyInstantiated<Token>(__safeDI_token)
+		            let p: P = __safeDI_p(token: token)
+		            return B(token: token, p: p)
+		        }
+		        let b: B = __safeDI_b()
+		        func __safeDI_p_() -> P {
+		            func __safeDI_screen() -> Screen {
+		                _ = Screen.__safeDI_Screen_AD974FF4533A0485.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
+		                    .init(api: {
+		                        let api: any Api = LiveApi(token: nil)
+		                        return api
+		                    })
+		                }
+		                return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
+		            }
+		            let screen: Screen = __safeDI_screen()
+		            return P(token: nil, screen: screen)
+		        }
+		        func __safeDI_a() -> A {
+		            let p: P = __safeDI_p_()
+		            return A(p: p)
+		        }
+		        let a: A = __safeDI_a()
+		        self.init(b: b, a: a)
+		    }
+		}
+		"""])
+		try await expectValues(of: output, modules: modules, equalThoseOf: Self.oneModule(modules), probe: DifferentialValueProbe(name: "root", expression: "Root()"))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesCyclesValueToFill_whenFillInsideCycleReadsLabelOnlyIfAvailable() async throws {
 		// `T` and `C` build each other through instantiators, and `T` builds `F`, a seam whose hole `api` `Live` fills. `Live`
 		// reads `mark` only if available, which `T` receives only if available and `C` declares: `T`'s one function takes
