@@ -1596,7 +1596,7 @@ struct NodeRecords: Sendable {
 		var cycleParametersByVariant = [[TypeFactsParameter]?](repeating: nil, count: world.variantCount)
 		// What `cycleParameters(of:)` chooses each variant's parameters from, while the variant waits on another one.
 		var cycleParameterCandidatesByVariant = [VariantID: CycleParameterCandidates]()
-		// The type each label a scope being built around one call hides (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`) is
+		// The type each label a scope around one call hides (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`) is
 		// received only if available as, by the world's declarations, folded once; a label received as two types answers none.
 		var foldedTypesReceivedOnlyIfAvailable: [String: TypeDescription?]?
 		func typeReceivedOnlyIfAvailable(labeled label: String) -> TypeDescription? {
@@ -1679,7 +1679,7 @@ struct NodeRecords: Sendable {
 			let label = world.text(ofLabel: world.read(reads[reads.startIndex + position]).label)
 			return cycleParameters(of: variant).contains(where: { $0.property.label == label }) ? answersOfVariantsBuiltAlike(with: variant, at: position) : world.callAnswers(of: variant, at: position)
 		}
-		// The labels a scope being built around one call hides that `variant` reads where its calls, or the calls of a variant
+		// The labels a scope around one call hides that `variant` reads where its calls, or the calls of a variant
 		// built alike with it, answer the read `nil` at some calls and a value at others, which the facts fold no parameter for
 		// (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`).
 		func labelsAnsweredApartPerCall(of variant: VariantID) -> Set<String> {
@@ -2044,7 +2044,7 @@ struct NodeRecords: Sendable {
 			let labelsAnsweredPerCall = world.isMockWorld ? labelsAnsweredApartPerCall(of: variant) : []
 			// A mock's variant whose calls see a label read only if available under different names apart, which no
 			// declaration between binds (`MockNamesReadApart.labelsReadSeenApart`), finds its read answered by the mock root's
-			// value at some calls and `nil` at others, where a scope being built around the call hides it: the outcomes answer
+			// value at some calls and `nil` at others, where a scope around the call hides it: the outcomes answer
 			// every such call none, and the walk's nested functions read each call's own answer. The function takes the read as
 			// one optional parameter, which each call passes the name its body sees, or `nil`
 			// (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`). Where the mock root binds the label's wrapper apart, which the
@@ -2075,7 +2075,7 @@ struct NodeRecords: Sendable {
 					}
 				}
 			}
-			// A variant with a function of its own that reads a label a scope being built around one call hides, which its
+			// A variant with a function of its own that reads a label a scope around one call hides, which its
 			// calls answer `nil` at some calls and a value at others, and which it takes no parameter for above, takes it as
 			// one optional parameter, whether its own type receives the label or a type its function builds does: each call
 			// passes its own answer, `nil` where it answers `nil` (`labelsPassedNil(byCallOf:from:in:amongLabels:)`) and
@@ -2146,7 +2146,7 @@ struct NodeRecords: Sendable {
 			}
 		}
 		try takeLabelsReadSeenApartAsParameters()
-		// A label a scope being built around one call hides, which each call answers per call
+		// A label a scope around one call hides, which each call answers per call
 		// (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`), reaches a function whose read the calls answer `nil` at some calls
 		// and the mock root's value at others only as an argument: a call that passes `nil` itself
 		// (`labelsPassedNil(byCallOf:from:in:amongLabels:)`), or a parameter of the function (`cycleParameters(of:)`, under
@@ -3540,7 +3540,7 @@ struct NodeRecords: Sendable {
 				// of the callee's one function passes the mock root's binding (`MockNamesReadApart.namesPassedNilByRootCall`).
 				// A production call passes `nil` for each read only if available it answers `nil` where another call of the
 				// callee's one function answers it otherwise (the facts' call answers), and so does a call in a mock's world
-				// with a cycle of each label a scope being built around one call of a variant hides
+				// with a cycle of each label a scope around one call of a variant hides
 				// (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`). Both the place and its record pass `nil`, so the
 				// call does whichever of them the mock's place is made from (`mockPlace`).
 				var labelsPassedNil: Set<String> = if variant == world.rootVariant, let names = mockNamesReadApart.namesPassedNilByRootCall[callee] {
