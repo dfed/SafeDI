@@ -592,7 +592,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 						var labelsSeenHiddenAtOneCall = Set<String>()
 						for (label, bindings) in existingContext where calleeContext[label].map({ Self.isHidden(bindings) != Self.isHidden($0) }) ?? false {
 							labelsOneCallAnswers.insert(label)
-							labelsSeenHiddenAtOneCall.insert(label)
+							let hiddenBindings = Self.isHidden(bindings) ? bindings : calleeContext[label] ?? []
+							if hiddenBindings.contains(where: \.isHiddenByScopeBeingBuilt) || !FillInnerScopes.isInsideFill(world.declaration(of: callee), in: world) {
+								labelsSeenHiddenAtOneCall.insert(label)
+							}
 						}
 						// A scope still being built around one call, or a sibling of it built after it, hides the label from it. Off
 						// every cycle the type key resolves the label to none at that call, as the statement building the scope hides
@@ -604,7 +607,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// from the calls as a parameter: by the function, or the caller's function it is called in, or by every
 						// function that reads it, which each call passes its own answer (`labelsAnsweredPerCall`), whether the calls
 						// answer a read `nil` at some calls and a value at others or one way at all of them (graph fuzzer seed
-						// 8034638, where 2.4.5 writes each call's answer). A callee whose tree reads no such label from above, which a
+						// 8034638, where 2.4.5 writes each call's answer). Inside a fill, only a scope being built counts: a call
+						// there that re-enters a fill's functions reads the fill's own binding of the label, which a later sibling
+						// of the cycle's call does not hide, and a parameter of the cycle's function would shadow it (reentry
+						// seeds of the re-entered fill draw). A callee whose tree reads no such label from above, which a
 						// place of its tree declares before any read, is passed none, so where its function is written does not
 						// matter (`takesAsParameters(_:_:in:)`).
 						if holdsCycle {
@@ -1065,6 +1071,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 				state: .hiddenAvailable,
 				rootWrappersInstance: hidden.rootWrappersInstance,
 				readsRootWrappersInstanceAtSomeCalls: hidden.readsRootWrappersInstanceAtSomeCalls,
+				isHiddenByScopeBeingBuilt: hidden.isHiddenByScopeBeingBuilt || bindings.contains { $0.state == .beingBuilt },
 			))
 		}
 		return nearest.isEmpty ? nil : nearest
@@ -1260,7 +1267,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 				return existingBinding
 			}
 			let otherBinding = otherUnmatched.remove(at: index)
-			return !existingBinding.property.typeDescription.isOptional && otherBinding.property.typeDescription.isOptional ? otherBinding : existingBinding
+			var binding = !existingBinding.property.typeDescription.isOptional && otherBinding.property.typeDescription.isOptional ? otherBinding : existingBinding
+			binding.isHiddenByScopeBeingBuilt = existingBinding.isHiddenByScopeBeingBuilt || otherBinding.isHiddenByScopeBeingBuilt
+			return binding
 		}
 		let existingProperties = Set(existing.map(\.property.asUnwrappedProperty))
 		let seesNearerDeclaration = merged.contains { $0.state != .hiddenAvailable }
@@ -1408,6 +1417,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 		/// read of the instance, which the tree reads through the root's wrapper at those calls and as a value at the others,
 		/// is one the variant's one function cannot write.
 		var readsRootWrappersInstanceAtSomeCalls = false
+		/// Whether, for a declaration a call sees only hidden (`hiddenAvailable`), a scope that hides it is still being built
+		/// around the call, rather than built after it: the type key's layout passes `nil` for a declaration a later sibling
+		/// hides (`hidesDeclarationsAboveLaterOnes`), and has no such rule for one a scope being built hides.
+		var isHiddenByScopeBeingBuilt = false
 		/// Where the property is a `LazilyInstantiated` a fill takes optionally, the optional instance a receive only if
 		/// available reads through it (`optionalWrappersInstancesRead(by:)`).
 		var optionalWrappersInstance: Property?
