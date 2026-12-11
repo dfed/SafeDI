@@ -308,8 +308,9 @@ extension NodeRecords {
 			}
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}
-		// The root's body hands such a node the members of its own configuration.
-		if parent == world.rootDeclaration, let values = publicMockRootHandedFields(to: declaration, in: world, overrides: overrides) {
+		// The root's body, or a plain parent's outside every extraction, hands such a node the members of the configuration
+		// it holds (`handsMembersOfOwnConfiguration(_:in:)`).
+		if handsMembersOfOwnConfiguration(parent, in: world), let values = publicMockRootHandedFields(to: declaration, in: world, overrides: overrides) {
 			var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
 			// A node built in a `@Sendable` function, or in a wrapper an actor's initializer is sent, is called inside a
 			// closure that cannot capture the root's `SafeDIOverrides`, which is not `Sendable`: the root's body binds each
