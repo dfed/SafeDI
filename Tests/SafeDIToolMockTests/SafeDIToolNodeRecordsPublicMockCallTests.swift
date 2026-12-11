@@ -18645,6 +18645,195 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		""")
 	}
 
+	/// A `Feed` whose `@Sendable` cycle of `Host` and `Loop` holds a hole: `Host`’s function holds the hole and builds
+	/// `Loop`, whose lazily held `Host` closes the cycle, and `MidTwin`, a public mock, enters it at `Loop`.
+	private static let holeBeneathSendableCycleEnteredAtLoopFeed = """
+	import SafeDI
+
+	public protocol HoleProtocol: Sendable {}
+
+	public struct AnyHole: HoleProtocol {
+	    public init(_ value: any HoleProtocol) {
+	        self.value = value
+	    }
+
+	    public let value: any HoleProtocol
+	}
+
+	public struct HoleMarker: HoleProtocol {
+	    public init(_ name: String) {
+	        self.name = name
+	    }
+
+	    public let name: String
+	}
+
+	@Instantiable
+	public final class Host: Instantiable, @unchecked Sendable {
+	    public init(hole: AnyHole, loopBuilder: SendableInstantiator<Loop>) {
+	        self.hole = hole
+	        self.loopBuilder = loopBuilder
+	    }
+
+	    @Instantiated(fulfilledByType: "HoleFill", erasedToConcreteExistential: true) public let hole: AnyHole
+	    @Instantiated public let loopBuilder: SendableInstantiator<Loop>
+	}
+
+	@Instantiable
+	public final class Loop: Instantiable, @unchecked Sendable {
+	    public init(host: LazilyInstantiated<Host>) {
+	        self.host = host
+	    }
+
+	    @Instantiated public let host: LazilyInstantiated<Host>
+	}
+
+	@Instantiable(generateMock: .public)
+	public final class MidTwin: Instantiable, @unchecked Sendable {
+	    public init(loopBuilder: SendableInstantiator<Loop>) {
+	        self.loopBuilder = loopBuilder
+	    }
+
+	    @Instantiated public let loopBuilder: SendableInstantiator<Loop>
+	}
+	"""
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesSendable_whenOneParentEntersSendableCycleAboveHoleAtHostAndAnotherAtLoop() async {
+		// `Detail` enters the cycle at `Host`, whose function holds the hole, and `MidTwin` at `Loop`, which only hands the
+		// places on: `Loop`’s function would make the member call on `MidTwin`’s route that no body hands it, and `Host`’s
+		// would read `Detail`’s route for the host `MidTwin`’s loop builds, so the world stays refused.
+		let messages = await errorMessagesOfMockOfRoot(
+			feed: Self.holeBeneathSendableCycleEnteredAtLoopFeed,
+			app: """
+			@Instantiable(generateMock: .public)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(detailBuilder: Instantiator<Detail>) {
+			        self.detailBuilder = detailBuilder
+			    }
+
+			    @Instantiated let detailBuilder: Instantiator<Detail>
+			}
+
+			@Instantiable
+			public final class Detail: Instantiable, @unchecked Sendable {
+			    public init(host: LazilyInstantiated<Host>, midTwin: MidTwin) {
+			        self.host = host
+			        self.midTwin = midTwin
+			    }
+
+			    @Instantiated let host: LazilyInstantiated<Host>
+			    @Instantiated let midTwin: MidTwin
+			}
+			""",
+		)
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (sendable). Please file an issue with this graph."])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsEachRoutesHoleWithItsOwnBuilder_whenParentHoldsSendableBuildersOfBothMembersOfCycleOverHole() async throws {
+		// `Detail` builds `Loop` and `Host`, the two members of a `@Sendable` cycle over a hole, each with a `@Sendable`
+		// builder of its own: the `Host` each builder builds holds the hole of that builder’s route.
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
+			import SafeDI
+
+			public protocol HoleProtocol: Sendable {}
+
+			public struct AnyHole: HoleProtocol {
+			    public init(_ value: any HoleProtocol) {
+			        self.value = value
+			    }
+
+			    public let value: any HoleProtocol
+			}
+
+			public struct HoleMarker: HoleProtocol {
+			    public init(_ name: String) {
+			        self.name = name
+			    }
+
+			    public let name: String
+			}
+
+			@Instantiable
+			public final class Host: Instantiable, @unchecked Sendable {
+			    public init(hole: AnyHole, loopBuilder: SendableInstantiator<Loop>) {
+			        self.hole = hole
+			        self.loopBuilder = loopBuilder
+			    }
+
+			    @Instantiated(fulfilledByType: "HoleFill", erasedToConcreteExistential: true) public let hole: AnyHole
+			    @Instantiated public let loopBuilder: SendableInstantiator<Loop>
+			}
+
+			@Instantiable
+			public final class Loop: Instantiable, @unchecked Sendable {
+			    public init(host: Instantiator<Host>) {
+			        self.host = host
+			    }
+
+			    @Instantiated public let host: Instantiator<Host>
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feed
+			import SafeDI
+
+			@Instantiable(generateMock: .public)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(detailBuilder: Instantiator<Detail>) {
+			        self.detailBuilder = detailBuilder
+			    }
+
+			    @Instantiated let detailBuilder: Instantiator<Detail>
+			}
+
+			@Instantiable
+			public final class Detail: Instantiable, @unchecked Sendable {
+			    public init(loopBuilder: SendableInstantiator<Loop>, hostBuilder: SendableInstantiator<Host>) {
+			        self.loopBuilder = loopBuilder
+			        self.hostBuilder = hostBuilder
+			    }
+
+			    @Instantiated let loopBuilder: SendableInstantiator<Loop>
+			    @Instantiated let hostBuilder: SendableInstantiator<Host>
+			}
+			"""], dependencies: ["Feed"]),
+		]
+		var filesMade = [URL]()
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+		filesToDelete += filesMade
+		func route(_ name: String) -> String {
+			"{ _ in .init(__safeDI_noScope: { AnyHole(HoleMarker(\"\(name)\")) }) }"
+		}
+		let routes = ".init(loopBuilder: { _ in .init(host: \(route("loop"))) }, hostBuilder: \(route("host")), hostBuilder_Sendable: { _ in .init(loopBuilder: { _ in .init(host: \(route("hostLoop"))) }) })"
+		let detail = "Root.__safeDI_mock(holeFill_AnyHoleSendableBuilder: .init(detailBuilder_Sendable: { _ in \(routes) })).detailBuilder.instantiate()"
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(output: output, modules: modules),
+			probes: [
+				DifferentialValueProbe(name: "host", expression: "\(detail).hostBuilder.instantiate().hole"),
+				DifferentialValueProbe(name: "loop", expression: "\(detail).loopBuilder.instantiate().host.instantiate().hole"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe host
+		AnyHole
+		  value: HoleMarker
+		    name: String "host"
+		probe loop
+		AnyHole
+		  value: HoleMarker
+		    name: String "loop"
+
+		""")
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutFromNodeRecords_whenNodeBeneathSendableFunctionStartingExtractionTakesPlacesItDoesNot() async throws {

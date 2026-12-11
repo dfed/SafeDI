@@ -200,9 +200,12 @@ extension NodeRecords {
 	/// Whether `declaration` is built in a `@Sendable` function of a public mock that more than one parent calls: the mock
 	/// declares the function once, at the top of its body, so where a hole beneath it is reached along several paths, its
 	/// member calls read the struct each parent binds before its place (`memberCallPlaces(of:in:seamHoles:heldInstanceProperties:)`)
-	/// rather than the struct of the first path's place, which the other paths' calls do not hand it.
+	/// rather than the struct of the first path's place, which the other paths' calls do not hand it. A node on a cycle is
+	/// placed on each path, as its cycle's functions are handed the struct of each route
+	/// (`mockRouteParameters(in:slots:seamHoles:heldInstanceProperties:)`), or refused where they are not
+	/// (`checkPublicMockHolesBeneathEnteredPlaces(in:slots:seamHoles:heldInstanceProperties:)`).
 	static func isOneSendableFunctionOfEveryPath(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
-		world.mockRootNames.publicMock != nil && !world.hasExactlyOneParent(declaration) && isBuiltInSendableFunction(declaration, in: world)
+		world.mockRootNames.publicMock != nil && !world.hasExactlyOneParent(declaration) && !world.isOnCycle(declaration) && isBuiltInSendableFunction(declaration, in: world)
 	}
 
 	/// The member calls of builder structs at the top of `declaration`'s `@Sendable` function, where its parents enter it by
@@ -410,7 +413,8 @@ extension NodeRecords {
 	/// enter, makes no member call on a route to a hole's place on a struct it does not bind itself
 	/// (`SeamHoles.memberCallsInsideFunction(at:)`), as where the hole's family is not `@Sendable` and each parent makes
 	/// the member call before `node`'s place, under the name of `node`'s level: the function reads no struct one parent's
-	/// route binds and another's does not.
+	/// route binds and another's does not. Each parent's route is asked: the one function stands for the place of every
+	/// route, and a route along which it would read a struct another parent's body binds makes it read one.
 	static func readsNoStructOfARoute(
 		_ node: DeclarationID,
 		in world: some NodeRecordSources,
@@ -419,9 +423,11 @@ extension NodeRecords {
 		heldInstanceProperties: HeldInstanceProperties,
 	) -> Bool {
 		guard let slots, slots.placesMustBeSendable, let seamHoles else { return false }
-		let bindings = seamHoles.memberCallsInsideFunction(at: pathFacts(of: node, in: world, heldInstanceProperties: heldInstanceProperties).path)
-		let namesBoundHere = Set(bindings.map(\.bindingName))
-		return bindings.allSatisfy { namesBoundHere.contains($0.memberCall.parentName) }
+		return world.parents(of: node).allSatisfy { parent in
+			let bindings = seamHoles.memberCallsInsideFunction(at: pathFacts(of: node, under: parent.parent, in: world, heldInstanceProperties: heldInstanceProperties).path)
+			let namesBoundHere = Set(bindings.map(\.bindingName))
+			return bindings.allSatisfy { namesBoundHere.contains($0.memberCall.parentName) }
+		}
 	}
 
 	/// The name each parent binds the struct the member call binding `bindingName` is made on under, before the shared
