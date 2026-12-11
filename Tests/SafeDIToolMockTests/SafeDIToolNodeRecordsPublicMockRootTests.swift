@@ -4108,10 +4108,140 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesPublicMockForm_whenSendableFunctionSharesConfiguredChildBuildingAChildWithPlainParent() async throws {
-		// `Node`'s public mock builds `link` at its root and again inside the `@Sendable` function of the `nodeBuilder` it
-		// promotes for `Link`, whose default-valued `timeout` each path overrides apart, and `Link` builds `Tag`, whose
-		// configuration the `@Sendable` function would hand from a local a public mock never binds, so the records refuse the root.
+	mutating func mock_laysOutPublicMockWithReleasedValues_whenSendableFunctionSharesConfiguredChildBuildingALeafWithPlainParent() async throws {
+		// As above, but `Link` builds `Tag`, a leaf whose override is a closure. `Link`'s one function takes that closure too,
+		// after its builder and fields: the root hands it the member of its own configuration, and the `@Sendable` function
+		// the local its extraction reads it into, as 2.4.5's copy of `Link` inside the function reads it.
+		let fixture = [
+			"Node.swift": """
+			@Instantiable(generateMock: .public)
+			public final class Node: Instantiable, @unchecked Sendable {
+			    public init(link: Link) {
+			        self.link = link
+			    }
+
+			    @Instantiated let link: Link
+			}
+			""",
+			"Link.swift": """
+			@Instantiable
+			public final class Link: Instantiable, @unchecked Sendable {
+			    public init(nodeBuilder: SendableInstantiator<Node>, tag: Tag, timeout: Int = 30) {
+			        self.nodeBuilder = nodeBuilder
+			        self.tag = tag
+			        self.timeout = timeout
+			    }
+
+			    @Received let nodeBuilder: SendableInstantiator<Node>
+			    @Instantiated let tag: Tag
+			    let timeout: Int
+			}
+			""",
+			"Tag.swift": """
+			@Instantiable
+			public final class Tag: Instantiable, @unchecked Sendable {
+			    public init() {}
+
+			    public var marker = ""
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+		let tag = { (marker: String) in "{ let tag = Tag(); tag.marker = \"\(marker)\"; return tag }" }
+		let overridden = "Node.mock(safeDIOverrides: .init(nodeBuilder: .init(link: .init(tag: \(tag("inner")), timeout: 7)), link: .init(tag: \(tag("outer")), timeout: 5)))"
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: ["SafeDI.swift": Self.twoFourFiveSharedChildBuildingLeafOutput]),
+			probes: [
+				DifferentialValueProbe("Node.mock()"),
+				DifferentialValueProbe(name: "built again", expression: "Node.mock().link.nodeBuilder.instantiate().link"),
+				DifferentialValueProbe(name: "outer", expression: overridden),
+				DifferentialValueProbe(name: "inner", expression: "\(overridden).link.nodeBuilder.instantiate().link"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		#expect(comparison.featureDescription.contains("\"inner\"") && comparison.featureDescription.contains("\"outer\""), "\(comparison.featureDescription)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutPublicMockWithReleasedValues_whenSendableFunctionSharesConfiguredChildBuildingAConfiguredLeafWithPlainParent() async throws {
+		// As above, but `Tag` takes a default-valued `marker`, so a configuration overrides it. `Link`'s one function takes
+		// `Tag`'s builder and `marker` after its own, which `Tag`'s function takes from it: the root hands the members of
+		// `Tag`'s configuration in its own, and the `@Sendable` function the locals its extraction reads them into.
+		let fixture = [
+			"Node.swift": """
+			@Instantiable(generateMock: .public)
+			public final class Node: Instantiable, @unchecked Sendable {
+			    public init(link: Link) {
+			        self.link = link
+			    }
+
+			    @Instantiated let link: Link
+			}
+			""",
+			"Link.swift": """
+			@Instantiable
+			public final class Link: Instantiable, @unchecked Sendable {
+			    public init(nodeBuilder: SendableInstantiator<Node>, tag: Tag, timeout: Int = 30) {
+			        self.nodeBuilder = nodeBuilder
+			        self.tag = tag
+			        self.timeout = timeout
+			    }
+
+			    @Received let nodeBuilder: SendableInstantiator<Node>
+			    @Instantiated let tag: Tag
+			    let timeout: Int
+			}
+			""",
+			"Tag.swift": """
+			@Instantiable
+			public final class Tag: Instantiable, @unchecked Sendable {
+			    public init(marker: String = "default") {
+			        self.marker = marker
+			    }
+
+			    public let marker: String
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+		let marked = "Node.mock(safeDIOverrides: .init(nodeBuilder: .init(link: .init(tag: .init(marker: \"inner\"), timeout: 7)), link: .init(tag: .init(marker: \"outer\"), timeout: 5)))"
+		let built = "Node.mock(safeDIOverrides: .init(nodeBuilder: .init(link: .init(tag: .init({ Tag(marker: $0 + \" inner built\") }))), link: .init(tag: .init({ Tag(marker: $0 + \" outer built\") }))))"
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: ["SafeDI.swift": Self.twoFourFiveSharedChildBuildingConfiguredLeafOutput]),
+			probes: [
+				DifferentialValueProbe("Node.mock()"),
+				DifferentialValueProbe(name: "built again", expression: "Node.mock().link.nodeBuilder.instantiate().link"),
+				DifferentialValueProbe(name: "outer marked", expression: marked),
+				DifferentialValueProbe(name: "inner marked", expression: "\(marked).link.nodeBuilder.instantiate().link"),
+				DifferentialValueProbe(name: "outer built", expression: built),
+				DifferentialValueProbe(name: "inner built", expression: "\(built).link.nodeBuilder.instantiate().link"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		#expect(["\"inner\"", "\"outer\"", "default inner built", "default outer built"].allSatisfy(comparison.featureDescription.contains), "\(comparison.featureDescription)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesPublicMockForm_whenSendableFunctionSharesConfiguredChildBuildingANodeThatBuildsAChildWithPlainParent() async throws {
+		// As above, but `Tag` builds `Mark`, so `Tag` is no leaf `Link`'s one function can take the overrides of: the
+		// `@Sendable` function would hand `Link`'s function a field of a local a public mock never binds, so the records
+		// refuse the root.
 		let fixture = [
 			"""
 			@Instantiable(generateMock: .public)
@@ -4140,6 +4270,16 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			"""
 			@Instantiable
 			public final class Tag: Instantiable, @unchecked Sendable {
+			    public init(mark: Mark) {
+			        self.mark = mark
+			    }
+
+			    @Instantiated let mark: Mark
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Mark: Instantiable, @unchecked Sendable {
 			    public init() {}
 			}
 			""",
@@ -5091,6 +5231,393 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["Screen - true"])
 	}
+
+	/// What 2.4.5 generates for `mock_laysOutPublicMockWithReleasedValues_whenSendableFunctionSharesConfiguredChildBuildingALeafWithPlainParent`’s fixture.
+	private static let twoFourFiveSharedChildBuildingLeafOutput = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
+	#if canImport(SafeDI)
+	import SafeDI
+	#endif
+
+	#if DEBUG
+	extension Node {
+	    /// Overrides for the mock dependency tree.
+	    nonisolated public struct SafeDIOverrides {
+	        public init(
+	            nodeBuilder: __safeDI_SafeDICodegenVerification_Node_MockConfiguration = .init(),
+	            link: __safeDI_SafeDICodegenVerification_Link_MockConfiguration = .init()
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                nodeBuilder: nodeBuilder,
+	                link: link
+	            )
+	        }
+
+	        public var nodeBuilder: __safeDI_SafeDICodegenVerification_Node_MockConfiguration { __safeDI_storage.nodeBuilder }
+	        public var link: __safeDI_SafeDICodegenVerification_Link_MockConfiguration { __safeDI_storage.link }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                nodeBuilder: __safeDI_SafeDICodegenVerification_Node_MockConfiguration,
+	                link: __safeDI_SafeDICodegenVerification_Link_MockConfiguration
+	            ) {
+	                self.nodeBuilder = nodeBuilder
+	                self.link = link
+	            }
+
+	            let nodeBuilder: __safeDI_SafeDICodegenVerification_Node_MockConfiguration
+	            let link: __safeDI_SafeDICodegenVerification_Link_MockConfiguration
+	        }
+	    }
+
+	    public static func mock(
+	        nodeBuilder: SendableInstantiator<Node>? = nil,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Node {
+	        Node.__safeDI_mock(nodeBuilder: nodeBuilder, safeDIOverrides: safeDIOverrides)
+	    }
+
+	    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+	    public static func __safeDI_mock(
+	        nodeBuilder: SendableInstantiator<Node>? = nil,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Node {
+	        let __safeDI_nodeBuilder__nodeBuilder_link_safeDIBuilder = safeDIOverrides.nodeBuilder.link.safeDIBuilder
+	        let __safeDI_nodeBuilder__nodeBuilder_link_timeout = safeDIOverrides.nodeBuilder.link.timeout
+	        let __safeDI_nodeBuilder__nodeBuilder_link_tag_safeDIBuilder = safeDIOverrides.nodeBuilder.link.tag
+	        let __safeDI_nodeBuilder__safeDIBuilder = safeDIOverrides.nodeBuilder.safeDIBuilder
+	        @Sendable nonisolated func __safeDI_nodeBuilder() -> Node {
+	            let nodeBuilder = if let nodeBuilder { nodeBuilder } else { SendableInstantiator<Node>(__safeDI_nodeBuilder) }
+	            func __safeDI_link() -> Link {
+	                let tag = if let safeDIBuilder = __safeDI_nodeBuilder__nodeBuilder_link_tag_safeDIBuilder { safeDIBuilder() } else { Tag() }
+	                return Link.__safeDI_init(nodeBuilder: nodeBuilder, tag: tag, timeout: __safeDI_nodeBuilder__nodeBuilder_link_timeout(), safeDIBuilder: __safeDI_nodeBuilder__nodeBuilder_link_safeDIBuilder)
+	            }
+	            let link: Link = __safeDI_link()
+	            return Node.__safeDI_init(link: link, safeDIBuilder: __safeDI_nodeBuilder__safeDIBuilder)
+	        }
+	        let nodeBuilder = if let nodeBuilder { nodeBuilder } else { SendableInstantiator<Node>(__safeDI_nodeBuilder) }
+	        func __safeDI_link() -> Link {
+	            let tag = if let safeDIBuilder = safeDIOverrides.link.tag { safeDIBuilder() } else { Tag() }
+	            return Link.__safeDI_init(nodeBuilder: nodeBuilder, tag: tag, timeout: safeDIOverrides.link.timeout(), safeDIBuilder: safeDIOverrides.link.safeDIBuilder)
+	        }
+	        let link: Link = __safeDI_link()
+	        return Node(link: link)
+	    }
+	}
+
+	extension Node {
+	    public enum __safeDI_Node_mock_A2E36B1A0DB8263E {}
+	}
+	#endif
+
+	#if DEBUG
+	/// Configuration for how `Link` is constructed within the public mock trees of module `SafeDICodegenVerification`.
+	nonisolated public struct __safeDI_SafeDICodegenVerification_Link_MockConfiguration {
+	    public init(
+	        tag: (@Sendable () -> Tag)? = nil,
+	        timeout: @autoclosure @escaping @Sendable () -> Int? = nil,
+	        _ safeDIBuilder: (@Sendable (SendableInstantiator<Node>, Tag, Int) -> Link)? = nil
+	    ) {
+	        __safeDI_storage = __safeDI_Storage(
+	            tag: tag,
+	            timeout: timeout,
+	            safeDIBuilder: safeDIBuilder
+	        )
+	    }
+
+	    public var tag: (@Sendable () -> Tag)? { __safeDI_storage.tag }
+	    /// `nil` keeps the default of `Link`’s `timeout`.
+	    public var timeout: @Sendable () -> Int? { __safeDI_storage.timeout }
+	    /// Overrides how `Link` is constructed. Parameters match the type’s initializer or custom mock method.
+	    public var safeDIBuilder: (@Sendable (SendableInstantiator<Node>, Tag, Int) -> Link)? { __safeDI_storage.safeDIBuilder }
+
+	    private let __safeDI_storage: __safeDI_Storage
+
+	    private final class __safeDI_Storage {
+	        init(
+	            tag: (@Sendable () -> Tag)?,
+	            timeout: @escaping @Sendable () -> Int?,
+	            safeDIBuilder: (@Sendable (SendableInstantiator<Node>, Tag, Int) -> Link)?
+	        ) {
+	            self.tag = tag
+	            self.timeout = timeout
+	            self.safeDIBuilder = safeDIBuilder
+	        }
+
+	        let tag: (@Sendable () -> Tag)?
+	        let timeout: @Sendable () -> Int?
+	        let safeDIBuilder: (@Sendable (SendableInstantiator<Node>, Tag, Int) -> Link)?
+	    }
+	}
+
+	extension Link {
+	    static func __safeDI_init(nodeBuilder: SendableInstantiator<Node>, tag: Tag, timeout: Int?, safeDIBuilder: (@Sendable (SendableInstantiator<Node>, Tag, Int) -> Link)?) -> Link {
+	        let timeout = timeout ?? (30)
+	        return if let safeDIBuilder { safeDIBuilder(nodeBuilder, tag, timeout) } else { Link(nodeBuilder: nodeBuilder, tag: tag, timeout: timeout) }
+	    }
+	}
+
+	/// Configuration for how `Node` is constructed within the public mock trees of module `SafeDICodegenVerification`.
+	nonisolated public struct __safeDI_SafeDICodegenVerification_Node_MockConfiguration {
+	    public init(
+	        link: __safeDI_SafeDICodegenVerification_Link_MockConfiguration = .init(),
+	        _ safeDIBuilder: (@Sendable (Link) -> Node)? = nil
+	    ) {
+	        __safeDI_storage = __safeDI_Storage(
+	            link: link,
+	            safeDIBuilder: safeDIBuilder
+	        )
+	    }
+
+	    public var link: __safeDI_SafeDICodegenVerification_Link_MockConfiguration { __safeDI_storage.link }
+	    /// Overrides how `Node` is constructed. Parameters match the type’s initializer or custom mock method.
+	    public var safeDIBuilder: (@Sendable (Link) -> Node)? { __safeDI_storage.safeDIBuilder }
+
+	    private let __safeDI_storage: __safeDI_Storage
+
+	    private final class __safeDI_Storage {
+	        init(
+	            link: __safeDI_SafeDICodegenVerification_Link_MockConfiguration,
+	            safeDIBuilder: (@Sendable (Link) -> Node)?
+	        ) {
+	            self.link = link
+	            self.safeDIBuilder = safeDIBuilder
+	        }
+
+	        let link: __safeDI_SafeDICodegenVerification_Link_MockConfiguration
+	        let safeDIBuilder: (@Sendable (Link) -> Node)?
+	    }
+	}
+
+	extension Node {
+	    static func __safeDI_init(link: Link, safeDIBuilder: (@Sendable (Link) -> Node)?) -> Node {
+	        if let safeDIBuilder { safeDIBuilder(link) } else { Node(link: link) }
+	    }
+	}
+	#endif
+	"""
+
+	/// What 2.4.5 generates for `mock_laysOutPublicMockWithReleasedValues_whenSendableFunctionSharesConfiguredChildBuildingAConfiguredLeafWithPlainParent`’s fixture.
+	private static let twoFourFiveSharedChildBuildingConfiguredLeafOutput = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
+	#if canImport(SafeDI)
+	import SafeDI
+	#endif
+
+	#if DEBUG
+	extension Node {
+	    /// Overrides for the mock dependency tree.
+	    nonisolated public struct SafeDIOverrides {
+	        public init(
+	            nodeBuilder: __safeDI_SafeDICodegenVerification_Node_MockConfiguration = .init(),
+	            link: __safeDI_SafeDICodegenVerification_Link_MockConfiguration = .init()
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                nodeBuilder: nodeBuilder,
+	                link: link
+	            )
+	        }
+
+	        public var nodeBuilder: __safeDI_SafeDICodegenVerification_Node_MockConfiguration { __safeDI_storage.nodeBuilder }
+	        public var link: __safeDI_SafeDICodegenVerification_Link_MockConfiguration { __safeDI_storage.link }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                nodeBuilder: __safeDI_SafeDICodegenVerification_Node_MockConfiguration,
+	                link: __safeDI_SafeDICodegenVerification_Link_MockConfiguration
+	            ) {
+	                self.nodeBuilder = nodeBuilder
+	                self.link = link
+	            }
+
+	            let nodeBuilder: __safeDI_SafeDICodegenVerification_Node_MockConfiguration
+	            let link: __safeDI_SafeDICodegenVerification_Link_MockConfiguration
+	        }
+	    }
+
+	    public static func mock(
+	        nodeBuilder: SendableInstantiator<Node>? = nil,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Node {
+	        Node.__safeDI_mock(nodeBuilder: nodeBuilder, safeDIOverrides: safeDIOverrides)
+	    }
+
+	    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+	    public static func __safeDI_mock(
+	        nodeBuilder: SendableInstantiator<Node>? = nil,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Node {
+	        let __safeDI_nodeBuilder__nodeBuilder_link_safeDIBuilder = safeDIOverrides.nodeBuilder.link.safeDIBuilder
+	        let __safeDI_nodeBuilder__nodeBuilder_link_timeout = safeDIOverrides.nodeBuilder.link.timeout
+	        let __safeDI_nodeBuilder__nodeBuilder_link_tag_safeDIBuilder = safeDIOverrides.nodeBuilder.link.tag.safeDIBuilder
+	        let __safeDI_nodeBuilder__nodeBuilder_link_tag_marker = safeDIOverrides.nodeBuilder.link.tag.marker
+	        let __safeDI_nodeBuilder__safeDIBuilder = safeDIOverrides.nodeBuilder.safeDIBuilder
+	        @Sendable nonisolated func __safeDI_nodeBuilder() -> Node {
+	            let nodeBuilder = if let nodeBuilder { nodeBuilder } else { SendableInstantiator<Node>(__safeDI_nodeBuilder) }
+	            func __safeDI_link() -> Link {
+	                func __safeDI_tag() -> Tag {
+	                    return Tag.__safeDI_init(marker: __safeDI_nodeBuilder__nodeBuilder_link_tag_marker(), safeDIBuilder: __safeDI_nodeBuilder__nodeBuilder_link_tag_safeDIBuilder)
+	                }
+	                let tag: Tag = __safeDI_tag()
+	                return Link.__safeDI_init(nodeBuilder: nodeBuilder, tag: tag, timeout: __safeDI_nodeBuilder__nodeBuilder_link_timeout(), safeDIBuilder: __safeDI_nodeBuilder__nodeBuilder_link_safeDIBuilder)
+	            }
+	            let link: Link = __safeDI_link()
+	            return Node.__safeDI_init(link: link, safeDIBuilder: __safeDI_nodeBuilder__safeDIBuilder)
+	        }
+	        let nodeBuilder = if let nodeBuilder { nodeBuilder } else { SendableInstantiator<Node>(__safeDI_nodeBuilder) }
+	        func __safeDI_link() -> Link {
+	            func __safeDI_tag() -> Tag {
+	                return Tag.__safeDI_init(marker: safeDIOverrides.link.tag.marker(), safeDIBuilder: safeDIOverrides.link.tag.safeDIBuilder)
+	            }
+	            let tag: Tag = __safeDI_tag()
+	            return Link.__safeDI_init(nodeBuilder: nodeBuilder, tag: tag, timeout: safeDIOverrides.link.timeout(), safeDIBuilder: safeDIOverrides.link.safeDIBuilder)
+	        }
+	        let link: Link = __safeDI_link()
+	        return Node(link: link)
+	    }
+	}
+
+	extension Node {
+	    public enum __safeDI_Node_mock_A2E36B1A0DB8263E {}
+	}
+	#endif
+
+	#if DEBUG
+	/// Configuration for how `Tag` is constructed within the public mock trees of module `SafeDICodegenVerification`.
+	nonisolated public struct __safeDI_SafeDICodegenVerification_Tag_MockConfiguration {
+	    public init(
+	        marker: @autoclosure @escaping @Sendable () -> String? = nil,
+	        _ safeDIBuilder: (@Sendable (String) -> Tag)? = nil
+	    ) {
+	        __safeDI_storage = __safeDI_Storage(
+	            marker: marker,
+	            safeDIBuilder: safeDIBuilder
+	        )
+	    }
+
+	    /// `nil` keeps the default of `Tag`’s `marker`.
+	    public var marker: @Sendable () -> String? { __safeDI_storage.marker }
+	    /// Overrides how `Tag` is constructed. Parameters match the type’s initializer or custom mock method.
+	    public var safeDIBuilder: (@Sendable (String) -> Tag)? { __safeDI_storage.safeDIBuilder }
+
+	    private let __safeDI_storage: __safeDI_Storage
+
+	    private final class __safeDI_Storage {
+	        init(
+	            marker: @escaping @Sendable () -> String?,
+	            safeDIBuilder: (@Sendable (String) -> Tag)?
+	        ) {
+	            self.marker = marker
+	            self.safeDIBuilder = safeDIBuilder
+	        }
+
+	        let marker: @Sendable () -> String?
+	        let safeDIBuilder: (@Sendable (String) -> Tag)?
+	    }
+	}
+
+	extension Tag {
+	    static func __safeDI_init(marker: String?, safeDIBuilder: (@Sendable (String) -> Tag)?) -> Tag {
+	        let marker = marker ?? ("default")
+	        return if let safeDIBuilder { safeDIBuilder(marker) } else { Tag(marker: marker) }
+	    }
+	}
+
+	/// Configuration for how `Link` is constructed within the public mock trees of module `SafeDICodegenVerification`.
+	nonisolated public struct __safeDI_SafeDICodegenVerification_Link_MockConfiguration {
+	    public init(
+	        tag: __safeDI_SafeDICodegenVerification_Tag_MockConfiguration = .init(),
+	        timeout: @autoclosure @escaping @Sendable () -> Int? = nil,
+	        _ safeDIBuilder: (@Sendable (SendableInstantiator<Node>, Tag, Int) -> Link)? = nil
+	    ) {
+	        __safeDI_storage = __safeDI_Storage(
+	            tag: tag,
+	            timeout: timeout,
+	            safeDIBuilder: safeDIBuilder
+	        )
+	    }
+
+	    public var tag: __safeDI_SafeDICodegenVerification_Tag_MockConfiguration { __safeDI_storage.tag }
+	    /// `nil` keeps the default of `Link`’s `timeout`.
+	    public var timeout: @Sendable () -> Int? { __safeDI_storage.timeout }
+	    /// Overrides how `Link` is constructed. Parameters match the type’s initializer or custom mock method.
+	    public var safeDIBuilder: (@Sendable (SendableInstantiator<Node>, Tag, Int) -> Link)? { __safeDI_storage.safeDIBuilder }
+
+	    private let __safeDI_storage: __safeDI_Storage
+
+	    private final class __safeDI_Storage {
+	        init(
+	            tag: __safeDI_SafeDICodegenVerification_Tag_MockConfiguration,
+	            timeout: @escaping @Sendable () -> Int?,
+	            safeDIBuilder: (@Sendable (SendableInstantiator<Node>, Tag, Int) -> Link)?
+	        ) {
+	            self.tag = tag
+	            self.timeout = timeout
+	            self.safeDIBuilder = safeDIBuilder
+	        }
+
+	        let tag: __safeDI_SafeDICodegenVerification_Tag_MockConfiguration
+	        let timeout: @Sendable () -> Int?
+	        let safeDIBuilder: (@Sendable (SendableInstantiator<Node>, Tag, Int) -> Link)?
+	    }
+	}
+
+	extension Link {
+	    static func __safeDI_init(nodeBuilder: SendableInstantiator<Node>, tag: Tag, timeout: Int?, safeDIBuilder: (@Sendable (SendableInstantiator<Node>, Tag, Int) -> Link)?) -> Link {
+	        let timeout = timeout ?? (30)
+	        return if let safeDIBuilder { safeDIBuilder(nodeBuilder, tag, timeout) } else { Link(nodeBuilder: nodeBuilder, tag: tag, timeout: timeout) }
+	    }
+	}
+
+	/// Configuration for how `Node` is constructed within the public mock trees of module `SafeDICodegenVerification`.
+	nonisolated public struct __safeDI_SafeDICodegenVerification_Node_MockConfiguration {
+	    public init(
+	        link: __safeDI_SafeDICodegenVerification_Link_MockConfiguration = .init(),
+	        _ safeDIBuilder: (@Sendable (Link) -> Node)? = nil
+	    ) {
+	        __safeDI_storage = __safeDI_Storage(
+	            link: link,
+	            safeDIBuilder: safeDIBuilder
+	        )
+	    }
+
+	    public var link: __safeDI_SafeDICodegenVerification_Link_MockConfiguration { __safeDI_storage.link }
+	    /// Overrides how `Node` is constructed. Parameters match the type’s initializer or custom mock method.
+	    public var safeDIBuilder: (@Sendable (Link) -> Node)? { __safeDI_storage.safeDIBuilder }
+
+	    private let __safeDI_storage: __safeDI_Storage
+
+	    private final class __safeDI_Storage {
+	        init(
+	            link: __safeDI_SafeDICodegenVerification_Link_MockConfiguration,
+	            safeDIBuilder: (@Sendable (Link) -> Node)?
+	        ) {
+	            self.link = link
+	            self.safeDIBuilder = safeDIBuilder
+	        }
+
+	        let link: __safeDI_SafeDICodegenVerification_Link_MockConfiguration
+	        let safeDIBuilder: (@Sendable (Link) -> Node)?
+	    }
+	}
+
+	extension Node {
+	    static func __safeDI_init(link: Link, safeDIBuilder: (@Sendable (Link) -> Node)?) -> Node {
+	        if let safeDIBuilder { safeDIBuilder(link) } else { Node(link: link) }
+	    }
+	}
+	#endif
+	"""
 
 	private var filesToDelete: [URL]
 
