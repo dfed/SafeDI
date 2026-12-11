@@ -122,6 +122,37 @@ struct SafeDIToolNodeRecordsCycleMemberOnlyIfAvailableTests: ~Copyable {
 		try await expectValuesAgreeWith245(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles, treeText: Self.seamPlaceOutsideCycleTreeText, probe: "{ let root = Root(); let inner = root.t2Builder.instantiate().t4Builder.instantiate().t1Builder.instantiate(); return [inner.t3 === root.t3, root.t1Builder.instantiate().t3 == nil] }()")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesRoot_whenMemberFunctionDeclaredAtRootCallsReceivedFunctionOfHostThatTakesLabelForPlaceOutsideCycle() async {
+		// Shape A held by a `Host` the root builds. The root's `T1` function takes `t3` for the place outside the cycle, so
+		// the `_received` function of `Host`'s body that wraps its `T1` passes `t3` and stays in that body, where the
+		// `anyT3Builder` function the root declares, which makes `T1` again through it, cannot see it. 2.4.5 nests that
+		// function in `Host`'s; the records cannot, so the root is refused rather than written as code that does not compile.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"\(fixtures["Root.swift"]):1:1: error: SafeDI cannot yet generate code for `Root`: production root tree (kind cycleVariantsPartitionApart). Please file an issue with this graph."
+			},
+		) {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.hostHoldingPlaceOutsideCycleFixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesRoot_whenMemberFunctionDeclaredAtRootCallsReceivedFunctionOfHostThatTakesLabelDeclaredBetween() async {
+		// As above, with `T4` declaring its own `t3`: the root's `T1` function takes `t3` for that declaration between, so
+		// `Host`'s `_received` function passes `nil` for it and stays in `Host`'s body, out of the `anyT3Builder` function's
+		// sight, as it was before the place outside the cycle took a label.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"\(fixtures["Root.swift"]):1:1: error: SafeDI cannot yet generate code for `Root`: production root tree (kind cycleVariantsPartitionApart). Please file an issue with this graph."
+			},
+		) {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.hostHoldingLabelDeclaredBetweenFixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -994,6 +1025,95 @@ struct SafeDIToolNodeRecordsCycleMemberOnlyIfAvailableTests: ~Copyable {
 
 	extension Root {
 	    public enum __safeDI_Root_CBF29CE484222325 {}
+	}
+	"""
+
+	private static let hostHoldingPlaceOutsideCycleFixture = """
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(host: Host) { self.host = host }
+		@Instantiated let host: Host
+	}
+	@Instantiable
+	public final class Host: Instantiable {
+		public init(t1Builder: Instantiator<T1>, t3: T3, t2Builder: Instantiator<T2>, anyT3Builder: ErasedInstantiator<(), AnyT3>) {
+			self.t1Builder = t1Builder; self.t3 = t3; self.t2Builder = t2Builder; self.anyT3Builder = anyT3Builder
+		}
+		@Instantiated let t1Builder: Instantiator<T1>
+		@Instantiated let t3: T3
+		@Instantiated let t2Builder: Instantiator<T2>
+		@Instantiated(fulfilledByType: "T3", erasedToConcreteExistential: true) let anyT3Builder: ErasedInstantiator<(), AnyT3>
+	}
+	public final class AnyT3 {
+		public init(_ value: T3) { self.value = value }
+		public let value: T3
+	}
+	@Instantiable
+	public final class T1: Instantiable {
+		public init(t2Builder: Instantiator<T2>, t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) { self.t2Builder = t2Builder; self.t3 = t3; self.anyT3Builder = anyT3Builder }
+		@Instantiated let t2Builder: Instantiator<T2>
+		@Received(onlyIfAvailable: true) let t3: T3?
+		@Received let anyT3Builder: ErasedInstantiator<(), AnyT3>
+	}
+	@Instantiable
+	public final class T2: Instantiable {
+		public init(t4Builder: Instantiator<T4>) { self.t4Builder = t4Builder }
+		@Instantiated let t4Builder: Instantiator<T4>
+	}
+	@Instantiable
+	public final class T3: Instantiable {
+		public init(t1Builder: Instantiator<T1>) { self.t1Builder = t1Builder }
+		@Received let t1Builder: Instantiator<T1>
+	}
+	@Instantiable
+	public final class T4: Instantiable {
+		public init(t1Builder: Instantiator<T1>) { self.t1Builder = t1Builder }
+		@Instantiated let t1Builder: Instantiator<T1>
+	}
+	"""
+
+	private static let hostHoldingLabelDeclaredBetweenFixture = """
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(host: Host) { self.host = host }
+		@Instantiated let host: Host
+	}
+	@Instantiable
+	public final class Host: Instantiable {
+		public init(t1Builder: Instantiator<T1>, t3: T3, t2Builder: Instantiator<T2>, anyT3Builder: ErasedInstantiator<(), AnyT3>) {
+			self.t1Builder = t1Builder; self.t3 = t3; self.t2Builder = t2Builder; self.anyT3Builder = anyT3Builder
+		}
+		@Instantiated let t1Builder: Instantiator<T1>
+		@Instantiated let t3: T3
+		@Instantiated let t2Builder: Instantiator<T2>
+		@Instantiated(fulfilledByType: "T3", erasedToConcreteExistential: true) let anyT3Builder: ErasedInstantiator<(), AnyT3>
+	}
+	public final class AnyT3 {
+		public init(_ value: T3) { self.value = value }
+		public let value: T3
+	}
+	@Instantiable
+	public final class T1: Instantiable {
+		public init(t2Builder: Instantiator<T2>, t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) { self.t2Builder = t2Builder; self.t3 = t3; self.anyT3Builder = anyT3Builder }
+		@Instantiated let t2Builder: Instantiator<T2>
+		@Received(onlyIfAvailable: true) let t3: T3?
+		@Received let anyT3Builder: ErasedInstantiator<(), AnyT3>
+	}
+	@Instantiable
+	public final class T2: Instantiable {
+		public init(t4Builder: Instantiator<T4>) { self.t4Builder = t4Builder }
+		@Instantiated let t4Builder: Instantiator<T4>
+	}
+	@Instantiable
+	public final class T3: Instantiable {
+		public init(t1Builder: Instantiator<T1>) { self.t1Builder = t1Builder }
+		@Received let t1Builder: Instantiator<T1>
+	}
+	@Instantiable
+	public final class T4: Instantiable {
+		public init(t1Builder: Instantiator<T1>, t3: T3) { self.t1Builder = t1Builder; self.t3 = t3 }
+		@Instantiated let t1Builder: Instantiator<T1>
+		@Instantiated let t3: T3
 	}
 	"""
 }

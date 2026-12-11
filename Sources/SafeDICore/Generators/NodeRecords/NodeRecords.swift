@@ -76,7 +76,8 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// In a mock's world, a place of a declaration on a cycle is built beneath a place of itself or of its twin (a value
 	/// and a lazily instantiated wrapper of one label and type), whose records lay the mock out other than the walk does
 	/// under some naming of its types; or a production world's function on a cycle takes a label only if available that
-	/// its records take no parameter for.
+	/// its records take no parameter for, or whose function the root declares calls by name a `_received` function another
+	/// body declares where its place is (`receivedFunctionsReadingTheirBodyByBody`).
 	case cycleVariantsPartitionApart
 	/// A node on a cycle is built at two places whose trees close the cycle on different places above them, in a production
 	/// world whose loops of builders the per-type plan's calls do not make again, so that one place of its variant cannot stand
@@ -2690,6 +2691,12 @@ struct NodeRecords: Sendable {
 		// variant it closes on takes none (`mockLoopLevelArgument(of:variant:in:levels:)`), so a loop rebinding of the
 		// member hands it none either.
 		var receivedFunctionsTakingNoLevelByBody = [VariantID: Set<DeclarationID>]()
+		// In a production world built two ways, the members each body other than the root's wraps through a `_received`
+		// function that reads something of the body: a value its call passes that no rebinding of a mate makes again
+		// (`CallingFunction.isDeclaredWhereEveryFunctionIs`). Such a function is declared where its place's statement is,
+		// in that body, out of sight of a member's function the root declares, which calls it by name
+		// (`rebindingCalls(of:)`).
+		var receivedFunctionsReadingTheirBodyByBody = [VariantID: Set<DeclarationID>]()
 		// The parameters a place's call of its function passes: a variant on the cycle's own, every other its type's.
 		func parametersOfCall(of variant: VariantID) -> [TypeFactsParameter] {
 			cycleVariantIndex[Int(variant)] == nil ? entryParameters(of: variant) : twoWaysParameters(of: variant)
@@ -2841,6 +2848,9 @@ struct NodeRecords: Sendable {
 					}
 				}
 				receivedFunctionRebindingsByBody[parent, default: [:]][declaration] = rebindings
+				if !world.isMockWorld, parent != world.rootVariant, let placed = call.placed, !Set(parametersOfCall(of: placed).map(\.property.label)).subtracting(rebindings.map(\.property.label)).isEmpty {
+					receivedFunctionsReadingTheirBodyByBody[parent, default: []].insert(declaration)
+				}
 			}
 		}
 		// What the body of `variant` reads as a wrapper's instance, where a call in it closes a cycle: its function's, but for
@@ -3346,6 +3356,14 @@ struct NodeRecords: Sendable {
 				// A member its parent builds as a variant of the per-type plan is never one a loop's mate makes again here: across
 				// every graph of the base corpus, no such member is a variant of the plan's cycle, so it is rebound by name.
 				guard let name = receivedFunctionNames[parent]?[member] else { continue }
+				// The variant's function is declared in the root's body, so a `_received` function of another body that stays
+				// where its place's statement is, since it reads that body, is out of its sight, unless the root's body declares
+				// one of the same name. The tree nests the variant's function in that body, where this layout cannot: the root
+				// is refused (a `T1` built two ways inside a `Host` the root builds, whose function takes `t3` for a place
+				// outside the cycle).
+				guard receivedFunctionsReadingTheirBodyByBody[parent]?.contains(member) != true || receivedFunctionNames[world.rootVariant]?.values.contains(name) == true else {
+					throw NodeRecordRefusal.cycleVariantsPartitionApart
+				}
 				var call = Self.rebindingRecord(of: member, property: property, closedOnFunctionName: name, cycleArguments: [], in: world)
 				// In a mock, the `_received` function takes as parameters what its rebinding of each mate hands that mate's
 				// function (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:in:)`):
