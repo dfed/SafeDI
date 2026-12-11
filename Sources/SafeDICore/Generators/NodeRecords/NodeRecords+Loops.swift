@@ -378,6 +378,12 @@ extension NodeRecords {
 		/// copies it hands each mate, reads its level. Their functions, and every call of them, take no level, which the
 		/// world's records are made again for.
 		var membersTakingNoLevel = Set<DeclarationID>()
+		/// The members of a public mock's loops of builders whose functions take whether their call is the mock root's
+		/// (`ReservedName.mockReadsPassedValuesParameterName`): every member of a loop of two or more that holds a member the
+		/// root promotes, which a level other than the root builds too. One function serves both levels, and a rebinding of
+		/// a promoted mate reads first the value `mock()` takes only in the root's calls, as 2.4.5's copy under the root
+		/// does, while the other level's copy builds its own.
+		var readsPassedValuesByCall = Set<DeclarationID>()
 		/// The labels of the fields of a loop of plain members' struct (`plainStructByLevel`) that each level other than the
 		/// mock root places members with and has no field of in its configuration
 		/// (`mockLoopPlainStructFieldsLackedByLevel(in:levels:)`): a copy of the root's type made again inside one loop that
@@ -471,6 +477,12 @@ extension NodeRecords {
 					levels.homeLevelByMember[componentMember] = home
 					levels.componentByMember[componentMember] = component
 					levels.loopLevelsByMember[componentMember] = loopLevels[componentMember] ?? []
+				}
+				if let publicMock = world.mockRootNames.publicMock, component.count > 1,
+				   loopLevels.values.contains(where: { $0.contains { $0 != world.rootDeclaration } }),
+				   component.contains(where: { member in world.property(of: member).map(publicMock.promotedProperties.contains) == true && world.edges(from: world.rootDeclaration).contains(member) })
+				{
+					levels.readsPassedValuesByCall.formUnion(component)
 				}
 				if mockLoopHandsMembersStruct(component: Set(component), levelsByMember: loopLevels, home: home, in: world) {
 					plainStructHomes.insert(home)
@@ -1195,7 +1207,11 @@ extension NodeRecords {
 			// function it reads none: the root calls the function only where `mock()` took no wrapper, and any other parent
 			// builds its own, which 2.4.5 never replaces with `mock()`'s, though the function is shared.
 			if member != declaration, let publicMock = world.mockRootNames.publicMock, publicMock.promotedProperties.contains(declaredProperty), world.edges(from: world.rootDeclaration).contains(member) {
-				closer.wrapperValueTriedFirst = publicMock.promotedParameterNames[declaredProperty] ?? property.label
+				let name = publicMock.promotedParameterNames[declaredProperty] ?? property.label
+				// A function another level shares reads it only in the root's calls (`MockLoopLevels.readsPassedValuesByCall`).
+				closer.wrapperValueTriedFirst = mockLoopLevels.readsPassedValuesByCall.contains(declaration)
+					? ScopeGenerator.tryingFirst(name, whereSet: ReservedName.mockReadsPassedValuesParameterName)
+					: name
 			}
 			if let level {
 				// A call of a `_received` function hands it, after these, what it hands its rebinding of the variant
@@ -1217,8 +1233,19 @@ extension NodeRecords {
 				// it, entered beneath the places entered above the rebinding, as the walk makes the member again there.
 				closer.passedArguments = mockCallArguments(to: member, labeled: property.label, from: .body(of: world.rootDeclaration, slots: enteredSlots), bodyValues: closer.cycleArguments, in: world).passed
 			}
+			// A member whose function takes whether its call is the root's is handed what the function it is made again in
+			// was handed.
+			if mockLoopLevels.readsPassedValuesByCall.contains(member) {
+				closer.passedArguments.append(readsPassedValuesArgument(mockLoopLevels.readsPassedValuesByCall.contains(declaration) ? .passedArgument(ReservedName.mockReadsPassedValuesParameterName) : .spliced([.text("false")])))
+			}
 			return .indented(.place(PlacePlan(code: .empty, record: .closer(closer))), by: ScopeGenerator.standardIndent)
 		}
+	}
+
+	/// The argument that hands a member's function whether its call is the mock root's
+	/// (`MockLoopLevels.readsPassedValuesByCall`).
+	static func readsPassedValuesArgument(_ value: ValuePath) -> PassedArgument {
+		PassedArgument(parameterName: ReservedName.mockReadsPassedValuesParameterName, type: .simple(name: "Bool", generics: []), value: value, staysOutsideSendableFunctions: false)
 	}
 
 	/// The rebindings a `_received` function begins with: each member of `madeAgain`, rebound as its property, a call of

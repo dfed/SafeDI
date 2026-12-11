@@ -490,7 +490,7 @@ actor ScopeGenerator: Sendable {
 				property: property,
 				rule: .instantiator(isExtension: isExtension, constructionSpellsPropertyType: property.typeDescription.asSource == unwrappedTypeDescription),
 			)
-			return "\(propertyDeclaration.spelled) = \(triedFirst.map { "if let \($0) { \($0) } else { \(expression) }" } ?? expression)"
+			return "\(propertyDeclaration.spelled) = \(triedFirst.map { passing($0, orBuilding: expression) } ?? expression)"
 		}
 		return "let \(rename.asSource) = \(expression)"
 	}

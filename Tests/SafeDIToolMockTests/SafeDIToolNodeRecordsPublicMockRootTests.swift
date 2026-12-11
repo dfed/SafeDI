@@ -6125,6 +6125,73 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		""")
 	}
 
+	/// The public mock root `Root` promotes `aBuilder` and `bBuilder`, a loop of two mates (`A` receives `bBuilder`, `B`
+	/// receives `aBuilder`), and `Kid` instantiates both, so the root and `Kid` call one function per mate. Under the root,
+	/// a mate made again reads first the builder `mock()` takes; under `Kid` it is `Kid`'s own, as 2.4.5 builds each.
+	@Test
+	mutating func mock_readsMockBuilderOfMateOnlyUnderRoot_whenAnotherLevelBuildsTheSameLoop() async throws {
+		let fixture = """
+		@Instantiable(generateMock: .public)
+		public final class Root: Instantiable {
+		    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, kid: Kid) {
+		        self.aBuilder = aBuilder
+		        self.bBuilder = bBuilder
+		        self.kid = kid
+		    }
+		    @Received let aBuilder: Instantiator<A>
+		    @Received let bBuilder: Instantiator<B>
+		    @Instantiated let kid: Kid
+		}
+
+		@Instantiable
+		public final class Kid: Instantiable {
+		    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
+		        self.aBuilder = aBuilder
+		        self.bBuilder = bBuilder
+		    }
+		    @Instantiated let aBuilder: Instantiator<A>
+		    @Instantiated let bBuilder: Instantiator<B>
+		}
+
+		@Instantiable
+		public final class A: Instantiable {
+		    public init(bBuilder: Instantiator<B>) {
+		        self.bBuilder = bBuilder
+		    }
+		    @Received let bBuilder: Instantiator<B>
+		}
+
+		@Instantiable
+		public final class B: Instantiable {
+		    public init(aBuilder: Instantiator<A>) {
+		        self.aBuilder = aBuilder
+		    }
+		    @Received let aBuilder: Instantiator<A>
+		}
+		"""
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Fixture.swift": fixture], generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "Kid's A builds with Kid's builder", expression: "{ var made = 0; let root = Root.mock(bBuilder: Instantiator<B> { made += 1; return Root.mock().kid.bBuilder.instantiate() }); _ = root.kid.aBuilder.instantiate().bBuilder.instantiate(); _ = root.kid.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate(); return made }()"),
+				DifferentialValueProbe(name: "The root's A builds with the builder mock() takes", expression: "{ var made = 0; let root = Root.mock(bBuilder: Instantiator<B> { made += 1; return Root.mock().kid.bBuilder.instantiate() }); _ = root.aBuilder.instantiate().bBuilder.instantiate(); return made }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe Kid's A builds with Kid's builder
+		Int 0
+		probe The root's A builds with the builder mock() takes
+		Int 1
+
+		""")
+	}
+
 	private static func layingOutMockRoots<Output>(
 		filesToDelete: inout [URL],
 		_ body: (inout [URL]) async throws -> Output,

@@ -266,8 +266,21 @@ extension ScopeGenerator {
 	/// An expression that evaluates to the value the caller passed as `parameterName`, when it passed one, and
 	/// otherwise to `construction`.
 	static func passing(_ parameterName: String, orBuilding construction: String) -> String {
-		"if let \(parameterName) { \(parameterName) } else { \(construction) }"
+		// A name tried first only where a flag is set (`tryingFirst(_:whereSet:)`) spells the flag in the condition.
+		if let gate = parameterName.range(of: Self.triedFirstGateSeparator) {
+			let name = parameterName[gate.upperBound...]
+			return "if \(parameterName[..<gate.lowerBound]), let \(name) { \(name) } else { \(construction) }"
+		}
+		return "if let \(parameterName) { \(parameterName) } else { \(construction) }"
 	}
+
+	/// What a binding tries first (`BuiltPlaceRecord.wrapperValueTriedFirst`) where it reads `parameterName` only when
+	/// the Boolean `flag` is set: `if <flag>, let <parameterName> { <parameterName> } else { … }`.
+	static func tryingFirst(_ parameterName: String, whereSet flag: String) -> String {
+		"\(flag)\(triedFirstGateSeparator)\(parameterName)"
+	}
+
+	private static let triedFirstGateSeparator = ", let "
 }
 
 /// A parameter of a public mock's `mock()`, which every tier at or narrower than its access takes.

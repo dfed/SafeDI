@@ -3093,6 +3093,13 @@ struct NodeRecords: Sendable {
 						placeOnPath = Self.withoutPromotedValue(placeOnPath)
 						record = Self.withoutPromotedValue(.built(built))
 					}
+					// A member of a loop the root and another level build is told whether its call is the root's
+					// (`MockLoopLevels.readsPassedValuesByCall`).
+					if mockLoopLevels.readsPassedValuesByCall.contains(world.declaration(of: callee)) {
+						let argument = Self.readsPassedValuesArgument(.spliced([.text(variant == world.rootVariant ? "true" : "false")]))
+						placeOnPath = Self.handing(argument, in: placeOnPath)
+						record = record.map { Self.handing(argument, in: $0) }
+					}
 					// A level that leaves out a member of a loop its home holds hands the member's function its own level argument,
 					// which the place its first parent's body holds may not (`mockLoopLevelValue(of:placedBy:in:levels:)`).
 					let levelValue = Self.mockLoopLevelValue(of: world.declaration(of: callee), placedBy: world.declaration(of: variant), in: world, levels: mockLoopLevels)
@@ -4245,6 +4252,19 @@ extension NodeRecords {
 			// By the parameter it passes: a later place reads the parameter under the name its own body sees.
 			arguments.first { $0.argumentLabel == argument.argumentLabel } ?? argument
 		}
+		return .built(built)
+	}
+
+	/// `place`, whose call hands its function `argument` after what it hands already.
+	static func handing(_ argument: PassedArgument, in place: GeneratedCode) -> GeneratedCode {
+		guard case let .place(plan) = place.node else { return place }
+		return .place(plan.with(record: handing(argument, in: plan.record)))
+	}
+
+	/// `record`, whose call hands its function `argument` after what it hands already.
+	static func handing(_ argument: PassedArgument, in record: PlaceRecord) -> PlaceRecord {
+		guard case var .built(built) = record else { return record }
+		built.passedArguments.append(argument)
 		return .built(built)
 	}
 
