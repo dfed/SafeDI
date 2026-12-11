@@ -1750,6 +1750,34 @@ struct NodeRecords: Sendable {
 				checked: (takesPlaceParameters ? [] : facts.map { ($0, false) }) + twinsClosedOn[Int(variant)].flatMap { twin in world.parameters(of: twin, arrivals: arrivals(), in: cycleFacts).map { ($0, true) } },
 			)
 		}
+		// The labels of the parameters of the twins a call closes on `variant`'s place from (`twinsClosedOn`), in a world built
+		// two ways, that the function of a member of the cycle between that place and the call takes. `variant`'s function
+		// takes each (`isTaken` in `cycleParametersStep(of:)`), and so its two-ways function (`twoWaysParameters(of:)`): the
+		// call, made in the member's function, hands that function's parameter, as 2.4.5's closer passes its nearest
+		// declaration, where `variant`'s function would otherwise read the label as its own place reads it, `nil` beneath a
+		// type still being built (`T1` built beneath `T2`, closed on from the lazy `T1` of the `T5` that `Root`'s builder makes
+		// with `Root`'s `v2`). A member's function takes every parameter its facts fold (`twoWaysParametersBeforeCallers(of:)`),
+		// so the facts answer it and no member's function is asked. Folded once per variant, over the variants between it and
+		// its closers.
+		var twinsLabelsTakenBetweenByVariant = [VariantID: Set<String>]()
+		func twinsLabelsTakenBetween(of variant: VariantID) -> Set<String> {
+			guard isBuiltTwoWays, let cycleFacts = world.cycleFacts, !twinsClosedOn[Int(variant)].isEmpty else { return [] }
+			if let labels = twinsLabelsTakenBetweenByVariant[variant] {
+				return labels
+			}
+			var labelsTakenBetween = Set<String>()
+			for between in variantsBetween[Int(variant)] where between != variant && cycleVariantIndex[Int(between)] != nil {
+				labelsTakenBetween.formUnion(world.parameters(of: between, arrivals: arrivals(), in: cycleFacts).map(\.property.label))
+			}
+			var labels = Set<String>()
+			for twin in twinsClosedOn[Int(variant)] {
+				for parameter in world.parameters(of: twin, arrivals: arrivals(), in: cycleFacts) where labelsTakenBetween.contains(parameter.property.label) {
+					labels.insert(parameter.property.label)
+				}
+			}
+			twinsLabelsTakenBetweenByVariant[variant] = labels
+			return labels
+		}
 		func cycleParameters(of variant: VariantID) -> [TypeFactsParameter] {
 			if let parameters = cycleParametersByVariant[Int(variant)] {
 				return parameters
@@ -1793,6 +1821,7 @@ struct NodeRecords: Sendable {
 				var waitsFor: VariantID?
 				let isTaken = labelsDeclaredBetween[Int(variant)].contains(label)
 					|| labelsOnlyLaterCallsDeclare[Int(variant)].contains(label)
+					|| isTwins && twinsLabelsTakenBetween(of: variant).contains(label)
 					|| variantsBetween[Int(variant)].contains { between in
 						guard between != variant else { return false }
 						guard let parameters = cycleParametersByVariant[Int(between)] else {
