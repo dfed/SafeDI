@@ -48,6 +48,7 @@ extension NodeRecords {
 			)
 			erased.positionsCalledWithArgumentAsRead = alternative.positionsCalledWithArgumentAsRead
 			erased.argumentsMadeOfOtherArguments = alternative.argumentsMadeOfOtherArguments
+			erased.answersBeforeBody = alternative.answersBeforeBody
 			return erased
 		}
 		return record

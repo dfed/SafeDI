@@ -656,6 +656,7 @@ extension NodeRecords {
 					)
 					read.positionsCalledWithArgumentAsRead = alternative.positionsCalledWithArgumentAsRead
 					read.argumentsMadeOfOtherArguments = alternative.argumentsMadeOfOtherArguments
+					read.answersBeforeBody = alternative.answersBeforeBody
 					return read
 				}
 			}
