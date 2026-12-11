@@ -475,14 +475,38 @@ extension NodeRecords {
 	/// parent (not called on a cycle). One record serves every build of the node, and the other parent's body reads it
 	/// under its label, so the node binds its label wherever it is built, as a node beneath the root does, and only the
 	/// root's body reads its override under the name apart (`mockPlace(_:record:of:builtBy:in:slots:)`), which the root's
-	/// overrides hold it under (`mockRootSurface(in:handWrittenMockDefaultParameters:)`).
+	/// overrides hold it under (`mockRootSurface(in:handWrittenMockDefaultParameters:)`). The root's own place binds the
+	/// label only where the root's scope leaves it free (`rootPlaceBindsLabelBesideNameApart(_:in:)`).
 	static func bindsUnderLabelBesideNameApart(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
-		// Only the mocked type declares the node, so another parent builds the mocked type again beneath the root, on a cycle,
-		// and a row of the mock worlds' shared graph is never on one (`MockWorldsTable`), nor a world whose edges it reads.
+		// The world shares one declaration per property, so another parent is any type that instantiates the same property:
+		// the mocked type built again on a cycle, or another type. A row of the mock worlds' shared graph holds no root
+		// (`MockWorldsTable`), nor does a world whose edges it reads.
 		guard world.isMockWorld, world.edges(from: world.rootDeclaration).contains(declaration), let property = world.property(of: declaration), world.rootLevelNames.nameApart(of: property) != nil, let edges = world as? any NodeRecordEdgeFacts else { return false }
 		return world.parents(of: declaration).contains { parent in
 			// A parent that calls the node on a cycle (`TypeFactsEdge.isCallEdge`) does not build it in line.
 			parent.parent != world.rootDeclaration && !edges.edgeFacts(from: parent.parent).contains { $0.child == declaration && $0.isCallEdge }
 		}
+	}
+
+	/// Whether the mock root's own place of `declaration`, a child of its level that another parent builds in line
+	/// (`bindsUnderLabelBesideNameApart(_:in:)`), binds its name apart, as the walk does, while the other parent's place
+	/// binds its label. The root's scope holds the label already where a parameter of `mock()` keeps it (a forwarded
+	/// property, or a default-valued argument of the mocked type's construction) or where another child of the level of
+	/// the label is built in line elsewhere too: binding the label there would hide that parameter, or declare the label
+	/// twice.
+	static func rootPlaceKeepsNameApart(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
+		guard bindsUnderLabelBesideNameApart(declaration, in: world), let label = world.property(of: declaration)?.label else { return false }
+		let rootInstantiable = world.scope(of: world.rootDeclaration).instantiable
+		let parameterLabels = rootInstantiable.dependencies.filter { $0.source == .forwarded }.map(\.property.label) + ScopeGenerator.defaultValuedMockParameterArguments(of: rootInstantiable).map(\.argument.label)
+		return parameterLabels.contains(label) || world.edges(from: world.rootDeclaration).contains { other in
+			other != declaration && world.property(of: other)?.label == label && bindsUnderLabelBesideNameApart(other, in: world)
+		}
+	}
+
+	/// Whether the mock root's own place of `declaration`, a child of its level it names apart, binds its label: another
+	/// parent builds it in line (`bindsUnderLabelBesideNameApart(_:in:)`), and the root's scope leaves the label free
+	/// (`rootPlaceKeepsNameApart(_:in:)`).
+	static func rootPlaceBindsLabelBesideNameApart(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
+		bindsUnderLabelBesideNameApart(declaration, in: world) && !rootPlaceKeepsNameApart(declaration, in: world)
 	}
 }

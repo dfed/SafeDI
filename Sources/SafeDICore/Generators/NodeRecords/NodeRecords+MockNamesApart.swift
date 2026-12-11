@@ -251,9 +251,10 @@ extension NodeRecords {
 			receivesPassedNil: [Set<Property>](repeating: [], count: world.variantCount),
 		)
 		var namesBoundAgain = world.mockRootNames.namesBoundAgain
-		// A child of the root's level named apart that another parent builds too is bound under its label
-		// (`bindsUnderLabelBesideNameApart(_:in:)`), so no call made beneath the root reads it under its name apart.
-		for property in world.edges(from: world.rootDeclaration).filter({ bindsUnderLabelBesideNameApart($0, in: world) }).compactMap(world.property(of:)) {
+		// A child of the root's level named apart that another parent builds too is bound under its label where the root's
+		// scope leaves the label free (`rootPlaceBindsLabelBesideNameApart(_:in:)`), so no call made beneath the root reads it
+		// under its name apart.
+		for property in world.edges(from: world.rootDeclaration).filter({ rootPlaceBindsLabelBesideNameApart($0, in: world) }).compactMap(world.property(of:)) {
 			let remaining = (namesBoundAgain[property.label] ?? [:]).filter { $0.key != property.typeDescription }
 			namesBoundAgain[property.label] = remaining.isEmpty ? nil : remaining
 		}
