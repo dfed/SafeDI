@@ -767,13 +767,16 @@ extension NodeRecords {
 			// itself: that call hands its parameter on from a `@Sendable` closure, which cannot capture the called mock's
 			// overrides, not `Sendable`, as 2.4.5's walk made them in each call of the function.
 			let functionMakesOverrides = inputs.isSendable && inputs.callsItselfInside
-			values[arguments.count] = callsField && (slot.passedArguments.isEmpty || functionMakesOverrides) ? made(by: slot.value) : slot.value
+			// A function that takes the places entered is handed the field's `@Sendable` closure with them, as its configuration
+			// (`publicMockCallEnteredOverrides(of:in:)`), and makes the overrides where it reads them.
+			let readsEnteredConfiguration = slot.passedArguments.contains { $0.parameterName == ReservedName.mockEnteredPlacesParameterName }
+			values[arguments.count] = callsField && (slot.passedArguments.isEmpty || functionMakesOverrides || readsEnteredConfiguration) ? made(by: slot.value) : slot.value
 			argumentValues = values
 			arguments.append(PlaceRead(argumentLabel: overridesProperty.label, label: overridesProperty.label, property: overridesProperty, source: .binding(label: overridesProperty.label)))
 			alternatives = []
 			// Any other function is handed the overrides made, so its parameter takes the called mock's overrides, not the
 			// field's `@Sendable` closure that a call built in a `@Sendable` function of its own reads.
-			passedArguments = callsField && !functionMakesOverrides
+			passedArguments = callsField && !functionMakesOverrides && !readsEnteredConfiguration
 				? slot.passedArguments.map { argument in
 					PassedArgument(parameterName: argument.parameterName, type: overridesProperty.typeDescription, value: made(by: argument.value), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 				}
