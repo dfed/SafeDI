@@ -95,8 +95,9 @@ extension NodeRecords {
 /// way round).
 ///
 /// Cost: two passes over the declarations, one walk up from the slots, one walk down from the declarations off every
-/// cycle that enter a place, one walk down from the declarations that take the places, one walk down from the edges
-/// the configurations leave out, one down from the root along the edges they keep, and one up from the declarations
+/// cycle that enter a place, one walk down from the declarations that take the places, one walk down from the root
+/// through no fill, one walk down from the edges the configurations leave out, one down from the root along the edges
+/// they keep, and one up from the declarations
 /// that read a field of their configuration, each following an edge once (`walkStepCount`). No walk is made per configuration, which would cost the configurations
 /// times the declarations. Memory: a few entries per declaration and one per slot, for as long as a caller holds it.
 struct MockEnteredSlots: Sendable {
@@ -314,7 +315,7 @@ struct MockEnteredSlots: Sendable {
 	let nearestEnteredByDeclaration: [String?]
 	/// By declaration: whether its function takes and hands on the entered places.
 	let takesEnteredPlacesByDeclaration: [Bool]
-	/// The declarations the seven walks that made this took from their work lists, summed: at most six times the
+	/// The declarations the seven walks that made this took from their work lists, summed: at most seven times the
 	/// world's declarations and edges, which a test holds it to.
 	let walkStepCount: Int
 	/// By declaration: whether its place may be entered along an edge the configurations leave out, or beneath one, and
