@@ -2568,12 +2568,15 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_refusesRoots_whenTwoStatesOnPathsToCallBeneathCyclesEnteredAtTwoStatesDeclareLabelBeforeEnteringCycle() async {
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_leavesTreesUnbuilt_whenTwoStatesOnPathsToCallBeneathCyclesEnteredAtTwoStatesDeclareLabelBeforeEnteringCycle() async throws {
 		// As above, but `B` and `C` build `tag` before `x`, so which declares it first on the paths to the call follows the
 		// path, and a closing call passes the `tag` of the state that closes, where 2.4.5 passes the first: the fold refuses
 		// a first declaration inside the path set (`fillReentryHidings`' path sets), and each root is refused.
-		let messages = await errorMessagesGenerating(
-			feed: """
+		try await expectFilledCallReports(
+			["Root0": MockRootTreeSkipReport.leftUnbuilt, "Root1": MockRootTreeSkipReport.leftUnbuilt],
+			sharesMockWorlds: true,
+			whenFeedDeclares: """
 			public protocol Service {}
 
 			@Instantiable(generateMock: .public)
@@ -2586,7 +2589,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			}
 
 			""",
-			app: """
+			appDeclares: """
 			@Instantiable(generateMock: true)
 			public final class Root0: Instantiable {
 			    public init(screen: Screen) {
@@ -2669,19 +2672,18 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 			""",
 		)
-		#expect(messages == [
-			"SafeDI cannot yet generate code for `Root0`: mock keeps tree (treeCheck). Please file an issue with this graph.",
-			"SafeDI cannot yet generate code for `Root1`: mock keeps tree (treeCheck). Please file an issue with this graph.",
-		])
 	}
 
 	@Test
-	mutating func mock_refusesRoots_whenCycleEntryDeclaresLabelReenteredFillReceivesBeforeSteppingIntoCycle() async {
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_leavesTreesUnbuilt_whenCycleEntryDeclaresLabelReenteredFillReceivesBeforeSteppingIntoCycle() async throws {
 		// The fill's tree enters the cycles at `E` alone, and `E` builds `tag` before `bBuilder` and `cBuilder`. 2.4.5's
 		// `eBuilder` inside `X` closes on the `E` entered before, so the fill re-entered beneath a second `X` reads the first
 		// `E`'s `tag`; no function of the layout passes it, so each root is refused rather than handed another `tag`.
-		let messages = await errorMessagesGenerating(
-			feed: """
+		try await expectFilledCallReports(
+			["Root0": MockRootTreeSkipReport.leftUnbuilt, "Root1": MockRootTreeSkipReport.leftUnbuilt],
+			sharesMockWorlds: true,
+			whenFeedDeclares: """
 			public protocol Service {}
 
 			@Instantiable(generateMock: .public)
@@ -2694,7 +2696,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			}
 
 			""",
-			app: """
+			appDeclares: """
 			@Instantiable(generateMock: true)
 			public final class Root0: Instantiable {
 			    public init(screen: Screen) {
@@ -2777,19 +2779,18 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 			""",
 		)
-		#expect(messages == [
-			"SafeDI cannot yet generate code for `Root0`: mock keeps tree (treeCheck). Please file an issue with this graph.",
-			"SafeDI cannot yet generate code for `Root1`: mock keeps tree (treeCheck). Please file an issue with this graph.",
-		])
 	}
 
 	@Test
-	mutating func mock_refusesRoots_whenPathSetStateOnNoPathToCallDeclaresLabelBeforeClosingOnEntry() async {
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_leavesTreesUnbuilt_whenPathSetStateOnNoPathToCallDeclaresLabelBeforeClosingOnEntry() async throws {
 		// The fill's tree enters the cycles at `A` and at `B`. `C` builds `tag` before its `a`, which closes on the `A` entered
 		// before, so `C` is on no path from an entry to the call beneath `A`, yet 2.4.5's call passes `C`'s `tag` to that `A`,
 		// whose fill re-entered beneath reads it; no function of the layout passes it, so each root is refused.
-		let messages = await errorMessagesGenerating(
-			feed: """
+		try await expectFilledCallReports(
+			["Root0": MockRootTreeSkipReport.leftUnbuilt, "Root1": MockRootTreeSkipReport.leftUnbuilt],
+			sharesMockWorlds: true,
+			whenFeedDeclares: """
 			public protocol Service {}
 
 			@Instantiable(generateMock: .public)
@@ -2802,7 +2803,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			}
 
 			""",
-			app: """
+			appDeclares: """
 			@Instantiable(generateMock: true)
 			public final class Root0: Instantiable {
 			    public init(screen: Screen) {
@@ -2875,10 +2876,6 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(messages == [
-			"SafeDI cannot yet generate code for `Root0`: mock keeps tree (treeCheck). Please file an issue with this graph.",
-			"SafeDI cannot yet generate code for `Root1`: mock keeps tree (treeCheck). Please file an issue with this graph.",
-		])
 	}
 
 	@Test
