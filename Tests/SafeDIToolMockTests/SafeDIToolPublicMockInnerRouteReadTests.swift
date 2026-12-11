@@ -981,6 +981,223 @@ struct SafeDIToolPublicMockInnerRouteReadTests: ~Copyable {
 		""")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesEachCallersValueToSharedFunction_whenFillOfPublicMockCallInsideAnotherCallsFillReadsCallersLabel() async throws {
+		// As the first test, one call deeper: `Mid` calls `Service`'s public mock and fills its `api` with `LiveApi`, which
+		// calls `Service2`'s public mock and fills its `api2` with `LiveApi2`, which receives `stamp`. The function both
+		// calls of `Mid` share must take `stamp`, so `A`'s inner fill reads `A`'s `stamp` and the override of it, not the
+		// root's.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.nestedCallerReadModules(rootDeclarations: ["@Instantiated public let b: B", "@Instantiated public let a: A"]), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            stamp: (() -> Stamp)? = nil,
+		            b: B.SafeDIMockConfiguration = .init(),
+		            a: A.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                stamp: stamp,
+		                b: b,
+		                a: a
+		            )
+		        }
+
+		        var stamp: (() -> Stamp)? { __safeDI_storage.stamp }
+		        var b: B.SafeDIMockConfiguration { __safeDI_storage.b }
+		        var a: A.SafeDIMockConfiguration { __safeDI_storage.a }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                stamp: (() -> Stamp)?,
+		                b: B.SafeDIMockConfiguration,
+		                a: A.SafeDIMockConfiguration
+		            ) {
+		                self.stamp = stamp
+		                self.b = b
+		                self.a = a
+		            }
+
+		            let stamp: (() -> Stamp)?
+		            let b: B.SafeDIMockConfiguration
+		            let a: A.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        api2Builder: (() -> any Api2)? = nil,
+		        apiBuilder: (() -> any Api)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let stamp = if let safeDIBuilder = safeDIOverrides.stamp { safeDIBuilder() } else { Stamp() }
+		        func __safeDI_mid(stamp: Stamp, safeDIOverrides: Mid.SafeDIMockConfiguration) -> Mid {
+		            func __safeDI_service() -> Service {
+		                func __safeDI_apiBuilder_Service_api() -> any Api {
+		                    func __safeDI_api() -> LiveApi {
+		                        func __safeDI_service2() -> Service2 {
+		                            func __safeDI_api2Builder_Service2_api2() -> any Api2 {
+		                                let api2: any Api2 = LiveApi2(stamp: stamp)
+		                                return api2
+		                            }
+		                            func __safeDI_api2Builder_Service2() -> Service2.SafeDIMockScope_Api2.__safeDI_Builder<any Api2> {
+		                                .init(api2: { _ in __safeDI_api2Builder_Service2_api2() })
+		                            }
+		                            _ = Service2.__safeDI_Service2_mock_B308670A675E76BF.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                            return Service2.__safeDI_mock(api2Builder: api2Builder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_api2Builder_Service2())
+		                        }
+		                        let service2: Service2 = __safeDI_service2()
+		                        return LiveApi(service2: service2)
+		                    }
+		                    let api: any Api = __safeDI_api()
+		                    return api
+		                }
+		                func __safeDI_apiBuilder_Service() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		                    .init(api: { _ in __safeDI_apiBuilder_Service_api() })
+		                }
+		                _ = Service.__safeDI_Service_mock_F91541E3071A6041.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder({ if let apiBuilder { apiBuilder() } else { __safeDI_apiBuilder_Service_api() } }) } else { Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Service()) }
+		            }
+		            let service: Service = __safeDI_service()
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service) } else { Mid(service: service) }
+		        }
+		        func __safeDI_b(safeDIOverrides: B.SafeDIMockConfiguration) -> B {
+		            let mid: Mid = __safeDI_mid(stamp: stamp, safeDIOverrides: safeDIOverrides.mid)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(mid) } else { B(mid: mid) }
+		        }
+		        let b: B = __safeDI_b(safeDIOverrides: safeDIOverrides.b)
+		        func __safeDI_a(safeDIOverrides: A.SafeDIMockConfiguration) -> A {
+		            let stamp = if let safeDIBuilder = safeDIOverrides.stamp { safeDIBuilder() } else { Stamp() }
+		            let mid: Mid = __safeDI_mid(stamp: stamp, safeDIOverrides: safeDIOverrides.mid)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(stamp, mid) } else { A(stamp: stamp, mid: mid) }
+		        }
+		        let a: A = __safeDI_a(safeDIOverrides: safeDIOverrides.a)
+		        return Root(b: b, a: a)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Mid {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            service: ((@escaping () -> any Api) -> Service)? = nil,
+		            _ safeDIBuilder: ((Service) -> Mid)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                service: service,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var service: ((@escaping () -> any Api) -> Service)? { __safeDI_storage.service }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Service) -> Mid)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                service: ((@escaping () -> any Api) -> Service)?,
+		                safeDIBuilder: ((Service) -> Mid)?
+		            ) {
+		                self.service = service
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let service: ((@escaping () -> any Api) -> Service)?
+		            let safeDIBuilder: ((Service) -> Mid)?
+		        }
+		    }
+		}
+
+		extension B {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            mid: Mid.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Mid) -> B)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                mid: mid,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var mid: Mid.SafeDIMockConfiguration { __safeDI_storage.mid }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Mid) -> B)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                mid: Mid.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Mid) -> B)?
+		            ) {
+		                self.mid = mid
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let mid: Mid.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Mid) -> B)?
+		        }
+		    }
+		}
+
+		extension A {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            stamp: (() -> Stamp)? = nil,
+		            mid: Mid.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Stamp, Mid) -> A)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                stamp: stamp,
+		                mid: mid,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var stamp: (() -> Stamp)? { __safeDI_storage.stamp }
+		        var mid: Mid.SafeDIMockConfiguration { __safeDI_storage.mid }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Stamp, Mid) -> A)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                stamp: (() -> Stamp)?,
+		                mid: Mid.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Stamp, Mid) -> A)?
+		            ) {
+		                self.stamp = stamp
+		                self.mid = mid
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let stamp: (() -> Stamp)?
+		            let mid: Mid.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Stamp, Mid) -> A)?
+		        }
+		    }
+		}
+		#endif
+
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -1016,6 +1233,28 @@ struct SafeDIToolPublicMockInnerRouteReadTests: ~Copyable {
 			]),
 			("App", [
 				fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: [stampReceive]),
+				seamFixtureType(named: "Mid", declarations: ["@Instantiated public let service: Service"]),
+				seamFixtureType(named: "A", declarations: ["@Instantiated public let stamp: Stamp", "@Instantiated public let mid: Mid"]),
+				seamFixtureType(named: "B", declarations: ["@Instantiated public let mid: Mid"]),
+				mockedRoot(declarations: rootDeclarations),
+			]),
+		])
+	}
+
+	/// `callerReadModules` with one call deeper: `Service`'s `api` is filled by `LiveApi`, which calls `Service2`, a public mock
+	/// of `Feature` whose `api2` is a hole, filled by `LiveApi2`, which receives `stamp`.
+	private static func nestedCallerReadModules(rootDeclarations: [String]) -> [ModuleFixture] {
+		modules([
+			("Feature", [
+				"public protocol Api {}",
+				"public protocol Api2 {}",
+				seamFixtureType(named: "Stamp", isFinalClass: true, declarations: []),
+				publicMockType(named: "Service", declarations: ["@Instantiated public let api: any Api"]),
+				publicMockType(named: "Service2", declarations: ["@Instantiated public let api2: any Api2"]),
+			]),
+			("App", [
+				fulfillingType(named: "LiveApi2", fulfilling: "Api2", declarations: ["@Received public let stamp: Stamp"]),
+				fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Instantiated public let service2: Service2"]),
 				seamFixtureType(named: "Mid", declarations: ["@Instantiated public let service: Service"]),
 				seamFixtureType(named: "A", declarations: ["@Instantiated public let stamp: Stamp", "@Instantiated public let mid: Mid"]),
 				seamFixtureType(named: "B", declarations: ["@Instantiated public let mid: Mid"]),
