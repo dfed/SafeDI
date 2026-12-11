@@ -121,12 +121,13 @@ extension TypeFactsGraph {
 	/// one simple cycle, the path from where a walk enters it to each of its states is the one way round, so the step that
 	/// closes is the one back to that entry: the fold keys each state of the set by its entry too and takes no such step.
 	/// So it is where a set is entered at one state only, read from the steps into it, never from names or order, and
-	/// holds no cycle without that state (`foldsAtOneEntry`): every cycle of it passes the entry, so a path from the entry
+	/// holds no cycle without that state: every cycle of it passes the entry, so a path from the entry
 	/// meets no other state twice and the step that closes is again the one back to the entry. There the members of a
 	/// group on a path follow the path through the set, so the fold keeps none, and a fill one of whose sets is entered
 	/// at a function whose places take different parameters is `closesCycle`.
-	/// A fill whose tree holds any other cycle and can re-enter is `closesCycle`, since there which step closes follows the
-	/// path. Where a path enters such a cycle, the function of the state it enters at declares the parameters it takes
+	/// Any other set is a path set, where which step closes follows the path: a step into it leaves it from each of its
+	/// states with every declaration that is first on some path through the set to that state
+	/// (`candidateFirstDeclarations(reaching:)`), whose capture the layout keeps per entered place. Where a path enters such a cycle, the function of the state it enters at declares the parameters it takes
 	/// (`CycleParameter`) at its level, as the tree binds them, read from the world's cycle facts. A function that takes
 	/// other parameters at another of its places takes those of the place its members above name: the members of its
 	/// cycle's group on the path inside the fill, which the fold knows where the fill's root is the only member that can
@@ -483,9 +484,8 @@ extension TypeFactsGraph {
 				return reentryFillEdges(of: key.declaration).filter { keys.contains($0.key) && ownKeys.contains($0.key) }
 			}
 			// A fill whose tree, every step walked, re-enters none of the call's own fills hides nothing from it, whichever
-			// steps close; one whose re-entering calls are beneath a cycle other than one simple cycle, or than a set entered
-			// at one state that holds no cycle without it (`foldsAtOneEntry`), is the tree's to answer: there a step can close
-			// on some paths to it only, which the world does not model. Which steps close inside a set no re-entering call is
+			// steps close; where its re-entering calls are beneath a path set, a step can close on some paths to them only, and
+			// the fold records every candidate first declaration (`pathSetEntries`). Which steps close inside a set no re-entering call is
 			// beneath changes nothing a path to such a call meets, so the fold leaves those sets out, and the walk below
 			// takes no step to a state from which no re-entering call is reached.
 			let (componentByState, membersByComponent, isSimpleByComponent) = cycles(reaching: reached)
@@ -528,14 +528,15 @@ extension TypeFactsGraph {
 				return first
 			}
 			// Beside a set that is not one simple cycle, the members of a group on a path follow the path through it, so the
-			// walk keeps none, which only `placeEntered` reads, and `foldsAtOneEntry` holds no entry that would.
+			// walk keeps none (only `placeEntered` and the visit key read them), and a set entered at one state has no entry that would.
 			let keepsMembersOnPath = allSimple
 			/// The cycle groups whose members on a path to each state can still name the place a step into a cycle builds beneath
 			/// it (`placeEntered(atDeclaration:after:)`, which reads only the members of the entered declaration’s group): the
 			/// groups of the states whose places take different parameters that the state reaches over steps entering no fill,
 			/// which leave the members above behind, and one last step. The members of any other group name no place beneath the
 			/// state, so the walk visits a state once per members it keeps of these groups, not once per path through the cycles
-			/// above it. Each such group is walked back once over the steps into the states.
+			/// above it. Each such group is walked back once over the steps into the states, so the cost is the deciding groups
+			/// times the steps above their states.
 			var decidingGroupsByState: [Int: Set<Int32>]?
 			func decidingGroups(of state: Int) -> Set<Int32> {
 				if let decidingGroupsByState {
@@ -556,8 +557,11 @@ extension TypeFactsGraph {
 							guard isMarked.insert(marked).inserted else { continue }
 							work += 1
 							byState[marked, default: []].insert(group)
-							for source in stepsInto[marked, default: []] where !isMarked.contains(source) && steps(of: source).contains(where: { $0.target == marked && !$0.entersFill }) {
-								pending.append(source)
+							for source in stepsInto[marked, default: []] where !isMarked.contains(source) {
+								work += steps(of: source).count
+								if steps(of: source).contains(where: { $0.target == marked && !$0.entersFill }) {
+									pending.append(source)
+								}
 							}
 						}
 					}
@@ -578,7 +582,7 @@ extension TypeFactsGraph {
 				if let reached = reachedAvoiding[[start, avoided, component]] {
 					return reached.contains(target)
 				} else {
-					var isReached: Set<Int> = start == avoided ? [] : [start]
+					var isReached: Set<Int> = [start]
 					var pending = Array(isReached)
 					while let state = pending.popLast() {
 						work += 1
@@ -593,7 +597,6 @@ extension TypeFactsGraph {
 			/// Whether a path from `start` inside path set `component` that passes none of `avoided` reaches `target`, each
 			/// state and step once.
 			func pathSetReaches(_ target: Int, from start: Int, avoidingAll avoided: Set<Int>, in component: Int) -> Bool {
-				guard !avoided.contains(start) else { return false }
 				var isReached: Set<Int> = [start]
 				var pending = [start]
 				while let state = pending.popLast() {
@@ -621,7 +624,7 @@ extension TypeFactsGraph {
 					func position(ofChild child: DeclarationID) -> Int32? {
 						children.firstIndex(of: child).map { edgeFacts[edgeFacts.startIndex + ($0 - children.startIndex)].buildPosition }
 					}
-					// A forwarded property, which is no child, is declared before every child.
+					// A forwarded property or an alias, which is no child, is declared before every child.
 					let labelPosition = children.first { property(of: $0)?.label == label }.flatMap(position(ofChild:)) ?? -1
 					if stepsIntoSet.contains(where: { (position(ofChild: stateKeys[$0.target].declaration) ?? -1) > labelPosition }) {
 						declarers[member] = index
@@ -706,9 +709,9 @@ extension TypeFactsGraph {
 						}
 					}
 					// The members of a group no step beneath the state enters change nothing the walk records beneath it.
+					// A deciding group comes of a place taking other parameters, so of solved cycle facts, which `cycleGroups` holds.
 					var decidingMembers = [DeclarationID]()
-					if !frame.membersOnPath.isEmpty {
-						let groups = decidingGroups(of: frame.state)
+					if !frame.membersOnPath.isEmpty, case let groups = decidingGroups(of: frame.state), !groups.isEmpty {
 						decidingMembers = frame.membersOnPath.filter { groups.contains(cycleGroups[Int($0)]) }
 					}
 					guard visitedWithFirst.insert(Visit(state: frame.state, firstDeclaration: frame.firstDeclaration, cycleEntry: frame.cycleEntry, membersOnPath: decidingMembers)).inserted else { continue }
@@ -731,8 +734,8 @@ extension TypeFactsGraph {
 						let declarers = pathSetDeclarers(of: label, in: component)
 						/// The first declaration of the label on every path that enters the set at `entry` and reaches `target`, a
 						/// state of the set other than the entry, before `target` adds its own: `.some(nil)` for none, and `nil` where
-						/// that follows the path, which the fold does not decide: two states of the set on such paths declare it, or
-						/// one that some of them pass and others do not.
+						/// that follows the path – two states of the set on such paths declare it, or one that some of them pass and
+						/// others do not – where the fold records every candidate (`candidateFirstDeclarations(reaching:)`).
 						func firstDeclaration(reaching target: Int) -> Int?? {
 							if let firstAbove {
 								return .some(firstAbove)
@@ -758,17 +761,15 @@ extension TypeFactsGraph {
 							if let declaration = declarers[entry] {
 								return [declaration]
 							} else {
-								let onPaths = declarers.keys.sorted().filter { declarer in
+								let onPaths = declarers.sorted { $0.key < $1.key }.filter { declarer, _ in
 									declarer != target && pathSetReaches(declarer, from: entry, avoiding: target, in: component) && pathSetReaches(target, from: declarer, avoiding: entry, in: component)
 								}
 								var candidates = [Int?]()
-								if pathSetReaches(target, from: entry, avoidingAll: Set(onPaths), in: component) {
+								if pathSetReaches(target, from: entry, avoidingAll: Set(onPaths.map(\.key)), in: component) {
 									candidates.append(nil)
 								}
-								for declarer in onPaths {
-									if let declaration = declarers[declarer], !candidates.contains(declaration) {
-										candidates.append(declaration)
-									}
+								for (_, declaration) in onPaths where !candidates.contains(declaration) {
+									candidates.append(declaration)
 								}
 								return candidates
 							}
@@ -778,11 +779,9 @@ extension TypeFactsGraph {
 							// A path leaves the set from any of its states, each of which the entry reaches.
 							var firstsBeforeMember: [Int?]?
 							for exit in steps(of: member).reversed() where reachesReentry.contains(exit.target) && (exit.entersFill || componentByState[exit.target] != component) {
-								if firstsBeforeMember == nil {
-									firstsBeforeMember = member == entry ? [firstAbove] : firstDeclaration(reaching: member).map { [$0] } ?? candidateFirstDeclarations(reaching: member)
-								}
 								// No declaration before the member leaves the first to the path beneath the exit.
-								let firsts = firstsBeforeMember ?? []
+								let firsts = firstsBeforeMember ?? (member == entry ? [firstAbove] : firstDeclaration(reaching: member).map { [$0] } ?? candidateFirstDeclarations(reaching: member))
+								firstsBeforeMember = firsts
 								for first in firsts {
 									takenSteps.append((Frame(state: member, firstDeclaration: first, parent: nil, cycleEntry: nil, membersOnPath: []), exit))
 								}

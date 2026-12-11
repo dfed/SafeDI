@@ -33,7 +33,7 @@ extension NodeRecords {
 	/// between declares it (`labelsDeclaredBetween`), which the member's tree reads, and which no declaration reachable
 	/// from the members, other than through a re-entered fill, receives from above the members. Empty where the world re-enters no fill or no
 	/// member captures a label.
-	static func labelsCapturedFromReenteredFills(cycleVariants: [VariantID], labelsDeclaredBetween _: [Set<String>], in world: some NodeRecordSources) -> [VariantID: [Property]] {
+	static func labelsCapturedFromReenteredFills(cycleVariants: [VariantID], labelsDeclaredBetween _: [Set<String>], in world: some NodeRecordSources & NodeRecordEdgeFacts) -> [VariantID: [Property]] {
 		guard !cycleVariants.isEmpty, let whole = world.wholeWorld, whole.holdsReenteredFill else { return [:] }
 		// The labels the re-entered fills read, which bound what any place captures.
 		var labelsFillsRead = Set<String>()
@@ -62,8 +62,9 @@ extension NodeRecords {
 		}
 		// The labels a declaration the members reach without re-entering a fill receives from above the members, which
 		// 2.4.5 passes each call's nearest declaration of, as the per-type plan does. A receive a declaration on the way
-		// satisfies, one declared before the step to the receiver's branch, reads that declaration, not one above the
-		// members, so it leaves the label to the places: one walk per label a fill reads, each declaration once.
+		// satisfies, one bound before the body builds the receiver's branch (`bodyBinds(_:beforeBuilding:in:world:)`), reads
+		// that declaration, not one above the members, so it leaves the label to the places: one walk per label a fill
+		// reads, each declaration once.
 		var receivedOutsideFills = Set<String>()
 		for label in labelsFillsRead.sorted() {
 			var isReached = [Bool](repeating: false, count: world.declarationCount)
@@ -84,13 +85,8 @@ extension NodeRecords {
 						break
 					}
 				}
-				let dependencyLabels = dependencies.map(\.property.label)
-				let declaredPosition = labelsDeclaredInBody(of: declaration, in: world).contains(label) ? dependencyLabels.firstIndex(of: label) : nil
-				for (edgeIndex, child) in world.edges(from: declaration).enumerated() where !whole.isReenteredFill(from: declaration, edgeIndex: edgeIndex) {
-					let builtPosition = world.property(of: child).flatMap { dependencyLabels.firstIndex(of: $0.label) } ?? dependencyLabels.count
-					if declaredPosition.map({ $0 > builtPosition }) ?? true {
-						pendingForLabel.append(child)
-					}
+				for (edgeIndex, child) in world.edges(from: declaration).enumerated() where !whole.isReenteredFill(from: declaration, edgeIndex: edgeIndex) && !bodyBinds(label, beforeBuilding: child, in: declaration, world: world) {
+					pendingForLabel.append(child)
 				}
 			}
 		}
@@ -107,15 +103,9 @@ extension NodeRecords {
 		while isChanged {
 			isChanged = false
 			for declaration in labelsByDeclaration.keys.sorted() {
-				let dependencies = world.scope(of: declaration).instantiable.dependencies
-				let dependencyLabels = dependencies.map(\.property.label)
-				let declaredLabels = Set(labelsDeclaredInBody(of: declaration, in: world))
 				for child in world.edges(from: declaration) {
-					guard let handed = labelsByDeclaration[child], let builtLabel = world.property(of: child)?.label else { continue }
-					let builtPosition = dependencyLabels.firstIndex(of: builtLabel) ?? dependencyLabels.count
-					for label in handed.sorted() where !(labelsByDeclaration[declaration]?.contains(label) ?? false) {
-						let declaredPosition = declaredLabels.contains(label) ? dependencyLabels.firstIndex(of: label) : nil
-						guard declaredPosition.map({ $0 > builtPosition }) ?? true else { continue }
+					guard let handed = labelsByDeclaration[child] else { continue }
+					for label in handed.sorted() where !(labelsByDeclaration[declaration]?.contains(label) ?? false) && !bodyBinds(label, beforeBuilding: child, in: declaration, world: world) {
 						labelsByDeclaration[declaration, default: []].insert(label)
 						isChanged = true
 					}
@@ -156,6 +146,21 @@ extension NodeRecords {
 	/// The places a call of the member at `slot` hands its function: those `takesPlaces`'s body holds, its function's own
 	/// or else `mock()`'s with none entered, with the member's slot entered, holding the call's `handed` reads of the labels
 	/// the member captures, `captured`, or `()` where it captures none.
+	/// Whether `declaration`'s body binds `label` before it builds `child`, in the order the body builds its children
+	/// (`TypeFactsNodeEdges`' build position, which puts a child after the siblings its tree receives), never the order
+	/// the dependencies are spelled in: a forwarded property or an alias, which no child builds, before every child, and
+	/// an instantiated one where its child is built first. `false` where the body declares no such label.
+	static func bodyBinds(_ label: String, beforeBuilding child: DeclarationID, in declaration: DeclarationID, world: some NodeRecordSources & NodeRecordEdgeFacts) -> Bool {
+		guard labelsDeclaredInBody(of: declaration, in: world).contains(label) else { return false }
+		let children = world.edges(from: declaration)
+		let edgeFacts = world.edgeFacts(from: declaration)
+		func position(ofChild built: DeclarationID) -> Int32? {
+			children.firstIndex(of: built).map { edgeFacts[edgeFacts.startIndex + ($0 - children.startIndex)].buildPosition }
+		}
+		guard let labelPosition = children.first(where: { world.property(of: $0)?.label == label }).flatMap(position(ofChild:)) else { return true }
+		return position(ofChild: child).map { labelPosition < $0 } ?? false
+	}
+
 	/// The labels `declaration`'s body declares, in its dependencies' order.
 	static func labelsDeclaredInBody(of declaration: DeclarationID, in world: some NodeRecordSources) -> [String] {
 		world.scope(of: declaration).instantiable.dependencies.compactMap { dependency in
@@ -172,13 +177,10 @@ extension NodeRecords {
 	/// `captured`: the call's read of it, or, where the caller captures the label itself (`callerCaptured`) and declares
 	/// it only after the call or not at all, what the caller's place holds, as 2.4.5's function nested in it captures the
 	/// one above it.
-	static func capturedValuesHanded(reads: [PlaceRead], captured: [TypeFactsParameter], byCallerCapturing callerCaptured: [TypeFactsParameter], building built: DeclarationID, from caller: DeclarationID, in world: some NodeRecordSources) -> [ValuePath] {
-		let dependencyLabels = world.scope(of: caller).instantiable.dependencies.map(\.property.label)
-		let declared = Set(labelsDeclaredInBody(of: caller, in: world))
-		let builtPosition = world.property(of: built).flatMap { dependencyLabels.firstIndex(of: $0.label) } ?? dependencyLabels.count
-		return zip(captured, reads).map { parameter, read in
+	static func capturedValuesHanded(reads: [PlaceRead], captured: [TypeFactsParameter], byCallerCapturing callerCaptured: [TypeFactsParameter], building built: DeclarationID, from caller: DeclarationID, in world: some NodeRecordSources & NodeRecordEdgeFacts) -> [ValuePath] {
+		zip(captured, reads).map { parameter, read in
 			let label = parameter.property.label
-			guard let held = callerCaptured.firstIndex(where: { $0.property.label == label }), !declared.contains(label) || (dependencyLabels.firstIndex(of: label) ?? 0) > builtPosition else { return .read(read) }
+			guard let held = callerCaptured.firstIndex(where: { $0.property.label == label }), !bodyBinds(label, beforeBuilding: built, in: caller, world: world) else { return .read(read) }
 			let member = callerCaptured.count == 1 ? "" : ".\(held)"
 			return .spliced([.value(.passedArgument(ReservedName.mockEnteredPlacesParameterName)), .text(".\(ReservedName.mockEnteredConfigurationMemberName)\(member)")])
 		}
