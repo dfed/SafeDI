@@ -368,7 +368,8 @@ jobs:
             Documentation/Manual.md \
             Documentation/QuickStart.md \
             Sources/SafeDI/SafeDI.docc/SafeDI.md \
-            Examples/ExampleTuistIntegration/README.md
+            Examples/ExampleTuistIntegration/README.md \
+            .github/last-stable-release.txt
           git commit -m "Release ${{ inputs.version }}"
 
       - name: Upload release commit patch (dry run)
