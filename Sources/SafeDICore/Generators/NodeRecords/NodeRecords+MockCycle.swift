@@ -298,13 +298,15 @@ extension NodeRecords {
 			// A call written where its place is reads its member of the configuration `parent`'s body hands its children.
 			// In a world with no cycle too: a call reached inside and outside a `@Sendable` function is written in each
 			// parent's body, the `@Sendable` one's reading the local that function captures.
-			guard let record, case let .alias(alias) = record, alias.call != nil, overrides != mockOverridesOfChildren(of: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: slots) else { return place }
+			guard let record, case let .alias(alias) = record, alias.call != nil else { return place }
 			let readsOverride = world.scope(of: declaration).publicMockCall?.takesOverrides == true || alias.call?.record.alternatives.contains { $0.bindingName == ReservedName.configurationBuilderPropertyName } == true
 			// A call written in place in a parent's body inside a public mock's extraction, which holds no overrides, reads its
-			// member of them from the extraction's local along `parent`'s path, as 2.4.5's copy in that function reads it.
+			// member of them from the extraction's local along `parent`'s path, as 2.4.5's copy in that function reads it: the
+			// first parent's body too, whose place the record was resolved for with the overrides that body lacks.
 			if readsOverride, let label = world.property(of: declaration)?.label, let local = publicMockExtractedOverrideLocal(of: declaration, builtBy: parent, in: world, slots: slots, isInOwnSendableFunction: false) {
 				return aliasPlace(of: alias.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? .read(local) : nil }, otherwise: overrides))
 			}
+			guard overrides != mockOverridesOfChildren(of: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: slots) else { return place }
 			let call = aliasPlace(of: alias.resolvingHandedToChildrenByPlacingBody(to: overrides))
 			// A call built in a `@Sendable` function of its own reads its override from a local each body that writes it
 			// binds just before it, of that body's overrides, as a node built so does below: the function a body nests reads

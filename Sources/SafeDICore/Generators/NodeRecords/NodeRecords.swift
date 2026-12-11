@@ -3198,9 +3198,10 @@ struct NodeRecords: Sendable {
 					}
 					// A child a public mock's root promotes reads the value `mock()` takes only where the root builds it: another
 					// parent builds its own, as the walk does.
-					if world.declaration(of: variant) != world.rootDeclaration, case let .built(built) = record, built.wrapperValueTriedFirst != nil {
+					// So does a call of another module's public mock written in place there (`InPlaceCall`).
+					if world.declaration(of: variant) != world.rootDeclaration, let triedRecord = record, Self.triesPromotedValueFirst(triedRecord) {
 						placeOnPath = Self.withoutPromotedValue(placeOnPath)
-						record = Self.withoutPromotedValue(.built(built))
+						record = Self.withoutPromotedValue(triedRecord)
 					}
 					// A level that leaves out a member of a loop its home holds hands the member's function its own level argument,
 					// which the place its first parent's body holds may not (`mockLoopLevelValue(of:placedBy:in:levels:)`).
@@ -4336,12 +4337,40 @@ extension NodeRecords {
 	/// (`BuiltPlaceRecord.wrapperValueTriedFirst`), and a constant's construction drops the alternative that reads it, its
 	/// first (`mockConstructionRecord`).
 	static func withoutPromotedValue(_ record: PlaceRecord) -> PlaceRecord {
-		guard case var .built(built) = record else { return record }
+		switch record {
+		case let .built(built):
+			return .built(withoutPromotedValue(built))
+		case let .alias(alias):
+			// A call written in place builds its node in its own function, whose construction is the call's record.
+			guard let call = alias.call, call.record.wrapperValueTriedFirst != nil else { return record }
+			var withoutValue = alias
+			withoutValue.call = InPlaceCall(record: withoutPromotedValue(call.record), statementsBeforeLeadingStatement: call.statementsBeforeLeadingStatement, statementsAfterLeadingStatement: call.statementsAfterLeadingStatement)
+			return .alias(withoutValue)
+		case .closer:
+			return record
+		}
+	}
+
+	/// Whether `record` reads the value `mock()` takes for its node first: its binding, or that of the call it writes in
+	/// place (`BuiltPlaceRecord.wrapperValueTriedFirst`).
+	static func triesPromotedValueFirst(_ record: PlaceRecord) -> Bool {
+		switch record {
+		case let .built(built):
+			built.wrapperValueTriedFirst != nil
+		case let .alias(alias):
+			alias.call?.record.wrapperValueTriedFirst != nil
+		case .closer:
+			false
+		}
+	}
+
+	private static func withoutPromotedValue(_ built: BuiltPlaceRecord) -> BuiltPlaceRecord {
+		var built = built
 		if built.property.propertyType.isConstant {
 			built.alternatives.removeFirst()
 		}
 		built.wrapperValueTriedFirst = nil
-		return .built(built)
+		return built
 	}
 
 	/// `place`, whose call passes `nil` for each of `labels` (`passingNil(toLabels:in:)` of its record).
