@@ -925,17 +925,27 @@ extension DependencyTreeGenerator {
 		}
 		var plans = [SeamComponentPlan]()
 		var levelOfComponent = [Int]()
-		// Every type some component reaches, whose records the run's store of record facts holds.
-		var typesAnyComponentReaches = Set<TypeDescription>()
+		// What each component's trees reach up to the seams outside it they call, and beneath each other module's seam they
+		// call, which says what a component's trees reach through every seam beneath it without walking each again.
+		var reachesBeneath = SeamReachesBeneath(instantiables: instantiables, componentIndexBySeamType: componentIndexBySeamType)
 		for (index, component) in seamComponents.components.enumerated() {
-			let reachableTypeDescriptions = Self.typesReachable(fromRoots: component, in: instantiables)
-			typesAnyComponentReaches.formUnion(reachableTypeDescriptions)
+			let reach = reachesBeneath.addReach(ofComponent: index, component: component, ownSeamTypes: ownSeamTypes, knownSeamRoots: knownSeamRoots)
+			// A component is in the level after the latest level of a component of this module its trees reach through every
+			// seam beneath them: a seam of this module the reach stops at is in a later level than every one beneath it, and
+			// beneath another module's seam every type is reached once.
 			var level = 0
-			var reachedSeamTypes = [TypeDescription]()
-			for typeDescription in reachableTypeDescriptions.sorted() {
-				guard let concreteType = instantiables[typeDescription]?.concreteInstantiable, knownSeamRoots[concreteType] != nil else { continue }
-				reachedSeamTypes.append(concreteType)
-				if let reachedComponent = componentIndexBySeamType[concreteType], reachedComponent != index {
+			for typeDescription in reach.types {
+				guard let concreteType = instantiables[typeDescription]?.concreteInstantiable,
+				      let reachedComponent = componentIndexBySeamType[concreteType],
+				      reachedComponent != index
+				else { continue }
+				level = max(level, levelOfComponent[reachedComponent] + 1)
+			}
+			for seamType in reach.calledSeamTypes where componentIndexBySeamType[seamType] == nil {
+				for typeDescription in reachesBeneath.typesBeneath(otherModulesSeam: seamType).types {
+					guard let concreteType = instantiables[typeDescription]?.concreteInstantiable,
+					      let reachedComponent = componentIndexBySeamType[concreteType]
+					else { continue }
 					level = max(level, levelOfComponent[reachedComponent] + 1)
 				}
 			}
@@ -944,10 +954,26 @@ extension DependencyTreeGenerator {
 				index: index,
 				component: component,
 				seams: component.flatMap { seamIndicesBySeamType[$0] ?? [] }.sorted().map { seamInstantiables[$0] },
-				reachableTypeDescriptions: reachableTypeDescriptions,
-				reachedSeamTypes: reachedSeamTypes,
 			))
 		}
+		var plansByLevel = [[SeamComponentPlan]](repeating: [], count: (levelOfComponent.max() ?? -1) + 1)
+		for plan in plans {
+			plansByLevel[levelOfComponent[plan.index]].append(plan)
+		}
+		// Every type some component reaches, whose records the run's store of record facts holds: what each component's
+		// trees reach up to the seams they call, and beneath every other module's seam called.
+		var typesAnyComponentReaches = Set<TypeDescription>()
+		for reach in reachesBeneath.reachOfComponent {
+			typesAnyComponentReaches.formUnion(reach.types)
+		}
+		for (_, beneath) in reachesBeneath.beneathOtherModulesSeam {
+			typesAnyComponentReaches.formUnion(beneath.types)
+		}
+		// The seams with enums of their own that each settled component's trees reach, the seams beneath the seams they
+		// call included, and the same of another module's seam a component calls, once asked: a component reads the enums of
+		// every seam beneath it (`SeamComponentInput.ownScopeEnums`), and its reach stops at the seams it calls.
+		var seamsWithEnumsBeneathComponent = [Int: Set<TypeDescription>]()
+		var seamsWithEnumsBeneathOtherModulesSeam = [TypeDescription: Set<TypeDescription>]()
 		let context = SeamComponentContext(
 			construction: construction,
 			instantiables: instantiables,
@@ -976,17 +1002,64 @@ extension DependencyTreeGenerator {
 		// before. A component's computation throws only an error no pass reports, which no input is known to reach (every
 		// error a pass meets is a `SourceLocatedError`, which the pass reports); the level's earliest such component in
 		// component order decides it, as computing the level's components one after another would.
-		for level in 0..<((levelOfComponent.max() ?? -1) + 1) {
-			let inputs = plans.filter { levelOfComponent[$0.index] == level }.map { plan in
+		for levelPlans in plansByLevel {
+			let inputs = levelPlans.map { plan -> SeamComponentInput in
+				let component = plan.component
+				// The component's trees, reached up to each seam outside it that has a root, which its trees call rather than
+				// build. A seam equal to its own initializer, which has none, is built inline, and its tree reached.
+				var types = Set<TypeDescription>()
+				var calledSeamTypes = Set<TypeDescription>()
+				Self.reach(from: component, in: instantiables, into: &types, calling: &calledSeamTypes) { seamType in
+					!component.contains(seamType) && (knownSeamRoots[seamType] ?? nil) != nil
+				}
+				// A call fills each place a called seam hands up with the type that fulfills it, where the component's trees
+				// reach that type through every seam beneath them, and the tree of a type so filled is reached too
+				// (`createSeamScopeMapping`).
+				var seamTypesToFill = Array(calledSeamTypes)
+				while let seamType = seamTypesToFill.popLast() {
+					guard case let seamRoot?? = knownSeamRoots[seamType] else { continue }
+					for hole in seamRoot.signature.placesHandedToCallers.holes {
+						guard let fulfillingType = Self.fulfillingInstantiable(of: hole, in: instantiables)?.concreteInstantiable,
+						      !types.contains(hole.instantiatedType),
+						      reachesBeneath.reaches(fulfillingType, fromComponent: plan.index)
+						else { continue }
+						let calledBefore = calledSeamTypes
+						Self.reach(from: [hole.instantiatedType], in: instantiables, into: &types, calling: &calledSeamTypes) { seamType in
+							!component.contains(seamType) && (knownSeamRoots[seamType] ?? nil) != nil
+						}
+						seamTypesToFill += calledSeamTypes.subtracting(calledBefore)
+					}
+				}
 				var reachedSeamRoots = [TypeDescription: ScopeGenerator.SeamRoot?]()
+				var seamsWithEnums = Set<TypeDescription>()
+				for typeDescription in types {
+					guard let concreteType = instantiables[typeDescription]?.concreteInstantiable, let seamRoot = knownSeamRoots[concreteType] else { continue }
+					reachedSeamRoots[concreteType] = seamRoot
+					if ownScopeEnumsBySeamType[concreteType]?.isEmpty == false {
+						seamsWithEnums.insert(concreteType)
+					}
+				}
+				for seamType in calledSeamTypes {
+					if let reachedComponent = componentIndexBySeamType[seamType] {
+						seamsWithEnums.formUnion(seamsWithEnumsBeneathComponent[reachedComponent] ?? [])
+					} else if let beneath = seamsWithEnumsBeneathOtherModulesSeam[seamType] {
+						seamsWithEnums.formUnion(beneath)
+					} else {
+						var beneath = Set<TypeDescription>()
+						for concreteType in reachesBeneath.typesBeneath(otherModulesSeam: seamType).concreteTypes where ownScopeEnumsBySeamType[concreteType]?.isEmpty == false {
+							beneath.insert(concreteType)
+						}
+						seamsWithEnumsBeneathOtherModulesSeam[seamType] = beneath
+						seamsWithEnums.formUnion(beneath)
+					}
+				}
 				var reachedScopeEnums = [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]()
-				for seamType in plan.reachedSeamTypes {
-					reachedSeamRoots[seamType] = knownSeamRoots[seamType]
+				for seamType in seamsWithEnums {
 					for scopeEnum in ownScopeEnumsBySeamType[seamType] ?? [] {
 						reachedScopeEnums[scopeEnum.key] = scopeEnum
 					}
 				}
-				return SeamComponentInput(plan: plan, knownSeamRoots: reachedSeamRoots, ownScopeEnums: reachedScopeEnums)
+				return SeamComponentInput(plan: plan, reachableTypeDescriptions: types, seamsWithEnumsBeneath: seamsWithEnums, knownSeamRoots: reachedSeamRoots, ownScopeEnums: reachedScopeEnums)
 			}
 			// Every level runs on as many tasks as it has components, up to the processors, whatever types they share: the
 			// components read the shared scopes and records and write nothing of one another's. Measured on Linux with four
@@ -1012,11 +1085,19 @@ extension DependencyTreeGenerator {
 			}
 			for (input, settled) in zip(inputs, settledInputs) {
 				settledComponents[input.plan.index] = settled
+				var seamsWithEnums = input.seamsWithEnumsBeneath
 				for (seamType, seamRoot) in settled.seamRoots {
 					seamRoots[seamType] = seamRoot
 					knownSeamRoots[seamType] = .some(seamRoot)
-					ownScopeEnumsBySeamType[seamType] = seamRoot.map(Self.ownScopeEnums(of:)) ?? []
+					let scopeEnums = seamRoot.map(Self.ownScopeEnums(of:)) ?? []
+					ownScopeEnumsBySeamType[seamType] = scopeEnums
+					if scopeEnums.isEmpty {
+						seamsWithEnums.remove(seamType)
+					} else {
+						seamsWithEnums.insert(seamType)
+					}
 				}
+				seamsWithEnumsBeneathComponent[input.plan.index] = seamsWithEnums
 			}
 		}
 		for (_, settled) in settledComponents.sorted(by: { $0.key < $1.key }) {
@@ -1042,17 +1123,131 @@ extension DependencyTreeGenerator {
 		let component: Set<TypeDescription>
 		/// The component's seams, in the order of the computation's seams.
 		let seams: [Instantiable]
-		let reachableTypeDescriptions: Set<TypeDescription>
-		/// The seams, of this module or another, that the component's trees reach, its own included, in type order.
-		let reachedSeamTypes: [TypeDescription]
 	}
 
 	/// What a component is computed from: its plan, and the roots and enums of the seams it reaches as the levels before
 	/// it left them.
 	private struct SeamComponentInput: Sendable {
 		let plan: SeamComponentPlan
+		/// The types the component's trees reach, up to the seams outside it they call (`reach(from:in:into:calling:calls:)`), and on into the trees that fill the places those seams hand up.
+		let reachableTypeDescriptions: Set<TypeDescription>
+		/// The seams with enums of their own that the component's trees reach, the seams beneath the seams they call
+		/// included, its own as the levels before it left them.
+		let seamsWithEnumsBeneath: Set<TypeDescription>
 		let knownSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]
 		let ownScopeEnums: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]
+	}
+
+	/// What the components of one `seamSignatures` computation reach, kept so that what a component's trees reach through
+	/// every seam beneath them is answered without walking the trees beneath each seam again: a chain of seams each calling
+	/// the next was walked whole from each of them, work that grew with the square of its length.
+	private struct SeamReachesBeneath {
+		let instantiables: [TypeDescription: Instantiable]
+		let componentIndexBySeamType: [TypeDescription: Int]
+		/// Each component's reach, by its index: what its trees reach up to each seam of this module outside it and each
+		/// other module's seam that has a root, the concrete types of those reached, and those seams.
+		private(set) var reachOfComponent = [Reach]()
+		/// What the tree of each other module's seam a component calls reaches, through every seam beneath it: another
+		/// module's seams are walked whole, each once.
+		private(set) var beneathOtherModulesSeam = [TypeDescription: Reach]()
+		/// Whether each component's or other module's seam's trees reach a concrete type through every seam beneath them,
+		/// by the type, where asked.
+		private var reachesByConcreteType = [TypeDescription: [Node: Bool]]()
+
+		init(instantiables: [TypeDescription: Instantiable], componentIndexBySeamType: [TypeDescription: Int]) {
+			self.instantiables = instantiables
+			self.componentIndexBySeamType = componentIndexBySeamType
+		}
+
+		struct Reach {
+			let types: Set<TypeDescription>
+			let concreteTypes: Set<TypeDescription>
+			let calledSeamTypes: Set<TypeDescription>
+
+			init(types: Set<TypeDescription>, calledSeamTypes: Set<TypeDescription>, instantiables: [TypeDescription: Instantiable]) {
+				self.types = types
+				concreteTypes = Set(types.compactMap { instantiables[$0]?.concreteInstantiable })
+				self.calledSeamTypes = calledSeamTypes
+			}
+		}
+
+		private enum Node: Hashable {
+			case component(Int)
+			case otherModulesSeam(TypeDescription)
+		}
+
+		/// Reaches the trees of the component at `index`, the next in reverse topological order, up to each of this module's
+		/// seams outside it and each other module's seam with a root.
+		mutating func addReach(ofComponent _: Int, component: Set<TypeDescription>, ownSeamTypes: Set<TypeDescription>, knownSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> Reach {
+			var types = Set<TypeDescription>()
+			var calledSeamTypes = Set<TypeDescription>()
+			DependencyTreeGenerator.reach(from: component, in: instantiables, into: &types, calling: &calledSeamTypes) { seamType in
+				!component.contains(seamType) && (ownSeamTypes.contains(seamType) || (knownSeamRoots[seamType] ?? nil) != nil)
+			}
+			let reach = Reach(types: types, calledSeamTypes: calledSeamTypes, instantiables: instantiables)
+			reachOfComponent.append(reach)
+			return reach
+		}
+
+		/// What the tree of another module's seam reaches, through every seam beneath it.
+		mutating func typesBeneath(otherModulesSeam seamType: TypeDescription) -> Reach {
+			if let reach = beneathOtherModulesSeam[seamType] {
+				return reach
+			}
+			let reach = Reach(types: DependencyTreeGenerator.typesReachable(fromRoots: [seamType], in: instantiables), calledSeamTypes: [], instantiables: instantiables)
+			beneathOtherModulesSeam[seamType] = reach
+			return reach
+		}
+
+		/// Whether the trees of the component at `start` reach `concreteType` through every seam beneath them, each seam
+		/// called: a walk of the components called, depth first, that answers each component and other module's seam it
+		/// finishes for the type, so that each is walked at most once per type asked.
+		mutating func reaches(_ concreteType: TypeDescription, fromComponent start: Int) -> Bool {
+			var known = reachesByConcreteType[concreteType] ?? [:]
+			defer { reachesByConcreteType[concreteType] = known }
+			var path = [(node: Node, calls: [Node])]()
+			var next: Node? = .component(start)
+			while true {
+				if let node = next {
+					next = nil
+					let answer: Bool?
+					if let knownAnswer = known[node] {
+						answer = knownAnswer
+					} else {
+						switch node {
+						case let .component(index):
+							let reach = reachOfComponent[index]
+							if reach.concreteTypes.contains(concreteType) {
+								answer = true
+							} else {
+								answer = nil
+								path.append((node, reach.calledSeamTypes.map { componentIndexBySeamType[$0].map(Node.component) ?? .otherModulesSeam($0) }))
+							}
+						case let .otherModulesSeam(seamType):
+							answer = typesBeneath(otherModulesSeam: seamType).concreteTypes.contains(concreteType)
+						}
+						known[node] = answer
+					}
+					if answer == true {
+						// Every component on the path reaches the type through the one that holds it.
+						for (onPath, _) in path {
+							known[onPath] = true
+						}
+						return true
+					}
+				}
+				guard var top = path.popLast() else {
+					return known[.component(start)] ?? false
+				}
+				if let call = top.calls.popLast() {
+					path.append(top)
+					next = call
+				} else {
+					// Nothing beneath the component reaches the type.
+					known[top.node] = false
+				}
+			}
+		}
 	}
 
 	/// What every component of one computation reads alike.
@@ -1093,7 +1288,7 @@ extension DependencyTreeGenerator {
 	private static func settle(_ input: SeamComponentInput, context: SeamComponentContext, baseFrozenScopeMap: FrozenScopeMap) throws -> SettledSeamComponent {
 		let component = input.plan.component
 		let componentSeams = input.plan.seams
-		let reachableTypeDescriptions = input.plan.reachableTypeDescriptions
+		let reachableTypeDescriptions = input.reachableTypeDescriptions
 		let instantiables = context.instantiables
 		let ownSeamTypes = context.ownSeamTypes
 		let callerModule = context.callerModule
@@ -1641,6 +1836,33 @@ extension DependencyTreeGenerator {
 		case .internal, .fileprivate, .private, nil:
 			.internal
 		}
+	}
+
+	/// Adds to `types` what the trees rooted at `roots` reach among `instantiables`, up to each seam `calls` says the trees
+	/// call: that seam is reached, and added to `calledSeamTypes`, and its tree is not. `calls` is asked of a seam's
+	/// concrete type; a seam it says the trees do not call has its tree reached.
+	static func reach(
+		from roots: some Sequence<TypeDescription>,
+		in instantiables: [TypeDescription: Instantiable],
+		into types: inout Set<TypeDescription>,
+		calling calledSeamTypes: inout Set<TypeDescription>,
+		calls: (TypeDescription) -> Bool,
+	) {
+		var typeDescriptionsToVisit = Array(roots)
+		var reachedCount = 0
+		while let reachableTypeDescription = typeDescriptionsToVisit.popLast() {
+			guard types.insert(reachableTypeDescription).inserted else { continue }
+			reachedCount += 1
+			guard let instantiable = instantiables[reachableTypeDescription] else { continue }
+			if instantiable.generatesDependencyTree, calls(instantiable.concreteInstantiable) {
+				calledSeamTypes.insert(instantiable.concreteInstantiable)
+			} else {
+				for dependency in instantiable.dependencies where dependency.isInstantiated {
+					typeDescriptionsToVisit.append(dependency.asInstantiatedType)
+				}
+			}
+		}
+		GenerationWork.record(reachedCount, by: .reachingTypesOfSeamComponent)
 	}
 
 	/// The types the trees rooted at `roots` reach among `instantiables`, each seam's included: a seam's signature is

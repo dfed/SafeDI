@@ -267,6 +267,43 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reachesEachSeamComponentsTypesInWorkLinearInDepth_whenEverySeamInstantiatesTheNext() async throws {
+		// Seams `Seam0` to `Seam{depth - 1}` of one module each receive `Service` and instantiate the next, under a root that
+		// builds `Service` and `Seam0`. Each seam is a component of its own, whose reach is walked once to place it in a level
+		// and once as it is settled. A reach through every seam beneath walked the whole chain below each seam, work that grew
+		// with the square of the depth, 72, 272 and 1,056 at depths 8, 16 and 32; stopping at the seam each one calls walks
+		// its own tree alone: the seam, `Service` and the next seam, twice, but for the last seam, which calls none.
+		var work = [Int]()
+		for depth in [8, 16, 32] {
+			var files = [
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let service: Service", "@Instantiated let seam0: Seam0"]),
+				seamFixtureType(named: "Service", declarations: []),
+			]
+			for index in 0..<depth {
+				let next = index + 1 < depth ? ["@Instantiated let seam\(index + 1): Seam\(index + 1)"] : []
+				files.append(seamFixtureType(named: "Seam\(index)", isSeam: true, declarations: ["@Received let service: Service"] + next))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: files,
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: depth != 8,
+				)
+			}
+			continuation.finish()
+			var count = 0
+			for await generationWork in stream where generationWork.step == .reachingTypesOfSeamComponent {
+				count += generationWork.elementCount
+			}
+			work.append(count)
+		}
+		#expect(work == [30, 62, 126])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_findsRootFunctionsInWorkLinearInDepth_whenFillsNestDeep() async throws {
 		// Seams `Home0` to `Home{depth - 1}` each hold a place `App`'s `Fill{index}` fills, and each fill but the last calls
 		// the next seam, so the call to each seam is nested in every fill before it. Each call's place lists the root

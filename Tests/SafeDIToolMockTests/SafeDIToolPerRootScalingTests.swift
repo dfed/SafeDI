@@ -354,6 +354,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.foldingMockWorldColumns: Unit(of: .module, asserting: .flatInRoots),
 		.findingMockRootPins: Unit(of: .world, asserting: .noInteraction),
 		.claimingNamesBeneathHomes: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
+		.reachingTypesOfSeamComponent: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.readingHandedMemosOfFilledCall: Unit(of: .world, asserting: .noInteraction),
 		.makingPublicMockCallKey: Unit(of: .record, asserting: .flatInRoots),
 		.makingFilledCallPlaceRecord: Unit(of: .record, asserting: .flatInRoots),
