@@ -1035,21 +1035,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 	}
 
 	/// Of two calls' declarations of a label that one gives a rename only if available a value and the other none, those that
-	/// give it one.
-	/// - Throws: `onlyIfAvailableAnsweredApart` where the other call sees a declaration of another type than the rename reads,
-	///   unless each call passes its own answer (`isAnsweredPerCall`, `answersPerCall(_:_:in:)`), which that call answers `nil`.
+	/// give it one, where each call passes its own answer (`isAnsweredPerCall`, `answersPerCall(_:_:in:)`), which the call
+	/// that gives the rename no value answers `nil`.
+	/// - Throws: `onlyIfAvailableAnsweredApart` where the calls do not each pass their own answer, rather than reading one
+	///   call's declaration at both, which could hand the other call's rename a value of another type. A call that sees the
+	///   label declared as another type above a declaration that provides the rename is rejected as a hidden receive first.
 	private static func bindingsGivingRenameValue(_ existingBindings: [Binding], _ bindings: [Binding], readers: Set<Property>?, isAnsweredPerCall: Bool) throws(NodeRecordRefusal) -> [Binding] {
-		let existingGivesNone = readable(existingBindings, by: readers).isEmpty
-		guard isAnsweredPerCall || !seesOtherTypeThanRenameReads(existingGivesNone ? existingBindings : bindings) else { throw .onlyIfAvailableAnsweredApart }
-		return existingGivesNone ? bindings : existingBindings
-	}
-
-	/// Whether `bindings`, which give a rename only if available of their label no value, hold an available declaration of
-	/// another type than the rename reads that is no instantiator: a call that sees it would pass the rename's parameter a value
-	/// of that other type, so the calls are refused rather than answered apart. An instantiator of the label binds the rename
-	/// `nil`, as the walk does.
-	private static func seesOtherTypeThanRenameReads(_ bindings: [Binding]) -> Bool {
-		bindings.contains { $0.state == .available && !$0.property.propertyType.isInstantiator }
+		guard isAnsweredPerCall else { throw .onlyIfAvailableAnsweredApart }
+		return readable(existingBindings, by: readers).isEmpty ? bindings : existingBindings
 	}
 
 	/// Those of `bindings` that are available and provide a form one of `readers` reads
