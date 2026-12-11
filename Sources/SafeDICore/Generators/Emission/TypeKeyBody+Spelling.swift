@@ -21,6 +21,50 @@
 extension TypeKeyLayout {
 	// MARK: Decorators and names
 
+	/// Whether each variant's function is decorated `@Sendable`, where the layout reads its views again so that a place
+	/// inside a decorated function and one outside every such function are no view of one (`Body.isInsideDecoratedFunction`),
+	/// or `nil` where it need not: a class that reads a value apart inside `@Sendable` functions
+	/// (`AliasPlaceRecord.textInsideSendableFunctions`) is decorated, and a class decorated only for its calls is called from
+	/// outside every decorated function, so that one class would read the value of a place outside them as inside them.
+	/// Each class's context is read once, from its placement's.
+	func variantsDecoratedWhereViewsReadApart() -> [Bool]? {
+		guard !variants.isEmpty, isDecorated.count == membersByClass.count else { return nil }
+		let readsApartWhereDecorated = membersByClass.indices.contains { owner in
+			isDecorated[owner] && membersByClass[owner].contains { member in
+				bodies[member].statements.contains { statement in
+					guard case let .alias(record) = statement else { return false }
+					return record.textInsideSendableFunctions != nil
+				}
+			}
+		}
+		guard readsApartWhereDecorated else { return nil }
+		// Whether a class's statements are written inside a decorated function: its own, or one its placement is inside.
+		var isInsideDecorated = [Bool?](repeating: nil, count: membersByClass.count)
+		isInsideDecorated[0] = false
+		func insideDecorated(_ owner: Int) -> Bool {
+			var chain = [Int]()
+			var current = owner
+			while isInsideDecorated[current] == nil, !isDecorated[current] {
+				chain.append(current)
+				current = placementOwner[current]
+			}
+			let answer = isDecorated[current] || isInsideDecorated[current] == true
+			for member in chain + [current] {
+				isInsideDecorated[member] = answer
+			}
+			return answer
+		}
+		let calledFromOutside = membersByClass.indices.contains { owner in
+			owner != 0 && isDecorated[owner]
+				&& !membersByClass[owner].contains { bodies[$0].record?.isSendable == true || bodies[$0].callingFunction?.isSendable == true }
+				&& callSitesByClass[owner].contains { !insideDecorated($0.owner) }
+		}
+		guard calledFromOutside else { return nil }
+		return variants.indices.map { index in
+			variantBodiesByIndex[index].map { isDecorated[classByBody[$0]] } ?? false
+		}
+	}
+
 	mutating func computeDecoratorsAndNames() {
 		let classCount = membersByClass.count
 		isDecorated = membersByClass.indices.map { owner in
@@ -495,9 +539,9 @@ extension TypeKeyLayout {
 
 	/// Whether a call of `body`'s function erases what it returns into a binding that `isErased`: a function that returns
 	/// the property's type has erased it already, whichever place calls it, the place it builds or one that closes a
-	/// cycle on it.
+	/// cycle on it. So has a `_received` function whose binding erases nothing (`NodeRecords.receivedFunctionPlace`).
 	func callErases(_ isErased: Bool, theFunctionOf body: Int) -> Bool {
-		isErased && !(bodies[body].record?.returnsPropertyType ?? false)
+		isErased && !(bodies[body].record?.returnsPropertyType ?? false) && bodies[body].callingFunction?.bindingIsErased != false
 	}
 
 	/// The function of `owner`'s class if it is the class of a function a place written as text declares.
