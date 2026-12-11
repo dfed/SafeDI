@@ -317,7 +317,7 @@ extension TypeKeyLayout {
 		// The closure reads the bodies alone: one that reads `self` copies the layout.
 		let layoutBodies = bodies
 		guard var representative = representative(of: owner),
-		      let body = spelledStatements(ofClass: owner, indentation: ScopeGenerator.standardIndent, functionCode: functionCode),
+		      var body = spelledStatements(ofClass: owner, indentation: ScopeGenerator.standardIndent, functionCode: functionCode),
 		      let argumentValues = spelledArgumentValues(representative.arguments, replacedAt: representative.argumentValues, inClass: owner, before: statements(ofClass: owner).count, sourceAtMember: { member, position in layoutBodies[member].record?.arguments[position].source })
 		else { return nil }
 		let arguments = Self.labeled(argumentValues, of: representative.arguments)
@@ -346,6 +346,12 @@ extension TypeKeyLayout {
 		// A constant whose call reads a promoted value first (`BuiltPlaceRecord.wrapperValueTriedFirst`) leaves that alternative,
 		// its first, to the call: the function is called only where the value is absent.
 		if representative.property.propertyType.isConstant, representative.wrapperValueTriedFirst != nil {
+			representative.alternatives.removeFirst()
+		}
+		// A builder that replaces the place whole is tried before the body builds the place's children
+		// (`ConstructionAlternative.isTriedBeforeChildren`).
+		if !body.isEmpty, let returnBeforeChildren = spelledReturnBeforeChildren(of: representative, argumentValues: argumentValues, erasingKeptCallTo: functionReturnType, inClass: owner) {
+			body.insert(.text("\(ScopeGenerator.standardIndent)\(returnBeforeChildren)"), at: 0)
 			representative.alternatives.removeFirst()
 		}
 		if !representative.alternatives.isEmpty || representative.constructionValue != nil {
@@ -574,7 +580,7 @@ extension TypeKeyLayout {
 	/// of its result. Each argument is read as the declaration visible there, which the function captures, but a value the
 	/// call is forwarded, which the function takes as a parameter.
 	func spelledInPlace(_ call: InPlaceCall, inClass owner: Int, at index: Int) -> String? {
-		let record = call.record
+		var record = call.record
 		// A call that makes a member of a loop of builders again rebinds it first, and its construction reads the rebinding.
 		// A root function the statements hold that the root declares at its top, such as a fill's shared body two calls call,
 		// is left out where the call is spelled, as the walk leaves it out (`MockLowering.Walk.declareFillBodies`).
@@ -619,6 +625,12 @@ extension TypeKeyLayout {
 		var value = Expression.construction(record.target, arguments: Self.labeled(argumentValues, of: record.arguments))
 		if record.returnsPropertyType {
 			value = value.erased(to: returnType, where: record.isErased)
+		}
+		// A builder that replaces the place whole is tried before the body builds the place's children
+		// (`ConstructionAlternative.isTriedBeforeChildren`).
+		if !statements.isEmpty, let returnBeforeChildren = spelledReturnBeforeChildren(of: record, argumentValues: argumentValues, erasingKeptCallTo: record.returnsPropertyType ? returnType : nil, inClass: owner) {
+			statements.insert(.text("\(ScopeGenerator.standardIndent)\(returnBeforeChildren)"), at: 0)
+			record.alternatives.removeFirst()
 		}
 		if !record.alternatives.isEmpty {
 			// A closure the call tries first is called with the call's arguments, but those the alternative makes of the

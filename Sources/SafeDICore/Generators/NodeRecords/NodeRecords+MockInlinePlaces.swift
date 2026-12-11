@@ -36,13 +36,15 @@ extension NodeRecords {
 			record.returnsPropertyType = true
 		}
 		let override = record.alternatives.last { $0.bindingName == ReservedName.configurationBuilderPropertyName }
-		record.alternatives.insert(ConstructionAlternative(
+		var alternative = ConstructionAlternative(
 			closure: .spliced([.text(builder.name)]),
 			bindingName: builder.isOptional ? builder.name : nil,
 			requiresAbsent: override.map { [$0.closure] } ?? [],
 			use: builderUse(of: record, takesForwardedValue: builder.takesForwardedValue),
 			resultWrapper: nil,
-		), at: 0)
+		)
+		alternative.isTriedBeforeChildren = true
+		record.alternatives.insert(alternative, at: 0)
 		return record
 	}
 
