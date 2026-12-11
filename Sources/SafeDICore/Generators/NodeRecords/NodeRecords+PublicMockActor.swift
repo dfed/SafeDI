@@ -122,9 +122,28 @@ extension NodeRecords {
 		      isOverriddenByConfiguration(declaration, in: world),
 		      !isBuiltInSendableFunction(declaration, in: world),
 		      !isBuiltForPublicMockActorArgument(declaration, in: world),
-		      mockConfigurationFieldArguments(of: declaration, in: world).contains(where: { MockLowering.isSendableAutoclosure($0.argument.typeDescription) })
+		      configurationFieldArguments(of: declaration, in: world).contains(where: { MockLowering.isSendableAutoclosure($0.argument.typeDescription) })
 		else { return false }
 		return true
+	}
+
+	/// The default-valued arguments of `declaration`'s construction that its configuration holds as fields: every one, but
+	/// where a type with a hand-written mock is built with `init`, only those its hand-written mock declares too, as the
+	/// configuration is its mock's (`mockFieldArgumentsReadAfresh(of:among:in:)`). The rest the construction leaves to its
+	/// own default.
+	private static func configurationFieldArguments(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> [(position: Int, argument: Initializer.Argument)] {
+		let fieldArguments = mockConfigurationFieldArguments(of: declaration, in: world)
+		guard world.construction(of: declaration) != .handWrittenMock, world.scope(of: declaration).instantiable.mockInitializer != nil else { return fieldArguments }
+		return mockFieldArgumentsReadAfresh(of: declaration, among: fieldArguments, in: world)
+	}
+
+	/// Whether the construction of `declaration`, a type with a hand-written mock built with `init`, leaves each of its
+	/// `@Sendable` `@autoclosure` arguments to its own default: its configuration, its hand-written mock's, holds none of
+	/// them as a field (`configurationFieldArguments(of:in:)`), so the construction passes none, as the walk does, and
+	/// nothing is extracted for them.
+	static func leavesSendableAutoclosuresToTheirDefaults(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
+		guard world.construction(of: declaration) != .handWrittenMock, world.scope(of: declaration).instantiable.mockInitializer != nil else { return false }
+		return !configurationFieldArguments(of: declaration, in: world).contains(where: { MockLowering.isSendableAutoclosure($0.argument.typeDescription) })
 	}
 
 	/// Whether `declaration`, a configured constant or wrapper whose function is not `@Sendable`, of an internal mock's world

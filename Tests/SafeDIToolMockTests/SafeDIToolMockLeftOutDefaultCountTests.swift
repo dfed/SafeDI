@@ -89,6 +89,69 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesWalksDefaults_whenTypeWithHandWrittenMockIsBuiltWithInitTakingSendableAutoclosureDefault() async throws {
+		// `Root` builds `Screen` with its hand-written mock, which takes only `flow`; `Flow` builds `Screen` again with `init`,
+		// whose `@Sendable` `@autoclosure` default `Screen`'s configuration, its hand-written mock's, holds no field of. The
+		// walk leaves that default to `init`, and so do the records: they start no extraction of a field the configuration
+		// does not hold.
+		let fixture = [
+			"Counter.swift": Self.counter,
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screen: ScreenProtocol) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated public let screen: ScreenProtocol
+			}
+			""",
+			"Flow.swift": """
+			extension Flow {
+			    public static func unused() -> Flow {
+			        Flow(screenBuilder: Instantiator { Screen(flow: Instantiator { unused() }) })
+			    }
+			}
+
+			@Instantiable
+			public final class Flow: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>) {
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated public let screenBuilder: Instantiator<Screen>
+			}
+			""",
+			"Screen.swift": """
+			public protocol ScreenProtocol {}
+
+			@Instantiable(fulfillingAdditionalTypes: [ScreenProtocol.self])
+			public final class Screen: Instantiable, ScreenProtocol {
+			    public init(flow: Instantiator<Flow>, countedDefault: @autoclosure @escaping @Sendable () -> Int = DefaultCount.next()) {
+			        self.flow = flow
+			        polled = countedDefault()
+			    }
+
+			    @Instantiated public let flow: Instantiator<Flow>
+			    public let polled: Int
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [ScreenProtocol.self], mockOnly: true)
+			extension Screen {
+			    public static func mock(flow: Instantiator<Flow> = Instantiator { .unused() }) -> ScreenProtocol {
+			        Screen(flow: flow, countedDefault: 0)
+			    }
+			}
+			""",
+		]
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixture, probes: [
+			Self.countProbe("(Root.mock().screen as! Screen).flow.instantiate().screenBuilder.instantiate()"),
+			Self.countProbe("(Root.mock().screen as! Screen).flow.instantiate().screenBuilder.instantiate().flow.instantiate().screenBuilder.instantiate()"),
+		], filesToDelete: &filesToDelete)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_evaluatesWalksDefaults_whenCycleIsReenteredBeneathSiblingWithDefault() async throws {
 		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
 			fixtureFiles: Self.reenteredCycle(followers: "followersBuilder: Instantiator<Followers>", followersRead: "followersBuilder.instantiate()"),
