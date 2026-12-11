@@ -636,12 +636,12 @@ struct SafeDIToolMockCycleReceiveWalkTests: ~Copyable {
 		                middleBuilder: middleBuilder
 		            )
 		        }
-		
+
 		        var middle: Middle.SafeDIMockConfiguration { __safeDI_storage.middle }
 		        var middleBuilder: Middle.SafeDIMockConfiguration { __safeDI_storage.middleBuilder }
-		
+
 		        private let __safeDI_storage: __safeDI_Storage
-		
+
 		        private final class __safeDI_Storage: Sendable {
 		            init(
 		                middle: Middle.SafeDIMockConfiguration,
@@ -650,12 +650,12 @@ struct SafeDIToolMockCycleReceiveWalkTests: ~Copyable {
 		                self.middle = middle
 		                self.middleBuilder = middleBuilder
 		            }
-		
+
 		            let middle: Middle.SafeDIMockConfiguration
 		            let middleBuilder: Middle.SafeDIMockConfiguration
 		        }
 		    }
-		
+
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
