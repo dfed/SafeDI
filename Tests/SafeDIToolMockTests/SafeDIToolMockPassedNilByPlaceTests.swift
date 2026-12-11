@@ -1124,6 +1124,168 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["A+SafeDIMock.swift"] ?? "")")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsPlaceTheValuePassedIn_whenPublicMockReceivesValueThatTypeBeneathReceivesOnlyIfAvailable() async throws {
+		// `Flow`'s public mock takes the `holder` it receives. Production builds `holder` above `Host`, so the `Detail` beneath
+		// `Host`'s `screen` reads that `holder`, the one `Flow` receives too. The mock hands the `Detail` beneath the `screen`
+		// it builds the `holder` passed in, as production does; 2.4.5 passed it `nil`, since `Holder` receives `screen` only
+		// if available and the mock builds its own `holder` after `screen`. Production decides, by ruling: this approves only
+		// a mock that now matches production, never a mock that differs from 2.4.5 in general.
+		let fixture = [
+			"""
+			@Instantiable
+			public final class Holder: Instantiable {
+			    public init(screen: Screen?) {
+			        self.screen = screen
+			    }
+
+			    @Received(onlyIfAvailable: true) let screen: Screen?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Screen: Instantiable {
+			    public init(detail: Detail) {
+			        self.detail = detail
+			    }
+
+			    @Instantiated let detail: Detail
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Detail: Instantiable {
+			    public init(holder: Holder?) {
+			        self.holder = holder
+			    }
+
+			    @Received(onlyIfAvailable: true) let holder: Holder?
+			}
+			""",
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(holder: Holder, hostBuilder: Instantiator<Host>) {
+			        self.holder = holder
+			        self.hostBuilder = hostBuilder
+			    }
+
+			    @Instantiated let holder: Holder
+			    @Instantiated let hostBuilder: Instantiator<Host>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Host: Instantiable {
+			    public init(screen: Screen, flowBuilder: Instantiator<Flow>) {
+			        self.screen = screen
+			        self.flowBuilder = flowBuilder
+			    }
+
+			    @Instantiated let screen: Screen
+			    @Instantiated let flowBuilder: Instantiator<Flow>
+			}
+			""",
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Flow: Instantiable {
+			    public init(holder: Holder, screen: Screen) {
+			        self.holder = holder
+			        self.screen = screen
+			    }
+
+			    @Received let holder: Holder
+			    @Received let screen: Screen
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: fixture,
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.mockFiles["Flow+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Flow {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            screen: __safeDI_Screen_MockConfiguration = .init(),
+		            holder: ((Screen?) -> Holder)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen,
+		                holder: holder
+		            )
+		        }
+
+		        public var screen: __safeDI_Screen_MockConfiguration { __safeDI_storage.screen }
+		        public var holder: ((Screen?) -> Holder)? { __safeDI_storage.holder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: __safeDI_Screen_MockConfiguration,
+		                holder: ((Screen?) -> Holder)?
+		            ) {
+		                self.screen = screen
+		                self.holder = holder
+		            }
+
+		            let screen: __safeDI_Screen_MockConfiguration
+		            let holder: ((Screen?) -> Holder)?
+		        }
+		    }
+
+		    public static func mock(
+		        holder: Holder? = nil,
+		        screen: Screen? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Flow {
+		        Flow.__safeDI_mock(holder: holder, screen: screen, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        holder: Holder? = nil,
+		        screen: Screen? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Flow {
+		        func __safeDI_screen(safeDIOverrides: __safeDI_Screen_MockConfiguration) -> Screen {
+		            let detail = if let safeDIBuilder = safeDIOverrides.detail { safeDIBuilder(holder) } else { Detail(holder: holder) }
+		            return Screen.__safeDI_init(detail: detail, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let screen: Screen = if let screen { screen } else { __safeDI_screen(safeDIOverrides: safeDIOverrides.screen) }
+		        let holder = if let holder { holder } else if let safeDIBuilder = safeDIOverrides.holder { safeDIBuilder(screen) } else { Holder(screen: screen) }
+		        return Flow(holder: holder, screen: screen)
+		    }
+		}
+
+		extension Flow {
+		    public enum __safeDI_Flow_mock_31BFEEA45A6222CC {}
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Flow+SafeDIMock.swift"] ?? "")")
+		// Production hands the `Detail` beneath `Host`'s `screen` the `holder` `Flow` receives; so does the mock, given it.
+		let fixtureFiles = Dictionary(uniqueKeysWithValues: fixture.enumerated().map { ("File\($0.offset).swift", $0.element) })
+		let probe = "{ let flow = flowWithHolder(); return flow.screen.detail.holder === flow.holder ? 1 : 0 }()"
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(
+				fixtureFiles: fixtureFiles,
+				generatedFiles: #require(output.generatedFiles).merging(["FlowWithHolder.swift": "func flowWithHolder() -> Flow {\n    Flow.mock(holder: Holder(screen: nil))\n}\n"]) { first, _ in first },
+			),
+			knownRight: DifferentialValuePath(
+				fixtureFiles: fixtureFiles,
+				generatedFiles: output.dependencyTreeFiles.merging(["FlowWithHolder.swift": "func flowWithHolder() -> Flow {\n    Root().hostBuilder.instantiate().flowBuilder.instantiate()\n}\n"]) { first, _ in first },
+			),
+			probes: [DifferentialValueProbe(probe)],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
