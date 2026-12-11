@@ -147,7 +147,7 @@ struct SafeDIToolGraphFuzzerReadReviewDrawTests {
 			if base.contains("S\(seed)_DefaultCounts.next()") {
 				drawnInBase += 1
 			}
-			guard seed < 2000 else { continue }
+			guard seed < 2_000 else { continue }
 			let seam = GraphFuzzerGenerator.$drawsReadReviewFinds.withValue(true) {
 				GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateDependencyTree]).swiftFileContent.joined(separator: "\n")
 			}
@@ -155,7 +155,7 @@ struct SafeDIToolGraphFuzzerReadReviewDrawTests {
 				drawnInSeam += 1
 			}
 		}
-		#expect(drawnInBase == 1263)
+		#expect(drawnInBase == 1_263)
 		#expect(drawnInSeam == 249)
 	}
 }
