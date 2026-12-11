@@ -2374,6 +2374,98 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		""",
 	]
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_capturesItsSendableConfiguration_whenTypeTakingSendableAutoclosureDefaultIsBuiltForActorRootsArgument() async throws {
+		// `Root`, an actor, is sent `Worker`, a class that builds `Leaf` in line, so `Leaf` is built for the actor's argument:
+		// its configuration takes the `Sendable` form, and the `@Sendable` `@autoclosure` of its field captures the
+		// configuration its function is handed, as when the actor is sent `Leaf` itself.
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public actor Root: Instantiable {
+					    public init(worker: Worker) {
+					        self.worker = worker
+					    }
+
+					    @Instantiated let worker: Worker
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Worker: Instantiable, Sendable {
+					    public init(leaf: Leaf) {
+					        self.leaf = leaf
+					    }
+
+					    @Instantiated let leaf: Leaf
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Leaf: Instantiable, Sendable {
+					    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+					        self.tag = tag
+					    }
+
+					    let tag: @Sendable () -> String
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+
+		#expect(reports.filter { $0.isMockRoot && $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            worker: Worker.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                worker: worker
+		            )
+		        }
+
+		        var worker: Worker.SafeDIMockConfiguration { __safeDI_storage.worker }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                worker: Worker.SafeDIMockConfiguration
+		            ) {
+		                self.worker = worker
+		            }
+
+		            let worker: Worker.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.tag()) } else { Leaf(tag: safeDIOverrides.tag()) }
+		        }
+		        func __safeDI_worker(safeDIOverrides: Worker.SafeDIMockConfiguration) -> Worker {
+		            let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Worker(leaf: leaf) }
+		        }
+		        let worker: Worker = __safeDI_worker(safeDIOverrides: safeDIOverrides.worker)
+		        return Root(worker: worker)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+	}
+
 	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
 	/// mock root of the run, in the order of the roots' names.
 	private static func layingOutMockRoots<Output>(
