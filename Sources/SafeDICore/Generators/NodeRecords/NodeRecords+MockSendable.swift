@@ -448,6 +448,11 @@ extension NodeRecords {
 		guard isWrapperSentToActor(declaration, in: world) || !readsCapturedLocalAsSendableNode(declaration, in: world, slots: slots) else { return nil }
 		// A call through which a public mock root passes a place up has no override (`publicMockCallInputs`).
 		guard !publicMockRootPassesPlaceUp(through: declaration, in: world) else { return nil }
+		// Nor has a call of another module's public mock that takes no overrides, whose record holds no override closure: the
+		// configuration has no member for it (`isCallNothingConfigures(_:in:)`).
+		if let call = world.scope(of: declaration).publicMockCall, !call.takesOverrides, !built.alternatives.contains(where: { $0.bindingName == ReservedName.configurationBuilderPropertyName }) {
+			return nil
+		}
 		let instantiable = world.scope(of: declaration).instantiable
 		let isConfigured = isConfigured(declaration, in: world)
 		let usesHandWrittenMock = world.construction(of: declaration) == .handWrittenMock && instantiable.mockInitializer != nil
