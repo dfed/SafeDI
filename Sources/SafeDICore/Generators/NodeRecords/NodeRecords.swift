@@ -912,6 +912,7 @@ struct NodeRecords: Sendable {
 			isMadeSendable: Bool,
 			cycleParameters: [Property],
 			labelsTakenAsParameters: Set<String> = [],
+			labelsReadFromFunctionsParameters: Set<String> = [],
 			rebindingCalls: [DeclarationID: ClosingPlaceRecord] = [:],
 			rebindingCallsTakingNoLevel: Set<DeclarationID> = [],
 			callCycleArguments: [PlaceRead],
@@ -961,6 +962,7 @@ struct NodeRecords: Sendable {
 				isMadeSendable: isMadeSendable,
 				cycleParameters: cycleParameters,
 				labelsTakenAsParameters: labelsTakenAsParameters,
+				labelsReadFromFunctionsParameters: labelsReadFromFunctionsParameters,
 				rebindingCalls: rebindingCalls,
 				rebindingCallsTakingNoLevel: rebindingCallsTakingNoLevel,
 				callCycleArguments: callCycleArguments,
@@ -2342,6 +2344,23 @@ struct NodeRecords: Sendable {
 					}
 				}
 			}
+			// In a mock, a label the variant's calls answer apart, `nil` at some and the mock root's value at others, is taken as a
+			// parameter, as a world built one way takes it (`cycleParameters(of:)`): each call passes its own answer, where a
+			// capture would read one answer for every call. Only a mock answers a call with the mock root's value; a production
+			// world's calls answer apart through the twin rule (`labelsPassedNil(byCallOf:from:in:amongLabelsTakenForTwins:labelsCallerTakes:)`).
+			if world.isMockWorld {
+				let reads = world.reads(of: world.declaration(of: variant))
+				let labelsAnsweredPerCall = Set(reads.indices.compactMap { position -> String? in
+					let answers = world.callAnswers(of: variant, at: position - reads.startIndex)
+					guard answers.contains(.nilValue), answers != .nilValue else { return nil }
+					return world.text(ofLabel: world.read(reads[position]).label)
+				})
+				if !labelsAnsweredPerCall.isEmpty {
+					for parameter in cycleParameters(of: variant) where labelsAnsweredPerCall.contains(parameter.property.label) && !parameters.contains(where: { $0.property.label == parameter.property.label }) {
+						parameters.append(parameter)
+					}
+				}
+			}
 			if !edgeBindingParametersByVariant.isEmpty {
 				parameters.append(contentsOf: edgeBindingParametersByVariant[Int(variant)])
 			}
@@ -3462,6 +3481,11 @@ struct NodeRecords: Sendable {
 				// A variant of the per-type plan takes its parameters as the plan's function, where its loop's members are made
 				// again by the `_received` function that calls it (`receivedFunctionRebindingsByBody`).
 				labelsTakenAsParameters: isBuiltTwoWays && cycleVariantIndex[Int(variant)] != nil && !world.isMockWorld && makesMatesAgain(variant) ? Set(twoWaysParameters(of: variant).map(\.property.label)) : [],
+				// A member of a mock's cycle built two ways is its type's one function, which takes the member's parameters
+				// (`parametersOfCall(of:)`) where its place takes none: its construction reads each from that parameter, which
+				// each call passes as its body answers it, never `nil` for a label some call answers apart. Only a member with an
+				// `onlyIfAvailable` receive it finds unavailable has a label to read so.
+				labelsReadFromFunctionsParameters: world.isMockWorld && isBuiltTwoWays && cycleVariantIndex[Int(variant)] != nil && !onlyIfAvailableAnswers.unavailableProperties(of: variant).isEmpty ? Set(twoWaysParameters(of: variant).map(\.property.label)) : [],
 				rebindingCalls: try rebindingCalls(of: variant),
 				rebindingCallsTakingNoLevel: parentByVariant[variant].flatMap { receivedFunctionsTakingNoLevelByBody[$0] } ?? [],
 				callCycleArguments: (isBuiltTwoWays
@@ -4014,7 +4038,8 @@ extension NodeRecords {
 		/// The record of `variant`, a node of `kind`, made of `memberCallPlaces` (empty but on a route to a seam's hole) and
 		/// `children`, its children's places, and the types its function
 		/// spells `@escaping`. `instanceProperties` are what a receive by value reads as a wrapper's instance, which every
-		/// record of a construction passes its arguments. A filled call's record reads `childPlaces`, its children's places
+		/// record of a construction passes its arguments, and `labelsReadFromFunctionsParameters` the labels its construction
+		/// reads from its function's parameters beside `cycleParameters`. A filled call's record reads `childPlaces`, its children's places
 		/// by declaration, and `typesDeclaredEscapingOf`, the escaping types of a declaration's first variant.
 		func record(
 			of variant: VariantID,
@@ -4027,6 +4052,7 @@ extension NodeRecords {
 			isMadeSendable: Bool,
 			cycleParameters: [Property],
 			labelsTakenAsParameters: Set<String>,
+			labelsReadFromFunctionsParameters: Set<String>,
 			rebindingCalls: [DeclarationID: ClosingPlaceRecord] = [:],
 			rebindingCallsTakingNoLevel: Set<DeclarationID> = [],
 			callCycleArguments: [PlaceRead],
@@ -4160,7 +4186,7 @@ extension NodeRecords {
 					// as it sees it, as a production place does (`receivesOnlyIfAvailableRecord`). The label names the form: a
 					// declaration of the label of another type than a receive of it beneath is rejected as hiding it
 					// (`DependencyTreeGeneratorError.hiddenReceivedProperties`).
-					try .built(readingRootNames(of: variant, in: NodeRecords.mockDecoratedRecord(of: declaration, variant: variant, in: world, unavailableProperties: onlyIfAvailableAnswers.unavailableProperties(of: variant).filter { property in !cycleParameters.contains { $0.label == property.label } }, lazilyInstantiatedInstanceProperties: instanceProperties, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)].filter { labelsReadAsCallersParameter[variant]?.contains($0.property.label) != true }, enteredSlots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration, sendableAutoclosureExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration, wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)].filter { labelsReadAsCallersParameter[variant]?.contains($0.key.label) != true && labelsTakenUnderTheirOwnName[variant]?.contains($0.key.label) != true }, instanceArgumentNames: (mockNamesReadApart.instanceArgumentNames[variant] ?? [:]).filter { !onlyIfAvailableAnswers.unavailableProperties(of: variant).contains($0.key) }, typesDeclaredEscaping: escaping, children: children)))
+					try .built(readingRootNames(of: variant, in: NodeRecords.mockDecoratedRecord(of: declaration, variant: variant, in: world, unavailableProperties: onlyIfAvailableAnswers.unavailableProperties(of: variant).filter { property in !cycleParameters.contains { $0.label == property.label } && !labelsReadFromFunctionsParameters.contains(property.label) }, lazilyInstantiatedInstanceProperties: instanceProperties, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)].filter { labelsReadAsCallersParameter[variant]?.contains($0.property.label) != true }, enteredSlots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration, sendableAutoclosureExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration, wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)].filter { labelsReadAsCallersParameter[variant]?.contains($0.key.label) != true && labelsTakenUnderTheirOwnName[variant]?.contains($0.key.label) != true }, instanceArgumentNames: (mockNamesReadApart.instanceArgumentNames[variant] ?? [:]).filter { !onlyIfAvailableAnswers.unavailableProperties(of: variant).contains($0.key) }, typesDeclaredEscaping: escaping, children: children)))
 				case .mockUnavailableDependency:
 					try .alias(NodeRecords.mockUnavailableDependencyRecord(of: declaration, in: world))
 				case .publicMockCall:
