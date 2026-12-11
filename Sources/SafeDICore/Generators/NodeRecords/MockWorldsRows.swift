@@ -300,7 +300,8 @@ struct MockWorldsRows: Sendable {
 						let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log), publicMockCallParts: graph.publicMockCallParts, parents: parents, reachedInsideSendableFunctionAnswers: reachedInside.sendableFunction, reachedBeneathActorArgumentOrCycleAnswers: reachedInside.actorArgumentOrCycle)
 						let childrensEscaping = Set(calleeRows.flatMap { rows[Int($0)].escaping })
 						let escaping = NodeRecords.typesDeclaredEscaping(by: graph.declaration(of: top.variant), in: graph, besideChildrens: childrensEscaping)
-						let (content, reads) = MockWorldsRows.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: childrensEscaping, mockLoopLevels: mockLoopLevels, noNamesReadApart: noNamesReadApart, arrivals: arrivals, isBuiltBeneathFill: isBuiltBeneathFill)
+						let calleesReads: [[RowRead]]? = calleeRows.count == top.callees.count ? calleeRows.map { rows[Int($0)].reads } : nil
+						let (content, reads) = MockWorldsRows.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, calleesReads: calleesReads, childrensEscaping: childrensEscaping, mockLoopLevels: mockLoopLevels, noNamesReadApart: noNamesReadApart, arrivals: arrivals, isBuiltBeneathFill: isBuiltBeneathFill)
 						let calleesLeftOut: [Bool]? = if case .success = content {
 							MockWorldsRows.calleesLeftOut(of: top.variant, callees: top.callees, in: rowWorld)
 						} else {
@@ -445,7 +446,7 @@ struct MockWorldsRows: Sendable {
 
 	/// The record of `variant` in `world`, the shared graph read with one world's names, or why it has none, and what the
 	/// variant's function reads from above where it has one (`reads(of:in:arrivals:answers:rootBindings:)`).
-	private static func content(of variant: VariantID, in world: MockWorldsRowWorld, calleeCount: Int, childrensEscaping: Set<TypeDescription>, mockLoopLevels: NodeRecords.MockLoopLevels, noNamesReadApart: NodeRecords.MockNamesReadApart, arrivals: TypeFactsReadArrivals, isBuiltBeneathFill: [Bool]) -> (Result<PlaceRecord, NoRowError>, [RowRead]) {
+	private static func content(of variant: VariantID, in world: MockWorldsRowWorld, calleeCount: Int, calleesReads: [[RowRead]]?, childrensEscaping: Set<TypeDescription>, mockLoopLevels: NodeRecords.MockLoopLevels, noNamesReadApart: NodeRecords.MockNamesReadApart, arrivals: TypeFactsReadArrivals, isBuiltBeneathFill: [Bool]) -> (Result<PlaceRecord, NoRowError>, [RowRead]) {
 		let declaration = world.declaration(of: variant)
 		let instantiable = world.scope(of: declaration).instantiable
 		guard labelsReadApart(by: instantiable, in: world).isEmpty else { return (.failure(NoRowError(reason: .readsNameMockRootBindsApart)), []) }
@@ -499,7 +500,7 @@ struct MockWorldsRows: Sendable {
 				sitePath: nil,
 				filledCalls: &filledCalls,
 			)
-			return (.success(made.record), reads(of: variant, in: world.graph, arrivals: arrivals, answers: onlyIfAvailableAnswers, rootBindings: world.rootBindings(ofLabel:)))
+			return (.success(made.record), reads(of: variant, in: world.graph, arrivals: arrivals, answers: onlyIfAvailableAnswers, calleesReads: calleesReads, rootBindings: world.rootBindings(ofLabel:)))
 		} catch {
 			return (.failure(NoRowError(reason: .refused(error))), [])
 		}
@@ -519,7 +520,7 @@ struct MockWorldsRows: Sendable {
 	/// row's logged answers, or the records' of the world built whole) and has none where they pass it `nil`. Of one
 	/// label's reads, a passed one decides, then one with a type. The declaration's read of its own label, whether it is
 	/// being built, is no read from above.
-	static func reads(of variant: VariantID, in graph: TypeFactsGraph, arrivals: TypeFactsReadArrivals, answers: OnlyIfAvailableAnswers, rootBindings: (String) -> [Property]) -> [RowRead] {
+	static func reads(of variant: VariantID, in graph: TypeFactsGraph, arrivals: TypeFactsReadArrivals, answers: OnlyIfAvailableAnswers, calleesReads: [[RowRead]]?, rootBindings: (String) -> [Property]) -> [RowRead] {
 		let declaration = graph.declaration(of: variant)
 		let readIDs = Array(graph.reads(of: declaration))
 		let outcomes = Array(graph.outcomes(of: variant))
@@ -531,6 +532,41 @@ struct MockWorldsRows: Sendable {
 			for dependency in graph.scope(of: declaration).instantiable.dependencies where dependency.property == graph.property(of: declaration) {
 				if case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source {
 					labelsPassedNil.insert(fulfillingProperty.label)
+				}
+			}
+		}
+		// A label the declaration receives only if available itself, or renames, is answered by its own record. One only
+		// its callees read is read by the callee rows, each of which takes it, typed, where its record is handed a value:
+		// where every callee row that reads it is passed `nil` (`RowRead.type` is `nil`), the variant's function is handed
+		// nothing to pass on, so it reads none from above either. Otherwise a home of the row would take a value its
+		// record never reads, which a mock of the row's own type then hands it (2.4.5 hands `T7(v4: v4)` the mock's own `v4`
+		// where the row was made beneath a `T4` still being built, and the home spelled `T7(v4: nil)`).
+		var labelsReadByOwnDeclaration = Set<String>()
+		for dependency in graph.scope(of: declaration).instantiable.dependencies {
+			switch dependency.source {
+			case .received:
+				labelsReadByOwnDeclaration.insert(dependency.property.label)
+			case let .aliased(fulfillingProperty, _, _):
+				labelsReadByOwnDeclaration.insert(fulfillingProperty.label)
+			case .instantiated, .forwarded:
+				break
+			}
+		}
+		if let calleesReads {
+			var labelsCalleesHandValues = Set<String>()
+			for read in calleesReads.joined() where read.type != nil {
+				labelsCalleesHandValues.insert(read.label)
+			}
+			for readID in readIDs {
+				let read = graph.read(readID)
+				let label = graph.text(ofLabel: read.label)
+				switch read.channel {
+				case .optional, .optionalValue:
+					if !labelsReadByOwnDeclaration.contains(label), !labelsCalleesHandValues.contains(label) {
+						labelsPassedNil.insert(label)
+					}
+				case .value, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override, .inlinePlaceBuilder:
+					break
 				}
 			}
 		}
@@ -685,6 +721,13 @@ struct MockWorldsRowWorld: NodeRecordSources {
 
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
 		parents.map { logged(.isSentToActor(declaration), constant: $0.fold.constantIsSentToActor(of: declaration), in: $0) { $0.isSentToActor(declaration) } } ?? graph.isSentToActor(declaration)
+	}
+
+	/// Where the shared graph's own parents reach `declaration` inside a `@Sendable` function, every world's do; otherwise
+	/// the world's parents above the shared graph answer it, logged.
+	func isReachedInsideSendableFunction(_ declaration: DeclarationID) -> Bool {
+		let sharedAnswer = reachedInsideSendableFunctionAnswers[Int(declaration)]
+		return parents.map { logged(.isReachedInsideSendableFunction(declaration), constant: sharedAnswer ? true : nil, in: $0) { $0.isReachedInsideSendableFunction(declaration) } } ?? sharedAnswer
 	}
 
 	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool {
@@ -937,10 +980,32 @@ extension MockWorldsRows {
 			// fails on a row that types it otherwise).
 			let wholeArrivals = TypeFactsReadArrivals(world: whole)
 			let wholeRootBindings = NodeRecords.mockRootBindings(outerDeclarations: builtWhole.outerDeclarations, in: whole)
+			// What each variant of the world built whole reads from above, its callees' reads first, as a row's are made after
+			// its callee rows'.
+			var wholeReadsByVariant = [VariantID: [RowRead]]()
+			func wholeReads(of variant: VariantID) -> [RowRead] {
+				if let reads = wholeReadsByVariant[variant] {
+					return reads
+				}
+				var stack = [(variant: variant, next: 0)]
+				while let top = stack.last {
+					let callees = Array(whole.calls(of: top.variant))
+					if top.next < callees.count {
+						stack[stack.count - 1].next += 1
+						if wholeReadsByVariant[callees[top.next]] == nil {
+							stack.append((callees[top.next], 0))
+						}
+						continue
+					}
+					stack.removeLast()
+					wholeReadsByVariant[top.variant] = Self.reads(of: top.variant, in: whole, arrivals: wholeArrivals, answers: records.onlyIfAvailableAnswers, calleesReads: callees.map { wholeReadsByVariant[$0] ?? [] }, rootBindings: { label in wholeRootBindings.filter { $0.label == label } })
+				}
+				return wholeReadsByVariant[variant] ?? []
+			}
 			for (sharedVariant, wholeVariant) in pending {
 				guard let rowID = rowOfVariant.row(of: sharedVariant), case .success = rows[Int(rowID)].content else { continue }
 				let rowReads = Array(rows[Int(rowID)].reads.map(Self.spelling(of:)).sorted().dropLast(mutation == .dropsRowsLastRead ? 1 : 0))
-				let wholeReads = Self.reads(of: wholeVariant, in: whole, arrivals: wholeArrivals, answers: records.onlyIfAvailableAnswers, rootBindings: { label in wholeRootBindings.filter { $0.label == label } }).map(Self.spelling(of:)).sorted()
+				let wholeReads = wholeReads(of: wholeVariant).map(Self.spelling(of:)).sorted()
 				if rowReads != wholeReads {
 					differences.append("\(name): row \(rowID) (v\(sharedVariant)): reads \(rowReads) in the row, \(wholeReads) built whole")
 				}

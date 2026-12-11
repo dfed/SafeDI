@@ -346,7 +346,10 @@ extension NodeRecords {
 	/// `declaration` those locals read members of, and a function that makes a local of the extraction named after a
 	/// suffix, apart from every node's label and function. `labelsBeneathStart` as `publicMockActorLocals(of:startedBy:labelsBeneathStart:in:)` takes it.
 	private static func publicMockExtractionPath(of declaration: DeclarationID, startedBy start: DeclarationID, labelsBeneathStart givenLabelsBeneathStart: [String]?, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> (path: String, configurationValue: ValuePath, local: (_ suffix: String, _ type: TypeDescription, _ value: ValuePath) -> PublicMockActorLocal)? {
-		guard let startLabel = world.property(of: start)?.label else { return nil }
+		// A child of the mock root's level the mock names apart is built in a function named after that name, and the root's
+		// overrides hold its field under it (`mockBoundLabel(of:property:in:)`), so the path names it so too.
+		guard let startProperty = world.property(of: start) else { return nil }
+		let startLabel = mockBoundLabel(of: start, property: startProperty, in: world)
 		let functionName = ScopeGenerator.functionName(toBuildPropertyNamed: startLabel)
 		// The labels from the node up to the root's child spell the path; those beneath the starting node lead from its
 		// configuration, the field of its parent's overrides, to the node's.
@@ -357,7 +360,7 @@ extension NodeRecords {
 			if node == start {
 				labelsBeneathStart = labels.count
 			}
-			labels.append(nodeProperty.label)
+			labels.append(mockBoundLabel(of: node, property: nodeProperty, in: world))
 			node = world.parents(of: node).first?.parent ?? world.rootDeclaration
 		}
 		let configuration = labels.prefix(labelsBeneathStart)
@@ -664,7 +667,7 @@ extension NodeRecords {
 	/// configured node off every cycle outside every extraction (`publicMockActorExtractionStart(of:in:)`), whose body
 	/// holds its configuration as a value it reads members of, as the walk's copy of the child in that body reads them. No
 	/// body of such a node runs inside a `@Sendable` function, through any of its parents, those on a cycle above it too
-	/// (`isBuiltInsideSendableFunction(_:in:)`, `NodeRecordParentFacts.reachedInsideSendableFunctionAnswers`), or is built
+	/// (`isBuiltInsideSendableFunction(_:in:)`, `NodeRecordParentFacts.isReachedInsideSendableFunction(_:)`), or is built
 	/// beneath an actor's argument or a cycle through any of them
 	/// (`NodeRecordParentFacts.reachedBeneathActorArgumentOrCycleAnswers`): such a body holds no configuration it could
 	/// hand, only the locals of its own path, or the configuration a cycle's shared functions are entered with, which
@@ -673,7 +676,7 @@ extension NodeRecords {
 		guard parent != world.rootDeclaration else { return true }
 		let reachedInsideSendableFunction = world.reachedInsideSendableFunctionAnswers
 		let reachedBeneathActorArgumentOrCycle = world.reachedBeneathActorArgumentOrCycleAnswers
-		return !world.isOnCycle(parent) && !isBuiltInsideSendableFunction(parent, in: world) && !(reachedInsideSendableFunction.isEmpty || reachedInsideSendableFunction[Int(parent)] || reachedBeneathActorArgumentOrCycle[Int(parent)]) && publicMockActorExtractionStart(of: parent, in: world) == nil && isOverriddenByConfiguration(parent, in: world)
+		return !world.isOnCycle(parent) && !isBuiltInsideSendableFunction(parent, in: world) && !(reachedInsideSendableFunction.isEmpty || world.isReachedInsideSendableFunction(parent) || reachedBeneathActorArgumentOrCycle[Int(parent)]) && publicMockActorExtractionStart(of: parent, in: world) == nil && isOverriddenByConfiguration(parent, in: world)
 	}
 
 	/// The values the body of a parent that hands members of its own configuration (`handsMembersOfOwnConfiguration(_:in:)`),
