@@ -443,6 +443,7 @@ struct TypeKeyLayout {
 	func hidesDeclarationsAboveLaterOnes(of label: String) -> Bool {
 		hidesDeclarationsAboveLaterOnes || labelsHidingDeclarationsAboveLaterOnes.contains(label)
 	}
+
 	/// The parameters of the function the root's body is written in that a value path of the root's body may name as a
 	/// passed argument.
 	var rootPassedArgumentNames = Set<String>()
