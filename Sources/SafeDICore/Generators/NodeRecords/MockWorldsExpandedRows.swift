@@ -107,8 +107,10 @@ struct MockWorldsExpandedRows: Sendable {
 				let calleeDeclaration = world.declaration(of: rows.rows[Int(callee)].sharedVariant)
 				let binding = NodeRecords.mockOverridesBindingPlace(of: calleeDeclaration, record: child.record, in: world, slots: nil, hasConfigurationByDeclaration: nil)
 				// No row holds a closer: the table shares no declaration on or reaching a cycle.
+				// A callee's record answers whether a `@Sendable` function's tree reaches it (`textInsideSendableFunctions`), from
+				// the parents of the world the row was made for, which this world, made of the shared graph alone, lacks.
 				let place: GeneratedCode = if case let .alias(aliasRecord) = child.record {
-					NodeRecords.isBoundBeforeMockNodes(calleeDeclaration, in: world) ? .sequence([]) : .place(PlacePlan(code: .text(aliasRecord.text), record: child.record))
+					aliasRecord.textInsideSendableFunctions == nil && NodeRecords.isBoundBeforeMockNodes(calleeDeclaration, in: world) ? .sequence([]) : .place(PlacePlan(code: .text(aliasRecord.text), record: child.record))
 				} else {
 					.place(PlacePlan(code: .empty, record: child.record.resolvingBuiltRecordsHandedToChildren(to: overrides)))
 				}
