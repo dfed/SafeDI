@@ -92,6 +92,10 @@ extension NodeRecords {
 		/// function, which takes the label as one optional parameter (`NodeRecords.labelsPassedNil(byCallOf:from:in:amongLabels:)`),
 		/// as 2.4.5 builds a function for each call. No name apart reaches the receive to bind to `nil` instead.
 		var labelsPassedNilByPinnedCalls: Set<String> = []
+		/// The receives of `labelsPassedNilByPinnedCalls` by the variant a required receive pins them at only some calls of,
+		/// which a call closing a cycle on that variant, or on one that hands its read on to it, must not hand a value of its
+		/// own (`NodeRecords.init`'s refusal of such a call).
+		var receivesPassedNilByPinnedCalls: [VariantID: Set<Property>] = [:]
 		/// The labels each variant reads that two of its calls see under different names apart, where no parent can bind
 		/// the name again (`mockNamesReadApart(in:)`): the variant's one function takes each as a cycle parameter, which
 		/// each call passes the name its body sees (`namesApartSeenInBodies`). Empty where every call sees the same names.
@@ -150,15 +154,19 @@ extension NodeRecords {
 		/// - Throws: `onlyIfAvailableAnsweredApart` where the receive reads no name of its own unwrapped form or its
 		///   optional, such as a lazy wrapper's; where its variant is a call of another module's public mock, whose record
 		///   passes no name; or where it binds no name apart again and its variant reads the wrapper `mock()` makes of its
-		///   label (`wrapperArgumentNames`), as `takeNameRead(of:by:in:)` refuses either.
+		///   label (`wrapperArgumentNames`): `takeNameRead(of:by:in:)` refuses each.
 		mutating func bindNamesToNil(beneathPinsFoundBy answers: OnlyIfAvailableAnswers, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRootBody) throws(NodeRecordRefusal) {
 			var namesBoundToNil = [Int: Set<Property>]()
 			for variant in receivesBoundAgain.indices {
 				for (property, pinningVariants) in answers.variantsPinningReceives(of: VariantID(variant)) {
-					guard receivesBoundAgain[variant].contains(where: { $0.property == property }) || world.rootLevelNames.onlyIfAvailableOverrideNames[property.label] != nil else {
-						// The refusals `takeNameRead(of:by:in:)` makes of a receive it binds nowhere again hold here too.
-						guard world.scope(of: world.declaration(of: VariantID(variant))).publicMockCall == nil, wrapperArgumentNames[variant][property] == nil else { throw .onlyIfAvailableAnsweredApart }
+					// A call of another module's public mock, or a variant that reads the wrapper `mock()` makes of the label, is left
+					// to `takeNameRead(of:by:in:)`, which refuses either: neither passes the label as a parameter of its own. No shape
+					// tried reaches either here: a public mock's call is built in each caller's body, so no call of it is pinned apart
+					// (`mock_passesEachCallItsOwnAnswer_whenPublicMockOfAnotherModuleIsCalledBeneathPinAndBeneathDeclaration`), and a
+					// lazy wrapper's receive beneath the pin is hidden in chain (`DependencyTreeGenerator+Errors.swift`).
+					guard receivesBoundAgain[variant].contains(where: { $0.property == property }) || world.rootLevelNames.onlyIfAvailableOverrideNames[property.label] != nil || world.scope(of: world.declaration(of: VariantID(variant))).publicMockCall != nil || wrapperArgumentNames[variant][property] != nil else {
 						labelsPassedNilByPinnedCalls.insert(property.label)
+						receivesPassedNilByPinnedCalls[VariantID(variant), default: []].insert(property)
 						continue
 					}
 					let nameApart = try takeNameRead(of: property, by: variant, in: world)

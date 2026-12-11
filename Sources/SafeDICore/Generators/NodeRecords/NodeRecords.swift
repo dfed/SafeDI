@@ -1517,8 +1517,9 @@ struct NodeRecords: Sendable {
 		var cycleParametersByVariant = [[TypeFactsParameter]?](repeating: nil, count: world.variantCount)
 		// What `cycleParameters(of:)` chooses each variant's parameters from, while the variant waits on another one.
 		var cycleParameterCandidatesByVariant = [VariantID: CycleParameterCandidates]()
-		// The type each label a scope being built around one call hides (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`) is
-		// received only if available as, by the world's declarations, folded once; a label received as two types answers none.
+		// The type each label answered per call (`labelsAnsweredOrPinnedPerCall`: one a scope being built around one call hides,
+		// or one a required receive pins at only some calls) is received only if available as, by the world's declarations,
+		// folded once; a label received as two types answers none.
 		var foldedTypesReceivedOnlyIfAvailable: [String: TypeDescription?]?
 		func typeReceivedOnlyIfAvailable(labeled label: String) -> TypeDescription? {
 			if let foldedTypesReceivedOnlyIfAvailable {
@@ -1526,7 +1527,7 @@ struct NodeRecords: Sendable {
 			}
 			var types = [String: TypeDescription?]()
 			for declaration in 0..<DeclarationID(world.declarationCount) {
-				for dependency in world.scope(of: declaration).instantiable.dependencies where dependency.source == .received(onlyIfAvailable: true) && onlyIfAvailableAnswers.labelsAnsweredPerCall.contains(dependency.property.label) {
+				for dependency in world.scope(of: declaration).instantiable.dependencies where dependency.source == .received(onlyIfAvailable: true) && labelsAnsweredOrPinnedPerCall.contains(dependency.property.label) {
 					let type = dependency.property.typeDescription.unwrapped
 					if let known = types[dependency.property.label] {
 						types[dependency.property.label] = known == type ? known : .some(nil)
@@ -1538,16 +1539,18 @@ struct NodeRecords: Sendable {
 			foldedTypesReceivedOnlyIfAvailable = types
 			return types[label] ?? nil
 		}
-		// The labels a scope being built around one call hides that `variant` reads where its calls answer the read `nil` at
-		// some calls and a value at others, which the facts fold no parameter for (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`).
+		// The labels answered per call (`labelsAnsweredOrPinnedPerCall`) that `variant` reads where its calls answer the read
+		// `nil` at some calls and a value at others, which the facts fold no parameter for. A pinned label's read is one the
+		// facts give a parameter wherever a test has reached it, but the pinned labels are read here too, so that one the facts
+		// fold none for is answered per call or refused as a hidden label is, never read from the enclosing binding.
 		func labelsAnsweredApartPerCall(of variant: VariantID) -> Set<String> {
-			guard !onlyIfAvailableAnswers.labelsAnsweredPerCall.isEmpty else { return [] }
+			guard !labelsAnsweredOrPinnedPerCall.isEmpty else { return [] }
 			let reads = world.reads(of: world.declaration(of: variant))
 			let outcomes = world.outcomes(of: variant)
 			var labels = Set<String>()
 			for (offset, read) in reads.enumerated() where outcomes[outcomes.startIndex + offset] != .parameter && world.callAnswers(of: variant, at: offset).contains(.nilValue) && world.callAnswers(of: variant, at: offset) != .nilValue {
 				let label = world.text(ofLabel: world.read(read).label)
-				if onlyIfAvailableAnswers.labelsAnsweredPerCall.contains(label) {
+				if labelsAnsweredOrPinnedPerCall.contains(label) {
 					labels.insert(label)
 				}
 			}
@@ -1944,8 +1947,8 @@ struct NodeRecords: Sendable {
 			let parameterLabels = Set(cycleParameters(of: variant).map(\.property.label)).union(mockNamesReadApart.wrapperArgumentNames[Int(variant)].compactMap { property, name in cycleParameters(of: variant).contains { $0.property.label == name } ? property.label : nil })
 			guard !isBuiltTwoWays, labels.isSubset(of: parameterLabels) else { throw NodeRecordRefusal.onlyIfAvailableAnsweredApart }
 		}
-		// A label a scope being built around one call hides, which each call answers per call
-		// (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`), reaches a function whose read the calls answer `nil` at some calls
+		// A label answered per call (`labelsAnsweredOrPinnedPerCall`: one a scope being built around one call hides, or one a
+		// required receive pins at only some calls), reaches a function whose read the calls answer `nil` at some calls
 		// and the mock root's value at others only as an argument: a call that passes `nil` itself
 		// (`labelsPassedNil(byCallOf:from:in:amongLabels:)`), or a parameter of the function (`cycleParameters(of:)`, under
 		// the label or the name the mock root binds its wrapper apart). Where neither holds, the `nil` belongs to a call further
@@ -1954,7 +1957,7 @@ struct NodeRecords: Sendable {
 		// above the read the label as an optional parameter where it has a function of its own and SafeDI reads the label's
 		// type (corpus seed 3046's remedied graphs), so the refusal is left to a world where one of those does not hold.
 		// The callers of each variant, gathered once in a pass over the calls, so the check is linear in the world's calls.
-		var callersOfVariant = [[VariantID]](repeating: [], count: onlyIfAvailableAnswers.labelsAnsweredPerCall.isEmpty ? 0 : world.variantCount)
+		var callersOfVariant = [[VariantID]](repeating: [], count: labelsAnsweredOrPinnedPerCall.isEmpty ? 0 : world.variantCount)
 		for caller in 0..<VariantID(callersOfVariant.count) {
 			for callee in Set(world.calls(of: caller)) {
 				callersOfVariant[Int(callee)].append(caller)
@@ -1963,7 +1966,7 @@ struct NodeRecords: Sendable {
 		for variant in 0..<VariantID(callersOfVariant.count) {
 			let reads = world.reads(of: world.declaration(of: variant))
 			let outcomes = world.outcomes(of: variant)
-			for (offset, read) in reads.enumerated() where onlyIfAvailableAnswers.labelsAnsweredPerCall.contains(world.text(ofLabel: world.read(read).label)) && outcomes[outcomes.startIndex + offset] != .parameter && world.callAnswers(of: variant, at: offset).contains(.nilValue) && world.callAnswers(of: variant, at: offset) != .nilValue {
+			for (offset, read) in reads.enumerated() where labelsAnsweredOrPinnedPerCall.contains(world.text(ofLabel: world.read(read).label)) && outcomes[outcomes.startIndex + offset] != .parameter && world.callAnswers(of: variant, at: offset).contains(.nilValue) && world.callAnswers(of: variant, at: offset) != .nilValue {
 				let label = world.text(ofLabel: world.read(read).label)
 				let names = [label] + mockNamesReadApart.wrapperArgumentNames[Int(variant)].compactMap { $0.key.label == label ? $0.value : nil }
 				let someCallPassesNil = callersOfVariant[Int(variant)].contains { caller in
@@ -1980,18 +1983,71 @@ struct NodeRecords: Sendable {
 			}
 		}
 		// A call that closes a cycle on a variant a required receive pins at only some calls, where no name apart of the receive
-		// is bound (`MockNamesReadApart.labelsPassedNilByPinnedCalls`), re-enters, in the walk, the function its path entered
-		// the cycle by: one entered beneath the pin reads `nil`, which it binds in place of the label, and one entered
-		// elsewhere what the closing call passes. A closing call that hands the read a declaration of its own is made by one
-		// function on both paths, so it cannot pass both, and that world is refused.
-		if !mockNamesReadApart.labelsPassedNilByPinnedCalls.isEmpty {
+		// is bound (`MockNamesReadApart.receivesPassedNilByPinnedCalls`), re-enters, in the walk, the function its path entered
+		// the cycle by, as 2.4.5 does: entered beneath the pin, the re-entered function reads `nil`, and entered elsewhere what
+		// that entry passed. A variant on a cycle that hands its read on to such a variant (`.callersOwn`) is answered alike.
+		// Here every call passes its own answer to the variant's one function, which matches the walk only where the closing
+		// call, and each call on the cycle whose answer it hands on, passes `nil` or hands on the answer of the call that
+		// entered the cycle. Where one hands a declaration or the mock root's value instead, the re-entered read would read
+		// that value beneath the pin, where 2.4.5 reads `nil`, and that world is refused. A cycle whose member reads the label
+		// `nil` for another reason, such as a scope being built around its call, with no pin of its declaration, is left to
+		// the answers per call (`labelsPassedNil(byCallOf:from:in:amongLabels:)`).
+		if !mockNamesReadApart.receivesPassedNilByPinnedCalls.isEmpty {
+			// The reads, by position, of each variant of a pinned variant's declaration, and of each variant that hands its read
+			// on to one. A declaration built inside a `@Sendable` function and outside one has a variant for each, and a call on
+			// the cycle may make the other one than the pinned call does (`sendableMarkOfOwnCalls(_:)`), while 2.4.5 re-enters
+			// the one function its path entered by.
+			var pinnedLabelsByDeclaration = [DeclarationID: Set<String>]()
+			for (variant, properties) in mockNamesReadApart.receivesPassedNilByPinnedCalls {
+				pinnedLabelsByDeclaration[world.declaration(of: variant), default: []].formUnion(properties.map(\.label))
+			}
+			var pinnedReadPositions = [Set<Int>](repeating: [], count: world.variantCount)
+			var pendingReads = [(variant: VariantID, position: Int)]()
+			for variant in 0..<VariantID(world.variantCount) {
+				guard let labels = pinnedLabelsByDeclaration[world.declaration(of: variant)] else { continue }
+				for (position, read) in world.reads(of: world.declaration(of: variant)).enumerated() where labels.contains(world.text(ofLabel: world.read(read).label)) && !world.callAnswers(of: variant, at: position).isEmpty {
+					pinnedReadPositions[Int(variant)].insert(position)
+					pendingReads.append((variant, position))
+				}
+			}
+			while let (variant, position) = pendingReads.popLast() {
+				for caller in callersOfVariant[Int(variant)] {
+					for (edgeIndex, callee) in world.calls(of: caller).enumerated() where callee == variant {
+						guard case let .callersOwn(position: ownPosition) = world.callAnswer(ofCall: edgeIndex, of: caller, at: position), pinnedReadPositions[Int(caller)].insert(Int(ownPosition)).inserted else { continue }
+						pendingReads.append((caller, Int(ownPosition)))
+					}
+				}
+			}
+			// Whether the answer `caller` hands at a call on `component`, followed through each call on the component whose
+			// answer it hands on, reaches a declaration or the mock root's value rather than `nil` or a call entering the cycle.
+			// Beneath the pin 2.4.5's re-entered function reads `nil`, and elsewhere what each call passes it, as here.
+			func handsValueOfItsOwn(_ answer: TypeFactsCallAnswer, from caller: VariantID, onComponent component: ComponentID) -> Bool {
+				var pendingAnswers = [(caller: caller, answer: answer)]
+				var visited = Set<[Int32]>()
+				while let (caller, answer) = pendingAnswers.popLast() {
+					switch answer {
+					case .nilValue:
+						continue
+					case .mockRootValue, .declaration:
+						// No shape tried hands `.mockRootValue` here: the pins come from a required receive the mock root's own receive
+						// of the label fulfills, which pins the root's own calls too, and a declaration of the label above an
+						// only-if-available receive of it as another type hides that receive in chain. It is refused as a declaration is.
+						return true
+					case let .callersOwn(position: ownPosition):
+						guard visited.insert([caller, ownPosition]).inserted else { continue }
+						for outerCaller in callersOfVariant[Int(caller)] where world.component(of: world.declaration(of: outerCaller)) == component {
+							for (edgeIndex, callee) in world.calls(of: outerCaller).enumerated() where callee == caller {
+								pendingAnswers.append((outerCaller, world.callAnswer(ofCall: edgeIndex, of: outerCaller, at: Int(ownPosition))))
+							}
+						}
+					}
+				}
+				return false
+			}
 			for caller in 0..<VariantID(world.variantCount) {
 				for (edgeIndex, callee) in world.calls(of: caller).enumerated() where Self.closesCycle(onMember: world.declaration(of: callee), from: world.declaration(of: caller), in: world) {
-					for (position, read) in world.reads(of: world.declaration(of: callee)).enumerated() where mockNamesReadApart.labelsPassedNilByPinnedCalls.contains(world.text(ofLabel: world.read(read).label)) && world.callAnswers(of: callee, at: position).contains(.nilValue) {
-						switch world.callAnswer(ofCall: edgeIndex, of: caller, at: position) {
-						case .nilValue, .callersOwn:
-							break
-						case .mockRootValue, .declaration:
+					for position in pinnedReadPositions[Int(callee)].sorted() {
+						guard !handsValueOfItsOwn(world.callAnswer(ofCall: edgeIndex, of: caller, at: position), from: caller, onComponent: world.component(of: world.declaration(of: callee))) else {
 							throw NodeRecordRefusal.onlyIfAvailableAnsweredApart
 						}
 					}
@@ -3193,7 +3249,9 @@ struct NodeRecords: Sendable {
 					}
 					// So does a call in a mock's world beneath a required receive that pins a label only some calls of the callee's
 					// one function see pinned, where no name apart of the receive is bound
-					// (`MockNamesReadApart.labelsPassedNilByPinnedCalls`).
+					// (`MockNamesReadApart.labelsPassedNilByPinnedCalls`). A deliberate gap: on a cycle, where 2.4.5 re-enters the
+					// function its path entered by, a world whose closing call hands such a read a value of its own is refused
+					// above (`receivesPassedNilByPinnedCalls`), since one function cannot pass both.
 					if !labelsAnsweredOrPinnedPerCall.isEmpty {
 						let labelsAnsweredNil = Self.labelsPassedNil(byCallOf: callee, from: variant, in: world, amongLabels: labelsAnsweredOrPinnedPerCall)
 						labelsPassedNil.formUnion(labelsAnsweredNil)
