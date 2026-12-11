@@ -302,8 +302,9 @@ extension NodeRecords {
 			}
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}
-		// The root's body hands such a node the members of its own configuration.
-		if parent == world.rootDeclaration, let values = publicMockRootHandedFields(to: declaration, in: world, overrides: overrides) {
+		// The root's body, or a plain parent's outside every extraction, hands such a node the members of the configuration
+		// it holds (`handsMembersOfOwnConfiguration(_:in:)`).
+		if handsMembersOfOwnConfiguration(parent, in: world), let values = publicMockRootHandedFields(to: declaration, in: world, overrides: overrides) {
 			var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
 			built.passedArguments = zip(built.passedArguments, values).map { argument, value in
 				PassedArgument(parameterName: argument.parameterName, type: argument.type, value: value, staysOutsideSendableFunctions: false)
