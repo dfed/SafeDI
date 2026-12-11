@@ -596,12 +596,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// the declarations above it (`hidesDeclarationsAboveLaterOnes`), and the variant's function takes it as a
 						// parameter. In a world with a cycle the variant's one function can be hoisted where the call that sees the
 						// label is made, so a read beneath it would find the declaration the walk's copy passes `nil` for at the
-						// other call (corpus seed 21; a sibling built after the call: area seed A-7). There each such label is taken from the calls as a parameter: by the function, or the
-						// caller's function it is called in, or by every function that reads it, which each call passes its own
-						// answer (`labelsAnsweredPerCall`), whether the calls answer a read `nil` at some calls and a value at others
-						// or one way at all of them (graph fuzzer seed 8034638, where 2.4.5 writes each call's answer). A callee whose
-						// tree reads no such label from above, which a place of its tree declares before any read, is passed none, so
-						// where its function is written does not matter (`takesAsParameters(_:_:in:)`).
+						// other call (corpus seed 21; a sibling built after the call: area seed A-7). There each such label is taken
+						// from the calls as a parameter: by the function, or the caller's function it is called in, or by every
+						// function that reads it, which each call passes its own answer (`labelsAnsweredPerCall`), whether the calls
+						// answer a read `nil` at some calls and a value at others or one way at all of them (graph fuzzer seed
+						// 8034638, where 2.4.5 writes each call's answer). A callee whose tree reads no such label from above, which a
+						// place of its tree declares before any read, is passed none, so where its function is written does not
+						// matter (`takesAsParameters(_:_:in:)`).
 						if holdsCycle {
 							for label in labelsSeenHiddenAtOneCall.sorted() where !Self.takesAsParameters([label], callee, in: world) && !Self.takesAsParameter(label, variant, in: world) && !Self.answersNilAtEveryCall(label, callee, in: world) {
 								labelsAnsweredPerCall.insert(label)
