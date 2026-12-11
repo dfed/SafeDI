@@ -772,9 +772,6 @@ struct NodeRecords: Sendable {
 			}
 			madeMockLoopLevels.optionalHomes = optionalHomes
 		}
-		// Held as a constant once made: the bodies and places below hand it to a function at every place, and a variable
-		// they capture is copied out of its box for each such call.
-		let mockLoopLevels = madeMockLoopLevels
 		// A body only fills' trees write hands its children no override (`insideFillClaim(of:in:filledCalls:)`): a leaf the
 		// root's own tree builds too reads its override there, and is built inside the fill as production builds it.
 		var isWrittenOnlyInsideFills = [Bool]()
@@ -787,10 +784,27 @@ struct NodeRecords: Sendable {
 				readsOverrideOutsideFills.append(filledCalls.isBuiltBeneathFill(declaration, in: world) && !filledCalls.readsNoOverrideBeneathFill(declaration, in: world))
 			}
 		}
-		if enteredSlots != nil, let whole = world.wholeWorld, Self.mockLoopHandsSharedStructFieldItsLevelLacks(in: whole, levels: mockLoopLevels) {
+		if enteredSlots != nil, let whole = world.wholeWorld, Self.mockLoopHandsSharedStructFieldItsLevelLacks(in: whole, levels: madeMockLoopLevels) {
 			throw NodeRecordRefusal.builderLoop
 		}
+		// A level that reads a field of `mock()`'s own overrides where its function's own shadow them reads the local `mock()`
+		// binds them to, which a `@Sendable` function cannot capture: the overrides are not `Sendable`.
+		if let whole = world.wholeWorld {
+			let shadowing = Self.mockLoopLevelsReadingRootFieldWhereOwnOverridesShadowIt(in: whole, levels: madeMockLoopLevels, slots: enteredSlots)
+			guard !shadowing.contains(where: { Self.isBuiltInSendableFunction($0, in: world) }) else { throw NodeRecordRefusal.builderLoop }
+			if !shadowing.isEmpty {
+				madeMockLoopLevels.rootOverridesAliasName = madeMockLoopLevels.claimedRootOverridesAliasName
+			}
+		}
 		let sendableAutoclosureExtractionStartByDeclaration = try Self.checkSendableAutoclosureExtractions(in: world, slots: enteredSlots)
+		// A loop member that reads the locals of an extraction takes no overrides, which its rebinding then hands none of
+		// (`mockLoopRebindingArguments`).
+		if let sendableAutoclosureExtractionStartByDeclaration {
+			madeMockLoopLevels.declarationsReadingExtractionLocals = Set(sendableAutoclosureExtractionStartByDeclaration.indices.filter { sendableAutoclosureExtractionStartByDeclaration[$0] != nil }.map { DeclarationID($0) })
+		}
+		// Held as a constant once made: the bodies and places below hand it to a function at every place, and a variable
+		// they capture is copied out of its box for each such call.
+		let mockLoopLevels = madeMockLoopLevels
 		try Self.checkPublicMockActorExtractions(in: world, slots: enteredSlots)
 		try Self.checkPublicMockHolesBeneathEnteredPlaces(in: world, slots: enteredSlots)
 		try Self.checkPublicMockSharedChildrenOfSendableFunctions(in: world, slots: enteredSlots)
@@ -3400,6 +3414,7 @@ struct NodeRecords: Sendable {
 		loopLevelsTypesInTree = seamLoops.loopLevelsTypes
 		mockLoopSendableStructDeclarations = mockLoopLevels.sendableStructByLevel.sorted(by: { $0.key < $1.key }).flatMap(\.value.declaration)
 			+ mockLoopLevels.plainStructByLevel.sorted(by: { $0.key < $1.key }).flatMap(\.value.declaration)
+			+ (mockLoopLevels.rootOverridesAliasName.map { ["let \($0) = \(ReservedName.mockOverridesParameterName)"] } ?? [])
 		mockEnteredPlacesUse = enteredSlots.flatMap { $0.slots.isEmpty ? nil : $0.use }
 		mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable = enteredSlots.flatMap { Self.mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in: world, slots: $0) }
 		self.kinds = kinds
@@ -3506,7 +3521,8 @@ struct NodeRecords: Sendable {
 	}
 
 	/// The declarations of the `Sendable` structs a mock root's loops of `@Sendable` members are handed their level's
-	/// overrides in, which `mock()` declares before its body, their lines unindented (`NodeRecords.SendableLoopStruct`).
+	/// overrides in, which `mock()` declares before its body, their lines unindented (`NodeRecords.SendableLoopStruct`),
+	/// then the local it binds its own overrides to where a level reads them beneath a shadow (`MockLoopLevels.rootOverridesAliasName`).
 	let mockLoopSendableStructDeclarations: [String]
 
 	/// Which functions a mock root's calls enter the places of its cycles with, which decides what `mock()` declares for
@@ -4035,13 +4051,20 @@ extension NodeRecords {
 			var madeRecord = try makeRecord(children: childrenRebindingItself(with: []))
 			// A member whose variant makes only itself again rebinds itself with what its own function takes, which the record
 			// says once it is made (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`).
-			// The variant's own set says so: another variant of the member may make nothing again.
-			if world.madeAgain(of: variant).contains(declaration), NodeRecords.mockLoopLevelArgument(of: declaration, variant: nil, in: world, loopsOfBuilders: loopsOfBuilders, levels: mockLoopLevels) == nil, case let .built(built) = madeRecord, !built.passedArguments.isEmpty {
-				madeRecord = try makeRecord(children: childrenRebindingItself(with: built.passedArguments))
+			// The variant's own set says so: another variant of the member may make nothing again, and the variant's own level
+			// decides it, as the rebinding asks: a member two levels' loops make different members of again takes a level in
+			// one variant and none in another. The function then takes its own overrides and the level's overrides a carrier
+			// hands it (`mockLoopLevelCarriers(entries:in:levels:slots:)`), which the record is handed after it is made.
+			let level = NodeRecords.mockLoopLevelArgument(of: declaration, variant: variant, in: world, loopsOfBuilders: loopsOfBuilders, levels: mockLoopLevels)
+			if world.madeAgain(of: variant).contains(declaration), level == nil, case let .built(built) = madeRecord {
+				let ownFunctionArguments = built.passedArguments + (carriedLoopLevelByDeclaration[declaration].map { [$0.argument] } ?? [])
+				if !ownFunctionArguments.isEmpty {
+					madeRecord = try makeRecord(children: childrenRebindingItself(with: ownFunctionArguments))
+				}
 			}
 			var record = NodeRecords.record(madeRecord, functionName: functionName, isMadeSendable: isMadeSendable, cycleParameters: cycleParameters, callCycleArguments: callCycleArguments)
 			// A mock's member of a loop of builders is handed its level's overrides after its own (`NodeRecords+Loops.swift`).
-			if case var .built(built) = record, let level = NodeRecords.mockLoopLevelArgument(of: declaration, variant: variant, in: world, loopsOfBuilders: loopsOfBuilders, levels: mockLoopLevels) ?? carriedLoopLevelByDeclaration[declaration]?.argument {
+			if case var .built(built) = record, let level = level ?? carriedLoopLevelByDeclaration[declaration]?.argument {
 				built.passedArguments.append(level)
 				record = .built(built)
 			}
