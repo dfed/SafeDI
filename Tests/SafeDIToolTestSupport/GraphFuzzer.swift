@@ -3122,6 +3122,7 @@ enum GraphFuzzerGenerator {
 			countedDefaultRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.countedDefaultRandomSeedMask)
 			labelOfAnotherTypeRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.labelOfAnotherTypeRandomSeedMask)
 			declarerAndReceiverRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.declarerAndReceiverRandomSeedMask)
+			lazyRenameRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.lazyRenameRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3245,6 +3246,7 @@ enum GraphFuzzerGenerator {
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingLabelReceivedAsAnotherTypeAtMockRoot(to: finalDeclarations)
 			finalDeclarations = addingOnlyIfAvailableReaderBeneathDeclarerAndReceiver(to: finalDeclarations)
+			finalDeclarations = addingLazyRenameReadBeforeAndAfterItsValue(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3823,6 +3825,8 @@ enum GraphFuzzerGenerator {
 		private var labelOfAnotherTypeRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingOnlyIfAvailableReaderBeneathDeclarerAndReceiver`'s choices.
 		private var declarerAndReceiverRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingLazyRenameReadBeforeAndAfterItsValue`'s choices.
+		private var lazyRenameRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -10149,6 +10153,59 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let declarerAndReceiverRandomSeedMask: UInt64 = 0x50696E5265636569
+
+		// MARK: A lazy label renamed only if available, read before and after it is declared
+
+		/// The base corpus's draw, in about one graph of eight when read-review finds are drawn, of one type built twice
+		/// beside a lazily instantiated label it renames only if available: once declared before the label and once
+		/// after it. `LazyRenameHost` (a mock root, or beneath `LazyRenameWrap`, the mock root, half the time) instantiates
+		/// `lazyRenameFirst: LazyRenameReader`, then `lazyRenameValue` as a lazily instantiated `LazyRenameValue`, then
+		/// `lazyRenameSecond: LazyRenameReader`. `LazyRenameReader` receives
+		/// `@Received(fulfilledByDependencyNamed: "lazyRenameValue", ofType: LazyRenameValue.self, onlyIfAvailable: true)`,
+		/// and `LazyRenameValue` receives `lazyRenameFirst` half the time. A read review found the two readers sharing one
+		/// function that reads the wrapper's `instance` on an optional, which does not compile; 2.4.6 builds each reader
+		/// in place. No cycle is drawn. `lazyRenameRandom` draws only for this pass, after every other, and only in the
+		/// base corpus.
+		private mutating func addingLazyRenameReadBeforeAndAfterItsValue(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, lazyRenameRandom.percentChance(12), GraphFuzzerGenerator.drawsReadReviewFinds else { return declarations }
+			var declarations = declarations
+			let isSendable = switch sendability {
+			case .nonSendable: false
+			case .sendable: true
+			case .mixed: lazyRenameRandom.percentChance(50)
+			}
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			func append(_ suffix: String, arguments: [String] = [], _ properties: [PropertyDeclaration]) {
+				declarations.append(TypeDeclaration(
+					name: name(suffix),
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: conformances,
+				))
+			}
+			let wraps = lazyRenameRandom.percentChance(50)
+			let valueReceivesFirst = lazyRenameRandom.percentChance(50)
+			if wraps {
+				append("LazyRenameWrap", arguments: ["generateMock: true"], [PropertyDeclaration(attribute: "@Instantiated", label: "lazyRenameHost", type: name("LazyRenameHost"))])
+			}
+			// The order is the find's: one reader declared before the label, one after it.
+			append("LazyRenameHost", arguments: ["generateMock: true"], [
+				PropertyDeclaration(attribute: "@Instantiated", label: "lazyRenameFirst", type: name("LazyRenameReader")),
+				PropertyDeclaration(attribute: "@Instantiated", label: "lazyRenameValue", type: "\(lazilyInstantiatedWrapper(isSendable: isSendable))<\(name("LazyRenameValue"))>"),
+				PropertyDeclaration(attribute: "@Instantiated", label: "lazyRenameSecond", type: name("LazyRenameReader")),
+			])
+			append("LazyRenameReader", arguments: ["generateMock: true"], [
+				PropertyDeclaration(attribute: "@Received(fulfilledByDependencyNamed: \"lazyRenameValue\", ofType: \(name("LazyRenameValue")).self, onlyIfAvailable: true)", label: "lazyRenameAlias", type: "\(name("LazyRenameValue"))?"),
+			])
+			append("LazyRenameValue", valueReceivesFirst ? [PropertyDeclaration(attribute: "@Received", label: "lazyRenameFirst", type: name("LazyRenameReader"))] : [])
+			return declarations
+		}
+
+		private static let lazyRenameRandomSeedMask: UInt64 = 0x4C617A7952656E61
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 

@@ -259,4 +259,35 @@ struct SafeDIToolGraphFuzzerReadReviewDrawTests {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles?.values.contains { $0.contains("extension S\(seed)_DualReadTop") } == true)
 	}
+
+	@Test
+	func baseCorpus_drawsLazyRenameReadBeforeAndAfterItsValue_inPinnedNumberOfGraphs() {
+		// The draw is deterministic, so a change in its share is a reviewed diff.
+		var drawn = 0
+		var valueReceivesFirst = 0
+		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
+			let fixture = GraphFuzzerGenerator.$drawsReadReviewFinds.withValue(true) { GraphFuzzerGenerator.fixture(forSeed: seed) }
+			guard let value = fixture.swiftFileContent.first(where: { $0.contains("class S\(seed)_LazyRenameValue") }) else { continue }
+			drawn += 1
+			if value.contains("let lazyRenameFirst:") {
+				valueReceivesFirst += 1
+			}
+		}
+		#expect(drawn == 629)
+		#expect(valueReceivesFirst == 324)
+	}
+
+	@Test(arguments: [UInt64(108), 121, 145, 295])
+	func generate_acceptsLazyRenameHostAndCompiles_whenReadersAreDeclaredBeforeAndAfterTheLazyValue(seed: UInt64) async throws {
+		// 2.4.6 builds each reader in place, and its mocks compile; so must the line.
+		let fixture = GraphFuzzerGenerator.$drawsReadReviewFinds.withValue(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
+		#expect(fixture.swiftFileContent.joined(separator: "\n").contains("S\(seed)_LazyRenameHost"))
+		let toolRuns = try await GraphFuzzerOracle.toolRuns(of: fixture, renamings: [])
+		guard case .accepted = toolRuns.firstOutcome else {
+			Issue.record("seed \(seed) is rejected: \(toolRuns.firstOutcome)")
+			return
+		}
+		let failures = try await GraphFuzzerOracle.compilationFailures(of: [toolRuns])
+		#expect(failures.isEmpty, "\(failures.values.map { String(describing: $0) }.joined(separator: "\n"))")
+	}
 }
