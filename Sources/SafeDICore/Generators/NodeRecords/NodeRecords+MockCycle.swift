@@ -71,9 +71,9 @@ extension NodeRecords {
 	/// from here, so two calls of one function differ only by who calls.
 	static func mockArgumentsHanded(to declaration: DeclarationID, labeled label: String, by parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> [PassedArgument] {
 		// A call of another module's public mock is handed the called mock's overrides, or its override closure
-		// (`publicMockCallEnteredOverrides(of:in:)`). A node a closure overrides is handed none, as its override's type is
+		// (`publicMockCallEnteredOverrides(of:in:slots:)`). A node a closure overrides is handed none, as its override's type is
 		// optional (`isConfigured(_:in:)`).
-		let none: ValuePath = publicMockCallEnteredOverrides(of: declaration, in: world)?.none ?? (isConfigured(declaration, in: world)
+		let none: ValuePath = publicMockCallEnteredOverrides(of: declaration, in: world, slots: slots)?.none ?? (isConfigured(declaration, in: world)
 			? .emptyInitialization(mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world))
 			: .spliced([.text("nil")]))
 		// A parent that hands the declaration its places is in the declaration's group, and is handed the same form; any
@@ -145,7 +145,7 @@ extension NodeRecords {
 		// A member of a loop of builders that hands the places on to a member it makes again
 		// (`MockEnteredSlots.takesEnteredPlacesByDeclaration`) can be one a closure overrides, which has no configuration:
 		// it takes its closure with the places.
-		let configurationType: TypeDescription = if let overrides = publicMockCallEnteredOverrides(of: declaration, in: world) {
+		let configurationType: TypeDescription = if let overrides = publicMockCallEnteredOverrides(of: declaration, in: world, slots: slots) {
 			overrides.type
 		} else if !isConfigured(declaration, in: world), let property = world.property(of: declaration) {
 			mockOverrideClosureType(of: declaration, builtAs: property, in: world)
@@ -220,7 +220,7 @@ extension NodeRecords {
 				? .choice(
 					byMember: ReservedName.mockEnteredIsLeftOutMemberName,
 					of: .passedArgument(ReservedName.mockEnteredPlacesParameterName),
-					whenSet: publicMockCallEnteredOverrides(of: declaration, in: world)?.none ?? .emptyInitialization(mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)),
+					whenSet: publicMockCallEnteredOverrides(of: declaration, in: world, slots: slots)?.none ?? .emptyInitialization(mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)),
 					otherwise: field,
 				)
 				: field)
@@ -479,8 +479,10 @@ extension NodeRecords {
 		}
 		guard actorIsSentValue || slots.handsPlacesToSendableFunction else { return nil }
 		return MockConfigurationTypeNamesThatMustBeSendable(
-			// A hole's fill reads no configuration: the fill's call leaves each default-valued parameter to its default.
-			typeNames: Set(declarationsHandedPlaces.filter { isConfigured($0, in: world) && world.construction(of: $0) != .fill }.map { world.scope(of: $0).instantiable.concreteInstantiable.asSource }),
+			// A hole's fill reads no configuration: the fill's call leaves each default-valued parameter to its default. A call
+			// of another module's public mock is handed its field in its `Sendable` form (`publicMockCallEnteredOverrides(of:in:slots:)`),
+			// unless a parent hands it a field of `mock()`'s own overrides (`handsPublicMockCallFieldOutsidePlaces(to:in:slots:)`).
+			typeNames: Set(declarationsHandedPlaces.filter { isConfigured($0, in: world) && world.construction(of: $0) != .fill && (world.construction(of: $0) != .publicMockCall || handsPublicMockCallFieldOutsidePlaces(to: $0, in: world, slots: slots)) }.map { world.scope(of: $0).instantiable.concreteInstantiable.asSource }),
 			refusalWhereOneIsNot: actorIsSentValue ? .mockActor : .sendable,
 			declaresPlainPlacesBeside: declaresPlainPlacesBeside,
 		)

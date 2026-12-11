@@ -322,16 +322,31 @@ extension NodeRecords {
 	/// The overrides `declaration`, a call of another module's public mock, is handed with the places entered where its
 	/// function takes them (`takesMockEnteredPlaces(_:in:)`), in place of a configuration of the call's type, which has none:
 	/// the called mock's own overrides, or the closure that overrides the call where the mock takes none, with the value a
-	/// call along an edge the configurations leave out hands. A call built in a `@Sendable` function of its own is handed
-	/// its field's `Sendable` form, an optional `@Sendable` closure, `nil` along such an edge, which its function calls to
-	/// make the called mock's overrides (`publicMockCallInputs`), as the places it is handed with are `Sendable`. `nil` for
+	/// call along an edge the configurations leave out hands. A call handed the places in their `Sendable` form
+	/// (`isHandedSendablePlaces(_:in:slots:)`) is handed its field's `Sendable` form, an optional `@Sendable` closure, `nil`
+	/// along such an edge, which its function calls to make the called mock's overrides (`publicMockCallInputs`). `nil` for
 	/// any other node.
-	static func publicMockCallEnteredOverrides(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> (type: TypeDescription, none: ValuePath)? {
+	static func publicMockCallEnteredOverrides(of declaration: DeclarationID, in world: some NodeRecordVariantFacts, slots: MockEnteredSlots) -> (type: TypeDescription, none: ValuePath)? {
 		let scope = world.scope(of: declaration)
 		guard world.construction(of: declaration) == .publicMockCall, let call = scope.publicMockCall, let property = world.property(of: declaration), let calledFunction = calledMockFunction(of: scope.instantiable, builtAs: property) else { return nil }
-		let isSendable = isBuiltInSendableFunction(declaration, in: world)
+		let isSendable = isHandedSendablePlaces(declaration, in: world, slots: slots)
 		let type = publicMockCallOverrideType(of: call, calledType: scope.instantiable.concreteInstantiable, instantiable: scope.instantiable, calledFunction: calledFunction, builtAs: property, isSendable: isSendable)
 		return (type, call.takesOverrides && !isSendable ? .emptyInitialization(type) : .spliced([.text("nil")]))
+	}
+
+	/// Whether `declaration`, a call of another module's public mock, holds its field in the `Sendable` form with the
+	/// places it is handed: where it is built in a `@Sendable` function of its own, or its function takes the places in
+	/// their `Sendable` form (`MockEnteredSlots.handsSendablePlaces(to:)`), whose `entering` takes only a `Sendable` value,
+	/// as a call that a `@Sendable` function and a plain one both build is handed them.
+	static func isHandedSendablePlaces(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts, slots: MockEnteredSlots?) -> Bool {
+		isBuiltInSendableFunction(declaration, in: world) || slots.map { takesMockEnteredPlaces(declaration, in: $0) && $0.handsSendablePlaces(to: declaration) } == true
+	}
+
+	/// Whether a parent of `declaration`, a call of another module's public mock, hands its function a field that is not
+	/// `Sendable`: one that hands it none of its places, along an edge the configurations keep, and holds the field as it
+	/// is, as `mock()`'s own overrides hold a call's (`callReadsOverridesOfSendableForm(_:placedBy:in:)`).
+	static func handsPublicMockCallFieldOutsidePlaces(to declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> Bool {
+		world.parents(of: declaration).contains { !handsMockEnteredPlaces(from: $0.parent, to: declaration, in: slots) && !mockConfigurationLeavesOut(declaration, builtBy: $0.parent, in: world) && !callReadsOverridesOfSendableForm(declaration, placedBy: $0.parent, in: world) }
 	}
 
 	/// The type of the override of `declaration`, a call of another module's public mock in a mock root's world built in a
@@ -606,6 +621,7 @@ extension NodeRecords {
 		// An `Instantiator`, an `ErasedInstantiator` or a `LazilyInstantiated` declares the builder function it holds, as does
 		// a call that binds a builder again; any other constant call is made where it is bound.
 		let isSendable = isBuiltInSendableFunction(declaration, in: world)
+		let holdsSendableField = isHandedSendablePlaces(declaration, in: world, slots: enteredSlots)
 		let hasFunction = isSpelledInPlace || isSendable || world.kind(of: declaration) == .instantiator || world.kind(of: declaration) == .erasedInstantiator || world.kind(of: declaration) == .lazy || !receivesBoundAgain.isEmpty
 		// A call spelled in place is written in the body that builds it, whose function captures that body's configuration:
 		// it reads its member of it as a call with no function does, and is handed nothing. A call built in a `@Sendable`
@@ -658,13 +674,13 @@ extension NodeRecords {
 			hasFunction: hasFunction,
 			isSendable: isSendable,
 			slot: slot,
-			callsField: call.takesOverrides && (isSendable || callReadsOverridesOfSendableForm(declaration, in: world) == true),
-			// A `@Sendable` call's function that takes the places entered is handed its field with them, in its `Sendable` form
-			// (`publicMockCallEnteredOverrides(of:in:)`); one whose body builds again a wrapper of a loop that calls it, which
-			// the called type receives, calls itself inside that wrapper's `@Sendable` closure, which captures what the function
-			// is handed. Either is handed the field, which is `Sendable`, and makes the called mock's overrides of it, as the
-			// walk's function reads the local it captures.
-			handsFieldToFunction: call.takesOverrides && isSendable && (!loopRebindings.isEmpty || slot?.passedArguments.contains { $0.parameterName == ReservedName.mockEnteredPlacesParameterName } == true),
+			callsField: call.takesOverrides && (holdsSendableField || callReadsOverridesOfSendableForm(declaration, in: world) == true),
+			// A call's function that takes the places entered in their `Sendable` form is handed its field with them, in its
+			// `Sendable` form (`publicMockCallEnteredOverrides(of:in:slots:)`); a `@Sendable` call's whose body builds again a
+			// wrapper of a loop that calls it, which the called type receives, calls itself inside that wrapper's `@Sendable`
+			// closure, which captures what the function is handed. Either is handed the field, which is `Sendable`, and makes
+			// the called mock's overrides of it, as the walk's function reads the local it captures.
+			handsFieldToFunction: call.takesOverrides && holdsSendableField && (!loopRebindings.isEmpty || slot?.passedArguments.contains { $0.parameterName == ReservedName.mockEnteredPlacesParameterName } == true),
 			isErased: world.isErased(declaration),
 			isMockErased: isMockErased(declaration, in: world),
 			typesDeclaredEscaping: typesDeclaredEscaping,
