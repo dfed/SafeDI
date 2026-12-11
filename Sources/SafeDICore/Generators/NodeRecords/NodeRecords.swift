@@ -2254,8 +2254,8 @@ struct NodeRecords: Sendable {
 				}
 			}
 			if let captured = capturedLabelsByVariant[variant] {
-				capturedParametersByVariant[variant] = captured.compactMap { label in parameters.first { $0.property.label == label } }
-				parameters.removeAll { captured.contains($0.property.label) }
+				capturedParametersByVariant[variant] = captured.map { property in parameters.first { $0.property.label == property.label } ?? TypeFactsParameter(property: property, readsInstanceOfWrapper: false) }
+				parameters.removeAll { parameter in captured.contains { $0.label == parameter.property.label } }
 			}
 			twoWaysParametersByVariant[Int(variant)] = parameters
 			return parameters

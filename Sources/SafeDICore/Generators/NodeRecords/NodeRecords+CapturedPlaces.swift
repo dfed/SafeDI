@@ -33,11 +33,14 @@ extension NodeRecords {
 	/// between declares it (`labelsDeclaredBetween`), which the member's tree reads, and which no declaration reachable
 	/// from the members, other than through a re-entered fill, receives. Empty where the world re-enters no fill or no
 	/// member captures a label.
-	static func labelsCapturedFromReenteredFills(cycleVariants: [VariantID], labelsDeclaredBetween: [Set<String>], in world: some NodeRecordSources) -> [VariantID: [String]] {
+	static func labelsCapturedFromReenteredFills(cycleVariants: [VariantID], labelsDeclaredBetween: [Set<String>], in world: some NodeRecordSources) -> [VariantID: [Property]] {
 		guard !cycleVariants.isEmpty, let whole = world.wholeWorld, whole.holdsReenteredFill else { return [:] }
 		// The labels a declaration the members reach without re-entering a fill receives, which 2.4.5 passes each call's
 		// nearest declaration of, as the per-type plan does.
 		var receivedOutsideFills = Set<String>()
+		// The labels the re-entered fills read, which bound what any place captures.
+		var labelsFillsRead = Set<String>()
+		var fillReadProperties = [String: Property]()
 		var isVisited = [Bool](repeating: false, count: world.declarationCount)
 		var pending = cycleVariants.map(world.declaration(of:))
 		while let declaration = pending.popLast() {
@@ -53,16 +56,30 @@ extension NodeRecords {
 					break
 				}
 			}
-			for (edgeIndex, child) in world.edges(from: declaration).enumerated() where !whole.isReenteredFill(from: declaration, edgeIndex: edgeIndex) {
-				pending.append(child)
+			for (edgeIndex, child) in world.edges(from: declaration).enumerated() {
+				if whole.isReenteredFill(from: declaration, edgeIndex: edgeIndex) {
+					labelsFillsRead.formUnion(world.reads(of: child).map { world.text(ofLabel: world.read($0).label) })
+					// The fill's declaration names the form it reads each label in, which the places hold.
+					for dependency in world.scope(of: child).instantiable.dependencies where fillReadProperties[dependency.property.label] == nil {
+						switch dependency.source {
+						case .received, .aliased:
+							fillReadProperties[dependency.property.label] = dependency.property
+						case .instantiated, .forwarded:
+							break
+						}
+					}
+				} else {
+					pending.append(child)
+				}
 			}
 		}
-		var captured = [VariantID: [String]]()
+		var captured = [VariantID: [Property]]()
 		for variant in cycleVariants {
 			let labelsRead = Set(world.reads(of: world.declaration(of: variant)).map { world.text(ofLabel: world.read($0).label) })
-			let labels = labelsDeclaredBetween[Int(variant)].intersection(labelsRead).subtracting(receivedOutsideFills)
-			if !labels.isEmpty {
-				captured[variant] = labels.sorted()
+			let labels = labelsDeclaredBetween[Int(variant)].intersection(labelsRead).intersection(labelsFillsRead).subtracting(receivedOutsideFills)
+			let properties = labels.sorted().compactMap { fillReadProperties[$0] }
+			if !properties.isEmpty {
+				captured[variant] = properties
 			}
 		}
 		guard !captured.isEmpty else { return [:] }
