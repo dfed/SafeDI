@@ -29,10 +29,9 @@ struct FilledCallRecords: Sendable {
 	/// a fill, which laying out a call's record makes of each of its fills, retains one reference rather than each of its
 	/// facts' many fields.
 	final class Fill: Sendable {
-		init(facts: FillFacts, signature: FillSignature, functionName: String, scopeParameterName: String, callerDeclarations: [Property], callerDeclarationNamesApart: [String: String], variant: VariantID?, labelsCapturedOnlyIfAvailable: Set<String> = [], labelsCapturedOptionally: Set<String> = [], labelsBoundApart: Set<String> = []) {
+		init(facts: FillFacts, signature: FillSignature, functionName: String, scopeParameterName: String, callerDeclarations: [Property], callerDeclarationNamesApart: [String: String], variant: VariantID?, labelsCapturedOnlyIfAvailable: Set<String> = [], labelsBoundApartWhereRead: Set<String> = []) {
 			self.labelsCapturedOnlyIfAvailable = labelsCapturedOnlyIfAvailable
-			self.labelsCapturedOptionally = labelsCapturedOptionally
-			self.labelsBoundApart = labelsBoundApart
+			self.labelsBoundApartWhereRead = labelsBoundApartWhereRead
 			self.facts = facts
 			self.signature = signature
 			self.functionName = functionName
@@ -62,12 +61,10 @@ struct FilledCallRecords: Sendable {
 		/// so the call's place reads each from its caller (`NodeRecords.inPlaceCallRecords`), where one call can pass `nil`
 		/// and another the value.
 		let labelsCapturedOnlyIfAvailable: Set<String>
-		/// The labels of `labelsCapturedOnlyIfAvailable` the fill captures as an optional declaration the call's function binds
-		/// under a name apart (`declaringOptionally(_:binding:)`).
-		let labelsCapturedOptionally: Set<String>
-		/// The labels of `labelsCapturedOptionally` the fill's function binds to their name apart: those its laid-out text
-		/// reads, so that no binding goes unread.
-		let labelsBoundApart: Set<String>
+		/// The labels of `labelsCapturedOnlyIfAvailable` the fill captures as an optional declaration the call's function
+		/// binds under a name apart (`declaringOptionally(_:)`), which the fill's function binds each to only where its body
+		/// reads it from outside, so that no binding goes unread.
+		let labelsBoundApartWhereRead: Set<String>
 	}
 
 	/// The call's node.

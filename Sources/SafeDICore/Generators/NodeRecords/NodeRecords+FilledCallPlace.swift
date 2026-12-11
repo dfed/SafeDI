@@ -212,13 +212,12 @@ extension NodeRecords {
 			return statements
 		}
 		// A fill that captures a caller's declaration its tree receives only if available reads `nil` at a place built before
-		// that declaration, as the tree does: the fill is laid out with each such declaration optional, which its function
-		// binds the label to from a name of its own, and the call's function binds that name at its top to the declaration
-		// its place sees, or to `nil` where its place sees none (`TypeKeyBody.spelledInPlace(_:inClass:at:)`), as a function
-		// takes an optional parameter each call passes. Only a fill that captures the label binds it, so a fill or a tree of
-		// the call that needs the label's value reads the caller's declaration. A fill binds a label only where its laid-out
-		// text reads the declaration: the text changes where the fill is laid out with that one declaration left out. So the
-		// call is laid out once, then once per such label of each fill, and once with the bindings each fill reads.
+		// that declaration, as the tree does: the fill is laid out once with each such declaration optional, which its function
+		// binds the label to from a name of its own where its body reads the label from outside it
+		// (`NodeRecords.namesReadFromOutside(_:)`), and the call's function binds that name at its top, where a fill reads it,
+		// to the declaration its place sees, or to `nil` where its place sees none (`TypeKeyBody.spelledInPlace(_:inClass:at:)`),
+		// as a function takes an optional parameter each call passes. Only a fill that captures the label binds it, so a fill
+		// or a tree of the call that needs the label's value reads the caller's declaration.
 		var declarationsCapturedOnlyIfAvailable = [Property]()
 		var namesCapturedOnlyIfAvailable = [String: String]()
 		for fill in records.fills {
@@ -228,28 +227,9 @@ extension NodeRecords {
 			}
 		}
 		declarationsCapturedOnlyIfAvailable.sort { $0.label < $1.label }
-		let statements: [GeneratedCode]
-		var labelsBound = Set<String>()
-		if declarationsCapturedOnlyIfAvailable.isEmpty {
-			statements = try statementsLayingOut(records.fills)
-		} else {
-			let unbound = records.fills.map { $0.declaringOptionally(declarationsCapturedOnlyIfAvailable, binding: []) }
-			let unboundText = try statementsLayingOut(unbound).map { $0.spelled() }
-			var labelsBoundByFill = [Set<String>](repeating: [], count: unbound.count)
-			for (index, fill) in unbound.enumerated() {
-				for label in fill.labelsCapturedOptionally.sorted() {
-					var leavingOut = unbound
-					leavingOut[index] = fill.leavingOutCallerDeclaration(of: label)
-					// The tree reads `nil` where the declaration is left out, as a place built before it does.
-					if try statementsLayingOut(leavingOut).map({ $0.spelled() }) != unboundText {
-						labelsBoundByFill[index].insert(label)
-					}
-				}
-			}
-			labelsBound = labelsBoundByFill.reduce(into: Set<String>()) { $0.formUnion($1) }
-			statements = try statementsLayingOut(zip(records.fills, labelsBoundByFill).map { fill, labels in fill.declaringOptionally(declarationsCapturedOnlyIfAvailable, binding: labels) })
-		}
-		let boundDeclarations = declarationsCapturedOnlyIfAvailable.filter { labelsBound.contains($0.label) }
+		let statements = try statementsLayingOut(declarationsCapturedOnlyIfAvailable.isEmpty ? records.fills : records.fills.map { $0.declaringOptionally(declarationsCapturedOnlyIfAvailable) })
+		let namesRead = declarationsCapturedOnlyIfAvailable.isEmpty ? [] : NodeRecords.namesReadFromOutside(statements)
+		let boundDeclarations = declarationsCapturedOnlyIfAvailable.filter { namesRead.contains(FilledCallRecords.Fill.nameBoundOnlyIfAvailable(of: $0.label).replacingOccurrences(of: "`", with: "")) }
 		// What the root dispatcher hands of the caller's scope, which the call's function captures. A value the call is
 		// forwarded is its function's parameter, and a label the function binds again before its guard (`loopRebindings`) is
 		// that binding, as an unfilled call's (`seamCallRecord`): no declaration outside the function answers either.
@@ -344,26 +324,23 @@ extension NodeRecords {
 
 extension FilledCallRecords.Fill {
 	/// The fill with each of `declarations` it captures only if available declared as given, optional, in place of its
-	/// caller's declaration, named apart under `nameBoundOnlyIfAvailable(of:)`, which its function binds each label of
-	/// `binding` to.
-	func declaringOptionally(_ declarations: [Property], binding: Set<String>) -> FilledCallRecords.Fill {
+	/// caller's declaration, named apart under `nameBoundOnlyIfAvailable(of:)`, which its function binds the label to where
+	/// its body reads it.
+	func declaringOptionally(_ declarations: [Property]) -> FilledCallRecords.Fill {
 		let optional = declarations.filter { declaration in labelsCapturedOnlyIfAvailable.contains(declaration.label) && callerDeclarations.contains { $0.label == declaration.label } }
 		var namesApart = callerDeclarationNamesApart
 		for declaration in optional {
 			namesApart[declaration.label] = Self.nameBoundOnlyIfAvailable(of: declaration.label)
 		}
-		return FilledCallRecords.Fill(facts: facts, signature: signature, functionName: functionName, scopeParameterName: scopeParameterName, callerDeclarations: callerDeclarations.map { declaration in optional.first { $0.label == declaration.label } ?? declaration }, callerDeclarationNamesApart: namesApart, variant: variant, labelsCapturedOnlyIfAvailable: labelsCapturedOnlyIfAvailable, labelsCapturedOptionally: Set(optional.map(\.label)), labelsBoundApart: binding)
-	}
-
-	/// The fill with no caller's declaration of `label`, which its tree then reads as `nil`.
-	func leavingOutCallerDeclaration(of label: String) -> FilledCallRecords.Fill {
-		FilledCallRecords.Fill(facts: facts, signature: signature, functionName: functionName, scopeParameterName: scopeParameterName, callerDeclarations: callerDeclarations.filter { $0.label != label }, callerDeclarationNamesApart: callerDeclarationNamesApart, variant: variant, labelsCapturedOnlyIfAvailable: labelsCapturedOnlyIfAvailable, labelsCapturedOptionally: labelsCapturedOptionally, labelsBoundApart: labelsBoundApart)
+		return FilledCallRecords.Fill(facts: facts, signature: signature, functionName: functionName, scopeParameterName: scopeParameterName, callerDeclarations: callerDeclarations.map { declaration in optional.first { $0.label == declaration.label } ?? declaration }, callerDeclarationNamesApart: namesApart, variant: variant, labelsCapturedOnlyIfAvailable: labelsCapturedOnlyIfAvailable, labelsBoundApartWhereRead: Set(optional.map(\.label)))
 	}
 
 	/// The name the function of a seam call binds `label` under at its top where a fill of the call captures it only if
 	/// available, which that fill binds the label to (`declaringOptionally(_:)`).
 	static func nameBoundOnlyIfAvailable(of label: String) -> String {
-		"__safeDI_onlyIfAvailable_\(label.replacingOccurrences(of: "`", with: ""))"
+		// A label spelled in backticks, a keyword or a raw identifier, keeps them where what is inside is no plain identifier.
+		let name = "__safeDI_onlyIfAvailable_\(label.replacingOccurrences(of: "`", with: ""))"
+		return name.allSatisfy(\.isIdentifierCharacter) ? name : "`\(name)`"
 	}
 }
 
@@ -428,7 +405,7 @@ extension FilledCallRecords.Fill {
 	private func functionCode(body: [GeneratedCode], typesDeclaredEscaping: Set<TypeDescription>) -> GeneratedCode {
 		let indent = ScopeGenerator.standardIndent
 		var lines = [GeneratedCode]()
-		for line in signature.spelledSignature(functionName: functionName, scopeParameterName: scopeParameterName, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping) + linesBindingNamesApart(indentedBy: indent) {
+		for line in signature.spelledSignature(functionName: functionName, scopeParameterName: scopeParameterName, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping) + linesBindingNamesApart(indentedBy: indent, body: body) {
 			lines.append(.text(line))
 		}
 		lines.append(.indented(.lines(body), by: indent))
@@ -445,7 +422,7 @@ extension FilledCallRecords.Fill {
 		guard let statements = bodyStatements(place: place, namesInScope: namesInScope, functionsDeclaredOutside: functionsDeclaredOutside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: reenteredCalls, variants: variants) else { throw .notLaidOut }
 		let body = TypeKeyBody.lines(of: statements)
 		let indent = ScopeGenerator.standardIndent
-		var lines = signature.spelledSignature(functionName: functionName, scopeParameterName: scopeParameterName, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping) + linesBindingNamesApart(indentedBy: indent)
+		var lines = signature.spelledSignature(functionName: functionName, scopeParameterName: scopeParameterName, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping) + linesBindingNamesApart(indentedBy: indent, body: statements)
 		lines += body.map { indent + $0 }
 		if signature.returnsBoundValue {
 			lines.append(indent + "return \(facts.hole.property.label)")
@@ -478,11 +455,12 @@ extension FilledCallRecords.Fill {
 
 	/// The lines that bind each declaration the fill captures that a mock root binds apart from its label under the label, to
 	/// the name the root binds it under, in the order the fill captures them, indented by `indent`: the fill's tree reads the
-	/// label, as the walk's fill bound it. A label of `labelsCapturedOptionally` is bound only where it is one of
-	/// `labelsBoundApart`.
-	private func linesBindingNamesApart(indentedBy indent: String) -> [String] {
-		capturedCallerDeclarations.compactMap { declaration in
-			guard !labelsCapturedOptionally.contains(declaration.label) || labelsBoundApart.contains(declaration.label) else { return nil }
+	/// label, as the walk's fill bound it. A label of `labelsBoundApartWhereRead` is bound only where `body` reads it from
+	/// outside (`NodeRecords.namesReadFromOutside(_:)`).
+	private func linesBindingNamesApart(indentedBy indent: String, body: [GeneratedCode]) -> [String] {
+		let namesRead = labelsBoundApartWhereRead.isEmpty ? [] : NodeRecords.namesReadFromOutside(body)
+		return capturedCallerDeclarations.compactMap { declaration in
+			guard !labelsBoundApartWhereRead.contains(declaration.label) || namesRead.contains(declaration.label.replacingOccurrences(of: "`", with: "")) else { return nil }
 			return callerDeclarationNamesApart[declaration.label].map { "\(indent)let \(declaration.label) = \($0)" }
 		}
 	}
@@ -580,5 +558,84 @@ extension FilledCallRecords {
 			}
 		}
 		return readsByLabel.sorted { $0.key < $1.key }.map(\.value)
+	}
+}
+
+extension NodeRecords {
+	/// The names `code`, as spelled, reads from outside it, each without backticks: an identifier outside a comment that is not a member (after `.`), an argument's label or a parameter's or property's name (before `:`), a
+	/// declaration's name (after `let`, `var` or `func`), nor a keyword before a type (before another identifier, as `any`
+	/// is), and that neither a `let` or `var` of an enclosing block before it nor a parameter of a function around it
+	/// declares. Generated code is indented by block, so a line less indented than a declaration leaves its scope.
+	static func namesReadFromOutside(_ code: [GeneratedCode]) -> Set<String> {
+		var names = Set<String>()
+		// Each name the code declares, with the least indentation of the lines it is declared on, in the order declared,
+		// which is in order of indentation, since a line leaves every scope more indented than itself; and how many hold each.
+		var declared = [(name: String, indentation: Int)]()
+		var declaredCountByName = [String: Int]()
+		for statement in code {
+			for line in GeneratedCodeText.lines(of: statement.spelled()) {
+				let characters = Array(line)
+				let indentation = characters.prefix { $0 == " " || $0 == "\t" }.count
+				guard indentation < characters.count else { continue }
+				while let last = declared.last, last.indentation > indentation {
+					declared.removeLast()
+					declaredCountByName[last.name, default: 1] -= 1
+				}
+				let isFunctionDeclaration = line.contains("func ")
+				var declaredOnLine = [String]()
+				var previousWord = ""
+				var index = indentation
+				while index < characters.count {
+					let character = characters[index]
+					if character == "/", index + 1 < characters.count, characters[index + 1] == "/" {
+						break
+					} else if character == "`" || character.isIdentifierCharacter {
+						let start = index
+						if character == "`" {
+							index += 1
+							while index < characters.count, characters[index] != "`" {
+								index += 1
+							}
+							index = min(index + 1, characters.count)
+						} else {
+							while index < characters.count, characters[index].isIdentifierCharacter {
+								index += 1
+							}
+						}
+						let word = String(characters[start..<index]).replacingOccurrences(of: "`", with: "")
+						let before = characters[..<start].last { $0 != " " }
+						let after = characters[index...].first { $0 != " " }
+						if previousWord == "let" || previousWord == "var" {
+							declaredOnLine.append(word)
+						} else if after == ":" {
+							if isFunctionDeclaration {
+								declared.append((name: word, indentation: indentation + 1))
+								declaredCountByName[word, default: 0] += 1
+							}
+						} else if previousWord != "func", before != ".", !(after.map { $0 == "`" || $0.isIdentifierCharacter } ?? false), declaredCountByName[word, default: 0] == 0 {
+							names.insert(word)
+						}
+						previousWord = word
+					} else {
+						index += 1
+						if character != " " {
+							previousWord = ""
+						}
+					}
+				}
+				for name in declaredOnLine {
+					declared.append((name: name, indentation: indentation))
+					declaredCountByName[name, default: 0] += 1
+				}
+			}
+		}
+		return names
+	}
+}
+
+extension Character {
+	/// Whether the character can be part of a Swift identifier after its first character: a letter, a digit, `_` or `$`.
+	fileprivate var isIdentifierCharacter: Bool {
+		isLetter || isNumber || self == "_" || self == "$"
 	}
 }
