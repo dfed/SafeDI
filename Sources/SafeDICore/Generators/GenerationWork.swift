@@ -395,6 +395,10 @@ public struct GenerationWork: Sendable {
 		/// candidates named before names (`MockTreeNamesFromWorld.RowsReach`): each declaration the walk reaches, and each
 		/// again as its component is folded.
 		case foldingRowsGraphReachBeforeNames
+		/// Checking the hand-written mocks a mock root's tree calls take only parameters the generated call passes
+		/// (`DependencyTreeGenerator.validateDeclarations(inMockTreeOf:rows:compilesGeneratedMocks:recordsWithValidatedDeclarations:)`):
+		/// each node of the tree the walk visits, a record an earlier root's walk reached visited without what it builds.
+		case checkingHandWrittenMocksOfMockTree
 		/// Laying out a root whose candidacy to take no rows the rows graph cannot decide for want of a fact a world's top graph
 		/// holds (`MockWorldsCandidacy.Reason.isWantOfFact`), where the mock worlds' pre-pass names the roots left unbuilt
 		/// (`MockWorldsTopGraphNaming.named(_:flatParameterMockDefaults:foreignPublicMockTypes:graphs:)`): each root so laid out.

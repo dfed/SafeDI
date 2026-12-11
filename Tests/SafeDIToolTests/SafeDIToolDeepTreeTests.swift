@@ -421,6 +421,37 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 		#expect(steps == [25: 3 * 25, 50: 3 * 50, 100: 3 * 100])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_checksEachHandWrittenMockOfTheTreeOnce_whenEachFeatureOfAChainHasAGeneratedMockAndInstantiatesTheNext() async throws {
+		// Whether the hand-written mocks a mock root's tree calls take only parameters the generated call passes is checked
+		// once per record in the module: a record an earlier root's walk reached is checked where this root's tree builds it,
+		// and what it builds is not walked again. Walking each root's whole tree again visited every feature beneath it, so
+		// the steps grew with the square of the depth.
+		var steps = [Int: Int]()
+		for depth in [25, 50, 100] {
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: Self.mockOfMockChain(depth: depth),
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					// Only the counted work is checked.
+					skipCompileVerification: true,
+					// The generated mocks compile only where their condition is active, which the check runs for.
+					activeCompilationConditions: ["DEBUG"],
+				)
+			}
+			continuation.finish()
+			for await work in stream where work.step == .checkingHandWrittenMocksOfMockTree {
+				steps[depth, default: 0] += work.elementCount
+			}
+		}
+		// About three visits per feature: each root's mock root and the child it builds, and each feature's record walked
+		// once; the last feature builds no child.
+		#expect(steps == [25: 3 * 25 - 3, 50: 3 * 50 - 3, 100: 3 * 100 - 3])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

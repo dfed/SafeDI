@@ -163,16 +163,22 @@ struct MockWorldsTable: Sendable {
 
 		// What each component's subtree receives only if available. A component's number is lower than that of every other
 		// component that reaches it.
+		// Whether each component's subtree holds a hole, folded the same way, which a world's root reads for its component.
 		var subtreeOnlyIfAvailableByComponent = [Set<String>](repeating: [], count: graph.componentCount)
+		var subtreeHoldsHoleByComponent = [Bool](repeating: false, count: graph.componentCount)
 		for (component, componentNodes) in nodesByComponent.enumerated() {
 			var onlyIfAvailable = Set<String>()
+			var holdsHole = false
 			for node in componentNodes {
 				onlyIfAvailable.formUnion(onlyIfAvailableLabels[node])
+				holdsHole = holdsHole || nodes[node].declaration?.key.leaf == .hole
 				for target in graph.edges(from: node) where Int(graph.componentByNode[Int(target)]) != component {
 					onlyIfAvailable.formUnion(subtreeOnlyIfAvailableByComponent[Int(graph.componentByNode[Int(target)])])
+					holdsHole = holdsHole || subtreeHoldsHoleByComponent[Int(graph.componentByNode[Int(target)])]
 				}
 			}
 			subtreeOnlyIfAvailableByComponent[component] = onlyIfAvailable
+			subtreeHoldsHoleByComponent[component] = holdsHole
 			if !onlyIfAvailable.isDisjoint(with: pinnableLabels) || !onlyIfAvailable.isDisjoint(with: lazilyDeclaredLabels) {
 				for node in componentNodes {
 					isExcluded[node] = true
@@ -183,7 +189,7 @@ struct MockWorldsTable: Sendable {
 		// Beneath a cycle, and in a world that holds a hole: every node reached from a node on a cycle or from such a
 		// world's root.
 		var pending = nodes.indices.filter { $0 > 0 && graph.isOnCycle($0) }
-		for root in worldRoots where Self.reachesHole(from: root, in: graph) {
+		for root in worldRoots where subtreeHoldsHoleByComponent[Int(graph.componentByNode[root])] {
 			pending.append(root)
 		}
 		var isBeneath = [Bool](repeating: false, count: nodes.count)
@@ -194,20 +200,6 @@ struct MockWorldsTable: Sendable {
 			pending.append(contentsOf: graph.targets(from: node))
 		}
 		return isExcluded
-	}
-
-	/// Whether the world rooted at the run graph's node `root` holds a hole.
-	private static func reachesHole(from root: Int, in graph: OrderedGraph<Node>) -> Bool {
-		var visited = Set<Int>()
-		var pending = [root]
-		while let node = pending.popLast() {
-			guard visited.insert(node).inserted else { continue }
-			if graph.nodes[node].declaration?.key.leaf == .hole {
-				return true
-			}
-			pending.append(contentsOf: graph.targets(from: node))
-		}
-		return false
 	}
 
 	/// Whether each node of the run’s graph may take part in a loop of builders (`SiblingOrder.loops(of:graph:facts:)`) in

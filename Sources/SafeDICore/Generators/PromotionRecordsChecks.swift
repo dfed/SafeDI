@@ -179,7 +179,7 @@ extension DependencyTreeGenerator {
 		// call of a hand-written mock that the check rejects, and the shape builds there, inside a fill too
 		// (`Initializer.createHandWrittenMockArgumentList`).
 		if compilesGeneratedMocks {
-			try validateHandWrittenMocksTakeOnlyFulfilledParameters(inMockTreeRootedAt: mockRoot)
+			try validateHandWrittenMocksTakeOnlyFulfilledParameters(inMockTreeRootedAt: mockRoot, recordsWithValidatedDeclarations: recordsWithValidatedDeclarations)
 		}
 		// Only a walk that completed is kept, as every memo shared across roots keeps them. The mock root is made for this
 		// root alone, so it is never kept; the records of the map outlive every root.
@@ -187,7 +187,13 @@ extension DependencyTreeGenerator {
 	}
 
 	/// `validateHandWrittenMocksTakeOnlyFulfilledParameters(inMockTreeRootedAt:)` over the nodes of a mock root's tree.
-	private static func validateHandWrittenMocksTakeOnlyFulfilledParameters(inMockTreeRootedAt mockRoot: PromotionTreeNode) throws {
+	/// A record of `recordsWithValidatedDeclarations` is checked where this tree builds it with its hand-written mock, but
+	/// what it builds is not walked again: an earlier root's walk reached it and found nothing beneath it, since a walk that
+	/// finds something throws before its records are kept, and the walk's edges beneath a node, with whether each child is
+	/// built with its hand-written mock, are the node's own, whatever root reaches it. An error lists its parameters in
+	/// source order, so the walk's order reaches no output. Each record is so walked once per module, not once per root
+	/// that reaches it: over a chain of mocked types that each mock the next, the walks grow with the chain's length.
+	private static func validateHandWrittenMocksTakeOnlyFulfilledParameters(inMockTreeRootedAt mockRoot: PromotionTreeNode, recordsWithValidatedDeclarations: Set<ObjectIdentifier>) throws {
 		var unfulfilledMockParameters = [DependencyTreeGeneratorError.UnfulfilledMockParameter]()
 		var checkedNodes = Set<PromotionTreeNode.Identity>()
 		var visitedNodes = Set<PromotionTreeNode.Identity>()
@@ -202,6 +208,10 @@ extension DependencyTreeGenerator {
 				unfulfilledMockParameters += DependencyTreeGeneratorError.UnfulfilledMockParameter.parameters(ofMockOf: node.instantiable)
 			}
 			guard visitedNodes.insert(node.identity).inserted else { continue }
+			GenerationWork.record(1, by: .checkingHandWrittenMocksOfMockTree)
+			if case let .record(record) = node.identity, recordsWithValidatedDeclarations.contains(record) {
+				continue
+			}
 			for (property, child) in node.instantiatedChildren {
 				nodesToVisit.append((child, child.instantiable.mockReturnTypeIsCompatible(withPropertyType: property.typeDescription.asInstantiatedType)))
 			}
