@@ -2207,11 +2207,8 @@ struct NodeRecords: Sendable {
 			outsidePlacesTakingLabelsByFirstMember = gathered
 			return gathered[variant] ?? []
 		}
-		func twoWaysParameters(of variant: VariantID) -> [TypeFactsParameter] {
-			GenerationWork.record(1, by: .foldingTwoWaysParameters)
-			if let parameters = twoWaysParametersByVariant[Int(variant)] {
-				return parameters
-			}
+		// The parameters of `variant`'s function built two ways before a mock's callers add theirs (`twoWaysParameters(of:)`).
+		func twoWaysParametersBeforeCallers(of variant: VariantID) -> [TypeFactsParameter] {
 			GenerationWork.record(world.reads(of: world.declaration(of: variant)).count, by: .foldingTwoWaysParameters)
 			var parameters = world.cycleFacts.map { world.parameters(of: variant, arrivals: arrivals(), in: $0) } ?? []
 			// A mock's function built two ways takes a label a type between it and a call that closes on it, or a type whose
@@ -2284,29 +2281,67 @@ struct NodeRecords: Sendable {
 			if !edgeBindingParametersByVariant.isEmpty {
 				parameters.append(contentsOf: edgeBindingParametersByVariant[Int(variant)])
 			}
+			return parameters
+		}
+		// The frame of `variant`, whose parameters before its callers are asked are known: a mock's variant answers them to a
+		// caller that asks about it while it is being asked.
+		func twoWaysParametersFrame(of variant: VariantID) -> TwoWaysParametersFrame {
+			let parameters = twoWaysParametersBeforeCallers(of: variant)
+			guard world.isMockWorld else {
+				return TwoWaysParametersFrame(variant: variant, parameters: parameters, labelsReadFromAbove: [], callers: [])
+			}
+			twoWaysParametersByVariant[Int(variant)] = parameters
+			let declaration = world.declaration(of: variant)
+			let labelsReadFromAbove = Set(world.reads(of: declaration).lazy.map { world.read($0) }.filter(\.channel.readsValueOfLabel).map { world.text(ofLabel: $0.label) })
+				.subtracting(Self.labelsDeclared(by: declaration, in: world))
+			guard !labelsReadFromAbove.isEmpty else {
+				return TwoWaysParametersFrame(variant: variant, parameters: parameters, labelsReadFromAbove: [], callers: [])
+			}
+			let callers = callingVariants(of: variant)
+			GenerationWork.record(callers.count, by: .foldingTwoWaysParameters)
+			return TwoWaysParametersFrame(variant: variant, parameters: parameters, labelsReadFromAbove: labelsReadFromAbove, callers: callers.sorted().filter { $0 != world.rootVariant && $0 != variant })
+		}
+		// Adds to `frame` each parameter of its caller `caller`, `callerParameters`, of a label its tree reads from above that
+		// the caller does not declare.
+		func adding(_ callerParameters: [TypeFactsParameter], ofCaller caller: VariantID, to frame: inout TwoWaysParametersFrame) {
+			let callerDeclares = Self.labelsDeclared(by: world.declaration(of: caller), in: world)
+			for parameter in callerParameters where frame.labelsReadFromAbove.contains(parameter.property.label) && !callerDeclares.contains(parameter.property.label) && !frame.parameters.contains(where: { $0.property.label == parameter.property.label }) {
+				frame.parameters.append(parameter)
+			}
+		}
+		func twoWaysParameters(of variant: VariantID) -> [TypeFactsParameter] {
+			GenerationWork.record(1, by: .foldingTwoWaysParameters)
+			if let parameters = twoWaysParametersByVariant[Int(variant)] {
+				return parameters
+			}
 			// A mock's variant whose tree reads from above a label a variant whose body calls it takes as a parameter, and does not
 			// declare, takes that label too: the variant's one function is declared in the root's body, beside its caller's, so
 			// it reads what each call passes, as the walk's function nested in its caller's reads the caller's parameter
 			// (`Screen6` beneath `Screen5`, which takes the `mark` the `Screen0` a cycle builds again declares). A caller still
 			// being asked answers what it takes so far, so a cycle of callers ends.
-			if world.isMockWorld {
-				twoWaysParametersByVariant[Int(variant)] = parameters
-				let declaration = world.declaration(of: variant)
-				let labelsReadFromAbove = Set(world.reads(of: declaration).lazy.map { world.read($0) }.filter(\.channel.readsValueOfLabel).map { world.text(ofLabel: $0.label) })
-					.subtracting(Self.labelsDeclared(by: declaration, in: world))
-				if !labelsReadFromAbove.isEmpty {
-					let callers = callingVariants(of: variant)
-					GenerationWork.record(callers.count, by: .foldingTwoWaysParameters)
-					for caller in callers.sorted() where caller != world.rootVariant && caller != variant {
-						let callerDeclares = Self.labelsDeclared(by: world.declaration(of: caller), in: world)
-						for parameter in twoWaysParameters(of: caller) where labelsReadFromAbove.contains(parameter.property.label) && !callerDeclares.contains(parameter.property.label) && !parameters.contains(where: { $0.property.label == parameter.property.label }) {
-							parameters.append(parameter)
-						}
+			// The callers are asked from a stack of the variants being asked, in the order a call of each caller in turn would ask
+			// them, so a chain of callers as long as the world deepens no thread's stack (`TwoWaysParametersFrame`).
+			var frame = twoWaysParametersFrame(of: variant)
+			var framesAbove = [TwoWaysParametersFrame]()
+			while true {
+				if frame.next < frame.callers.count {
+					let caller = frame.callers[frame.next]
+					GenerationWork.record(1, by: .foldingTwoWaysParameters)
+					if let callerParameters = twoWaysParametersByVariant[Int(caller)] {
+						adding(callerParameters, ofCaller: caller, to: &frame)
+						frame.next += 1
+					} else {
+						framesAbove.append(frame)
+						frame = twoWaysParametersFrame(of: caller)
 					}
+				} else {
+					twoWaysParametersByVariant[Int(frame.variant)] = frame.parameters
+					guard var callee = framesAbove.popLast() else { return frame.parameters }
+					adding(frame.parameters, ofCaller: frame.variant, to: &callee)
+					callee.next += 1
+					frame = callee
 				}
 			}
-			twoWaysParametersByVariant[Int(variant)] = parameters
-			return parameters
 		}
 		if bindsHolesPayloads, holdsCycle {
 			// A world built two ways takes each variant's parameters as its function's (`twoWaysParameters(of:)`), so a value
@@ -4251,6 +4286,17 @@ extension NodeRecords {
 		let cycleFacts: TypeFactsCycleFacts
 		var parameters: [TypeFactsParameter]
 		let checked: [(parameter: TypeFactsParameter, isTwins: Bool)]
+		var next = 0
+	}
+
+	/// A variant a world built two ways is asking its callers about for the parameters of its function
+	/// (`twoWaysParameters(of:)` in `init(walking:…)`): its parameters so far, the labels its tree reads from above that it does
+	/// not declare, its callers to ask, in order, and the next of them.
+	fileprivate struct TwoWaysParametersFrame {
+		let variant: VariantID
+		var parameters: [TypeFactsParameter]
+		let labelsReadFromAbove: Set<String>
+		let callers: [VariantID]
 		var next = 0
 	}
 }
