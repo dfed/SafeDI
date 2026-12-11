@@ -25,15 +25,16 @@ import Synchronization
 /// A task executor that runs every job on one thread whose stack is half a megabyte, the stack of a secondary thread and
 /// a concurrency thread on Apple platforms. Linux gives its threads eight, so a walk that recurses per level of a tree
 /// passes there at a depth that overflows on a Mac; run under `withHalfMegabyteStack(_:)`, it overflows on both.
+/// `stackKilobytes` is for a build whose frames are wider than a release build's (`withStack(kilobytes:_:)`).
 @available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 final class HalfMegabyteStackExecutor: TaskExecutor {
-	init() {
+	init(stackKilobytes: Int = 512) {
 		let thread = Thread { [self] in
 			while let job = nextJob() {
 				job.runSynchronously(on: asUnownedTaskExecutor())
 			}
 		}
-		thread.stackSize = 512 * 1_024
+		thread.stackSize = stackKilobytes * 1_024
 		thread.start()
 	}
 
@@ -82,7 +83,15 @@ final class HalfMegabyteStackExecutor: TaskExecutor {
 /// (`HalfMegabyteStackExecutor`).
 @available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 func withHalfMegabyteStack<T>(_ operation: () async throws -> T) async rethrows -> T {
-	let executor = HalfMegabyteStackExecutor()
+	try await withStack(kilobytes: 512, operation)
+}
+
+/// Runs `operation`, and every task it starts that is not detached, on a thread whose stack is `kilobytes`. A debug
+/// build's frames are several times a release build's: lowering one mock root there fills half a megabyte with some
+/// thirty frames and no recursion, so a test of depth gives a debug build a larger stack and a shallower graph.
+@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+func withStack<T>(kilobytes: Int, _ operation: () async throws -> T) async rethrows -> T {
+	let executor = HalfMegabyteStackExecutor(stackKilobytes: kilobytes)
 	defer { executor.finish() }
 	return try await withTaskExecutorPreference(executor, operation: operation)
 }
