@@ -535,33 +535,6 @@ extension TypeFactsGraph {
 				guard let found = pathSetEntries(reached: reached, componentByState: componentByState, membersByComponent: membersByComponent, components: setsAboveReentry) else { return .closesCycle }
 				entriesByPathSet = found
 			}
-			/// The states of path set `component` with a property step to `reentering`, a re-entering state of the set, that a
-			/// path entering the set at `entry` reaches before `reentering`: those `entry` reaches in the set without
-			/// `reentering`, each state and step once. A walk that avoids `reentering` shortens to a path that visits no state
-			/// twice, which the tree walks, so the parents are exactly the tree's.
-			var parentsByEntryAndReentering = [[Int]: [Int]]()
-			func pathSetParents(of reentering: Int, enteredAt entry: Int, in component: Int) -> [Int] {
-				if let known = parentsByEntryAndReentering[[entry, reentering]] {
-					return known
-				} else {
-					var isReached: Set<Int> = [entry]
-					var pending = [entry]
-					var parents = [Int]()
-					while let state = pending.popLast() {
-						work += 1
-						for step in steps(of: state) where !step.entersFill && componentByState[step.target] == component {
-							if step.target == reentering {
-								parents.append(state)
-							} else if isReached.insert(step.target).inserted {
-								pending.append(step.target)
-							}
-						}
-					}
-					let sorted = Array(Set(parents)).sorted()
-					parentsByEntryAndReentering[[entry, reentering]] = sorted
-					return sorted
-				}
-			}
 			/// Whether a path from `start` inside path set `component` that passes no `avoided` reaches `target`, each state and
 			/// step once.
 			func pathSetReaches(_ target: Int, from start: Int, avoiding avoided: Int, in component: Int) -> Bool {
@@ -594,8 +567,8 @@ extension TypeFactsGraph {
 			}
 			/// The states of path set `component` whose scopes declare `label` before one of their steps into the set. A body builds its children in order, so a declaration built after
 			/// every step's child is no declaration on the paths through the state (2.4.5's builder of the child is declared
-			/// before it, and reads the label from above). One built before only some is counted too: any declarer on the paths
-			/// to a call refuses (`firstDeclaration(reaching:)`), so counting it can only refuse.
+			/// before it, and reads the label from above). One built before only some is counted too: it is then one more candidate
+			/// first declaration (`candidateFirstDeclarations(reaching:)`), which only adds a declaration a finding names.
 			func pathSetDeclarers(of label: String, in component: Int) -> [Int: Int] {
 				var declarers = [Int: Int]()
 				for member in membersByComponent[component] {
@@ -755,45 +728,6 @@ extension TypeFactsGraph {
 							}
 						}
 						let members = membersByComponent[component].sorted()
-						/// The first declaration of the label on the paths entered at `entry` to `target`, by each of the target's
-						/// parents on them: one for every parent where `firstDeclaration(reaching:)` decides it, and otherwise each
-						/// parent's own, where every parent declares it before its step into the set and none is declared on the
-						/// paths to the parent. A call closing on the target from beneath passes what its place received
-						/// (`NodeRecords`' closed-on arguments), so only the parents that build the target's place count; `nil`
-						/// where the fold does not decide it.
-						func firstDeclarations(reaching target: Int) -> [(parent: Int, first: Int?)] {
-							let parents = pathSetParents(of: target, enteredAt: entry, in: component)
-							if let whole = firstDeclaration(reaching: target) {
-								return parents.map { ($0, whole) }
-							} else {
-								var firsts = [(parent: Int, first: Int?)]()
-								for parent in parents {
-									if parent != entry, let declaration = declarers[parent], case .some(nil) = firstDeclaration(reaching: parent) {
-										firsts.append((parent, declaration))
-									} else {
-										// Paths through the parent differ in their first declaration: each candidate is first on some.
-										for first in candidateFirstDeclarations(reaching: target) {
-											firsts.append((parent, first))
-										}
-									}
-								}
-								return firsts
-							}
-						}
-						for reentering in members where !reenteringEdges(of: reentering).isEmpty {
-							// A path that enters the set at the re-entering state meets no state of the set before it.
-							let firsts = reentering == entry ? [(frame.state, firstAbove)] : firstDeclarations(reaching: reentering)
-							guard let property = property(of: stateKeys[reentering].declaration) else { continue }
-							let calledType = scope(of: stateKeys[reentering].declaration).instantiable.concreteInstantiable
-							for case let (parent, first?) in firsts {
-								let callingType = scope(of: stateKeys[parent].declaration).instantiable.concreteInstantiable
-								for fillEdge in reenteringEdges(of: reentering) {
-									var hidden = hiddenByFillKey.removeValue(forKey: fillEdge.key) ?? DependencyTreeGenerator.FillReentryHidings()
-									hidden.pathDeclarations[label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declarations[first], pathHole: pathHole, callingType: callingType, callProperty: property, calledSeam: calledType))
-									hiddenByFillKey[fillEdge.key] = hidden
-								}
-							}
-						}
 						for member in members {
 							// A path leaves the set from any of its states, each of which the entry reaches.
 							var firstsBeforeMember: [Int?]?
