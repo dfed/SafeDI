@@ -433,6 +433,160 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		try await expectValues(of: output, modules: modules, equalThoseOf: Self.oneModule(modules), probe: Self.probe(builders: ["screenBuilder"]))
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_seamWrapsItsOwnValueForFill_whenSomeRouteToPlaceBindsLabelLazilyAndSeamReceivesLabel() async throws {
+		let modules = Self.modules(routes: [.bindingLabelLazily, .atRoot], read: .onlyIfAvailable, topReceive: .required, rootDeclaresTag: true)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+		#if canImport(Session)
+		import Session
+		#endif
+
+		extension Top {
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_tag tag: Tag) {
+		        @inline(never) func __safeDI_gadgetBuilder_Outer_ServiceImpl_Scope(tag: LazilyInstantiated<Tag>?) -> Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget> {
+		            .init(gadget: { _ in
+		                let gadget: any Gadget = GadgetImpl(tag: tag?.instance)
+		                return gadget
+		            })
+		        }
+		        @inline(never) func __safeDI_gadgetBuilder_Outer_Inner(tag: LazilyInstantiated<Tag>?) -> Inner.__safeDI_ServiceCarrier<Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget>> {
+		            .init(shelf: __safeDI_gadgetBuilder_Outer_Inner_Shelf_Scope(), service: { values_shelf in __safeDI_gadgetBuilder_Outer_ServiceImpl_Scope(tag: tag) })
+		        }
+		        @inline(never) func __safeDI_gadgetBuilder_Outer_Inner_Shelf_Scope() -> Inner.__safeDI_ServiceCarrier_Shelf<Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget>> {
+		            .init(service: { values_tag in __safeDI_gadgetBuilder_Outer_ServiceImpl_Scope(tag: values_tag) })
+		        }
+		        @inline(never) func __safeDI_outer() -> Outer {
+		            _ = Outer.__safeDI_Outer_C3356B73C9B7E430.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            @inline(never) func __safeDI_gadgetBuilder_Outer() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
+		                .init(inner_serviceBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner(tag: LazilyInstantiated<Tag>({ tag })) })
+		            }
+		            return Outer(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder_Outer())
+		        }
+		        let outer: Outer = __safeDI_outer()
+		        self.init(tag: tag, outer: outer)
+		    }
+		}
+
+		extension Top {
+		    public enum __safeDI_Top_23294608B231EF9A {}
+		}
+		"""])
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+		#if canImport(Session)
+		import Session
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        let tag = Tag()
+		        func __safeDI_top() -> Top {
+		            _ = Top.__safeDI_Top_23294608B231EF9A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Top(__safeDI_tag: tag)
+		        }
+		        let top: Top = __safeDI_top()
+		        self.init(tag: tag, top: top)
+		    }
+		}
+		"""])
+		try await expectValues(of: output, modules: modules, equalThoseOf: Self.oneModule(modules), probe: Self.probe(builders: []))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_seamWrapsItsOwnOptionalValueForFill_whenSomeRouteToPlaceBindsLabelLazilyAndSeamReceivesLabelOnlyIfAvailable() async throws {
+		let modules = Self.modules(routes: [.bindingLabelLazily, .atRoot], read: .onlyIfAvailable, topReceive: .onlyIfAvailable, rootDeclaresTag: true)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+		#if canImport(Session)
+		import Session
+		#endif
+
+		extension Top {
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_tag tag: Tag?) {
+		        @inline(never) func __safeDI_gadgetBuilder_Outer_ServiceImpl_Scope(tag: LazilyInstantiated<Tag>?) -> Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget> {
+		            .init(gadget: { _ in
+		                let gadget: any Gadget = GadgetImpl(tag: tag?.instance)
+		                return gadget
+		            })
+		        }
+		        @inline(never) func __safeDI_gadgetBuilder_Outer_Inner(tag: LazilyInstantiated<Tag>?) -> Inner.__safeDI_ServiceCarrier<Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget>> {
+		            .init(shelf: __safeDI_gadgetBuilder_Outer_Inner_Shelf_Scope(), service: { values_shelf in __safeDI_gadgetBuilder_Outer_ServiceImpl_Scope(tag: tag) })
+		        }
+		        @inline(never) func __safeDI_gadgetBuilder_Outer_Inner_Shelf_Scope() -> Inner.__safeDI_ServiceCarrier_Shelf<Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget>> {
+		            .init(service: { values_tag in __safeDI_gadgetBuilder_Outer_ServiceImpl_Scope(tag: values_tag) })
+		        }
+		        @inline(never) func __safeDI_outer() -> Outer {
+		            _ = Outer.__safeDI_Outer_C3356B73C9B7E430.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            @inline(never) func __safeDI_gadgetBuilder_Outer() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
+		                .init(inner_serviceBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner(tag: tag.map { value in LazilyInstantiated<Tag>({ value }) }) })
+		            }
+		            return Outer(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder_Outer())
+		        }
+		        let outer: Outer = __safeDI_outer()
+		        self.init(tag: tag, outer: outer)
+		    }
+		}
+
+		extension Top {
+		    public enum __safeDI_Top_8E7FE5E7CD23C735 {}
+		}
+		"""])
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+		#if canImport(Session)
+		import Session
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        let tag = Tag()
+		        func __safeDI_top() -> Top {
+		            _ = Top.__safeDI_Top_8E7FE5E7CD23C735.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Top(__safeDI_tag: tag)
+		        }
+		        let top: Top = __safeDI_top()
+		        self.init(tag: tag, top: top)
+		    }
+		}
+		"""])
+		try await expectValues(of: output, modules: modules, equalThoseOf: Self.oneModule(modules), probe: Self.probe(builders: []))
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -445,6 +599,8 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		case bindingLabelBesideFirst
 		/// Beneath `Panel`, which `Inner` builds and which declares nothing but the place.
 		case bindingNothing
+		/// Beneath `Shelf`, which `Inner` builds and which instantiates `tag` as a `LazilyInstantiated`.
+		case bindingLabelLazily
 		/// `Inner`'s own property.
 		case atRoot
 	}
@@ -455,10 +611,18 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		case required
 	}
 
+	/// How `Top` receives `tag` itself.
+	private enum TopReceive {
+		case nothing
+		case required
+		case onlyIfAvailable
+	}
+
 	/// `Core`, which declares `Inner` with a place of `service` on each of `routes`; `Session`, whose seam `Outer` calls
 	/// `Inner`; `Feature`, whose seam `Top` calls `Outer` and declares `ServiceImpl`, which fills the place and reads `tag`
-	/// as `read` says; and `App`, whose root builds `Top`, beside a `tag` of its own where `rootDeclaresTag`.
-	private static func modules(routes: [Route], read: Read, rootDeclaresTag: Bool = false) -> [ModuleFixture] {
+	/// as `read` says, and which receives `tag` itself as `topReceive` says; and `App`, whose root builds `Top`, beside a
+	/// `tag` of its own where `rootDeclaresTag`.
+	private static func modules(routes: [Route], read: Read, topReceive: TopReceive = .nothing, rootDeclaresTag: Bool = false) -> [ModuleFixture] {
 		var holders = [String]()
 		var innerParameters = [String]()
 		var innerAssignments = [String]()
@@ -495,6 +659,16 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 				}
 				""")
 				addProperty("panel", "Panel")
+			case .bindingLabelLazily:
+				holders.append("""
+				@Instantiable
+				public final class Shelf: Instantiable {
+					public init(tag: LazilyInstantiated<Tag>, service: any Service) { self.tag = tag; self.service = service }
+					@Instantiated public let tag: LazilyInstantiated<Tag>
+					@Instantiated public let service: any Service
+				}
+				""")
+				addProperty("shelf", "Shelf")
 			case .atRoot:
 				addProperty("service", "any Service")
 			}
@@ -502,6 +676,11 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		let (tagType, tagAttribute) = switch read {
 		case .onlyIfAvailable: ("Tag?", "@Received(onlyIfAvailable: true)")
 		case .required: ("Tag", "@Received")
+		}
+		let (topParameters, topAssignments, topProperties) = switch topReceive {
+		case .nothing: ("outer: Outer", "self.outer = outer", "@Instantiated public let outer: Outer")
+		case .required: ("tag: Tag, outer: Outer", "self.tag = tag; self.outer = outer", "@Received public let tag: Tag\n\t@Instantiated public let outer: Outer")
+		case .onlyIfAvailable: ("tag: Tag?, outer: Outer", "self.tag = tag; self.outer = outer", "@Received(onlyIfAvailable: true) public let tag: Tag?\n\t@Instantiated public let outer: Outer")
 		}
 		let (rootParameters, rootAssignments, rootProperties) = rootDeclaresTag
 			? ("tag: Tag, top: Top", "self.tag = tag; self.top = top", "@Instantiated public let tag: Tag\n\t@Instantiated public let top: Top")
@@ -558,8 +737,8 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 
 			@Instantiable(generateDependencyTree: true)
 			public final class Top: Instantiable {
-				public init(outer: Outer) { self.outer = outer }
-				@Instantiated public let outer: Outer
+				public init(\(topParameters)) { \(topAssignments) }
+				\(topProperties)
 			}
 			"""], dependencies: ["Core", "Session"]),
 			ModuleFixture(name: "App", packageName: "Min", swiftFileContent: ["""

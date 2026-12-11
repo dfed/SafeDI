@@ -12518,6 +12518,167 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	}
 	"""
 
+	/// `Feed`’s types for a hole beneath a `@Sendable` cycle, `Host` and `Loop`, whose functions two parents enter: `Mid`
+	/// enters `Host`’s and `MidTwin` enters `Loop`’s, which hands the places on to `Host`’s.
+	private static let holeBeneathTwoFunctionsOfCycleFeed = """
+	import SafeDI
+
+	public protocol HoleProtocol: Sendable {}
+
+	public struct AnyHole: HoleProtocol {
+	    public init(_ value: any HoleProtocol) {
+	        self.value = value
+	    }
+
+	    public let value: any HoleProtocol
+	}
+
+	public struct HoleMarker: HoleProtocol {
+	    public init(_ name: String) {
+	        self.name = name
+	    }
+
+	    public let name: String
+	}
+
+	@Instantiable
+	public final class Host: Instantiable, Sendable {
+	    public init(hole: AnyHole, loopBuilder: SendableInstantiator<Loop>) {
+	        self.hole = hole
+	        self.loopBuilder = loopBuilder
+	    }
+
+	    @Instantiated(fulfilledByType: "HoleFill", erasedToConcreteExistential: true) public let hole: AnyHole
+	    @Instantiated public let loopBuilder: SendableInstantiator<Loop>
+	}
+
+	@Instantiable
+	public final class Loop: Instantiable, Sendable {
+	    public init(hostBuilder: SendableInstantiator<Host>) {
+	        self.hostBuilder = hostBuilder
+	    }
+
+	    @Instantiated public let hostBuilder: SendableInstantiator<Host>
+	}
+
+	@Instantiable(generateMock: .public)
+	public final class Mid: Instantiable, Sendable {
+	    public init(hostBuilder: SendableInstantiator<Host>) {
+	        self.hostBuilder = hostBuilder
+	    }
+
+	    @Instantiated public let hostBuilder: SendableInstantiator<Host>
+	}
+
+	@Instantiable(generateMock: .public)
+	public final class MidTwin: Instantiable, Sendable {
+	    public init(loopBuilder: SendableInstantiator<Loop>) {
+	        self.loopBuilder = loopBuilder
+	    }
+
+	    @Instantiated public let loopBuilder: SendableInstantiator<Loop>
+	}
+	"""
+
+	/// `Feed`’s `Screen`, whose public mock `App` calls, holding lazily a `Host` whose hole `App` fills, on a cycle with
+	/// `Loop` of `Instantiator` and `LazilyInstantiated`, whose functions are not `@Sendable`.
+	private static let holeBeneathLazyCycleFeed = """
+	import SafeDI
+
+	public protocol HoleProtocol: Sendable {}
+
+	public struct AnyHole: HoleProtocol {
+	    public init(_ value: any HoleProtocol) {
+	        self.value = value
+	    }
+
+	    public let value: any HoleProtocol
+	}
+
+	public struct HoleMarker: HoleProtocol {
+	    public init(_ name: String) {
+	        self.name = name
+	    }
+
+	    public let name: String
+	}
+
+	@Instantiable
+	public final class Host: Instantiable, @unchecked Sendable {
+	    public init(hole: AnyHole, loopBuilder: Instantiator<Loop>) {
+	        self.hole = hole
+	        self.loopBuilder = loopBuilder
+	    }
+
+	    @Instantiated(fulfilledByType: "HoleFill", erasedToConcreteExistential: true) public let hole: AnyHole
+	    @Instantiated public let loopBuilder: Instantiator<Loop>
+	}
+
+	@Instantiable
+	public final class Loop: Instantiable, @unchecked Sendable {
+	    public init(host: LazilyInstantiated<Host>) {
+	        self.host = host
+	    }
+
+	    @Instantiated public let host: LazilyInstantiated<Host>
+	}
+
+	@Instantiable(generateMock: .public)
+	public final class Screen: Instantiable, @unchecked Sendable {
+	    public init(host: LazilyInstantiated<Host>) {
+	        self.host = host
+	    }
+
+	    @Instantiated public let host: LazilyInstantiated<Host>
+	}
+	"""
+
+	/// `App`’s `Root`, whose `@Sendable` function builds `Detail`, which builds `Feed`’s `Screen` twice.
+	private static let sendableFunctionBuildingScreenTwiceApp = """
+	@Instantiable(generateMock: .public)
+	public final class Root: Instantiable {
+	    public init(detailBuilder: SendableInstantiator<Detail>) {
+	        self.detailBuilder = detailBuilder
+	    }
+
+	    @Instantiated public let detailBuilder: SendableInstantiator<Detail>
+	}
+
+	@Instantiable
+	public final class Detail: Instantiable, Sendable {
+	    public init(screen: Screen, screenTwin: Screen) {
+	        self.screen = screen
+	        self.screenTwin = screenTwin
+	    }
+
+	    @Instantiated public let screen: Screen
+	    @Instantiated public let screenTwin: Screen
+	}
+	"""
+
+	/// `App`’s `Root`, whose `@Sendable` function builds `Detail`, which builds `Mid` and `MidTwin`.
+	private static let sendableFunctionBuildingTwoEntriesApp = """
+	@Instantiable(generateMock: .public)
+	public final class Root: Instantiable {
+	    public init(detailBuilder: SendableInstantiator<Detail>) {
+	        self.detailBuilder = detailBuilder
+	    }
+
+	    @Instantiated public let detailBuilder: SendableInstantiator<Detail>
+	}
+
+	@Instantiable
+	public final class Detail: Instantiable, Sendable {
+	    public init(mid: Mid, midTwin: MidTwin) {
+	        self.mid = mid
+	        self.midTwin = midTwin
+	    }
+
+	    @Instantiated public let mid: Mid
+	    @Instantiated public let midTwin: MidTwin
+	}
+	"""
+
 	/// `App`’s `Root`, which builds `Mid` and `MidTwin`.
 	private static let holeBeneathTwoEntriesApp = """
 	@Instantiable(generateMock: .public)
@@ -17472,11 +17633,1589 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesSendable_whenHoleIsBuiltBeneathSendableCycleFunctionAndParentsEnterTwoFunctionsOfItsCycle() async {
-		// `Mid` enters `Host`’s function and `MidTwin` enters `Loop`’s, which hands the places on to `Host`’s: `Host`’s
-		// function would be handed `Mid`’s route by `Mid` and no route by `Loop`, so the world stays refused.
+	mutating func mock_handsEachFunctionOfSendableCycleTheStructOfEachParentsRoute_whenParentsEnterTwoFunctionsOfCycleAboveHole() async throws {
+		// `Mid` enters `Host`’s function and `MidTwin` enters `Loop`’s, which hands the places on to `Host`’s. Both functions
+		// take a closure that makes `Host`’s member call on the struct of the route they were entered by: `Mid` hands its
+		// own route’s, and `MidTwin` makes `Loop`’s member call on its route’s first, as the function it enters would.
+		let (output, reports) = try await mockOfRoot(feed: Self.holeBeneathTwoFunctionsOfCycleFeed, app: Self.holeBeneathTwoEntriesApp)
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    nonisolated public enum SafeDIMockScope_HoleFill_AnyHole {
+		        nonisolated public enum Host_Scope {
+		            nonisolated public struct hole_Values {}
+
+		            nonisolated public struct loopBuilder_Values {
+		                public let hole: AnyHole
+		            }
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let hole: (hole_Values) -> __safeDI_Built
+		                public let loopBuilder: (loopBuilder_Values) -> SafeDIMockScope_HoleFill_AnyHole.Loop_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(hole: @escaping (hole_Values) -> __safeDI_Built, loopBuilder: @escaping (loopBuilder_Values) -> SafeDIMockScope_HoleFill_AnyHole.Loop_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.hole = hole
+		                    self.loopBuilder = loopBuilder
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                    self.init(hole: { _ in __safeDI_builder() }, loopBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		                }
+		            }
+		        }
+
+		        nonisolated public enum Loop_Scope {
+		            nonisolated public struct hostBuilder_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let hostBuilder: (hostBuilder_Values) -> SafeDIMockScope_HoleFill_AnyHole.Host_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(hostBuilder: @escaping (hostBuilder_Values) -> SafeDIMockScope_HoleFill_AnyHole.Host_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.hostBuilder = hostBuilder
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                    self.init(hostBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		                }
+		            }
+		        }
+		    }
+
+		    nonisolated public enum SafeDISendableMockScope_HoleFill_AnyHole {
+		        nonisolated public struct mid_Sendable_Values: Sendable {}
+
+		        nonisolated public struct midTwin_Sendable_Values: Sendable {}
+
+		        nonisolated public enum Mid_Scope {
+		            nonisolated public struct hostBuilder_Values: Sendable {}
+
+		            nonisolated public struct hostBuilder_Sendable_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		                public let hostBuilder: @Sendable (hostBuilder_Values) -> SafeDIMockScope_HoleFill_AnyHole.Host_Scope.__safeDI_Builder<__safeDI_Built>
+		                public let hostBuilder_Sendable: @Sendable (hostBuilder_Sendable_Values) -> SafeDISendableMockScope_HoleFill_AnyHole.Host_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(hostBuilder: @escaping @Sendable (hostBuilder_Values) -> SafeDIMockScope_HoleFill_AnyHole.Host_Scope.__safeDI_Builder<__safeDI_Built>, hostBuilder_Sendable: @escaping @Sendable (hostBuilder_Sendable_Values) -> SafeDISendableMockScope_HoleFill_AnyHole.Host_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.hostBuilder = hostBuilder
+		                    self.hostBuilder_Sendable = hostBuilder_Sendable
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+		                    self.init(hostBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) }, hostBuilder_Sendable: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		                }
+		            }
+		        }
+
+		        nonisolated public enum MidTwin_Scope {
+		            nonisolated public struct loopBuilder_Values: Sendable {}
+
+		            nonisolated public struct loopBuilder_Sendable_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		                public let loopBuilder: @Sendable (loopBuilder_Values) -> SafeDIMockScope_HoleFill_AnyHole.Loop_Scope.__safeDI_Builder<__safeDI_Built>
+		                public let loopBuilder_Sendable: @Sendable (loopBuilder_Sendable_Values) -> SafeDISendableMockScope_HoleFill_AnyHole.Loop_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(loopBuilder: @escaping @Sendable (loopBuilder_Values) -> SafeDIMockScope_HoleFill_AnyHole.Loop_Scope.__safeDI_Builder<__safeDI_Built>, loopBuilder_Sendable: @escaping @Sendable (loopBuilder_Sendable_Values) -> SafeDISendableMockScope_HoleFill_AnyHole.Loop_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.loopBuilder = loopBuilder
+		                    self.loopBuilder_Sendable = loopBuilder_Sendable
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+		                    self.init(loopBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) }, loopBuilder_Sendable: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		                }
+		            }
+		        }
+
+		        nonisolated public enum Host_Scope {
+		            nonisolated public struct loopBuilder_Values: Sendable {}
+
+		            nonisolated public struct loopBuilder_Sendable_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		                public let loopBuilder: @Sendable (loopBuilder_Values) -> SafeDIMockScope_HoleFill_AnyHole.Loop_Scope.__safeDI_Builder<__safeDI_Built>
+		                public let loopBuilder_Sendable: @Sendable (loopBuilder_Sendable_Values) -> SafeDISendableMockScope_HoleFill_AnyHole.Loop_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(loopBuilder: @escaping @Sendable (loopBuilder_Values) -> SafeDIMockScope_HoleFill_AnyHole.Loop_Scope.__safeDI_Builder<__safeDI_Built>, loopBuilder_Sendable: @escaping @Sendable (loopBuilder_Sendable_Values) -> SafeDISendableMockScope_HoleFill_AnyHole.Loop_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.loopBuilder = loopBuilder
+		                    self.loopBuilder_Sendable = loopBuilder_Sendable
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+		                    self.init(loopBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) }, loopBuilder_Sendable: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		                }
+		            }
+		        }
+
+		        nonisolated public enum Loop_Scope {
+		            nonisolated public struct hostBuilder_Values: Sendable {}
+
+		            nonisolated public struct hostBuilder_Sendable_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		                public let hostBuilder: @Sendable (hostBuilder_Values) -> SafeDIMockScope_HoleFill_AnyHole.Host_Scope.__safeDI_Builder<__safeDI_Built>
+		                public let hostBuilder_Sendable: @Sendable (hostBuilder_Sendable_Values) -> SafeDISendableMockScope_HoleFill_AnyHole.Host_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(hostBuilder: @escaping @Sendable (hostBuilder_Values) -> SafeDIMockScope_HoleFill_AnyHole.Host_Scope.__safeDI_Builder<__safeDI_Built>, hostBuilder_Sendable: @escaping @Sendable (hostBuilder_Sendable_Values) -> SafeDISendableMockScope_HoleFill_AnyHole.Host_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.hostBuilder = hostBuilder
+		                    self.hostBuilder_Sendable = hostBuilder_Sendable
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+		                    self.init(hostBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) }, hostBuilder_Sendable: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		            public let mid_Sendable: @Sendable (mid_Sendable_Values) -> SafeDISendableMockScope_HoleFill_AnyHole.Mid_Scope.__safeDI_Builder<__safeDI_Built>
+		            public let midTwin_Sendable: @Sendable (midTwin_Sendable_Values) -> SafeDISendableMockScope_HoleFill_AnyHole.MidTwin_Scope.__safeDI_Builder<__safeDI_Built>
+
+		            public init(mid_Sendable: @escaping @Sendable (mid_Sendable_Values) -> SafeDISendableMockScope_HoleFill_AnyHole.Mid_Scope.__safeDI_Builder<__safeDI_Built>, midTwin_Sendable: @escaping @Sendable (midTwin_Sendable_Values) -> SafeDISendableMockScope_HoleFill_AnyHole.MidTwin_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                self.mid_Sendable = mid_Sendable
+		                self.midTwin_Sendable = midTwin_Sendable
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+		                self.init(mid_Sendable: { _ in .init(__safeDI_noScope: __safeDI_builder) }, midTwin_Sendable: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		            }
+		        }
+		    }
+
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            mid: __safeDI_App_Mid_MockConfiguration = .init(),
+		            midTwin: __safeDI_App_MidTwin_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                mid: mid,
+		                midTwin: midTwin
+		            )
+		        }
+
+		        public var mid: __safeDI_App_Mid_MockConfiguration { __safeDI_storage.mid }
+		        public var midTwin: __safeDI_App_MidTwin_MockConfiguration { __safeDI_storage.midTwin }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                mid: __safeDI_App_Mid_MockConfiguration,
+		                midTwin: __safeDI_App_MidTwin_MockConfiguration
+		            ) {
+		                self.mid = mid
+		                self.midTwin = midTwin
+		            }
+
+		            let mid: __safeDI_App_Mid_MockConfiguration
+		            let midTwin: __safeDI_App_MidTwin_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        holeFill_AnyHoleSendableBuilder: @escaping @Sendable () -> AnyHole,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(holeFill_AnyHoleSendableBuilder: .init(__safeDI_noScope: holeFill_AnyHoleSendableBuilder), safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        holeFill_AnyHoleSendableBuilder __safeDI_holeFill_AnyHoleSendableBuilder: Root.SafeDISendableMockScope_HoleFill_AnyHole.__safeDI_Builder<AnyHole>,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		        }
+		        nonisolated final class __safeDI_Place: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: found.configuration, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        let __safeDI_holeFill_AnyHoleSendableBuilder_mid_Sendable = __safeDI_holeFill_AnyHoleSendableBuilder.mid_Sendable(SafeDISendableMockScope_HoleFill_AnyHole.mid_Sendable_Values())
+		        @Sendable nonisolated func __safeDI_hostBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_App_Host_MockConfiguration>, __safeDI_holeFill_AnyHoleSendableBuilder_hostBuilder_route: @escaping @Sendable () -> SafeDIMockScope_HoleFill_AnyHole.Host_Scope.__safeDI_Builder<AnyHole>) -> Host {
+		            let __safeDI_holeFill_AnyHoleSendableBuilder_hostBuilder = __safeDI_holeFill_AnyHoleSendableBuilder_hostBuilder_route()
+		            let hole: AnyHole = __safeDI_holeFill_AnyHoleSendableBuilder_hostBuilder.hole(SafeDIMockScope_HoleFill_AnyHole.Host_Scope.hole_Values())
+		            let loopBuilder = SendableInstantiator<Loop> { __safeDI_loopBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.loopBuilder), __safeDI_holeFill_AnyHoleSendableBuilder_hostBuilder_route: __safeDI_holeFill_AnyHoleSendableBuilder_hostBuilder_route) }
+		            return Host.__safeDI_init(hole: hole, loopBuilder: loopBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_loopBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_App_Loop_MockConfiguration>, __safeDI_holeFill_AnyHoleSendableBuilder_hostBuilder_route: @escaping @Sendable () -> SafeDIMockScope_HoleFill_AnyHole.Host_Scope.__safeDI_Builder<AnyHole>) -> Loop {
+		            let hostBuilder = SendableInstantiator<Host> { __safeDI_hostBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_App_Host_MockConfiguration(), nearestOfType: true), __safeDI_holeFill_AnyHoleSendableBuilder_hostBuilder_route: __safeDI_holeFill_AnyHoleSendableBuilder_hostBuilder_route) }
+		            return Loop.__safeDI_init(hostBuilder: hostBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        func __safeDI_mid(safeDIOverrides: __safeDI_App_Mid_MockConfiguration) -> Mid {
+		            let __safeDI_hostBuilder__overrides = safeDIOverrides.hostBuilder
+		            let hostBuilder = SendableInstantiator<Host> { __safeDI_hostBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_hostBuilder__overrides, nearestOfType: true), __safeDI_holeFill_AnyHoleSendableBuilder_hostBuilder_route: { __safeDI_holeFill_AnyHoleSendableBuilder_mid_Sendable.hostBuilder(.init()) }) }
+		            return Mid.__safeDI_init(hostBuilder: hostBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let mid: Mid = __safeDI_mid(safeDIOverrides: safeDIOverrides.mid)
+		        let __safeDI_holeFill_AnyHoleSendableBuilder_midTwin_Sendable = __safeDI_holeFill_AnyHoleSendableBuilder.midTwin_Sendable(SafeDISendableMockScope_HoleFill_AnyHole.midTwin_Sendable_Values())
+		        func __safeDI_midTwin(safeDIOverrides: __safeDI_App_MidTwin_MockConfiguration) -> MidTwin {
+		            let __safeDI_loopBuilder__overrides = safeDIOverrides.loopBuilder
+		            let loopBuilder = SendableInstantiator<Loop> { __safeDI_loopBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_loopBuilder__overrides), __safeDI_holeFill_AnyHoleSendableBuilder_hostBuilder_route: { __safeDI_holeFill_AnyHoleSendableBuilder_midTwin_Sendable.loopBuilder_Sendable(.init()).hostBuilder(.init()) }) }
+		            return MidTwin.__safeDI_init(loopBuilder: loopBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let midTwin: MidTwin = __safeDI_midTwin(safeDIOverrides: safeDIOverrides.midTwin)
+		        return Root(mid: mid, midTwin: midTwin)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_4538A727FE64A8E9 {}
+		}
+		#endif
+
+		#if DEBUG
+		/// Configuration for how `Loop` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Loop_MockConfiguration: Sendable {
+		    public init(
+		        _ safeDIBuilder: (@Sendable (SendableInstantiator<Host>) -> Loop)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    /// Overrides how `Loop` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (SendableInstantiator<Host>) -> Loop)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            safeDIBuilder: (@Sendable (SendableInstantiator<Host>) -> Loop)?
+		        ) {
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let safeDIBuilder: (@Sendable (SendableInstantiator<Host>) -> Loop)?
+		    }
+		}
+
+		extension Loop {
+		    static func __safeDI_init(hostBuilder: SendableInstantiator<Host>, safeDIBuilder: (@Sendable (SendableInstantiator<Host>) -> Loop)?) -> Loop {
+		        if let safeDIBuilder { safeDIBuilder(hostBuilder) } else { Loop(hostBuilder: hostBuilder) }
+		    }
+		}
+
+		/// Configuration for how `Host` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Host_MockConfiguration: Sendable {
+		    public init(
+		        loopBuilder: __safeDI_App_Loop_MockConfiguration = .init(),
+		        _ safeDIBuilder: (@Sendable (AnyHole, SendableInstantiator<Loop>) -> Host)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            loopBuilder: loopBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var loopBuilder: __safeDI_App_Loop_MockConfiguration { __safeDI_storage.loopBuilder }
+		    /// Overrides how `Host` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (AnyHole, SendableInstantiator<Loop>) -> Host)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            loopBuilder: __safeDI_App_Loop_MockConfiguration,
+		            safeDIBuilder: (@Sendable (AnyHole, SendableInstantiator<Loop>) -> Host)?
+		        ) {
+		            self.loopBuilder = loopBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let loopBuilder: __safeDI_App_Loop_MockConfiguration
+		        let safeDIBuilder: (@Sendable (AnyHole, SendableInstantiator<Loop>) -> Host)?
+		    }
+		}
+
+		extension Host {
+		    static func __safeDI_init(hole: AnyHole, loopBuilder: SendableInstantiator<Loop>, safeDIBuilder: (@Sendable (AnyHole, SendableInstantiator<Loop>) -> Host)?) -> Host {
+		        if let safeDIBuilder { safeDIBuilder(hole, loopBuilder) } else { Host(hole: hole, loopBuilder: loopBuilder) }
+		    }
+		}
+
+		/// Configuration for how `Mid` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Mid_MockConfiguration {
+		    public init(
+		        hostBuilder: __safeDI_App_Host_MockConfiguration = .init(),
+		        _ safeDIBuilder: ((SendableInstantiator<Host>) -> Mid)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            hostBuilder: hostBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var hostBuilder: __safeDI_App_Host_MockConfiguration { __safeDI_storage.hostBuilder }
+		    /// Overrides how `Mid` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((SendableInstantiator<Host>) -> Mid)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            hostBuilder: __safeDI_App_Host_MockConfiguration,
+		            safeDIBuilder: ((SendableInstantiator<Host>) -> Mid)?
+		        ) {
+		            self.hostBuilder = hostBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let hostBuilder: __safeDI_App_Host_MockConfiguration
+		        let safeDIBuilder: ((SendableInstantiator<Host>) -> Mid)?
+		    }
+		}
+
+		extension Mid {
+		    static func __safeDI_init(hostBuilder: SendableInstantiator<Host>, safeDIBuilder: ((SendableInstantiator<Host>) -> Mid)?) -> Mid {
+		        if let safeDIBuilder { safeDIBuilder(hostBuilder) } else { Mid(hostBuilder: hostBuilder) }
+		    }
+		}
+
+		/// Configuration for how `MidTwin` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_MidTwin_MockConfiguration {
+		    public init(
+		        loopBuilder: __safeDI_App_Loop_MockConfiguration = .init(),
+		        _ safeDIBuilder: ((SendableInstantiator<Loop>) -> MidTwin)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            loopBuilder: loopBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var loopBuilder: __safeDI_App_Loop_MockConfiguration { __safeDI_storage.loopBuilder }
+		    /// Overrides how `MidTwin` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((SendableInstantiator<Loop>) -> MidTwin)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            loopBuilder: __safeDI_App_Loop_MockConfiguration,
+		            safeDIBuilder: ((SendableInstantiator<Loop>) -> MidTwin)?
+		        ) {
+		            self.loopBuilder = loopBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let loopBuilder: __safeDI_App_Loop_MockConfiguration
+		        let safeDIBuilder: ((SendableInstantiator<Loop>) -> MidTwin)?
+		    }
+		}
+
+		extension MidTwin {
+		    static func __safeDI_init(loopBuilder: SendableInstantiator<Loop>, safeDIBuilder: ((SendableInstantiator<Loop>) -> MidTwin)?) -> MidTwin {
+		        if let safeDIBuilder { safeDIBuilder(loopBuilder) } else { MidTwin(loopBuilder: loopBuilder) }
+		    }
+		}
+		#endif
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsEachParentsHoleWithItsOwnRoutesBuilder_whenParentsEnterTwoFunctionsOfSendableCycleAboveHole() async throws {
+		// The struct `Root`’s mock is handed builds each route’s hole of a builder of its own: `Mid`’s host, and the host its
+		// loop enters again, hold the hole `Mid`’s route builds, and the hosts `MidTwin`’s loop builds the one `MidTwin`’s
+		// route builds.
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": Self.holeBeneathTwoFunctionsOfCycleFeed]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + Self.holeBeneathTwoEntriesApp], dependencies: ["Feed"]),
+		]
+		var filesMade = [URL]()
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+		filesToDelete += filesMade
+		func route(_ name: String) -> String {
+			"{ _ in .init(__safeDI_noScope: { AnyHole(HoleMarker(\"\(name)\")) }) }"
+		}
+		let root = "Root.__safeDI_mock(holeFill_AnyHoleSendableBuilder: .init(mid_Sendable: \(route("mid")), midTwin_Sendable: \(route("midTwin"))))"
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(output: output, modules: modules),
+			probes: [
+				DifferentialValueProbe(name: "mid", expression: "\(root).mid.hostBuilder.instantiate().hole"),
+				DifferentialValueProbe(name: "midTwin", expression: "\(root).midTwin.loopBuilder.instantiate().hostBuilder.instantiate().hole"),
+				DifferentialValueProbe(name: "mid entered again", expression: "\(root).mid.hostBuilder.instantiate().loopBuilder.instantiate().hostBuilder.instantiate().hole"),
+				DifferentialValueProbe(name: "midTwin entered again", expression: "\(root).midTwin.loopBuilder.instantiate().hostBuilder.instantiate().loopBuilder.instantiate().hostBuilder.instantiate().hole"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe mid
+		AnyHole
+		  value: HoleMarker
+		    name: String "mid"
+		probe midTwin
+		AnyHole
+		  value: HoleMarker
+		    name: String "midTwin"
+		probe mid entered again
+		AnyHole
+		  value: HoleMarker
+		    name: String "mid"
+		probe midTwin entered again
+		AnyHole
+		  value: HoleMarker
+		    name: String "midTwin"
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsEachScreensHostTheStructOfItsOwnPath_whenSendableFunctionBuildsTypeTwiceThatHoldsCycleOfPlainFunctionsOverHoleLazily() async throws {
+		// `Detail`’s `@Sendable` function builds `Screen` twice, and each `Screen` holds lazily a `Host` on a cycle whose
+		// functions are not `@Sendable` and make no member call of their own: each `Screen` makes `Host`’s member call on
+		// its own path’s struct and hands it to `Host`’s function, which hands it on to `Loop`’s.
+		let (output, reports) = try await mockOfRoot(feed: Self.holeBeneathLazyCycleFeed, app: Self.sendableFunctionBuildingScreenTwiceApp)
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    nonisolated public enum SafeDIMockScope_HoleFill_AnyHole {
+		        nonisolated public enum Detail_Scope {
+		            nonisolated public struct screen_Values {}
+
+		            nonisolated public struct screenTwin_Values {
+		                public let screen: Screen
+		            }
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let screen: (screen_Values) -> SafeDIMockScope_HoleFill_AnyHole.Screen_Scope.__safeDI_Builder<__safeDI_Built>
+		                public let screenTwin: (screenTwin_Values) -> SafeDIMockScope_HoleFill_AnyHole.Screen_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(screen: @escaping (screen_Values) -> SafeDIMockScope_HoleFill_AnyHole.Screen_Scope.__safeDI_Builder<__safeDI_Built>, screenTwin: @escaping (screenTwin_Values) -> SafeDIMockScope_HoleFill_AnyHole.Screen_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.screen = screen
+		                    self.screenTwin = screenTwin
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                    self.init(screen: { _ in .init(__safeDI_noScope: __safeDI_builder) }, screenTwin: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		                }
+		            }
+		        }
+
+		        nonisolated public enum Screen_Scope {
+		            nonisolated public struct host_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let host: (host_Values) -> SafeDIMockScope_HoleFill_AnyHole.Host_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(host: @escaping (host_Values) -> SafeDIMockScope_HoleFill_AnyHole.Host_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.host = host
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                    self.init(host: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		                }
+		            }
+		        }
+
+		        nonisolated public enum Host_Scope {
+		            nonisolated public struct hole_Values {
+		                public let loopBuilder: Instantiator<Loop>
+		            }
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let hole: (hole_Values) -> __safeDI_Built
+
+		                public init(hole: @escaping (hole_Values) -> __safeDI_Built) {
+		                    self.hole = hole
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                    self.init(hole: { _ in __safeDI_builder() })
+		                }
+		            }
+		        }
+		    }
+
+		    nonisolated public enum SafeDISendableMockScope_HoleFill_AnyHole {
+		        nonisolated public struct detailBuilder_Values: Sendable {}
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		            public let detailBuilder: @Sendable (detailBuilder_Values) -> SafeDIMockScope_HoleFill_AnyHole.Detail_Scope.__safeDI_Builder<__safeDI_Built>
+
+		            public init(detailBuilder: @escaping @Sendable (detailBuilder_Values) -> SafeDIMockScope_HoleFill_AnyHole.Detail_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                self.detailBuilder = detailBuilder
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+		                self.init(detailBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		            }
+		        }
+		    }
+
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            detailBuilder: __safeDI_App_Detail_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                detailBuilder: detailBuilder
+		            )
+		        }
+
+		        public var detailBuilder: __safeDI_App_Detail_MockConfiguration { __safeDI_storage.detailBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                detailBuilder: __safeDI_App_Detail_MockConfiguration
+		            ) {
+		                self.detailBuilder = detailBuilder
+		            }
+
+		            let detailBuilder: __safeDI_App_Detail_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        holeFill_AnyHoleSendableBuilder: @escaping @Sendable () -> AnyHole,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(holeFill_AnyHoleSendableBuilder: .init(__safeDI_noScope: holeFill_AnyHoleSendableBuilder), safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        holeFill_AnyHoleSendableBuilder __safeDI_holeFill_AnyHoleSendableBuilder: Root.SafeDISendableMockScope_HoleFill_AnyHole.__safeDI_Builder<AnyHole>,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		        }
+		        nonisolated final class __safeDI_Place: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: found.configuration, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        let __safeDI_detailBuilder__detailBuilder_screen_safeDIBuilder = safeDIOverrides.detailBuilder.screen.safeDIBuilder
+		        let __safeDI_detailBuilder__detailBuilder_screen_host = safeDIOverrides.detailBuilder.screen.host
+		        let __safeDI_detailBuilder__detailBuilder_screenTwin_safeDIBuilder = safeDIOverrides.detailBuilder.screenTwin.safeDIBuilder
+		        let __safeDI_detailBuilder__detailBuilder_screenTwin_host = safeDIOverrides.detailBuilder.screenTwin.host
+		        let __safeDI_detailBuilder__safeDIBuilder = safeDIOverrides.detailBuilder.safeDIBuilder
+		        @Sendable nonisolated func __safeDI_screen(__safeDI_holeFill_AnyHoleSendableBuilder_screen: SafeDIMockScope_HoleFill_AnyHole.Screen_Scope.__safeDI_Builder<AnyHole>) -> Screen {
+		            let __safeDI_holeFill_AnyHoleSendableBuilder_host = __safeDI_holeFill_AnyHoleSendableBuilder_screen.host(SafeDIMockScope_HoleFill_AnyHole.Screen_Scope.host_Values())
+		            let host = LazilyInstantiated<Host> { __safeDI_host(__safeDI_holeFill_AnyHoleSendableBuilder_host: __safeDI_holeFill_AnyHoleSendableBuilder_host, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_detailBuilder__detailBuilder_screen_host, nearestOfType: true)) }
+		            return Screen.__safeDI_init(host: host, safeDIBuilder: __safeDI_detailBuilder__detailBuilder_screen_safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_host(__safeDI_holeFill_AnyHoleSendableBuilder_host: SafeDIMockScope_HoleFill_AnyHole.Host_Scope.__safeDI_Builder<AnyHole>, __safeDI_entered: __safeDI_Entered<__safeDI_App_Host_MockConfiguration>) -> Host {
+		            let loopBuilder = Instantiator<Loop> { __safeDI_loopBuilder(__safeDI_holeFill_AnyHoleSendableBuilder_host: __safeDI_holeFill_AnyHoleSendableBuilder_host, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.loopBuilder)) }
+		            let hole: AnyHole = __safeDI_holeFill_AnyHoleSendableBuilder_host.hole(SafeDIMockScope_HoleFill_AnyHole.Host_Scope.hole_Values(loopBuilder: loopBuilder))
+		            return Host.__safeDI_init(hole: hole, loopBuilder: loopBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_loopBuilder(__safeDI_holeFill_AnyHoleSendableBuilder_host: SafeDIMockScope_HoleFill_AnyHole.Host_Scope.__safeDI_Builder<AnyHole>, __safeDI_entered: __safeDI_Entered<__safeDI_App_Loop_MockConfiguration>) -> Loop {
+		            let host = LazilyInstantiated<Host> { __safeDI_host(__safeDI_holeFill_AnyHoleSendableBuilder_host: __safeDI_holeFill_AnyHoleSendableBuilder_host, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_App_Host_MockConfiguration(), nearestOfType: true)) }
+		            return Loop.__safeDI_init(host: host, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_screenTwin(__safeDI_holeFill_AnyHoleSendableBuilder_screenTwin: SafeDIMockScope_HoleFill_AnyHole.Screen_Scope.__safeDI_Builder<AnyHole>) -> Screen {
+		            let __safeDI_holeFill_AnyHoleSendableBuilder_host = __safeDI_holeFill_AnyHoleSendableBuilder_screenTwin.host(SafeDIMockScope_HoleFill_AnyHole.Screen_Scope.host_Values())
+		            let host = LazilyInstantiated<Host> { __safeDI_host(__safeDI_holeFill_AnyHoleSendableBuilder_host: __safeDI_holeFill_AnyHoleSendableBuilder_host, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_detailBuilder__detailBuilder_screenTwin_host, nearestOfType: true)) }
+		            return Screen.__safeDI_init(host: host, safeDIBuilder: __safeDI_detailBuilder__detailBuilder_screenTwin_safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_detailBuilder() -> Detail {
+		            let __safeDI_holeFill_AnyHoleSendableBuilder_detailBuilder = __safeDI_holeFill_AnyHoleSendableBuilder.detailBuilder(SafeDISendableMockScope_HoleFill_AnyHole.detailBuilder_Values())
+		            let __safeDI_holeFill_AnyHoleSendableBuilder_screen = __safeDI_holeFill_AnyHoleSendableBuilder_detailBuilder.screen(SafeDIMockScope_HoleFill_AnyHole.Detail_Scope.screen_Values())
+		            let screen: Screen = __safeDI_screen(__safeDI_holeFill_AnyHoleSendableBuilder_screen: __safeDI_holeFill_AnyHoleSendableBuilder_screen)
+		            let __safeDI_holeFill_AnyHoleSendableBuilder_screenTwin = __safeDI_holeFill_AnyHoleSendableBuilder_detailBuilder.screenTwin(SafeDIMockScope_HoleFill_AnyHole.Detail_Scope.screenTwin_Values(screen: screen))
+		            let screenTwin: Screen = __safeDI_screenTwin(__safeDI_holeFill_AnyHoleSendableBuilder_screenTwin: __safeDI_holeFill_AnyHoleSendableBuilder_screenTwin)
+		            return Detail.__safeDI_init(screen: screen, screenTwin: screenTwin, safeDIBuilder: __safeDI_detailBuilder__safeDIBuilder)
+		        }
+		        let detailBuilder = SendableInstantiator<Detail>(__safeDI_detailBuilder)
+		        return Root(detailBuilder: detailBuilder)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_A19693362FBFBDF8 {}
+		}
+		#endif
+
+		#if DEBUG
+		/// Configuration for how `Loop` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Loop_MockConfiguration: Sendable {
+		    public init(
+		        _ safeDIBuilder: (@Sendable (LazilyInstantiated<Host>) -> Loop)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    /// Overrides how `Loop` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (LazilyInstantiated<Host>) -> Loop)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            safeDIBuilder: (@Sendable (LazilyInstantiated<Host>) -> Loop)?
+		        ) {
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let safeDIBuilder: (@Sendable (LazilyInstantiated<Host>) -> Loop)?
+		    }
+		}
+
+		extension Loop {
+		    static func __safeDI_init(host: LazilyInstantiated<Host>, safeDIBuilder: (@Sendable (LazilyInstantiated<Host>) -> Loop)?) -> Loop {
+		        if let safeDIBuilder { safeDIBuilder(host) } else { Loop(host: host) }
+		    }
+		}
+
+		/// Configuration for how `Host` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Host_MockConfiguration: Sendable {
+		    public init(
+		        loopBuilder: __safeDI_App_Loop_MockConfiguration = .init(),
+		        _ safeDIBuilder: (@Sendable (AnyHole, Instantiator<Loop>) -> Host)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            loopBuilder: loopBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var loopBuilder: __safeDI_App_Loop_MockConfiguration { __safeDI_storage.loopBuilder }
+		    /// Overrides how `Host` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (AnyHole, Instantiator<Loop>) -> Host)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            loopBuilder: __safeDI_App_Loop_MockConfiguration,
+		            safeDIBuilder: (@Sendable (AnyHole, Instantiator<Loop>) -> Host)?
+		        ) {
+		            self.loopBuilder = loopBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let loopBuilder: __safeDI_App_Loop_MockConfiguration
+		        let safeDIBuilder: (@Sendable (AnyHole, Instantiator<Loop>) -> Host)?
+		    }
+		}
+
+		extension Host {
+		    static func __safeDI_init(hole: AnyHole, loopBuilder: Instantiator<Loop>, safeDIBuilder: (@Sendable (AnyHole, Instantiator<Loop>) -> Host)?) -> Host {
+		        if let safeDIBuilder { safeDIBuilder(hole, loopBuilder) } else { Host(hole: hole, loopBuilder: loopBuilder) }
+		    }
+		}
+
+		/// Configuration for how `Screen` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Screen_MockConfiguration: Sendable {
+		    public init(
+		        host: __safeDI_App_Host_MockConfiguration = .init(),
+		        _ safeDIBuilder: (@Sendable (LazilyInstantiated<Host>) -> Screen)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            host: host,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var host: __safeDI_App_Host_MockConfiguration { __safeDI_storage.host }
+		    /// Overrides how `Screen` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (LazilyInstantiated<Host>) -> Screen)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            host: __safeDI_App_Host_MockConfiguration,
+		            safeDIBuilder: (@Sendable (LazilyInstantiated<Host>) -> Screen)?
+		        ) {
+		            self.host = host
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let host: __safeDI_App_Host_MockConfiguration
+		        let safeDIBuilder: (@Sendable (LazilyInstantiated<Host>) -> Screen)?
+		    }
+		}
+
+		extension Screen {
+		    static func __safeDI_init(host: LazilyInstantiated<Host>, safeDIBuilder: (@Sendable (LazilyInstantiated<Host>) -> Screen)?) -> Screen {
+		        if let safeDIBuilder { safeDIBuilder(host) } else { Screen(host: host) }
+		    }
+		}
+
+		/// Configuration for how `Detail` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Detail_MockConfiguration: Sendable {
+		    public init(
+		        screen: __safeDI_App_Screen_MockConfiguration = .init(),
+		        screenTwin: __safeDI_App_Screen_MockConfiguration = .init(),
+		        _ safeDIBuilder: (@Sendable (Screen, Screen) -> Detail)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            screen: screen,
+		            screenTwin: screenTwin,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var screen: __safeDI_App_Screen_MockConfiguration { __safeDI_storage.screen }
+		    public var screenTwin: __safeDI_App_Screen_MockConfiguration { __safeDI_storage.screenTwin }
+		    /// Overrides how `Detail` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (Screen, Screen) -> Detail)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            screen: __safeDI_App_Screen_MockConfiguration,
+		            screenTwin: __safeDI_App_Screen_MockConfiguration,
+		            safeDIBuilder: (@Sendable (Screen, Screen) -> Detail)?
+		        ) {
+		            self.screen = screen
+		            self.screenTwin = screenTwin
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let screen: __safeDI_App_Screen_MockConfiguration
+		        let screenTwin: __safeDI_App_Screen_MockConfiguration
+		        let safeDIBuilder: (@Sendable (Screen, Screen) -> Detail)?
+		    }
+		}
+
+		extension Detail {
+		    static func __safeDI_init(screen: Screen, screenTwin: Screen, safeDIBuilder: (@Sendable (Screen, Screen) -> Detail)?) -> Detail {
+		        if let safeDIBuilder { safeDIBuilder(screen, screenTwin) } else { Detail(screen: screen, screenTwin: screenTwin) }
+		    }
+		}
+		#endif
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsEachScreensHoleWithItsOwnPathsBuilder_whenSendableFunctionBuildsTypeTwiceThatHoldsCycleOfPlainFunctionsOverHoleLazily() async throws {
+		// Each `Screen`’s host, and the host its loop builds again, hold the hole of that `Screen`’s path.
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": Self.holeBeneathLazyCycleFeed]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + Self.sendableFunctionBuildingScreenTwiceApp], dependencies: ["Feed"]),
+		]
+		var filesMade = [URL]()
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+		filesToDelete += filesMade
+		func path(_ name: String) -> String {
+			"{ _ in .init(host: { _ in .init(hole: { _ in AnyHole(HoleMarker(\"\(name)\")) }) }) }"
+		}
+		let root = "Root.__safeDI_mock(holeFill_AnyHoleSendableBuilder: .init(detailBuilder: { _ in .init(screen: \(path("screen")), screenTwin: \(path("screenTwin"))) }))"
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(output: output, modules: modules),
+			probes: [
+				DifferentialValueProbe(name: "screen", expression: "\(root).detailBuilder.instantiate().screen.host.instance.hole"),
+				DifferentialValueProbe(name: "screenTwin", expression: "\(root).detailBuilder.instantiate().screenTwin.host.instance.hole"),
+				DifferentialValueProbe(name: "screen built again", expression: "\(root).detailBuilder.instantiate().screen.host.instance.loopBuilder.instantiate().host.instance.hole"),
+				DifferentialValueProbe(name: "screenTwin built again", expression: "\(root).detailBuilder.instantiate().screenTwin.host.instance.loopBuilder.instantiate().host.instance.hole"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe screen
+		AnyHole
+		  value: HoleMarker
+		    name: String "screen"
+		probe screenTwin
+		AnyHole
+		  value: HoleMarker
+		    name: String "screenTwin"
+		probe screen built again
+		AnyHole
+		  value: HoleMarker
+		    name: String "screen"
+		probe screenTwin built again
+		AnyHole
+		  value: HoleMarker
+		    name: String "screenTwin"
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsHostsFunctionTheStructOfEachParentsRoute_whenSendableFunctionBuildsParentsThatEnterSendableCycleAboveHole() async throws {
+		// `Detail`’s `@Sendable` function builds `Mid` and `MidTwin`, each handed the struct of its own route, and each enters
+		// `Host`’s function, shared by both: each call hands a closure that makes `Host`’s member call on the struct its own
+		// function was handed, which that function therefore takes.
+		let (output, reports) = try await mockOfRoot(feed: Self.holeBeneathTwoEntriesFeed, app: Self.sendableFunctionBuildingTwoEntriesApp)
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    nonisolated public enum SafeDIMockScope_HoleFill_AnyHole {
+		        nonisolated public enum Host_Scope {
+		            nonisolated public struct hole_Values {
+		                public let loopBuilder: SendableInstantiator<Loop>
+		            }
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let hole: (hole_Values) -> __safeDI_Built
+
+		                public init(hole: @escaping (hole_Values) -> __safeDI_Built) {
+		                    self.hole = hole
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                    self.init(hole: { _ in __safeDI_builder() })
+		                }
+		            }
+		        }
+		    }
+
+		    nonisolated public enum SafeDISendableMockScope_HoleFill_AnyHole {
+		        nonisolated public struct detailBuilder_Sendable_Values: Sendable {}
+
+		        nonisolated public enum Detail_Scope {
+		            nonisolated public struct mid_Sendable_Values: Sendable {}
+
+		            nonisolated public struct midTwin_Sendable_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		                public let mid_Sendable: @Sendable (mid_Sendable_Values) -> SafeDISendableMockScope_HoleFill_AnyHole.Mid_Scope.__safeDI_Builder<__safeDI_Built>
+		                public let midTwin_Sendable: @Sendable (midTwin_Sendable_Values) -> SafeDISendableMockScope_HoleFill_AnyHole.MidTwin_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(mid_Sendable: @escaping @Sendable (mid_Sendable_Values) -> SafeDISendableMockScope_HoleFill_AnyHole.Mid_Scope.__safeDI_Builder<__safeDI_Built>, midTwin_Sendable: @escaping @Sendable (midTwin_Sendable_Values) -> SafeDISendableMockScope_HoleFill_AnyHole.MidTwin_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.mid_Sendable = mid_Sendable
+		                    self.midTwin_Sendable = midTwin_Sendable
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+		                    self.init(mid_Sendable: { _ in .init(__safeDI_noScope: __safeDI_builder) }, midTwin_Sendable: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		                }
+		            }
+		        }
+
+		        nonisolated public enum Mid_Scope {
+		            nonisolated public struct hostBuilder_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		                public let hostBuilder: @Sendable (hostBuilder_Values) -> SafeDIMockScope_HoleFill_AnyHole.Host_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(hostBuilder: @escaping @Sendable (hostBuilder_Values) -> SafeDIMockScope_HoleFill_AnyHole.Host_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.hostBuilder = hostBuilder
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+		                    self.init(hostBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		                }
+		            }
+		        }
+
+		        nonisolated public enum MidTwin_Scope {
+		            nonisolated public struct hostBuilder_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		                public let hostBuilder: @Sendable (hostBuilder_Values) -> SafeDIMockScope_HoleFill_AnyHole.Host_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(hostBuilder: @escaping @Sendable (hostBuilder_Values) -> SafeDIMockScope_HoleFill_AnyHole.Host_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.hostBuilder = hostBuilder
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+		                    self.init(hostBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		            public let detailBuilder_Sendable: @Sendable (detailBuilder_Sendable_Values) -> SafeDISendableMockScope_HoleFill_AnyHole.Detail_Scope.__safeDI_Builder<__safeDI_Built>
+
+		            public init(detailBuilder_Sendable: @escaping @Sendable (detailBuilder_Sendable_Values) -> SafeDISendableMockScope_HoleFill_AnyHole.Detail_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                self.detailBuilder_Sendable = detailBuilder_Sendable
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+		                self.init(detailBuilder_Sendable: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		            }
+		        }
+		    }
+
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            detailBuilder: __safeDI_App_Detail_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                detailBuilder: detailBuilder
+		            )
+		        }
+
+		        public var detailBuilder: __safeDI_App_Detail_MockConfiguration { __safeDI_storage.detailBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                detailBuilder: __safeDI_App_Detail_MockConfiguration
+		            ) {
+		                self.detailBuilder = detailBuilder
+		            }
+
+		            let detailBuilder: __safeDI_App_Detail_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        holeFill_AnyHoleSendableBuilder: @escaping @Sendable () -> AnyHole,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(holeFill_AnyHoleSendableBuilder: .init(__safeDI_noScope: holeFill_AnyHoleSendableBuilder), safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        holeFill_AnyHoleSendableBuilder __safeDI_holeFill_AnyHoleSendableBuilder: Root.SafeDISendableMockScope_HoleFill_AnyHole.__safeDI_Builder<AnyHole>,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		        }
+		        nonisolated final class __safeDI_Place: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: found.configuration, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        let __safeDI_detailBuilder__detailBuilder_mid_safeDIBuilder = safeDIOverrides.detailBuilder.mid.safeDIBuilder
+		        let __safeDI_detailBuilder__detailBuilder_mid_hostBuilder = safeDIOverrides.detailBuilder.mid.hostBuilder
+		        let __safeDI_detailBuilder__detailBuilder_midTwin_safeDIBuilder = safeDIOverrides.detailBuilder.midTwin.safeDIBuilder
+		        let __safeDI_detailBuilder__detailBuilder_midTwin_hostBuilder = safeDIOverrides.detailBuilder.midTwin.hostBuilder
+		        let __safeDI_detailBuilder__safeDIBuilder = safeDIOverrides.detailBuilder.safeDIBuilder
+		        @Sendable nonisolated func __safeDI_mid(__safeDI_holeFill_AnyHoleSendableBuilder_mid_Sendable: SafeDISendableMockScope_HoleFill_AnyHole.Mid_Scope.__safeDI_Builder<AnyHole>) -> Mid {
+		            let hostBuilder = SendableInstantiator<Host> { __safeDI_hostBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_detailBuilder__detailBuilder_mid_hostBuilder, nearestOfType: true), __safeDI_holeFill_AnyHoleSendableBuilder_hostBuilder_route: { __safeDI_holeFill_AnyHoleSendableBuilder_mid_Sendable.hostBuilder(.init()) }) }
+		            return Mid.__safeDI_init(hostBuilder: hostBuilder, safeDIBuilder: __safeDI_detailBuilder__detailBuilder_mid_safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_hostBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_App_Host_MockConfiguration>, __safeDI_holeFill_AnyHoleSendableBuilder_hostBuilder_route: @escaping @Sendable () -> SafeDIMockScope_HoleFill_AnyHole.Host_Scope.__safeDI_Builder<AnyHole>) -> Host {
+		            let __safeDI_holeFill_AnyHoleSendableBuilder_hostBuilder = __safeDI_holeFill_AnyHoleSendableBuilder_hostBuilder_route()
+		            let loopBuilder = SendableInstantiator<Loop> { __safeDI_loopBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.loopBuilder), __safeDI_holeFill_AnyHoleSendableBuilder_hostBuilder_route: __safeDI_holeFill_AnyHoleSendableBuilder_hostBuilder_route) }
+		            let hole: AnyHole = __safeDI_holeFill_AnyHoleSendableBuilder_hostBuilder.hole(SafeDIMockScope_HoleFill_AnyHole.Host_Scope.hole_Values(loopBuilder: loopBuilder))
+		            return Host.__safeDI_init(hole: hole, loopBuilder: loopBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_loopBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_App_Loop_MockConfiguration>, __safeDI_holeFill_AnyHoleSendableBuilder_hostBuilder_route: @escaping @Sendable () -> SafeDIMockScope_HoleFill_AnyHole.Host_Scope.__safeDI_Builder<AnyHole>) -> Loop {
+		            let hostBuilder = SendableInstantiator<Host> { __safeDI_hostBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_App_Host_MockConfiguration(), nearestOfType: true), __safeDI_holeFill_AnyHoleSendableBuilder_hostBuilder_route: __safeDI_holeFill_AnyHoleSendableBuilder_hostBuilder_route) }
+		            return Loop.__safeDI_init(hostBuilder: hostBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_midTwin(__safeDI_holeFill_AnyHoleSendableBuilder_midTwin_Sendable: SafeDISendableMockScope_HoleFill_AnyHole.MidTwin_Scope.__safeDI_Builder<AnyHole>) -> MidTwin {
+		            let hostBuilder = SendableInstantiator<Host> { __safeDI_hostBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_detailBuilder__detailBuilder_midTwin_hostBuilder, nearestOfType: true), __safeDI_holeFill_AnyHoleSendableBuilder_hostBuilder_route: { __safeDI_holeFill_AnyHoleSendableBuilder_midTwin_Sendable.hostBuilder(.init()) }) }
+		            return MidTwin.__safeDI_init(hostBuilder: hostBuilder, safeDIBuilder: __safeDI_detailBuilder__detailBuilder_midTwin_safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_detailBuilder() -> Detail {
+		            let __safeDI_holeFill_AnyHoleSendableBuilder_detailBuilder_Sendable = __safeDI_holeFill_AnyHoleSendableBuilder.detailBuilder_Sendable(SafeDISendableMockScope_HoleFill_AnyHole.detailBuilder_Sendable_Values())
+		            let __safeDI_holeFill_AnyHoleSendableBuilder_mid_Sendable = __safeDI_holeFill_AnyHoleSendableBuilder_detailBuilder_Sendable.mid_Sendable(SafeDISendableMockScope_HoleFill_AnyHole.Detail_Scope.mid_Sendable_Values())
+		            let mid: Mid = __safeDI_mid(__safeDI_holeFill_AnyHoleSendableBuilder_mid_Sendable: __safeDI_holeFill_AnyHoleSendableBuilder_mid_Sendable)
+		            let __safeDI_holeFill_AnyHoleSendableBuilder_midTwin_Sendable = __safeDI_holeFill_AnyHoleSendableBuilder_detailBuilder_Sendable.midTwin_Sendable(SafeDISendableMockScope_HoleFill_AnyHole.Detail_Scope.midTwin_Sendable_Values())
+		            let midTwin: MidTwin = __safeDI_midTwin(__safeDI_holeFill_AnyHoleSendableBuilder_midTwin_Sendable: __safeDI_holeFill_AnyHoleSendableBuilder_midTwin_Sendable)
+		            return Detail.__safeDI_init(mid: mid, midTwin: midTwin, safeDIBuilder: __safeDI_detailBuilder__safeDIBuilder)
+		        }
+		        let detailBuilder = SendableInstantiator<Detail>(__safeDI_detailBuilder)
+		        return Root(detailBuilder: detailBuilder)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_0E9C49F3E0FFE231 {}
+		}
+		#endif
+
+		#if DEBUG
+		/// Configuration for how `Loop` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Loop_MockConfiguration: Sendable {
+		    public init(
+		        _ safeDIBuilder: (@Sendable (SendableInstantiator<Host>) -> Loop)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    /// Overrides how `Loop` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (SendableInstantiator<Host>) -> Loop)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            safeDIBuilder: (@Sendable (SendableInstantiator<Host>) -> Loop)?
+		        ) {
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let safeDIBuilder: (@Sendable (SendableInstantiator<Host>) -> Loop)?
+		    }
+		}
+
+		extension Loop {
+		    static func __safeDI_init(hostBuilder: SendableInstantiator<Host>, safeDIBuilder: (@Sendable (SendableInstantiator<Host>) -> Loop)?) -> Loop {
+		        if let safeDIBuilder { safeDIBuilder(hostBuilder) } else { Loop(hostBuilder: hostBuilder) }
+		    }
+		}
+
+		/// Configuration for how `Host` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Host_MockConfiguration: Sendable {
+		    public init(
+		        loopBuilder: __safeDI_App_Loop_MockConfiguration = .init(),
+		        _ safeDIBuilder: (@Sendable (AnyHole, SendableInstantiator<Loop>) -> Host)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            loopBuilder: loopBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var loopBuilder: __safeDI_App_Loop_MockConfiguration { __safeDI_storage.loopBuilder }
+		    /// Overrides how `Host` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (AnyHole, SendableInstantiator<Loop>) -> Host)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            loopBuilder: __safeDI_App_Loop_MockConfiguration,
+		            safeDIBuilder: (@Sendable (AnyHole, SendableInstantiator<Loop>) -> Host)?
+		        ) {
+		            self.loopBuilder = loopBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let loopBuilder: __safeDI_App_Loop_MockConfiguration
+		        let safeDIBuilder: (@Sendable (AnyHole, SendableInstantiator<Loop>) -> Host)?
+		    }
+		}
+
+		extension Host {
+		    static func __safeDI_init(hole: AnyHole, loopBuilder: SendableInstantiator<Loop>, safeDIBuilder: (@Sendable (AnyHole, SendableInstantiator<Loop>) -> Host)?) -> Host {
+		        if let safeDIBuilder { safeDIBuilder(hole, loopBuilder) } else { Host(hole: hole, loopBuilder: loopBuilder) }
+		    }
+		}
+
+		/// Configuration for how `Mid` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Mid_MockConfiguration: Sendable {
+		    public init(
+		        hostBuilder: __safeDI_App_Host_MockConfiguration = .init(),
+		        _ safeDIBuilder: (@Sendable (SendableInstantiator<Host>) -> Mid)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            hostBuilder: hostBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var hostBuilder: __safeDI_App_Host_MockConfiguration { __safeDI_storage.hostBuilder }
+		    /// Overrides how `Mid` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (SendableInstantiator<Host>) -> Mid)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            hostBuilder: __safeDI_App_Host_MockConfiguration,
+		            safeDIBuilder: (@Sendable (SendableInstantiator<Host>) -> Mid)?
+		        ) {
+		            self.hostBuilder = hostBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let hostBuilder: __safeDI_App_Host_MockConfiguration
+		        let safeDIBuilder: (@Sendable (SendableInstantiator<Host>) -> Mid)?
+		    }
+		}
+
+		extension Mid {
+		    static func __safeDI_init(hostBuilder: SendableInstantiator<Host>, safeDIBuilder: (@Sendable (SendableInstantiator<Host>) -> Mid)?) -> Mid {
+		        if let safeDIBuilder { safeDIBuilder(hostBuilder) } else { Mid(hostBuilder: hostBuilder) }
+		    }
+		}
+
+		/// Configuration for how `MidTwin` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_MidTwin_MockConfiguration: Sendable {
+		    public init(
+		        hostBuilder: __safeDI_App_Host_MockConfiguration = .init(),
+		        _ safeDIBuilder: (@Sendable (SendableInstantiator<Host>) -> MidTwin)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            hostBuilder: hostBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var hostBuilder: __safeDI_App_Host_MockConfiguration { __safeDI_storage.hostBuilder }
+		    /// Overrides how `MidTwin` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (SendableInstantiator<Host>) -> MidTwin)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            hostBuilder: __safeDI_App_Host_MockConfiguration,
+		            safeDIBuilder: (@Sendable (SendableInstantiator<Host>) -> MidTwin)?
+		        ) {
+		            self.hostBuilder = hostBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let hostBuilder: __safeDI_App_Host_MockConfiguration
+		        let safeDIBuilder: (@Sendable (SendableInstantiator<Host>) -> MidTwin)?
+		    }
+		}
+
+		extension MidTwin {
+		    static func __safeDI_init(hostBuilder: SendableInstantiator<Host>, safeDIBuilder: (@Sendable (SendableInstantiator<Host>) -> MidTwin)?) -> MidTwin {
+		        if let safeDIBuilder { safeDIBuilder(hostBuilder) } else { MidTwin(hostBuilder: hostBuilder) }
+		    }
+		}
+
+		/// Configuration for how `Detail` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Detail_MockConfiguration: Sendable {
+		    public init(
+		        mid: __safeDI_App_Mid_MockConfiguration = .init(),
+		        midTwin: __safeDI_App_MidTwin_MockConfiguration = .init(),
+		        _ safeDIBuilder: (@Sendable (Mid, MidTwin) -> Detail)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            mid: mid,
+		            midTwin: midTwin,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var mid: __safeDI_App_Mid_MockConfiguration { __safeDI_storage.mid }
+		    public var midTwin: __safeDI_App_MidTwin_MockConfiguration { __safeDI_storage.midTwin }
+		    /// Overrides how `Detail` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (Mid, MidTwin) -> Detail)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            mid: __safeDI_App_Mid_MockConfiguration,
+		            midTwin: __safeDI_App_MidTwin_MockConfiguration,
+		            safeDIBuilder: (@Sendable (Mid, MidTwin) -> Detail)?
+		        ) {
+		            self.mid = mid
+		            self.midTwin = midTwin
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let mid: __safeDI_App_Mid_MockConfiguration
+		        let midTwin: __safeDI_App_MidTwin_MockConfiguration
+		        let safeDIBuilder: (@Sendable (Mid, MidTwin) -> Detail)?
+		    }
+		}
+
+		extension Detail {
+		    static func __safeDI_init(mid: Mid, midTwin: MidTwin, safeDIBuilder: (@Sendable (Mid, MidTwin) -> Detail)?) -> Detail {
+		        if let safeDIBuilder { safeDIBuilder(mid, midTwin) } else { Detail(mid: mid, midTwin: midTwin) }
+		    }
+		}
+		#endif
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsEachParentsHoleWithItsOwnRoutesBuilder_whenSendableFunctionBuildsParentsThatEnterSendableCycleAboveHole() async throws {
+		// `Mid`’s host, and the host its loop enters again, hold the hole `Mid`’s route builds, and `MidTwin`’s the one
+		// `MidTwin`’s route builds.
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": Self.holeBeneathTwoEntriesFeed]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + Self.sendableFunctionBuildingTwoEntriesApp], dependencies: ["Feed"]),
+		]
+		var filesMade = [URL]()
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+		filesToDelete += filesMade
+		func route(_ name: String) -> String {
+			"{ _ in .init(__safeDI_noScope: { AnyHole(HoleMarker(\"\(name)\")) }) }"
+		}
+		let detail = "Root.__safeDI_mock(holeFill_AnyHoleSendableBuilder: .init(detailBuilder_Sendable: { _ in .init(mid_Sendable: \(route("mid")), midTwin_Sendable: \(route("midTwin"))) })).detailBuilder.instantiate()"
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(output: output, modules: modules),
+			probes: [
+				DifferentialValueProbe(name: "mid", expression: "\(detail).mid.hostBuilder.instantiate().hole"),
+				DifferentialValueProbe(name: "midTwin", expression: "\(detail).midTwin.hostBuilder.instantiate().hole"),
+				DifferentialValueProbe(name: "mid entered again", expression: "\(detail).mid.hostBuilder.instantiate().loopBuilder.instantiate().hostBuilder.instantiate().hole"),
+				DifferentialValueProbe(name: "midTwin entered again", expression: "\(detail).midTwin.hostBuilder.instantiate().loopBuilder.instantiate().hostBuilder.instantiate().hole"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe mid
+		AnyHole
+		  value: HoleMarker
+		    name: String "mid"
+		probe midTwin
+		AnyHole
+		  value: HoleMarker
+		    name: String "midTwin"
+		probe mid entered again
+		AnyHole
+		  value: HoleMarker
+		    name: String "mid"
+		probe midTwin entered again
+		AnyHole
+		  value: HoleMarker
+		    name: String "midTwin"
+
+		""")
+	}
+
+	/// A `Feed` whose `@Sendable` cycle of `Host` and `Loop` holds a hole: `Host`’s function holds the hole and builds
+	/// `Loop`, whose lazily held `Host` closes the cycle, and `MidTwin`, a public mock, enters it at `Loop`.
+	private static let holeBeneathSendableCycleEnteredAtLoopFeed = """
+	import SafeDI
+
+	public protocol HoleProtocol: Sendable {}
+
+	public struct AnyHole: HoleProtocol {
+	    public init(_ value: any HoleProtocol) {
+	        self.value = value
+	    }
+
+	    public let value: any HoleProtocol
+	}
+
+	public struct HoleMarker: HoleProtocol {
+	    public init(_ name: String) {
+	        self.name = name
+	    }
+
+	    public let name: String
+	}
+
+	@Instantiable
+	public final class Host: Instantiable, @unchecked Sendable {
+	    public init(hole: AnyHole, loopBuilder: SendableInstantiator<Loop>) {
+	        self.hole = hole
+	        self.loopBuilder = loopBuilder
+	    }
+
+	    @Instantiated(fulfilledByType: "HoleFill", erasedToConcreteExistential: true) public let hole: AnyHole
+	    @Instantiated public let loopBuilder: SendableInstantiator<Loop>
+	}
+
+	@Instantiable
+	public final class Loop: Instantiable, @unchecked Sendable {
+	    public init(host: LazilyInstantiated<Host>) {
+	        self.host = host
+	    }
+
+	    @Instantiated public let host: LazilyInstantiated<Host>
+	}
+
+	@Instantiable(generateMock: .public)
+	public final class MidTwin: Instantiable, @unchecked Sendable {
+	    public init(loopBuilder: SendableInstantiator<Loop>) {
+	        self.loopBuilder = loopBuilder
+	    }
+
+	    @Instantiated public let loopBuilder: SendableInstantiator<Loop>
+	}
+	"""
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesSendable_whenOneParentEntersSendableCycleAboveHoleAtHostAndAnotherAtLoop() async {
+		// `Detail` enters the cycle at `Host`, whose function holds the hole, and `MidTwin` at `Loop`, which only hands the
+		// places on: `Loop`’s function would make the member call on `MidTwin`’s route that no body hands it, and `Host`’s
+		// would read `Detail`’s route for the host `MidTwin`’s loop builds, so the world stays refused.
 		let messages = await errorMessagesOfMockOfRoot(
-			feed: """
+			feed: Self.holeBeneathSendableCycleEnteredAtLoopFeed,
+			app: """
+			@Instantiable(generateMock: .public)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(detailBuilder: Instantiator<Detail>) {
+			        self.detailBuilder = detailBuilder
+			    }
+
+			    @Instantiated let detailBuilder: Instantiator<Detail>
+			}
+
+			@Instantiable
+			public final class Detail: Instantiable, @unchecked Sendable {
+			    public init(host: LazilyInstantiated<Host>, midTwin: MidTwin) {
+			        self.host = host
+			        self.midTwin = midTwin
+			    }
+
+			    @Instantiated let host: LazilyInstantiated<Host>
+			    @Instantiated let midTwin: MidTwin
+			}
+			""",
+		)
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (sendable). Please file an issue with this graph."])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsEachRoutesHoleWithItsOwnBuilder_whenParentHoldsSendableBuildersOfBothMembersOfCycleOverHole() async throws {
+		// `Detail` builds `Loop` and `Host`, the two members of a `@Sendable` cycle over a hole, each with a `@Sendable`
+		// builder of its own: the `Host` each builder builds holds the hole of that builder’s route.
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
 			import SafeDI
 
 			public protocol HoleProtocol: Sendable {}
@@ -17498,7 +19237,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 
 			@Instantiable
-			public final class Host: Instantiable, Sendable {
+			public final class Host: Instantiable, @unchecked Sendable {
 			    public init(hole: AnyHole, loopBuilder: SendableInstantiator<Loop>) {
 			        self.hole = hole
 			        self.loopBuilder = loopBuilder
@@ -17509,35 +19248,68 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 
 			@Instantiable
-			public final class Loop: Instantiable, Sendable {
-			    public init(hostBuilder: SendableInstantiator<Host>) {
-			        self.hostBuilder = hostBuilder
+			public final class Loop: Instantiable, @unchecked Sendable {
+			    public init(host: Instantiator<Host>) {
+			        self.host = host
 			    }
 
-			    @Instantiated public let hostBuilder: SendableInstantiator<Host>
+			    @Instantiated public let host: Instantiator<Host>
 			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feed
+			import SafeDI
 
 			@Instantiable(generateMock: .public)
-			public final class Mid: Instantiable, Sendable {
-			    public init(hostBuilder: SendableInstantiator<Host>) {
-			        self.hostBuilder = hostBuilder
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(detailBuilder: Instantiator<Detail>) {
+			        self.detailBuilder = detailBuilder
 			    }
 
-			    @Instantiated public let hostBuilder: SendableInstantiator<Host>
+			    @Instantiated let detailBuilder: Instantiator<Detail>
 			}
 
-			@Instantiable(generateMock: .public)
-			public final class MidTwin: Instantiable, Sendable {
-			    public init(loopBuilder: SendableInstantiator<Loop>) {
+			@Instantiable
+			public final class Detail: Instantiable, @unchecked Sendable {
+			    public init(loopBuilder: SendableInstantiator<Loop>, hostBuilder: SendableInstantiator<Host>) {
 			        self.loopBuilder = loopBuilder
+			        self.hostBuilder = hostBuilder
 			    }
 
-			    @Instantiated public let loopBuilder: SendableInstantiator<Loop>
+			    @Instantiated let loopBuilder: SendableInstantiator<Loop>
+			    @Instantiated let hostBuilder: SendableInstantiator<Host>
 			}
-			""",
-			app: Self.holeBeneathTwoEntriesApp,
+			"""], dependencies: ["Feed"]),
+		]
+		var filesMade = [URL]()
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+		filesToDelete += filesMade
+		func route(_ name: String) -> String {
+			"{ _ in .init(__safeDI_noScope: { AnyHole(HoleMarker(\"\(name)\")) }) }"
+		}
+		let routes = ".init(loopBuilder: { _ in .init(host: \(route("loop"))) }, hostBuilder: \(route("host")), hostBuilder_Sendable: { _ in .init(loopBuilder: { _ in .init(host: \(route("hostLoop"))) }) })"
+		let detail = "Root.__safeDI_mock(holeFill_AnyHoleSendableBuilder: .init(detailBuilder_Sendable: { _ in \(routes) })).detailBuilder.instantiate()"
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(output: output, modules: modules),
+			probes: [
+				DifferentialValueProbe(name: "host", expression: "\(detail).hostBuilder.instantiate().hole"),
+				DifferentialValueProbe(name: "loop", expression: "\(detail).loopBuilder.instantiate().host.instantiate().hole"),
+			],
+			filesToDelete: &filesToDelete,
 		)
-		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (sendable). Please file an issue with this graph."])
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe host
+		AnyHole
+		  value: HoleMarker
+		    name: String "host"
+		probe loop
+		AnyHole
+		  value: HoleMarker
+		    name: String "loop"
+
+		""")
 	}
 
 	@Test
@@ -18314,12 +20086,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        let secondBuilder = SendableInstantiator<Second> { __safeDI_secondBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_secondBuilder__overrides)) }
 		        let __safeDI_firstBuilder__firstBuilder_model = safeDIOverrides.firstBuilder.model
 		        let __safeDI_firstBuilder__safeDIBuilder = safeDIOverrides.firstBuilder.safeDIBuilder
-		        @Sendable nonisolated func __safeDI_model_(__safeDI_entered: __safeDI_Entered<__safeDI_App_Model_MockConfiguration>) -> Model {
-		            let secondBuilder = SendableInstantiator<Second> { __safeDI_secondBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.secondBuilder)) }
-		            return Model.__safeDI_init(secondBuilder: secondBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
-		        }
 		        @Sendable nonisolated func __safeDI_firstBuilder() -> First {
-		            let model: Model = __safeDI_model_(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_firstBuilder__firstBuilder_model))
+		            let model: Model = __safeDI_model(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_firstBuilder__firstBuilder_model))
 		            return First.__safeDI_init(model: model, safeDIBuilder: __safeDI_firstBuilder__safeDIBuilder)
 		        }
 		        let firstBuilder = SendableInstantiator<First>(__safeDI_firstBuilder)
@@ -18644,12 +20412,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        let __safeDI_firstBuilder__firstBuilder_middle_model = safeDIOverrides.firstBuilder.middle.model
 		        let __safeDI_firstBuilder__safeDIBuilder = safeDIOverrides.firstBuilder.safeDIBuilder
 		        @Sendable nonisolated func __safeDI_middle() -> Middle {
-		            let model: Model = __safeDI_model_(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_firstBuilder__firstBuilder_middle_model))
+		            let model: Model = __safeDI_model(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_firstBuilder__firstBuilder_middle_model))
 		            return Middle.__safeDI_init(model: model, safeDIBuilder: __safeDI_firstBuilder__firstBuilder_middle_safeDIBuilder)
-		        }
-		        @Sendable nonisolated func __safeDI_model_(__safeDI_entered: __safeDI_Entered<__safeDI_App_Model_MockConfiguration>) -> Model {
-		            let secondBuilder = SendableInstantiator<Second> { __safeDI_secondBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.secondBuilder)) }
-		            return Model.__safeDI_init(secondBuilder: secondBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_firstBuilder() -> First {
 		            let middle: Middle = __safeDI_middle()
@@ -19035,16 +20799,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        let __safeDI_firstBuilder__firstBuilder_page = safeDIOverrides.firstBuilder.page
 		        let __safeDI_firstBuilder__firstBuilder_model = safeDIOverrides.firstBuilder.model
 		        let __safeDI_firstBuilder__safeDIBuilder = safeDIOverrides.firstBuilder.safeDIBuilder
-		        @Sendable nonisolated func __safeDI_model_(__safeDI_entered: __safeDI_Entered<__safeDI_App_Model_MockConfiguration>) -> Model {
-		            let secondBuilder = SendableInstantiator<Second> { __safeDI_secondBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.secondBuilder)) }
-		            return Model.__safeDI_init(secondBuilder: secondBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
-		        }
 		        @Sendable nonisolated func __safeDI_page_(model: Model, safeDIOverrides: __safeDI_App_Page_MockConfiguration) -> Page {
 		            let panel = if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(model) } else { Panel(model: model) }
 		            return Page.__safeDI_init(panel: panel, model: model, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_firstBuilder() -> First {
-		            let model: Model = __safeDI_model_(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_firstBuilder__firstBuilder_model))
+		            let model: Model = __safeDI_model(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_firstBuilder__firstBuilder_model))
 		            let page: Page = __safeDI_page_(model: model, safeDIOverrides: __safeDI_firstBuilder__firstBuilder_page)
 		            return First.__safeDI_init(page: page, model: model, safeDIBuilder: __safeDI_firstBuilder__safeDIBuilder)
 		        }
