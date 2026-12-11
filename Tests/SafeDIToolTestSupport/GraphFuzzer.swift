@@ -3123,6 +3123,7 @@ enum GraphFuzzerGenerator {
 			labelOfAnotherTypeRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.labelOfAnotherTypeRandomSeedMask)
 			declarerAndReceiverRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.declarerAndReceiverRandomSeedMask)
 			lazyRenameRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.lazyRenameRandomSeedMask)
+			holeRenameRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.holeRenameRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3247,6 +3248,7 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingLabelReceivedAsAnotherTypeAtMockRoot(to: finalDeclarations)
 			finalDeclarations = addingOnlyIfAvailableReaderBeneathDeclarerAndReceiver(to: finalDeclarations)
 			finalDeclarations = addingLazyRenameReadBeforeAndAfterItsValue(to: finalDeclarations)
+			finalDeclarations = addingOnlyIfAvailableRenameInsideHoleFill(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3827,6 +3829,8 @@ enum GraphFuzzerGenerator {
 		private var declarerAndReceiverRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingLazyRenameReadBeforeAndAfterItsValue`'s choices.
 		private var lazyRenameRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingOnlyIfAvailableRenameInsideHoleFill`'s choices.
+		private var holeRenameRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -10206,6 +10210,83 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let lazyRenameRandomSeedMask: UInt64 = 0x4C617A7952656E61
+
+		// MARK: An only-if-available rename inside a hole fill reached with the label plain and lazy
+
+		/// The seam corpus's draw, in about one graph of eight when read-review finds are drawn, of a hole whose fill
+		/// renames a label only if available and is reached on one route where the label is a plain value and on another
+		/// where it is lazily instantiated. In the seam's module: `HoleRenameValue`, a type with no dependencies, and
+		/// `HoleRenameApi`, a protocol no type of the module fulfills; `HoleRenameSeam` (a seam, or, two graphs in five, a
+		/// type with a public mock) instantiates `holeRenameApi: any HoleRenameApi`, `holeRenameMid: HoleRenameMid` and
+		/// `holeRenameForwardBuilder: Instantiator<HoleRenameForward>`; `HoleRenameForward` forwards
+		/// `holeRenameValue: HoleRenameValue` and builds `HoleRenameMid`, which instantiates the protocol again. In the
+		/// caller's module, `HoleRenameRoot` (a root beside a seam, a mocked type beside a public mock) instantiates
+		/// `holeRenameValue` lazily and builds the seam; `HoleRenameLive` fulfills the protocol and renames the label,
+		/// `@Received(fulfilledByDependencyNamed: "holeRenameValue", ofType: HoleRenameValue.self, onlyIfAvailable: true)`,
+		/// and half the time builds `HoleRenameInner`, which receives the rename only if available. A read review found
+		/// the one fill function serving both routes reading `.instance` on the plain value, or the wrapper as a value,
+		/// which does not compile; 2.4.6 compiles. `holeRenameRandom` draws only for this pass, after every other, and
+		/// only in the seam corpus.
+		private mutating func addingOnlyIfAvailableRenameInsideHoleFill(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.contains(.generateDependencyTree), holeRenameRandom.percentChance(12), GraphFuzzerGenerator.drawsReadReviewFinds else { return declarations }
+			var declarations = declarations
+			let isSendable = switch sendability {
+			case .nonSendable: false
+			case .sendable: true
+			case .mixed: holeRenameRandom.percentChance(50)
+			}
+			let callsPublicMock = holeRenameRandom.percentChance(40)
+			let buildsInner = holeRenameRandom.percentChance(50)
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			func append(_ suffix: String, module: GraphFuzzerModule?, arguments: [String] = [], extraConformances: [String] = [], extraDeclarations: [String] = [], fillsHole: Bool = false, _ properties: [PropertyDeclaration]) {
+				var declaration = TypeDeclaration(
+					name: name(suffix),
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: extraConformances + conformances,
+					additionalDeclarations: extraDeclarations,
+				)
+				declaration.module = module
+				declaration.fillsHole = fillsHole
+				declarations.append(declaration)
+			}
+			let valueName = name("HoleRenameValue")
+			let apiName = name("HoleRenameApi")
+			append(
+				"HoleRenameSeam",
+				module: .seamModule,
+				arguments: [callsPublicMock ? "generateMock: .public" : "generateDependencyTree: true"],
+				extraDeclarations: ["public protocol \(apiName)\(sendability == .nonSendable ? "" : ": Sendable") {}"],
+				[
+					PropertyDeclaration(attribute: "@Instantiated", label: "holeRenameApi", type: "any \(apiName)"),
+					PropertyDeclaration(attribute: "@Instantiated", label: "holeRenameMid", type: name("HoleRenameMid")),
+					PropertyDeclaration(attribute: "@Instantiated", label: "holeRenameForwardBuilder", type: "Instantiator<\(name("HoleRenameForward"))>"),
+				],
+			)
+			append("HoleRenameForward", module: .seamModule, [
+				PropertyDeclaration(attribute: "@Forwarded", label: "holeRenameValue", type: valueName),
+				PropertyDeclaration(attribute: "@Instantiated", label: "holeRenameMid", type: name("HoleRenameMid")),
+			])
+			append("HoleRenameValue", module: .seamModule, [])
+			append("HoleRenameMid", module: .seamModule, [PropertyDeclaration(attribute: "@Instantiated", label: "holeRenameOtherApi", type: "any \(apiName)")])
+			append("HoleRenameRoot", module: nil, arguments: [callsPublicMock ? "generateMock: true" : "isRoot: true"], [
+				PropertyDeclaration(attribute: "@Instantiated", label: "holeRenameValue", type: "\(lazilyInstantiatedWrapper(isSendable: isSendable))<\(valueName)>"),
+				PropertyDeclaration(attribute: "@Instantiated", label: "holeRenameSeam", type: name("HoleRenameSeam")),
+			])
+			var liveProperties = [PropertyDeclaration(attribute: "@Received(fulfilledByDependencyNamed: \"holeRenameValue\", ofType: \(valueName).self, onlyIfAvailable: true)", label: "holeRenameAlias", type: "\(valueName)?")]
+			if buildsInner {
+				liveProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "holeRenameInner", type: name("HoleRenameInner")))
+				append("HoleRenameInner", module: nil, fillsHole: true, [PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "holeRenameAlias", type: "\(valueName)?")])
+			}
+			append("HoleRenameLive", module: nil, arguments: ["fulfillingAdditionalTypes: [\(apiName).self]"], extraConformances: [apiName], fillsHole: true, liveProperties)
+			return declarations
+		}
+
+		private static let holeRenameRandomSeedMask: UInt64 = 0x486F6C6552656E61
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
