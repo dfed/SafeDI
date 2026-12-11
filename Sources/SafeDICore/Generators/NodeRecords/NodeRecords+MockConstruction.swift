@@ -233,6 +233,7 @@ extension NodeRecords {
 		// A node that reads whether its place was entered so as a plain argument (`MockEnteredSlots.readsLeftOutAsParameterByDeclaration`)
 		// is handed it beside its configuration where it has a function, by each call as the body that calls it says
 		// (`mockIsLeftOutRead(of:builtBy:in:slots:)`), and reads its parent's where it is built in place.
+		var leftOutRead: ValuePath?
 		if let enteredSlots, enteredSlots.mayBeEnteredLeftOutByDeclaration[Int(declaration)] || enteredSlots.readsLeftOutAsParameterByDeclaration[Int(declaration)] {
 			let readAfresh = mockFieldArgumentsReadAfresh(of: declaration, among: fieldArguments, in: world)
 			let leftToDefaults = Set(fieldArguments.map(\.position)).subtracting(readAfresh.map(\.position))
@@ -263,6 +264,7 @@ extension NodeRecords {
 				leftOut.argumentsMadeOfOtherArguments[position] = [.text("\(configuredAfresh)().\(argument.label.spelledAsMemberReference)\(call)")]
 			}
 			record.alternatives.insert(leftOut, at: 0)
+			leftOutRead = isLeftOut
 		}
 		guard let publicMock else {
 			// An internal mock's node that passes a field to a `@Sendable` `@autoclosure` reads the locals its parent's body
@@ -360,6 +362,12 @@ extension NodeRecords {
 			}
 			let builderValue = sendableLocals.last.map { ValuePath.read($0.local) } ?? .member(ReservedName.configurationBuilderPropertyName, of: slot.value)
 			record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: builderValue)
+			// A public construction function tries no alternative, so a place entered left out reads each field's default where
+			// its construction does, as the construction of a node with no configuration reads it, and no builder: it never makes
+			// its configuration, whose fields would hold one evaluation of each default for every build through the place.
+			if let leftOutRead {
+				record = publicMockConstruction(of: record, readingDefaultsWhere: leftOutRead, fieldArguments: fieldArguments, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil)
+			}
 		}
 		if let property = world.property(of: declaration), publicMock.promotedProperties.contains(property), world.edges(from: world.rootDeclaration).contains(declaration) {
 			let name = publicMock.promotedParameterNames[property] ?? record.property.label
