@@ -162,6 +162,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var renameBindingByVariant = [RenameBinding?](repeating: nil, count: world.variantCount)
 		// The renames whose binding is a lazy wrapper, which a function its calls answer apart takes as an optional parameter.
 		var renamesBoundToLazyWrapper = Set<Int>()
+		// In a mock's world, the renames a call of whose variant sees no declaration of the fulfilling label.
+		var renamesFindingNoneAtACall = Set<Int>()
 		// Per variant, the labels of its renames only if available that its calls answer apart in a production world: its
 		// function takes each as one optional parameter, which each call passes, `nil` where it sees no declaration.
 		var renamedLabelsAnsweredApartByVariant = [Set<String>](repeating: [], count: world.variantCount)
@@ -704,6 +706,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 						if renameCallerByVariant[Int(callee)] == nil {
 							renameBindingByVariant[Int(callee)] = .boundToNil
 						}
+						if world.isMockWorld {
+							renamesFindingNoneAtACall.insert(Int(callee))
+						}
 						unavailablePropertiesByVariant[Int(variant)].insert(fulfillingProperty)
 					}
 				}
@@ -732,6 +737,15 @@ struct OnlyIfAvailableAnswers: Sendable {
 				guard let renameCaller, renamedLabelsAnsweredApartByVariant[Int(renameCaller.caller)].contains(renameCaller.label) || renamedLabelsAnsweredApartByVariant[rename].contains(renameCaller.label), case let .bound(_, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance, _, readsOptionalWrapper, readsOptionalCycleParameter) = renameBindingByVariant[rename] else { continue }
 				renameBindingByVariant[rename] = .bound(fulfillingBindingIsOptional: true, fulfillingBindingIsLazyWrapper: fulfillingBindingIsLazyWrapper, readsRootWrappersInstance: readsRootWrappersInstance, readsWrapperFromOptionalParameter: readsRootWrappersInstance || renamesBoundToLazyWrapper.contains(rename), readsOptionalWrapper: readsOptionalWrapper, readsOptionalCycleParameter: readsOptionalCycleParameter)
 			}
+		}
+		// In a mock's world, a rename of a lazy wrapper's instance whose variant's one function also serves a call that sees no
+		// declaration of the wrapper takes the wrapper as an optional parameter, which that call passes `nil`, so the rename
+		// reads the instance through the optional, with no cycle as on one (read review A-36: `A`'s `y`, renaming `G`'s lazy
+		// `x` only if available, where `G` builds `a: A` before `x` and `a2: A` after it, as 2.4.5 binds `nil` in the first
+		// and `x`'s instance in the second).
+		for rename in renamesFindingNoneAtACall.intersection(renamesBoundToLazyWrapper).sorted() {
+			guard case let .bound(fulfillingBindingIsOptional, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance, false, readsOptionalWrapper, readsOptionalCycleParameter) = renameBindingByVariant[rename], !readsRootWrappersInstance, !readsOptionalWrapper else { continue }
+			renameBindingByVariant[rename] = .bound(fulfillingBindingIsOptional: fulfillingBindingIsOptional, fulfillingBindingIsLazyWrapper: fulfillingBindingIsLazyWrapper, readsRootWrappersInstance: false, readsWrapperFromOptionalParameter: true, readsOptionalWrapper: false, readsOptionalCycleParameter: readsOptionalCycleParameter)
 		}
 		oneVariantsAnswers = nil
 		self.unavailablePropertiesByVariant = unavailablePropertiesByVariant
