@@ -189,6 +189,73 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		""")
 	}
 
+	/// `Shell`’s mock builds `Panel`, which `Content` receives, at the root’s level, above `Content`. `Panel` receives a
+	/// `Badge` under `content` only if available, and `Tile`, which `Panel` builds, renames `content` of `Content`’s type
+	/// only if available: no `content` of that type is declared above `Tile` in `Shell`’s mock, and the mock root names no
+	/// form of it apart, so `Tile` is passed `nil`, as 2.4.5 builds it, where the records refused the mock.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesNilToRenameOnlyIfAvailable_whenReceiveAboveOfLabelIsInFormRenameDoesNotRead() async throws {
+		let files = [
+			"Shell.swift": """
+			@Instantiable(generateMock: true)
+			public final class Shell: Instantiable {
+			    public init(content: Content) {
+			        self.content = content
+			    }
+			    @Instantiated let content: Content
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Content: Instantiable {
+			    public init(panel: Panel) {
+			        self.panel = panel
+			    }
+			    @Received let panel: Panel
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Panel: Instantiable {
+			    public init(content: Badge?, tileBuilder: Instantiator<Tile>) {
+			        self.content = content
+			        self.tileBuilder = tileBuilder
+			    }
+			    @Received(onlyIfAvailable: true) let content: Badge?
+			    @Instantiated let tileBuilder: Instantiator<Tile>
+			}
+
+			@Instantiable
+			public final class Badge: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Tile: Instantiable {
+			    public init(contentAbove: Content?) {
+			        self.contentAbove = contentAbove
+			    }
+			    @Received(fulfilledByDependencyNamed: "content", ofType: Content.self, onlyIfAvailable: true) let contentAbove: Content?
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter { $0.isMockRoot && $0.root == "Shell" }.map(\.isLaidOutFromNodeRecords) == [true])
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: files, generatedFiles: #require(output.generatedFiles)),
+			probes: [DifferentialValueProbe("Shell.mock().content.panel.tileBuilder.instantiate().contentAbove")],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe Shell.mock().content.panel.tileBuilder.instantiate().contentAbove
+		nil
+
+		""")
+	}
+
 	/// `Holder`’s mock function builds `Screen` beneath `Owner`, which builds its own `value`, and beneath `Plain`, which sees
 	/// the mock root’s: the `Screen` beneath `Owner` reads `Owner`’s `value`, in either declaration order, as 2.4.5
 	/// builds it, where the records’ layout before it read the mock root’s there (corpus seed 938, in reverse declaration order).

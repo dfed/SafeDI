@@ -608,20 +608,21 @@ struct OnlyIfAvailableAnswers: Sendable {
 							guard world.kind(of: edges[siblingEdgeIndex]) != .alias, let property = world.property(of: edges[siblingEdgeIndex]), property.label == fulfillingProperty.label else { return nil }
 							return Binding(property: property, state: positionByEdgeIndex[siblingEdgeIndex] < positionByEdgeIndex[edgeIndex] ? .available : .builtLater)
 						}
-						// A receive only if available above of the fulfilling label in no form the rename reads is the nearest
-						// declaration the records hand the rename's type, where the walk reads the mock's own binding of the form
-						// the rename reads: the override the mock root names apart from the receive's, or, where the root binds
-						// that form under the label itself and names the receive's form apart, that binding, which the context
-						// holds. Without either it is not laid out here yet. In production such a receive declares nothing: its type
-						// is passed the nearest declaration above or `nil`, and binds no name of the label, so the rename reads the
-						// nearest declaration above it that provides a form it reads, as any rename does.
+						// A receive only if available above of the fulfilling label in no form the rename reads is the
+						// nearest declaration the records hand the rename's type, where the walk reads the mock's own
+						// binding of the form the rename reads: the override the mock root names apart from the
+						// receive's, or, where the root binds that form under the label itself and names the receive's
+						// form apart, that binding, which the context holds. Without either, nothing above declares a
+						// form the rename reads, so it is passed `nil`, as 2.4.5 passes it. In production such a
+						// receive declares nothing: its type is passed the nearest declaration above or `nil`, and
+						// binds no name of the label, so the rename reads the nearest declaration above it that
+						// provides a form it reads, as any rename does.
 						let isAboveInFormNotRead = world.isMockWorld && childBindings.isEmpty && (onlyIfAvailableReceivesAboveByVariant[Int(variant)][fulfillingProperty.label] ?? []).contains(where: {
 							CycleParameter.forms(providedBy: $0).isDisjoint(with: fulfillingProperty.formsReadByOnlyIfAvailableReceive)
 						})
 						if isAboveInFormNotRead {
 							let bindingApart = fulfillingProperty.formsReadByOnlyIfAvailableReceive.lazy.compactMap { form in world.rootLevelNames.nameApart(of: form).map { Binding(property: Property(label: $0, typeDescription: form.typeDescription), state: .available) } }.first
-							guard let rootsBinding = bindingApart ?? Self.declaration(reading: fulfillingProperty, in: context) else { throw .onlyIfAvailableAnsweredApart }
-							binding = rootsBinding
+							binding = bindingApart ?? Self.declaration(reading: fulfillingProperty, in: context)
 						} else {
 							var renameContext = context
 							if !childBindings.isEmpty {
