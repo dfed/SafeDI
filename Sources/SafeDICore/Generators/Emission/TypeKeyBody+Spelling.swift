@@ -776,7 +776,7 @@ extension TypeKeyLayout {
 			// A function of several places takes the label as a parameter where its calls see it under different names,
 			// and its body reads that parameter (corpus seed 938: `M1`'s one function, called beneath a type that builds
 			// `x0` and beneath one that sees the mock root's, reads its own `x0`).
-			if classByBody.indices.contains(body), classByBody[body] != 0, outcomes.indices.contains(classByBody[body]), parameterTypes.indices.contains(classByBody[body]), outcomes[classByBody[body]][argument.argumentLabel] == .passed, parameterTypes[classByBody[body]][argument.argumentLabel] == argument.property.typeDescription {
+			if classByBody.indices.contains(body), classByBody[body] != 0, outcomes.indices.contains(classByBody[body]), parameterTypes.indices.contains(classByBody[body]), outcomes[classByBody[body]][argument.argumentLabel] == .passed, let parameterType = parameterTypes[classByBody[body]][argument.argumentLabel], ScopeGenerator.provides(Property(label: argument.argumentLabel, typeDescription: parameterType), aFormReadBy: form) {
 				return argument.argumentLabel
 			}
 			if let position = bodies[body].positionsByLabel[argument.argumentLabel]?.last,

@@ -1527,10 +1527,19 @@ struct NodeRecords: Sendable {
 			let ownAnswers = world.callAnswers(of: variant, at: position)
 			guard !ownAnswers.isEmpty, let key = builtAlike(variant) else { return ownAnswers }
 			let folded = foldedAnswersOfVariantsBuiltAlike ?? {
+				// The labels a type receives only if available that a variant of it is declared under: such a variant reads its
+				// own label `nil` while it is being built, which no call of another variant answers for it.
+				var ownLabelsByKey = [BuiltAlike: Set<String>]()
+				for variant in 0..<VariantID(world.variantCount) {
+					let declaration = world.declaration(of: variant)
+					if let key = builtAlike(variant), let label = world.property(of: declaration)?.label, world.scope(of: declaration).instantiable.dependencies.contains(where: { $0.property.label == label && $0.source == .received(onlyIfAvailable: true) }) {
+						ownLabelsByKey[key, default: []].insert(label)
+					}
+				}
 				var folded = [BuiltAlike: [WorldLabelID: TypeFactsCallAnswers]]()
 				for variant in 0..<VariantID(world.variantCount) {
 					guard let key = builtAlike(variant) else { continue }
-					for (offset, read) in world.reads(of: world.declaration(of: variant)).enumerated() where onlyIfAvailableAnswers.labelsAnsweredPerCall.contains(world.text(ofLabel: world.read(read).label)) {
+					for (offset, read) in world.reads(of: world.declaration(of: variant)).enumerated() where onlyIfAvailableAnswers.labelsAnsweredPerCall.contains(world.text(ofLabel: world.read(read).label)) && ownLabelsByKey[key]?.contains(world.text(ofLabel: world.read(read).label)) != true {
 						folded[key, default: [:]][world.read(read).label, default: []].formUnion(world.callAnswers(of: variant, at: offset))
 					}
 				}
@@ -1656,7 +1665,7 @@ struct NodeRecords: Sendable {
 				}
 			}
 			var formsTaken = [VariantID: [String: Property?]]()
-			for (reader, labels) in mockNamesReadApart.labelsReadSeenApart.sorted(by: { $0.key < $1.key }) where world.kind(of: world.declaration(of: reader)) == .constant || world.kind(of: world.declaration(of: reader)) == .alias {
+			for (reader, labels) in mockNamesReadApart.labelsReadSeenApart.sorted(by: { $0.key < $1.key }) where world.cycleFacts == nil || world.kind(of: world.declaration(of: reader)) == .constant || world.kind(of: world.declaration(of: reader)) == .alias {
 				for label in labels.sorted() {
 					let form: Property? = world.scope(of: world.declaration(of: reader)).instantiable.dependencies.lazy.compactMap { dependency -> Property? in
 						switch dependency.source {
@@ -2729,7 +2738,7 @@ struct NodeRecords: Sendable {
 			// made in takes the label as a parameter, which is what that body sees (`labelsReadAsCallersParameter`).
 			let isReadByCallersParameter = recordMaker.labelsReadAsCallersParameter.values.contains { $0.contains(argument.label) }
 				&& !(callingVariant >= 0 && cycleParameters(of: callingVariant).contains { $0.property.label == argument.label })
-			guard mockNamesReadApart.labelsReadSeenApart[variant]?.contains(argument.label) == true || isReadByCallersParameter,
+			guard mockNamesReadApart.labelsReadSeenApart[variant]?.contains(argument.label) == true || isReadByCallersParameter || world.cycleFacts == nil && labelsTakenForCalleesBeneath[variant]?.contains(where: { $0.label == argument.label }) == true,
 			      let names = mockNamesReadApart.namesApartSeenInBodies[callingVariant >= 0 ? callingVariant : world.rootVariant]?[argument.label],
 			      let name = [argument.property.typeDescription, argument.property.typeDescription.unwrapped].lazy.compactMap({ names[$0] }).first
 			else { return argument }
@@ -3265,10 +3274,19 @@ struct NodeRecords: Sendable {
 			// (`TypeKeyLayout.nameSeen(by:atEdge:)`).
 			if takesParametersWithoutCycle {
 				let ownLabel = world.property(of: declaration)?.label
+				let labelsSeenApart = mockNamesReadApart.labelsReadSeenApart[variant] ?? []
+				let rootNames = mockNamesReadApart.namesApartSeenInBodies[world.rootVariant] ?? [:]
 				callArguments = callArguments.map { argument in
-					argument.argumentLabel == ownLabel
-						? PlaceRead(argumentLabel: argument.argumentLabel, label: argument.argumentLabel, property: Property(label: argument.argumentLabel, typeDescription: argument.property.typeDescription), source: .nil)
-						: argument
+					if argument.argumentLabel == ownLabel {
+						return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.argumentLabel, property: Property(label: argument.argumentLabel, typeDescription: argument.property.typeDescription), source: .nil)
+					}
+					// A first call made in a body that sees the label under its own name records no name apart, but the mock
+					// root's body sees one, which a place there reads: the layout reads the name apart wherever no body
+					// between the place and the root's declares the label (`TypeKeyLayout.nameSeen(by:atEdge:)`).
+					guard argument.source == .binding(label: argument.argumentLabel), labelsSeenApart.contains(argument.argumentLabel),
+					      let name = rootNames[argument.argumentLabel].flatMap({ names in [argument.property.typeDescription, argument.property.typeDescription.unwrapped].lazy.compactMap { names[$0] }.first })
+					else { return argument }
+					return PlaceRead(argumentLabel: argument.argumentLabel, label: name, property: Property(label: name, typeDescription: argument.property.typeDescription), source: .binding(label: name), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 				}
 			}
 			var receivedFunction: (name: String, arguments: [PlaceRead], rebindings: [ClosingPlaceRecord])?
