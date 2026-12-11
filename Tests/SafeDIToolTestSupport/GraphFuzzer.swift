@@ -2648,6 +2648,13 @@ enum GraphFuzzerGenerator {
 	/// cycle's own; on in the draw's own rolls, which generate and compile `SelfScreen`'s mock.
 	@TaskLocal static var drawsTypeBuildingItselfBesideSendableChildWithDefault = false
 
+	/// Whether a graph may gain the shapes in which a read review of the generator found a value that differs from
+	/// 2.4.5's (`addingOnlyIfAvailableReadInCycleReenteredTwoWays`, and the passes after it). Off in the corpora, whose
+	/// graphs draw none of them until the generator hands each reader 2.4.5's value, since a corpus graph the line gets
+	/// wrong fails its oracles; on in the draws' own rolls, which generate and compile them, and in the value hunts, which
+	/// draw them so that they compare each reader with 2.4.5's from now on.
+	@TaskLocal static var drawsReadReviewFinds = false
+
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
 	///   default-valued parameters of a type's initializer, and the parameters of an extension's `instantiate(…)`,
@@ -3109,6 +3116,7 @@ enum GraphFuzzerGenerator {
 			mainActorBuilderRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.mainActorBuilderRandomSeedMask)
 			cycleMockBindingsRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.cycleMockBindingsRandomSeedMask)
 			sendableChildWithDefaultRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.sendableChildWithDefaultRandomSeedMask)
+			reenteredOnlyIfAvailableReadRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.reenteredOnlyIfAvailableReadRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3220,6 +3228,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingRootDeclaringWhatCycleMockBinds(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingTypeBuildingItselfBesideSendableChildWithDefault(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingOnlyIfAvailableReadInCycleReenteredTwoWays(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3782,6 +3792,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingTypeBuildingItselfBesideSendableChildWithDefault`'s choices: whether a graph gains
 		/// `SelfScreen`'s tree, and every shape of it.
 		private var sendableChildWithDefaultRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingOnlyIfAvailableReadInCycleReenteredTwoWays`'s choices: whether a graph gains `ReentryTop`'s
+		/// tree, and every shape of it.
+		private var reenteredOnlyIfAvailableReadRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -9699,6 +9712,89 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let sendableChildWithDefaultRandomSeedMask: UInt64 = 0x53656C6653637265
+
+		// MARK: An only-if-available read in a cycle re-entered two ways
+
+		/// Adds, to one base corpus graph in eight, `ReentryTop`'s tree: a cycle through builders that is re-entered both
+		/// beneath a type that instantiates a label and beneath one that does not, where the cycle's middle member reads that
+		/// label only if available. `ReentryTop`, whose mock is generated, builds `ReentryMiddle`, which reads
+		/// `reentryToken` only if available and builds `ReentryInner`, which instantiates `reentryToken` and builds
+		/// `ReentryTop` again, now and then through `ReentryHop`. Four graphs in five give `ReentryMiddle` a second route back,
+		/// `ReentrySide`, which builds `ReentryTop` with no `reentryToken` above it. So the `ReentryMiddle` built beneath
+		/// `ReentryInner` reads the token `ReentryInner` made, and the one built beneath `ReentrySide` reads none; 2.4.5's
+		/// mock hands each the token above it. A read review found a line that handed the first one the mock's own override
+		/// of the token instead (only with the second route). Half the graphs have `ReentryInner` receive `ReentryOther`,
+		/// which no type builds, so the mock builds it at its root, where `ReentryOther` reads the token only if available
+		/// and builds `ReentryReader`, which receives `reentryToken` in another type, `ReentryBadge`, so that the mock
+		/// names its parameters apart (beneath `ReentryInner`, the token it instantiates would hide the badge); half the graphs'
+		/// `ReentryToken` is not `@Instantiable`, so the mock takes it from its caller. The wrappers are `Sendable` where
+		/// the graph's are. Each type's properties are in an order of their own. `reenteredOnlyIfAvailableReadRandom` draws
+		/// only for this pass, after every other, and only in the base corpus.
+		private mutating func addingOnlyIfAvailableReadInCycleReenteredTwoWays(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, reenteredOnlyIfAvailableReadRandom.percentChance(12), GraphFuzzerGenerator.drawsReadReviewFinds else { return declarations }
+			var declarations = declarations
+			let isSendable = switch sendability {
+			case .nonSendable: false
+			case .sendable: true
+			case .mixed: reenteredOnlyIfAvailableReadRandom.percentChance(50)
+			}
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			func append(_ suffix: String, arguments: [String] = [], _ properties: [PropertyDeclaration], additionalDeclarations: [String] = []) {
+				var properties = properties
+				// Each type's properties in an order of their own, so that no order the generator relies on is always drawn.
+				for index in properties.indices.reversed() {
+					properties.swapAt(index, reenteredOnlyIfAvailableReadRandom.integer(in: 0...index))
+				}
+				declarations.append(TypeDeclaration(
+					name: name(suffix),
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: conformances,
+					additionalDeclarations: additionalDeclarations,
+				))
+			}
+			let instantiator = isSendable ? "SendableInstantiator" : "Instantiator"
+			func builder(_ suffix: String) -> PropertyDeclaration {
+				PropertyDeclaration(attribute: "@Instantiated", label: "reentry\(suffix)Builder", type: "\(instantiator)<\(name("Reentry" + suffix))>")
+			}
+			let token = name("ReentryToken")
+			let readsTokenIfAvailable = PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "reentryToken", type: token + "?")
+			let reentersTwoWays = reenteredOnlyIfAvailableReadRandom.percentChance(80)
+			let declaresTokenInAnotherType = reenteredOnlyIfAvailableReadRandom.percentChance(50)
+			let tokenIsInstantiable = reenteredOnlyIfAvailableReadRandom.percentChance(50)
+			let reentersThroughHop = reenteredOnlyIfAvailableReadRandom.percentChance(30)
+			append("ReentryTop", arguments: ["generateMock: true"], [builder("Middle")])
+			append("ReentryMiddle", [builder("Inner"), readsTokenIfAvailable] + (reentersTwoWays ? [builder("Side")] : []))
+			append("ReentryInner", [
+				reentersThroughHop ? builder("Hop") : builder("Top"),
+				PropertyDeclaration(attribute: "@Instantiated", label: "reentryToken", type: token),
+			] + (declaresTokenInAnotherType ? [PropertyDeclaration(attribute: "@Received", label: "reentryOther", type: name("ReentryOther"))] : []))
+			if reentersThroughHop {
+				append("ReentryHop", [builder("Top")])
+			}
+			if reentersTwoWays {
+				append("ReentrySide", [builder("Top")])
+			}
+			if declaresTokenInAnotherType {
+				append("ReentryOther", [readsTokenIfAvailable, PropertyDeclaration(attribute: "@Instantiated", label: "reentryReader", type: name("ReentryReader"))])
+				append("ReentryReader", [PropertyDeclaration(attribute: "@Received", label: "reentryToken", type: name("ReentryBadge"))])
+				append("ReentryBadge", [])
+			}
+			if tokenIsInstantiable {
+				append("ReentryToken", [])
+			} else {
+				// Declared beside `ReentryTop`, as a type no tree builds, so the mock takes it from its caller.
+				let index = declarations.count - 1
+				declarations[index].additionalDeclarations.append("public final class \(token): Sendable {\n\tpublic init() {}\n}")
+			}
+			return declarations
+		}
+
+		private static let reenteredOnlyIfAvailableReadRandomSeedMask: UInt64 = 0x5265656E7472794F
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
