@@ -197,6 +197,17 @@ extension NodeRecords {
 		return (places, true)
 	}
 
+	/// Whether `declaration` is built in a `@Sendable` function of a public mock that more than one parent calls: the mock
+	/// declares the function once, at the top of its body, so where a hole beneath it is reached along several paths, its
+	/// member calls read the struct each parent binds before its place (`memberCallPlaces(of:in:seamHoles:heldInstanceProperties:)`)
+	/// rather than the struct of the first path's place, which the other paths' calls do not hand it. A node on a cycle is
+	/// placed on each path, as its cycle's functions are handed the struct of each route
+	/// (`mockRouteParameters(in:slots:seamHoles:heldInstanceProperties:)`), or refused where they are not
+	/// (`checkPublicMockHolesBeneathEnteredPlaces(in:slots:seamHoles:heldInstanceProperties:)`).
+	static func isOneSendableFunctionOfEveryPath(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+		world.mockRootNames.publicMock != nil && !world.hasExactlyOneParent(declaration) && !world.isOnCycle(declaration) && isBuiltInSendableFunction(declaration, in: world)
+	}
+
 	/// The member calls of builder structs at the top of `declaration`'s `@Sendable` function, where its parents enter it by
 	/// routes of their own (`mockRouteParameters(in:slots:seamHoles:heldInstanceProperties:)`): each call that reads a
 	/// struct of the route is made with the closure the function is handed, and every other is made on the struct a call
@@ -237,12 +248,13 @@ extension NodeRecords {
 		seamHoles: SeamHoles,
 		heldInstanceProperties: HeldInstanceProperties,
 	) -> [GeneratedCode] {
-		memberCallsReadingStructsOfRoute(to: declaration, from: parent, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties).map { binding in
+		let routePath = pathFacts(of: declaration, under: parent, in: world, heldInstanceProperties: heldInstanceProperties).path
+		return memberCallsReadingStructsOfRoute(to: declaration, from: parent, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties).map { binding in
 			let levelName = levelName(readBy: binding.bindingName)
 			let parentName = binding.memberCall.parentName
 			let line = "let \(levelName) = \(parentName)"
 			let record = AliasPlaceRecord(
-				property: Property(label: levelName, typeDescription: .simple(name: levelName)),
+				property: Property(label: levelName, typeDescription: structType(named: parentName, along: routePath, seamHoles: seamHoles)),
 				fulfillingProperty: nil,
 				text: line,
 				reads: [bindingRead(of: parentName)],
@@ -264,7 +276,19 @@ extension NodeRecords {
 		seamHoles: SeamHoles,
 		heldInstanceProperties: HeldInstanceProperties,
 	) -> [SeamHoles.ValuesBinding] {
-		let bindings = seamHoles.memberCallsInsideFunction(at: pathFacts(of: declaration, under: parent, in: world, heldInstanceProperties: heldInstanceProperties).path)
+		memberCallsReadingStructsOfRoute(to: declaration, through: [parent], in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
+	}
+
+	/// `memberCallsReadingStructsOfRoute(to:from:in:seamHoles:heldInstanceProperties:)` along `parents`, `declaration`'s
+	/// parent first.
+	private static func memberCallsReadingStructsOfRoute(
+		to declaration: DeclarationID,
+		through parents: [DeclarationID],
+		in world: some NodeRecordSources,
+		seamHoles: SeamHoles,
+		heldInstanceProperties: HeldInstanceProperties,
+	) -> [SeamHoles.ValuesBinding] {
+		let bindings = seamHoles.memberCallsInsideFunction(at: pathFacts(of: declaration, through: parents, in: world, heldInstanceProperties: heldInstanceProperties).path)
 		let namesBoundHere = Set(bindings.map(\.bindingName))
 		return bindings.filter { !namesBoundHere.contains($0.memberCall.parentName) }
 	}
@@ -280,9 +304,10 @@ extension NodeRecords {
 	/// function that takes the places (`MockRouteParameter`): the function is declared once, at the top of the mock's body,
 	/// so it cannot read the struct each such parent's place binds, and reads the one its caller hands it instead. Each
 	/// node that takes the places and hands them on to such a node takes them too, and hands on the ones it was handed:
-	/// it is keyed here with the node's closures. A node left out, as where a node that hands the places on to such a node
-	/// is entered from outside them as well, keeps reading the struct of its first route, and the walk refuses a hole
-	/// beneath it (`checkPublicMockHolesBeneathEnteredPlaces(in:slots:)`).
+	/// it is keyed here with the node's closures. A parent outside that enters such a node above the node hands a closure
+	/// that makes the member calls of the functions between, on its own route's struct, as those functions would. A node
+	/// left out, as where one parent enters two of the functions, keeps reading the struct of its first route, and the
+	/// walk refuses a hole beneath it (`checkPublicMockHolesBeneathEnteredPlaces(in:slots:seamHoles:heldInstanceProperties:)`).
 	static func mockRouteParameters(
 		in world: some NodeRecordSources,
 		slots: MockEnteredSlots,
@@ -297,39 +322,61 @@ extension NodeRecords {
 			// Every struct of one level of the `@Sendable` family is the same to the member calls made on it, whatever route
 			// reached it: its cases carry no values (`memberCallPlaces(of:in:seamHoles:heldInstanceProperties:)`).
 			guard bindings.contains(where: { !namesBoundHere.contains($0.memberCall.parentName) }), bindings.allSatisfy({ $0.fields.isEmpty && $0.carrierUse == nil && $0.formsRunAfter == nil && !$0.isLetChild }) else { continue }
-			// The functions that hand the places on to the node, and the parents outside them, each of which enters the node.
+			// The functions that hand the places on to the node, each with the parents from the node's up to it, and the parents
+			// outside them, each of which enters one of them, with the parents from the node's up to it.
 			var handingOn = [node]
-			var entries = [DeclarationID]()
+			var routeByFunction: [DeclarationID: [DeclarationID]] = [node: []]
+			var entries = [(parent: DeclarationID, route: [DeclarationID])]()
 			var pending = [node]
+			// Whether the node is entered only through these functions, each parent outside them entering one of them once.
 			var entersOnlyTheNode = true
 			while let visited = pending.popLast() {
+				let route = routeByFunction[visited, default: []]
 				for parent in world.parents(of: visited).map(\.parent) {
 					if takesMockEnteredPlaces(parent, in: slots) {
 						guard !handingOn.contains(parent) else { continue }
 						handingOn.append(parent)
+						routeByFunction[parent] = route + [parent]
 						pending.append(parent)
-					} else if visited == node, !readsConfigurationOfEnteredPlaces(parent, slots: slots) {
-						guard !entries.contains(parent) else { continue }
-						entries.append(parent)
 					} else {
-						entersOnlyTheNode = false
+						// A parent that reads its configuration of the places, or that enters two of the functions, which would hand
+						// each the struct of its route to the node, is no entry of its own route.
+						guard !readsConfigurationOfEnteredPlaces(parent, slots: slots), !entries.contains(where: { $0.parent == parent }) else {
+							entersOnlyTheNode = false
+							continue
+						}
+						entries.append((parent, route + [parent]))
 					}
 				}
 			}
 			guard entersOnlyTheNode, entries.count > 1 else { continue }
 			var calls = [(binding: SeamHoles.ValuesBinding, valueByEntry: [DeclarationID: ValuePath])]()
-			for entry in entries {
-				let routeBindings = memberCallsReadingStructsOfRoute(to: node, from: entry, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
-				let routePath = pathFacts(of: node, under: entry, in: world, heldInstanceProperties: heldInstanceProperties).path
+			var readsStructsOfItsRoute = true
+			for (entry, route) in entries {
+				let routeBindings = memberCallsReadingStructsOfRoute(to: node, through: route, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
+				let routePath = pathFacts(of: node, through: route, in: world, heldInstanceProperties: heldInstanceProperties).path
+				// The member calls at the top of each function the route hands the places on through, which a parent entering
+				// one above the node does not make: the closure makes them, down to the node's level.
+				var bindingsOnRoute = [String: SeamHoles.ValuesBinding]()
+				for (index, function) in route.dropLast().enumerated() {
+					let functionPath = pathFacts(of: function, through: Array(route.dropFirst(index + 1)), in: world, heldInstanceProperties: heldInstanceProperties).path
+					for binding in seamHoles.memberCallsInsideFunction(at: functionPath) {
+						bindingsOnRoute[binding.bindingName] = binding
+					}
+				}
 				for (index, binding) in routeBindings.enumerated() {
 					// The struct is read as the route's binding of it declares it, and the struct of the case's values is spelled
 					// `.init()`, since each route's level declares its own.
-					let structName = binding.memberCall.parentName
-					let structType = (0...routePath.count).reversed().lazy.compactMap { length in
-						(seamHoles.memberCallsInsideFunction(at: Array(routePath.prefix(length))) + seamHoles.valuesBindings(at: Array(routePath.prefix(length)))).first { $0.bindingName == structName }?.boundType
-					}.first ?? .simple(name: structName)
+					var structName = binding.memberCall.parentName
+					var memberCalls = ".\(binding.memberCall.caseName)(.init())"
+					while let bindingOnRoute = bindingsOnRoute.removeValue(forKey: structName) {
+						readsStructsOfItsRoute = readsStructsOfItsRoute && bindingOnRoute.fields.isEmpty && bindingOnRoute.carrierUse == nil && bindingOnRoute.formsRunAfter == nil && !bindingOnRoute.isLetChild
+						memberCalls = ".\(bindingOnRoute.memberCall.caseName)(.init())" + memberCalls
+						structName = bindingOnRoute.memberCall.parentName
+					}
+					let structType = structType(named: structName, along: routePath, seamHoles: seamHoles)
 					let structRead = PlaceRead(argumentLabel: structName, label: structName, property: Property(label: structName, typeDescription: structType), source: .binding(label: structName))
-					let value = ValuePath.spliced([.text("{ "), .value(.read(structRead)), .text(".\(binding.memberCall.caseName)(.init()) }")])
+					let value = ValuePath.spliced([.text("{ "), .value(.read(structRead)), .text("\(memberCalls) }")])
 					if index < calls.count {
 						calls[index].valueByEntry[entry] = value
 					} else {
@@ -338,7 +385,7 @@ extension NodeRecords {
 				}
 			}
 			// Parents whose routes bind one struct, above every place of the node, hand it nothing: it reads that struct.
-			guard !calls.isEmpty, calls.allSatisfy({ call in call.valueByEntry.count == entries.count && Set(call.valueByEntry.values).count > 1 }) else { continue }
+			guard readsStructsOfItsRoute, !calls.isEmpty, calls.allSatisfy({ call in call.valueByEntry.count == entries.count && Set(call.valueByEntry.values).count > 1 }) else { continue }
 			let parameters = calls.map { call in
 				MockRouteParameter(
 					name: "\(call.binding.bindingName)_route",
@@ -352,6 +399,35 @@ extension NodeRecords {
 			}
 		}
 		return parametersByDeclaration
+	}
+
+	/// The type of the struct a route's binding `structName` declares, read along `path` from its end, or the name itself
+	/// where no binding on the path declares it.
+	private static func structType(named structName: String, along path: [Property], seamHoles: SeamHoles) -> TypeDescription {
+		(0...path.count).reversed().lazy.compactMap { length in
+			(seamHoles.memberCallsInsideFunction(at: Array(path.prefix(length))) + seamHoles.valuesBindings(at: Array(path.prefix(length)))).first { $0.bindingName == structName }?.boundType
+		}.first ?? .simple(name: structName)
+	}
+
+	/// Whether `node`'s function, in a public mock's world whose `@Sendable` functions are handed the places its cycles
+	/// enter, makes no member call on a route to a hole's place on a struct it does not bind itself
+	/// (`SeamHoles.memberCallsInsideFunction(at:)`), as where the hole's family is not `@Sendable` and each parent makes
+	/// the member call before `node`'s place, under the name of `node`'s level: the function reads no struct one parent's
+	/// route binds and another's does not. Each parent's route is asked: the one function stands for the place of every
+	/// route, and a route along which it would read a struct another parent's body binds makes it read one.
+	static func readsNoStructOfARoute(
+		_ node: DeclarationID,
+		in world: some NodeRecordSources,
+		slots: MockEnteredSlots?,
+		seamHoles: SeamHoles?,
+		heldInstanceProperties: HeldInstanceProperties,
+	) -> Bool {
+		guard let slots, slots.placesMustBeSendable, let seamHoles else { return false }
+		return world.parents(of: node).allSatisfy { parent in
+			let bindings = seamHoles.memberCallsInsideFunction(at: pathFacts(of: node, under: parent.parent, in: world, heldInstanceProperties: heldInstanceProperties).path)
+			let namesBoundHere = Set(bindings.map(\.bindingName))
+			return bindings.allSatisfy { namesBoundHere.contains($0.memberCall.parentName) }
+		}
 	}
 
 	/// The name each parent binds the struct the member call binding `bindingName` is made on under, before the shared
@@ -442,12 +518,22 @@ extension NodeRecords {
 		in world: some NodeRecordSources,
 		heldInstanceProperties: HeldInstanceProperties,
 	) -> (path: [Property], lazilyInstantiatedInstanceProperties: Set<Property>) {
+		pathFacts(of: declaration, through: parent.map { [$0] } ?? [], in: world, heldInstanceProperties: heldInstanceProperties)
+	}
+
+	/// `pathFacts(of:under:in:heldInstanceProperties:)` along `givenParents`, `declaration`'s parent first, then through
+	/// each node's first parent.
+	private static func pathFacts(
+		of declaration: DeclarationID,
+		through givenParents: [DeclarationID],
+		in world: some NodeRecordSources,
+		heldInstanceProperties: HeldInstanceProperties,
+	) -> (path: [Property], lazilyInstantiatedInstanceProperties: Set<Property>) {
 		var path = [Property]()
 		var scopesAbove = [DeclarationID]()
 		var node = declaration
-		var givenParent = parent
-		while node != world.rootDeclaration, let property = world.property(of: node), let parent = givenParent ?? world.parents(of: node).first?.parent {
-			givenParent = nil
+		var remainingParents = givenParents[...]
+		while node != world.rootDeclaration, let property = world.property(of: node), let parent = remainingParents.popFirst() ?? world.parents(of: node).first?.parent {
 			path.append(contentsOf: sitePathSegment(to: node, building: property, from: parent, in: world, isEdge: { _ in true }).reversed())
 			node = parent
 			scopesAbove.append(node)
@@ -469,8 +555,9 @@ extension NodeRecords {
 	/// (`SeamSignature.Hole.pathBeforePropertyInItsFill`): the seam that holds the hole, where the called seam passes it up,
 	/// and the properties from that seam's root to the hole's owner. A call's fills are its edges after its properties'.
 	/// - Parameter isEdge: Whether the edge to `declaration` at the offset given is the one the path takes. A path that
-	///   reaches the fill along its one parent takes its first edge to it; a fill shared by two holes of the call, one built
-	///   in a `@Sendable` function and one not, is two variants, each its own edge's (`NodeRecords+SeamHolePaths`).
+	///   reaches the fill along its one parent takes its first edge to it; a walk of the paths to holes reached along several
+	///   takes the edge of the body's entry it walks, or its case's first fill's, since two fills of one call can be one
+	///   variant (`NodeRecords.pathEdgeOffsets(ofEntriesFollowing:from:in:)`).
 	static func sitePathSegment(to declaration: DeclarationID, building property: Property, from parent: DeclarationID, in world: some NodeRecordVariantFacts, isEdge: (_ edgeOffset: Int) -> Bool) -> [Property] {
 		let scope = world.scope(of: parent)
 		let edges = world.edges(from: parent)
@@ -641,7 +728,10 @@ extension NodeRecords {
 	/// `T` closes on the `T` above it. Both are values of the one scope type of `T`'s level, so the function takes one
 	/// closure from what it holds to that type, and each call makes the closure from what it holds: from the payload its
 	/// edge binds, or from the payload it holds itself. A call that holds neither takes the closure from its own callers
-	/// (`edgeBindingParametersByVariant`'s fold).
+	/// (`edgeBindingParametersByVariant`'s fold). A function that holds `T`'s payload, which a call from a function that
+	/// takes the closure binds, takes the closure too and hands it on, so that each lap makes `T`'s payload from its own
+	/// values where the one function is also called apart from the loop, whose call makes the closure from the payload it
+	/// binds for `T`, unless that call's body also makes the closure from `C`'s payload, which would declare it twice.
 	struct SeamPayloadMaker {
 		/// The binding of the payload the function makes, as its tree binds it on the edge to the call.
 		let binding: SeamHoles.ValuesBinding
