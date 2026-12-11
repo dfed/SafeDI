@@ -2380,23 +2380,22 @@ extension DependencyTreeGenerator {
 	/// body reads one outside every such function. Laid out without one, every type that declares it binds it to `nil`, so
 	/// the body's statements are `lowered`'s exactly where `lowered` reads it nowhere but inside such functions, where it
 	/// binds it to `nil` too. Such an override sets nothing: `mock()` drops it where only uncertain visits name it, as
-	/// 2.4.5's took none, and the root is refused where a certain visit outside names it, which 2.4.5's tree read. One
-	/// lowering per such property, from the world built whole, since a clean world's rows were laid out with them. `nil`
-	/// where the root has none, is named from no graph, or every body that may reads them.
+	/// 2.4.5's took none. A property a certain visit outside names is read there, as 2.4.5's tree read it: the layout
+	/// reads each view keyed by whether it is inside a decorated function (`variantsDecoratedWhereViewsReadApart()`), so a
+	/// body outside every such function reads the override, and its lowering is not tried. One lowering per property only
+	/// uncertain visits name, from the world built whole, since a clean world's rows were laid out with them. `nil` where
+	/// the root has none, is named from no graph, or every body that may reads them.
 	static func loweringDroppingOverridesNoBodyReads(of unbuilt: UnbuiltMockRoot, of instantiable: Instantiable, lowered: UnbuiltMockRootLowering, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], prelaidRows: PrelaidRows?, context: ScopeGenerator.MockContext) throws -> UnbuiltMockRootLowering? {
 		let candidates = unbuilt.treeNames.names.unavailableDependencyPropertiesUncertainVisitsName
 		guard !candidates.isEmpty, let statements = lowered.result?.laidOutStatements else { return nil }
 		let onlyUncertain = Set(unbuilt.treeNames.names.unavailableDependencyPropertiesOnlyUncertainVisitsName)
 		var unread = Set<Property>()
 		var loweringWithoutUnread: UnbuiltMockRootLowering?
-		for property in candidates {
+		for property in candidates where onlyUncertain.contains(property) {
 			let dropped = unbuilt.droppingOverrides(of: [property], of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults)
 			guard let names = dropped.completeNames(of: instantiable, cycleEdges: context.cycleEdges, sendableConfigurationTypeNames: context.sendableConfigurationTypeNames) else { return nil }
 			let lowering = try lowering(of: dropped, of: instantiable, names: names, cleanWorld: { nil }, ownHomeCallWorld: nil, prelaidRows: prelaidRows, context: context, oracle: nil)
 			guard lowering.result?.laidOutStatements == statements else { continue }
-			guard onlyUncertain.contains(property) else {
-				return UnbuiltMockRootLowering(result: nil, path: .worldBuiltWhole, refusal: .sendable, oracleDifference: nil)
-			}
 			unread.insert(property)
 			loweringWithoutUnread = lowering
 		}
