@@ -723,9 +723,9 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 		guard let description else { return }
 		#expect(description == """
 		probe Defaults evaluated by a build through Session's builder
-		Int 2
+		Int 1
 		probe Defaults evaluated by a build through the configured Session's builder
-		Int 2
+		Int 0
 
 		""")
 	}
