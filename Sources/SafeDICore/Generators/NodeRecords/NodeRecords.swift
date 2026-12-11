@@ -569,7 +569,9 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 			NodeRecordParentChainAnswers(readsOverridesOfChildCapturingLocal: $0, isBeneathSendableNodeHandedItsConfiguration: $1)
 		}
 		if NodeRecords.readsOverridesIntoLocal(in: self) {
-			takenNodeNames = NodeRecords.takenNames(in: self)
+			let takenNames = NodeRecords.takenNames(in: self)
+			takenNodeNames = takenNames
+			capturedOverridesLocalNames = NodeRecords.capturedOverridesLocalNames(in: self, taken: takenNames)
 			builtInsideSendableFunctionAnswers = NodeRecords.builtInsideSendableFunctionAnswers(in: self)
 			reachedInsideSendableFunctionAnswers = NodeRecords.reachedInsideSendableFunctionAnswers(in: self)
 		} else {

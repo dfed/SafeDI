@@ -301,6 +301,7 @@ struct TypeFactsGraph: Sendable {
 		var builtInsideSendableFunctionAnswers = [Bool]()
 		var reachedInsideSendableFunctionAnswers = [Bool]()
 		var takenNodeNames: Set<String>?
+		var capturedOverridesLocalNames: Set<String>?
 		var variants: TypeFactsVariants
 		var oneFunctionGroups: [[Int]]
 		var variantBuildsInSendableFunction: [Bool]
@@ -886,6 +887,14 @@ struct TypeFactsGraph: Sendable {
 	var takenNodeNames: Set<String>? {
 		get { storage.fields.takenNodeNames }
 		set { changeFields { $0.takenNodeNames = newValue } }
+	}
+
+	/// The locals of the root's children that capture their own (`NodeRecords.capturedOverridesLocalNames(in:taken:)`),
+	/// found with `takenNodeNames` ahead of a walk where a node reads its override into a local, after the mock root's
+	/// names, which their bound labels read, are set (`answerOverridesLocalParentChains()`); `nil` until then.
+	var capturedOverridesLocalNames: Set<String>? {
+		get { storage.fields.capturedOverridesLocalNames }
+		set { changeFields { $0.capturedOverridesLocalNames = newValue } }
 	}
 
 	/// The variants of the world's bodies, answered by what each node binds at its edges (`answers(of:reads:…)`).
