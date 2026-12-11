@@ -267,7 +267,7 @@ extension ScopeGenerator {
 	/// otherwise to `construction`.
 	static func passing(_ parameterName: String, orBuilding construction: String) -> String {
 		// A name tried first only where a flag is set (`tryingFirst(_:whereSet:)`) spells the flag in the condition.
-		if let gate = parameterName.range(of: Self.triedFirstGateSeparator) {
+		if let gate = parameterName.range(of: triedFirstGateSeparator) {
 			let name = parameterName[gate.upperBound...]
 			return "if \(parameterName[..<gate.lowerBound]), let \(name) { \(name) } else { \(construction) }"
 		}
