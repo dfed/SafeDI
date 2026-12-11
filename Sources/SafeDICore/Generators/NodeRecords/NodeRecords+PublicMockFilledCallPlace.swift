@@ -295,6 +295,11 @@ extension NodeRecords {
 			reenteredRecord.argumentValues[reenteredRecord.arguments.count - 1] = nil
 			reenteredRecord.arguments.removeLast()
 		}
+		// Nor does it read the override closure that builds the called type where the called mock takes no overrides: the
+		// body that builds it again inside the fill holds no configuration, and the walk calls the mock with none.
+		if !call.takesOverrides {
+			reenteredRecord.alternatives = []
+		}
 		var reentered = AliasPlaceRecord(property: record.property, fulfillingProperty: nil, text: "", reads: reads)
 		reentered.declaredFunctionNames = [record.functionName]
 		reentered.call = InPlaceCall(record: reenteredRecord, statementsBeforeLeadingStatement: [], statementsAfterLeadingStatement: receivesBoundAgain.map(\.place))
