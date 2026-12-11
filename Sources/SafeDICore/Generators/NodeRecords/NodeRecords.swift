@@ -2838,8 +2838,11 @@ struct NodeRecords: Sendable {
 				&& !(callingVariant >= 0 && cycleParameters(of: callingVariant).contains { $0.property.label == argument.label })
 			// A body that takes the label as a parameter providing the form the call passes sees that parameter, its nearest
 			// declaration, whatever the mock root names apart above it, as the walk's function reads its own parameter.
+			// Not where the body's own type has a dependency of the label that provides no such form: the body's name is that
+			// dependency, so the call passes what the mock root names apart, as the walk does.
 			let callingVariantIsRoot = callingVariant < 0 || callingVariant == world.rootVariant
-			if !callingVariantIsRoot, cycleParameters(of: callingVariant).contains(where: { $0.property.label == argument.label && ScopeGenerator.provides($0.property, aFormReadBy: argument.property) }) {
+			if !callingVariantIsRoot, cycleParameters(of: callingVariant).contains(where: { $0.property.label == argument.label && ScopeGenerator.provides($0.property, aFormReadBy: argument.property) }),
+			   !world.scope(of: world.declaration(of: callingVariant)).instantiable.dependencies.contains(where: { $0.property.label == argument.label && !ScopeGenerator.provides($0.property, aFormReadBy: argument.property) }) {
 				return argument
 			}
 			// The root's body sees a lazy wrapper `mock()` makes of a value it takes under the wrapper's name apart: a call there
