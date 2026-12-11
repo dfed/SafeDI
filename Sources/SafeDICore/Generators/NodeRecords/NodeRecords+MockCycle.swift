@@ -153,13 +153,15 @@ extension NodeRecords {
 			mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)
 		}
 		let value: ValuePath = if slots.readsFieldBeforeNearest, mockEnteredSlot(of: declaration, in: slots) != nil {
-			// Its own field before the nearest of its type (`MockEnteredSlots.readsFieldBeforeNearest`).
+			// Its own field before the nearest of its type (`MockEnteredSlots.readsFieldBeforeNearest`), unless a place of a
+			// slot the walk keys as this one is entered above (`MockEnteredSlots.slotsSharingWalkKeyBySlot`).
 			.callHanding(
 				ReservedName.mockEnteringFieldFirstFunctionName,
 				of: entered,
 				slot: Int(slots.slotIndexByDeclaration[Int(declaration)]),
 				value: configuration,
 				flags: ownFieldLeftOut ? [ReservedName.mockEnteringOwnFieldLeftOutArgumentLabel] : [],
+				slots: slots.slotsSharingWalkKey(with: declaration).map { (ReservedName.mockEnteringSharingWalkKeyArgumentLabel, $0) },
 			)
 		} else if let slot = mockEnteredSlot(of: declaration, in: slots) {
 			.callHanding(
