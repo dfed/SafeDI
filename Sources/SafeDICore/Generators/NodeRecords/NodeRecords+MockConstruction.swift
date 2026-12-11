@@ -360,7 +360,36 @@ extension NodeRecords {
 					? .spliced([.value(.passedArgument(argument.label)), .text("()")])
 					: .passedArgument(argument.label)
 			}
+			// Then the builder and fields, or the override closure, of each leaf it builds in place, which the leaf's
+			// construction reads.
+			record.passedArguments += locals.leaves.flatMap(\.arguments).map { argument in
+				PassedArgument(parameterName: argument.parameterName, type: argument.local.local.property.typeDescription, value: .read(argument.local.local), staysOutsideSendableFunctions: false)
+			}
 			record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: .passedArgument(builderName))
+		} else if let parameters = publicMockLeafParameters(of: declaration, in: world, slots: enteredSlots), let builder = parameters.first {
+			// A leaf of such a node reads what its parent's function takes for it (`publicMockExtractionLocals(handedBy:to:in:slots:)`):
+			// a configured leaf's function takes its builder and fields from those parameters, and any other leaf calls its
+			// override closure.
+			if isConfigured {
+				let builderName = ReservedName.configurationBuilderPropertyName
+				record.passedArguments = [PassedArgument(parameterName: builderName, type: builder.type, value: .passedArgument(builder.name), staysOutsideSendableFunctions: false)]
+				for ((position, argument), field) in zip(fieldArguments, parameters.dropFirst()) {
+					record.passedArguments.append(PassedArgument(parameterName: argument.label, type: field.type, value: .passedArgument(field.name), staysOutsideSendableFunctions: false))
+					record.argumentValues[position] = mockConfigurationStoresAsClosure(argument, storesFieldsAsClosures: storesFieldsAsClosures)
+						? .spliced([.value(.passedArgument(argument.label)), .text("()")])
+						: .passedArgument(argument.label)
+				}
+				record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: .passedArgument(builderName))
+			} else {
+				record.passedArguments = []
+				record.alternatives = [ConstructionAlternative(
+					closure: .passedArgument(builder.name),
+					bindingName: ReservedName.configurationBuilderPropertyName,
+					requiresAbsent: [],
+					use: .calledWithConstructionArguments,
+					resultWrapper: nil,
+				)]
+			}
 		} else if isConfigured {
 			// A public mock's `SafeDIOverrides` is not `Sendable`, so a `@Sendable` function reads a local of each member it
 			// reads, which its parent's body binds before it (`publicMockSendableBindingPlaces(of:record:in:slots:)`). A function that
