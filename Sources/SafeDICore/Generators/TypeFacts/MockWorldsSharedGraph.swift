@@ -502,23 +502,25 @@ struct MockWorldsSharedGraph: Sendable {
 		let inputs = topGraphInputs ?? rebuiltTopGraphInputs()
 		let topWidth = FreedMemory.knob("SAFEDI_EXP_TOPWIDTH").flatMap { Int($0) }
 		let made: [MockWorldTopGraph] = if let topWidth {
-			(try? await BoundedConcurrency.map(worldsToMake, width: topWidth) { world, _ in
+			await (try? BoundedConcurrency.map(worldsToMake, width: topWidth) { world, _ in
 				GenerationWork.record(1, by: .buildingMockWorldTopGraphInTask)
 				return MockWorldTopGraph(world: world, graph: Self.builtTopGraph(ofWorld: world, from: inputs))
 			}) ?? []
-		} else { await withTaskGroup(of: MockWorldTopGraph.self, returning: [MockWorldTopGraph].self) { taskGroup in
-			for world in worldsToMake {
-				taskGroup.addTask {
-					GenerationWork.record(1, by: .buildingMockWorldTopGraphInTask)
-					return MockWorldTopGraph(world: world, graph: Self.builtTopGraph(ofWorld: world, from: inputs))
+		} else {
+			await withTaskGroup(of: MockWorldTopGraph.self, returning: [MockWorldTopGraph].self) { taskGroup in
+				for world in worldsToMake {
+					taskGroup.addTask {
+						GenerationWork.record(1, by: .buildingMockWorldTopGraphInTask)
+						return MockWorldTopGraph(world: world, graph: Self.builtTopGraph(ofWorld: world, from: inputs))
+					}
 				}
+				var made = [MockWorldTopGraph]()
+				for await finished in taskGroup {
+					made.append(finished)
+				}
+				return made
 			}
-			var made = [MockWorldTopGraph]()
-			for await finished in taskGroup {
-				made.append(finished)
-			}
-			return made
-		} }
+		}
 		for topGraph in made {
 			topGraphsBeforeRounds[topGraph.world] = topGraph.graph
 		}
