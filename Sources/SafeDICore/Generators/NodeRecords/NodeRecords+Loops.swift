@@ -1460,9 +1460,9 @@ extension NodeRecords {
 			let caller = world.declaration(of: VariantID(variant))
 			for case let .closer(closingOn: callee, building: _) in variantEntries {
 				let member = world.declaration(of: callee)
+				// A loop of `@Sendable` members is handed the struct its level binds, read under the parameter's own name.
 				guard let argument = mockCloserLevelArgument(closingOn: member, from: caller, in: world, levels: levels, slots: slots),
-				      case let .passedArgument(name) = argument.value,
-				      name == argument.parameterName,
+				      let name = mockLevelReadUnderItsOwnName(argument),
 				      !takesLevel(named: name, caller, in: world, levels: levels),
 				      carried[caller]?.argument.parameterName != name
 				else { continue }
@@ -1509,6 +1509,20 @@ extension NodeRecords {
 		return carried
 	}
 
+	/// The name of the level a closer's level argument reads as the level its body was handed: the parameter of that name,
+	/// or, for a loop of `@Sendable` members, the struct of that name its level binds (`sendableStructLocal(named:typed:)`).
+	/// `nil` where the argument hands another value.
+	private static func mockLevelReadUnderItsOwnName(_ argument: PassedArgument) -> String? {
+		switch argument.value {
+		case let .passedArgument(name) where name == argument.parameterName:
+			name
+		case let .read(read) where read.label == argument.parameterName:
+			read.label
+		case .passedArgument, .read, .memberRead, .rootDeclaration, .call, .implicitMemberCall, .emptyInitialization, .spliced:
+			nil
+		}
+	}
+
 	/// The level's overrides a declaration takes only to hand on (`mockLoopLevelCarriers(entries:in:levels:slots:)`): what each
 	/// call of its function hands it, and what a level of the loop that builds it beside the chain hands it there.
 	struct MockLoopLevelCarrier {
@@ -1536,10 +1550,13 @@ extension NodeRecords {
 
 	/// What a mock's call of a declaration that carries a level's overrides (`mockLoopLevelCarriers(entries:in:levels:slots:)`),
 	/// made in `caller`'s body, hands its function: the overrides `caller` hands its children where the level builds the
-	/// declaration, else the level `caller` was itself handed under the same name.
-	static func mockCarriedLevelArgument(_ carried: PassedArgument?, handedBy caller: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> PassedArgument? {
-		carried.map { carried in
-			PassedArgument(parameterName: carried.parameterName, type: carried.type, value: carried.value.resolvingHandedToChildrenByPlacingBody(to: mockOverridesOfChildren(of: caller, in: world, slots: slots)), staysOutsideSendableFunctions: carried.staysOutsideSendableFunctions)
+	/// declaration, or where `caller` is the level itself, whose body takes no level under the carried name, as the mock
+	/// root that is the loop's home does not; else the level `caller` was itself handed under the same name.
+	static func mockCarriedLevelArgument(_ carrier: MockLoopLevelCarrier?, handedBy caller: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, levels: MockLoopLevels, slots: MockEnteredSlots?) -> PassedArgument? {
+		carrier.map { carrier in
+			let carried = carrier.argument
+			let value = levels.parameterNameByLevel[caller] == carried.parameterName && carried.value == .passedArgument(carried.parameterName) ? carrier.handedByLevel : carried.value
+			return PassedArgument(parameterName: carried.parameterName, type: carried.type, value: value.resolvingHandedToChildrenByPlacingBody(to: mockOverridesOfChildren(of: caller, in: world, slots: slots)), staysOutsideSendableFunctions: carried.staysOutsideSendableFunctions)
 		}
 	}
 
