@@ -761,6 +761,56 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToFunctionOfLabelItsOwnPlaceDeclares_whenCloserIsBeneathAnotherDeclarationOfTheLabel() async throws {
+		// `T2` builds `t0: T0` beneath the root's own `t0`, by a call of the function the root's `t0` places. The `T1` beneath
+		// reads `t0` only if available, and the place being built hides every `t0` above it, so the call passes `nil`, as the
+		// tree does, though the function's place sees the root's `t0` too.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let t0: T0", "@Instantiated let t1: T0", "@Instantiated let t3: T3"]),
+				seamFixtureType(named: "T0", isFinalClass: true, declarations: ["@Instantiated let t1Builder: Instantiator<T1>"]),
+				seamFixtureType(named: "T1", isFinalClass: true, declarations: ["@Received(fulfilledByDependencyNamed: \"t0\", ofType: T0.self, onlyIfAvailable: true) let t1: T0?"]),
+				seamFixtureType(named: "T2", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let t1: T0?", "@Instantiated let t0: T0"]),
+				seamFixtureType(named: "T3", isFinalClass: true, declarations: ["@Instantiated let t2: T2", "@Received(onlyIfAvailable: true) let t0: T0?"]),
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_t0(t0: T0?) -> T0 {
+			            let t1Builder = Instantiator<T1> {
+			                __safeDI_t1Builder(t0: t0)
+			            }
+			            return T0(t1Builder: t1Builder)
+			        }
+			        func __safeDI_t1Builder(t0: T0?) -> T1 {
+			            let t1: T0? = t0 // Declared as T1.t1
+			            return T1(t1: t1)
+			        }
+			        let t0: T0 = __safeDI_t0(t0: nil)
+			        let t1: T0 = __safeDI_t0(t0: t0)
+			        func __safeDI_t2() -> T2 {
+			            let t0: T0 = __safeDI_t0(t0: nil)
+			            return T2(t1: t1, t0: t0)
+			        }
+			        func __safeDI_t3() -> T3 {
+			            let t2: T2 = __safeDI_t2()
+			            return T3(t2: t2, t0: t0)
+			        }
+			        let t3: T3 = __safeDI_t3()
+			        self.init(t0: t0, t1: t1, t3: t3)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

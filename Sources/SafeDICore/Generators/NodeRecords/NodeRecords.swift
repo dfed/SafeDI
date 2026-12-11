@@ -4101,8 +4101,10 @@ extension NodeRecords {
 		}
 		// The call passes `nil` under a label, so it passes it to every read of the label beneath: a label the callee also
 		// reads in another form, which the call answers otherwise (a required read, or one only if available that it hands a
-		// value), is passed what the call holds, and the read it answers `nil` finds that value of another type.
-		return labels.subtracting(labelsReadOtherwise)
+		// value), is passed what the call holds, and the read it answers `nil` finds that value of another type. The label of
+		// the property the call binds stays `nil`: that property is being built, and hides every other declaration of its
+		// label from all the call builds.
+		return labels.subtracting(labelsReadOtherwise.subtracting([boundLabel].compactMap(\.self)))
 	}
 
 	/// Of `labels`, those `variant`'s call of `callee` passes `nil` in a mock's world, at a read the callee's calls answer
