@@ -492,7 +492,7 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 	}
 
 	func publicMockCallLevels(of call: DeclarationID, mockRootHoles: SeamHoles, callPath: [Property]?) -> FillInnerScopes? {
-		try? FillInnerScopes.ofPublicMockCall(call, in: self, mockRootHoles: mockRootHoles, callPath: callPath)
+		FillInnerScopes.ofPublicMockCall(call, in: self, holdingHoles: mockRootHoles, callPath: callPath)
 	}
 
 	func publicMockFilledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, mockRootHoles: SeamHoles?, callPath: [Property]?, callerSources: inout FillCallerSources?, publicMockCalls: inout PublicMockFilledCallsMemo) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
