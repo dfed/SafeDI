@@ -1725,7 +1725,13 @@ struct NodeRecords: Sendable {
 		// (`labelsReadAsCallersParameter`). Where no function between it and the mock root's body declares the label, the
 		// function the root's body calls on that path takes it as a parameter, which the root's body passes the name it sees,
 		// as the walk's nested function reads the root's name (`argumentReadingNameSeen`). Each such function takes the form the
-		// reading types receive; where they receive another, the world keeps the refusal.
+		// reading types receive; where they receive another, the world keeps the refusal. In a world with no cycle, so does a
+		// reader with a function of its own, which takes the label itself (`cycleParameters(of:)`): the function above it
+		// that the root's body calls serves every route to it, so it takes the label in the form the reader receives, and a
+		// call beneath a lazy wrapper's declaration passes the wrapper, never its instance (rr319's
+		// `mock-holder-reader-gets-root-lazy-value`: `Holder`'s call of the shared `Middle` forced its `routeValue`, and the
+		// `Reader` beneath read the mock root's). A world with a cycle widens nothing: widened, it moved the layout of
+		// `SafeDIToolNodeRecordsMockOnlyIfAvailableTests`' `mock_takesWrapperNamedApartAsParameter_whenScopeBeingBuiltOnCycle…`.
 		var labelsTakenForCalleesBeneath = [VariantID: [Property]]()
 		if world.isMockWorld, !labelsReadSeenApartInWorld.isEmpty {
 			var callersByVariant = [[VariantID]](repeating: [], count: world.variantCount)
@@ -1735,7 +1741,7 @@ struct NodeRecords: Sendable {
 				}
 			}
 			var formsTaken = [VariantID: [String: Property?]]()
-			for (reader, labels) in mockNamesReadApart.labelsReadSeenApart.sorted(by: { $0.key < $1.key }) where world.kind(of: world.declaration(of: reader)) == .constant || world.kind(of: world.declaration(of: reader)) == .alias {
+			for (reader, labels) in mockNamesReadApart.labelsReadSeenApart.sorted(by: { $0.key < $1.key }) where world.cycleFacts == nil || world.kind(of: world.declaration(of: reader)) == .constant || world.kind(of: world.declaration(of: reader)) == .alias {
 				for label in labels.sorted() {
 					let form: Property? = world.scope(of: world.declaration(of: reader)).instantiable.dependencies.lazy.compactMap { dependency -> Property? in
 						switch dependency.source {
@@ -3072,14 +3078,19 @@ struct NodeRecords: Sendable {
 			return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
 		}
 		// A call of a variant whose calls see the argument's label under different names apart
-		// (`MockNamesReadApart.labelsReadSeenApart`) passes the name apart the body it is made in sees for the parameter's
-		// form, or for its unwrapped form, which the mock root binds a value of where the parameter is optional; a body that
-		// sees none passes the label, its nearest declaration. The root's body sees the mock root's names.
+		// (`MockNamesReadApart.labelsReadSeenApart`), or that takes the label for a reader beneath it
+		// (`labelsTakenForCalleesBeneath`), passes the name apart the body it is made in sees for the parameter's form, or
+		// for its unwrapped form, which the mock root binds a value of where the parameter is optional; a body that sees none
+		// passes the label, its nearest declaration. The root's body sees the mock root's names. A body whose function takes
+		// the label as a parameter sees that parameter, which the call passes: the function serves calls beneath other
+		// declarations of the label, whose names apart its first call's body does not see (rr319's
+		// `mock-holder-reader-gets-root-lazy-value`: a `Middle` built beneath the root and beneath a `Holder` that declares
+		// the lazy `routeValue` a `Reader` beneath `Middle` receives only if available).
 		func argumentReadingNameSeen(_ argument: PlaceRead, byCallOf variant: VariantID, inBodyOf callingVariant: VariantID) -> PlaceRead {
 			// A call of a variant above a rename or constant that reads the label itself passes it too, unless the body it is
 			// made in takes the label as a parameter, which is what that body sees (`labelsReadAsCallersParameter`).
-			let isReadByCallersParameter = recordMaker.labelsReadAsCallersParameter.values.contains { $0.contains(argument.label) }
-				&& !(callingVariant >= 0 && cycleParameters(of: callingVariant).contains { $0.property.label == argument.label })
+			let takesLabelAsParameter = callingVariant >= 0 && cycleParameters(of: callingVariant).contains { $0.property.label == argument.label }
+			let isReadByCallersParameter = recordMaker.labelsReadAsCallersParameter.values.contains { $0.contains(argument.label) } && !takesLabelAsParameter
 			// A body that takes the label as a parameter providing the form the call passes sees that parameter, its nearest
 			// declaration, whatever the mock root names apart above it, as the walk's function reads its own parameter.
 			let callingVariantIsRoot = callingVariant < 0 || callingVariant == world.rootVariant
@@ -3091,7 +3102,8 @@ struct NodeRecords: Sendable {
 			let passesWrapperRootNamesApart = callingVariantIsRoot
 				&& argument.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType != nil
 				&& mockNamesReadApart.namesApartSeenInBodies[world.rootVariant]?[argument.label]?[argument.property.typeDescription] != nil
-			guard mockNamesReadApart.labelsReadSeenApart[variant]?.contains(argument.label) == true || isReadByCallersParameter || passesWrapperRootNamesApart,
+			let isSeenApart = (mockNamesReadApart.labelsReadSeenApart[variant]?.contains(argument.label) == true || labelsTakenForCalleesBeneath[variant]?.contains { $0.label == argument.label } == true) && !takesLabelAsParameter
+			guard isSeenApart || isReadByCallersParameter || passesWrapperRootNamesApart,
 			      let names = mockNamesReadApart.namesApartSeenInBodies[callingVariant >= 0 ? callingVariant : world.rootVariant]?[argument.label],
 			      let name = [argument.property.typeDescription, argument.property.typeDescription.unwrapped].lazy.compactMap({ names[$0] }).first
 			else { return argument }
