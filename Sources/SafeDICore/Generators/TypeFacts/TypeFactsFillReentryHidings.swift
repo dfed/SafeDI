@@ -695,6 +695,12 @@ extension TypeFactsGraph {
 								return declarerOnPaths ? nil : .some(nil)
 							}
 						}
+						// No member of a set re-enters the call's fills: a declaration with re-entering fill edges is a call leaf, which
+						// takes no property step. A seam call's scope holds its hole arguments and no properties to generate
+						// (`DependencyTreeGenerator+SeamDriver.swift:1758-1772`), and a public mock call's leaf has only received
+						// dependencies (`DependencyTreeGenerator+PublicMockCalls.swift:181-203` and `608-614`), which its mock scope builds
+						// no child of (`DependencyTreeGenerator+MockOrchestration.swift:1962-2005`). So only the steps out of the set
+						// lead to a re-entering call.
 						let members = membersByComponent[component].sorted()
 						for member in members {
 							// A path leaves the set from any of its states, each of which the entry reaches.
