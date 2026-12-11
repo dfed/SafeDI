@@ -152,6 +152,56 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesWalksDefaults_whenTypeWithHandWrittenMockIsBuiltOnlyWithInitTakingSendableAutoclosureDefault() async throws {
+		// No node uses `Badge`'s hand-written mock, so its configuration is `init`'s and holds the `@Sendable` `@autoclosure`
+		// default as a field, which the mock reads as the walk does: through an extraction, not a capture of the overrides.
+		let fixture = [
+			"Counter.swift": Self.counter,
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(badge: Badge) {
+			        self.badge = badge
+			    }
+
+			    @Instantiated public let badge: Badge
+			}
+			""",
+			"Badge.swift": """
+			public protocol BadgeProtocol {}
+
+			@Instantiable(fulfillingAdditionalTypes: [BadgeProtocol.self])
+			public final class Badge: Instantiable, BadgeProtocol {
+			    public init(part: Part, countedDefault: @autoclosure @escaping @Sendable () -> Int = DefaultCount.next()) {
+			        self.part = part
+			        polled = countedDefault()
+			    }
+
+			    @Instantiated public let part: Part
+			    public let polled: Int
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [BadgeProtocol.self], mockOnly: true)
+			extension Badge {
+			    public static func mock() -> BadgeProtocol {
+			        Badge(part: Part(), countedDefault: 0)
+			    }
+			}
+
+			@Instantiable
+			public final class Part: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixture, probes: [
+			Self.countProbe("Root.mock().badge"),
+			Self.countProbe("Root.mock(safeDIOverrides: .init(badge: .init(countedDefault: 7))).badge"),
+		], filesToDelete: &filesToDelete)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_evaluatesWalksDefaults_whenCycleIsReenteredBeneathSiblingWithDefault() async throws {
 		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
 			fixtureFiles: Self.reenteredCycle(followers: "followersBuilder: Instantiator<Followers>", followersRead: "followersBuilder.instantiate()"),

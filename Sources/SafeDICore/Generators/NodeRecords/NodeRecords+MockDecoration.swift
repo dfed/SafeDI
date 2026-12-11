@@ -100,7 +100,8 @@ extension NodeRecords {
 		// function, which is handed the field and calls it where it builds the type (`isBuiltByPublicConstructionFunction(_:in:)`),
 		// or where the node is built in a `@Sendable` function of its own, which captures the local its configuration, of the
 		// `Sendable` form, is read into before it (`isBuiltInSendableFunction(_:in:)`), as the walk writes it.
-		// A type with a hand-written mock built with `init` whose configuration holds none of them passes none
+		// A type with a hand-written mock built with `init` on a cycle beside a node its hand-written mock builds, reading none
+		// of them from a configuration, passes none
 		// (`leavesSendableAutoclosuresToTheirDefaults(_:in:)`).
 		// So is one of an internal mock whose configuration takes the `Sendable` form, as beneath an actor
 		// (`readsSendableFormOfItsConfiguration(_:in:)`): the autoclosure captures the configuration its function is handed.
