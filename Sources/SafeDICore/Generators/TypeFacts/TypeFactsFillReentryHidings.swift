@@ -535,33 +535,6 @@ extension TypeFactsGraph {
 				guard let found = pathSetEntries(reached: reached, componentByState: componentByState, membersByComponent: membersByComponent, components: setsAboveReentry) else { return .closesCycle }
 				entriesByPathSet = found
 			}
-			/// The states of path set `component` with a property step to `reentering`, a re-entering state of the set, that a
-			/// path entering the set at `entry` reaches before `reentering`: those `entry` reaches in the set without
-			/// `reentering`, each state and step once. A walk that avoids `reentering` shortens to a path that visits no state
-			/// twice, which the tree walks, so the parents are exactly the tree's.
-			var parentsByEntryAndReentering = [[Int]: [Int]]()
-			func pathSetParents(of reentering: Int, enteredAt entry: Int, in component: Int) -> [Int] {
-				if let known = parentsByEntryAndReentering[[entry, reentering]] {
-					return known
-				} else {
-					var isReached: Set<Int> = [entry]
-					var pending = [entry]
-					var parents = [Int]()
-					while let state = pending.popLast() {
-						work += 1
-						for step in steps(of: state) where !step.entersFill && componentByState[step.target] == component {
-							if step.target == reentering {
-								parents.append(state)
-							} else if isReached.insert(step.target).inserted {
-								pending.append(step.target)
-							}
-						}
-					}
-					let sorted = Array(Set(parents)).sorted()
-					parentsByEntryAndReentering[[entry, reentering]] = sorted
-					return sorted
-				}
-			}
 			/// Whether a path from `start` inside path set `component` that passes no `avoided` reaches `target`, each state and
 			/// step once.
 			func pathSetReaches(_ target: Int, from start: Int, avoiding avoided: Int, in component: Int) -> Bool {
@@ -723,21 +696,6 @@ extension TypeFactsGraph {
 							}
 						}
 						let members = membersByComponent[component].sorted()
-						for reentering in members where !reenteringEdges(of: reentering).isEmpty {
-							// A path that enters the set at the re-entering state meets no state of the set before it.
-							guard let first = reentering == entry ? .some(firstAbove) : firstDeclaration(reaching: reentering) else { return .closesCycle }
-							guard let first, let property = property(of: stateKeys[reentering].declaration) else { continue }
-							let parents = reentering == entry ? [frame.state] : pathSetParents(of: reentering, enteredAt: entry, in: component)
-							let calledType = scope(of: stateKeys[reentering].declaration).instantiable.concreteInstantiable
-							for parent in parents {
-								let callingType = scope(of: stateKeys[parent].declaration).instantiable.concreteInstantiable
-								for fillEdge in reenteringEdges(of: reentering) {
-									var hidden = hiddenByFillKey.removeValue(forKey: fillEdge.key) ?? DependencyTreeGenerator.FillReentryHidings()
-									hidden.pathDeclarations[label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declarations[first], pathHole: pathHole, callingType: callingType, callProperty: property, calledSeam: calledType))
-									hiddenByFillKey[fillEdge.key] = hidden
-								}
-							}
-						}
 						for member in members {
 							// A path leaves the set from any of its states, each of which the entry reaches.
 							var firstBeforeMember: Int??
