@@ -211,19 +211,20 @@ extension NodeRecords {
 			statements.append(.lines(records.dispatcherDeclarations(inlinedFills: inlinedFills, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping)))
 			return statements
 		}
-		let statements = try statementsLayingOut(records.fills)
 		// A fill that captures a caller's declaration its tree receives only if available reads `nil` at a place built before
-		// that declaration, as the tree does: the call's statements are laid out again with each such set of labels left
-		// unseen, and the place spells the form that leaves out the labels its own look-up finds no declaration of
-		// (`TypeKeyBody.spelledInPlace(_:inClass:at:)`).
-		let labelsCapturedOnlyIfAvailable = Set(records.fills.flatMap { fill in fill.capturedCallerDeclarations.map(\.label).filter(fill.labelsCapturedOnlyIfAvailable.contains) }).sorted()
-		var statementsByLabelsUnseen = [Set<String>: [GeneratedCode]]()
-		if !labelsCapturedOnlyIfAvailable.isEmpty, labelsCapturedOnlyIfAvailable.count <= 3 {
-			for mask in 1..<(1 << labelsCapturedOnlyIfAvailable.count) {
-				let unseen = Set(labelsCapturedOnlyIfAvailable.indices.filter { mask & (1 << $0) != 0 }.map { labelsCapturedOnlyIfAvailable[$0] })
-				statementsByLabelsUnseen[unseen] = try statementsLayingOut(records.fills.map { $0.leavingOutCallerDeclarations(of: unseen) })
+		// that declaration, as the tree does: the fill is laid out once with each such declaration optional, and the call's
+		// function binds it again at its top to the declaration its place sees, or to `nil` where its place sees none
+		// (`TypeKeyBody.spelledInPlace(_:inClass:at:)`), as a function takes an optional parameter each call passes.
+		var declarationsCapturedOnlyIfAvailable = [Property]()
+		var namesCapturedOnlyIfAvailable = [String: String]()
+		for fill in records.fills {
+			for declaration in fill.capturedCallerDeclarations where fill.labelsCapturedOnlyIfAvailable.contains(declaration.label) && namesCapturedOnlyIfAvailable[declaration.label] == nil {
+				declarationsCapturedOnlyIfAvailable.append(Property(label: declaration.label, typeDescription: declaration.typeDescription.isOptional ? declaration.typeDescription : .optional(declaration.typeDescription)))
+				namesCapturedOnlyIfAvailable[declaration.label] = fill.callerDeclarationNamesApart[declaration.label] ?? declaration.label
 			}
 		}
+		declarationsCapturedOnlyIfAvailable.sort { $0.label < $1.label }
+		let statements = try statementsLayingOut(declarationsCapturedOnlyIfAvailable.isEmpty ? records.fills : records.fills.map { $0.declaringOptionally(declarationsCapturedOnlyIfAvailable) })
 		// What the root dispatcher hands of the caller's scope, which the call's function captures. A value the call is
 		// forwarded is its function's parameter, and a label the function binds again before its guard (`loopRebindings`) is
 		// that binding, as an unfilled call's (`seamCallRecord`): no declaration outside the function answers either.
@@ -236,7 +237,7 @@ extension NodeRecords {
 		alias.listsEveryRootFunctionOfPlan = true
 		// A call that makes a member of a loop of builders again rebinds it before its guard, as an unfilled call does
 		// (`seamCallRecord`), so its fills read the rebinding.
-		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: loopRebindings, statementsAfterLeadingStatement: statements, statementsAfterLeadingStatementByLabelsUnseen: statementsByLabelsUnseen)
+		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: loopRebindings, statementsAfterLeadingStatement: statements, declarationsCapturedOnlyIfAvailable: declarationsCapturedOnlyIfAvailable.map { (name: namesCapturedOnlyIfAvailable[$0.label] ?? $0.label, property: $0) })
 		return alias
 	}
 
@@ -317,9 +318,9 @@ extension NodeRecords {
 }
 
 extension FilledCallRecords.Fill {
-	/// The fill with no caller's declaration of `labels`, which it then captures nothing of: its tree reads `nil` for each.
-	func leavingOutCallerDeclarations(of labels: Set<String>) -> FilledCallRecords.Fill {
-		FilledCallRecords.Fill(facts: facts, signature: signature, functionName: functionName, scopeParameterName: scopeParameterName, callerDeclarations: callerDeclarations.filter { !labels.contains($0.label) }, callerDeclarationNamesApart: callerDeclarationNamesApart, variant: variant, labelsCapturedOnlyIfAvailable: labelsCapturedOnlyIfAvailable)
+	/// The fill with each of `declarations` it captures declared as given, optional, in place of its caller's declaration.
+	func declaringOptionally(_ declarations: [Property]) -> FilledCallRecords.Fill {
+		FilledCallRecords.Fill(facts: facts, signature: signature, functionName: functionName, scopeParameterName: scopeParameterName, callerDeclarations: callerDeclarations.map { declaration in declarations.first(where: { $0.label == declaration.label && labelsCapturedOnlyIfAvailable.contains(declaration.label) }) ?? declaration }, callerDeclarationNamesApart: callerDeclarationNamesApart, variant: variant, labelsCapturedOnlyIfAvailable: labelsCapturedOnlyIfAvailable)
 	}
 }
 

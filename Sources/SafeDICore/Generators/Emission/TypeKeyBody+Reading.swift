@@ -242,9 +242,7 @@ extension TypeKeyLayout {
 				// no read tells apart. The labels it binds besides its own are declarations of its position, as its own is
 				// (`declareChildren`).
 				guard alias.listsItsReads, alias.calledFunctionNames.isEmpty else { return false }
-				for labels in alias.call?.statementsAfterLeadingStatementByLabelsUnseen.keys ?? [:].keys {
-					labelsHidingDeclarationsAboveLaterOnes.formUnion(labels)
-				}
+				labelsHidingDeclarationsAboveLaterOnes.formUnion(alias.call?.declarationsCapturedOnlyIfAvailable.map(\.property.label) ?? [])
 				namesInScope.formUnion(alias.declaredFunctionNames)
 				for name in alias.declaredFunctionNames {
 					bodies[body].positionsByDeclaredFunction[name, default: []].append(position)

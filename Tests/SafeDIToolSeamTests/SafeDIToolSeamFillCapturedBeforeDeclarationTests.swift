@@ -26,7 +26,7 @@ import Testing
 
 /// A seam call's fill captures the caller's declaration of a label its tree receives only if available. One call's text
 /// serves every place of its variant, so a place built before the caller's declaration reads `nil` there, as 2.4.5's tree
-/// reads it, and a place built after reads the value (`InPlaceCall.statementsAfterLeadingStatementByLabelsUnseen`).
+/// reads it, and a place built after reads the value, the call’s function binding the label again at its top (`InPlaceCall.declarationsCapturedOnlyIfAvailable`).
 struct SafeDIToolSeamFillCapturedBeforeDeclarationTests: ~Copyable {
 	// MARK: Initialization
 
@@ -67,12 +67,13 @@ struct SafeDIToolSeamFillCapturedBeforeDeclarationTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_wrapper() -> Wrapper {
 			            func __safeDI_service() -> Service {
+			                let filter: (any FilterProtocol)? = nil
 			                _ = Service.__safeDI_Service_72413E7A58396775.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                func __safeDI_defaultUserService_AnyUserServiceBuilder_Service_userService() -> AnyUserService {
 			                    func __safeDI_userService() -> DefaultUserService {
 			                        func __safeDI_cache() -> Cache {
 			                            _ = Cache.__safeDI_Cache_1E26CE6DD4E2F441.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                            return Cache(__safeDI_filter: nil)
+			                            return Cache(__safeDI_filter: filter)
 			                        }
 			                        let cache: Cache = __safeDI_cache()
 			                        return DefaultUserService(cache: cache)
@@ -92,6 +93,7 @@ struct SafeDIToolSeamFillCapturedBeforeDeclarationTests: ~Copyable {
 			        let filter: any FilterProtocol = AppFilter(wrapper: wrapper)
 			        func __safeDI_holder() -> Holder {
 			            func __safeDI_service() -> Service {
+			                let filter: (any FilterProtocol)? = filter
 			                _ = Service.__safeDI_Service_72413E7A58396775.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                func __safeDI_defaultUserService_AnyUserServiceBuilder_Service_userService() -> AnyUserService {
 			                    func __safeDI_userService() -> DefaultUserService {
@@ -143,16 +145,18 @@ struct SafeDIToolSeamFillCapturedBeforeDeclarationTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_wrapper() -> Wrapper {
 			            func __safeDI_service() -> Service {
+			                let filter: (any FilterProtocol)? = nil
 			                _ = Service.__safeDI_Service_72413E7A58396775.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                func __safeDI_defaultUserService_AnyUserServiceBuilder_Service_userService() -> AnyUserService {
 			                    func __safeDI_userService() -> DefaultUserService {
 			                        func __safeDI_board() -> Board {
+			                            let filter: (any FilterProtocol)? = filter
 			                            _ = Board.__safeDI_Board_43D6C10439A6362E.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                            func __safeDI_defaultWidget_AnyWidgetBuilder_Board_widget() -> AnyWidget {
 			                                func __safeDI_widget() -> DefaultWidget {
 			                                    func __safeDI_cache() -> Cache {
 			                                        _ = Cache.__safeDI_Cache_1E26CE6DD4E2F441.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                                        return Cache(__safeDI_filter: nil)
+			                                        return Cache(__safeDI_filter: filter)
 			                                    }
 			                                    let cache: Cache = __safeDI_cache()
 			                                    return DefaultWidget(cache: cache)
@@ -183,10 +187,12 @@ struct SafeDIToolSeamFillCapturedBeforeDeclarationTests: ~Copyable {
 			        let filter: any FilterProtocol = AppFilter(wrapper: wrapper)
 			        func __safeDI_holder() -> Holder {
 			            func __safeDI_service() -> Service {
+			                let filter: (any FilterProtocol)? = filter
 			                _ = Service.__safeDI_Service_72413E7A58396775.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                func __safeDI_defaultUserService_AnyUserServiceBuilder_Service_userService() -> AnyUserService {
 			                    func __safeDI_userService() -> DefaultUserService {
 			                        func __safeDI_board() -> Board {
+			                            let filter: (any FilterProtocol)? = filter
 			                            _ = Board.__safeDI_Board_43D6C10439A6362E.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                            func __safeDI_defaultWidget_AnyWidgetBuilder_Board_widget() -> AnyWidget {
 			                                func __safeDI_widget() -> DefaultWidget {
@@ -250,10 +256,11 @@ struct SafeDIToolSeamFillCapturedBeforeDeclarationTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_wrapper() -> Wrapper {
 			            func __safeDI_service() -> Service {
+			                let filter: (any FilterProtocol)? = nil
 			                _ = Service.__safeDI_Service_72413E7A58396775.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                func __safeDI_defaultUserService_AnyUserServiceBuilder_Service_userService() -> AnyUserService {
 			                    func __safeDI_userService() -> DefaultUserService {
-			                        let tokenCache = TokenCache(filter: nil)
+			                        let tokenCache = TokenCache(filter: filter)
 			                        return DefaultUserService(tokenCache: tokenCache)
 			                    }
 			                    let userService = AnyUserService(__safeDI_userService())
@@ -271,6 +278,7 @@ struct SafeDIToolSeamFillCapturedBeforeDeclarationTests: ~Copyable {
 			        let filter: any FilterProtocol = AppFilter(wrapper: wrapper)
 			        func __safeDI_otherWrapper() -> Wrapper {
 			            func __safeDI_service() -> Service {
+			                let filter: (any FilterProtocol)? = filter
 			                _ = Service.__safeDI_Service_72413E7A58396775.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                func __safeDI_defaultUserService_AnyUserServiceBuilder_Service_userService() -> AnyUserService {
 			                    func __safeDI_userService() -> DefaultUserService {
@@ -320,12 +328,13 @@ struct SafeDIToolSeamFillCapturedBeforeDeclarationTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_wrapper() -> Wrapper {
 			            func __safeDI_service() -> Service {
+			                let filter: (any FilterProtocol)? = nil
 			                _ = Service.__safeDI_Service_72413E7A58396775.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                func __safeDI_defaultUserService_AnyUserServiceBuilder_Service_userService() -> AnyUserService {
 			                    func __safeDI_userService() -> DefaultUserService {
 			                        func __safeDI_cache() -> Cache {
 			                            _ = Cache.__safeDI_Cache_1E26CE6DD4E2F441.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                            return Cache(__safeDI_filter: nil)
+			                            return Cache(__safeDI_filter: filter)
 			                        }
 			                        let cache: Cache = __safeDI_cache()
 			                        return DefaultUserService(cache: cache)
@@ -345,6 +354,7 @@ struct SafeDIToolSeamFillCapturedBeforeDeclarationTests: ~Copyable {
 			        let filter: any FilterProtocol = AppFilter(wrapper: wrapper)
 			        func __safeDI_holder(filter: any FilterProtocol) -> Holder {
 			            func __safeDI_service() -> Service {
+			                let filter: (any FilterProtocol)? = filter
 			                _ = Service.__safeDI_Service_72413E7A58396775.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                func __safeDI_defaultUserService_AnyUserServiceBuilder_Service_userService() -> AnyUserService {
 			                    func __safeDI_userService() -> DefaultUserService {
@@ -403,12 +413,13 @@ struct SafeDIToolSeamFillCapturedBeforeDeclarationTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_wrapper() -> Wrapper {
 			            func __safeDI_service() -> Service {
+			                let filter: (any FilterProtocol)? = nil
 			                _ = Service.__safeDI_Service_72413E7A58396775.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                func __safeDI_defaultUserService_AnyUserServiceBuilder_Service_userService() -> AnyUserService {
 			                    func __safeDI_userService() -> DefaultUserService {
 			                        func __safeDI_cache() -> Cache {
 			                            _ = Cache.__safeDI_Cache_1E26CE6DD4E2F441.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                            return Cache(__safeDI_filter: nil)
+			                            return Cache(__safeDI_filter: filter)
 			                        }
 			                        let cache: Cache = __safeDI_cache()
 			                        return DefaultUserService(cache: cache)
@@ -428,6 +439,7 @@ struct SafeDIToolSeamFillCapturedBeforeDeclarationTests: ~Copyable {
 			        let filter: any FilterProtocol = AppFilter(wrapper: wrapper)
 			        func __safeDI_otherWrapper(filter: any FilterProtocol) -> Wrapper {
 			            func __safeDI_service() -> Service {
+			                let filter: (any FilterProtocol)? = filter
 			                _ = Service.__safeDI_Service_72413E7A58396775.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                func __safeDI_defaultUserService_AnyUserServiceBuilder_Service_userService() -> AnyUserService {
 			                    func __safeDI_userService() -> DefaultUserService {

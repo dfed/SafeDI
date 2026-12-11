@@ -466,15 +466,16 @@ final class InPlaceCall: Sendable {
 	/// The statements of the function's body before its leading statement, and after it, as the tree writes them.
 	let statementsBeforeLeadingStatement: [GeneratedCode]
 	let statementsAfterLeadingStatement: [GeneratedCode]
-	/// The statements after the leading statement where the place sees no declaration of each label of a key, which a fill
-	/// of the call captures and its tree receives only if available: there the fill's tree reads `nil`, as the tree's does.
-	let statementsAfterLeadingStatementByLabelsUnseen: [Set<String>: [GeneratedCode]]
+	/// The declarations a fill of the call captures whose tree receives them only if available, each under the name the
+	/// fill's text reads and as the fill declares it, optional: the function binds each again at its top to the declaration
+	/// its place sees, or to `nil` where its place sees none, as the tree reads it.
+	let declarationsCapturedOnlyIfAvailable: [(name: String, property: Property)]
 
-	init(record: BuiltPlaceRecord, statementsBeforeLeadingStatement: [GeneratedCode], statementsAfterLeadingStatement: [GeneratedCode], statementsAfterLeadingStatementByLabelsUnseen: [Set<String>: [GeneratedCode]] = [:]) {
+	init(record: BuiltPlaceRecord, statementsBeforeLeadingStatement: [GeneratedCode], statementsAfterLeadingStatement: [GeneratedCode], declarationsCapturedOnlyIfAvailable: [(name: String, property: Property)] = []) {
 		self.record = record
 		self.statementsBeforeLeadingStatement = statementsBeforeLeadingStatement
 		self.statementsAfterLeadingStatement = statementsAfterLeadingStatement
-		self.statementsAfterLeadingStatementByLabelsUnseen = statementsAfterLeadingStatementByLabelsUnseen
+		self.declarationsCapturedOnlyIfAvailable = declarationsCapturedOnlyIfAvailable
 	}
 }
 
