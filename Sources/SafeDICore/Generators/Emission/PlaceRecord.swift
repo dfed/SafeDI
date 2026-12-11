@@ -75,7 +75,9 @@ struct PlaceRead: Hashable, Sendable {
 
 /// A place that builds `property`.
 struct BuiltPlaceRecord: Sendable {
-	let property: Property
+	/// The property the place binds: a mock root's own place of a child it names apart binds the name apart where another
+	/// parent's place of the same record binds the label (`NodeRecords.rootPlaceKeepsNameApart(_:in:)`).
+	var property: Property
 	let isErased: Bool
 	let concreteType: TypeDescription
 	/// Whether the built type is declared through an extension, which decides how its bindings are annotated.

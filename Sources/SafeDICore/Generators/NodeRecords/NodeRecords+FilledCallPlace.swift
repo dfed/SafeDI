@@ -501,6 +501,12 @@ extension FilledCallRecords {
 	/// fill's tree reads from above it (`Fill.callerDeclarations`), which the fill captures or the root dispatcher hands
 	/// it, once per label, in label order, so that a function that holds the call takes or captures each as the tree's does.
 	var callerReads: [PlaceRead] {
+		Self.callerReads(of: fills)
+	}
+
+	/// What `fills`, those of one call, read of the caller's scope (`callerReads`): a call of another module's public mock
+	/// reads it as a seam call does (`PublicMockFilledCallRecords.fills`).
+	static func callerReads(of fills: [Fill]) -> [PlaceRead] {
 		var readsByLabel = [String: PlaceRead]()
 		for fill in fills {
 			for declaration in fill.callerDeclarations where readsByLabel[declaration.label] == nil {
