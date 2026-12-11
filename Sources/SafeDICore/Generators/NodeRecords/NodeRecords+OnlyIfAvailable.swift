@@ -355,10 +355,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 						.union(scope.instantiatedDependenciesNotGenerated.map(\.property.label))
 					let pinsNothing = variant == world.rootVariant && (world.property(of: world.declaration(of: callee)).map { world.rootLevelNames.promotes($0) } ?? false)
 					let requiredReceives = pinsNothing ? [] : DependencyTreeGenerator.propertiesReadByRequiredReceivesFromAbove(of: scope.instantiable, publicMockCall: scope.publicMockCall)
-					// A call beneath the node's own declaration of a label is pinned by nothing above it, so where another call of
-					// the callee is beneath a pin, the callee's receives are pinned at only some of its calls (area seed A-10, where a
+					// A call beneath the node's own forward of a label is pinned by nothing above it, so where another call of the
+					// callee is beneath a pin, the callee's receives are pinned at only some of its calls (area seed A-10, where a
 					// forwarding node builds the type another node builds beneath a required receive of the label as another type).
-					for label in pinsByVariant[Int(variant)].keys where declaredLabels.contains(label) {
+					// The node's function binds the mock root's name apart again to what it is forwarded
+					// (`NodeRecords.mockNamesReadApart(in:)`), which the call reads; a child or a rename it declares binds no such
+					// name, so those calls keep the pin's answer.
+					let forwardedLabels = bindsLevelBesideParameters ? [] : Set(scope.instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property.label))
+					for label in pinsByVariant[Int(variant)].keys where forwardedLabels.contains(label) {
 						if labelsDeclaredAboveSomeCallByVariant[Int(callee)].insert(label).inserted {
 							calleeIsReadAgain = true
 						}
