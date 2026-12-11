@@ -211,6 +211,13 @@ struct MockRootNames: Sendable {
 		unavailableDependencyOverrideNames[property]
 	}
 
+	/// Binds `mock()`'s override of `property`, one nothing fulfills, under `name` rather than its label, where another
+	/// declaration of the label hides that binding from a type that declares the property
+	/// (`NodeRecords.unavailableDependenciesHiddenBeneathAnotherDeclarationOfTheirLabel(in:)`).
+	mutating func bindUnavailableDependencyOverride(of property: Property, as name: String) {
+		unavailableDependencyOverrideNames[property] = name
+	}
+
 	/// The edges between two types of a cycle that the module's configurations leave out (`NodeRecords+MockCycle.swift`).
 	let edgesConfigurationsLeaveOut: Set<ScopeGenerator.CycleEdge>
 
@@ -297,5 +304,5 @@ struct MockRootNames: Sendable {
 	private let uncoveredAutoclosureBindings: [Property: MockPlaceBuilderBinding]
 
 	private let passedUpBuilderNames: [Property: String]
-	private let unavailableDependencyOverrideNames: [Property: String]
+	private var unavailableDependencyOverrideNames: [Property: String]
 }

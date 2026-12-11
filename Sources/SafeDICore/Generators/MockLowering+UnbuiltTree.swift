@@ -635,10 +635,12 @@ extension ScopeGenerator {
 		}
 		let laidOut: MockLowering.RootStatements?
 		var fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?
+		var unavailableDependencyBindingNames = [Property: String]()
 		if let names {
 			guard let named = try namedRootStatements(of: instantiable, root: root, names: names, signature: signature, levelNames: levelNames, rootBindings: rootBindings, publicMockRoot: publicMockRoot, ownHome: ownHome, context: context, cleanWorld: cleanWorld, prelaidRows: prelaidRows, refused: refused) else { return nil }
 			laidOut = named.layout
 			fulfillersOfWorldBuiltWhole = named.fulfillersOfWorldBuiltWhole
+			unavailableDependencyBindingNames = named.unavailableDependencyBindingNames
 		} else {
 			// A root with no names is laid out only as one call of its own type's home, read with no world, or not at all. No
 			// test reaches the "not at all": a root has no names only where its world is left out of the rows, which needs its
@@ -653,7 +655,7 @@ extension ScopeGenerator {
 			}
 		}
 		guard let layout = laidOut else { return nil }
-		return loweredUnbuiltMockRoot(of: instantiable, root: root, signature: signature, layout: layout, publicMockRoot: publicMockRoot, overridesBoundBeforeNodes: overridesBoundBeforeNodes, unavailableDependencyOverrides: unavailableDependencyOverrides, unavailableProperties: unavailableProperties, builders: builders, bodyIndent: bodyIndent, fulfillersOfWorldBuiltWhole: fulfillersOfWorldBuiltWhole, context: context)
+		return loweredUnbuiltMockRoot(of: instantiable, root: root, signature: signature, layout: layout, publicMockRoot: publicMockRoot, overridesBoundBeforeNodes: overridesBoundBeforeNodes, unavailableDependencyOverrides: unavailableDependencyOverrides, unavailableDependencyBindingNames: unavailableDependencyBindingNames, unavailableProperties: unavailableProperties, builders: builders, bodyIndent: bodyIndent, fulfillersOfWorldBuiltWhole: fulfillersOfWorldBuiltWhole, context: context)
 	}
 
 	/// The lowering of `root`, a root of `instantiable` its records laid out as `layout`: `mock()`'s bindings before its
@@ -661,7 +663,7 @@ extension ScopeGenerator {
 	/// (`@inline(never)`), which its ceiling in `Scripts/async-frame-ceilings.txt` holds: it runs after the layout returns,
 	/// so its frame is never on the stack beneath the layout's.
 	@inline(never)
-	private static func loweredUnbuiltMockRoot(of instantiable: Instantiable, root: UnbuiltMockRoot, signature: MockLowering.RootSignature, layout: MockLowering.RootStatements, publicMockRoot: (plan: PublicMockPlan, context: PublicMockContext, names: PublicMockRootNames)?, overridesBoundBeforeNodes: [OnlyIfAvailableOverride], unavailableDependencyOverrides: [OnlyIfAvailableOverride], unavailableProperties: Set<Property>, builders: [(label: String, declaration: String)], bodyIndent: String, fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?, context: MockContext) -> (result: MockLowering.Result, cleanConfigurationWalk: MockConfigurationWalk?) {
+	private static func loweredUnbuiltMockRoot(of instantiable: Instantiable, root: UnbuiltMockRoot, signature: MockLowering.RootSignature, layout: MockLowering.RootStatements, publicMockRoot: (plan: PublicMockPlan, context: PublicMockContext, names: PublicMockRootNames)?, overridesBoundBeforeNodes: [OnlyIfAvailableOverride], unavailableDependencyOverrides: [OnlyIfAvailableOverride], unavailableDependencyBindingNames: [Property: String], unavailableProperties: Set<Property>, builders: [(label: String, declaration: String)], bodyIndent: String, fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?, context: MockContext) -> (result: MockLowering.Result, cleanConfigurationWalk: MockConfigurationWalk?) {
 		// `mock()` first binds each builder it takes apart from its label, in label order, then binds the mocked
 		// type's own receive of one again under its label, as the walk does. Each adapter of a builder to a call that passes it
 		// up in a form that takes a value is bound after the builders, which it calls. Each `@Sendable`
@@ -685,8 +687,9 @@ extension ScopeGenerator {
 		bindingLines += (publicMockRoot == nil ? overridesBoundBeforeNodes : []).map { override in
 			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
 		}
+		// An override a declaration of another property of its label hides is bound apart (`namedRootStatements`).
 		bindingLines += unavailableDependencyOverrides.map { override in
-			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
+			"\(bodyIndent)let \(unavailableDependencyBindingNames[override.receivedProperty] ?? override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
 		}
 		bindingLines += signature.lazilyInstantiatedBindingLines(indent: bodyIndent)
 		bindingLines += layout.bindings.receiverBindingLines
@@ -728,7 +731,7 @@ extension ScopeGenerator {
 	/// it; `nil` where its records do not lay it out. Kept out of `lowerUnbuiltMockRoot`'s frame (`@inline(never)`), which
 	/// otherwise holds the world through the whole lowering and outgrows its ceiling in `Scripts/async-frame-ceilings.txt`.
 	@inline(never)
-	private static func namedRootStatements(of instantiable: Instantiable, root: UnbuiltMockRoot, names: UnbuiltMockRootNames, signature: MockLowering.RootSignature, levelNames: MockLowering.RootLevelNames, rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, publicMockRoot: (plan: PublicMockPlan, context: PublicMockContext, names: PublicMockRootNames)?, ownHome: MockHomes.OneCall?, context: MockContext, cleanWorld: MockWorldsSharing.CleanWorld?, prelaidRows: PrelaidRows?, refused: (NodeRecordRefusal) -> Void) throws -> (layout: MockLowering.RootStatements, fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?)? {
+	private static func namedRootStatements(of instantiable: Instantiable, root: UnbuiltMockRoot, names: UnbuiltMockRootNames, signature: MockLowering.RootSignature, levelNames: MockLowering.RootLevelNames, rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, publicMockRoot: (plan: PublicMockPlan, context: PublicMockContext, names: PublicMockRootNames)?, ownHome: MockHomes.OneCall?, context: MockContext, cleanWorld: MockWorldsSharing.CleanWorld?, prelaidRows: PrelaidRows?, refused: (NodeRecordRefusal) -> Void) throws -> (layout: MockLowering.RootStatements, fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?, unavailableDependencyBindingNames: [Property: String])? {
 		var fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?
 		// A clean world's records are its top graph's with its rows, so no world is built whole for it; any other root's
 		// are its world's built whole, the one it was named from where it was.
@@ -807,6 +810,31 @@ extension ScopeGenerator {
 			world.mockRootNames.inlinePlaceBuilders = inlinePlaceBuilders.byDeclaration
 			world.mockRootNames.inlinePlaceBuildersByVariant = inlinePlaceBuilders.byVariant
 		}
+		// An override of a property nothing fulfills that a declaration of another property of its label hides from a type
+		// that declares it is bound apart, in place of its label, as an override already named apart is: the type's place
+		// binds the property from that name, where 2.4.5 binds `mock()`'s value again. A clean world's rows are laid out with
+		// no root's names, so only a world built whole binds one apart.
+		var unavailableDependencyBindingNames = [Property: String]()
+		if cleanWorld == nil, publicMockRoot == nil {
+			let hidden = NodeRecords.unavailableDependenciesHiddenBeneathAnotherDeclarationOfTheirLabel(in: world)
+			if !hidden.isEmpty {
+				let outerLabels = (outerDeclarations.beforeReceivesBoundAgain + outerDeclarations.afterReceivesBoundAgain).map(\.label)
+				let worldLabels = (0..<Int32(world.declarationCount)).compactMap { world.property(of: $0)?.label }
+				let names = ScopeGenerator.namesApart(
+					preferredNames: hidden.map(\.label),
+					typeDescriptions: hidden.map(\.typeDescription),
+					namesInScope: Set(hidden.map(\.label)),
+					reservedNames: Set(outerLabels + worldLabels),
+				)
+				for (property, name) in zip(hidden, names) {
+					world.mockRootNames.bindUnavailableDependencyOverride(of: property, as: name)
+					unavailableDependencyBindingNames[property] = name
+					outerDeclarations.beforeReceivesBoundAgain = outerDeclarations.beforeReceivesBoundAgain.map { declaration in
+						declaration.label == property.label && declaration.typeDescription == property.typeDescription ? Property(label: name, typeDescription: declaration.typeDescription) : declaration
+					}
+				}
+			}
+		}
 		let laidOut = try nodeRecordsMockStatements(
 			of: instantiable,
 			world: world,
@@ -827,7 +855,7 @@ extension ScopeGenerator {
 			},
 			refused: refused,
 		)
-		return laidOut.map { (layout: $0, fulfillersOfWorldBuiltWhole: fulfillersOfWorldBuiltWhole) }
+		return laidOut.map { (layout: $0, fulfillersOfWorldBuiltWhole: fulfillersOfWorldBuiltWhole, unavailableDependencyBindingNames: unavailableDependencyBindingNames) }
 	}
 
 	/// The plan of the public mock of `instantiable`, a root left unbuilt as `root`, and the names its records read of it

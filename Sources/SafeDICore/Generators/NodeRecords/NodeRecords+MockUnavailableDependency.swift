@@ -63,6 +63,39 @@ extension NodeRecords {
 		return alias
 	}
 
+	/// The properties nothing fulfills, among those whose overrides `mock()` binds under their own labels, that a type
+	/// declares beneath another declaration of the label: another property of that label that some ancestor of the type
+	/// instantiates, receives or forwards, whose declaration hides `mock()`'s binding from the type's body, where 2.4.5 binds
+	/// the override again. Each such
+	/// override is bound apart (`MockRootNames.bindUnavailableDependencyOverride(of:as:)`), so that the type's place binds the
+	/// property from that name (`mockUnavailableDependencyRecord(of:in:)`). In declaration order, each property once; each
+	/// declaration's ancestors are walked once per property nothing fulfills.
+	static func unavailableDependenciesHiddenBeneathAnotherDeclarationOfTheirLabel(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [Property] {
+		var hidden = [Property]()
+		for declaration in 0..<Int32(world.declarationCount) where world.scope(of: declaration).isUnavailableDependency {
+			guard let property = world.property(of: declaration),
+			      !hidden.contains(property),
+			      world.mockRootNames.unavailableDependencyOverrideName(of: property) == property.label
+			else { continue }
+			var stack = world.parents(of: declaration).map(\.parent)
+			var visited = Set<DeclarationID>()
+			var isHidden = false
+			while !isHidden, let ancestor = stack.popLast() {
+				guard visited.insert(ancestor).inserted else { continue }
+				// The ancestor's body declares each property of its type: its children, and what it receives or forwards, as the
+				// parameters of its function.
+				isHidden = world.scope(of: ancestor).instantiable.dependencies.contains { dependency in
+					dependency.property.label == property.label && dependency.property != property
+				}
+				stack.append(contentsOf: world.parents(of: ancestor).map(\.parent))
+			}
+			if isHidden {
+				hidden.append(property)
+			}
+		}
+		return hidden
+	}
+
 	/// Whether some body that builds each declaration of `world`, a mock root's world, is built in a `@Sendable` function or
 	/// beneath one: a parent, or a parent's parent up to the root, other than the declaration itself, is a `Sendable`
 	/// wrapper's node (`isBuiltInSendableFunction(_:in:)`). Linear in its declarations
