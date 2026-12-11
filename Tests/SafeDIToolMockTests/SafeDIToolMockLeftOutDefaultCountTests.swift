@@ -202,6 +202,78 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesWalksDefaults_whenTypeEnteredLeftOutHandsChildWithHandWrittenMockToItsFunction() async throws {
+		// `Panel` builds `Tag` with its hand-written mock, which a closure of `Panel`'s configuration overrides, through
+		// `Tag`'s own function, since `Tag` receives `Flow`'s `stepBuilder` under another label. The configurations leave
+		// out `Step` → `Flow`, and where `Panel` is entered so, the call hands `Tag`'s function no override: the closure's
+		// optional `nil`, where a configuration of `Tag`, a type that has none, did not compile.
+		let fixture = [
+			"Counter.swift": Self.counter + Self.state,
+			"Flow.swift": """
+			@Instantiable(generateMock: true)
+			public final class Flow: Instantiable {
+			    public init(panel: Panel, stepBuilder: Instantiator<Step>, state: State = State()) {
+			        self.panel = panel
+			        self.stepBuilder = stepBuilder
+			        self.state = state
+			    }
+
+			    @Instantiated let panel: Panel
+			    @Instantiated let stepBuilder: Instantiator<Step>
+			    let state: State
+			}
+			""",
+			"Step.swift": """
+			@Instantiable
+			public final class Step: Instantiable {
+			    public init(flowBuilder: Instantiator<Flow>, state: State = State()) {
+			        self.flowBuilder = flowBuilder
+			        self.state = state
+			    }
+
+			    @Instantiated let flowBuilder: Instantiator<Flow>
+			    let state: State
+			}
+			""",
+			"Panel.swift": """
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(tagBuilder: Instantiator<Tag>, state: State = State()) {
+			        self.tagBuilder = tagBuilder
+			        self.state = state
+			    }
+
+			    @Instantiated let tagBuilder: Instantiator<Tag>
+			    let state: State
+			}
+			""",
+			"Tag.swift": """
+			@Instantiable
+			public final class Tag: Instantiable {
+			    public init(nextStepBuilder: Instantiator<Step>, state: State = State()) {
+			        self.nextStepBuilder = nextStepBuilder
+			        self.state = state
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "stepBuilder", ofType: Instantiator<Step>.self) let nextStepBuilder: Instantiator<Step>
+			    let state: State
+
+			    public static func mock(nextStepBuilder: Instantiator<Step>) -> Tag {
+			        Tag(nextStepBuilder: nextStepBuilder)
+			    }
+			}
+			""",
+		]
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixture, probes: [
+			Self.countProbe("Flow.mock().panel.tagBuilder.instantiate()"),
+			Self.countProbe("Flow.mock().stepBuilder.instantiate().flowBuilder.instantiate().panel.tagBuilder.instantiate()"),
+			Self.countProbe("Flow.mock().stepBuilder.instantiate().flowBuilder.instantiate().panel.tagBuilder.instantiate().nextStepBuilder.instantiate()"),
+			Self.countProbe("Flow.mock(safeDIOverrides: .init(panel: .init(tagBuilder: { Tag(nextStepBuilder: $0) }))).stepBuilder.instantiate().flowBuilder.instantiate().panel.tagBuilder.instantiate()"),
+		], filesToDelete: &filesToDelete)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_evaluatesWalksDefaults_whenTypeEnteredLeftOutBuildsChildWithHandWrittenMockInPlace() async throws {
 		// As above, with `Tag` built in place in `Child`'s body. `Child` builds `Tag` with its hand-written mock, which a
 		// closure of `Child`'s configuration overrides. The
