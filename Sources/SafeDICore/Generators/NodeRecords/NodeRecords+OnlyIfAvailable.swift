@@ -493,7 +493,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// In a mock's world, a call that sees a declaration of a label only hidden by a child its caller builds after
 					// it, or by the one it builds, sees none, which it is passed as `nil` (`context(merging:with:…)`).
 					// In a production world, a call that sees a declaration only hidden by a scope being built around it, or built
-					// after it, is passed `nil` by its own call (`NodeRecords.labelsPassedNil(byCallOf:from:in:)`), the other call
+					// after it, is passed `nil` by its own call (`NodeRecords.labelsPassedNil(byCallOf:from:atEdge:in:)`), the other call
 					// the declaration: a label each call answers apart, judged as one call answers and another does not.
 					if !world.isMockWorld {
 						// A call that sees a label only hidden by its caller's children answers it `nil`, as a call that sees no
@@ -871,7 +871,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// Whether the calls into `variant` answer each read only if available of `label` its function makes `nil` or a value,
 	/// so that the function takes the label as one optional parameter (`TypeFactsCallAnswers` holding `nilValue` and
 	/// another answer), which each call passes as its own answer spells it
-	/// (`NodeRecords.labelsPassedNil(byCallOf:from:in:amongLabels:)`). A read that is not only if available has no call
+	/// (`NodeRecords.labelsPassedNil(byCallOf:from:atEdge:in:amongLabels:)`). A read that is not only if available has no call
 	/// answers, and reads what its nearest declaration binds. `false` where no read only if available of the label has
 	/// call answers, or one is answered `nil` alone.
 	private static func answersPerCall(_ label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & TypeFactsWorld) -> Bool {
@@ -1338,7 +1338,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// In a mock's world with a cycle, the labels a scope being built around one call of a variant hides whose calls answer
 	/// each read of them only if available `nil` or a value (`answersPerCall(_:_:in:)`): the function of each variant that
 	/// reads one so takes it as one optional parameter, which each call passes as its own answer spells it, `nil` at a call
-	/// a scope being built hides it from (`NodeRecords.labelsPassedNil(byCallOf:from:in:amongLabels:)`). Empty in any other
+	/// a scope being built hides it from (`NodeRecords.labelsPassedNil(byCallOf:from:atEdge:in:amongLabels:)`). Empty in any other
 	/// world.
 	let labelsAnsweredPerCall: Set<String>
 	/// By variant, the receives only if available that only some calls of it are beneath a pin of, with the variants whose

@@ -1876,13 +1876,13 @@ struct NodeRecords: Sendable {
 		// with `Root`'s `v2`). A member's function takes every parameter its facts fold (`twoWaysParametersBeforeCallers(of:)`),
 		// so the facts answer it and no member's function is asked. Folded once per variant, over the variants between it and
 		// its closers. A label every call of `variant`'s own place answers `nil` is passed `nil` there
-		// (`labelsPassedNil(byCallOf:from:in:amongLabelsTakenForTwins:)`), never the declaration a look-up of its label finds.
+		// (`labelsPassedNil(byCallOf:from:atEdge:in:amongLabelsTakenForTwins:)`), never the declaration a look-up of its label finds.
 		var twinsLabelsTakenBetweenByVariant = [VariantID: Set<String>]()
 		// In a mock, the labels whose reads `variant`'s calls answer apart, `nil` at some calls and a value at others, which
 		// its function takes as a parameter that each call passes its own answer of: the mock root's binding of a label is
 		// root-bound in the facts, which fold it no parameter (`TypeFactsWorld.parameters(of:arrivals:in:)`), so these are
 		// read from the calls' answers instead. A production world's facts fold each such read a parameter, and its calls
-		// answer apart through the twin rule (`labelsPassedNil(byCallOf:from:in:amongLabelsTakenForTwins:labelsCallerTakes:)`).
+		// answer apart through the twin rule (`labelsPassedNil(byCallOf:from:atEdge:in:amongLabelsTakenForTwins:labelsCallerTakes:)`).
 		// Read once per variant, over its own reads; never over the subtree its calls build.
 		var labelsCallsAnswerApartByVariant = [VariantID: Set<String>]()
 		func labelsCallsAnswerApart(of variant: VariantID) -> Set<String> {
@@ -2055,7 +2055,7 @@ struct NodeRecords: Sendable {
 			// A variant with a function of its own that reads a label a scope being built around one call hides, which its
 			// calls answer `nil` at some calls and a value at others, and which it takes no parameter for above, takes it as
 			// one optional parameter, whether its own type receives the label or a type its function builds does: each call
-			// passes its own answer, `nil` where it answers `nil` (`labelsPassedNil(byCallOf:from:in:amongLabels:)`) and
+			// passes its own answer, `nil` where it answers `nil` (`labelsPassedNil(byCallOf:from:atEdge:in:amongLabels:)`) and
 			// otherwise the name its body sees, which is its own function's parameter where its calls answer apart too
 			// (corpus seed 3046's remedied graphs: `T0`, built again beneath the `T5` being built, and `T3`, which `T0` builds,
 			// each take `t5`, which the hidden call passes `nil` and the mock root's call `mock()`'s `t5`).
@@ -2123,17 +2123,17 @@ struct NodeRecords: Sendable {
 		// A label a scope being built around one call hides, which each call answers per call
 		// (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`), reaches a function whose read the calls answer `nil` at some calls
 		// and the mock root's value at others only as an argument: a call that passes `nil` itself
-		// (`labelsPassedNil(byCallOf:from:in:amongLabels:)`), or a parameter of the function (`cycleParameters(of:)`, under
+		// (`labelsPassedNil(byCallOf:from:atEdge:in:amongLabels:)`), or a parameter of the function (`cycleParameters(of:)`, under
 		// the label or the name the mock root binds its wrapper apart). Where neither holds, the `nil` belongs to a call further
 		// up whose function hands on what it reads, and the function would read the mock root's binding at every call, where
 		// the walk passes `nil` at the hidden one, so that world keeps the refusal. `cycleParameters(of:)` gives such a function
 		// above the read the label as an optional parameter where it has a function of its own and SafeDI reads the label's
 		// type (corpus seed 3046's remedied graphs), so the refusal is left to a world where one of those does not hold.
 		// The callers of each variant, gathered once in a pass over the calls, so the check is linear in the world's calls.
-		var callersOfVariant = [[VariantID]](repeating: [], count: onlyIfAvailableAnswers.labelsAnsweredPerCall.isEmpty ? 0 : world.variantCount)
+		var callersOfVariant = [[(caller: VariantID, edgeIndex: Int)]](repeating: [], count: onlyIfAvailableAnswers.labelsAnsweredPerCall.isEmpty ? 0 : world.variantCount)
 		for caller in 0..<VariantID(callersOfVariant.count) {
-			for callee in Set(world.calls(of: caller)) {
-				callersOfVariant[Int(callee)].append(caller)
+			for (callee, edgeIndex) in Self.firstEdgeOfCallee(in: world.calls(of: caller)) {
+				callersOfVariant[Int(callee)].append((caller, edgeIndex))
 			}
 		}
 		for variant in 0..<VariantID(callersOfVariant.count) {
@@ -2142,13 +2142,13 @@ struct NodeRecords: Sendable {
 			for (offset, read) in reads.enumerated() where onlyIfAvailableAnswers.labelsAnsweredPerCall.contains(world.text(ofLabel: world.read(read).label)) && outcomes[outcomes.startIndex + offset] != .parameter && answersOfVariantsBuiltAlike(with: variant, at: offset).contains(.nilValue) && answersOfVariantsBuiltAlike(with: variant, at: offset) != .nilValue {
 				let label = world.text(ofLabel: world.read(read).label)
 				let names = [label] + mockNamesReadApart.wrapperArgumentNames[Int(variant)].compactMap { $0.key.label == label ? $0.value : nil }
-				let someCallPassesNil = callersOfVariant[Int(variant)].contains { caller in
-					Self.labelsPassedNil(byCallOf: variant, from: caller, in: world, amongLabels: [label], answers: answersSeenByFunction(of:at:)).contains(label)
+				let someCallPassesNil = callersOfVariant[Int(variant)].contains { caller, edgeIndex in
+					Self.labelsPassedNil(byCallOf: variant, from: caller, atEdge: edgeIndex, in: world, amongLabels: [label], answers: answersSeenByFunction(of:at:)).contains(label)
 				}
 				// A constant built in its caller's body (`isBuiltInCallersBody(_:)`) has no function: it reads what its caller's
 				// body sees, so the read is answered per call where every caller's function takes the label.
 				// A rename is built in its caller's body too, which answers what it reads.
-				let everyCallerTakesLabel = (isBuiltInCallersBody(variant) || world.kind(of: world.declaration(of: variant)) == .alias) && !callersOfVariant[Int(variant)].isEmpty && callersOfVariant[Int(variant)].allSatisfy { caller in
+				let everyCallerTakesLabel = (isBuiltInCallersBody(variant) || world.kind(of: world.declaration(of: variant)) == .alias) && !callersOfVariant[Int(variant)].isEmpty && callersOfVariant[Int(variant)].allSatisfy { caller, _ in
 					cycleParameters(of: caller).contains(where: { names.contains($0.property.label) })
 				}
 				guard someCallPassesNil || everyCallerTakesLabel || cycleParameters(of: variant).contains(where: { names.contains($0.property.label) }) else {
@@ -3177,13 +3177,13 @@ struct NodeRecords: Sendable {
 			return argument
 		}
 		// A production world with no hole and no fill passes `nil` at each call that answers a read only if available `nil`
-		// where another call of the callee's one function answers it otherwise (`labelsPassedNil(byCallOf:from:in:)`). A
+		// where another call of the callee's one function answers it otherwise (`labelsPassedNil(byCallOf:from:atEdge:in:)`). A
 		// world with one writes the places beneath it from its sites' code, which passes `nil` itself.
 		let passesNilPerCall = !world.isMockWorld && !(0..<Int32(world.declarationCount)).contains { declaration in
 			world.kind(of: declaration) == .hole || world.edgeFacts(from: declaration).contains(where: \.isFill)
 		}
 		// For each type built alike, inside a `@Sendable` function or not, whose variants one function may serve, the labels
-		// some variant's calls answer otherwise than `nil` (`labelsPassedNil(byCallOf:from:in:labelsAnsweredByVariantsBuiltAlike:)`):
+		// some variant's calls answer otherwise than `nil` (`labelsPassedNil(byCallOf:from:atEdge:in:labelsAnsweredByVariantsBuiltAlike:)`):
 		// folded once, linear in the reads of the world's variants, and only for a world with a call that hands on a `nil`.
 		// A copy's `@Sendable` mark is this world's own (`NodeRecordWholeWorldFacts.sendableMarkOfOwnCalls(_:)`), never the
 		// mark joined over every mock world, which a row decided while the set of worlds grows must not read.
@@ -3283,6 +3283,15 @@ struct NodeRecords: Sendable {
 			var loopBindings = [GeneratedCode]()
 			// The labels of the root's places, whose override locals the root binds where it binds a loop's struct.
 			var labelsPlacedByRoot = Set<String>()
+			// The first edge of each callee among `variant`'s calls, which a call below that may pass `nil` reads, gathered
+			// in one pass over the calls the first time one asks, so a body of many calls is not searched once for each of
+			// them, and a body whose calls pass nothing is not indexed.
+			var firstEdgesOfCallees: [VariantID: Int]?
+			func firstEdge(of callee: VariantID) -> Int? {
+				let edges = firstEdgesOfCallees ?? Self.firstEdgeOfCallee(in: world.calls(of: variant))
+				firstEdgesOfCallees = edges
+				return edges[callee]
+			}
 			for (entryIndex, entry) in entries[Int(variant)].enumerated() {
 				// A loop's first member follows the places that bind every member's payloads (`SeamLoopPayloads`).
 				for place in seamLoops.placesBeforeEntry[variant]?[entryIndex] ?? [] {
@@ -3493,7 +3502,7 @@ struct NodeRecords: Sendable {
 					var labelsPassedNil: Set<String> = if variant == world.rootVariant, let names = mockNamesReadApart.namesPassedNilByRootCall[callee] {
 						names
 					} else if passesNilPerCall {
-						Self.labelsPassedNil(byCallOf: callee, from: variant, in: world) { variant in
+						Self.labelsPassedNil(byCallOf: callee, from: variant, atEdge: firstEdge(of: callee), in: world) { variant in
 							builtAlike(variant).map { labelsAnsweredByVariantsBuiltAlike()[$0] ?? [] }
 						}
 					} else {
@@ -3504,16 +3513,21 @@ struct NodeRecords: Sendable {
 					// each call apart (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`), and its look-up finds no declaration a
 					// scope being built hides, but for the mock root's binding, which its facts fold no parameter for: the mock
 					// takes those labels from its calls' answers (`labelsCallsAnswerApart(of:)`), production from its facts.
-					if passesNilPerCall {
-						labelsPassedNil.formUnion(Self.labelsPassedNil(byCallOf: callee, from: variant, in: world, amongLabelsTakenForTwins: twinsLabelsTakenBetween(of: callee), labelsCallerTakes: twinsLabelsTakenBetween(of: variant)))
+					// A mock's twin rule passes `nil` only for the labels its twins' calls answer apart
+					// (`twinsLabelsAnsweredApartBetween(of:)`), which the mock root's binding would otherwise answer by name where
+					// a scope being built hides it. Every other label a mock's twin takes reads its look-up, as before.
+					let labelsTakenForTwins = if passesNilPerCall {
+						twinsLabelsTakenBetween(of: callee)
 					} else if world.isMockWorld {
-						// A mock's twin rule passes `nil` only for the labels its twins' calls answer apart
-						// (`twinsLabelsAnsweredApartBetween(of:)`), which the mock root's binding would otherwise answer by name where
-						// a scope being built hides it. Every other label a mock's twin takes reads its look-up, as before.
-						labelsPassedNil.formUnion(Self.labelsPassedNil(byCallOf: callee, from: variant, in: world, amongLabelsTakenForTwins: twinsLabelsAnsweredApartBetween(of: callee), labelsCallerTakes: twinsLabelsTakenBetween(of: variant)))
+						twinsLabelsAnsweredApartBetween(of: callee)
+					} else {
+						Set<String>()
+					}
+					if !labelsTakenForTwins.isEmpty {
+						labelsPassedNil.formUnion(Self.labelsPassedNil(byCallOf: callee, from: variant, atEdge: firstEdge(of: callee), in: world, amongLabelsTakenForTwins: labelsTakenForTwins, labelsCallerTakes: twinsLabelsTakenBetween(of: variant)))
 					}
 					if !onlyIfAvailableAnswers.labelsAnsweredPerCall.isEmpty {
-						let labelsAnsweredNil = Self.labelsPassedNil(byCallOf: callee, from: variant, in: world, amongLabels: onlyIfAvailableAnswers.labelsAnsweredPerCall, answers: answersSeenByFunction(of:at:), labelsCallerTakes: world.isMockWorld ? twinsLabelsTakenBetween(of: variant) : [])
+						let labelsAnsweredNil = Self.labelsPassedNil(byCallOf: callee, from: variant, atEdge: firstEdge(of: callee), in: world, amongLabels: onlyIfAvailableAnswers.labelsAnsweredPerCall, answers: answersSeenByFunction(of:at:), labelsCallerTakes: world.isMockWorld ? twinsLabelsTakenBetween(of: variant) : [])
 						labelsPassedNil.formUnion(labelsAnsweredNil)
 						// A parameter named by the wrapper the mock root binds apart is passed `nil` under that name.
 						labelsPassedNil.formUnion(mockNamesReadApart.wrapperArgumentNames[Int(callee)].compactMap { labelsAnsweredNil.contains($0.key.label) ? $0.value : nil })
@@ -4636,10 +4650,18 @@ extension NodeRecords {
 		let isSendable: Bool
 	}
 
-	static func labelsPassedNil(byCallOf callee: VariantID, from variant: VariantID, in world: some TypeFactsWorld & NodeRecordVariantFacts, labelsAnsweredByVariantsBuiltAlike: (VariantID) -> Set<WorldLabelID>?) -> Set<String> {
-		let calls = world.calls(of: variant)
-		guard let callIndex = calls.firstIndex(of: callee) else { return [] }
-		let edgeIndex = callIndex - calls.startIndex
+	/// The edge of each callee's first call among `calls`, by callee: one pass over the calls.
+	static func firstEdgeOfCallee(in calls: ArraySlice<VariantID>) -> [VariantID: Int] {
+		var firstEdgeOfCallee = [VariantID: Int]()
+		for (edgeIndex, callee) in calls.enumerated() where firstEdgeOfCallee[callee] == nil {
+			firstEdgeOfCallee[callee] = edgeIndex
+		}
+		GenerationWork.record(calls.count + 1, by: .indexingFirstEdgesOfCallees)
+		return firstEdgeOfCallee
+	}
+
+	static func labelsPassedNil(byCallOf callee: VariantID, from variant: VariantID, atEdge edgeIndex: Int?, in world: some TypeFactsWorld & NodeRecordVariantFacts, labelsAnsweredByVariantsBuiltAlike: (VariantID) -> Set<WorldLabelID>?) -> Set<String> {
+		guard let edgeIndex else { return [] }
 		let boundLabel = world.property(of: world.declaration(of: callee))?.label
 		var labels = Set<String>()
 		// A call that hands on what `variant` reads at a position answers `nil` where every call of `variant` answers it `nil`
@@ -4675,10 +4697,8 @@ extension NodeRecords {
 	/// apart, or that the caller's function takes, reads the caller's own parameter of the label, which each call passes.
 	/// A variant whose function also serves variants built alike with it (`BuiltAlike`) sees what each of their calls
 	/// answers, which `answers` gives.
-	static func labelsPassedNil(byCallOf callee: VariantID, from variant: VariantID, in world: some TypeFactsWorld & NodeRecordVariantFacts, amongLabels labels: Set<String>, answers: (VariantID, Int) -> TypeFactsCallAnswers, labelsCallerTakes: Set<String> = []) -> Set<String> {
-		let calls = world.calls(of: variant)
-		guard let callIndex = calls.firstIndex(of: callee) else { return [] }
-		let edgeIndex = callIndex - calls.startIndex
+	static func labelsPassedNil(byCallOf callee: VariantID, from variant: VariantID, atEdge edgeIndex: Int?, in world: some TypeFactsWorld & NodeRecordVariantFacts, amongLabels labels: Set<String>, answers: (VariantID, Int) -> TypeFactsCallAnswers, labelsCallerTakes: Set<String> = []) -> Set<String> {
+		guard let edgeIndex else { return [] }
 		var labelsPassedNil = Set<String>()
 		for (position, read) in world.reads(of: world.declaration(of: callee)).enumerated() {
 			let label = world.text(ofLabel: world.read(read).label)
@@ -4703,11 +4723,8 @@ extension NodeRecords {
 	/// it `nil` and the caller's function takes no parameter of it (`labelsCallerTakes`). A label is passed `nil` only where
 	/// every such read of it is. A required read, which the call answers `nil` wherever it hands it on, is passed as the
 	/// body holds it.
-	static func labelsPassedNil(byCallOf callee: VariantID, from variant: VariantID, in world: some TypeFactsWorld & NodeRecordVariantFacts, amongLabelsTakenForTwins labels: Set<String>, labelsCallerTakes: Set<String>) -> Set<String> {
-		guard !labels.isEmpty else { return [] }
-		let calls = world.calls(of: variant)
-		guard let callIndex = calls.firstIndex(of: callee) else { return [] }
-		let edgeIndex = callIndex - calls.startIndex
+	static func labelsPassedNil(byCallOf callee: VariantID, from variant: VariantID, atEdge edgeIndex: Int?, in world: some TypeFactsWorld & NodeRecordVariantFacts, amongLabelsTakenForTwins labels: Set<String>, labelsCallerTakes: Set<String>) -> Set<String> {
+		guard let edgeIndex else { return [] }
 		var labelsPassedNil = Set<String>()
 		var labelsPassedOtherwise = Set<String>()
 		for (position, read) in world.reads(of: world.declaration(of: callee)).enumerated() {
