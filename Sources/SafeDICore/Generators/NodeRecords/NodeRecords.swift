@@ -2775,7 +2775,14 @@ struct NodeRecords: Sendable {
 				let callsFunctionTakingMates = takesLevel && call.placed.flatMap { placed in
 					cycleVariantIndex[Int(placed)] == nil ? cycleVariantsByConcreteType[world.scope(of: declaration).instantiable.concreteInstantiable]?.first : nil
 				}.map { !mockLoopLevels.takingLevel.contains(world.declaration(of: $0)) } ?? false
-				let madeAgain = takesLevel && !callsFunctionTakingMates ? [] : call.madeAgain
+				// A mate the body's own function takes and the body does not build is the one the body's caller handed it, which
+				// the returned call reads as it is: made again here, the mate's function would read what the body declares, such as
+				// a `badge` the body builds where the caller's mate reads the one above (graph fuzzer seed 100421).
+				let takenByBody = Set(parametersOfCall(of: parent).map(\.property.label))
+				let builtByBody = Set(world.edges(from: parentDeclaration))
+				let madeAgain = takesLevel && !callsFunctionTakingMates ? [] : call.madeAgain.filter { mate in
+					mate.member == declaration || builtByBody.contains(mate.member) || !takenByBody.contains(mate.rebound.label)
+				}
 				// A mate the body wraps through no `_received` function of its own, which the root's body wraps through one,
 				// is made again through the root's: its own function can take its own wrapper as a parameter, which a
 				// rebinding of it would have nothing to pass for, where today's tree calls the root's function, which makes
