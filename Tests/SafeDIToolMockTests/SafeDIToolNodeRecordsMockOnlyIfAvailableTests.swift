@@ -6279,15 +6279,19 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_section(safeDIOverrides: Section.SafeDIMockConfiguration) -> Section {
-		            let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
-		            let sidebar: Body = __safeDI_body(panel: panel, safeDIOverrides: safeDIOverrides.sidebar)
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panel, sidebar) } else { Section(panel: panel, sidebar: sidebar) }
+		        func __safeDI_feature(safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {
+		            let section: Section = Section.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.section)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(section) } else { Feature(section: section) }
 		        }
-		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
-		            let body: Body = __safeDI_body(panel: nil, safeDIOverrides: safeDIOverrides.body)
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(body) } else { Panel(body: body) }
-		        }
+		        let feature: Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.feature)
+		        return Screen(feature: feature)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Section {
+		    static func __safeDI_mockBuilder(safeDIOverrides: Section.SafeDIMockConfiguration) -> Section {
 		        func __safeDI_body(panel: Panel?, safeDIOverrides: Body.SafeDIMockConfiguration) -> Body {
 		            let row: Row = __safeDI_row(panel: panel, safeDIOverrides: safeDIOverrides.row)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(row) } else { Body(row: row) }
@@ -6296,12 +6300,9 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		            let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(panel) } else { Reader(panel: panel) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(reader) } else { Row(reader: reader) }
 		        }
-		        func __safeDI_feature(safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {
-		            let section: Section = __safeDI_section(safeDIOverrides: safeDIOverrides.section)
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(section) } else { Feature(section: section) }
-		        }
-		        let feature: Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.feature)
-		        return Screen(feature: feature)
+		        let panel: Panel = Panel.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.panel)
+		        let sidebar: Body = __safeDI_body(panel: panel, safeDIOverrides: safeDIOverrides.sidebar)
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panel, sidebar) } else { Section(panel: panel, sidebar: sidebar) }
 		    }
 		}
 		#endif
@@ -6394,6 +6395,23 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		    }
 		}
 		#endif
+
+		#if DEBUG
+		extension Panel {
+		    static func __safeDI_mockBuilder(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+		        func __safeDI_body(panel: Panel?, safeDIOverrides: Body.SafeDIMockConfiguration) -> Body {
+		            let row: Row = __safeDI_row(panel: panel, safeDIOverrides: safeDIOverrides.row)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(row) } else { Body(row: row) }
+		        }
+		        func __safeDI_row(panel: Panel?, safeDIOverrides: Row.SafeDIMockConfiguration) -> Row {
+		            let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(panel) } else { Reader(panel: panel) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(reader) } else { Row(reader: reader) }
+		        }
+		        let body: Body = __safeDI_body(panel: nil, safeDIOverrides: safeDIOverrides.body)
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(body) } else { Panel(body: body) }
+		    }
+		}
+		#endif
 		""", "Unexpected output \(output.mockFiles["Panel+SafeDIMock.swift"] ?? "")")
 		let description = try await DifferentialValueOracle.describe(
 			DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
@@ -6408,6 +6426,754 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		  .0: Bool true
 		  .1: Bool true
 
+		""")
+	}
+
+	/// A type two callers build reads a receive only if available that one caller’s required receive pins to another
+	/// form and the other caller declares again: the type’s one mock function takes the label from its calls, which the
+	/// call beneath the pin passes `nil` and the other its own declaration, as 2.4.5 writes a function for each call (area
+	/// seed A-34).
+	@Test
+	mutating func mock_passesNilFromCallBeneathPinAndDeclarationFromOtherCall_whenOtherCallerDeclaresPinnedLabelAgain() async throws {
+		let fixture = [
+			"Tokening.swift": """
+			public protocol Tokening {}
+			""",
+			"Home.swift": """
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(token: Token, panel: Panel, detail: Detail) {
+			        self.token = token
+			        self.panel = panel
+			        self.detail = detail
+			    }
+
+			    @Received let token: Token
+			    @Instantiated let panel: Panel
+			    @Instantiated let detail: Detail
+			}
+			""",
+			"Detail.swift": """
+			@Instantiable(generateMock: true)
+			public final class Detail: Instantiable {
+			    public init(token: any Tokening, panel: Panel) {
+			        self.token = token
+			        self.panel = panel
+			    }
+
+			    @Instantiated let token: any Tokening
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"Panel.swift": """
+			@Instantiable(generateMock: true)
+			public final class Panel: Instantiable {
+			    public init(token: (any Tokening)?, caption: Caption) {
+			        self.token = token
+			        self.caption = caption
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: (any Tokening)?
+			    @Instantiated let caption: Caption
+			}
+			""",
+			"Caption.swift": """
+			@Instantiable
+			public final class Caption: Instantiable {
+			    public init(token: (any Tokening)?) {
+			        self.token = token
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: (any Tokening)?
+			}
+			""",
+			"Token.swift": """
+			@Instantiable(fulfillingAdditionalTypes: [Tokening.self])
+			public final class Token: Instantiable, Tokening {
+			    public init() {}
+			}
+			""",
+		]
+
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true, true, true])
+		#expect(output.mockFiles["Home+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Home {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            token: (() -> Token)? = nil,
+		            screen: Screen.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token: token,
+		                screen: screen
+		            )
+		        }
+
+		        var token: (() -> Token)? { __safeDI_storage.token }
+		        var screen: Screen.SafeDIMockConfiguration { __safeDI_storage.screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token: (() -> Token)?,
+		                screen: Screen.SafeDIMockConfiguration
+		            ) {
+		                self.token = token
+		                self.screen = screen
+		            }
+
+		            let token: (() -> Token)?
+		            let screen: Screen.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Home {
+		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        func __safeDI_panel(token: (any Tokening)?, safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+		            let caption = if let safeDIBuilder = safeDIOverrides.caption { safeDIBuilder(token) } else { Caption(token: token) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, caption) } else { Panel(token: token, caption: caption) }
+		        }
+		        func __safeDI_detail(safeDIOverrides: Detail.SafeDIMockConfiguration) -> Detail {
+		            let token: any Tokening = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		            let panel: Panel = __safeDI_panel(token: token, safeDIOverrides: safeDIOverrides.panel)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, panel) } else { Detail(token: token, panel: panel) }
+		        }
+		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+		            let panel: Panel = __safeDI_panel(token: nil, safeDIOverrides: safeDIOverrides.panel)
+		            let detail: Detail = __safeDI_detail(safeDIOverrides: safeDIOverrides.detail)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, panel, detail) } else { Screen(token: token, panel: panel, detail: detail) }
+		        }
+		        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
+		        return Home(screen: screen)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	/// A rename only if available in a type two callers build, whose fulfilling label one caller’s required receive pins
+	/// to another form and the other caller declares again, is bound from what each call passes: `nil` beneath the pin,
+	/// the other caller’s declaration elsewhere (area seed A-34).
+	@Test
+	mutating func mock_bindsRenameFromEachCall_whenOneCallerIsBeneathPinOfFulfillingLabelAndOtherDeclaresItAgain() async throws {
+		let fixture = [
+			"Tokening.swift": """
+			public protocol Tokening {}
+			""",
+			"Home.swift": """
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(token: Token, panel: Panel, detail: Detail) {
+			        self.token = token
+			        self.panel = panel
+			        self.detail = detail
+			    }
+
+			    @Received let token: Token
+			    @Instantiated let panel: Panel
+			    @Instantiated let detail: Detail
+			}
+			""",
+			"Detail.swift": """
+			@Instantiable(generateMock: true)
+			public final class Detail: Instantiable {
+			    public init(token: any Tokening, panel: Panel) {
+			        self.token = token
+			        self.panel = panel
+			    }
+
+			    @Instantiated let token: any Tokening
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"Panel.swift": """
+			@Instantiable(generateMock: true)
+			public final class Panel: Instantiable {
+			    public init(label: (any Tokening)?, caption: Caption) {
+			        self.label = label
+			        self.caption = caption
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "token", ofType: (any Tokening).self, onlyIfAvailable: true) let label: (any Tokening)?
+			    @Instantiated let caption: Caption
+			}
+			""",
+			"Caption.swift": """
+			@Instantiable
+			public final class Caption: Instantiable {
+			    public init(token: (any Tokening)?) {
+			        self.token = token
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: (any Tokening)?
+			}
+			""",
+			"Token.swift": """
+			@Instantiable(fulfillingAdditionalTypes: [Tokening.self])
+			public final class Token: Instantiable, Tokening {
+			    public init() {}
+			}
+			""",
+		]
+
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true, true, true])
+		#expect(output.mockFiles["Home+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Home {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            token: (() -> Token)? = nil,
+		            screen: Screen.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token: token,
+		                screen: screen
+		            )
+		        }
+
+		        var token: (() -> Token)? { __safeDI_storage.token }
+		        var screen: Screen.SafeDIMockConfiguration { __safeDI_storage.screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token: (() -> Token)?,
+		                screen: Screen.SafeDIMockConfiguration
+		            ) {
+		                self.token = token
+		                self.screen = screen
+		            }
+
+		            let token: (() -> Token)?
+		            let screen: Screen.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Home {
+		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        func __safeDI_panel(token: (any Tokening)?, safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+		            let label: (any Tokening)? = token // Declared as Panel.label
+		            let caption = if let safeDIBuilder = safeDIOverrides.caption { safeDIBuilder(token) } else { Caption(token: token) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(label, caption) } else { Panel(label: label, caption: caption) }
+		        }
+		        func __safeDI_detail(safeDIOverrides: Detail.SafeDIMockConfiguration) -> Detail {
+		            let token: any Tokening = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		            let panel: Panel = __safeDI_panel(token: token, safeDIOverrides: safeDIOverrides.panel)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, panel) } else { Detail(token: token, panel: panel) }
+		        }
+		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+		            let panel: Panel = __safeDI_panel(token: nil, safeDIOverrides: safeDIOverrides.panel)
+		            let detail: Detail = __safeDI_detail(safeDIOverrides: safeDIOverrides.detail)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, panel, detail) } else { Screen(token: token, panel: panel, detail: detail) }
+		        }
+		        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
+		        return Home(screen: screen)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	/// A type two callers build, one beneath a pin of a label to another form and one beneath a declaration of it again,
+	/// whose child reads the label only if available: the type’s one mock function takes the label from its calls and
+	/// hands it to the child, as 2.4.5 writes a function for each call (area seed A-34).
+	@Test
+	mutating func mock_handsLabelFromCallsToChild_whenTypeBuiltBeneathPinAndBeneathDeclarationAgainDoesNotReadIt() async throws {
+		let fixture = [
+			"Tokening.swift": """
+			public protocol Tokening {}
+			""",
+			"Home.swift": """
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(token: Token, panel: Panel, detail: Detail) {
+			        self.token = token
+			        self.panel = panel
+			        self.detail = detail
+			    }
+
+			    @Received let token: Token
+			    @Instantiated let panel: Panel
+			    @Instantiated let detail: Detail
+			}
+			""",
+			"Detail.swift": """
+			@Instantiable(generateMock: true)
+			public final class Detail: Instantiable {
+			    public init(token: any Tokening, panel: Panel) {
+			        self.token = token
+			        self.panel = panel
+			    }
+
+			    @Instantiated let token: any Tokening
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"Panel.swift": """
+			@Instantiable(generateMock: true)
+			public final class Panel: Instantiable {
+			    public init(caption: Caption) {
+			        self.caption = caption
+			    }
+
+			    @Instantiated let caption: Caption
+			}
+			""",
+			"Caption.swift": """
+			@Instantiable
+			public final class Caption: Instantiable {
+			    public init(token: (any Tokening)?) {
+			        self.token = token
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: (any Tokening)?
+			}
+			""",
+			"Token.swift": """
+			@Instantiable(fulfillingAdditionalTypes: [Tokening.self])
+			public final class Token: Instantiable, Tokening {
+			    public init() {}
+			}
+			""",
+		]
+
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true, true, true])
+		#expect(output.mockFiles["Home+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Home {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            token: (() -> Token)? = nil,
+		            screen: Screen.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token: token,
+		                screen: screen
+		            )
+		        }
+
+		        var token: (() -> Token)? { __safeDI_storage.token }
+		        var screen: Screen.SafeDIMockConfiguration { __safeDI_storage.screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token: (() -> Token)?,
+		                screen: Screen.SafeDIMockConfiguration
+		            ) {
+		                self.token = token
+		                self.screen = screen
+		            }
+
+		            let token: (() -> Token)?
+		            let screen: Screen.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Home {
+		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        func __safeDI_panel(token: (any Tokening)?, safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+		            let caption = if let safeDIBuilder = safeDIOverrides.caption { safeDIBuilder(token) } else { Caption(token: token) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(caption) } else { Panel(caption: caption) }
+		        }
+		        func __safeDI_detail(safeDIOverrides: Detail.SafeDIMockConfiguration) -> Detail {
+		            let token: any Tokening = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		            let panel: Panel = __safeDI_panel(token: token, safeDIOverrides: safeDIOverrides.panel)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, panel) } else { Detail(token: token, panel: panel) }
+		        }
+		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+		            let panel: Panel = __safeDI_panel(token: nil, safeDIOverrides: safeDIOverrides.panel)
+		            let detail: Detail = __safeDI_detail(safeDIOverrides: safeDIOverrides.detail)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, panel, detail) } else { Screen(token: token, panel: panel, detail: detail) }
+		        }
+		        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
+		        return Home(screen: screen)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	/// A type built only beneath a declaration of a pinned label again, between it and a type also built beneath the pin
+	/// that reads the label only if available, passes the declaration on: its mock function takes the label from its call
+	/// (area seed A-34).
+	@Test
+	mutating func mock_passesDeclarationThroughTypeBuiltOnlyBeneathIt_whenReaderIsAlsoBuiltBeneathPin() async throws {
+		let fixture = [
+			"Tokening.swift": """
+			public protocol Tokening {}
+			""",
+			"Home.swift": """
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(token: Token, panel: Panel, detail: Detail) {
+			        self.token = token
+			        self.panel = panel
+			        self.detail = detail
+			    }
+
+			    @Received let token: Token
+			    @Instantiated let panel: Panel
+			    @Instantiated let detail: Detail
+			}
+			""",
+			"Detail.swift": """
+			@Instantiable(generateMock: true)
+			public final class Detail: Instantiable {
+			    public init(token: any Tokening, mid: Mid) {
+			        self.token = token
+			        self.mid = mid
+			    }
+
+			    @Instantiated let token: any Tokening
+			    @Instantiated let mid: Mid
+			}
+			""",
+			"Mid.swift": """
+			@Instantiable(generateMock: true)
+			public final class Mid: Instantiable {
+			    public init(panel: Panel) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"Panel.swift": """
+			@Instantiable(generateMock: true)
+			public final class Panel: Instantiable {
+			    public init(token: (any Tokening)?, caption: Caption) {
+			        self.token = token
+			        self.caption = caption
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: (any Tokening)?
+			    @Instantiated let caption: Caption
+			}
+			""",
+			"Caption.swift": """
+			@Instantiable
+			public final class Caption: Instantiable {
+			    public init(token: (any Tokening)?) {
+			        self.token = token
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: (any Tokening)?
+			}
+			""",
+			"Token.swift": """
+			@Instantiable(fulfillingAdditionalTypes: [Tokening.self])
+			public final class Token: Instantiable, Tokening {
+			    public init() {}
+			}
+			""",
+		]
+
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true, true, true, true])
+		#expect(output.mockFiles["Home+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Home {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            token: (() -> Token)? = nil,
+		            screen: Screen.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token: token,
+		                screen: screen
+		            )
+		        }
+
+		        var token: (() -> Token)? { __safeDI_storage.token }
+		        var screen: Screen.SafeDIMockConfiguration { __safeDI_storage.screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token: (() -> Token)?,
+		                screen: Screen.SafeDIMockConfiguration
+		            ) {
+		                self.token = token
+		                self.screen = screen
+		            }
+
+		            let token: (() -> Token)?
+		            let screen: Screen.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Home {
+		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        func __safeDI_panel(token: (any Tokening)?, safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+		            let caption = if let safeDIBuilder = safeDIOverrides.caption { safeDIBuilder(token) } else { Caption(token: token) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, caption) } else { Panel(token: token, caption: caption) }
+		        }
+		        func __safeDI_detail(safeDIOverrides: Detail.SafeDIMockConfiguration) -> Detail {
+		            let token: any Tokening = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		            let mid: Mid = __safeDI_mid(token: token, safeDIOverrides: safeDIOverrides.mid)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, mid) } else { Detail(token: token, mid: mid) }
+		        }
+		        func __safeDI_mid(token: (any Tokening)?, safeDIOverrides: Mid.SafeDIMockConfiguration) -> Mid {
+		            let panel: Panel = __safeDI_panel(token: token, safeDIOverrides: safeDIOverrides.panel)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panel) } else { Mid(panel: panel) }
+		        }
+		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+		            let panel: Panel = __safeDI_panel(token: nil, safeDIOverrides: safeDIOverrides.panel)
+		            let detail: Detail = __safeDI_detail(safeDIOverrides: safeDIOverrides.detail)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, panel, detail) } else { Screen(token: token, panel: panel, detail: detail) }
+		        }
+		        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
+		        return Home(screen: screen)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	/// A required receive of the form a receive only if available reads, beneath a declaration of the label again, holds
+	/// no pin that makes the read nil: its call passes what it receives, while the call beneath a pin to another form
+	/// passes `nil` (area seed A-34).
+	@Test
+	mutating func mock_passesReceivedDeclarationFromCall_whenCallerReceivesLabelInReadFormBeneathDeclarationAgain() async throws {
+		let fixture = [
+			"Tokening.swift": """
+			public protocol Tokening {}
+			""",
+			"Home.swift": """
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(token: Token, panel: Panel, detail: Detail) {
+			        self.token = token
+			        self.panel = panel
+			        self.detail = detail
+			    }
+
+			    @Received let token: Token
+			    @Instantiated let panel: Panel
+			    @Instantiated let detail: Detail
+			}
+			""",
+			"Detail.swift": """
+			@Instantiable(generateMock: true)
+			public final class Detail: Instantiable {
+			    public init(token: any Tokening, panel: Panel, mid: Mid) {
+			        self.token = token
+			        self.panel = panel
+			        self.mid = mid
+			    }
+
+			    @Instantiated let token: any Tokening
+			    @Instantiated let panel: Panel
+			    @Instantiated let mid: Mid
+			}
+			""",
+			"Mid.swift": """
+			@Instantiable(generateMock: true)
+			public final class Mid: Instantiable {
+			    public init(token: any Tokening, panel: Panel) {
+			        self.token = token
+			        self.panel = panel
+			    }
+
+			    @Received let token: any Tokening
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"Panel.swift": """
+			@Instantiable(generateMock: true)
+			public final class Panel: Instantiable {
+			    public init(token: (any Tokening)?, caption: Caption) {
+			        self.token = token
+			        self.caption = caption
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: (any Tokening)?
+			    @Instantiated let caption: Caption
+			}
+			""",
+			"Caption.swift": """
+			@Instantiable
+			public final class Caption: Instantiable {
+			    public init(token: (any Tokening)?) {
+			        self.token = token
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: (any Tokening)?
+			}
+			""",
+			"Token.swift": """
+			@Instantiable(fulfillingAdditionalTypes: [Tokening.self])
+			public final class Token: Instantiable, Tokening {
+			    public init() {}
+			}
+			""",
+		]
+
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true, true, true, true])
+		#expect(output.mockFiles["Home+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Home {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            token: (() -> Token)? = nil,
+		            screen: Screen.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token: token,
+		                screen: screen
+		            )
+		        }
+
+		        var token: (() -> Token)? { __safeDI_storage.token }
+		        var screen: Screen.SafeDIMockConfiguration { __safeDI_storage.screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token: (() -> Token)?,
+		                screen: Screen.SafeDIMockConfiguration
+		            ) {
+		                self.token = token
+		                self.screen = screen
+		            }
+
+		            let token: (() -> Token)?
+		            let screen: Screen.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Home {
+		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        func __safeDI_panel(token: (any Tokening)?, safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+		            let caption = if let safeDIBuilder = safeDIOverrides.caption { safeDIBuilder(token) } else { Caption(token: token) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, caption) } else { Panel(token: token, caption: caption) }
+		        }
+		        func __safeDI_detail(safeDIOverrides: Detail.SafeDIMockConfiguration) -> Detail {
+		            let token: any Tokening = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		            let panel: Panel = __safeDI_panel(token: token, safeDIOverrides: safeDIOverrides.panel)
+		            let mid: Mid = __safeDI_mid(token: token, safeDIOverrides: safeDIOverrides.mid)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, panel, mid) } else { Detail(token: token, panel: panel, mid: mid) }
+		        }
+		        func __safeDI_mid(token: any Tokening, safeDIOverrides: Mid.SafeDIMockConfiguration) -> Mid {
+		            let panel: Panel = __safeDI_panel(token: token, safeDIOverrides: safeDIOverrides.panel)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, panel) } else { Mid(token: token, panel: panel) }
+		        }
+		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+		            let panel: Panel = __safeDI_panel(token: nil, safeDIOverrides: safeDIOverrides.panel)
+		            let detail: Detail = __safeDI_detail(safeDIOverrides: safeDIOverrides.detail)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, panel, detail) } else { Screen(token: token, panel: panel, detail: detail) }
+		        }
+		        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
+		        return Home(screen: screen)
+		    }
+		}
+		#endif
 		""")
 	}
 }

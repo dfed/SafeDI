@@ -235,10 +235,13 @@ protocol NodeRecordParentFacts {
 	/// world that was not.
 	var parentChainAnswers: [NodeRecordParentChainAnswers] { get }
 	/// Whether some body that builds each declaration is built in a `@Sendable` function or beneath one
-	/// (`NodeRecords.reachedInsideSendableFunctionAnswers(in:)`), folded once for every declaration of a whole world ahead of
+	/// (`NodeRecords.reachedInsideAnswers(in:)`), folded once for every declaration of a whole world ahead of
 	/// its walk (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`), or of the shared graph a row's world reads
 	/// (`MockWorldsRowWorld`); empty for any other world, whose nodes nothing fulfills keep the walk.
 	var reachedInsideSendableFunctionAnswers: [Bool] { get }
+	/// Whether some body that builds each declaration is built beneath an actor's argument or a cycle
+	/// (`NodeRecords.reachedInsideAnswers(in:)`), folded with `reachedInsideSendableFunctionAnswers` wherever it is.
+	var reachedBeneathActorArgumentOrCycleAnswers: [Bool] { get }
 	/// Whether some body that builds `declaration` is built in a `@Sendable` function or beneath one, as
 	/// `reachedInsideSendableFunctionAnswers` answers it, which a row's world asks of the world it is made for
 	/// (`MockWorldsRowWorld`): the shared graph alone lacks the world's declarations above its frontiers.
@@ -573,11 +576,13 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 			takenNodeNames = takenNames
 			capturedOverridesLocalNames = NodeRecords.capturedOverridesLocalNames(in: self, taken: takenNames)
 			builtInsideSendableFunctionAnswers = NodeRecords.builtInsideSendableFunctionAnswers(in: self)
-			reachedInsideSendableFunctionAnswers = NodeRecords.reachedInsideSendableFunctionAnswers(in: self)
+			(reachedInsideSendableFunctionAnswers, reachedBeneathActorArgumentOrCycleAnswers) = NodeRecords.reachedInsideAnswers(in: self)
 		} else {
-			// No node is built in a `@Sendable` function, so no body runs inside one.
+			// No node is built in a `@Sendable` function, or for an actor's argument, so no body runs inside one, and no
+			// extraction's parent asks what a body beneath a cycle hands.
 			builtInsideSendableFunctionAnswers = [Bool](repeating: false, count: declarationCount)
 			reachedInsideSendableFunctionAnswers = builtInsideSendableFunctionAnswers
+			reachedBeneathActorArgumentOrCycleAnswers = builtInsideSendableFunctionAnswers
 		}
 	}
 
@@ -3202,12 +3207,18 @@ struct NodeRecords: Sendable {
 		func argumentReadingNameSeen(_ argument: PlaceRead, byCallOf variant: VariantID, inBodyOf callingVariant: VariantID) -> PlaceRead {
 			// A call of a variant above a rename or constant that reads the label itself passes it too, unless the body it is
 			// made in takes the label as a parameter, which is what that body sees (`labelsReadAsCallersParameter`).
-			let takesLabelAsParameter = callingVariant >= 0 && cycleParameters(of: callingVariant).contains { $0.property.label == argument.label }
+			// Not where the body's own type has a dependency of the label that provides no form the call reads: the body's name
+			// is that dependency, so the call reads what the mock root names apart, as the walk does.
+			let callingTypeDeclaresLabelInAnotherForm = callingVariant >= 0 && world.scope(of: world.declaration(of: callingVariant)).instantiable.dependencies.contains { $0.property.label == argument.label && !ScopeGenerator.provides($0.property, aFormReadBy: argument.property) }
+			let takesLabelAsParameter = callingVariant >= 0 && !callingTypeDeclaresLabelInAnotherForm && cycleParameters(of: callingVariant).contains { $0.property.label == argument.label }
 			let isReadByCallersParameter = recordMaker.labelsReadAsCallersParameter.values.contains { $0.contains(argument.label) } && !takesLabelAsParameter
 			// A body that takes the label as a parameter providing the form the call passes sees that parameter, its nearest
 			// declaration, whatever the mock root names apart above it, as the walk's function reads its own parameter.
+			// Only in a world with cycles, whose functions take their cycle parameters: in a mock world without one, a function
+			// takes such a label only where its body reads it (`labelsTakenForCalleesBeneath`), so its body may have no such name,
+			// and the call passes what the mock root names apart, as the walk does.
 			let callingVariantIsRoot = callingVariant < 0 || callingVariant == world.rootVariant
-			if !callingVariantIsRoot, cycleParameters(of: callingVariant).contains(where: { $0.property.label == argument.label && ScopeGenerator.provides($0.property, aFormReadBy: argument.property) }) {
+			if !callingVariantIsRoot, world.cycleFacts != nil, cycleParameters(of: callingVariant).contains(where: { $0.property.label == argument.label && ScopeGenerator.provides($0.property, aFormReadBy: argument.property) }) {
 				return argument
 			}
 			// The root's body sees a lazy wrapper `mock()` makes of a value it takes under the wrapper's name apart: a call there
@@ -3568,6 +3579,9 @@ struct NodeRecords: Sendable {
 				if passesNilPerCall {
 					labelsPassedNil.formUnion(Self.labelsPassedNil(byCallOf: callee, from: variant, in: world, amongLabelsTakenForTwins: twinsLabelsTakenBetween(of: callee), labelsCallerTakes: twinsLabelsTakenBetween(of: variant)))
 				}
+				// A call beneath a pin of a label that every other call of the callee sees declared again passes `nil` for it
+				// (`OnlyIfAvailableAnswers.labelsPassedNilByCall(of:from:)`).
+				labelsPassedNil.formUnion(onlyIfAvailableAnswers.labelsPassedNilByCall(of: callee, from: variant))
 				if !onlyIfAvailableAnswers.labelsAnsweredPerCall.isEmpty {
 					let labelsAnsweredNil = Self.labelsPassedNil(byCallOf: callee, from: variant, in: world, amongLabels: onlyIfAvailableAnswers.labelsAnsweredPerCall, answers: answersSeenByFunction(of:at:))
 					labelsPassedNil.formUnion(labelsAnsweredNil)
