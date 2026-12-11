@@ -433,6 +433,122 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		try await expectValues(of: output, modules: modules, equalThoseOf: Self.oneModule(modules), probe: Self.probe(builders: ["screenBuilder"]))
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesEachSeamCallsFillWhatItsCallerHolds_whenFirstCallerDeclaresNoLabelItsFillReadsOnlyIfAvailable() async throws {
+		// `A` and `B` each call `Screen`, whose hole `api` `LiveApi` fills. The fill reads `token` only if available, which
+		// `B` declares and `A`, the first caller, does not: `A`'s `nil` comes from `Root`, through `A`, so the two calls must
+		// still key apart where they reach `Screen`.
+		let modules = Self.callersAnsweringApartModules(callers: ["a: A", "b: B"])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_a() -> A {
+		            let logger = Logger()
+		            func __safeDI_screen() -> Screen {
+		                _ = Screen.__safeDI_Screen_23C24A03168E7B7B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
+		                    .init(api: { scope_logger in
+		                        let logger = scope_logger
+		                        let api: any Api = LiveApi(token: nil, logger: logger)
+		                        return api
+		                    })
+		                }
+		                return Screen(__safeDI_logger: logger, __safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
+		            }
+		            let screen: Screen = __safeDI_screen()
+		            return A(logger: logger, screen: screen)
+		        }
+		        let a: A = __safeDI_a()
+		        func __safeDI_b() -> B {
+		            let token = Token()
+		            func __safeDI_screen() -> Screen {
+		                _ = Screen.__safeDI_Screen_23C24A03168E7B7B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
+		                    .init(api: { scope_logger in
+		                        let logger = scope_logger
+		                        let api: any Api = LiveApi(token: token, logger: logger)
+		                        return api
+		                    })
+		                }
+		                return Screen(__safeDI_logger: nil, __safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
+		            }
+		            let screen: Screen = __safeDI_screen()
+		            return B(token: token, screen: screen)
+		        }
+		        let b: B = __safeDI_b()
+		        self.init(a: a, b: b)
+		    }
+		}
+		"""])
+		try await expectValues(of: output, modules: modules, equalThoseOf: Self.oneModule(modules), probe: DifferentialValueProbe(name: "root", expression: "Root()"))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesEachSeamCallsFillWhatItsCallerHolds_whenFirstCallerDeclaresLabelItsFillReadsOnlyIfAvailable() async throws {
+		// As above, with `B`, which declares `token`, the first caller: `A`'s fill must not name `token`, which it cannot see.
+		let modules = Self.callersAnsweringApartModules(callers: ["b: B", "a: A"])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_b() -> B {
+		            let token = Token()
+		            func __safeDI_screen() -> Screen {
+		                _ = Screen.__safeDI_Screen_23C24A03168E7B7B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
+		                    .init(api: { scope_logger in
+		                        let logger = scope_logger
+		                        let api: any Api = LiveApi(token: token, logger: logger)
+		                        return api
+		                    })
+		                }
+		                return Screen(__safeDI_logger: nil, __safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
+		            }
+		            let screen: Screen = __safeDI_screen()
+		            return B(token: token, screen: screen)
+		        }
+		        let b: B = __safeDI_b()
+		        func __safeDI_a() -> A {
+		            let logger = Logger()
+		            func __safeDI_screen() -> Screen {
+		                _ = Screen.__safeDI_Screen_23C24A03168E7B7B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
+		                    .init(api: { scope_logger in
+		                        let logger = scope_logger
+		                        let api: any Api = LiveApi(token: nil, logger: logger)
+		                        return api
+		                    })
+		                }
+		                return Screen(__safeDI_logger: logger, __safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
+		            }
+		            let screen: Screen = __safeDI_screen()
+		            return A(logger: logger, screen: screen)
+		        }
+		        let a: A = __safeDI_a()
+		        self.init(b: b, a: a)
+		    }
+		}
+		"""])
+		try await expectValues(of: output, modules: modules, equalThoseOf: Self.oneModule(modules), probe: DifferentialValueProbe(name: "root", expression: "Root()"))
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -573,6 +689,86 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 				\(rootProperties)
 			}
 			"""], dependencies: ["Core", "Session", "Feature"]),
+		]
+	}
+
+	/// `Screen`, a seam of `Feature` whose hole `api` `LiveApi` of `App` fills, called by `A` and `B`, which `Root` builds in
+	/// the order of `callers`. `LiveApi` receives `token` and `logger` only if available: `B` declares `token`, `A` declares
+	/// `logger`, and `Screen` receives `logger` only if available, so its two calls differ in both labels.
+	private static func callersAnsweringApartModules(callers: [String]) -> [ModuleFixture] {
+		let rootParameters = callers.joined(separator: ", ")
+		let rootAssignments = callers.map { "self.\($0.prefix { $0 != ":" }) = \($0.prefix { $0 != ":" })" }.joined(separator: "; ")
+		let rootProperties = callers.map { "@Instantiated public let \($0)" }.joined(separator: "\n\t")
+		return [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: ["""
+			import SafeDI
+
+			public protocol Api {}
+
+			@Instantiable
+			public final class Logger: Instantiable {
+				public init() {}
+			}
+
+			@Instantiable
+			public final class Token: Instantiable {
+				public init() {}
+			}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Screen: Instantiable {
+				public init(logger: Logger?, api: any Api) {
+					self.logger = logger
+					self.api = api
+				}
+
+				@Received(onlyIfAvailable: true) public let logger: Logger?
+				@Instantiated public let api: any Api
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: ["""
+			import Feature
+			import SafeDI
+
+			@Instantiable(fulfillingAdditionalTypes: [Api.self])
+			public final class LiveApi: Instantiable, Api {
+				public init(token: Token?, logger: Logger?) {
+					self.token = token
+					self.logger = logger
+				}
+
+				@Received(onlyIfAvailable: true) public let token: Token?
+				@Received(onlyIfAvailable: true) public let logger: Logger?
+			}
+
+			@Instantiable
+			public final class A: Instantiable {
+				public init(logger: Logger, screen: Screen) {
+					self.logger = logger
+					self.screen = screen
+				}
+
+				@Instantiated public let logger: Logger
+				@Instantiated public let screen: Screen
+			}
+
+			@Instantiable
+			public final class B: Instantiable {
+				public init(token: Token, screen: Screen) {
+					self.token = token
+					self.screen = screen
+				}
+
+				@Instantiated public let token: Token
+				@Instantiated public let screen: Screen
+			}
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(\(rootParameters)) { \(rootAssignments) }
+				\(rootProperties)
+			}
+			"""], dependencies: ["Feature"]),
 		]
 	}
 

@@ -1042,9 +1042,13 @@ struct TypeFactsGraph: Sendable {
 	/// Rule 1's key for `nil` at a call that fills a place. Each filled call writes its fills' trees in its own function,
 	/// which reads a label by name: where one filled call is passed `nil` for a read only if available and another a value, the
 	/// two key apart, so each call's fills read variants of their own, as the walk's copy of a fill's tree on each route does
-	/// (generate_passesEachPublicMockCallInsideFillsWhatItsCallerHolds_whenOneCallerIsBuiltBeforeLabelAndAnotherAfter). Only
-	/// the call keys so: a place beneath its fills is reached through the call's own key. Its answer reads as
-	/// `optionalParameterKey`'s.
+	/// (generate_passesEachPublicMockCallInsideFillsWhatItsCallerHolds_whenOneCallerIsBuiltBeforeLabelAndAnotherAfter). So does
+	/// every call of a node that reaches a filled call through its calls: a key is applied once, where a call answers the read, and
+	/// passed through below unchanged, so a `nil` handed above the filled call and passed through to it keys there as the
+	/// one it was given; keyed as a value's, the filled call that is passed it and one that is handed a value would share
+	/// their fills' text, spelled from the first call's caller
+	/// (generate_passesEachSeamCallsFillWhatItsCallerHolds_whenFirstCallerDeclaresNoLabelItsFillReadsOnlyIfAvailable). A place
+	/// beneath the call's fills is reached through the call's own key. Its answer reads as `optionalParameterKey`'s.
 	static let optionalParameterKeyFillingCall: Int32 = -5
 
 	/// The key rule 1 gives an answer declared with `kind`.
@@ -1916,15 +1920,29 @@ struct TypeFactsGraph: Sendable {
 				rankOffsets[node + 1] = Int32(slotByRank.count)
 			}
 			// Each call that fills a place, whose `nil` keys apart from a value (`optionalParameterKeyFillingCall`): an edge from
-			// it carries fields (`fieldsByEdge`).
-			var isFillingCall = [Bool](repeating: false, count: graph.nodes.count)
+			// it carries fields (`fieldsByEdge`). So does each node that reaches one through its edges, whose `nil` reaches the
+			// filled call passed through.
+			var reachesFillingCall = [Bool](repeating: false, count: graph.nodes.count)
 			var edgeStart = 0
 			for node in graph.nodes.indices {
 				let edgeEnd = edgeStart + graph.edges(from: node).count
-				isFillingCall[node] = (edgeStart..<edgeEnd).contains { fieldsByEdge[$0] != nil }
+				reachesFillingCall[node] = (edgeStart..<edgeEnd).contains { fieldsByEdge[$0] != nil }
 				edgeStart = edgeEnd
 			}
-			self.isFillingCall = isFillingCall
+			var callersToVisit = graph.nodes.indices.filter { reachesFillingCall[$0] }
+			var callersByNode = [[Int]](repeating: [], count: graph.nodes.count)
+			for node in graph.nodes.indices {
+				for target in graph.edges(from: node) {
+					callersByNode[Int(target)].append(node)
+				}
+			}
+			while let node = callersToVisit.popLast() {
+				for caller in callersByNode[node] where !reachesFillingCall[caller] {
+					reachesFillingCall[caller] = true
+					callersToVisit.append(caller)
+				}
+			}
+			self.reachesFillingCall = reachesFillingCall
 			fixed = Fixed(graph: graph, reads: reads, readTable: readTable, nodeProperties: nodeProperties, propertyLabels: propertyLabels, bindings: bindings, bindingOffsets: bindingOffsets, bindingsBefore: bindingsBefore, forms: forms, onlyIfAvailableReceivesByLabel: onlyIfAvailableReceivesByLabel, propertyFacts: propertyFacts, madeAgain: madeAgain, sourceByEdge: sourceByEdge, declarationsByLabelByNode: declarationsByLabelByNode, edgeTargets: edgeTargets, fieldsByEdge: fieldsByEdge, fieldsByLabelByStart: fieldsByLabelByStart, fillFields: fillFields, firstFieldPositionByLabelByRunStart: firstFieldPositionByLabelByRunStart, fillFieldLabelTexts: fillFieldLabelTexts, fillFieldPropertyTable: fillFieldPropertyTable, reboundByLabelBySet: reboundByLabelBySet, rootDeclarationByLabel: rootDeclarationByLabel, isOptionalRead: isOptionalRead, rankOffsets: rankOffsets, slotByRank: slotByRank)
 			self.ids = ids
 			var reaching = [UInt8](repeating: 0, count: Int(slotCount))
@@ -2297,7 +2315,7 @@ struct TypeFactsGraph: Sendable {
 					optionalParameterKey(of: kinds[Int(answer)])
 				} else if answer >= 0, isInReadForm[Int(answer)] {
 					optionalParameterKey(of: nil)
-				} else if isFillingCall[Int(target)], nilKey(of: readID, at: target) == optionalParameterKey {
+				} else if reachesFillingCall[Int(target)], nilKey(of: readID, at: target) == optionalParameterKey {
 					optionalParameterKeyFillingCall
 				} else {
 					nilKey(of: readID, at: target)
@@ -2382,8 +2400,8 @@ struct TypeFactsGraph: Sendable {
 
 		private let fixed: Fixed
 
-		/// Whether each node is a call that fills a place (`optionalParameterKeyFillingCall`).
-		private let isFillingCall: [Bool]
+		/// Whether each node is a call that fills a place, or reaches one through its edges (`optionalParameterKeyFillingCall`).
+		private let reachesFillingCall: [Bool]
 
 		/// What each public mock of another module built inline binds of its places' builders, by node and label: whether its
 		/// places read `mock()`'s builder (`TypeFactsInlinePlaceBuilderReads.answersByBinder`). Empty in every world that
