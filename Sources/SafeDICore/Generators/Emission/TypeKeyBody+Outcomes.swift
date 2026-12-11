@@ -34,7 +34,7 @@ extension TypeKeyLayout {
 			.forwarded(owner: owner, label: label)
 		} else if outcomes[owner][label] == .passed {
 			.read(owner: owner, label: label)
-		} else if hidesDeclarationsAboveLaterOnes, outcomes[owner][label] == ReadOutcome.none || (bodies[membersByClass[owner][0]].positionsByLabel[label]?.last ?? (index - 1)) >= (readByStatementsOwnInitializer ? index + 1 : index) {
+		} else if hidesDeclarationsAboveLaterOnes(of: label), outcomes[owner][label] == ReadOutcome.none || (bodies[membersByClass[owner][0]].positionsByLabel[label]?.last ?? (index - 1)) >= (readByStatementsOwnInitializer ? index + 1 : index) {
 			// A body that declares the label at or after the statement answers a read of it inside the body, as the tree does
 			// (`bodyAnswers`): the declaration is being built or not built yet, and hides every one above it, so the read finds
 			// none. A
