@@ -749,7 +749,7 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			        }
 			        @Sendable nonisolated func __safeDI_t0Builder(t1_Unbuildable: Unbuildable, __safeDI_entered: __safeDI_Entered<T0.SafeDIMockConfiguration>) -> T0 {
 			            let t1Builder = SendableInstantiator<T1> { __safeDI_t1Builder_(t1_Unbuildable: t1_Unbuildable, __safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.isLeftOut ? T1.SafeDIMockConfiguration() : __safeDI_entered.configuration.t1Builder)) }
-			            return T0(t1Builder: t1Builder)
+			            return if __safeDI_entered.isLeftOut { T0(t1Builder: t1Builder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t1Builder) } else { T0(t1Builder: t1Builder) }
 			        }
 			        @Sendable nonisolated func __safeDI_t1Builder_(t1_Unbuildable: Unbuildable, __safeDI_entered: __safeDI_Entered<T1.SafeDIMockConfiguration>) -> T1 {
 			            let t1: Unbuildable = t1_Unbuildable

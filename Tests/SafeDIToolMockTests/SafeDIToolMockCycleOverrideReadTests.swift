@@ -1838,7 +1838,295 @@ struct SafeDIToolMockCycleOverrideReadTests: ~Copyable {
 		""")
 	}
 
+	/// `Screen` builds `Sheet` twice, once through an erased builder, and `Sheet` builds a type that builds `Screen` again.
+	/// Which edge of that cycle the configurations leave out follows the types' names: named `Detail`, the type `Sheet`
+	/// builds is the child of the edge left out (`Sheet`'s `detailBuilder`), so it and the `Screen` it builds again are
+	/// built only beneath that edge; named `Window`, it is reached along kept edges, and the edge left out is its own
+	/// `screenBuilder`. Each place built beneath the edge is handed a new configuration, entered left out, and its function
+	/// reads its configuration only where its place was not entered so, in both namings, as does the `Badge` it builds,
+	/// which leaves its default-valued `count` to its initializer there: the names decide which fields the configurations
+	/// have, never whether a function reads one.
+	@Test
+	mutating func mock_readsConfigurationInEveryFunctionOfTheCycleUnderEitherNaming_whenTypeNamesMoveTheEdgeTheConfigurationsLeaveOut() async throws {
+		let detailOutput = try await executeSafeDIToolTest(
+			swiftFileContent: Self.sheetBuildingCycle(builtTypeName: "Detail"),
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+		let windowOutput = try await executeSafeDIToolTest(
+			swiftFileContent: Self.sheetBuildingCycle(builtTypeName: "Window"),
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(detailOutput.mockFiles["Screen+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            anySheetBuilder: Sheet.SafeDIMockConfiguration = .init(),
+		            sheet: Sheet.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                anySheetBuilder: anySheetBuilder,
+		                sheet: sheet
+		            )
+		        }
+
+		        var anySheetBuilder: Sheet.SafeDIMockConfiguration { __safeDI_storage.anySheetBuilder }
+		        var sheet: Sheet.SafeDIMockConfiguration { __safeDI_storage.sheet }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                anySheetBuilder: Sheet.SafeDIMockConfiguration,
+		                sheet: Sheet.SafeDIMockConfiguration
+		            ) {
+		                self.anySheetBuilder = anySheetBuilder
+		                self.sheet = sheet
+		            }
+
+		            let anySheetBuilder: Sheet.SafeDIMockConfiguration
+		            let sheet: Sheet.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_anySheetBuilder(__safeDI_entered: __safeDI_Entered<Sheet.SafeDIMockConfiguration>) -> AnySheet {
+		            let detailBuilder = Instantiator<Detail> { __safeDI_detailBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(1, Detail.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            return if __safeDI_entered.isLeftOut { AnySheet(Sheet(detailBuilder: detailBuilder)) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { AnySheet(safeDIBuilder(detailBuilder)) } else { AnySheet(Sheet(detailBuilder: detailBuilder)) }
+		        }
+		        func __safeDI_detailBuilder(__safeDI_entered: __safeDI_Entered<Detail.SafeDIMockConfiguration>) -> Detail {
+		            let badge: Badge = __safeDI_badge(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Badge.SafeDIMockConfiguration() : __safeDI_entered.configuration.badge))
+		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(2, __safeDI_entered.isLeftOut ? Screen.SafeDIMockConfiguration() : __safeDI_entered.configuration.screenBuilder)) }
+		            return if __safeDI_entered.isLeftOut { Detail(badge: badge, screenBuilder: screenBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(badge, screenBuilder) } else { Detail(badge: badge, screenBuilder: screenBuilder) }
+		        }
+		        func __safeDI_screenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
+		            let anySheetBuilder = ErasedInstantiator<(), AnySheet> { __safeDI_anySheetBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.isLeftOut ? Sheet.SafeDIMockConfiguration() : __safeDI_entered.configuration.anySheetBuilder)) }
+		            let sheet: Sheet = __safeDI_sheet(__safeDI_entered: __safeDI_entered.enteringFieldFirst(3, __safeDI_entered.isLeftOut ? Sheet.SafeDIMockConfiguration() : __safeDI_entered.configuration.sheet))
+		            return if __safeDI_entered.isLeftOut { Screen(anySheetBuilder: anySheetBuilder, sheet: sheet) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(anySheetBuilder, sheet) } else { Screen(anySheetBuilder: anySheetBuilder, sheet: sheet) }
+		        }
+		        func __safeDI_sheet(__safeDI_entered: __safeDI_Entered<Sheet.SafeDIMockConfiguration>) -> Sheet {
+		            let detailBuilder = Instantiator<Detail> { __safeDI_detailBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(1, Detail.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            return if __safeDI_entered.isLeftOut { Sheet(detailBuilder: detailBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detailBuilder) } else { Sheet(detailBuilder: detailBuilder) }
+		        }
+		        func __safeDI_badge(__safeDI_entered: __safeDI_Entered<Badge.SafeDIMockConfiguration>) -> Badge {
+		            return if __safeDI_entered.isLeftOut { Badge() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.count) } else { Badge(count: __safeDI_entered.configuration.count) }
+		        }
+		        let anySheetBuilder = ErasedInstantiator<(), AnySheet> { __safeDI_anySheetBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, safeDIOverrides.anySheetBuilder)) }
+		        let sheet: Sheet = __safeDI_sheet(__safeDI_entered: __safeDI_entered.enteringFieldFirst(3, safeDIOverrides.sheet))
+		        return Screen(anySheetBuilder: anySheetBuilder, sheet: sheet)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            anySheetBuilder: Sheet.SafeDIMockConfiguration = .init(),
+		            sheet: Sheet.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((ErasedInstantiator<(), AnySheet>, Sheet) -> Screen)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                anySheetBuilder: anySheetBuilder,
+		                sheet: sheet,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var anySheetBuilder: Sheet.SafeDIMockConfiguration { __safeDI_storage.anySheetBuilder }
+		        var sheet: Sheet.SafeDIMockConfiguration { __safeDI_storage.sheet }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((ErasedInstantiator<(), AnySheet>, Sheet) -> Screen)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                anySheetBuilder: Sheet.SafeDIMockConfiguration,
+		                sheet: Sheet.SafeDIMockConfiguration,
+		                safeDIBuilder: ((ErasedInstantiator<(), AnySheet>, Sheet) -> Screen)?
+		            ) {
+		                self.anySheetBuilder = anySheetBuilder
+		                self.sheet = sheet
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let anySheetBuilder: Sheet.SafeDIMockConfiguration
+		            let sheet: Sheet.SafeDIMockConfiguration
+		            let safeDIBuilder: ((ErasedInstantiator<(), AnySheet>, Sheet) -> Screen)?
+		        }
+		    }
+		}
+		#endif
+		""")
+		#expect(windowOutput.mockFiles["Screen+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            anySheetBuilder: Sheet.SafeDIMockConfiguration = .init(),
+		            sheet: Sheet.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                anySheetBuilder: anySheetBuilder,
+		                sheet: sheet
+		            )
+		        }
+
+		        var anySheetBuilder: Sheet.SafeDIMockConfiguration { __safeDI_storage.anySheetBuilder }
+		        var sheet: Sheet.SafeDIMockConfiguration { __safeDI_storage.sheet }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                anySheetBuilder: Sheet.SafeDIMockConfiguration,
+		                sheet: Sheet.SafeDIMockConfiguration
+		            ) {
+		                self.anySheetBuilder = anySheetBuilder
+		                self.sheet = sheet
+		            }
+
+		            let anySheetBuilder: Sheet.SafeDIMockConfiguration
+		            let sheet: Sheet.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_anySheetBuilder(__safeDI_entered: __safeDI_Entered<Sheet.SafeDIMockConfiguration>) -> AnySheet {
+		            let detailBuilder = Instantiator<Window> { __safeDI_detailBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.isLeftOut ? Window.SafeDIMockConfiguration() : __safeDI_entered.configuration.detailBuilder)) }
+		            return if __safeDI_entered.isLeftOut { AnySheet(Sheet(detailBuilder: detailBuilder)) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { AnySheet(safeDIBuilder(detailBuilder)) } else { AnySheet(Sheet(detailBuilder: detailBuilder)) }
+		        }
+		        func __safeDI_detailBuilder(__safeDI_entered: __safeDI_Entered<Window.SafeDIMockConfiguration>) -> Window {
+		            let badge: Badge = __safeDI_badge(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Badge.SafeDIMockConfiguration() : __safeDI_entered.configuration.badge))
+		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, Screen.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            return if __safeDI_entered.isLeftOut { Window(badge: badge, screenBuilder: screenBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(badge, screenBuilder) } else { Window(badge: badge, screenBuilder: screenBuilder) }
+		        }
+		        func __safeDI_screenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
+		            let anySheetBuilder = ErasedInstantiator<(), AnySheet> { __safeDI_anySheetBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.isLeftOut ? Sheet.SafeDIMockConfiguration() : __safeDI_entered.configuration.anySheetBuilder)) }
+		            let sheet: Sheet = __safeDI_sheet(__safeDI_entered: __safeDI_entered.enteringFieldFirst(3, __safeDI_entered.isLeftOut ? Sheet.SafeDIMockConfiguration() : __safeDI_entered.configuration.sheet))
+		            return if __safeDI_entered.isLeftOut { Screen(anySheetBuilder: anySheetBuilder, sheet: sheet) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(anySheetBuilder, sheet) } else { Screen(anySheetBuilder: anySheetBuilder, sheet: sheet) }
+		        }
+		        func __safeDI_sheet(__safeDI_entered: __safeDI_Entered<Sheet.SafeDIMockConfiguration>) -> Sheet {
+		            let detailBuilder = Instantiator<Window> { __safeDI_detailBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.isLeftOut ? Window.SafeDIMockConfiguration() : __safeDI_entered.configuration.detailBuilder)) }
+		            return if __safeDI_entered.isLeftOut { Sheet(detailBuilder: detailBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detailBuilder) } else { Sheet(detailBuilder: detailBuilder) }
+		        }
+		        func __safeDI_badge(__safeDI_entered: __safeDI_Entered<Badge.SafeDIMockConfiguration>) -> Badge {
+		            return if __safeDI_entered.isLeftOut { Badge() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.count) } else { Badge(count: __safeDI_entered.configuration.count) }
+		        }
+		        let anySheetBuilder = ErasedInstantiator<(), AnySheet> { __safeDI_anySheetBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, safeDIOverrides.anySheetBuilder)) }
+		        let sheet: Sheet = __safeDI_sheet(__safeDI_entered: __safeDI_entered.enteringFieldFirst(3, safeDIOverrides.sheet))
+		        return Screen(anySheetBuilder: anySheetBuilder, sheet: sheet)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            anySheetBuilder: Sheet.SafeDIMockConfiguration = .init(),
+		            sheet: Sheet.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((ErasedInstantiator<(), AnySheet>, Sheet) -> Screen)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                anySheetBuilder: anySheetBuilder,
+		                sheet: sheet,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var anySheetBuilder: Sheet.SafeDIMockConfiguration { __safeDI_storage.anySheetBuilder }
+		        var sheet: Sheet.SafeDIMockConfiguration { __safeDI_storage.sheet }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((ErasedInstantiator<(), AnySheet>, Sheet) -> Screen)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                anySheetBuilder: Sheet.SafeDIMockConfiguration,
+		                sheet: Sheet.SafeDIMockConfiguration,
+		                safeDIBuilder: ((ErasedInstantiator<(), AnySheet>, Sheet) -> Screen)?
+		            ) {
+		                self.anySheetBuilder = anySheetBuilder
+		                self.sheet = sheet
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let anySheetBuilder: Sheet.SafeDIMockConfiguration
+		            let sheet: Sheet.SafeDIMockConfiguration
+		            let safeDIBuilder: ((ErasedInstantiator<(), AnySheet>, Sheet) -> Screen)?
+		        }
+		    }
+		}
+		#endif
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// The cycle of `Screen`, `Sheet` and the type `Sheet` builds, named `builtTypeName`, which builds `Screen` again and a
+	/// `Badge` whose initializer has a default-valued parameter.
+	private static func sheetBuildingCycle(builtTypeName: String) -> [String] {
+		[
+			"""
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(anySheetBuilder: ErasedInstantiator<(), AnySheet>, sheet: Sheet) {
+			        self.anySheetBuilder = anySheetBuilder
+			        self.sheet = sheet
+			    }
+			    @Instantiated(fulfilledByType: "Sheet", erasedToConcreteExistential: true) let anySheetBuilder: ErasedInstantiator<(), AnySheet>
+			    @Instantiated let sheet: Sheet
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Sheet: Instantiable {
+			    public init(detailBuilder: Instantiator<\(builtTypeName)>) { self.detailBuilder = detailBuilder }
+			    @Instantiated let detailBuilder: Instantiator<\(builtTypeName)>
+			}
+			""",
+			"""
+			public final class AnySheet {
+			    public init(_ value: Sheet) { self.value = value }
+			    public let value: Sheet
+			}
+			""",
+			"""
+			@Instantiable
+			public final class \(builtTypeName): Instantiable {
+			    public init(badge: Badge, screenBuilder: Instantiator<Screen>) {
+			        self.badge = badge
+			        self.screenBuilder = screenBuilder
+			    }
+			    @Instantiated let badge: Badge
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Badge: Instantiable {
+			    public init(count: Int = 1) { self.count = count }
+			    let count: Int
+			}
+			""",
+		]
+	}
 }

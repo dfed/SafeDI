@@ -170,7 +170,8 @@ struct MockEnteredSlots: Sendable {
 		// A declaration has one where it is reached along kept edges from the root, or from a declaration that enters a
 		// place of its type (a slot, or the nearest place of its type above one) with a configured configuration: a
 		// declaration beneath only places with none, such as a leaf built beneath an edge left out whose type another
-		// parent configures, is handed none, and the walk builds it with no override.
+		// parent configures, is handed none, and the walk builds it with no override. A declaration whose place may be
+		// entered left out has one too (below).
 		var hasConfiguration = isReachedAlongKeptEdges
 		var pendingHanded = declarations.filter { declaration in
 			!hasConfiguration[Int(declaration)]
@@ -187,7 +188,6 @@ struct MockEnteredSlots: Sendable {
 				pendingHanded.append(child)
 			}
 		}
-		hasConfigurationByDeclaration = hasConfiguration
 		// A declaration that enters a slot of its own, built beneath a child of an edge the configurations leave out, of the
 		// type of that edge's parent, reads where its place is entered so the nearest place of its type above: the walk
 		// builds it from the configuration of the member that left the child out, as a loop's member made again through
@@ -225,11 +225,41 @@ struct MockEnteredSlots: Sendable {
 				declarationsBySlot[Int(slotIndexByDeclaration[Int(declaration)])].append(declaration)
 			}
 		}
+		// The members a loop of builders makes again, found once where some declaration may be entered left out.
+		var madeAgainMembers: Set<DeclarationID>?
+		func isMadeAgain(_ declaration: DeclarationID) -> Bool {
+			guard let loops = world.loopsOfBuilders else { return false }
+			let members = madeAgainMembers ?? Set(declarations.flatMap { loops.madeAgainByAnyVariant(from: $0) })
+			madeAgainMembers = members
+			return members.contains(declaration)
+		}
 		while let declaration = pendingFieldReaders.popLast() {
 			walkStepCount += 1
 			guard !mayBeEnteredLeftOut[Int(declaration)] else { continue }
 			mayBeEnteredLeftOut[Int(declaration)] = true
 			pendingFieldReaders.append(contentsOf: world.parents(of: declaration).map(\.parent).filter { isBuiltBeneathEdgeLeftOut[Int($0)] })
+			// A place that may be entered left out is handed a configuration in every naming: the call that enters it left
+			// out hands a new one, and its function reads each field only where its place was not entered so. Which edge
+			// the configurations leave out follows type names, so a declaration reached only beneath that edge in one
+			// naming, and along kept edges in another, has a configuration in both, and its function reads the same way;
+			// so do the declarations it builds along kept edges, which read their fields of it. A member of a loop of
+			// builders made again is not: the call that makes it again enters its place with a new configuration, not
+			// left out, and reading it would evaluate the defaults it holds, where 2.4.5 reads the one configuration the
+			// loop's home made.
+			if !hasConfiguration[Int(declaration)], !isMadeAgain(declaration) {
+				hasConfiguration[Int(declaration)] = true
+				var pendingConfigured = [declaration]
+				while let configured = pendingConfigured.popLast() {
+					walkStepCount += 1
+					for child in world.edges(from: configured) where !hasConfiguration[Int(child)] && !NodeRecords.mockConfigurationLeavesOut(child, builtBy: configured, in: world) && !isMadeAgain(child) {
+						hasConfiguration[Int(child)] = true
+						pendingConfigured.append(child)
+						if isBuiltBeneathEdgeLeftOut[Int(child)], readsNearestOfTypeBeneathEdgeLeftOut[Int(child)] || !NodeRecords.mockConfigurationFieldArguments(of: child, in: world).isEmpty {
+							pendingFieldReaders.append(child)
+						}
+					}
+				}
+			}
 			// Each slot's declarations are handed on once, so the walk stays linear in the declarations.
 			let slot = Int(slotIndexByDeclaration[Int(declaration)])
 			if slot >= 0, !declarationsBySlot[slot].isEmpty {
@@ -237,6 +267,7 @@ struct MockEnteredSlots: Sendable {
 				declarationsBySlot[slot] = []
 			}
 		}
+		hasConfigurationByDeclaration = hasConfiguration
 		mayBeEnteredLeftOutByDeclaration = mayBeEnteredLeftOut
 		let nearestEntered = nearestEnteredByDeclaration
 		var takes = declarations.map { declaration in
@@ -324,8 +355,9 @@ struct MockEnteredSlots: Sendable {
 	let mayBeEnteredLeftOutByDeclaration: [Bool]
 	/// Whether each declaration has a configuration: a path from the root reaches it along no edge the configurations
 	/// leave out, or another declaration of its configuration is so reached, whose place it may read as the nearest of its
-	/// type. The walk builds one with none with no override, as its construction's defaults leave it, which its record
-	/// reads none of.
+	/// type, or its place may be entered left out (`mayBeEnteredLeftOutByDeclaration`), where it reads each field only
+	/// where its place was not entered so, as do the declarations it builds along kept edges. The walk builds one with
+	/// none with no override, as its construction's defaults leave it, which its record reads none of.
 	let hasConfigurationByDeclaration: [Bool]
 	/// Whether some function inside a `@Sendable` one takes the entered places: that function itself, or a function it,
 	/// or a function beneath it, builds. The closure
