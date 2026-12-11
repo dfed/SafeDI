@@ -143,13 +143,10 @@ extension NodeRecords {
 		}
 	}
 
-	/// The places a call of the member at `slot` hands its function: those `takesPlaces`'s body holds, its function's own
-	/// or else `mock()`'s with none entered, with the member's slot entered, holding the call's `handed` reads of the labels
-	/// the member captures, `captured`, or `()` where it captures none.
 	/// Whether `declaration`'s body binds `label` before it builds `child`, in the order the body builds its children
 	/// (`TypeFactsNodeEdges`' build position, which puts a child after the siblings its tree receives), never the order
-	/// the dependencies are spelled in: a forwarded property or an alias, which no child builds, before every child, and
-	/// an instantiated one where its child is built first. `false` where the body declares no such label.
+	/// the dependencies are spelled in: a label no edge builds, such as a forwarded property, before every child, and one
+	/// an edge builds (an instantiated property, an alias) where that edge is built first. `false` where the body declares no such label.
 	static func bodyBinds(_ label: String, beforeBuilding child: DeclarationID, in declaration: DeclarationID, world: some NodeRecordSources & NodeRecordEdgeFacts) -> Bool {
 		guard labelsDeclaredInBody(of: declaration, in: world).contains(label) else { return false }
 		let children = world.edges(from: declaration)
@@ -186,6 +183,9 @@ extension NodeRecords {
 		}
 	}
 
+	/// The places a call of the member at `slot` hands its function: those `takesPlaces`'s body holds, its function's own
+	/// or else `mock()`'s with none entered, with the member's slot entered, holding the call's `handed` reads of the labels
+	/// the member captures, `captured`, or `()` where it captures none.
 	static func capturedPlacesArgument(slot: Int, captured: [TypeFactsParameter], handed: [ValuePath], takesPlaces: Bool) -> PassedArgument {
 		let held: ValuePath = takesPlaces ? .passedArgument(ReservedName.mockEnteredPlacesParameterName) : .rootDeclaration(ReservedName.mockEnteredPlacesParameterName)
 		let configurationType: TypeDescription

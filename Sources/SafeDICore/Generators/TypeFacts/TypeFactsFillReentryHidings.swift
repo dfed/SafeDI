@@ -774,6 +774,10 @@ extension TypeFactsGraph {
 								return candidates
 							}
 						}
+						// No member of a set re-enters the call's fills: a declaration with re-entering fill edges is a call leaf, which
+						// takes no property step. A seam call's leaf scope holds its hole arguments and builds no property
+						// (`createSeamScopeMapping`), and a public mock call's leaf builds no child of the dependencies its signature
+						// declares (`publicMockLeafInstantiable`). So only the steps out of the set lead to a re-entering call.
 						let members = membersByComponent[component].sorted()
 						for member in members {
 							// A path leaves the set from any of its states, each of which the entry reaches.
