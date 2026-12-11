@@ -43,6 +43,262 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_bindsPassedUpBuilderOnceForItsParent_whenTangleOfCyclesReachesCallOnMorePathsThanWorldCounts() async throws {
+		try await expectOutput(
+			of: Self.passedUpThroughTangleModules(),
+			[
+				"App": ["App.swift": """
+				#if canImport(Feature)
+				import Feature
+				#endif
+
+				extension Root {
+				    public convenience init() {
+				        func __safeDI_trackerBuilder_Hub() -> Hub.__safeDI_TrackerCarrier<any Tracker> {
+				            .init(
+				                tracker: { scope_service in
+				                    let service = scope_service
+				                    let tracker: any Tracker = LiveTracker(service: service)
+				                    return tracker
+				                },
+				                thirdBuilder: { values_service, values_tracker in __safeDI_trackerBuilder_Hub_Third_Scope(service: values_service) },
+				                secondBuilder: { values_service, values_tracker, values_thirdBuilder in __safeDI_trackerBuilder_Hub_Second_Scope(service: values_service) }
+				            )
+				        }
+				        func __safeDI_trackerBuilder_Hub_Third_Scope(service: Service) -> Hub.__safeDI_TrackerCarrier_Third<any Tracker> {
+				            .init(
+				                tracker: {
+				                    let tracker: any Tracker = LiveTracker(service: service)
+				                    return tracker
+				                },
+				                firstBuilder: { values_tracker in __safeDI_trackerBuilder_Hub_First_Scope(service: service) }
+				            )
+				        }
+				        func __safeDI_trackerBuilder_Hub_First_Scope(service: Service) -> Hub.__safeDI_TrackerCarrier_First<any Tracker> {
+				            .init(
+				                tracker: {
+				                    let tracker: any Tracker = LiveTracker(service: service)
+				                    return tracker
+				                },
+				                lastBuilder: { values_tracker in __safeDI_trackerBuilder_Hub_Last_Scope(service: service) },
+				                secondBuilder: { values_tracker, values_lastBuilder in __safeDI_trackerBuilder_Hub_Second_Scope(service: service) }
+				            )
+				        }
+				        func __safeDI_trackerBuilder_Hub_Last_Scope(service: Service) -> Hub.__safeDI_TrackerCarrier_Last<any Tracker> {
+				            .init(
+				                tracker: { scope_leafBuilder in
+				                    let tracker: any Tracker = LiveTracker(service: service)
+				                    return tracker
+				                },
+				                leafBuilder: __safeDI_trackerBuilder_Leaf()
+				            )
+				        }
+				        func __safeDI_trackerBuilder_Leaf() -> Leaf.__safeDI_TrackerCarrier<any Tracker> {
+				            .init(tracker: { scope_service in
+				                let service = scope_service
+				                let tracker: any Tracker = LiveTracker(service: service)
+				                return tracker
+				            })
+				        }
+				        func __safeDI_trackerBuilder_Hub_Second_Scope(service: Service) -> Hub.__safeDI_TrackerCarrier_Second<any Tracker> {
+				            .init(
+				                tracker: {
+				                    let tracker: any Tracker = LiveTracker(service: service)
+				                    return tracker
+				                },
+				                fourthBuilder: { values_tracker in __safeDI_trackerBuilder_Hub_Fourth_Scope(service: service) }
+				            )
+				        }
+				        func __safeDI_trackerBuilder_Hub_Fourth_Scope(service: Service) -> Hub.__safeDI_TrackerCarrier_Fourth<any Tracker> {
+				            .init(
+				                tracker: {
+				                    let tracker: any Tracker = LiveTracker(service: service)
+				                    return tracker
+				                },
+				                thirdBuilder: { values_tracker in __safeDI_trackerBuilder_Hub_Third_Scope(service: service) }
+				            )
+				        }
+				        let service = Service()
+				        func __safeDI_hub() -> Hub {
+				            _ = Hub.__safeDI_Hub_04A36F7C7BCB4DB8.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Hub(__safeDI_service: service, __safeDI_trackerBuilder: __safeDI_trackerBuilder_Hub())
+				        }
+				        let hub: Hub = __safeDI_hub()
+				        self.init(service: service, hub: hub)
+				    }
+				}
+				"""],
+				"Feature": ["Feature.swift": """
+				extension Hub {
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_TrackerCarrier<__safeDI_Built> {
+				        public let tracker: (Service) -> __safeDI_Built
+				        public let thirdBuilder: (Service, any Tracker) -> __safeDI_TrackerCarrier_Third<__safeDI_Built>
+				        public let secondBuilder: (Service, any Tracker, Instantiator<Third>) -> __safeDI_TrackerCarrier_Second<__safeDI_Built>
+
+				        public init(tracker: @escaping (Service) -> __safeDI_Built, thirdBuilder: @escaping (Service, any Tracker) -> __safeDI_TrackerCarrier_Third<__safeDI_Built>, secondBuilder: @escaping (Service, any Tracker, Instantiator<Third>) -> __safeDI_TrackerCarrier_Second<__safeDI_Built>) {
+				            self.tracker = tracker
+				            self.thirdBuilder = thirdBuilder
+				            self.secondBuilder = secondBuilder
+				        }
+				    }
+
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_TrackerCarrier_Third<__safeDI_Built> {
+				        public let tracker: () -> __safeDI_Built
+				        public let firstBuilder: (any Tracker) -> __safeDI_TrackerCarrier_First<__safeDI_Built>
+
+				        public init(tracker: @escaping () -> __safeDI_Built, firstBuilder: @escaping (any Tracker) -> __safeDI_TrackerCarrier_First<__safeDI_Built>) {
+				            self.tracker = tracker
+				            self.firstBuilder = firstBuilder
+				        }
+				    }
+
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_TrackerCarrier_Second<__safeDI_Built> {
+				        public let tracker: () -> __safeDI_Built
+				        public let fourthBuilder: (any Tracker) -> __safeDI_TrackerCarrier_Fourth<__safeDI_Built>
+
+				        public init(tracker: @escaping () -> __safeDI_Built, fourthBuilder: @escaping (any Tracker) -> __safeDI_TrackerCarrier_Fourth<__safeDI_Built>) {
+				            self.tracker = tracker
+				            self.fourthBuilder = fourthBuilder
+				        }
+				    }
+
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_TrackerCarrier_First<__safeDI_Built> {
+				        public let tracker: () -> __safeDI_Built
+				        public let lastBuilder: (any Tracker) -> __safeDI_TrackerCarrier_Last<__safeDI_Built>
+				        public let secondBuilder: (any Tracker, Instantiator<Last>) -> __safeDI_TrackerCarrier_Second<__safeDI_Built>
+
+				        public init(tracker: @escaping () -> __safeDI_Built, lastBuilder: @escaping (any Tracker) -> __safeDI_TrackerCarrier_Last<__safeDI_Built>, secondBuilder: @escaping (any Tracker, Instantiator<Last>) -> __safeDI_TrackerCarrier_Second<__safeDI_Built>) {
+				            self.tracker = tracker
+				            self.lastBuilder = lastBuilder
+				            self.secondBuilder = secondBuilder
+				        }
+				    }
+
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_TrackerCarrier_Fourth<__safeDI_Built> {
+				        public let tracker: () -> __safeDI_Built
+				        public let thirdBuilder: (any Tracker) -> __safeDI_TrackerCarrier_Third<__safeDI_Built>
+
+				        public init(tracker: @escaping () -> __safeDI_Built, thirdBuilder: @escaping (any Tracker) -> __safeDI_TrackerCarrier_Third<__safeDI_Built>) {
+				            self.tracker = tracker
+				            self.thirdBuilder = thirdBuilder
+				        }
+				    }
+
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_TrackerCarrier_Last<__safeDI_Built> {
+				        public let tracker: (Instantiator<Leaf>) -> __safeDI_Built
+				        public let leafBuilder: Leaf.__safeDI_TrackerCarrier<__safeDI_Built>
+
+				        public init(tracker: @escaping (Instantiator<Leaf>) -> __safeDI_Built, leafBuilder: Leaf.__safeDI_TrackerCarrier<__safeDI_Built>) {
+				            self.tracker = tracker
+				            self.leafBuilder = leafBuilder
+				        }
+				    }
+
+				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+				    public convenience init(__safeDI_service service: Service, __safeDI_trackerBuilder: __safeDI_TrackerCarrier<any Tracker>) {
+				        let tracker: any Tracker = __safeDI_trackerBuilder.tracker(service)
+				        let __safeDI_trackerBuilder_thirdBuilder = __safeDI_trackerBuilder.thirdBuilder(service, tracker)
+				        @inline(never) func __safeDI_thirdBuilder(__safeDI_trackerBuilder_thirdBuilder: __safeDI_TrackerCarrier_Third<any Tracker>) -> Third {
+				            let tracker: any Tracker = __safeDI_trackerBuilder_thirdBuilder.tracker()
+				            let __safeDI_trackerBuilder_firstBuilder = __safeDI_trackerBuilder_thirdBuilder.firstBuilder(tracker)
+				            let firstBuilder = Instantiator<First> {
+				                __safeDI_firstBuilder(__safeDI_trackerBuilder_firstBuilder: __safeDI_trackerBuilder_firstBuilder)
+				            }
+				            return Third(tracker: tracker, service: service, firstBuilder: firstBuilder)
+				        }
+				        @inline(never) func __safeDI_firstBuilder(__safeDI_trackerBuilder_firstBuilder: __safeDI_TrackerCarrier_First<any Tracker>) -> First {
+				            let tracker: any Tracker = __safeDI_trackerBuilder_firstBuilder.tracker()
+				            let __safeDI_trackerBuilder_lastBuilder = __safeDI_trackerBuilder_firstBuilder.lastBuilder(tracker)
+				            let lastBuilder = Instantiator<Last> {
+				                __safeDI_lastBuilder(__safeDI_trackerBuilder_lastBuilder: __safeDI_trackerBuilder_lastBuilder)
+				            }
+				            let __safeDI_trackerBuilder_secondBuilder = __safeDI_trackerBuilder_firstBuilder.secondBuilder(tracker, lastBuilder)
+				            let secondBuilder = Instantiator<Second> {
+				                __safeDI_secondBuilder(__safeDI_trackerBuilder_secondBuilder: __safeDI_trackerBuilder_secondBuilder)
+				            }
+				            return First(tracker: tracker, service: service, lastBuilder: lastBuilder, secondBuilder: secondBuilder)
+				        }
+				        @inline(never) func __safeDI_secondBuilder(__safeDI_trackerBuilder_secondBuilder: __safeDI_TrackerCarrier_Second<any Tracker>) -> Second {
+				            let tracker: any Tracker = __safeDI_trackerBuilder_secondBuilder.tracker()
+				            let __safeDI_trackerBuilder_fourthBuilder = __safeDI_trackerBuilder_secondBuilder.fourthBuilder(tracker)
+				            let fourthBuilder = Instantiator<Fourth> {
+				                __safeDI_fourthBuilder(__safeDI_trackerBuilder_fourthBuilder: __safeDI_trackerBuilder_fourthBuilder)
+				            }
+				            return Second(tracker: tracker, service: service, fourthBuilder: fourthBuilder)
+				        }
+				        @inline(never) func __safeDI_fourthBuilder(__safeDI_trackerBuilder_fourthBuilder: __safeDI_TrackerCarrier_Fourth<any Tracker>) -> Fourth {
+				            let tracker: any Tracker = __safeDI_trackerBuilder_fourthBuilder.tracker()
+				            let __safeDI_trackerBuilder_thirdBuilder = __safeDI_trackerBuilder_fourthBuilder.thirdBuilder(tracker)
+				            let thirdBuilder = Instantiator<Third> {
+				                __safeDI_thirdBuilder(__safeDI_trackerBuilder_thirdBuilder: __safeDI_trackerBuilder_thirdBuilder)
+				            }
+				            return Fourth(tracker: tracker, service: service, thirdBuilder: thirdBuilder)
+				        }
+				        @inline(never) func __safeDI_lastBuilder(__safeDI_trackerBuilder_lastBuilder: __safeDI_TrackerCarrier_Last<any Tracker>) -> Last {
+				            let __safeDI_trackerBuilder_leafBuilder_passedUp = __safeDI_trackerBuilder_lastBuilder.leafBuilder
+				            @inline(never) func __safeDI_leafBuilder() -> Leaf {
+				                _ = Leaf.__safeDI_Leaf_09D44E4EF52E1EBF.self
+				                return Leaf(__safeDI_service: service, __safeDI_trackerBuilder: __safeDI_trackerBuilder_leafBuilder_passedUp)
+				            }
+				            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
+				            let tracker: any Tracker = __safeDI_trackerBuilder_lastBuilder.tracker(leafBuilder)
+				            return Last(tracker: tracker, service: service, leafBuilder: leafBuilder)
+				        }
+				        let thirdBuilder = Instantiator<Third> {
+				            __safeDI_thirdBuilder(__safeDI_trackerBuilder_thirdBuilder: __safeDI_trackerBuilder_thirdBuilder)
+				        }
+				        let __safeDI_trackerBuilder_secondBuilder = __safeDI_trackerBuilder.secondBuilder(service, tracker, thirdBuilder)
+				        let secondBuilder = Instantiator<Second> {
+				            __safeDI_secondBuilder(__safeDI_trackerBuilder_secondBuilder: __safeDI_trackerBuilder_secondBuilder)
+				        }
+				        self.init(tracker: tracker, service: service, thirdBuilder: thirdBuilder, secondBuilder: secondBuilder)
+				    }
+				}
+
+				extension Hub {
+				    public enum __safeDI_Hub_04A36F7C7BCB4DB8 {}
+				}
+
+				extension Leaf {
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_TrackerCarrier<__safeDI_Built> {
+				        public let tracker: (Service) -> __safeDI_Built
+
+				        public init(tracker: @escaping (Service) -> __safeDI_Built) {
+				            self.tracker = tracker
+				        }
+				    }
+
+				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+				    public convenience init(__safeDI_service service: Service, __safeDI_trackerBuilder: __safeDI_TrackerCarrier<any Tracker>) {
+				        let tracker: any Tracker = __safeDI_trackerBuilder.tracker(service)
+				        self.init(tracker: tracker, service: service)
+				    }
+				}
+
+				extension Leaf {
+				    public enum __safeDI_Leaf_09D44E4EF52E1EBF {}
+				}
+				"""],
+			],
+			inline: Self.passedUpThroughTangleModules(liveTrackerInFeature: true),
+			probes: [
+				DifferentialValueProbe("Root().hub.secondBuilder.instantiate().fourthBuilder.instantiate().thirdBuilder.instantiate().firstBuilder.instantiate().lastBuilder.instantiate().leafBuilder.instantiate().tracker"),
+				DifferentialValueProbe("{ let root = Root(); return (root.hub.thirdBuilder.instantiate().firstBuilder.instantiate().lastBuilder.instantiate().leafBuilder.instantiate().tracker as! LiveTracker).service === root.service }()"),
+			],
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_compiles_whenRootDeclaresNoValueThePassedUpPlacesFillReads() async throws {
 		try await expectOutput(
 			of: Self.passedUpLoggerModules(rootDeclarations: ["@Instantiated public let outer: Outer"]),
@@ -1682,7 +1938,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 		// holds `Outer`'s place `gadget`: the call holds no hole along its own edges, but the fill reads the case from the
 		// `@Sendable` carrier, so the per-type facts key the fill `@Sendable` and mark it built inside that function.
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
-		try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) {
+		try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in continuation.yield(report) }) {
 			_ = try await executeSafeDIToolMultiModuleTest(modules: Self.carriedModules(isSendable: true), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
 		}
 		continuation.finish()
@@ -1696,8 +1952,6 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 		let variants = report.variantNodes.indices.filter { report.variantNodes[$0] == fill }
 		#expect(variants.map { report.variantFamilies[$0] } == ["sendable"], "\(report.world)")
 		#expect(variants.map { report.variantBuildsInSendableFunction[$0] } == [true], "\(report.world)")
-		let findings = TypeFactsChecks.findings(of: report).findingsByCheck
-		#expect(findings[33] == nil && findings[34] == nil, "\(findings)")
 	}
 
 	@Test
@@ -2333,6 +2587,170 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 			],
 			inline: Self.fulfillingSeamModules(liveGadgetInMid: true),
 			probes: [DifferentialValueProbe("{ let feature = Root().feature; let service = feature.inner.service as! GadgetSeam; return service.gadget is LiveGadget }()")],
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFulfillingSeamItsStructBesideItsFill_whenFulfillingSeamAlsoHasHoleTheFillingModuleFills() async throws {
+		try await expectOutput(
+			of: Self.fulfillingSeamWithWidgetModules(),
+			[
+				"App": ["App.swift": """
+				#if canImport(Gear)
+				import Gear
+				#endif
+				#if canImport(Mid)
+				import Mid
+				#endif
+				#if canImport(Up)
+				import Up
+				#endif
+
+				extension Root {
+				    public convenience init() {
+				        func __safeDI_gadgetBuilder_Feature() -> Feature.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
+				            .init(inner_serviceBuilder: { _ in __safeDI_gadgetBuilder_GadgetSeam_Inner() })
+				        }
+				        func __safeDI_gadgetBuilder_GadgetSeam() -> GadgetSeam.__safeDI_GadgetCarrier<any Gadget> {
+				            .init(gadget: {
+				                let gadget: any Gadget = LiveGadget()
+				                return gadget
+				            })
+				        }
+				        func __safeDI_gadgetBuilder_GadgetSeam_Inner() -> Inner.__safeDI_ServiceCarrier<GadgetSeam.__safeDI_GadgetCarrier<any Gadget>> {
+				            .init(service: { __safeDI_gadgetBuilder_GadgetSeam() })
+				        }
+				        func __safeDI_feature() -> Feature {
+				            _ = Feature.__safeDI_Feature_A4111B92CE60BA82.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Feature(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder_Feature())
+				        }
+				        let feature: Feature = __safeDI_feature()
+				        self.init(feature: feature)
+				    }
+				}
+				"""],
+				"Gear": ["Gear.swift": """
+				#if canImport(Up)
+				import Up
+				#endif
+
+				extension GadgetSeam {
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_GadgetCarrier<__safeDI_Built> {
+				        public let gadget: () -> __safeDI_Built
+
+				        public init(gadget: @escaping () -> __safeDI_Built) {
+				            self.gadget = gadget
+				        }
+				    }
+
+				    // SafeDI counts `Gadget` and `Widget` as `public`: no module it reads declares them narrower. If one is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_WidgetCarrier<__safeDI_Built> {
+				        public let widget: (any Gadget) -> __safeDI_Built
+
+				        public init(widget: @escaping (any Gadget) -> __safeDI_Built) {
+				            self.widget = widget
+				        }
+				    }
+
+				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+				    public convenience init(__safeDI_gadgetBuilder: __safeDI_GadgetCarrier<any Gadget>, __safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>) {
+				        let gadget: any Gadget = __safeDI_gadgetBuilder.gadget()
+				        let widget: any Widget = __safeDI_widgetBuilder.widget(gadget)
+				        self.init(gadget: gadget, widget: widget)
+				    }
+				}
+
+				extension GadgetSeam {
+				    public enum __safeDI_GadgetSeam_53039CC9C100544C {}
+				}
+				"""],
+				"Mid": ["Mid.swift": """
+				#if canImport(Gear)
+				import Gear
+				#endif
+				#if canImport(Up)
+				import Up
+				#endif
+
+				extension Feature {
+				    nonisolated public enum SafeDIScope_Gadget {
+				        nonisolated public struct inner_serviceBuilder_Values {}
+
+				        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+				            public let inner_serviceBuilder: (inner_serviceBuilder_Values) -> Inner.__safeDI_ServiceCarrier<GadgetSeam.__safeDI_GadgetCarrier<__safeDI_Built>>
+
+				            public init(inner_serviceBuilder: @escaping (inner_serviceBuilder_Values) -> Inner.__safeDI_ServiceCarrier<GadgetSeam.__safeDI_GadgetCarrier<__safeDI_Built>>) {
+				                self.inner_serviceBuilder = inner_serviceBuilder
+				            }
+				        }
+				    }
+
+				    // SafeDI counts `Gadget` as `public`: no module it reads declares it narrower. If `Gadget` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+				    public convenience init(__safeDI_gadgetBuilder: SafeDIScope_Gadget.__safeDI_Builder<any Gadget>) {
+				        @inline(never) func __safeDI_widgetBuilder_GadgetSeam() -> GadgetSeam.__safeDI_WidgetCarrier<any Widget> {
+				            .init(widget: { scope_gadget in
+				                let widget: any Widget = LiveWidget()
+				                return widget
+				            })
+				        }
+				        let __safeDI_gadgetBuilder_inner_serviceBuilder = __safeDI_gadgetBuilder.inner_serviceBuilder(SafeDIScope_Gadget.inner_serviceBuilder_Values())
+				        @inline(never) func __safeDI_inner() -> Inner {
+				            _ = Inner.__safeDI_Inner_99BD917DA5EDFC3D.self // If this line does not compile, compile the code SafeDI generates for module Up into Up: under Bazel, add Up’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            @inline(never) func __safeDI_serviceBuilder_Inner_service(__safeDI_inner_serviceBuilder: GadgetSeam.__safeDI_GadgetCarrier<any Gadget>) -> any Service {
+				                @inline(never) func __safeDI_service() -> GadgetSeam {
+				                    _ = GadgetSeam.__safeDI_GadgetSeam_53039CC9C100544C.self // If this line does not compile, compile the code SafeDI generates for module Gear into Gear: under Bazel, add Gear’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				                    return GadgetSeam(__safeDI_gadgetBuilder: __safeDI_inner_serviceBuilder, __safeDI_widgetBuilder: __safeDI_widgetBuilder_GadgetSeam())
+				                }
+				                let service: any Service = __safeDI_service()
+				                return service
+				            }
+				            @inline(never) func __safeDI_serviceBuilder_Inner(up: Inner.__safeDI_ServiceCarrier<GadgetSeam.__safeDI_GadgetCarrier<any Gadget>>) -> Inner.__safeDI_ServiceCarrier<any Service> {
+				                .init(service: { __safeDI_serviceBuilder_Inner_service(__safeDI_inner_serviceBuilder: up.service()) })
+				            }
+				            return Inner(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Inner(up: __safeDI_gadgetBuilder_inner_serviceBuilder))
+				        }
+				        let inner: Inner = __safeDI_inner()
+				        self.init(inner: inner)
+				    }
+				}
+
+				extension Feature {
+				    public enum __safeDI_Feature_A4111B92CE60BA82 {}
+				}
+				"""],
+				"Up": ["Up.swift": """
+				extension Inner {
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_ServiceCarrier<__safeDI_Built> {
+				        public let service: () -> __safeDI_Built
+
+				        public init(service: @escaping () -> __safeDI_Built) {
+				            self.service = service
+				        }
+				    }
+
+				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+				    public convenience init(__safeDI_serviceBuilder: __safeDI_ServiceCarrier<any Service>) {
+				        let service: any Service = __safeDI_serviceBuilder.service()
+				        self.init(service: service)
+				    }
+				}
+
+				extension Inner {
+				    public enum __safeDI_Inner_99BD917DA5EDFC3D {}
+				}
+				"""],
+			],
+			inline: Self.fulfillingSeamWithWidgetModules(fulfillersInGear: true),
+			probes: [DifferentialValueProbe("{ let feature = Root().feature; let service = feature.inner.service as! GadgetSeam; return service.gadget is LiveGadget && service.widget is LiveWidget }()")],
 		)
 	}
 
@@ -3028,359 +3446,93 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 		]
 	}
 
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func casePlaces_keepPlaceACallPassesUpAsACaseOfItsOwn_whenTwoSeamsPassUpThePlaceOfTheSeamTheyCall() async throws {
-		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.twoLevelPassUpModules(), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		let signatures = try #require(output.modules["Feature"]?.generateOutput?.seamSignaturesWrittenToModuleInfo)
-		let casePlacesBySeam = Dictionary(signatures.map { ($0.seamType.asSource, $0.signature?.casePlaces ?? []) }, uniquingKeysWith: { first, _ in first })
-		// `Inner`'s `api` is a case of its place graph. `Middle` and `Outer` pass the place up: each holds a case of the call
-		// that presents it, which refers to the case of the seam it calls.
-		#expect(casePlacesBySeam.mapValues { $0.map(\.caseIndex) } == ["Inner": [0], "Middle": [0], "Outer": [0]])
-		let references = Dictionary(signatures.map { ($0.seamType.asSource, $0.signature?.places.cases.map { "\($0.passedUp?.seamType.asSource ?? "own") \($0.passedUp?.caseIndex ?? -1)" } ?? []) }, uniquingKeysWith: { first, _ in first })
-		#expect(references == ["Inner": ["own -1"], "Middle": ["Inner 0"], "Outer": ["Middle 0"]])
-		#expect(casePlacesBySeam.mapValues { $0.map { $0.hole.sitePath.map(\.label) } } == ["Inner": [["detailBuilder", "api"]], "Middle": [["detailBuilder", "api"]], "Outer": [["detailBuilder", "api"]]])
-	}
-
-	/// `Inner`, in `Base`, holds the place `api`; `Middle`, in `Mid`, calls `Inner` and passes the place up; `Outer`, in
-	/// `App`, calls `Middle` and passes it up again.
-	private static var placePassedUpThroughTwoModules: [ModuleFixture] {
-		[
-			ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: [
-				"public protocol Api: AnyObject {}",
-				"""
-				@Instantiable
-				public final class Detail: Instantiable {
-				    public init(api: any Api) { self.api = api }
-				    @Instantiated public let api: any Api
-				}
-				""",
-				seamFixtureType(named: "Inner", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let detailBuilder: Instantiator<Detail>"]),
-			]),
-			ModuleFixture(name: "Mid", packageName: "Shop", swiftFileContent: [
-				"import Base\n\n" + seamFixtureType(named: "Middle", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let inner: Inner"]),
-			], dependencies: ["Base"]),
-			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
-				"import Mid\n\n" + seamFixtureType(named: "Outer", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let middle: Middle"]),
-			], dependencies: ["Mid"]),
-		]
-	}
-
-	/// The place graph of `Outer` as the run of `App` computes it over `placePassedUpThroughTwoModules`, with the graphs its
-	/// references resolve to.
-	private mutating func observationOfOuterOverPlacePassedUpThroughTwoModules() async throws -> SeamSignature.Places.Observation {
-		try await observationOfOuter(over: Self.placePassedUpThroughTwoModules)
-	}
-
-	/// The place graph of `Outer` as the last run over `modules` computes it, with the graphs its references resolve to.
-	private mutating func observationOfOuter(over modules: [ModuleFixture]) async throws -> SeamSignature.Places.Observation {
-		try await observation(ofSeamNamed: "Outer", over: modules)
-	}
-
-	/// The place graph of the seam named `seamName` as the last run over `modules` computes it, with the graphs its
-	/// references resolve to.
-	private mutating func observation(ofSeamNamed seamName: String, over modules: [ModuleFixture]) async throws -> SeamSignature.Places.Observation {
-		let (stream, continuation) = AsyncStream.makeStream(of: SeamSignature.Places.Observation.self)
-		let enclosingObserver = SeamPlaceLevels.observer
-		var writtenFiles = [URL]()
-		_ = try await SeamPlaceLevels.$observer.withValue(TaskLocalFunction { placeLevels in
-			if let observation = placeLevels.placesObservation {
-				continuation.yield(observation)
-			}
-			enclosingObserver?(placeLevels)
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &writtenFiles)
+	/// `fulfillingSeamModules()` with `GadgetSeam` in `Gear`, a module between `Up` and `Mid`, where it also instantiates
+	/// `widget: any Widget`: `Mid`, which fills `Inner`'s `service` with `GadgetSeam`, fills `widget` with `LiveWidget` and
+	/// passes `gadget` up to `App`, which fills it with `LiveGadget`. With `fulfillersInGear`, both fulfillers are in `Gear`,
+	/// where `GadgetSeam` builds them.
+	private static func fulfillingSeamWithWidgetModules(fulfillersInGear: Bool = false) -> [ModuleFixture] {
+		let liveGadget = """
+		@Instantiable(fulfillingAdditionalTypes: [Gadget.self])
+		public final class LiveGadget: Instantiable, Gadget {
+		    public init() {}
 		}
-		filesToDelete += writtenFiles
-		continuation.finish()
-		var observationOfSeam: SeamSignature.Places.Observation?
-		for await observation in stream where observation.seamType.asSource == seamName {
-			observationOfSeam = observation
-		}
-		return try #require(observationOfSeam)
-	}
-
-	private static func seamAndCase(_ resolved: SeamSignature.Places.Query.ResolvedCase) -> String {
-		"\(resolved.query.places.levels.first(where: \.key.isSeamRoot)?.key.builtType?.asSource ?? "no seam") \(resolved.caseIndex)"
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func pathToHoldingSeam_runsThroughTheCallOfEachSeam_whenTwoSeamsPassUpThePlaceOfTheSeamTheyCall() async throws {
-		let outer = try await observationOfOuterOverPlacePassedUpThroughTwoModules()
-		let query = SeamSignature.Places.Query(of: outer.places, calledPlaces: outer.calledPlaces(of:))
-		#expect(try Self.seamAndCase(#require(query.holdingCase(of: 0))) == "Inner 0")
-		let path = try #require(query.pathToHoldingSeam(of: 0))
-		// `Outer`'s call is its property `middle`, `Middle`'s its property `inner`; the place's own path, `detailBuilder` then
-		// `api`, is `Inner`'s.
-		#expect(path.calls.map { Self.seamAndCase($0.presentingCase) } == ["Outer 0", "Middle 0"])
-		#expect(path.sitePath.map(\.asSource) == ["middle: Middle", "inner: Inner"])
-		#expect(path.declaredPath.map(\.property.asSource) == ["middle: Middle", "inner: Inner"])
-		#expect(path.types.map(\.type.asSource) == ["Middle", "Inner"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func presentedAnswers_areDeclarationsOfSeamsOnTheWay_whenNoDeclarationOfHoldingSeamAnswersRead() async throws {
-		let outer = try await observationOfOuterOverPlacePassedUpThroughTwoModules()
-		let query = SeamSignature.Places.Query(of: outer.places, calledPlaces: outer.calledPlaces(of:))
-		func spelled(_ answers: [SeamSignature.Places.Query.PresentedAnswer]?) -> [String]? {
-			answers?.map { answer in
-				switch answer {
-				case let .ofHoldingSeam(.field(level, index)), let .ofHoldingSeam(.uncarried(level, index)), let .ofHoldingSeam(.boundOutsideSendableFunction(level, index, _)):
-					"Inner’s \(query.holdingCase(of: 0)?.query.places.declaration(level: level, declaration: index).field.property.asSource ?? "nothing")"
-				case .ofHoldingSeam(.callersOwn):
-					"Inner’s caller’s own"
-				case let .boundByPassingUpSeam(presentingCase, .field(level, index)), let .boundByPassingUpSeam(presentingCase, .uncarried(level, index)), let .boundByPassingUpSeam(presentingCase, .boundOutsideSendableFunction(level, index, _)):
-					"\(Self.seamAndCase(presentingCase)) binds \(presentingCase.query.places.declaration(level: level, declaration: index).field.property.asSource)"
-				case let .boundByPassingUpSeam(presentingCase, .callersOwn):
-					"\(Self.seamAndCase(presentingCase)) binds nothing"
-				case .callersOwn:
-					"the caller’s own"
-				}
-			}
-		}
-		// `Inner`'s tree declares `detailBuilder`, which builds the place's owner; `Middle` binds `inner` and `Outer` binds
-		// `middle` on the paths to their calls; nothing declares `logger`.
-		#expect(spelled(query.presentedAnswers(ofLabel: "detailBuilder", at: 0)) == ["Inner’s detailBuilder: Instantiator<Detail>"])
-		#expect(spelled(query.presentedAnswers(ofLabel: "inner", at: 0)) == ["Middle 0 binds inner: Inner"])
-		#expect(spelled(query.presentedAnswers(ofLabel: "middle", at: 0)) == ["Outer 0 binds middle: Middle"])
-		#expect(spelled(query.presentedAnswers(ofLabel: "logger", at: 0)) == ["the caller’s own"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func presentationAdditions_holdWhatEachSeamBindsOnThePathToItsCall_whenTwoSeamsPassUpThePlaceOfTheSeamTheyCall() async throws {
-		let outer = try await observationOfOuterOverPlacePassedUpThroughTwoModules()
-		let query = SeamSignature.Places.Query(of: outer.places, calledPlaces: outer.calledPlaces(of:))
-		let additions = try #require(query.presentationAdditions(of: 0))
-		#expect(additions.boundOnPathsToCalls.map { "\(Self.seamAndCase($0.presentingCase)) binds \($0.declaration.property.asSource)" } == ["Outer 0 binds middle: Middle", "Middle 0 binds inner: Inner"])
-		#expect(additions.calledCopyDeclarations.isEmpty)
-		#expect(!additions.isPassedOnSendable)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func pathToHoldingSeam_runsThroughTheCallDeclaredFirstInSource_whenTwentyCallsPresentOnePlace() async throws {
-		// `Inner`, in `Base`, holds the place `api`. Twenty seams of `Mid` each call `Inner` and pass the place up, and `Outer`
-		// calls all twenty: one place, which twenty calls present. `Outer` declares its calls in an order that follows
-		// neither their labels nor the order in which `Mid` declares their types, so that a choice by label, by type or by
-		// the order of an unordered collection names another call.
-		let declarationOrder = [13, 4, 17, 0, 9, 19, 2, 11, 6, 15, 1, 8, 18, 3, 12, 7, 16, 5, 14, 10]
-		let typeOrder = [8, 15, 3, 19, 11, 0, 6, 14, 2, 17, 10, 5, 13, 1, 18, 7, 12, 4, 16, 9]
-		func name(_ index: Int) -> String {
-			index < 10 ? "0\(index)" : "\(index)"
-		}
-		let modules = [
-			Self.placePassedUpThroughTwoModules[0],
-			ModuleFixture(name: "Mid", packageName: "Shop", swiftFileContent: [
-				"import Base\n\n" + typeOrder.map { seamFixtureType(named: "Middle\(name($0))", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let inner: Inner"]) }.joined(separator: "\n\n"),
-			], dependencies: ["Base"]),
-			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
-				"import Mid\n\n" + seamFixtureType(named: "Outer", isSeam: true, isFinalClass: true, declarations: declarationOrder.map { "@Instantiated public let middle\(name($0)): Middle\(name($0))" }),
-			], dependencies: ["Mid"]),
-		]
-		let outer = try await observationOfOuter(over: modules)
-		let query = SeamSignature.Places.Query(of: outer.places, calledPlaces: outer.calledPlaces(of:))
-		#expect(query.casesPresentingSamePlaces(as: 0).count == 20)
-		for caseIndex in outer.places.cases.indices {
-			let path = try #require(query.pathToHoldingSeam(of: caseIndex))
-			// `middle13` is the call `Outer` declares first.
-			#expect(path.sitePath.map(\.asSource) == ["middle13: Middle13", "inner: Inner"])
-			#expect(path.calls.last.map { Self.seamAndCase($0.presentingCase) } == "Middle13 0")
-		}
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func presentedAnswers_nameTheDeclarationNearestThePlace_whenTwoSeamsOnTheWayDeclareTheLabel() async throws {
-		// `Inner`'s tree declares no `logger`. `Middle` declares one beside its call of `Inner`, and `Outer` declares another
-		// beside its call of `Middle`: a fill of the place reads `Middle`'s, which stands between it and `Outer`'s.
-		let logger = """
-		@Instantiable
-		public final class Logger: Instantiable { public init() {} }
 		"""
-		let modules = [
-			ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: Self.placePassedUpThroughTwoModules[0].swiftFileContent + [logger]),
-			ModuleFixture(name: "Mid", packageName: "Shop", swiftFileContent: [
-				"import Base\n\n" + seamFixtureType(named: "Middle", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let logger: Logger", "@Instantiated public let inner: Inner"]),
-			], dependencies: ["Base"]),
-			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
-				"import Base\nimport Mid\n\n" + seamFixtureType(named: "Outer", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let logger: Logger", "@Instantiated public let middle: Middle"]),
-			], dependencies: ["Base", "Mid"]),
-		]
-		let outer = try await observationOfOuter(over: modules)
-		let query = SeamSignature.Places.Query(of: outer.places, calledPlaces: outer.calledPlaces(of:))
-		let answers = try #require(query.presentedAnswers(ofLabel: "logger", at: 0))
-		let seamsThatBind = answers.map { answer in
-			switch answer {
-			case .ofHoldingSeam:
-				"Inner"
-			case let .boundByPassingUpSeam(presentingCase, _):
-				Self.seamAndCase(presentingCase)
-			case .callersOwn:
-				"the caller"
-			}
+		let liveWidget = """
+		@Instantiable(fulfillingAdditionalTypes: [Widget.self])
+		public final class LiveWidget: Instantiable, Widget {
+		    public init() {}
 		}
-		#expect(seamsThatBind == ["Middle 0"])
-	}
+		"""
+		let up = [
+			"public protocol Service: AnyObject {}",
+			"public protocol Gadget: AnyObject {}",
+			"public protocol Widget: AnyObject {}",
+			seamFixtureType(named: "Inner", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let service: any Service"]),
+		]
+		var gear = [
+			"""
+			@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Service.self])
+			public final class GadgetSeam: Instantiable, Service {
+			    public init(gadget: any Gadget, widget: any Widget) {
+			        self.gadget = gadget
+			        self.widget = widget
+			    }
 
-	/// `Holder`, a seam, holds the place `api` of `Detail`, and its tree builds `Turn`, which declares `logger` and then
-	/// builds `Caller`, a seam whose tree builds `Holder`. So `Caller` passes `Holder`'s place up, and `Holder`'s own tree
-	/// presents its place back to it through its call of `Caller`, on a path that binds `Turn`'s `logger`.
-	private static var seamCalledBackByTheSeamItCalls: [ModuleFixture] {
-		[
-			ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: [
-				"public protocol Api: AnyObject {}",
-				"""
-				@Instantiable
-				public final class Logger: Instantiable { public init() {} }
-				""",
-				"""
-				@Instantiable
-				public final class Detail: Instantiable {
-				    public init(api: any Api) { self.api = api }
-				    @Instantiated public let api: any Api
-				}
-				""",
-				seamFixtureType(named: "Holder", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let detailBuilder: Instantiator<Detail>", "@Instantiated public let turnBuilder: Instantiator<Turn>"]),
-				seamFixtureType(named: "Turn", isFinalClass: true, declarations: ["@Instantiated public let logger: Logger", "@Instantiated public let callerBuilder: Instantiator<Caller>"]),
-				seamFixtureType(named: "Caller", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let holderBuilder: Instantiator<Holder>"]),
-			]),
+			    @Instantiated public let gadget: any Gadget
+			    @Instantiated public let widget: any Widget
+			}
+			""",
+		]
+		var mid = [seamFixtureType(named: "Feature", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let inner: Inner"])]
+		var app = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let feature: Feature"])]
+		if fulfillersInGear {
+			gear += [liveGadget, liveWidget]
+		} else {
+			mid.insert(liveWidget, at: 0)
+			app.insert(liveGadget, at: 0)
+		}
+		return [
+			ModuleFixture(name: "Up", packageName: "Shop", swiftFileContent: up),
+			ModuleFixture(name: "Gear", packageName: "Shop", swiftFileContent: gear.map { "import Up\n\n" + $0 }, dependencies: ["Up"]),
+			ModuleFixture(name: "Mid", packageName: "Shop", swiftFileContent: mid.map { "import Gear\nimport Up\n\n" + $0 }, dependencies: ["Up", "Gear"]),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: app.map { "import Gear\nimport Mid\nimport Up\n\n" + $0 }, dependencies: ["Up", "Gear", "Mid"]),
 		]
 	}
 
-	private static func seamsThatAnswer(_ answers: [SeamSignature.Places.Query.PresentedAnswer], holdingSeam: String) -> [String] {
-		answers.map { answer in
-			switch answer {
-			case .ofHoldingSeam:
-				holdingSeam
-			case let .boundByPassingUpSeam(presentingCase, _):
-				seamAndCase(presentingCase)
-			case .callersOwn:
-				"the caller"
-			}
+	/// `Hub`, a seam, opens `First` and `Second`, which reach each other through a tangle of cycles (`Second` opens `Fourth`,
+	/// which opens `Third`, which opens `First`; `First` opens `Last` and `Second`), each instantiating `tracker: any Tracker`, which `Feature`
+	/// does not fulfill; `Last` opens `Leaf`, a seam whose hole `Last` passes up. The tree reaches `Last` on more paths
+	/// than the world's routes count, each reading `Leaf`'s builder through the same parent. `App` fills `tracker` with
+	/// `LiveTracker`, which receives `service`.
+	private static func passedUpThroughTangleModules(liveTrackerInFeature: Bool = false) -> [ModuleFixture] {
+		let liveTracker = """
+		@Instantiable(fulfillingAdditionalTypes: [(any Tracker).self])
+		public final class LiveTracker: Instantiable, Tracker {
+		    public init(service: Service) { self.service = service }
+		    @Received public let service: Service
 		}
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func presentedAnswers_nameDeclarationHoldingSeamBindsOnPathToItsCallBack_whenHoldingSeamCallsSeamThatPassesItsPlaceUp() async throws {
-		// A fill of the place `Caller` passes up reads `logger` in the world of `Caller`'s caller where `Caller` is built
-		// there, and behind `Turn`'s `logger` where `Holder`'s tree builds `Caller`: `Holder`'s case of that call, its
-		// second after its own place's, binds it.
-		let caller = try await observation(ofSeamNamed: "Caller", over: Self.seamCalledBackByTheSeamItCalls)
-		let query = SeamSignature.Places.Query(of: caller.places, calledPlaces: caller.calledPlaces(of:))
-		#expect(try Self.seamAndCase(#require(query.holdingCase(of: 0))) == "Holder 0")
-		let answers = try #require(query.presentedAnswers(ofLabel: "logger", at: 0))
-		#expect(Self.seamsThatAnswer(answers, holdingSeam: "Holder") == ["Holder 1", "the caller"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func presentedAnswers_nameDeclarationSeamBindsOnPathToItsCallBack_whenSeamIsAskedOfItsOwnPlace() async throws {
-		// `Holder`'s own place is read by `Holder`'s caller with no seam between, and, where `Caller` built this `Holder`
-		// inside another `Holder`'s tree, behind `Turn`'s `logger`. No call leads to the place: it is the seam's own.
-		let holder = try await observation(ofSeamNamed: "Holder", over: Self.seamCalledBackByTheSeamItCalls)
-		let query = SeamSignature.Places.Query(of: holder.places, calledPlaces: holder.calledPlaces(of:))
-		let answers = try #require(query.presentedAnswers(ofLabel: "logger", at: 0))
-		#expect(Self.seamsThatAnswer(answers, holdingSeam: "Holder") == ["Holder 1", "the caller"])
-		#expect(try #require(query.pathToHoldingSeam(of: 0)).calls.isEmpty)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func casesPresentingSamePlaces_linkCasesOfBothCalls_whenEachPresentsBothPlacesOfOneCaseOfPublicMock() async throws {
-		// `Holder`’s public mock holds the place `api` of `Detail` beneath `First` and beneath `Second`: one case with two
-		// places, and a public mock hands a caller every place. `Left`’s and `Right`’s public mocks each call it and pass both
-		// places up, and `Home`’s calls both: the case of its call of `Right` presents each place the case of its call of
-		// `Left` presented before, so it is linked to that case once, by whichever place is added second.
-		let publicMockType = { (name: String, declarations: [String]) in
-			seamFixtureType(named: name, isFinalClass: true, declarations: declarations)
-				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n")
-				.replacingOccurrences(of: "    public init(", with: "    init(")
+		"""
+		let screen = { (name: String, isSeam: Bool, builders: [String]) in
+			seamFixtureType(named: name, isSeam: isSeam, isFinalClass: true, declarations: ["@Instantiated public let tracker: any Tracker", "@Received public let service: Service"] + builders.map { "@Instantiated public let \($0.prefix(1).lowercased() + $0.dropFirst())Builder: Instantiator<\($0)>" })
 		}
-		let modules = [
-			ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: [
-				"public protocol Api {}",
-				seamFixtureType(named: "Detail", isFinalClass: true, declarations: ["@Instantiated public let api: any Api"]),
-				seamFixtureType(named: "First", isFinalClass: true, declarations: ["@Instantiated public let detail: Detail"]),
-				seamFixtureType(named: "Second", isFinalClass: true, declarations: ["@Instantiated public let detail: Detail"]),
-				publicMockType("Holder", ["@Instantiated public let first: First", "@Instantiated public let second: Second"]),
-			]),
-			ModuleFixture(name: "Mid", packageName: "Shop", swiftFileContent: [
-				"import Base\n\n" + publicMockType("Left", ["@Instantiated public let holder: Holder"]),
-				"import Base\n\n" + publicMockType("Right", ["@Instantiated public let holder: Holder"]),
-			], dependencies: ["Base"]),
-			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
-				"import Mid\n\n" + publicMockType("Home", ["@Instantiated public let left: Left", "@Instantiated public let right: Right"]),
-			], dependencies: ["Mid"]),
+		var feature = [
+			"public protocol Tracker: AnyObject {}",
+			seamFixtureType(named: "Service", isFinalClass: true, declarations: []),
+			screen("Leaf", true, []),
+			screen("Hub", true, ["Third", "Second"]),
+			screen("Second", false, ["Fourth"]),
+			screen("Third", false, ["First"]),
+			screen("First", false, ["Last", "Second"]),
+			screen("Fourth", false, ["Third"]),
+			screen("Last", false, ["Leaf"]),
 		]
-		let home = try await observation(ofSeamNamed: "Home", over: modules)
-		let query = SeamSignature.Places.Query(of: home.places, calledPlaces: home.calledPlaces(of:), ofPublicMock: true)
-		#expect(home.places.cases.map { $0.passedUp?.seamType.asSource } == ["Left", "Right"])
-		#expect(home.siteHoles.map { $0.site.path.map(\.label).joined(separator: ".") }.sorted() == ["first.detail.api", "second.detail.api"])
-		#expect(home.places.cases.map(\.firstCasePresentingSamePlaces) == [nil, 0])
-		#expect(home.places.cases.indices.map { query.casesPresentingSamePlaces(as: $0) } == [[0, 1], [0, 1]])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func called_handsPlaceOfCaseEachCallPresents_whenTwoSeamsPassUpThePlaceOfTheSeamTheyCall() async throws {
-		let outer = try await observationOfOuterOverPlacePassedUpThroughTwoModules()
-		let query = SeamSignature.Places.Query(of: outer.places, calledPlaces: outer.calledPlaces(of:))
-		let additions = try #require(query.presentationAdditions(of: 0))
-		// `Outer`'s call presents `Middle`'s place, which `Middle` passes up from `Inner`; `Middle`'s call presents `Inner`'s
-		// own. Each is the place `api` of `Detail`, which `Inner`'s tree holds, under the builder label its seam gives it.
-		let placesPresented = try additions.boundOnPathsToCalls.map { bound in
-			let reference = try #require(bound.presentingCase.query.places.cases[bound.presentingCase.caseIndex].passedUp)
-			let hole = try #require(outer.called(of: reference)?.hole(ofCaseAt: reference.caseIndex))
-			return "\(Self.seamAndCase(bound.presentingCase)) presents \(reference.seamType.asSource)’s \(hole.property.asSource) of \(hole.ownerType.asSource), held by \(hole.scopeSeamType.asSource)"
+		var app = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let service: Service", "@Instantiated public let hub: Hub"])]
+		if liveTrackerInFeature {
+			feature.append(liveTracker)
+		} else {
+			app.insert(liveTracker, at: 0)
 		}
-		#expect(placesPresented == ["Outer 0 presents Middle’s api: any Api of Detail, held by Inner", "Middle 0 presents Inner’s api: any Api of Detail, held by Inner"])
-		#expect(outer.called(of: SeamSignature.Places.CalledCase(seamType: TypeDescription.simple(name: "Middle"), isPublicMock: false, caseIndex: 1))?.hole(ofCaseAt: 1) == nil)
-	}
-
-	@Test(arguments: [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func casesPresented_endAtCaseOfSeamTwoModulesBeneath_whenRunIsHandedOnlyTheMiddleModulesFile(viewsReferToModules: Bool) async throws {
-		// `Inner`, in `Base`, holds the place `api`; `Middle`, in `Mid`, calls `Inner` and passes the place up; `Outer`, in
-		// `App`, calls `Middle` and passes it up again. `App` lists only `Mid`: its view carries `Base`'s seam signatures, or,
-		// where views refer to modules, as Bazel's do, the run is told of `Base`'s own file. Either way `Outer`'s case refers
-		// to `Middle`'s, whose reference to `Inner`'s case resolves to the graph `Base`'s own run computed.
-		let (stream, continuation) = AsyncStream.makeStream(of: SeamSignature.Places.Observation.self)
-		let enclosingObserver = SeamPlaceLevels.observer
-		var writtenFiles = [URL]()
-		let output = try await SeamPlaceLevels.$observer.withValue(TaskLocalFunction { placeLevels in
-			if let observation = placeLevels.placesObservation {
-				continuation.yield(observation)
-			}
-			enclosingObserver?(placeLevels)
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.placePassedUpThroughTwoModules,
-				integration: .moduleInfo,
-				compileVerification: .skipped,
-				modulesBeneath: viewsReferToModules ? { $0 } : nil,
-				viewsReferToModules: viewsReferToModules,
-				filesToDelete: &writtenFiles,
-			)
-		}
-		filesToDelete += writtenFiles
-		continuation.finish()
-		var observationOfOuter: SeamSignature.Places.Observation?
-		for await observation in stream where observation.seamType.asSource == "Outer" {
-			observationOfOuter = observation
-		}
-		let outer = try #require(observationOfOuter)
-		let chain = SeamSignature.Places.Query(of: outer.places, calledPlaces: outer.calledPlaces(of:)).casesPresented(from: 0)
-		let seamAndCase = chain.map { resolved in
-			"\(resolved.query.places.levels.first(where: \.key.isSeamRoot)?.key.builtType?.asSource ?? "no seam") \(resolved.caseIndex)"
-		}
-		#expect(seamAndCase == ["Outer 0", "Middle 0", "Inner 0"])
-		let computedInner = try #require(output.modules["Base"]?.generateOutput?.seamSignaturesWrittenToModuleInfo?.first { $0.seamType.asSource == "Inner" }?.signature?.places)
-		let resolvedInner = try #require(chain.last?.query.places)
-		#expect(StoredPlaceGraphChecks.firstDifference(between: resolvedInner, and: computedInner, at: "the places of `Inner`") == nil)
+		return Self.modules(feature: feature, app: app)
 	}
 
 	/// `Inner` builds `Detail`, which receives `logger` and instantiates `api: any Api`; `Outer` instantiates `logger` and calls
@@ -3855,6 +4007,75 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 			filesToDelete: &filesToDelete,
 			sourceLocation: sourceLocation,
 		)
+	}
+
+	/// `Inner`, in `Base`, holds the place `api`; `Middle`, in `Mid`, calls `Inner` and passes the place up; `Outer`, in `App`,
+	/// calls `Middle` and passes it up again. `App` lists only `Mid`: its view carries `Base`'s seam signatures, or, where
+	/// views refer to modules, as Bazel's do, the run is told of `Base`'s own file. Either way `Outer` takes the builder of
+	/// `api` that `Inner` holds.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_takesPlaceOfSeamTwoModulesBeneath_whenRunIsHandedOnlyTheMiddleModulesFile(viewsReferToModules: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: [
+					"public protocol Api: AnyObject {}",
+					"""
+					@Instantiable
+					public final class Detail: Instantiable {
+					    public init(api: any Api) { self.api = api }
+					    @Instantiated public let api: any Api
+					}
+					""",
+					seamFixtureType(named: "Inner", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let detailBuilder: Instantiator<Detail>"]),
+				]),
+				ModuleFixture(name: "Mid", packageName: "Shop", swiftFileContent: [
+					"import Base\n\n" + seamFixtureType(named: "Middle", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let inner: Inner"]),
+				], dependencies: ["Base"]),
+				ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+					"import Mid\n\n" + seamFixtureType(named: "Outer", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let middle: Middle"]),
+				], dependencies: ["Mid"]),
+			],
+			integration: .moduleInfo,
+			modulesBeneath: viewsReferToModules ? { $0 } : nil,
+			viewsReferToModules: viewsReferToModules,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Base)
+		import Base
+		#endif
+		#if canImport(Mid)
+		import Mid
+		#endif
+
+		extension Outer {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
+		        public let middle: Middle.__safeDI_ApiCarrier<__safeDI_Built>
+
+		        public init(middle: Middle.__safeDI_ApiCarrier<__safeDI_Built>) {
+		            self.middle = middle
+		        }
+		    }
+
+		    // SafeDI counts `Api` as `public`: no module it reads declares it narrower. If `Api` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+		        @inline(never) func __safeDI_middle() -> Middle {
+		            _ = Middle.__safeDI_Middle_28D5FFE7A9EFA484.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Middle(__safeDI_apiBuilder: __safeDI_apiBuilder.middle)
+		        }
+		        let middle: Middle = __safeDI_middle()
+		        self.init(middle: middle)
+		    }
+		}
+
+		extension Outer {
+		    public enum __safeDI_Outer_06E5DAFD17485ECE {}
+		}
+		"""])
 	}
 
 	private var filesToDelete: [URL]

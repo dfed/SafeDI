@@ -43,6 +43,61 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsTheWrapperItself_whenRenameIsOfALazyWrapperTheRootHolds() async throws {
+		// `Reader` renames `value`, which `Root` holds as a `LazilyInstantiated<Value>`, as that wrapper type, so the rename
+		// reads the wrapper, never its instance.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [
+				"""
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable {
+				    public init(value: LazilyInstantiated<Value>, reader: Reader) {
+				        self.value = value
+				        self.reader = reader
+				    }
+				    @Instantiated let value: LazilyInstantiated<Value>
+				    @Instantiated let reader: Reader
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Reader: Instantiable {
+				    public init(renamed: LazilyInstantiated<Value>) {
+				        self.renamed = renamed
+				    }
+				    @Received(fulfilledByDependencyNamed: "value", ofType: LazilyInstantiated<Value>.self) let renamed: LazilyInstantiated<Value>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Value: Instantiable {
+				    public init() {}
+				}
+				""",
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_value() -> Value {
+		            Value()
+		        }
+		        let value = LazilyInstantiated<Value>(__safeDI_value)
+		        func __safeDI_reader() -> Reader {
+		            let renamed: LazilyInstantiated<Value> = value // Declared as Reader.renamed
+		            return Reader(renamed: renamed)
+		        }
+		        let reader: Reader = __safeDI_reader()
+		        self.init(value: value, reader: reader)
+		    }
+		}
+		"""])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootFromNodeRecords_whenTypeRenamesRequiredProperty() async throws {
 		// `Profile` receives `user` as `account`, which its sibling `user` provides.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
@@ -462,6 +517,1253 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		], probes: [DifferentialValueProbe("Root().p.mBuilder.instantiate(Root().x)")])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutOneFunctionTakingTheLabel_whenTwoCallsAnswerARenameOnlyIfAvailableApart() async throws {
+		// `C` renames `x` only if available. `A` builds `C` where nothing declares `x`, and `B` where its own `x` is
+		// declared: the tree writes a function per call, and the records write one, which takes `x` optionally, each call
+		// passing its own answer.
+		try await expectValuesOfOneFunction(fixtureFiles: [
+			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let a: A", "@Instantiated let b: B"]),
+			"A.swift": seamFixtureType(named: "A", isFinalClass: true, declarations: ["@Instantiated let c: C"]),
+			"B.swift": seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Instantiated let x: X", "@Instantiated let c: C"]),
+			"C.swift": seamFixtureType(named: "C", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "x", ofType: X.self, onlyIfAvailable: true) let y: X?"#]),
+			"X.swift": seamFixtureType(named: "X", isFinalClass: true, declarations: []),
+		], nodeRecordsFiles: [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_c(x: X?) -> C {
+			            let y: X? = x // Declared as C.y
+			            return C(y: y)
+			        }
+			        func __safeDI_a() -> A {
+			            let c: C = __safeDI_c(x: nil)
+			            return A(c: c)
+			        }
+			        let a: A = __safeDI_a()
+			        func __safeDI_b() -> B {
+			            let x = X()
+			            let c: C = __safeDI_c(x: x)
+			            return B(x: x, c: c)
+			        }
+			        let b: B = __safeDI_b()
+			        self.init(a: a, b: b)
+			    }
+			}
+			""",
+		], treeFiles: [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_c() -> C {
+			            let y: X? = nil // Declared as C.y
+			            return C(y: y)
+			        }
+			        func __safeDI_a() -> A {
+			            let c: C = __safeDI_c()
+			            return A(c: c)
+			        }
+			        let a: A = __safeDI_a()
+			        func __safeDI_c_(x: X) -> C {
+			            let y: X? = x // Declared as C.y
+			            return C(y: y)
+			        }
+			        func __safeDI_b() -> B {
+			            let x = X()
+			            let c: C = __safeDI_c_(x: x)
+			            return B(x: x, c: c)
+			        }
+			        let b: B = __safeDI_b()
+			        self.init(a: a, b: b)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesEachCallsAnswerToTheRename_whenTheCallThatSeesTheLabelIsReachedFirst() async throws {
+		// `Note` renames `editorBuilder` only if available. The root builds `Note` where nothing declares it, and `Page`,
+		// declared after, builds it beneath its own `editorBuilder`. Every call of the rename's one statement reads the
+		// function's parameter, whichever call the answers reach first.
+		try await expectValuesOfOneFunction(fixtureFiles: [
+			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let noteBuilder: Instantiator<Note>", "@Instantiated let pageBuilder: Instantiator<Page>"]),
+			"Page.swift": seamFixtureType(named: "Page", isFinalClass: true, declarations: ["@Instantiated let draft: Note", "@Received let noteBuilder: Instantiator<Note>", #"@Received(fulfilledByDependencyNamed: "noteBuilder", ofType: Instantiator<Note>.self) let editorBuilder: Instantiator<Note>"#]),
+			"Note.swift": seamFixtureType(named: "Note", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "editorBuilder", ofType: Instantiator<Note>.self, onlyIfAvailable: true) let editor: Instantiator<Note>?"#]),
+		], nodeRecordsFiles: [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_noteBuilder(editorBuilder: Instantiator<Note>?) -> Note {
+			            let editor: Instantiator<Note>? = editorBuilder // Declared as Note.editor
+			            return Note(editor: editor)
+			        }
+			        let noteBuilder = Instantiator<Note> {
+			            __safeDI_noteBuilder(editorBuilder: nil)
+			        }
+			        func __safeDI_pageBuilder() -> Page {
+			            let editorBuilder: Instantiator<Note> = noteBuilder // Declared as Page.editorBuilder
+			            let draft: Note = __safeDI_noteBuilder(editorBuilder: editorBuilder)
+			            return Page(draft: draft, noteBuilder: noteBuilder, editorBuilder: editorBuilder)
+			        }
+			        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+			        self.init(noteBuilder: noteBuilder, pageBuilder: pageBuilder)
+			    }
+			}
+			""",
+		], treeFiles: [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_noteBuilder() -> Note {
+			            let editor: Instantiator<Note>? = nil // Declared as Note.editor
+			            return Note(editor: editor)
+			        }
+			        let noteBuilder = Instantiator<Note>(__safeDI_noteBuilder)
+			        func __safeDI_draft(editorBuilder: Instantiator<Note>) -> Note {
+			            let editor: Instantiator<Note>? = editorBuilder // Declared as Note.editor
+			            return Note(editor: editor)
+			        }
+			        func __safeDI_pageBuilder() -> Page {
+			            let editorBuilder: Instantiator<Note> = noteBuilder // Declared as Page.editorBuilder
+			            let draft: Note = __safeDI_draft(editorBuilder: editorBuilder)
+			            return Page(draft: draft, noteBuilder: noteBuilder, editorBuilder: editorBuilder)
+			        }
+			        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+			        self.init(noteBuilder: noteBuilder, pageBuilder: pageBuilder)
+			    }
+			}
+			""",
+		], probes: [DifferentialValueProbe("Root().noteBuilder.instantiate()"), DifferentialValueProbe("Root().pageBuilder.instantiate()")])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToTheRenameWhereTheSeamsParameterIsHiddenByTheLabelBuiltLater_whenAnotherCallSeesTheParameter() async throws {
+		// `Detail` renames `token` only if available. `Screen`'s `early` sees the seam's parameter `token`; `Left`'s `early` is
+		// built before `Left`'s `token`, whose `Token` receives it, so it sees the parameter only behind that `token`, built
+		// later, and its rename is `nil`. The two calls of `Early`'s one function answer the label apart: the call that sees
+		// the parameter only hidden passes `nil`, as 2.4.5 binds the rename there, not the parameter's name.
+		let fixtureFiles = [
+			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let early: Early", "@Instantiated let token: Token", "@Instantiated let screen: Screen"]),
+			"Screen.swift": seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let token: Token?", "@Instantiated let early: Early", "@Instantiated let auth: Token", "@Instantiated let left: Left"]),
+			"Left.swift": seamFixtureType(named: "Left", isFinalClass: true, declarations: ["@Instantiated let early: Early", "@Instantiated let token: Token"]),
+			"Token.swift": seamFixtureType(named: "Token", isFinalClass: true, declarations: ["@Received let early: Early"]),
+			"Early.swift": seamFixtureType(named: "Early", isFinalClass: true, declarations: ["@Instantiated let detail: Detail"]),
+			"Detail.swift": seamFixtureType(named: "Detail", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let auth: Token?"#]),
+		]
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil, nil, nil], "\(reports.map(\.everyRefusal))")
+		let generatedFiles = output.generatedFiles ?? [:]
+		#expect(generatedFiles["Screen+SafeDI.swift"] == generatedFileHeader + """
+		extension Screen {
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_token token: Token?) {
+		        @inline(never) func __safeDI_early(token: Token?) -> Early {
+		            let detail: Detail = __safeDI_detail(token: token)
+		            return Early(detail: detail)
+		        }
+		        @inline(never) func __safeDI_detail(token: Token?) -> Detail {
+		            let auth: Token? = token // Declared as Detail.auth
+		            return Detail(auth: auth)
+		        }
+		        let early: Early = __safeDI_early(token: token)
+		        let auth = Token(early: early)
+		        @inline(never) func __safeDI_left() -> Left {
+		            let early: Early = __safeDI_early(token: nil)
+		            let token = Token(early: early)
+		            return Left(early: early, token: token)
+		        }
+		        let left: Left = __safeDI_left()
+		        self.init(token: token, early: early, auth: auth, left: left)
+		    }
+		}
+
+		extension Screen {
+		    public enum __safeDI_Screen_029593DA1BB2FBD5 {}
+		}
+		""", "Unexpected output \(generatedFiles["Screen+SafeDI.swift"] ?? "")")
+		// 2.4.5's tree writes a function per call: the parameter beneath `Screen`, `nil` beneath `Left`'s `early`.
+		let treeScreenFile = generatedFileHeader + """
+		extension Screen {
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_token token: Token?) {
+		        @inline(never) func __safeDI_early() -> Early {
+		            let detail: Detail = __safeDI_detail()
+		            return Early(detail: detail)
+		        }
+		        @inline(never) func __safeDI_detail() -> Detail {
+		            let auth: Token? = token // Declared as Detail.auth
+		            return Detail(auth: auth)
+		        }
+		        let early: Early = __safeDI_early()
+		        let auth = Token(early: early)
+		        @inline(never) func __safeDI_early_() -> Early {
+		            let detail: Detail = __safeDI_detail_()
+		            return Early(detail: detail)
+		        }
+		        @inline(never) func __safeDI_detail_() -> Detail {
+		            let auth: Token? = nil // Declared as Detail.auth
+		            return Detail(auth: auth)
+		        }
+		        @inline(never) func __safeDI_left() -> Left {
+		            let early: Early = __safeDI_early_()
+		            let token = Token(early: early)
+		            return Left(early: early, token: token)
+		        }
+		        let left: Left = __safeDI_left()
+		        self.init(token: token, early: early, auth: auth, left: left)
+		    }
+		}
+
+		extension Screen {
+		    public enum __safeDI_Screen_029593DA1BB2FBD5 {}
+		}
+		"""
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Screen+SafeDI.swift": treeScreenFile]) { $1 }),
+			probes: [
+				DifferentialValueProbe("Root().screen.early.detail.auth"),
+				DifferentialValueProbe("Root().screen.left.early.detail.auth"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToTheRenameWhereTheSeamsParameterIsHiddenByTheLabelBeingBuilt_whenAnotherCallSeesTheLabel() async throws {
+		// `Detail` renames `token` only if available. `Left` builds `token`, whose `Detail` sees the seam's parameter `token`
+		// only behind `Left`'s own `token`, still being built, so its rename is `nil`; `Left`'s `auth`, built after, sees
+		// `Left`'s `token`. The two calls of `Token`'s one function answer the label apart: the call that sees the seam's
+		// parameter only hidden passes `nil`, as 2.4.5 binds the rename there, not the parameter's name.
+		let fixtureFiles = [
+			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let token: Token", "@Instantiated let screen: Screen"]),
+			"Screen.swift": seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let token: Token?", "@Instantiated let left: Left"]),
+			"Left.swift": seamFixtureType(named: "Left", isFinalClass: true, declarations: ["@Instantiated let auth: LazilyInstantiated<Token>", "@Instantiated let token: Token"]),
+			"Token.swift": seamFixtureType(named: "Token", isFinalClass: true, declarations: ["@Instantiated let detailBuilder: Instantiator<Detail>"]),
+			"Detail.swift": seamFixtureType(named: "Detail", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let auth: Token?"#]),
+		]
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil, nil, nil], "\(reports.map(\.everyRefusal))")
+		let generatedFiles = output.generatedFiles ?? [:]
+		#expect(generatedFiles["Screen+SafeDI.swift"] == generatedFileHeader + """
+		extension Screen {
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_token token: Token?) {
+		        @inline(never) func __safeDI_token(token: Token?) -> Token {
+		            let detailBuilder = Instantiator<Detail> {
+		                __safeDI_detailBuilder(token: token)
+		            }
+		            return Token(detailBuilder: detailBuilder)
+		        }
+		        @inline(never) func __safeDI_detailBuilder(token: Token?) -> Detail {
+		            let auth: Token? = token // Declared as Detail.auth
+		            return Detail(auth: auth)
+		        }
+		        @inline(never) func __safeDI_left() -> Left {
+		            let token: Token = __safeDI_token(token: nil)
+		            let auth = LazilyInstantiated<Token> {
+		                __safeDI_token(token: token)
+		            }
+		            return Left(auth: auth, token: token)
+		        }
+		        let left: Left = __safeDI_left()
+		        self.init(token: token, left: left)
+		    }
+		}
+
+		extension Screen {
+		    public enum __safeDI_Screen_029593DA1BB2FBD5 {}
+		}
+		""", "Unexpected output \(generatedFiles["Screen+SafeDI.swift"] ?? "")")
+		// 2.4.5's tree writes a function per call: `nil` beneath `Left`'s `token`, `Left`'s `token` beneath its `auth`.
+		let treeScreenFile = generatedFileHeader + """
+		extension Screen {
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_token token: Token?) {
+		        @inline(never) func __safeDI_token_() -> Token {
+		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		            return Token(detailBuilder: detailBuilder)
+		        }
+		        @inline(never) func __safeDI_detailBuilder() -> Detail {
+		            let auth: Token? = nil // Declared as Detail.auth
+		            return Detail(auth: auth)
+		        }
+		        @inline(never) func __safeDI_auth(token: Token) -> Token {
+		            let detailBuilder = Instantiator<Detail> {
+		                __safeDI_detailBuilder_(token: token)
+		            }
+		            return Token(detailBuilder: detailBuilder)
+		        }
+		        @inline(never) func __safeDI_detailBuilder_(token: Token) -> Detail {
+		            let auth: Token? = token // Declared as Detail.auth
+		            return Detail(auth: auth)
+		        }
+		        @inline(never) func __safeDI_left() -> Left {
+		            let token: Token = __safeDI_token_()
+		            let auth = LazilyInstantiated<Token> {
+		                __safeDI_auth(token: token)
+		            }
+		            return Left(auth: auth, token: token)
+		        }
+		        let left: Left = __safeDI_left()
+		        self.init(token: token, left: left)
+		    }
+		}
+
+		extension Screen {
+		    public enum __safeDI_Screen_029593DA1BB2FBD5 {}
+		}
+		"""
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Screen+SafeDI.swift": treeScreenFile]) { $1 }),
+			probes: [
+				DifferentialValueProbe("Root().screen.left.token.detailBuilder.instantiate()"),
+				DifferentialValueProbe("Root().screen.left.auth.instance.detailBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesTheSeamsDeferredParameterToTheRenameAndNilWhereItIsHiddenByTheLabelBeingBuilt_whenTheSeamTakesTheLabel() async throws {
+		// `Detail` renames `token` only if available, and `Reader` beside it receives `token` only if available, so `Screen`'s
+		// own root takes `token` as a deferred parameter. `Screen`'s `auth` sees it, and `Left`'s `token` hides it while it is
+		// built. The two calls of `Token`'s one function answer the label apart: the first passes the parameter's memo, the
+		// second `nil`, and both reads go through the optional memo, as 2.4.5's two copies read it.
+		let fixtureFiles = [
+			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let token: Token", "@Instantiated let screen: Screen"]),
+			"Screen.swift": seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let auth: Token", "@Instantiated let left: Left"]),
+			"Left.swift": seamFixtureType(named: "Left", isFinalClass: true, declarations: ["@Instantiated let token: Token"]),
+			"Token.swift": seamFixtureType(named: "Token", isFinalClass: true, declarations: ["@Instantiated let detailBuilder: Instantiator<Detail>"]),
+			"Detail.swift": seamFixtureType(named: "Detail", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let auth: Token?"#, "@Instantiated let reader: Reader"]),
+			"Reader.swift": seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let token: Token?"]),
+		]
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil, nil, nil], "\(reports.map(\.everyRefusal))")
+		let generatedFiles = output.generatedFiles ?? [:]
+		#expect(generatedFiles["Screen+SafeDI.swift"] == generatedFileHeader + """
+		extension Screen {
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Token?) {
+		        let token = LazilyInstantiated<Token?>(__safeDI_token_)
+		        @inline(never) func __safeDI_auth(token: LazilyInstantiated<Token?>?) -> Token {
+		            let detailBuilder = Instantiator<Detail> {
+		                __safeDI_detailBuilder(token: token)
+		            }
+		            return Token(detailBuilder: detailBuilder)
+		        }
+		        @inline(never) func __safeDI_detailBuilder(token: LazilyInstantiated<Token?>?) -> Detail {
+		            let auth: Token? = token?.instance ?? nil // Declared as Detail.auth
+		            let reader = Reader(token: token?.instance ?? nil)
+		            return Detail(auth: auth, reader: reader)
+		        }
+		        let auth: Token = __safeDI_auth(token: token)
+		        @inline(never) func __safeDI_left() -> Left {
+		            let token: Token = __safeDI_auth(token: nil)
+		            return Left(token: token)
+		        }
+		        let left: Left = __safeDI_left()
+		        self.init(auth: auth, left: left)
+		    }
+		}
+
+		extension Screen {
+		    public enum __safeDI_Screen_F046DCFB1718557F {}
+		}
+		""", "Unexpected output \(generatedFiles["Screen+SafeDI.swift"] ?? "")")
+		// 2.4.5's tree writes a copy per call: the memo's instance beneath `auth`, `nil` beneath `Left`'s `token`.
+		let treeScreenFile = generatedFileHeader + """
+		extension Screen {
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Token?) {
+		        let token = LazilyInstantiated<Token?>(__safeDI_token_)
+		        @inline(never) func __safeDI_detailBuilder() -> Detail {
+		            let auth: Token? = token.instance // Declared as Detail.auth
+		            let reader = Reader(token: token.instance)
+		            return Detail(auth: auth, reader: reader)
+		        }
+		        @inline(never) func __safeDI_auth() -> Token {
+		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		            return Token(detailBuilder: detailBuilder)
+		        }
+		        let auth: Token = __safeDI_auth()
+		        @inline(never) func __safeDI_token() -> Token {
+		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder_)
+		            return Token(detailBuilder: detailBuilder)
+		        }
+		        @inline(never) func __safeDI_detailBuilder_() -> Detail {
+		            let auth: Token? = nil // Declared as Detail.auth
+		            let reader = Reader(token: nil)
+		            return Detail(auth: auth, reader: reader)
+		        }
+		        @inline(never) func __safeDI_left() -> Left {
+		            let token: Token = __safeDI_token()
+		            return Left(token: token)
+		        }
+		        let left: Left = __safeDI_left()
+		        self.init(auth: auth, left: left)
+		    }
+		}
+
+		extension Screen {
+		    public enum __safeDI_Screen_F046DCFB1718557F {}
+		}
+		"""
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Screen+SafeDI.swift": treeScreenFile]) { $1 }),
+			probes: [
+				DifferentialValueProbe("Root().screen.auth.detailBuilder.instantiate()"),
+				DifferentialValueProbe("Root().screen.left.token.detailBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsTheRenamedLazyWrappersInstanceThroughTheOptionalParameter_whenOneCallOfTheFunctionSeesNoWrapper() async throws {
+		// `Detail` renames `token` only if available, and `Hub`, which builds it, is built beneath `Left`, which declares no
+		// `token`, and beneath `Right`, which declares it lazily. `Hub`'s one function takes the wrapper as an optional
+		// parameter, `nil` from `Left`'s call: the rename reads the instance through it, as 2.4.5's two copies read `nil` and
+		// the instance.
+		let fixtureFiles = [
+			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let left: Left", "@Instantiated let right: Right"]),
+			"Left.swift": seamFixtureType(named: "Left", isFinalClass: true, declarations: ["@Instantiated let hub: Hub"]),
+			"Right.swift": seamFixtureType(named: "Right", isFinalClass: true, declarations: ["@Instantiated let token: LazilyInstantiated<Token>", "@Instantiated let hub: Hub"]),
+			"Hub.swift": seamFixtureType(named: "Hub", isFinalClass: true, declarations: ["@Instantiated let detailBuilder: Instantiator<Detail>"]),
+			"Detail.swift": seamFixtureType(named: "Detail", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let auth: Token?"#]),
+			"Token.swift": seamFixtureType(named: "Token", isFinalClass: true, declarations: []),
+		]
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil], "\(reports.map(\.everyRefusal))")
+		let generatedFiles = output.generatedFiles ?? [:]
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_hub(token: LazilyInstantiated<Token>?) -> Hub {
+		            let detailBuilder = Instantiator<Detail> {
+		                __safeDI_detailBuilder(token: token)
+		            }
+		            return Hub(detailBuilder: detailBuilder)
+		        }
+		        func __safeDI_detailBuilder(token: LazilyInstantiated<Token>?) -> Detail {
+		            let auth: Token? = token?.instance ?? nil // Declared as Detail.auth
+		            return Detail(auth: auth)
+		        }
+		        func __safeDI_left() -> Left {
+		            let hub: Hub = __safeDI_hub(token: nil)
+		            return Left(hub: hub)
+		        }
+		        let left: Left = __safeDI_left()
+		        func __safeDI_token() -> Token {
+		            Token()
+		        }
+		        func __safeDI_right() -> Right {
+		            let token = LazilyInstantiated<Token>(__safeDI_token)
+		            let hub: Hub = __safeDI_hub(token: token)
+		            return Right(token: token, hub: hub)
+		        }
+		        let right: Right = __safeDI_right()
+		        self.init(left: left, right: right)
+		    }
+		}
+		""", "Unexpected output \(generatedFiles["Root+SafeDI.swift"] ?? "")")
+		// 2.4.5's tree writes a copy of `Hub`'s function per call: `nil` beneath `Left`, the instance beneath `Right`.
+		let treeRootFile = generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_hub() -> Hub {
+		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		            return Hub(detailBuilder: detailBuilder)
+		        }
+		        func __safeDI_detailBuilder() -> Detail {
+		            let auth: Token? = nil // Declared as Detail.auth
+		            return Detail(auth: auth)
+		        }
+		        func __safeDI_left() -> Left {
+		            let hub: Hub = __safeDI_hub()
+		            return Left(hub: hub)
+		        }
+		        let left: Left = __safeDI_left()
+		        func __safeDI_token() -> Token {
+		            Token()
+		        }
+		        func __safeDI_hub_(token: LazilyInstantiated<Token>) -> Hub {
+		            let detailBuilder = Instantiator<Detail> {
+		                __safeDI_detailBuilder_(token: token)
+		            }
+		            return Hub(detailBuilder: detailBuilder)
+		        }
+		        func __safeDI_detailBuilder_(token: LazilyInstantiated<Token>) -> Detail {
+		            let auth: Token? = token.instance // Declared as Detail.auth
+		            return Detail(auth: auth)
+		        }
+		        func __safeDI_right() -> Right {
+		            let token = LazilyInstantiated<Token>(__safeDI_token)
+		            let hub: Hub = __safeDI_hub_(token: token)
+		            return Right(token: token, hub: hub)
+		        }
+		        let right: Right = __safeDI_right()
+		        self.init(left: left, right: right)
+		    }
+		}
+		"""
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": treeRootFile]) { $1 }),
+			probes: [
+				DifferentialValueProbe("Root().left.hub.detailBuilder.instantiate().auth"),
+				DifferentialValueProbe("Root().right.hub.detailBuilder.instantiate().auth"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsTheRenamedSendableLazyWrappersInstanceFromTheWrapper_whenTheFunctionsSendableCopyTakesItNonOptional() async throws {
+		// As above, with `Token` held as a `SendableLazilyInstantiated` and a `SendableInstantiator<Hub>` beside it in
+		// `Right`: `Hub`'s plain function takes the wrapper optionally, `nil` from `Left`'s call, and its `@Sendable` copy,
+		// which only `Right`'s builder calls, takes it non-optional, where the rename reads the instance from the wrapper.
+		let fixtureFiles = [
+			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let left: Left", "@Instantiated let middle: Middle", "@Instantiated let right: Right"], conformances: ", Sendable"),
+			"Left.swift": seamFixtureType(named: "Left", isFinalClass: true, declarations: ["@Instantiated let hub: Hub"], conformances: ", Sendable"),
+			"Middle.swift": seamFixtureType(named: "Middle", isFinalClass: true, declarations: ["@Instantiated let token: SendableLazilyInstantiated<Token>", "@Instantiated let hub: Hub"], conformances: ", Sendable"),
+			"Right.swift": seamFixtureType(named: "Right", isFinalClass: true, declarations: ["@Instantiated let token: SendableLazilyInstantiated<Token>", "@Instantiated let hubBuilder: SendableInstantiator<Hub>"], conformances: ", Sendable"),
+			"Hub.swift": seamFixtureType(named: "Hub", isFinalClass: true, declarations: ["@Instantiated let detail: Detail"], conformances: ", Sendable"),
+			"Detail.swift": seamFixtureType(named: "Detail", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let auth: Token?"#], conformances: ", Sendable"),
+			"Token.swift": seamFixtureType(named: "Token", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+		]
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil], "\(reports.map(\.everyRefusal))")
+		let generatedFiles = output.generatedFiles ?? [:]
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_hub(token: SendableLazilyInstantiated<Token>?) -> Hub {
+		            let detail: Detail = __safeDI_detail(token: token)
+		            return Hub(detail: detail)
+		        }
+		        func __safeDI_detail(token: SendableLazilyInstantiated<Token>?) -> Detail {
+		            let auth: Token? = token?.instance ?? nil // Declared as Detail.auth
+		            return Detail(auth: auth)
+		        }
+		        func __safeDI_left() -> Left {
+		            let hub: Hub = __safeDI_hub(token: nil)
+		            return Left(hub: hub)
+		        }
+		        let left: Left = __safeDI_left()
+		        @Sendable nonisolated func __safeDI_token() -> Token {
+		            Token()
+		        }
+		        func __safeDI_middle() -> Middle {
+		            let token = SendableLazilyInstantiated<Token>(__safeDI_token)
+		            let hub: Hub = __safeDI_hub(token: token)
+		            return Middle(token: token, hub: hub)
+		        }
+		        let middle: Middle = __safeDI_middle()
+		        @Sendable nonisolated func __safeDI_hubBuilder(token: SendableLazilyInstantiated<Token>) -> Hub {
+		            let detail: Detail = __safeDI_detail_(token: token)
+		            return Hub(detail: detail)
+		        }
+		        @Sendable nonisolated func __safeDI_detail_(token: SendableLazilyInstantiated<Token>) -> Detail {
+		            let auth: Token? = token.instance // Declared as Detail.auth
+		            return Detail(auth: auth)
+		        }
+		        func __safeDI_right() -> Right {
+		            let token = SendableLazilyInstantiated<Token>(__safeDI_token)
+		            let hubBuilder = SendableInstantiator<Hub> {
+		                __safeDI_hubBuilder(token: token)
+		            }
+		            return Right(token: token, hubBuilder: hubBuilder)
+		        }
+		        let right: Right = __safeDI_right()
+		        self.init(left: left, middle: middle, right: right)
+		    }
+		}
+		""", "Unexpected output \(generatedFiles["Root+SafeDI.swift"] ?? "")")
+		// 2.4.5's tree writes a copy of `Hub`'s function per call: `nil` beneath `Left`, the instance beneath `Middle` and
+		// in `Right`'s `@Sendable` builder.
+		let treeRootFile = generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_hub() -> Hub {
+		            let detail: Detail = __safeDI_detail()
+		            return Hub(detail: detail)
+		        }
+		        func __safeDI_detail() -> Detail {
+		            let auth: Token? = nil // Declared as Detail.auth
+		            return Detail(auth: auth)
+		        }
+		        func __safeDI_left() -> Left {
+		            let hub: Hub = __safeDI_hub()
+		            return Left(hub: hub)
+		        }
+		        let left: Left = __safeDI_left()
+		        @Sendable nonisolated func __safeDI_token() -> Token {
+		            Token()
+		        }
+		        func __safeDI_hub_(token: SendableLazilyInstantiated<Token>) -> Hub {
+		            let detail: Detail = __safeDI_detail_(token: token)
+		            return Hub(detail: detail)
+		        }
+		        func __safeDI_detail_(token: SendableLazilyInstantiated<Token>) -> Detail {
+		            let auth: Token? = token.instance // Declared as Detail.auth
+		            return Detail(auth: auth)
+		        }
+		        func __safeDI_middle() -> Middle {
+		            let token = SendableLazilyInstantiated<Token>(__safeDI_token)
+		            let hub: Hub = __safeDI_hub_(token: token)
+		            return Middle(token: token, hub: hub)
+		        }
+		        let middle: Middle = __safeDI_middle()
+		        @Sendable nonisolated func __safeDI_hubBuilder(token: SendableLazilyInstantiated<Token>) -> Hub {
+		            let detail: Detail = __safeDI_detail__(token: token)
+		            return Hub(detail: detail)
+		        }
+		        @Sendable nonisolated func __safeDI_detail__(token: SendableLazilyInstantiated<Token>) -> Detail {
+		            let auth: Token? = token.instance // Declared as Detail.auth
+		            return Detail(auth: auth)
+		        }
+		        func __safeDI_right() -> Right {
+		            let token = SendableLazilyInstantiated<Token>(__safeDI_token)
+		            let hubBuilder = SendableInstantiator<Hub> {
+		                __safeDI_hubBuilder(token: token)
+		            }
+		            return Right(token: token, hubBuilder: hubBuilder)
+		        }
+		        let right: Right = __safeDI_right()
+		        self.init(left: left, middle: middle, right: right)
+		    }
+		}
+		"""
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": treeRootFile]) { $1 }),
+			probes: [
+				DifferentialValueProbe("Root().left.hub.detail.auth"),
+				DifferentialValueProbe("Root().middle.hub.detail.auth"),
+				DifferentialValueProbe("Root().right.hubBuilder.instantiate().detail.auth"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToTheSendableBuilderOfTheRenameWhereTheSeamsParameterIsHiddenByTheLabelBeingBuilt_whenTheTypeIsBuiltTwoWays() async throws {
+		// `Detail` renames `token` only if available, in a `@Sendable` builder of `Token`. `Screen`'s `auth` builds a `Token`
+		// that sees the seam's parameter `token`; `Left`'s `token` builds one beneath itself, still being built, which hides it.
+		// The two `Token`s are built apart, and the builder of `Detail` is one function taking the label: the hidden `Token`
+		// hands it on as its own answer, which every call of it answers `nil`, so it passes `nil`, as 2.4.5 binds the rename
+		// there, not the parameter's name.
+		let fixtureFiles = [
+			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let token: Token", "@Instantiated let screen: Screen"], conformances: ", Sendable"),
+			"Screen.swift": seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let token: Token?", "@Instantiated let auth: SendableInstantiator<Token>", "@Instantiated let left: Left"], conformances: ", Sendable"),
+			"Left.swift": seamFixtureType(named: "Left", isFinalClass: true, declarations: ["@Instantiated let token: Token"], conformances: ", Sendable"),
+			"Token.swift": seamFixtureType(named: "Token", isFinalClass: true, declarations: ["@Instantiated let detailBuilder: SendableInstantiator<Detail>"], conformances: ", Sendable"),
+			"Detail.swift": seamFixtureType(named: "Detail", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let auth: Token?"#], conformances: ", Sendable"),
+		]
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil, nil, nil], "\(reports.map(\.everyRefusal))")
+		let generatedFiles = output.generatedFiles ?? [:]
+		#expect(generatedFiles["Screen+SafeDI.swift"] == generatedFileHeader + """
+		extension Screen {
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_token token: Token?) {
+		        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder(token: Token?) -> Detail {
+		            let auth: Token? = token // Declared as Detail.auth
+		            return Detail(auth: auth)
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_auth() -> Token {
+		            let detailBuilder = SendableInstantiator<Detail> {
+		                __safeDI_detailBuilder(token: token)
+		            }
+		            return Token(detailBuilder: detailBuilder)
+		        }
+		        let auth = SendableInstantiator<Token>(__safeDI_auth)
+		        @inline(never) func __safeDI_token() -> Token {
+		            let detailBuilder = SendableInstantiator<Detail> {
+		                __safeDI_detailBuilder(token: nil)
+		            }
+		            return Token(detailBuilder: detailBuilder)
+		        }
+		        @inline(never) func __safeDI_left() -> Left {
+		            let token: Token = __safeDI_token()
+		            return Left(token: token)
+		        }
+		        let left: Left = __safeDI_left()
+		        self.init(token: token, auth: auth, left: left)
+		    }
+		}
+
+		extension Screen {
+		    public enum __safeDI_Screen_029593DA1BB2FBD5 {}
+		}
+		""", "Unexpected output \(generatedFiles["Screen+SafeDI.swift"] ?? "")")
+		// 2.4.5's tree writes a builder per `Token`: the seam's parameter beneath `auth`, `nil` beneath `Left`'s `token`.
+		let treeScreenFile = generatedFileHeader + """
+		extension Screen {
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_token token: Token?) {
+		        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder() -> Detail {
+		            let auth: Token? = token // Declared as Detail.auth
+		            return Detail(auth: auth)
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_auth() -> Token {
+		            let detailBuilder = SendableInstantiator<Detail>(__safeDI_detailBuilder)
+		            return Token(detailBuilder: detailBuilder)
+		        }
+		        let auth = SendableInstantiator<Token>(__safeDI_auth)
+		        @inline(never) func __safeDI_token_() -> Token {
+		            let detailBuilder = SendableInstantiator<Detail>(__safeDI_detailBuilder_)
+		            return Token(detailBuilder: detailBuilder)
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder_() -> Detail {
+		            let auth: Token? = nil // Declared as Detail.auth
+		            return Detail(auth: auth)
+		        }
+		        @inline(never) func __safeDI_left() -> Left {
+		            let token: Token = __safeDI_token_()
+		            return Left(token: token)
+		        }
+		        let left: Left = __safeDI_left()
+		        self.init(token: token, auth: auth, left: left)
+		    }
+		}
+
+		extension Screen {
+		    public enum __safeDI_Screen_029593DA1BB2FBD5 {}
+		}
+		"""
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Screen+SafeDI.swift": treeScreenFile]) { $1 }),
+			probes: [
+				DifferentialValueProbe("Root().screen.auth.instantiate().detailBuilder.instantiate()"),
+				DifferentialValueProbe("Root().screen.left.token.detailBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsTheCycleParameterAsAValue_whenARenameOnlyIfAvailableIsReadInAFunctionWhoseCallsHoldItsLabelLazilyAndByValue() async throws {
+		// `Reader` renames `token` only if available as `auth`. The root holds `token` lazily and `Holder`, which `Reader` builds,
+		// holds it by value, and both build `Reader` with an instantiator: its one function takes `token` as an optional value,
+		// which the root's call passes as its wrapper's instance. The rename reads the parameter, as 2.4.6 does, never the
+		// instance of a wrapper the function does not take.
+		let fixtureFiles = [
+			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let readerBuilder: Instantiator<Reader>", "@Instantiated let token: LazilyInstantiated<Token>"]),
+			"Holder.swift": seamFixtureType(named: "Holder", isFinalClass: true, declarations: ["@Instantiated let token: Token", "@Instantiated let readerBuilder: Instantiator<Reader>"]),
+			"Reader.swift": seamFixtureType(named: "Reader", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let auth: Token?"#, "@Instantiated let holder: Holder"]),
+			"Token.swift": seamFixtureType(named: "Token", isFinalClass: true, declarations: []),
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let generatedFiles = output.generatedFiles ?? [:]
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_token() -> Token {
+		            Token()
+		        }
+		        let token = LazilyInstantiated<Token>(__safeDI_token)
+		        func __safeDI_readerBuilder(token: Token?) -> Reader {
+		            let auth: Token? = token // Declared as Reader.auth
+		            let holder: Holder = __safeDI_holder()
+		            return Reader(auth: auth, holder: holder)
+		        }
+		        func __safeDI_holder() -> Holder {
+		            let token = Token()
+		            let readerBuilder = Instantiator<Reader> {
+		                __safeDI_readerBuilder(token: token)
+		            }
+		            return Holder(token: token, readerBuilder: readerBuilder)
+		        }
+		        let readerBuilder = Instantiator<Reader> {
+		            __safeDI_readerBuilder(token: token.instance)
+		        }
+		        self.init(readerBuilder: readerBuilder, token: token)
+		    }
+		}
+		""", "Unexpected output \(generatedFiles["Root+SafeDI.swift"] ?? "")")
+		// 2.4.6's tree, which reads the parameter in each copy of the function it writes.
+		let treeRootFile = generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_token() -> Token {
+		            Token()
+		        }
+		        let token = LazilyInstantiated<Token>(__safeDI_token)
+		        func __safeDI_readerBuilder(token: Token?) -> Reader {
+		            let auth: Token? = token // Declared as Reader.auth
+		            func __safeDI_holder() -> Holder {
+		                let token = Token()
+		                let readerBuilder = Instantiator<Reader> {
+		                    __safeDI_readerBuilder(token: token)
+		                }
+		                return Holder(token: token, readerBuilder: readerBuilder)
+		            }
+		            let holder: Holder = __safeDI_holder()
+		            return Reader(auth: auth, holder: holder)
+		        }
+		        let readerBuilder = Instantiator<Reader> {
+		            __safeDI_readerBuilder(token: token.instance)
+		        }
+		        self.init(readerBuilder: readerBuilder, token: token)
+		    }
+		}
+		"""
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": treeRootFile]) { $1 }),
+			probes: [
+				DifferentialValueProbe("Root().readerBuilder.instantiate().auth"),
+				DifferentialValueProbe("Root().readerBuilder.instantiate().holder.readerBuilder.instantiate().auth"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsTheCycleParameterAsAValue_whenARequiredRenameIsReadInAFunctionTakingItsLabelByValue() async throws {
+		// `Reader` renames `token`, required, as `auth`. `Hub` holds `token` lazily and is built under two labels, and each
+		// build hands `Reader`'s one function its wrapper's instance, so the function takes `token` by value. The rename reads
+		// the parameter, as 2.4.6 does, never the instance of a wrapper the function does not take.
+		let fixtureFiles = [
+			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let shelf: Shelf"]),
+			"Shelf.swift": seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated let outerHub: Hub"]),
+			"Hub.swift": seamFixtureType(named: "Hub", isFinalClass: true, declarations: ["@Instantiated let token: LazilyInstantiated<Token>", "@Instantiated let readerBuilder: Instantiator<Reader>"]),
+			"Reader.swift": seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Instantiated let inner: Inner", #"@Received(fulfilledByDependencyNamed: "token", ofType: Token.self) let auth: Token"#]),
+			"Inner.swift": seamFixtureType(named: "Inner", isFinalClass: true, declarations: ["@Instantiated let hub: Hub"]),
+			"Token.swift": seamFixtureType(named: "Token", isFinalClass: true, declarations: []),
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let generatedFiles = output.generatedFiles ?? [:]
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_outerHub() -> Hub {
+		            let token = LazilyInstantiated<Token>(__safeDI_token)
+		            let readerBuilder = Instantiator<Reader> {
+		                __safeDI_readerBuilder(token: token.instance)
+		            }
+		            return Hub(token: token, readerBuilder: readerBuilder)
+		        }
+		        func __safeDI_readerBuilder(token: Token) -> Reader {
+		            let inner: Inner = __safeDI_inner()
+		            let auth: Token = token // Declared as Reader.auth
+		            return Reader(inner: inner, auth: auth)
+		        }
+		        func __safeDI_inner() -> Inner {
+		            let hub: Hub = __safeDI_outerHub()
+		            return Inner(hub: hub)
+		        }
+		        func __safeDI_token() -> Token {
+		            Token()
+		        }
+		        func __safeDI_shelf() -> Shelf {
+		            let outerHub: Hub = __safeDI_outerHub()
+		            return Shelf(outerHub: outerHub)
+		        }
+		        let shelf: Shelf = __safeDI_shelf()
+		        self.init(shelf: shelf)
+		    }
+		}
+		""", "Unexpected output \(generatedFiles["Root+SafeDI.swift"] ?? "")")
+		// 2.4.6's tree, which reads the parameter in each copy of the function it writes.
+		let treeRootFile = generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_shelf() -> Shelf {
+		            func __safeDI_outerHub() -> Hub {
+		                func __safeDI_token() -> Token {
+		                    Token()
+		                }
+		                let token = LazilyInstantiated<Token>(__safeDI_token)
+		                func __safeDI_readerBuilder(token: Token) -> Reader {
+		                    func __safeDI_inner() -> Inner {
+		                        func __safeDI_hub() -> Hub {
+		                            func __safeDI_token() -> Token {
+		                                Token()
+		                            }
+		                            let token = LazilyInstantiated<Token>(__safeDI_token)
+		                            let readerBuilder = Instantiator<Reader> {
+		                                __safeDI_readerBuilder(token: token.instance)
+		                            }
+		                            return Hub(token: token, readerBuilder: readerBuilder)
+		                        }
+		                        let hub: Hub = __safeDI_hub()
+		                        return Inner(hub: hub)
+		                    }
+		                    let inner: Inner = __safeDI_inner()
+		                    let auth: Token = token // Declared as Reader.auth
+		                    return Reader(inner: inner, auth: auth)
+		                }
+		                let readerBuilder = Instantiator<Reader> {
+		                    __safeDI_readerBuilder(token: token.instance)
+		                }
+		                return Hub(token: token, readerBuilder: readerBuilder)
+		            }
+		            let outerHub: Hub = __safeDI_outerHub()
+		            return Shelf(outerHub: outerHub)
+		        }
+		        let shelf: Shelf = __safeDI_shelf()
+		        self.init(shelf: shelf)
+		    }
+		}
+		"""
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": treeRootFile]) { $1 }),
+			probes: [
+				DifferentialValueProbe("Root().shelf.outerHub.readerBuilder.instantiate().auth"),
+				DifferentialValueProbe("Root().shelf.outerHub.readerBuilder.instantiate().inner.hub.readerBuilder.instantiate().auth"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsTheCycleParameterAsAValue_whenARequiredRenameIsReadInAFunctionWhoseCallsHoldItsLabelLazilyAndByValue() async throws {
+		// `Reader` renames `token`, required, as `auth`. `Hub` holds `token` lazily and `Holder`, which `Reader` builds, holds
+		// it by value, and both build `Reader` with an instantiator: its one function takes `token` by value. The rename reads
+		// the parameter, as 2.4.6 does, never the instance of a wrapper the function does not take.
+		let fixtureFiles = [
+			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let screen: LazilyInstantiated<Screen>"]),
+			"Screen.swift": seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Instantiated let hubBuilder: Instantiator<Hub>"]),
+			"Hub.swift": seamFixtureType(named: "Hub", isFinalClass: true, declarations: ["@Instantiated let token: LazilyInstantiated<Token>", "@Instantiated let readerBuilder: Instantiator<Reader>"]),
+			"Reader.swift": seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Instantiated let holderBuilder: Instantiator<Holder>", #"@Received(fulfilledByDependencyNamed: "token", ofType: Token.self) let auth: Token"#]),
+			"Holder.swift": seamFixtureType(named: "Holder", isFinalClass: true, declarations: ["@Instantiated let token: Token", "@Instantiated let readerBuilder: Instantiator<Reader>"]),
+			"Token.swift": seamFixtureType(named: "Token", isFinalClass: true, declarations: []),
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let generatedFiles = output.generatedFiles ?? [:]
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_hubBuilder() -> Hub {
+		            let token = LazilyInstantiated<Token>(__safeDI_token)
+		            let readerBuilder = Instantiator<Reader> {
+		                __safeDI_readerBuilder(token: token.instance)
+		            }
+		            return Hub(token: token, readerBuilder: readerBuilder)
+		        }
+		        func __safeDI_token() -> Token {
+		            Token()
+		        }
+		        func __safeDI_readerBuilder(token: Token) -> Reader {
+		            let holderBuilder = Instantiator<Holder>(__safeDI_holderBuilder)
+		            let auth: Token = token // Declared as Reader.auth
+		            return Reader(holderBuilder: holderBuilder, auth: auth)
+		        }
+		        func __safeDI_holderBuilder() -> Holder {
+		            let token = Token()
+		            let readerBuilder = Instantiator<Reader> {
+		                __safeDI_readerBuilder(token: token)
+		            }
+		            return Holder(token: token, readerBuilder: readerBuilder)
+		        }
+		        func __safeDI_screen() -> Screen {
+		            let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder)
+		            return Screen(hubBuilder: hubBuilder)
+		        }
+		        let screen = LazilyInstantiated<Screen>(__safeDI_screen)
+		        self.init(screen: screen)
+		    }
+		}
+		""", "Unexpected output \(generatedFiles["Root+SafeDI.swift"] ?? "")")
+		// 2.4.6's tree, which reads the parameter in each copy of the function it writes.
+		let treeRootFile = generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_screen() -> Screen {
+		            func __safeDI_hubBuilder() -> Hub {
+		                func __safeDI_token() -> Token {
+		                    Token()
+		                }
+		                let token = LazilyInstantiated<Token>(__safeDI_token)
+		                func __safeDI_readerBuilder(token: Token) -> Reader {
+		                    func __safeDI_holderBuilder() -> Holder {
+		                        let token = Token()
+		                        let readerBuilder = Instantiator<Reader> {
+		                            __safeDI_readerBuilder(token: token)
+		                        }
+		                        return Holder(token: token, readerBuilder: readerBuilder)
+		                    }
+		                    let holderBuilder = Instantiator<Holder>(__safeDI_holderBuilder)
+		                    let auth: Token = token // Declared as Reader.auth
+		                    return Reader(holderBuilder: holderBuilder, auth: auth)
+		                }
+		                let readerBuilder = Instantiator<Reader> {
+		                    __safeDI_readerBuilder(token: token.instance)
+		                }
+		                return Hub(token: token, readerBuilder: readerBuilder)
+		            }
+		            let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder)
+		            return Screen(hubBuilder: hubBuilder)
+		        }
+		        let screen = LazilyInstantiated<Screen>(__safeDI_screen)
+		        self.init(screen: screen)
+		    }
+		}
+		"""
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": treeRootFile]) { $1 }),
+			probes: [
+				DifferentialValueProbe("Root().screen.instance.hubBuilder.instantiate().readerBuilder.instantiate().auth"),
+				DifferentialValueProbe("Root().screen.instance.hubBuilder.instantiate().readerBuilder.instantiate().holderBuilder.instantiate().readerBuilder.instantiate().auth"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsTheOptionalWrappersInstanceThroughItsOptional_whenALabelKeepingRenameIsReadInAFunctionTakingTheWrapperOptionally() async throws {
+		// `Reader` renames `token` only if available under its own label, erased to `any Credential`. The root builds `Reader`
+		// where no `token` is declared, and `Panel`, which `Reader` builds, holds `token` lazily and builds `Reader` again: its one
+		// function takes the wrapper optionally, `nil` from the root's call. The rename reads the instance through the optional,
+		// never from a wrapper it takes as an optional.
+		let fixtureFiles = [
+			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let reader: Reader"]),
+			"Reader.swift": seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>", #"@Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let token: (any Credential)?"#]),
+			"Panel.swift": seamFixtureType(named: "Panel", isFinalClass: true, declarations: ["@Instantiated let token: LazilyInstantiated<Token>", "@Instantiated let readerBuilder: Instantiator<Reader>"]),
+			"Token.swift": seamFixtureType(named: "Token", isFinalClass: true, declarations: [], conformances: ", Credential"),
+			"Credential.swift": "public protocol Credential {}",
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let generatedFiles = output.generatedFiles ?? [:]
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_reader(token: LazilyInstantiated<Token>?) -> Reader {
+		            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+		            let token: (any Credential)? = token?.instance // Declared as Reader.token
+		            return Reader(panelBuilder: panelBuilder, token: token)
+		        }
+		        func __safeDI_panelBuilder() -> Panel {
+		            let token = LazilyInstantiated<Token>(__safeDI_token)
+		            let readerBuilder = Instantiator<Reader> {
+		                __safeDI_reader(token: token)
+		            }
+		            return Panel(token: token, readerBuilder: readerBuilder)
+		        }
+		        func __safeDI_token() -> Token {
+		            Token()
+		        }
+		        let reader: Reader = __safeDI_reader(token: nil)
+		        self.init(reader: reader)
+		    }
+		}
+		""", "Unexpected output \(generatedFiles["Root+SafeDI.swift"] ?? "")")
+		// 2.4.6's tree, which reads the parameter in each copy of the function it writes.
+		let treeRootFile = generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_panelBuilder() -> Panel {
+		            let token = LazilyInstantiated<Token>(__safeDI_token)
+		            let readerBuilder = Instantiator<Reader> {
+		                __safeDI_readerBuilder(token: token)
+		            }
+		            return Panel(token: token, readerBuilder: readerBuilder)
+		        }
+		        func __safeDI_readerBuilder(token: LazilyInstantiated<Token>) -> Reader {
+		            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+		            let token: (any Credential)? = token.instance // Declared as Reader.token
+		            return Reader(panelBuilder: panelBuilder, token: token)
+		        }
+		        func __safeDI_token() -> Token {
+		            Token()
+		        }
+		        func __safeDI_reader() -> Reader {
+		            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+		            let token: (any Credential)? = nil // Declared as Reader.token
+		            return Reader(panelBuilder: panelBuilder, token: token)
+		        }
+		        let reader: Reader = __safeDI_reader()
+		        self.init(reader: reader)
+		    }
+		}
+		"""
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": treeRootFile]) { $1 }),
+			probes: [
+				DifferentialValueProbe("Root().reader.token"),
+				DifferentialValueProbe("Root().reader.panelBuilder.instantiate().readerBuilder.instantiate().token"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	mutating func generate_readsTheCycleParameterAsAValue_whenASeamsRenameOnlyIfAvailableIsReadInAFunctionTakingItsLabelByValue() async throws {
+		// `Reader` renames `token` only if available, erased to `any Credential`. The seam `Screen` takes `token` as a deferred
+		// parameter, and `Next`, which `Holder` builds after its own `token`, builds `Reader` again: `Reader`'s one function takes
+		// `token` by value, which the seam's call passes as its memo's instance. The rename reads the parameter, never the
+		// instance of a wrapper the function does not take.
+		let fixtureFiles = [
+			"Screen.swift": seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let reader: Reader"]),
+			"Holder.swift": seamFixtureType(named: "Holder", isFinalClass: true, declarations: ["@Instantiated let nextBuilder: Instantiator<Next>", "@Instantiated let token: Token"]),
+			"Reader.swift": seamFixtureType(named: "Reader", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let token: (any Credential)?"#, "@Instantiated let holder: Holder"]),
+			"Next.swift": seamFixtureType(named: "Next", isFinalClass: true, declarations: ["@Instantiated let reader: Reader"]),
+			"Token.swift": seamFixtureType(named: "Token", isFinalClass: true, declarations: [], conformances: ", Credential"),
+			"Credential.swift": "public protocol Credential {}",
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let generatedFiles = output.generatedFiles ?? [:]
+		#expect(generatedFiles["Screen+SafeDI.swift"] == generatedFileHeader + """
+		extension Screen {
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Token?) {
+		        let token = LazilyInstantiated<Token?>(__safeDI_token_)
+		        @inline(never) func __safeDI_reader(token: Token?) -> Reader {
+		            let token: (any Credential)? = token // Declared as Reader.token
+		            let holder: Holder = __safeDI_holder()
+		            return Reader(token: token, holder: holder)
+		        }
+		        @inline(never) func __safeDI_holder() -> Holder {
+		            let token = Token()
+		            let nextBuilder = Instantiator<Next> {
+		                __safeDI_nextBuilder(token: token)
+		            }
+		            return Holder(nextBuilder: nextBuilder, token: token)
+		        }
+		        @inline(never) func __safeDI_nextBuilder(token: Token) -> Next {
+		            let reader: Reader = __safeDI_reader(token: token)
+		            return Next(reader: reader)
+		        }
+		        let reader: Reader = __safeDI_reader(token: token.instance)
+		        self.init(reader: reader)
+		    }
+		}
+
+		extension Screen {
+		    public enum __safeDI_Screen_F046DCFB1718557F {}
+		}
+		""", "Unexpected output \(generatedFiles["Screen+SafeDI.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_mapsTheOptionalCycleParameter_whenAnErasedRenameOnlyIfAvailableIsReadInAFunctionWhoseCallsHoldItsLabelLazilyAndByValue() async throws {
+		// As above, but `Reader`'s rename erases `token` to `AnyToken`. The function takes `token` as an optional value, so the
+		// rename maps it, as 2.4.5 does, never passing a `Token?` to `AnyToken`'s initializer.
+		let fixtureFiles = [
+			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let readerBuilder: Instantiator<Reader>", "@Instantiated let token: LazilyInstantiated<Token>"]),
+			"Holder.swift": seamFixtureType(named: "Holder", isFinalClass: true, declarations: ["@Instantiated let token: Token", "@Instantiated let readerBuilder: Instantiator<Reader>"]),
+			"Reader.swift": seamFixtureType(named: "Reader", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "token", ofType: Token.self, erasedToConcreteExistential: true, onlyIfAvailable: true) let auth: AnyToken?"#, "@Instantiated let holder: Holder"]),
+			"Token.swift": seamFixtureType(named: "Token", isFinalClass: true, declarations: []),
+			"AnyToken.swift": """
+			public final class AnyToken {
+			    public init(_ token: Token) {
+			        self.token = token
+			    }
+
+			    public let token: Token
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let generatedFiles = output.generatedFiles ?? [:]
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_token() -> Token {
+		            Token()
+		        }
+		        let token = LazilyInstantiated<Token>(__safeDI_token)
+		        func __safeDI_readerBuilder(token: Token?) -> Reader {
+		            let auth: AnyToken? = (token as Token?).map { AnyToken($0) } // Declared as Reader.auth
+		            let holder: Holder = __safeDI_holder()
+		            return Reader(auth: auth, holder: holder)
+		        }
+		        func __safeDI_holder() -> Holder {
+		            let token = Token()
+		            let readerBuilder = Instantiator<Reader> {
+		                __safeDI_readerBuilder(token: token)
+		            }
+		            return Holder(token: token, readerBuilder: readerBuilder)
+		        }
+		        let readerBuilder = Instantiator<Reader> {
+		            __safeDI_readerBuilder(token: token.instance)
+		        }
+		        self.init(readerBuilder: readerBuilder, token: token)
+		    }
+		}
+		""", "Unexpected output \(generatedFiles["Root+SafeDI.swift"] ?? "")")
+		// 2.4.5's tree, which maps the parameter in each copy of the function it writes.
+		let treeRootFile = generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_token() -> Token {
+		            Token()
+		        }
+		        let token = LazilyInstantiated<Token>(__safeDI_token)
+		        func __safeDI_readerBuilder(token: Token?) -> Reader {
+		            let auth: AnyToken? = (token as Token?).map { AnyToken($0) } // Declared as Reader.auth
+		            func __safeDI_holder() -> Holder {
+		                let token = Token()
+		                let readerBuilder = Instantiator<Reader> {
+		                    __safeDI_readerBuilder(token: token)
+		                }
+		                return Holder(token: token, readerBuilder: readerBuilder)
+		            }
+		            let holder: Holder = __safeDI_holder()
+		            return Reader(auth: auth, holder: holder)
+		        }
+		        let readerBuilder = Instantiator<Reader> {
+		            __safeDI_readerBuilder(token: token.instance)
+		        }
+		        self.init(readerBuilder: readerBuilder, token: token)
+		    }
+		}
+		"""
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": treeRootFile]) { $1 }),
+			probes: [
+				DifferentialValueProbe("Root().readerBuilder.instantiate().auth?.token"),
+				DifferentialValueProbe("Root().readerBuilder.instantiate().holder.readerBuilder.instantiate().auth?.token"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -493,6 +1795,31 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 			let nodeRecordsText = try #require(generatedFiles[path], sourceLocation: sourceLocation)
 			#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: treeText)?.entries == [52], sourceLocation: sourceLocation)
 		}
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(treeFiles) { $1 }),
+			probes: probes,
+			filesToDelete: &filesToDelete,
+			sourceLocation: sourceLocation,
+		)
+	}
+
+	/// Expects node records to lay out `fixtureFiles` as `nodeRecordsFiles`, one function where the tree, which `treeFiles`
+	/// holds as 2.4.5 generates it, writes one per call, and to build the values the tree's code builds.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectValuesOfOneFunction(
+		fixtureFiles: [String: String],
+		nodeRecordsFiles: [String: String],
+		treeFiles: [String: String],
+		probes: [DifferentialValueProbe] = [DifferentialValueProbe("Root()")],
+		sourceLocation: SourceLocation = #_sourceLocation,
+	) async throws {
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		let generatedFiles = output.generatedFiles ?? [:]
+		#expect(generatedFiles.filter { nodeRecordsFiles.keys.contains($0.key) } == nodeRecordsFiles, sourceLocation: sourceLocation)
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], sourceLocation: sourceLocation)
 		try await expectDifferentialValuesAgree(
 			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
 			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(treeFiles) { $1 }),

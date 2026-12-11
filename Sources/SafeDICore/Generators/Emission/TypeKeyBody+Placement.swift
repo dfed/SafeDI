@@ -41,7 +41,38 @@ extension TypeKeyLayout {
 	/// Whether `owner` is the class of functions places written as text declare (`AliasPlaceRecord.function`), each
 	/// declared where its statement is, under its own name.
 	func isCallingFunctionClass(_ owner: Int) -> Bool {
-		owner != 0 && bodies[membersByClass[owner][0]].callingFunction != nil
+		owner != 0 && bodies[membersByClass[owner][0]].callingFunction?.isDeclaredWhereEveryFunctionIs == false && !callingFunctionClassesDeclaredForTheirCallers.contains(owner)
+	}
+
+	/// Whether `owner` is the class of a function a place written as text declares that reads nothing of the body its
+	/// statement is in (`CallingFunction.isDeclaredWhereEveryFunctionIs`): a mock's that takes what its binding hands it as
+	/// parameters, or one whose rebindings and returned call read only the mates it makes again. It is placed as every
+	/// other function is, where each function that calls it finds it, and its statement binds only its wrapper.
+	func isHoistedCallingFunctionClass(_ owner: Int) -> Bool {
+		owner != 0 && (bodies[membersByClass[owner][0]].callingFunction?.isDeclaredWhereEveryFunctionIs == true || callingFunctionClassesDeclaredForTheirCallers.contains(owner))
+	}
+
+	/// The classes of functions places written as text declare that read something of the body their statement is in, but
+	/// that a function declared where every function is calls by name (a mate's `_received` function's rebinding): declared
+	/// at their statement, they would be out of that function's sight, so they are declared where every function is too,
+	/// and take what they read of the body from their callers (`labelsTakenFromCallers(byCallingFunctionOf:)`), which
+	/// their binding hands them. A fixed point over `callSitesByClass`: each class joins at most once.
+	func callingFunctionClassesCalledFromFunctionsDeclaredWhereEveryFunctionIs() -> Set<Int> {
+		var declared = Set<Int>()
+		var changed = true
+		while changed {
+			changed = false
+			for owner in membersByClass.indices.dropFirst() where !declared.contains(owner) && bodies[membersByClass[owner][0]].callingFunction?.isDeclaredWhereEveryFunctionIs == false {
+				let isCalledFromHoistedFunction = callSitesByClass[owner].contains { site in
+					site.owner != 0 && (bodies[membersByClass[site.owner][0]].callingFunction?.isDeclaredWhereEveryFunctionIs == true || declared.contains(site.owner))
+				}
+				if isCalledFromHoistedFunction {
+					declared.insert(owner)
+					changed = true
+				}
+			}
+		}
+		return declared
 	}
 
 	/// `site`, or, for a call made in a function a place written as text declares, the statements declaring the function,
@@ -62,6 +93,18 @@ extension TypeKeyLayout {
 		return sites
 	}
 
+	/// The position in `owner`'s body of the statement that reaches `site`: the site's own where the site is in that body,
+	/// and otherwise that of the function declaring the site's body, out along the functions placed already. Under
+	/// `declaresLoopMembersAsThePathKeyDoes` a function can be declared in another function's body, whose positions are not
+	/// the root's.
+	func position(inBodyOf owner: Int, reaching site: CallSite) -> Int {
+		var (current, index) = (site.owner, site.index)
+		while current != owner, placementOwner[current] >= 0 {
+			(current, index) = (placementOwner[current], placementIndex[current])
+		}
+		return index
+	}
+
 	/// The statements of a class's body, which every member's body shares: its first member's, or the root's.
 	func statements(ofClass owner: Int) -> [Statement] {
 		owner == 0 ? bodies[0].statements : bodies[membersByClass[owner][0]].statements
@@ -74,8 +117,8 @@ extension TypeKeyLayout {
 	/// Declares each class's function in the root's body, a cycle's functions together.
 	mutating func computePlacement() -> Bool {
 		let classCount = membersByClass.count
-		calleesByClass = Array(repeating: [], count: classCount)
-		callSitesByClass = Array(repeating: [], count: classCount)
+		calleesByClass = Array(repeatedly: [], count: classCount)
+		callSitesByClass = Array(repeatedly: [], count: classCount)
 		for owner in 0..<classCount {
 			for (index, statement) in statements(ofClass: owner).enumerated() {
 				guard let callee = callee(of: statement) else { continue }
@@ -83,18 +126,19 @@ extension TypeKeyLayout {
 				callSitesByClass[callee].insert(CallSite(owner: owner, index: index))
 			}
 		}
+		callingFunctionClassesDeclaredForTheirCallers = callingFunctionClassesCalledFromFunctionsDeclaredWhereEveryFunctionIs()
 		let componentByClass = ScopeGenerator.stronglyConnectedComponents(of: calleesByClass)
 		var classesByComponent = [Int: [Int]]()
 		for owner in 1..<max(classCount, 1) {
 			classesByComponent[componentByClass[owner], default: []].append(owner)
 		}
-		placementOwner = Array(repeating: -1, count: classCount)
-		placementIndex = Array(repeating: 0, count: classCount)
-		placementDepth = Array(repeating: 0, count: classCount)
+		placementOwner = Array(repeatedly: -1, count: classCount)
+		placementIndex = Array(repeatedly: 0, count: classCount)
+		placementDepth = Array(repeatedly: 0, count: classCount)
 		placementOwner[0] = 0
 		// A function a place written as text declares is placed at its statement, in the body of its first member's: the
-		// members of its class spell one function, each at its own statement (`spelledStatement`), and a read its function
-		// would take from its callers it cannot take (`callingFunctionsTakeNoParameters`). Every member's statement counts
+		// members of its class spell one function, each at its own statement (`spelledStatement`), where it reads what the
+		// body holds. Every member's statement counts
 		// for the functions it calls (`declaringSites(of:)`) and for what it captures (`declarationSites(ofClass:)`).
 		// A closure rather than a method reference (`filter(isCallingFunctionClass)`), which in this mutating method copied
 		// the whole layout for every class.
@@ -115,10 +159,14 @@ extension TypeKeyLayout {
 			// A call made in a function a place written as text declares is made, for placement, where that function's
 			// statement is.
 			// A loop rather than `flatMap`, whose closure in this mutating method copied the whole layout for every component.
+			// A call made in a `_received` function of the component, which makes a member of a loop of builders again
+			// (`CallingFunction.rebindings`), is made where that function's statement is too.
 			var externalSites = Set<CallSite>()
-			for site in allSites where !memberSet.contains(site.owner) {
-				for declaringSite in declaringSites(of: site) where !memberSet.contains(declaringSite.owner) {
-					externalSites.insert(declaringSite)
+			for member in members {
+				for site in callSitesByClass[member] where !memberSet.contains(site.owner) || isCallingFunctionClass(site.owner) {
+					for declaringSite in declaringSites(of: site) where !memberSet.contains(declaringSite.owner) {
+						externalSites.insert(declaringSite)
+					}
 				}
 			}
 			// Every function is declared in the root's body, never nested in another, but under
@@ -128,15 +176,16 @@ extension TypeKeyLayout {
 			guard let firstSite = externalSites.first else { return false }
 			// Where the path key writes each loop once, it declares each function in the body that calls it, a loop's
 			// functions in the body that builds the loop. A component the path key writes once per calling body, which the
-			// type key keys as one view, has no one body to be declared in, so the root keeps the path key's body.
-			let isNested = declaresLoopMembersAsThePathKeyDoes
-			guard !isNested || externalSites.allSatisfy({ $0.owner == firstSite.owner }) else { return false }
+			// type key keys as one view, has no one body to be declared in: it is declared once in the root's body, as every
+			// other function is, and takes as parameters what its calling bodies bind apart, such as a seam's loop payloads
+			// each path binds before its own loop.
+			let isNested = declaresLoopMembersAsThePathKeyDoes && externalSites.allSatisfy { $0.owner == firstSite.owner }
 			let owner = isNested ? firstSite.owner : 0
 			let isAttached = members.count == 1 && externalSites.count == 1 && allSites.count == 1 && firstSite.owner == owner
-			// The functions are declared before the first statement of the root's body that reaches them: one that calls a
+			// The functions are declared before the first statement of the owner's body that reaches them: one that calls a
 			// member, or one that reaches a function that calls one, which is placed already, since callers are placed first.
 			let index = externalSites.reduce(Int.max) { first, site in
-				min(first, site.owner == owner ? site.index : placementIndex[site.owner])
+				min(first, position(inBodyOf: owner, reaching: site))
 			}
 			for member in members {
 				placementOwner[member] = owner
@@ -158,8 +207,16 @@ extension TypeKeyLayout {
 			} else if isNested, members.count > 1 {
 				// The path key declares each function of a cycle in the body of the place that builds it, nested as deep as
 				// that place, and a call that closes the cycle names one of them: only the function a body outside the
-				// component calls is declared there. A component it would write otherwise keeps the path key's body.
-				guard let nesting = nestingAsThePathKeyDoes(members, memberSet: memberSet) else { return false }
+				// component calls is declared there. A component it does not nest so, which has several entries, a member
+				// built in several places, or a closing call that would not find its target, declares every member in the
+				// calling body, beside one another, where each closing call finds its target: no deeper than the entry, so it
+				// adds no depth.
+				guard let nesting = nestingAsThePathKeyDoes(members, memberSet: memberSet) else {
+					hoistedFunctions[CallSite(owner: owner, index: index), default: []].append(contentsOf: members)
+					// A member's function may be called before a value it captures is bound, as for a loop's members.
+					loopMembersDeclaredAsThePathKeyDoes.append(contentsOf: members)
+					continue
+				}
 				hoistedFunctions[CallSite(owner: owner, index: index), default: []].append(nesting.entry)
 				for (member, site) in nesting.nested {
 					placementOwner[member] = site.owner
@@ -239,7 +296,7 @@ extension TypeKeyLayout {
 				pending.append((built.member, member))
 			}
 		}
-		var span = [Int](repeating: 1, count: walkOrder.count)
+		var span = [Int](repeatedly: 1, count: walkOrder.count)
 		for (position, member) in walkOrder.enumerated().reversed() {
 			if let owner = declaringOwner[member], let ownerIndex = walkIndex[owner] {
 				span[ownerIndex] += span[position]
@@ -284,34 +341,74 @@ extension TypeKeyLayout {
 	}
 
 	/// For each class, the latest statement of each body class that its function, or a function it reaches through its
-	/// calls, captures (`computeOutcomes()`). Each component of the calls between classes is read once, after every
-	/// component it reaches, and joins what those reach, so the work is the classes and their calls, each call joining
-	/// what its callee captures: a function captures only from the bodies around where it is declared, which enclose
-	/// every function that can call it, so a join holds no more than the nesting around a caller. Walked from each class,
-	/// a chain of n classes above one function read the chain's n² calls.
+	/// calls, captures (`computeOutcomes()`), of the bodies outside it: a statement of the class's own body, or of a body
+	/// of a function declared inside it, is bound by each call of its function, so a caller does not capture it, even a
+	/// caller declared inside that body, which calls the function around it again (a loop member nested in its mate's body
+	/// that makes the mate again). Each component of the calls between classes is read after every component it reaches,
+	/// and joins what those reach, so the work is the classes and their calls, each call joining what its callee captures:
+	/// a function captures only from the bodies around where it is declared, so a join holds no more than the nesting
+	/// around a caller. Walked from each class, a chain of n classes above one function read the chain's n² calls. Inside
+	/// a component of several classes, what each class's calls join is read again until it no longer grows: each round
+	/// grows some class's set, which holds no more than the nesting around it.
 	func latestCapturesInReach() -> [[Int: Int]] {
 		let componentByClass = ScopeGenerator.stronglyConnectedComponents(of: calleesByClass)
 		// Tarjan's algorithm finishes a component after every component it reaches, so a component's callees come first.
-		var classesByComponent = [[Int]](repeating: [], count: componentByClass.count)
+		var classesByComponent = [[Int]](repeatedly: [], count: componentByClass.count)
 		for (owner, component) in componentByClass.enumerated() {
 			classesByComponent[component].append(owner)
 		}
-		var latestCaptures = [[Int: Int]](repeating: [:], count: componentByClass.count)
+		// Whether `body` is the body of `function`'s class or of a function declared inside it.
+		func isBound(byCallOf function: Int, _ body: Int) -> Bool {
+			var enclosing = body
+			while enclosing != function {
+				let next = placementOwner[enclosing]
+				guard next >= 0, next != enclosing else { return false }
+				enclosing = next
+			}
+			return true
+		}
+		var latestCaptures = [[Int: Int]](repeatedly: [Int: Int](), count: componentByClass.count)
 		var work = 0
 		for classes in classesByComponent where !classes.isEmpty {
-			var latest = [Int: Int]()
+			var reached = [Int: Int]()
 			for owner in classes {
 				for case let .captured(.statement(capturedOwner, index)) in outcomes[owner].values {
-					latest[capturedOwner] = max(latest[capturedOwner] ?? index, index)
+					reached[capturedOwner] = max(reached[capturedOwner] ?? index, index)
 				}
 				for callee in calleesByClass[owner] where componentByClass[callee] != componentByClass[owner] {
 					work += 1 + latestCaptures[callee].count
-					latest.merge(latestCaptures[callee], uniquingKeysWith: max)
+					reached.merge(latestCaptures[callee], uniquingKeysWith: max)
 				}
 			}
 			work += classes.count
 			for owner in classes {
-				latestCaptures[owner] = latest
+				latestCaptures[owner] = reached.filter { !isBound(byCallOf: owner, $0.key) }
+			}
+			// A single class, or a component whose classes bind none of what it reaches, joins nothing apart.
+			guard classes.count > 1, classes.contains(where: { latestCaptures[$0].count != reached.count }) else { continue }
+			for owner in classes {
+				latestCaptures[owner] = [:]
+				for case let .captured(.statement(capturedOwner, index)) in outcomes[owner].values where !isBound(byCallOf: owner, capturedOwner) {
+					latestCaptures[owner][capturedOwner] = max(latestCaptures[owner][capturedOwner] ?? index, index)
+				}
+				for callee in calleesByClass[owner] where componentByClass[callee] != componentByClass[owner] {
+					for (capturedOwner, index) in latestCaptures[callee] where !isBound(byCallOf: owner, capturedOwner) {
+						latestCaptures[owner][capturedOwner] = max(latestCaptures[owner][capturedOwner] ?? index, index)
+					}
+				}
+			}
+			var grows = true
+			while grows {
+				grows = false
+				for owner in classes {
+					for callee in calleesByClass[owner] where componentByClass[callee] == componentByClass[owner] {
+						work += 1 + latestCaptures[callee].count
+						for (capturedOwner, index) in latestCaptures[callee] where !isBound(byCallOf: owner, capturedOwner) && latestCaptures[owner][capturedOwner].map({ $0 < index }) ?? true {
+							latestCaptures[owner][capturedOwner] = index
+							grows = true
+						}
+					}
+				}
 			}
 		}
 		GenerationWork.record(work, by: .joiningCapturesOfCalledFunctions)
@@ -323,7 +420,7 @@ extension TypeKeyLayout {
 	func classesReachingCallingFunctions() -> [Int] {
 		var pending = membersByClass.indices.filter { isCallingFunctionClass($0) }
 		guard !pending.isEmpty else { return [] }
-		var callersByClass = [[Int]](repeating: [], count: membersByClass.count)
+		var callersByClass = [[Int]](repeatedly: [], count: membersByClass.count)
 		for owner in membersByClass.indices.dropFirst() {
 			for callee in calleesByClass[owner] {
 				callersByClass[callee].append(owner)

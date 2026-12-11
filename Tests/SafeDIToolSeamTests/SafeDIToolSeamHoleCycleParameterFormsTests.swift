@@ -138,8 +138,8 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 	mutating func generate_keepsFillAboveCycleFunctionInItsPlace_whenCallBeneathClosesOnMemberAboveTheFill() async throws {
 		// `Root` builds `Hub` through `hubBuilder`, and `App` fills `A`'s `api` with `LiveApi`, which opens `Join`; `Join` and
 		// `Join2` open each other, and `B`, beneath `Join`, builds `hubBuilder` again, so the fill is on the cycle through
-		// `Hub`. No call beneath `Join`'s function builds `LiveApi` again, yet `B`'s call, which closes on `Hub` above the
-		// fill, reenters it, so the place of `Join`'s function keeps the fill above it as the tree does.
+		// `Hub`. `LiveApi` receives `tag` only if available, which `Hub` hands the fill, so `B`'s call of `Hub`'s function
+		// passes nothing, as that function takes nothing.
 		let feature = [
 			"public protocol Api {}",
 			seamFixtureType(named: "Tag", declarations: []),
@@ -159,24 +159,158 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
 			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: app.map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
 		]
-		let (stream, continuation) = AsyncStream.makeStream(of: (factsLines: [String], todaysTreeLines: [String]).self)
 		var filesToDelete = filesToDelete
-		try await UnpassableCycleLabelObservation.$factsObserver.withValue(TaskLocalFunction { root, _, _, factsLines, todaysTreeLines in
-			if root == "Root" {
-				continuation.yield((factsLines, todaysTreeLines))
-			}
-		}) {
-			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		self.filesToDelete = filesToDelete
-		continuation.finish()
-		var observations = [(factsLines: [String], todaysTreeLines: [String])]()
-		for await observation in stream {
-			observations.append(observation)
+		#expect(output.modules["App"]?.generatedFiles.values.first == generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_apiBuilder_Hub_A_Scope_api(_ scope_reader: Reader, tag: Tag) -> any Api {
+		            func __safeDI_api() -> LiveApi {
+		                func __safeDI_joinBuilder(tag: Tag) -> Join {
+		                    let reader = Reader(tag: tag)
+		                    func __safeDI_join2Builder() -> Join2 {
+		                        let tag = Tag()
+		                        let joinBuilder = Instantiator<Join> {
+		                            __safeDI_joinBuilder(tag: tag)
+		                        }
+		                        return Join2(tag: tag, joinBuilder: joinBuilder)
+		                    }
+		                    let join2Builder = Instantiator<Join2>(__safeDI_join2Builder)
+		                    func __safeDI_bBuilder() -> B {
+		                        let tag = Tag()
+		                        let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder)
+		                        return B(tag: tag, hubBuilder: hubBuilder)
+		                    }
+		                    let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		                    return Join(reader: reader, join2Builder: join2Builder, bBuilder: bBuilder)
+		                }
+		                let joinBuilder = Instantiator<Join> {
+		                    __safeDI_joinBuilder(tag: tag)
+		                }
+		                return LiveApi(tag: tag, joinBuilder: joinBuilder)
+		            }
+		            let api: any Api = __safeDI_api()
+		            return api
+		        }
+		        func __safeDI_apiBuilder_Hub() -> Hub.__safeDI_ApiCarrier<any Api> {
+		            .init(aBuilder: { values_tag in __safeDI_apiBuilder_Hub_A_Scope(tag: values_tag) })
+		        }
+		        func __safeDI_apiBuilder_Hub_A_Scope(tag: Tag) -> Hub.__safeDI_ApiCarrier_A<any Api> {
+		            .init(api: { scope_reader in __safeDI_apiBuilder_Hub_A_Scope_api(scope_reader, tag: tag) })
+		        }
+		        func __safeDI_hubBuilder() -> Hub {
+		            _ = Hub.__safeDI_Hub_84AE041B6B074FE1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Hub(__safeDI_apiBuilder: __safeDI_apiBuilder_Hub())
+		        }
+		        let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder)
+		        self.init(hubBuilder: hubBuilder)
+		    }
 		}
-		#expect(observations.count == 1)
-		#expect(observations.map(\.factsLines) == observations.map(\.todaysTreeLines))
-		#expect(observations.first?.factsLines.first?.hasPrefix("Join for joinBuilder: Instantiator<Join> beneath [Hub for hubBuilder: Instantiator<Hub>, LiveApi for api: any Api] takes tag: Tag from Join2.tag: Tag at ") == true)
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesTagDeclaredBetweenToSeamCallMadeAgain_whenCallBeneathFillClosesOnSeamCallPassingLabelOn() async throws {
+		// As above, but `Hub` declares no `tag`: the call of `Hub` passes `LiveApi` the `tag` it is handed only if available.
+		// `B`, beneath `Join`, which `LiveApi` opens, builds `hubBuilder` again, closing the cycle on the call of `Hub`, which
+		// is made again in `B`'s body. There it passes `B`'s own `tag`, as 2.4.5 does, where the root's call passes `nil`.
+		let feature = [
+			"public protocol Api {}",
+			seamFixtureType(named: "Tag", declarations: []),
+			seamFixtureType(named: "Reader", declarations: ["@Received(onlyIfAvailable: true) public let tag: Tag?"]),
+			seamFixtureType(named: "A", declarations: ["@Instantiated public let reader: Reader", "@Instantiated public let api: any Api"]),
+			seamFixtureType(named: "Join", declarations: ["@Instantiated public let reader: Reader", "@Instantiated public let join2Builder: Instantiator<Join2>", "@Instantiated public let bBuilder: Instantiator<B>"]),
+			seamFixtureType(named: "Join2", declarations: ["@Instantiated public let tag: Tag", "@Instantiated public let joinBuilder: Instantiator<Join>"]),
+			seamFixtureType(named: "B", declarations: ["@Instantiated public let tag: Tag", "@Instantiated public let hubBuilder: Instantiator<Hub>"]),
+			seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let aBuilder: Instantiator<A>"]),
+		]
+		let liveApi = seamFixtureType(named: "LiveApi", declarations: ["@Received(onlyIfAvailable: true) public let tag: Tag?", "@Instantiated public let joinBuilder: Instantiator<Join>"], conformances: ", Api")
+			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Api.self])\n")
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let hubBuilder: Instantiator<Hub>"])
+		func modules(feature: [String], app: [String]) -> [ModuleFixture] {
+			[
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
+				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: app.map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+			]
+		}
+		let seamModules = modules(feature: feature, app: [liveApi, root])
+		var filesToDelete = filesToDelete
+		let output = try await executeSafeDIToolMultiModuleTest(modules: seamModules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		self.filesToDelete = filesToDelete
+		#expect(output.modules["App"]?.generatedFiles.values.first == generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_apiBuilder_Hub_A_Scope_api(_ scope_reader: Reader, tag: LazilyInstantiated<Tag?>) -> any Api {
+		            func __safeDI_api() -> LiveApi {
+		                func __safeDI_joinBuilder(tag: Tag?) -> Join {
+		                    let reader = Reader(tag: tag)
+		                    func __safeDI_join2Builder() -> Join2 {
+		                        let tag = Tag()
+		                        let joinBuilder = Instantiator<Join> {
+		                            __safeDI_joinBuilder(tag: tag)
+		                        }
+		                        return Join2(tag: tag, joinBuilder: joinBuilder)
+		                    }
+		                    let join2Builder = Instantiator<Join2>(__safeDI_join2Builder)
+		                    func __safeDI_bBuilder() -> B {
+		                        let tag = Tag()
+		                        func __safeDI_hubBuilder() -> Hub {
+		                            _ = Hub.__safeDI_Hub_BA02D10FAE2516FA.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                            return Hub(__safeDI_tag: tag, __safeDI_apiBuilder: __safeDI_apiBuilder_Hub())
+		                        }
+		                        let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder)
+		                        return B(tag: tag, hubBuilder: hubBuilder)
+		                    }
+		                    let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		                    return Join(reader: reader, join2Builder: join2Builder, bBuilder: bBuilder)
+		                }
+		                let joinBuilder = Instantiator<Join> {
+		                    __safeDI_joinBuilder(tag: tag.instance)
+		                }
+		                return LiveApi(tag: tag.instance, joinBuilder: joinBuilder)
+		            }
+		            let api: any Api = __safeDI_api()
+		            return api
+		        }
+		        func __safeDI_apiBuilder_Hub() -> Hub.__safeDI_ApiCarrier<any Api> {
+		            .init(aBuilder: { values_tag in __safeDI_apiBuilder_Hub_A_Scope(tag: values_tag) })
+		        }
+		        func __safeDI_apiBuilder_Hub_A_Scope(tag: LazilyInstantiated<Tag?>) -> Hub.__safeDI_ApiCarrier_A<any Api> {
+		            .init(api: { scope_reader in __safeDI_apiBuilder_Hub_A_Scope_api(scope_reader, tag: tag) })
+		        }
+		        func __safeDI_hubBuilder() -> Hub {
+		            _ = Hub.__safeDI_Hub_BA02D10FAE2516FA.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Hub(__safeDI_tag: nil, __safeDI_apiBuilder: __safeDI_apiBuilder_Hub())
+		        }
+		        let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder)
+		        self.init(hubBuilder: hubBuilder)
+		    }
+		}
+		""")
+		guard compileVerificationIsEnabled else { return }
+		let inlineModules = modules(feature: feature + [liveApi], app: [root])
+		let inlineOutput = try await executeSafeDIToolMultiModuleTest(modules: inlineModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let hubInB = "(Root().hubBuilder.instantiate().aBuilder.instantiate().api as! LiveApi).joinBuilder.instantiate().bBuilder.instantiate().hubBuilder.instantiate()"
+		try await expectDifferentialValuesAgree(
+			feature: SafeDIToolSeamBuilderParameterTests.differentialValuePath(of: output, modules: seamModules),
+			knownRight: SafeDIToolSeamBuilderParameterTests.differentialValuePath(of: inlineOutput, modules: inlineModules),
+			probes: [
+				DifferentialValueProbe("Root().hubBuilder.instantiate().aBuilder.instantiate()"),
+				DifferentialValueProbe("(\(hubInB).aBuilder.instantiate().api as! LiveApi).tag != nil"),
+				DifferentialValueProbe("\(hubInB).aBuilder.instantiate().reader.tag != nil"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -205,7 +339,10 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 			}
 			workByLayerCount.append(work)
 		}
-		#expect(workByLayerCount == [40, 52, 64, 76])
+		// Only `App` walks the bodies, once, for the hole of the seam it calls: `Feature` sees no fill, so no label of its
+		// seam `Hub`'s own world can be one no parameter passes (`TypeFactsGraph.mayHoldUnpassableCycleLabel`), and each
+		// function's body once, not once per pass of the solve.
+		#expect(workByLayerCount == [27, 35, 43, 51])
 	}
 
 	// MARK: Accepted
@@ -248,19 +385,16 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 				        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
 				        @inline(never) func __safeDI_aBuilder(tag: LazilyInstantiated<Tag>?) -> A {
 				            let reader = Reader(tag: tag)
-				            @inline(never) func __safeDI_bBuilder() -> B {
-				                @inline(never) func __safeDI_tag() -> Tag {
-				                    Tag()
-				                }
-				                let tag = LazilyInstantiated<Tag>(__safeDI_tag)
-				                let aBuilder = Instantiator<A> {
-				                    __safeDI_aBuilder(tag: tag)
-				                }
-				                return B(tag: tag, aBuilder: aBuilder)
-				            }
 				            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
 				            let api: any Api = __safeDI_apiBuilder_aBuilder.api(tag, reader, bBuilder)
 				            return A(reader: reader, api: api, bBuilder: bBuilder)
+				        }
+				        @inline(never) func __safeDI_bBuilder() -> B {
+				            let tag = LazilyInstantiated<Tag>(__safeDI_tag)
+				            let aBuilder = Instantiator<A> {
+				                __safeDI_aBuilder(tag: tag)
+				            }
+				            return B(tag: tag, aBuilder: aBuilder)
 				        }
 				        let aBuilder = Instantiator<A> {
 				            __safeDI_aBuilder(tag: tag)
@@ -398,6 +532,73 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksEachSeamButFoldsNoInlineWorld_whenSeamsWorldsHoldNoCycle() async throws {
+		// Each `Hub` receives `tag` in two forms, so `App` walks its inline world, but no declaration of it is on a cycle and
+		// none has a twin, so the walk shows no function can take `tag`, and no world is folded.
+		let layers = try await foreignSeamLayers(of: Self.seamModules(seamCount: 2, isCyclic: false))
+		#expect(layers.walks.map(\.seam) == ["App: Hub0", "App: Hub1"])
+		#expect(layers.worlds == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsInlineWorldOncePerSeam_whenEachSeamsWorldHoldsCycle() async throws {
+		// Each `Hub`'s `B` builds its `A` again: each world holds a cycle, and is folded once.
+		let layers = try await foreignSeamLayers(of: Self.seamModules(seamCount: 4, isCyclic: true))
+		#expect(layers.walks.map(\.seam) == ["App: Hub0", "App: Hub1", "App: Hub2", "App: Hub3"])
+		#expect(layers.worlds == ["App: Hub0", "App: Hub1", "App: Hub2", "App: Hub3"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksDeclarationsInProportionToSeams_whenSeamsReachingDisjointTypesDouble() async throws {
+		// Each seam's walk reaches only its own types, so doubling the seams doubles the declarations walked, and doubling the
+		// module's other types walks none more.
+		let two = try await foreignSeamLayers(of: Self.seamModules(seamCount: 2, isCyclic: true, extraTypeCount: 10)).walkedDeclarations
+		let four = try await foreignSeamLayers(of: Self.seamModules(seamCount: 4, isCyclic: true, extraTypeCount: 10)).walkedDeclarations
+		let twoWithMoreTypes = try await foreignSeamLayers(of: Self.seamModules(seamCount: 2, isCyclic: true, extraTypeCount: 20)).walkedDeclarations
+		#expect(two > 0)
+		#expect(four == 2 * two)
+		#expect(twoWithMoreTypes == two)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_generatesSameCodeForEveryOrder_whenSixSeamsWithCyclesShareTheirWorldsRecords() async throws {
+		// Six `Hub`s reach one `Tag`, `Reader`, `A` and `B`, so the facts the first walk makes of their records serve the
+		// rest: every order in which the files list them generates the same code.
+		var outputs = Set<[String: String]>()
+		for rotation in 0..<6 {
+			let modules = Self.seamModules(seamCount: 6, isCyclic: true, sharesTypes: true, rotation: rotation)
+			let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			outputs.insert(output.modules["App"]?.generatedFiles ?? [:])
+		}
+		#expect(outputs.count == 1)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsSameLabelsForEveryOrder_whenSixSeamsWithCyclesHoldUnpassableLabels() async throws {
+		// Each of six `Hub`s holds `tag` in forms one parameter cannot carry: every order in which `Root` builds them and the
+		// files list them reports the same labels in the same order.
+		var reports = Set<String>()
+		for rotation in 0..<6 {
+			let modules = Self.seamModules(seamCount: 6, isCyclic: true, readerReceive: { "@Received(onlyIfAvailable: true) public let tag: LazilyInstantiated<\($0)>?" }, rotation: rotation, rotatesRoot: true)
+			do {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+				reports.insert("no error")
+			} catch {
+				// Each run writes its fixtures to a directory of its own, so only each path's file name is compared.
+				reports.insert(String(describing: error).replacing(/[^\s`]*\/([^\/\s`]+\.swift)/) { $0.output.1 })
+			}
+		}
+		#expect(reports.count == 1)
+		#expect(reports.first?.contains("Reader0.swift") == true)
+		#expect(reports.first?.contains("Reader5.swift") == true)
+	}
+
 	// MARK: Fixtures
 
 	/// The declaration of `LiveApi`, which fulfills `Api` and receives `tag` as `liveApiReceive` declares it.
@@ -447,6 +648,48 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		]
 	}
 
+	/// `Feature`, in package `Shop`, with `seamCount` seams `Hub0`…, and `App`, in package `Other`, which fills each seam's
+	/// hole and whose `Root` builds every seam, beside `extraTypeCount` types no seam reaches, each module's files listed
+	/// from the one `rotation` names, and `Root`'s seams too where `rotatesRoot`. Each `HubN` instantiates `tag: LazilyInstantiated<TagN>` and `aBuilder: Instantiator<AN>`; `AN` builds
+	/// `ReaderN`, which receives `tag` as `readerReceive` declares it, and the hole `api: any ApiN`, which `App` fills with
+	/// `LiveApiN`, which receives `tag: TagN?` only if available; where `isCyclic`, `AN` builds `BN` too, which builds `AN`
+	/// again. Where `sharesTypes`, every seam reaches the types of `Hub0` in place of its own, its hole of `any Api0`.
+	private static func seamModules(seamCount: Int, isCyclic: Bool, sharesTypes: Bool = false, readerReceive: (String) -> String = { "@Received public let tag: LazilyInstantiated<\($0)>" }, extraTypeCount: Int = 0, rotation: Int = 0, rotatesRoot: Bool = false) -> [ModuleFixture] {
+		var feature = [String]()
+		var app = [String]()
+		for seam in 0..<seamCount {
+			let own = sharesTypes ? "0" : "\(seam)"
+			feature.append(seamFixtureType(named: "Hub\(seam)", isSeam: true, declarations: ["@Instantiated public let tag: LazilyInstantiated<Tag\(own)>", "@Instantiated public let aBuilder: Instantiator<A\(own)>"]))
+			guard !sharesTypes || seam == 0 else { continue }
+			feature += [
+				"public protocol Api\(seam) {}",
+				seamFixtureType(named: "Tag\(seam)", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Reader\(seam)", declarations: [readerReceive("Tag\(seam)")]),
+				seamFixtureType(named: "A\(seam)", declarations: ["@Instantiated public let reader: Reader\(seam)", "@Instantiated public let api: any Api\(seam)"] + (isCyclic ? ["@Instantiated public let bBuilder: Instantiator<B\(seam)>"] : [])),
+			]
+			if isCyclic {
+				feature.append(seamFixtureType(named: "B\(seam)", declarations: ["@Instantiated public let tag: LazilyInstantiated<Tag\(seam)>", "@Instantiated public let aBuilder: Instantiator<A\(seam)>"]))
+			}
+			app.append(seamFixtureType(named: "LiveApi\(seam)", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let tag: Tag\(seam)?"], conformances: ", Api\(seam)")
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Api\(seam).self])\n"))
+		}
+		let order = (0..<seamCount).map { ($0 + (rotatesRoot ? rotation : 0)) % seamCount }
+		app.append(seamFixtureType(named: "Root", isRoot: true, declarations: order.map { "@Instantiated public let hub\($0): Hub\($0)" }))
+		for extra in 0..<extraTypeCount {
+			app.append(seamFixtureType(named: "Extra\(extra)", declarations: []))
+		}
+		return [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: rotated(feature, by: rotation)),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: rotated(app, by: rotation).map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		]
+	}
+
+	/// `elements`, starting at the one at `offset`.
+	private static func rotated(_ elements: [String], by offset: Int) -> [String] {
+		let start = offset % elements.count
+		return Array(elements[start...]) + Array(elements[..<start])
+	}
+
 	private static let stamp = DifferentialValueCreationStamp.property(counterNamed: "Counter")
 
 	/// What a scope above `layer` builds: both builders of the layer, or `bBuilder` past the last.
@@ -485,6 +728,38 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		)
 	}
 
+	/// The walks and folded inline worlds of other modules' seams the runs of the build of `modules` make, each as the
+	/// run's module and the seam's type, in order, with the declarations all the walks reach.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func foreignSeamLayers(of modules: [ModuleFixture]) async throws -> (walks: [(seam: String, declarationCount: Int)], worlds: [String], walkedDeclarations: Int) {
+		let (stream, continuation) = AsyncStream.makeStream(of: (seam: String, declarationCount: Int?).self)
+		var filesToDelete = filesToDelete
+		try await GenerationLayerObservation.$observer.withValue(TaskLocalFunction { runModuleName, layer in
+			switch layer {
+			case let .walkOfForeignSeam(type, declarationCount):
+				continuation.yield(("\(runModuleName ?? "nil"): \(type.asSource)", declarationCount))
+			case let .inlineWorldOfForeignSeam(type):
+				continuation.yield(("\(runModuleName ?? "nil"): \(type.asSource)", nil))
+			case .seamSignatures, .accessProof, .frozenScopeMap, .dependencyTree, .mockScopes:
+				break
+			}
+		}) {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+		self.filesToDelete = filesToDelete
+		continuation.finish()
+		var walks = [(seam: String, declarationCount: Int)]()
+		var worlds = [String]()
+		for await layer in stream {
+			if let declarationCount = layer.declarationCount {
+				walks.append((layer.seam, declarationCount))
+			} else {
+				worlds.append(layer.seam)
+			}
+		}
+		return (walks, worlds, walks.reduce(0) { $0 + $1.declarationCount })
+	}
+
 	/// The inline worlds of other modules' seams that the runs of the build with `LiveApi` in `App` build, each as the
 	/// run's module and the seam's type, in order.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -496,7 +771,7 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 			switch layer {
 			case let .inlineWorldOfForeignSeam(type):
 				continuation.yield("\(runModuleName ?? "nil"): \(type.asSource)")
-			case .seamSignatures, .accessProof, .dependencyTree, .mockScopes:
+			case .seamSignatures, .accessProof, .frozenScopeMap, .dependencyTree, .walkOfForeignSeam, .mockScopes:
 				break
 			}
 		}) {

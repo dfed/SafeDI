@@ -35,9 +35,10 @@ enum FulfillmentFoldChecks {
 		comparesFoldWithWalk ? recordingClearedRejections(handingOn: enclosingObserver) : nil
 	}
 
-	/// Runs `body` with the executors' two checks of the fold: the one below, as `ValidationWalkObservation.foldComparison`,
+	/// Runs `body` with the executors' three checks of the fold: the one below, as `ValidationWalkObservation.foldComparison`,
 	/// and, as `ValidationWalkObservation.receivedCycleFactsComparison`, that a fold reading a mock scope map's facts folded
-	/// once answers what a fold folding the map itself answers.
+	/// once answers what a fold folding the map itself answers, and, as `ValidationWalkObservation.readsFromAboveComparison`,
+	/// that the fold of what a validated record's tree reads from above misses no read, in no form, that a walk finds.
 	/// The two nested async `withValue` calls stay out of line and unoptimized: Swift 6.2.4's release builds on Linux abort
 	/// in `swift_task_dealloc` ("freed pointer was not the last allocation") where such calls are inlined into the caller's
 	/// frame (graph-fuzzer.yml run 46279045661).
@@ -45,7 +46,9 @@ enum FulfillmentFoldChecks {
 	static func comparing<Result>(_ body: () async throws -> Result) async rethrows -> Result {
 		try await ValidationWalkObservation.$foldComparison.withValue(comparison(handingOn: ValidationWalkObservation.foldComparison)) {
 			try await ValidationWalkObservation.$receivedCycleFactsComparison.withValue(recordingFactsDifferences(handingOn: ValidationWalkObservation.receivedCycleFactsComparison)) {
-				try await body()
+				try await ValidationWalkObservation.$readsFromAboveComparison.withValue(recordingMissingReads(handingOn: ValidationWalkObservation.readsFromAboveComparison)) {
+					try await body()
+				}
 			}
 		}
 	}
@@ -56,6 +59,18 @@ enum FulfillmentFoldChecks {
 		TaskLocalFunction { comparison in
 			if comparison.routeReadingSharedFacts != comparison.routeFoldingItsOwnFacts {
 				Issue.record(Comment(rawValue: "The fold reading the mock scope map’s shared facts found \(comparison.routeReadingSharedFacts ?? "no route") that may fail, where the fold folding them itself found \(comparison.routeFoldingItsOwnFacts ?? "no route")"))
+			}
+			enclosingObserver?(comparison)
+		}
+	}
+
+	/// An observer that records an issue for each record whose fold of reads from above misses a read, label and forms, that
+	/// a walk of its tree finds, then hands the comparison to `enclosingObserver`. The fold may hold more, on a cycle.
+	static func recordingMissingReads(handingOn enclosingObserver: TaskLocalFunction<@Sendable (ReadsFromAboveComparison) -> Void>?) -> TaskLocalFunction<@Sendable (ReadsFromAboveComparison) -> Void> {
+		TaskLocalFunction { comparison in
+			let missingReads = Set(comparison.walked).subtracting(comparison.folded)
+			if !missingReads.isEmpty {
+				Issue.record(Comment(rawValue: "The fold of what the tree of \(comparison.type) reads from above misses \(missingReads.sorted().joined(separator: "; "))"))
 			}
 			enclosingObserver?(comparison)
 		}

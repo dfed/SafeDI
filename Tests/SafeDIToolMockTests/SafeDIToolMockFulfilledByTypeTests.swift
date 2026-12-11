@@ -136,11 +136,11 @@ struct SafeDIToolMockFulfilledByTypeTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_filter() -> any FilterProtocol {
-		            let ruleSet = if let safeDIBuilder = safeDIOverrides.filter.ruleSet { safeDIBuilder() } else { RuleSet() }
-		            return if let safeDIBuilder = safeDIOverrides.filter.safeDIBuilder { safeDIBuilder(ruleSet) } else { AppFilter(ruleSet: ruleSet) }
+		        func __safeDI_filter(safeDIOverrides: AppFilter.SafeDIMockConfiguration) -> any FilterProtocol {
+		            let ruleSet = if let safeDIBuilder = safeDIOverrides.ruleSet { safeDIBuilder() } else { RuleSet() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(ruleSet) } else { AppFilter(ruleSet: ruleSet) }
 		        }
-		        let filter: any FilterProtocol = __safeDI_filter()
+		        let filter: any FilterProtocol = __safeDI_filter(safeDIOverrides: safeDIOverrides.filter)
 		        return Root(filter: filter)
 		    }
 		}

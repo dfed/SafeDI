@@ -83,7 +83,7 @@ struct RowSkeleton: Sendable {
 	let children: [PlaceRecord]
 	let positionsByLabel: [String: [Int]]
 	let positionsByDeclaredFunction: [String: [Int]]
-	let declaredFunctions: [String: TypeKeyLayout.DeclaredFunction]
+	let declaredFunctions: [String: TypeKeyLayout.DeclaredFunction?]
 	let reads: [String]
 	let requiredReads: Set<String>
 	let structuralKey: String
@@ -118,6 +118,7 @@ extension TypeKeyBody {
 		layout.rootPassedArgumentNames = rootPassedArgumentNames
 		layout.isModulePass = true
 		layout.spellsNamesAsSlots = true
+		layout.hidesDeclarationsAboveLaterOnes = true
 		layout.variants = rows.indices.map { index in
 			CycleVariantRecord(record: rows[index].record, isInSendableFamily: plan.isInSendableFamily(index + 1), labels: plan.labels(of: index + 1), answers: plan.answers(of: index + 1))
 		}
@@ -161,6 +162,7 @@ extension TypeKeyBody {
 		layout.rootPassedArgumentNames = rootPassedArgumentNames
 		layout.prelaidRows = prelaid
 		layout.spellsNamesAsSlots = true
+		layout.hidesDeclarationsAboveLaterOnes = true
 		layout.domainsByNode = prelaid.domains
 		layout.rowsSpelledElsewhere = Set(prelaid.skeletons.keys)
 		layout.rowsReadAsLeaves = rowsReadAsLeaves
@@ -231,10 +233,11 @@ extension TypeKeyBody {
 	/// The world `spelledWorldReadingPrelaidRows(ofRootBody:leadingStatements:outerDeclarations:prelaid:)` spells, before
 	/// its row references are replaced: the text with a marker for each row's function (`NameSlots.rowReference(_:)`),
 	/// the references, and whether the world read its rows as leaves.
-	/// Where `readsRowAsCall` is given, the world reads each row it holds as a call (`TypeKeyLayout.readsRowAsCall`) until a
-	/// read that walks no other row still refuses, and then reads them as rows again.
+	/// Where `readsRowAsCall` is given, the world reads each row it holds as a call (`TypeKeyLayout.readsRowAsCall`), and is
+	/// `nil` where a read that walks no other row still refuses: its caller then reads the rows as rows
+	/// (`TypeKeyBody.spelledStatementsReadingPrelaidRows(ofRootBody:leadingStatements:outerDeclarations:prelaid:mockAttributes:)`),
+	/// as this read would without `readsRowAsCall`.
 	static func laidWorldReadingPrelaidRows(ofRootBody rootBody: [GeneratedCode], leadingStatements: [GeneratedCode], outerDeclarations: [Property], prelaid: PrelaidRows, readsRowAsCall: (@Sendable (Int32) -> Bool)? = nil) -> (text: String, references: [RowReference], readsRowsAsLeaves: Bool)? {
-		var readsRowAsCall = readsRowAsCall
 		func read(rowsReadAsLeaves: Set<Int32>) -> Result<(statements: [GeneratedCode], references: [RowReference]), TypeKeyRefusal> {
 			statementsReadingPrelaidRows(ofRootBody: rootBody, outerDeclarations: outerDeclarations, namesInScope: Set(outerDeclarations.map(\.label)), rootPassedArgumentNames: [ReservedName.mockOverridesParameterName], prelaid: prelaid, rowsReadAsLeaves: rowsReadAsLeaves, readsRowAsCall: readsRowAsCall)
 		}
@@ -242,13 +245,10 @@ extension TypeKeyBody {
 		// is still read as a leaf: each read that refuses walks more rows, so the reads end.
 		var rowsReadAsLeaves = Set(prelaid.skeletons.keys)
 		var readRows = read(rowsReadAsLeaves: rowsReadAsLeaves)
-		while case let .failure(.leafDescendantMeetsReadClass(rowsToWalk)) = readRows {
-			if rowsReadAsLeaves.isDisjoint(with: rowsToWalk), readsRowAsCall != nil {
-				readsRowAsCall = nil
-				rowsReadAsLeaves = Set(prelaid.skeletons.keys)
-			} else {
-				rowsReadAsLeaves = rowsReadAsLeaves.isDisjoint(with: rowsToWalk) ? [] : rowsReadAsLeaves.subtracting(rowsToWalk)
-			}
+		// A read that calls rows and would walk none of the rows it reads as leaves would only walk rows it calls: it ends
+		// here, and its caller reads the rows as rows.
+		while case let .failure(.leafDescendantMeetsReadClass(rowsToWalk)) = readRows, readsRowAsCall == nil || !rowsReadAsLeaves.isDisjoint(with: rowsToWalk) {
+			rowsReadAsLeaves = rowsReadAsLeaves.isDisjoint(with: rowsToWalk) ? [] : rowsReadAsLeaves.subtracting(rowsToWalk)
 			readRows = read(rowsReadAsLeaves: rowsReadAsLeaves)
 		}
 		guard case let .success(laid) = readRows else { return nil }

@@ -174,15 +174,17 @@ public struct QueryNeeds: AsyncParsableCommand {
 			))
 		}
 
-		// Each view builds the scope map its types' mock roots are built from once, for every type named. The two views are
-		// separate generators, so they are built side by side; the mock view's results are read first, type by type, so that
-		// a missing name is reported from the full map, whichever view finishes first.
-		async let productionResults = productionGenerator.requirements(of: typeEntries.map {
+		// Each view builds the scope map its types' mock roots are built from once, for every type named, one view after the
+		// other: Swift 6.2 miscompiles an `async let` in a frame where a task-local scope can open while the child runs, as the
+		// mock view’s can. The mock view’s results are read first, type by type, so that a missing name is reported from
+		// the full map.
+		let productionQueries = typeEntries.map {
 			DependencyTreeGenerator.RequirementsQuery(typeName: $0.typeName, generatesMock: $0.generatesMock, mockEmittingModule: nil)
-		})
+		}
 		let mockResults = await mockGenerator.requirements(of: mockQueries)
+		let productionResults = await productionGenerator.requirements(of: productionQueries)
 		var typeReports = [TypeReport]()
-		for (typeEntry, productionResult) in await zip(typeEntries, productionResults) {
+		for (typeEntry, productionResult) in zip(typeEntries, productionResults) {
 			let typeName = typeEntry.typeName
 			let mockMethodName = typeEntry.mockMethodName
 			let generatingModuleNames = typeEntry.generatingModuleNames

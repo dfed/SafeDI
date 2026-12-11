@@ -350,11 +350,11 @@ struct SafeDIToolCombinedOutputTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_middle() -> Middle {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.middle.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.middle.safeDIBuilder { safeDIBuilder(leaf) } else { Middle(leaf: leaf) }
+		        func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Middle(leaf: leaf) }
 		        }
-		        let middle: Middle = __safeDI_middle()
+		        let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
 		        return Root(middle: middle)
 		    }
 		}

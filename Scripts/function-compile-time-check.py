@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Usage: function-compile-time-check.py [--sil-limit SECONDS] [--type-check-limit SECONDS] [--waivers FILE]
-                                      [--module NAME] [--demangler COMMAND] [--summary FILE] LOG
+                                      [--module NAME] [--demangler COMMAND] [--summary FILE] [--report-only] LOG
        function-compile-time-check.py --self-test DIRECTORY
 
 Fails when the compiler spends too long on any one function of a module (default `SafeDICore`): more than SIL-LIMIT
@@ -37,6 +37,11 @@ function cannot grow back under an old ceiling. A function under the limit but o
 waiver kept, because a faster runner would otherwise fail an unrelated change.
 
 The limits are several times what any other function takes, because runners differ in speed by half.
+
+With `--report-only` the findings are reported and the check exits 0 whatever they are: every figure here is the
+compiler's wall time on one runner, so a finding is settled by reading it, never by running again. CI passes it and
+posts the table in one comment on the pull request. A log or a waivers file that cannot be read still exits 2, and a
+log that holds no time of the module still exits 1.
 
 Exit status: 0 no function over its limit; 1 one is, a waiver matches nothing or too much, or LOG lacks either timer's
 output for the module (a check that measured nothing has not passed); 2 usage.
@@ -180,8 +185,9 @@ def check(log, module, limits, waivers, demangler):
     return rows, failures, notes
 
 
-def report(rows, failures, notes, module, summary):
-    lines = [f"The compiler's time on single functions of {module}, release build.", "",
+def report(rows, failures, notes, module, summary, report_only=False):
+    lines = [f"**The compiler's time on single functions: {len(failures)} finding(s){', reported and not failed' if report_only else ''}.**", "",
+             f"The compiler's time on single functions of {module}, release build.", "",
              "| Measure | Function | Time | Limit | Verdict |", "|---|---|---|---|---|"] + rows + [""] + [f"- {failure}" for failure in failures] + [f"- Note: {note}" for note in notes]
     text = "\n".join(lines) + "\n"
     print(text)
@@ -248,6 +254,14 @@ def self_test(directory):
     expect("module-not-compiled", body(1, "other()", module="SwiftSyntax") + module_pass, "", 1, [])
     # The optimizer's timer was lost for this module: neither the type checker's lines nor another module's passes pass.
     expect("no-optimizer-times", body(0.3, "quiet()") + module_pass + sil(60, "other", module="11SwiftSyntax"), "", 1, [])
+    # `--report-only` exits 0 on a function over the limit and still 1 on a log that measured nothing.
+    for name, expected in (("two-getters", [1, 0]), ("nothing-measured", [1, 1])):
+        statuses = [main(extra + ["--demangler", "cat", "--waivers", f"{directory}/{name}.waivers", "--summary", f"{directory}/{name}.summary{len(extra)}.md", f"{directory}/{name}.log"]) for extra in ([], ["--report-only"])]
+        if statuses != expected:
+            failures.append(f"{name}: without and with --report-only the check exited {statuses}, expected {expected}")
+    with open(f"{directory}/two-getters.summary1.md") as handle:
+        if "2 finding(s), reported and not failed.**" not in handle.read():
+            failures.append("two-getters: the report of --report-only does not say its findings are reported and not failed")
     try:
         expect("waivers-malformed", quiet, "sil ten name\n", 0, [])
         failures.append("waivers-malformed: a ceiling that is not a number was accepted")
@@ -264,10 +278,13 @@ def main(arguments):
                "--waivers": os.path.join(os.path.dirname(os.path.abspath(__file__)), "function-compile-time-waivers.txt")}
     positional = []
     self_testing = False
+    report_only = False
     while arguments:
         argument = arguments.pop(0)
         if argument == "--self-test":
             self_testing = True
+        elif argument == "--report-only":
+            report_only = True
         elif argument in options and arguments:
             options[argument] = arguments.pop(0)
         else:
@@ -287,8 +304,13 @@ def main(arguments):
         except (Failure, OSError, ValueError) as failure:
             print(failure, file=sys.stderr)
             return 2
-        report(rows, failures, notes, options["--module"], options["--summary"])
-        return 1 if failures else 0
+        # A log that holds no time of the module measured nothing, which is no finding about a time: it fails either way.
+        report_only = report_only and bool(rows)
+        report(rows, failures, notes, options["--module"], options["--summary"], report_only)
+        if report_only and os.environ.get("GITHUB_ACTIONS") == "true":
+            for failure in failures:
+                print(f"::warning::{failure.splitlines()[0]}")
+        return 1 if failures and not report_only else 0
 
 
 if __name__ == "__main__":

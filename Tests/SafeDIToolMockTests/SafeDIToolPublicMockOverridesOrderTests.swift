@@ -171,11 +171,11 @@ struct SafeDIToolPublicMockOverridesOrderTests: ~Copyable {
 		        let db = if let safeDIBuilder = safeDIOverrides.db { safeDIBuilder() } else { Db() }
 		        let cart = if let safeDIBuilder = safeDIOverrides.cart { safeDIBuilder(db) } else { Cart(db: db) }
 		        let __safeDI_paymentServiceBuilder_banner = __safeDI_paymentServiceBuilder.banner(SafeDIMockScope_PaymentService.banner_Values(db: db, cart: cart))
-		        func __safeDI_banner() -> Banner {
+		        func __safeDI_banner(safeDIOverrides: ((any PaymentService) -> Banner)?) -> Banner {
 		            let payments: any PaymentService = __safeDI_paymentServiceBuilder_banner.payments(SafeDIMockScope_PaymentService.Banner_Scope.payments_Values())
-		            return if let safeDIBuilder = safeDIOverrides.banner { safeDIBuilder(payments) } else { Banner(payments: payments) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(payments) } else { Banner(payments: payments) }
 		        }
-		        let banner: Banner = __safeDI_banner()
+		        let banner: Banner = __safeDI_banner(safeDIOverrides: safeDIOverrides.banner)
 		        return Store(banner: banner, db: db, cart: cart)
 		    }
 		}
@@ -328,11 +328,11 @@ struct SafeDIToolPublicMockOverridesOrderTests: ~Copyable {
 		        let b = if let safeDIBuilder = safeDIOverrides.b { safeDIBuilder() } else { B() }
 		        let c = if let safeDIBuilder = safeDIOverrides.c { safeDIBuilder(b) } else { C(b: b) }
 		        let __safeDI_gadgetBuilder_own = __safeDI_gadgetBuilder.own(SafeDIMockScope_Gadget.own_Values(inner: inner, b: b, c: c))
-		        func __safeDI_own() -> Own {
+		        func __safeDI_own(safeDIOverrides: ((any Gadget) -> Own)?) -> Own {
 		            let gadget: any Gadget = __safeDI_gadgetBuilder_own.gadget(SafeDIMockScope_Gadget.Own_Scope.gadget_Values())
-		            return if let safeDIBuilder = safeDIOverrides.own { safeDIBuilder(gadget) } else { Own(gadget: gadget) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(gadget) } else { Own(gadget: gadget) }
 		        }
-		        let own: Own = __safeDI_own()
+		        let own: Own = __safeDI_own(safeDIOverrides: safeDIOverrides.own)
 		        return Parent(inner: inner, own: own, b: b, c: c)
 		    }
 		}
@@ -453,18 +453,18 @@ struct SafeDIToolPublicMockOverridesOrderTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Parent {
 		        let __safeDI_gadgetBuilder_shelf = __safeDI_gadgetBuilder.shelf(SafeDIMockScope_Gadget.shelf_Values())
-		        func __safeDI_shelf() -> Shelf {
-		            let b = if let safeDIBuilder = safeDIOverrides.shelf.b { safeDIBuilder() } else { B() }
-		            let c = if let safeDIBuilder = safeDIOverrides.shelf.c { safeDIBuilder(b) } else { C(b: b) }
-		            let __safeDI_gadgetBuilder_own = __safeDI_gadgetBuilder_shelf.own(SafeDIMockScope_Gadget.Shelf_Scope.own_Values(b: b, c: c))
-		            func __safeDI_own() -> Own {
-		                let gadget: any Gadget = __safeDI_gadgetBuilder_own.gadget(SafeDIMockScope_Gadget.Own_Scope.gadget_Values())
-		                return if let safeDIBuilder = safeDIOverrides.shelf.own { safeDIBuilder(gadget) } else { Own(gadget: gadget) }
-		            }
-		            let own: Own = __safeDI_own()
-		            return Shelf.__safeDI_init(own: own, b: b, c: c, safeDIBuilder: safeDIOverrides.shelf.safeDIBuilder)
+		        func __safeDI_own(__safeDI_gadgetBuilder_own: SafeDIMockScope_Gadget.Own_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: ((any Gadget) -> Own)?) -> Own {
+		            let gadget: any Gadget = __safeDI_gadgetBuilder_own.gadget(SafeDIMockScope_Gadget.Own_Scope.gadget_Values())
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(gadget) } else { Own(gadget: gadget) }
 		        }
-		        let shelf: Shelf = __safeDI_shelf()
+		        func __safeDI_shelf(safeDIOverrides: __safeDI_App_Shelf_MockConfiguration) -> Shelf {
+		            let b = if let safeDIBuilder = safeDIOverrides.b { safeDIBuilder() } else { B() }
+		            let c = if let safeDIBuilder = safeDIOverrides.c { safeDIBuilder(b) } else { C(b: b) }
+		            let __safeDI_gadgetBuilder_own = __safeDI_gadgetBuilder_shelf.own(SafeDIMockScope_Gadget.Shelf_Scope.own_Values(b: b, c: c))
+		            let own: Own = __safeDI_own(__safeDI_gadgetBuilder_own: __safeDI_gadgetBuilder_own, safeDIOverrides: safeDIOverrides.own)
+		            return Shelf.__safeDI_init(own: own, b: b, c: c, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let shelf: Shelf = __safeDI_shelf(safeDIOverrides: safeDIOverrides.shelf)
 		        return Parent(shelf: shelf)
 		    }
 		}
@@ -527,6 +527,136 @@ struct SafeDIToolPublicMockOverridesOrderTests: ~Copyable {
 		#endif
 
 		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_overridesTypeWithClosure_whenPublicMockBuildsTypeWhoseOnlyChildIsPlace() async throws {
+		// `Other`'s one child is a place (nothing fulfills `Api`), which `mock()`'s builder builds and no override reaches,
+		// so `SafeDIOverrides` overrides `Other` with a closure, never a configuration.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				public protocol Api {}
+
+				@Instantiable(generateMock: .public)
+				public final class Node: Instantiable {
+				    public init(other: Other) {
+				        self.other = other
+				    }
+
+				    @Instantiated let other: Other
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Other: Instantiable {
+				    public init(api: any Api) {
+				        self.api = api
+				    }
+
+				    @Instantiated let api: any Api
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.generatedFiles == [
+			"Node+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Node {
+			    nonisolated public enum SafeDIMockScope_Api {
+			        nonisolated public struct other_Values {}
+
+			        nonisolated public enum Other_Scope {
+			            nonisolated public struct api_Values {}
+
+			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			                public let api: (api_Values) -> __safeDI_Built
+
+			                public init(api: @escaping (api_Values) -> __safeDI_Built) {
+			                    self.api = api
+			                }
+
+			                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                    self.init(api: { _ in __safeDI_builder() })
+			                }
+			            }
+			        }
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			            public let other: (other_Values) -> SafeDIMockScope_Api.Other_Scope.__safeDI_Builder<__safeDI_Built>
+
+			            public init(other: @escaping (other_Values) -> SafeDIMockScope_Api.Other_Scope.__safeDI_Builder<__safeDI_Built>) {
+			                self.other = other
+			            }
+
+			            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                self.init(other: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+			            }
+			        }
+			    }
+
+			    /// Overrides for the mock dependency tree.
+			    nonisolated public struct SafeDIOverrides {
+			        public init(
+			            other: ((any Api) -> Other)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                other: other
+			            )
+			        }
+
+			        public var other: ((any Api) -> Other)? { __safeDI_storage.other }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                other: ((any Api) -> Other)?
+			            ) {
+			                self.other = other
+			            }
+
+			            let other: ((any Api) -> Other)?
+			        }
+			    }
+
+			    public static func mock(
+			        apiBuilder: @escaping () -> any Api,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Node {
+			        Node.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: apiBuilder), safeDIOverrides: safeDIOverrides)
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        apiBuilder __safeDI_apiBuilder: Node.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Node {
+			        let __safeDI_apiBuilder_other = __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values())
+			        func __safeDI_other(safeDIOverrides: ((any Api) -> Other)?) -> Other {
+			            let api: any Api = __safeDI_apiBuilder_other.api(SafeDIMockScope_Api.Other_Scope.api_Values())
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Other(api: api) }
+			        }
+			        let other: Other = __safeDI_other(safeDIOverrides: safeDIOverrides.other)
+			        return Node(other: other)
+			    }
+			}
+
+			extension Node {
+			    public enum __safeDI_Node_mock_6688572CBF8B9523 {}
+			}
+			#endif
+			""",
+			"SafeDIMockConfiguration.swift": generatedFileHeader + """
+
+			""",
+		])
 	}
 
 	// MARK: Private

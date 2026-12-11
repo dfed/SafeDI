@@ -19,9 +19,8 @@
 // SOFTWARE.
 
 extension TypeFactsReceivedValueSupplies {
-	/// The value each receive of a label `unfulfilledReceives` receive is handed, in a tree built around them, as the walk
-	/// of the tree's scopes finds it (`ScopeGenerator.receivedValueSupplies(ofTreeRootedAt:unfulfilledReceives:)`), and
-	/// whether every one is judged.
+	/// The value each receive of a label `unfulfilledReceives` receive is handed, in a tree built around them, as generated
+	/// code resolves it, and whether every one is judged.
 	///
 	/// Where nothing provides one of them, it is handed nothing, and an absent declaration of its property is in scope
 	/// beneath it, after every declaration of its label; and validation finds it unfulfillable exactly where its property
@@ -56,7 +55,7 @@ extension TypeFactsReceivedValueSupplies {
 		for label in unfulfilledReceives.labels.sorted() {
 			var walk = UnfulfilledLabelWalk(
 				label: label,
-				labelID: facts.labelTexts.firstIndex(of: label).map(Int32.init) ?? -1,
+				labelID: facts.labelIDs.first { facts.labelTexts[Int($0)] == label } ?? -1,
 				judgedProperties: judgedPropertiesByLabel[label, default: []],
 				unfulfilledReceives: unfulfilledReceives,
 				facts: facts,

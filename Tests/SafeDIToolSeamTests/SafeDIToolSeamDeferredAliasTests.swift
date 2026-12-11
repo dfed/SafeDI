@@ -55,28 +55,28 @@ struct SafeDIToolSeamDeferredAliasTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_innerHoleBuilder_T0_innerHole(_ scope_x0: LazilyInstantiated<X0?>, _ scope_renamedT00: X0?) -> any InnerHole {
-		            let x0 = scope_x0
-		            func __safeDI_innerHole() -> InnerHoleImpl {
-		                let renamedX0: X0? = x0.instance // Declared as InnerHoleImpl.renamedX0
-		                return InnerHoleImpl(renamedX0: renamedX0)
-		            }
-		            let innerHole: any InnerHole = __safeDI_innerHole()
-		            return innerHole
-		        }
-		        func __safeDI_innerHoleBuilder_S0() -> S0.__safeDI_InnerHoleCarrier<any InnerHole> {
-		            .init(c0: { values_x0, values_renamedS0 in __safeDI_innerHoleBuilder_S0_C0_Scope() })
-		        }
-		        func __safeDI_innerHoleBuilder_S0_C0_Scope() -> S0.__safeDI_InnerHoleCarrier_C0<any InnerHole> {
-		            .init(t0: __safeDI_innerHoleBuilder_T0())
-		        }
-		        func __safeDI_innerHoleBuilder_T0() -> T0.__safeDI_InnerHoleCarrier<any InnerHole> {
-		            .init(innerHole: { scope_x0, scope_renamedT00 in __safeDI_innerHoleBuilder_T0_innerHole(scope_x0, scope_renamedT00) })
-		        }
 		        func __safeDI_p0() -> P0 {
 		            let x0 = X0()
 		            func __safeDI_s0() -> S0 {
 		                _ = S0.__safeDI_S0_D072758C2FCC670A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                func __safeDI_innerHoleBuilder_T0_innerHole(_ scope_x0: LazilyInstantiated<X0?>, _ scope_renamedT00: X0?) -> any InnerHole {
+		                    let x0 = scope_x0
+		                    func __safeDI_innerHole() -> InnerHoleImpl {
+		                        let renamedX0: X0? = x0.instance // Declared as InnerHoleImpl.renamedX0
+		                        return InnerHoleImpl(renamedX0: renamedX0)
+		                    }
+		                    let innerHole: any InnerHole = __safeDI_innerHole()
+		                    return innerHole
+		                }
+		                func __safeDI_innerHoleBuilder_S0() -> S0.__safeDI_InnerHoleCarrier<any InnerHole> {
+		                    .init(c0: { values_x0, values_renamedS0 in __safeDI_innerHoleBuilder_S0_C0_Scope() })
+		                }
+		                func __safeDI_innerHoleBuilder_S0_C0_Scope() -> S0.__safeDI_InnerHoleCarrier_C0<any InnerHole> {
+		                    .init(t0: __safeDI_innerHoleBuilder_T0())
+		                }
+		                func __safeDI_innerHoleBuilder_T0() -> T0.__safeDI_InnerHoleCarrier<any InnerHole> {
+		                    .init(innerHole: { scope_x0, scope_renamedT00 in __safeDI_innerHoleBuilder_T0_innerHole(scope_x0, scope_renamedT00) })
+		                }
 		                return S0(__safeDI_x0: x0, __safeDI_innerHoleBuilder: __safeDI_innerHoleBuilder_S0())
 		            }
 		            let s0 = LazilyInstantiated<S0>(__safeDI_s0)
@@ -100,24 +100,6 @@ struct SafeDIToolSeamDeferredAliasTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_innerHoleBuilder_T0_innerHole(_ scope_x0: LazilyInstantiated<X0?>, _ scope_renamedT00: X0?) -> any InnerHole {
-		            let x0 = scope_x0
-		            func __safeDI_innerHole() -> InnerHoleImpl {
-		                let renamedX0: X0? = x0.instance // Declared as InnerHoleImpl.renamedX0
-		                return InnerHoleImpl(renamedX0: renamedX0)
-		            }
-		            let innerHole: any InnerHole = __safeDI_innerHole()
-		            return innerHole
-		        }
-		        func __safeDI_innerHoleBuilder_S0() -> S0.__safeDI_InnerHoleCarrier<any InnerHole> {
-		            .init(c0: { values_x0, values_renamedS0 in __safeDI_innerHoleBuilder_S0_C0_Scope() })
-		        }
-		        func __safeDI_innerHoleBuilder_S0_C0_Scope() -> S0.__safeDI_InnerHoleCarrier_C0<any InnerHole> {
-		            .init(t0: __safeDI_innerHoleBuilder_T0())
-		        }
-		        func __safeDI_innerHoleBuilder_T0() -> T0.__safeDI_InnerHoleCarrier<any InnerHole> {
-		            .init(innerHole: { scope_x0, scope_renamedT00 in __safeDI_innerHoleBuilder_T0_innerHole(scope_x0, scope_renamedT00) })
-		        }
 		        func __safeDI_x0() -> X0 {
 		            X0()
 		        }
@@ -125,6 +107,24 @@ struct SafeDIToolSeamDeferredAliasTests: ~Copyable {
 		            let x0 = LazilyInstantiated<X0>(__safeDI_x0)
 		            func __safeDI_s0() -> S0 {
 		                _ = S0.__safeDI_S0_D072758C2FCC670A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                func __safeDI_innerHoleBuilder_T0_innerHole(_ scope_x0: LazilyInstantiated<X0?>, _ scope_renamedT00: X0?) -> any InnerHole {
+		                    let x0 = scope_x0
+		                    func __safeDI_innerHole() -> InnerHoleImpl {
+		                        let renamedX0: X0? = x0.instance // Declared as InnerHoleImpl.renamedX0
+		                        return InnerHoleImpl(renamedX0: renamedX0)
+		                    }
+		                    let innerHole: any InnerHole = __safeDI_innerHole()
+		                    return innerHole
+		                }
+		                func __safeDI_innerHoleBuilder_S0() -> S0.__safeDI_InnerHoleCarrier<any InnerHole> {
+		                    .init(c0: { values_x0, values_renamedS0 in __safeDI_innerHoleBuilder_S0_C0_Scope() })
+		                }
+		                func __safeDI_innerHoleBuilder_S0_C0_Scope() -> S0.__safeDI_InnerHoleCarrier_C0<any InnerHole> {
+		                    .init(t0: __safeDI_innerHoleBuilder_T0())
+		                }
+		                func __safeDI_innerHoleBuilder_T0() -> T0.__safeDI_InnerHoleCarrier<any InnerHole> {
+		                    .init(innerHole: { scope_x0, scope_renamedT00 in __safeDI_innerHoleBuilder_T0_innerHole(scope_x0, scope_renamedT00) })
+		                }
 		                return S0(__safeDI_x0: x0.instance, __safeDI_innerHoleBuilder: __safeDI_innerHoleBuilder_S0())
 		            }
 		            let s0 = LazilyInstantiated<S0>(__safeDI_s0)
@@ -179,6 +179,25 @@ struct SafeDIToolSeamDeferredAliasTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromNodeRecords_whenFillReadsMemoOfOptionalValueOnlyIfAvailable() async throws {
+		// The shape of `generate_bindsDeferredFieldPlainReads_whenCallerDeclaresPlainValueOfLabel`: the fill binds `x0` as a
+		// memo of a value it may hold, `LazilyInstantiated<X0?>`, whose instance the plain receiver only if available reads.
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolSeamBuilderParameterTests.modules(feature: Self.feature, app: Self.app(holeDeclarations: [Self.plainX0], callerX0: "X0")), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		continuation.finish()
+		var rootReports = [NodeRecordsReport]()
+		for await report in stream where report.root == "Root" {
+			rootReports.append(report)
+		}
+		#expect(rootReports.map(\.everyRefusal) == [[]])
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(rootReports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_bindsDeferredFieldOnceForAliasAndPlainReads_whenHoleReadsLabelBothWays() async throws {
 		// `InnerHoleImpl` reads `x0` through the alias and by itself: the fill binds the field once, and both read it.
 		try await expectApp(app: Self.app(holeDeclarations: [Self.plainX0, Self.aliasOfX0], callerX0: "X0"), expected: """
@@ -188,28 +207,28 @@ struct SafeDIToolSeamDeferredAliasTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_innerHoleBuilder_T0_innerHole(_ scope_x0: LazilyInstantiated<X0?>, _ scope_renamedT00: X0?) -> any InnerHole {
-		            let x0 = scope_x0
-		            func __safeDI_innerHole() -> InnerHoleImpl {
-		                let renamedX0: X0? = x0.instance // Declared as InnerHoleImpl.renamedX0
-		                return InnerHoleImpl(x0: x0.instance, renamedX0: renamedX0)
-		            }
-		            let innerHole: any InnerHole = __safeDI_innerHole()
-		            return innerHole
-		        }
-		        func __safeDI_innerHoleBuilder_S0() -> S0.__safeDI_InnerHoleCarrier<any InnerHole> {
-		            .init(c0: { values_x0, values_renamedS0 in __safeDI_innerHoleBuilder_S0_C0_Scope() })
-		        }
-		        func __safeDI_innerHoleBuilder_S0_C0_Scope() -> S0.__safeDI_InnerHoleCarrier_C0<any InnerHole> {
-		            .init(t0: __safeDI_innerHoleBuilder_T0())
-		        }
-		        func __safeDI_innerHoleBuilder_T0() -> T0.__safeDI_InnerHoleCarrier<any InnerHole> {
-		            .init(innerHole: { scope_x0, scope_renamedT00 in __safeDI_innerHoleBuilder_T0_innerHole(scope_x0, scope_renamedT00) })
-		        }
 		        func __safeDI_p0() -> P0 {
 		            let x0 = X0()
 		            func __safeDI_s0() -> S0 {
 		                _ = S0.__safeDI_S0_D072758C2FCC670A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                func __safeDI_innerHoleBuilder_T0_innerHole(_ scope_x0: LazilyInstantiated<X0?>, _ scope_renamedT00: X0?) -> any InnerHole {
+		                    let x0 = scope_x0
+		                    func __safeDI_innerHole() -> InnerHoleImpl {
+		                        let renamedX0: X0? = x0.instance // Declared as InnerHoleImpl.renamedX0
+		                        return InnerHoleImpl(x0: x0.instance, renamedX0: renamedX0)
+		                    }
+		                    let innerHole: any InnerHole = __safeDI_innerHole()
+		                    return innerHole
+		                }
+		                func __safeDI_innerHoleBuilder_S0() -> S0.__safeDI_InnerHoleCarrier<any InnerHole> {
+		                    .init(c0: { values_x0, values_renamedS0 in __safeDI_innerHoleBuilder_S0_C0_Scope() })
+		                }
+		                func __safeDI_innerHoleBuilder_S0_C0_Scope() -> S0.__safeDI_InnerHoleCarrier_C0<any InnerHole> {
+		                    .init(t0: __safeDI_innerHoleBuilder_T0())
+		                }
+		                func __safeDI_innerHoleBuilder_T0() -> T0.__safeDI_InnerHoleCarrier<any InnerHole> {
+		                    .init(innerHole: { scope_x0, scope_renamedT00 in __safeDI_innerHoleBuilder_T0_innerHole(scope_x0, scope_renamedT00) })
+		                }
 		                return S0(__safeDI_x0: x0, __safeDI_innerHoleBuilder: __safeDI_innerHoleBuilder_S0())
 		            }
 		            let s0 = LazilyInstantiated<S0>(__safeDI_s0)

@@ -29,6 +29,8 @@ import Testing
 /// `@Sendable` function reads a wrapper that is not `Sendable` from outside it, and whether a cycle's function may be
 /// handed a label no one parameter can pass. The executors' oracle (`MockRootTreeChecksOracle`) holds every test to the
 /// answers' soundness; these tests pin what the fold and the world answer where the call's fills hold each shape.
+/// Where a root laid out from node records keeps its tree for its fills, its world is asked for its labels once before
+/// the tree is built and once as it is built, which the laid-out counts hold.
 struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 	// MARK: Initialization
 
@@ -44,11 +46,13 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test
-	mutating func mock_worldAnswersNoToBothQuestions_whenRootCallsPublicMockWhoseFillHoldsNoWrapper() async throws {
-		// `Root` calls `F`'s public mock, filling its hole with `Live`: no `@Sendable` function and no cycle anywhere. The
-		// fold leaves a call to the world, which answers no to both.
-		let answers = try await answersOfRoot(feat: Self.featHoldingHole, app: """
+	@Test(arguments: MockLayout.allCases)
+	mutating func mock_worldAnswersNoToCycleLabelAndFindsNoCapture_whenRootCallsPublicMockWhoseFillHoldsNoWrapper(layout: MockLayout) async throws {
+		// `Root` calls `F`'s public mock, filling its hole with `Live`: no `@Sendable` function and no cycle anywhere. `Root`
+		// asks its world only for cycle labels, so it hands the fold no wrapper parameters and the fold is held to no capture
+		// clearance (`worldAnswers(of:…comparesWithFold:…)`); the world finds no capture. The fold clears the cycle label
+		// question, since no cycle is reached through any edge. The count holds `F`’s own two questions too (`answersOfRoot`).
+		let answers = try await answersOfRoot(layout: layout, feat: Self.featHoldingHole, app: """
 		@Instantiable(fulfillingAdditionalTypes: [Api.self])
 		public struct Live: Api, Instantiable {
 		    public init() {}
@@ -56,18 +60,21 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 
 		\(Self.root(holding: []))
 		""")
+		// Its world also answers the check of its fills (`MockRootTreeChecks.asksWorldForFillFindings`), however the mock
+		// is laid out.
 		#expect(answers == Answers(
-			questionsAskedOfWorld: 2,
-			sendableCapture: Finding(foldClears: false, world: false, tree: false),
-			cycleLabel: Finding(foldClears: false, world: false, tree: false),
+			questionsAskedOfWorld: 4,
+			sendableCapture: CaptureFinding(foldClears: false, world: false),
+			cycleLabel: CycleLabelFinding(foldClears: true, world: false, factsFind: false),
 		))
 	}
 
-	@Test
-	mutating func mock_worldMayHoldUnpassableCycleLabel_whenFillClosesLazyCycleRedeclaringLabelItsFunctionReceivesInTwoForms() async throws {
+	@Test(arguments: MockLayout.allCases)
+	mutating func mock_worldHoldsNoUnpassableCycleLabel_whenFillClosesLazyCycleRedeclaringLabelItsFunctionReceivesInFormsOneParameterPasses(layout: MockLayout) async throws {
 		// The fill `A` requires `x: X`, and `B` beneath it receives `x: X?`; `S` declares `x` again on the cycle that closes
-		// on `A`: the world may hold a label no one parameter passes, so the tree's walk judges it.
-		let answers = try await answersOfRoot(feat: Self.featHoldingHole, app: """
+		// on `A`: one parameter `x: X` passes both forms, whichever of them the function's body receives or requires, so the
+		// world, which holds the fill's subtree along the fill's edge, holds no label no one parameter passes.
+		let answers = try await answersOfRoot(layout: layout, feat: Self.featHoldingHole, app: """
 		@Instantiable public final class X: Instantiable { public init() {} }
 
 		@Instantiable(fulfillingAdditionalTypes: [Api.self])
@@ -91,117 +98,44 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 
 		\(Self.root(holding: ["x: X"]))
 		""")
+		// The count holds `F`’s own two questions too (`answersOfRoot`). The records lay the fill out, `x` inside it built as
+		// production builds it though the root builds `x` too, so its world answers the check of its fills
+		// (`MockRootTreeChecks.asksWorldForFillFindings`), however the mock is laid out.
 		#expect(answers == Answers(
-			questionsAskedOfWorld: 2,
-			sendableCapture: Finding(foldClears: false, world: false, tree: false),
-			cycleLabel: Finding(foldClears: false, world: true, tree: false),
-		))
-	}
-
-	@Test
-	mutating func mock_worldFindsSendableCapture_whenFillBuildsSendableInstantiatorReadingInstantiatorRootBuilds() async throws {
-		// The fill `Live` builds `Worker` in a `@Sendable` function, and `Worker` receives `Root`'s `Instantiator`.
-		let answers = try await answersOfRoot(feat: Self.featHoldingHole, app: """
-		\(Self.leafAndWorker)
-
-		@Instantiable(fulfillingAdditionalTypes: [Api.self])
-		public struct Live: Api, Instantiable {
-		    @Instantiated let workerBuilder: SendableInstantiator<Worker>
-		    public init(workerBuilder: SendableInstantiator<Worker>) { self.workerBuilder = workerBuilder }
-		}
-
-		\(Self.root(holding: ["xBuilder: Instantiator<X>"]))
-		""", expectsError: true)
-		#expect(answers == Answers(
-			questionsAskedOfWorld: 2,
-			sendableCapture: Finding(foldClears: false, world: true, tree: true),
-			cycleLabel: Finding(foldClears: false, world: false, tree: false),
-		))
-	}
-
-	@Test
-	mutating func mock_worldFindsSendableCapture_whenCallIsMadeInSendableFunctionAndFillReadsInstantiatorRootBuilds() async throws {
-		// `Root` builds `F` in a `@Sendable` function, so the call and its fill `Live`, which receives `Root`'s
-		// `Instantiator`, are made inside it.
-		let answers = try await answersOfRoot(feat: Self.featHoldingHole, app: """
-		\(Self.leafAndWorker)
-
-		@Instantiable(fulfillingAdditionalTypes: [Api.self])
-		public struct Live: Api, Instantiable {
-		    @Received let xBuilder: Instantiator<X>
-		    public init(xBuilder: Instantiator<X>) { self.xBuilder = xBuilder }
-		}
-
-		@Instantiable(generateMock: true)
-		public struct Root: Instantiable {
-		    @Instantiated let xBuilder: Instantiator<X>
-		    @Instantiated let fBuilder: SendableInstantiator<F>
-		    public init(xBuilder: Instantiator<X>, fBuilder: SendableInstantiator<F>) { self.xBuilder = xBuilder; self.fBuilder = fBuilder }
-		}
-		""", expectsError: true)
-		#expect(answers == Answers(
-			questionsAskedOfWorld: 2,
-			sendableCapture: Finding(foldClears: false, world: true, tree: true),
-			cycleLabel: Finding(foldClears: false, world: false, tree: false),
-		))
-	}
-
-	@Test
-	mutating func mock_worldFindsSendableCapture_whenHoleIsBeneathSendableWrapperAndFillReadsInstantiatorRootBuilds() async throws {
-		// `F` builds `G` in a `@Sendable` function, and `G` holds the hole, so `Root`'s fill `Live`, which receives `Root`'s
-		// `Instantiator`, is built inside it.
-		let answers = try await answersOfRoot(feat: """
-		@Instantiable
-		public struct G: Instantiable {
-		    init(api: any Api) { self.api = api }
-		    @Instantiated let api: any Api
-		}
-
-		@Instantiable(generateMock: .public)
-		public struct F: Instantiable {
-		    init(gBuilder: SendableInstantiator<G>) { self.gBuilder = gBuilder }
-		    @Instantiated let gBuilder: SendableInstantiator<G>
-		}
-		""", app: """
-		\(Self.leafAndWorker)
-
-		@Instantiable(fulfillingAdditionalTypes: [Api.self])
-		public struct Live: Api, Instantiable {
-		    @Received let xBuilder: Instantiator<X>
-		    public init(xBuilder: Instantiator<X>) { self.xBuilder = xBuilder }
-		}
-
-		\(Self.root(holding: ["xBuilder: Instantiator<X>"]))
-		""", expectsError: true)
-		#expect(answers == Answers(
-			questionsAskedOfWorld: 2,
-			sendableCapture: Finding(foldClears: false, world: true, tree: true),
-			cycleLabel: Finding(foldClears: false, world: false, tree: false),
+			questionsAskedOfWorld: 4,
+			sendableCapture: CaptureFinding(foldClears: false, world: false),
+			cycleLabel: CycleLabelFinding(foldClears: false, world: false, factsFind: false),
 		))
 	}
 
 	// MARK: Private
 
-	private struct Finding: Equatable {
+	private struct CaptureFinding: Equatable {
 		let foldClears: Bool
 		let world: Bool?
-		let tree: Bool
+	}
+
+	private struct CycleLabelFinding: Equatable {
+		let foldClears: Bool
+		let world: Bool?
+		/// What the world's facts find of a label no one parameter can pass.
+		let factsFind: Bool
 	}
 
 	private struct Answers: Equatable {
 		/// The questions the root's scopes leave to its world each time it is asked (`GenerationWork.Step.askingMockRootWorld`):
 		/// a run that reports an error generates the module again.
 		let questionsAskedOfWorld: Int
-		let sendableCapture: Finding
-		let cycleLabel: Finding
+		let sendableCapture: CaptureFinding
+		let cycleLabel: CycleLabelFinding
 	}
 
 	private var filesToDelete: [URL]
 
-	/// What the fold clears of the mock of `App`'s `Root`, and what its world and its tree find, in a run over module `Base`,
+	/// What the fold clears of the mock of `App`'s `Root`, and what its world finds, in a run over module `Base`,
 	/// which declares `Api`, `Feat`, holding `feat`, and `App`, holding `app`, which reports an error exactly where
 	/// `expectsError`.
-	private mutating func answersOfRoot(feat: String, app: String, expectsError: Bool = false) async throws -> Answers? {
+	private mutating func answersOfRoot(layout: MockLayout = .laidOut, feat: String, app: String, expectsError: Bool = false) async throws -> Answers? {
 		let modules = [
 			ModuleFixture(name: "Base", packageName: "Base", swiftFileContentByFilePath: [
 				"BaseTypes.swift": """
@@ -218,11 +152,10 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 			], dependencies: ["Base", "Feat"]),
 		]
 		let (foldComparisons, foldContinuation) = AsyncStream.makeStream(of: MockRootWorldAnswersFoldComparison.self)
-		let (treeComparisons, treeContinuation) = AsyncStream.makeStream(of: MockRootTreeChecksComparison.self)
 		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		await MockRootTreeChecksObservation.$comparesFold.withValue(TaskLocalFunction { foldContinuation.yield($0) }) {
-			await MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { treeContinuation.yield($0) }) {
-				await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+			await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+				await layout.generating {
 					do {
 						_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 						#expect(!expectsError)
@@ -234,9 +167,10 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 			}
 		}
 		foldContinuation.finish()
-		treeContinuation.finish()
 		workContinuation.finish()
-		// Only `App`'s `Root` asks: `F`'s public mock reads no scopes, so every check walks its tree.
+		// `App`'s `Root` asks each time it is generated. `F`'s public mock, left unbuilt in `Feat`'s run with the builders its
+		// facts shape for its hole, asks its world for its fills and its wrapper captures, and the step counts those two too:
+		// the count per ask of `Root` is its own questions and `F`'s two, divided by its asks, rounded down.
 		var questionsAskedOfWorld = 0
 		for await work in workStream where work.step == .askingMockRootWorld {
 			questionsAskedOfWorld += work.elementCount
@@ -247,16 +181,12 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 			foldsByRoot[comparison.root] = comparison
 			asksOfRoot += comparison.root == "Root" ? 1 : 0
 		}
-		var answers: Answers?
-		for await comparison in treeComparisons where comparison.root == "Root" {
-			guard let fold = foldsByRoot[comparison.root] else { continue }
-			answers = Answers(
-				questionsAskedOfWorld: asksOfRoot == 0 ? 0 : questionsAskedOfWorld / asksOfRoot,
-				sendableCapture: Finding(foldClears: fold.sendableCapture.foldClears, world: fold.sendableCapture.worldFinds, tree: comparison.sendableCaptureFinding.tree),
-				cycleLabel: Finding(foldClears: fold.cycleLabel.foldClears, world: fold.cycleLabel.worldFinds, tree: comparison.cycleLabelFinding.tree),
-			)
-		}
-		return answers
+		guard let fold = foldsByRoot["Root"] else { return nil }
+		return Answers(
+			questionsAskedOfWorld: asksOfRoot == 0 ? 0 : questionsAskedOfWorld / asksOfRoot,
+			sendableCapture: CaptureFinding(foldClears: fold.sendableCapture.foldClears, world: fold.sendableCapture.worldFinds),
+			cycleLabel: CycleLabelFinding(foldClears: fold.cycleLabel.foldClears, world: fold.cycleLabel.worldFinds, factsFind: fold.cycleLabel.factsFind),
+		)
 	}
 
 	/// Module `Feat`'s public mock `F`, which instantiates `api: any Api`, a hole: no type of `Feat` fulfills `Api`.

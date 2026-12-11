@@ -324,6 +324,8 @@ The `@Instantiable` macro checks a type’s own initializer, or the hand-written
 
 A [public mock](#public-mocks) builds each type of its tree through a function SafeDI generates in that type’s extension, which repeats the attributes the type’s initializer, `instantiate(…)` or hand-written mock spells, exactly as written, so that function has the same isolation. It leaves out `@_spi`, `@backDeployed` and `@objc`, which that function cannot take. An attached macro there expands on that function too; if the macro cannot, give the type a hand-written `mock()` without it, which the public mock then builds the type with.
 
+A builder in a mock’s overrides that replaces how a type is built is typed with the type’s `mockAttributes`, such as `@MainActor`, so that a closure you pass for it, such as `.init({ .mock() })` in a preview, runs in that isolation, in either of two cases: every mock in the module that builds the type spells the same `mockAttributes`, or the type’s initializer or `instantiate()`, and its hand-written mock where it has one, spell them too, such as a `@MainActor init` beside a `@MainActor static func mock`. In the second case the builder takes only the attributes each of those spells. SafeDI reads isolation only from `mockAttributes` and from what those constructions spell, never from a type’s declaration or its superclass, so spell it where you want the builder isolated. Otherwise a builder keeps no attributes, as it does where a `Sendable` wrapper such as `SendableInstantiator`, a public mock or a seam builds a type whose construction spells none, since the generated code calls the builder outside that isolation there. An attribute a closure type cannot take, such as `@available(…)`, stays on the declarations.
+
 `generatedAttributes` is the shorthand for giving both the same text, and cannot be combined with either of the other two.
 
 ```swift
@@ -1463,7 +1465,7 @@ To add the SafeDI framework as a dependency to a package utilizing [Swift Packag
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/dfed/SafeDI.git", from: "2.4.5"),
+    .package(url: "https://github.com/dfed/SafeDI.git", from: "2.4.6"),
 ]
 ```
 
@@ -1570,7 +1572,7 @@ Unlike the Xcode project plugin, the Swift package plugin finds the source files
 
 #### Bazel
 
-Add `bazel_dep(name = "safedi", version = "2.4.5")` to your `MODULE.bazel`, then declare each first-party Swift module ([Generating your dependency tree](#generating-your-dependency-tree)) with `safedi_swift_library` in place of `swift_library`:
+Add `bazel_dep(name = "safedi", version = "2.4.6")` to your `MODULE.bazel`, then declare each first-party Swift module ([Generating your dependency tree](#generating-your-dependency-tree)) with `safedi_swift_library` in place of `swift_library`:
 
 ```python
 load("@safedi//bazel:safedi.bzl", "safedi_swift_library")
@@ -1637,7 +1639,7 @@ Depend on SafeDI in `Tuist/Package.swift`, so that `tuist install` fetches the S
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/dfed/SafeDI.git", from: "2.4.5"),
+    .package(url: "https://github.com/dfed/SafeDI.git", from: "2.4.6"),
 ]
 ```
 
@@ -2171,7 +2173,7 @@ This plugin will:
 ### Manual migration
 
 1. Update your `swift-tools-version` to 6.2 or later
-2. Update your SafeDI dependency to `from: "2.4.5"`
+2. Update your SafeDI dependency to `from: "2.4.6"`
 3. If you have `.safedi/configuration/include.csv` or `.safedi/configuration/additionalImportedModules.csv`, add a `#SafeDIConfiguration` in your root module with the equivalent values and delete the CSV files
 4. If you don’t have CSV configuration files and do not need other SafeDI configuration options, no `#SafeDIConfiguration()` declaration is required
 

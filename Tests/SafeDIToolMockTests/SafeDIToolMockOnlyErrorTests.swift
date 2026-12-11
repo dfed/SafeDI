@@ -479,6 +479,61 @@ struct SafeDIToolMockOnlyErrorTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsTreesErrorAlone_whenMocksGeneratedBesideThemAlsoThrow() async {
+		// The mocks are generated beside the trees, and the generated `mock(engine: Engine) -> MyService` would redeclare
+		// the hand-written `mock(engine:) -> MyService`. The root's tree, which instantiates a type nothing fulfills, fails
+		// too, and only its error is reported, whichever generator finishes first.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Root.swift"]):6:5: error: No @Instantiable type or extension fulfills `Missing`, which @Instantiated property `missing: Missing` instantiates. Decorate `Missing`, or an extension of it, with @Instantiable, or list `Missing` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it. If a declaration that fulfills `Missing` is in another target, add that target’s folder to `additionalDirectoriesToInclude` in this target’s `#SafeDIConfiguration`, or, in a SafeDITool run by hand, list the `.safedi` file of its module in the file you pass to `--dependent-module-info-file-path`.
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					public struct Engine {
+					    public init() {}
+					}
+
+					public struct Missing {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable(isRoot: true)
+					public struct Root: Instantiable {
+					    public init(missing: Missing) {
+					        self.missing = missing
+					    }
+					    @Instantiated let missing: Missing
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct MyService: Instantiable {
+					    public init(engine: Engine) {
+					        self.engine = engine
+					    }
+					    @Received let engine: Engine
+					}
+					""",
+					"""
+					@Instantiable(mockOnly: true)
+					extension MyService {
+					    public static func mock(engine: Engine = Engine()) -> MyService { MyService(engine: engine) }
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_throwsError_whenMockOnlyMockSharesGeneratedMockSignature() async {
 		// The generated `mock(engine: Engine) -> MyService` would redeclare the
 		// hand-written `mock(engine:) -> MyService`.

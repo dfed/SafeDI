@@ -228,11 +228,11 @@ struct SafeDIToolReservedNameTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_SafeDIOverrides() -> Child {
-		            let SafeDIMockConfiguration = if let safeDIBuilder = safeDIOverrides.SafeDIOverrides.SafeDIMockConfiguration { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.SafeDIOverrides.safeDIBuilder { safeDIBuilder(SafeDIMockConfiguration) } else { Child(SafeDIMockConfiguration: SafeDIMockConfiguration) }
+		        func __safeDI_SafeDIOverrides(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		            let SafeDIMockConfiguration = if let safeDIBuilder = safeDIOverrides.SafeDIMockConfiguration { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(SafeDIMockConfiguration) } else { Child(SafeDIMockConfiguration: SafeDIMockConfiguration) }
 		        }
-		        let SafeDIOverrides: Child = __safeDI_SafeDIOverrides()
+		        let SafeDIOverrides: Child = __safeDI_SafeDIOverrides(safeDIOverrides: safeDIOverrides.SafeDIOverrides)
 		        let mock = if let safeDIBuilder = safeDIOverrides.mock { safeDIBuilder() } else { Leaf() }
 		        func __safeDI_formBuilder(ForwardedProperties: String) -> Form {
 		            if let safeDIBuilder = safeDIOverrides.formBuilder { safeDIBuilder(ForwardedProperties) } else { Form(ForwardedProperties: ForwardedProperties) }

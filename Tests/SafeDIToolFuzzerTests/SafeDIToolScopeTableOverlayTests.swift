@@ -27,7 +27,8 @@ import Testing
 
 /// The overlay oracle: a seam signature pass's table, assembled from the base frozen once per declaration map and the
 /// records of the seams the pass calls, gives every key of the pass's map the record frozen from that map, and no record
-/// to a key outside it.
+/// to a key outside it. So does the seam world's table, which the module's trees are built from: the base of its own
+/// seams' passes with the final seam calls overlaid. With the seam world overlaying no seam call, seed 594 fails first.
 ///
 /// With `ScopeTable.id(forKey:)` answering from the base for a key outside the pass's map, every smoke seed fails, seed 0
 /// first. The fill lookup in `FrozenScopeMap.overlaying` reads through that one function, but the mask cannot change its

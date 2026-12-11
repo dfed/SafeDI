@@ -1,6 +1,8 @@
 ---
 paths:
-  - "Sources/SafeDICore/Generators/**/*"
+  - "Sources/SafeDICore/Generators/{CycleTree,Emission,NodeRecords,TypeFacts}/**/*"
+  - "Sources/SafeDICore/Generators/{A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,T,U,V,W,X,Y,Z}*"
+  - "Sources/SafeDICore/Generators/{ScopeTable,Seam}*"
   - "Sources/SafeDICore/Models/{Scope,AccessDeclaration,AccessLevel,InstantiableStruct,SeamAccess,SeamSignature,TypeAccessProof,GuardedPlainTypeNames,PlainTypeDeclaration}.swift"
   - "Sources/SafeDIToolLibrary/GenerateCommand.swift"
   - "Tests/**/*{Seam,Hole,UnreadType}*.swift"

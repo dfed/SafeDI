@@ -1963,11 +1963,11 @@ struct SafeDIToolConditionalCompilationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_feature() -> Feature {
-		            let store = if let safeDIBuilder = safeDIOverrides.feature.store { safeDIBuilder() } else { Store() }
-		            return if let safeDIBuilder = safeDIOverrides.feature.safeDIBuilder { safeDIBuilder(store) } else { Feature.mock(store: store) }
+		        func __safeDI_feature(safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {
+		            let store = if let safeDIBuilder = safeDIOverrides.store { safeDIBuilder() } else { Store() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(store) } else { Feature.mock(store: store) }
 		        }
-		        let feature: Feature = __safeDI_feature()
+		        let feature: Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.feature)
 		        return Root(feature: feature)
 		    }
 		}

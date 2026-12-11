@@ -21,14 +21,14 @@
 /// The concrete types whose `SafeDIMockConfiguration` a mock root's tree reads inside a `Sendable` scope, which takes the
 /// `Sendable` form: a type built for a property beneath a `@Sendable` builder function, or beneath what an actor's
 /// initializer is handed, whose configuration has a field (a child built for a property, a default-valued parameter of its
-/// construction, or a cycle it closes). Read from the declarations of the root's world, never from a generator tree, for a
-/// mock root its node records lay out or that has no tree (`MockRootTreeFacts`).
+/// construction, or a cycle it closes). Read from the declarations of the root's world, never from a generator tree, for
+/// every mock root (`MockRootTreeFacts`).
 ///
 /// A place's answer follows from what it is built as, the two bits of context it is built in (inside a `Sendable` scope,
 /// inside an actor's argument), and its subtree as the tree builds it, which differs between places only where a scope of
 /// the subtree closes a cycle on a declaration above it. The tree closes a cycle where a place repeats a declaration on its
-/// path by its cycle key, the property as cycle validation sees it and the concrete type, each by its class
-/// (`ContextStack.entryClosedOn`). So the keys form a graph of their own, the image of the declarations' graph, and a
+/// path by its cycle key, the property as cycle validation sees it and the concrete type, each by its class.
+/// So the keys form a graph of their own, the image of the declarations' graph, and a
 /// declaration whose key is in another component than its parent's is a place whose subtree closes on nothing above it: every
 /// path to a key above it and back would put the two keys in one component. Such a declaration is folded once per context.
 /// A declaration whose key is in its parent's component is laid out per path, as the tree builds it, up to the closers on
@@ -62,6 +62,7 @@ struct TypeFactsSendableConfigurations: Sendable {
 		let graph = OrderedGraph(root: root, edges: instantiatedChildren(of:))
 		let keys = CycleKeys(graph: graph)
 		var folding = Folding(graph: graph, cycleKeyByNode: keys.cycleKeyByNode)
+		let components = KeyComponents(graph: graph, keys: keys, folding: folding)
 		let rootContext = Context(isInsideSendableScope: false, isInsideActorArgument: mockedTypeIsActor)
 		var declarationsToFold = graph.edges(from: 0).map { (node: Int($0), parentContext: rootContext) }
 		// The contexts each declaration was folded in, a bit each.
@@ -73,7 +74,7 @@ struct TypeFactsSendableConfigurations: Sendable {
 			foldedContexts[node] |= parentContext.bit
 			statesFolded += 1
 			if keys.keyIsOnCycle[Int(keys.cycleKeyByNode[node])] {
-				declarationsToFold += folding.foldPaths(from: node, parentContext: parentContext, componentByKey: keys.componentByKey)
+				declarationsToFold += folding.foldPaths(from: node, parentContext: parentContext, componentByKey: keys.componentByKey, foldsBeneathSendableWrappersByKey: components.summaries[Int(keys.componentByKey[Int(keys.cycleKeyByNode[node])])].keysBuildAlike)
 			} else {
 				// No closer beneath closes on it, so its builder function is `@Sendable` only for its own wrapper.
 				let buildsInSendableFunction = folding.isSendableWrapper(node)
@@ -82,6 +83,7 @@ struct TypeFactsSendableConfigurations: Sendable {
 			}
 		}
 		GenerationWork.record(graph.nodes.count + statesFolded, by: .foldingMockSendableConfigurations)
+		GenerationWork.record(folding.placesLaidOut, by: .layingOutMockRootSendableNamesPerPath)
 		return folding.typeNames
 	}
 
@@ -178,6 +180,9 @@ struct TypeFactsSendableConfigurations: Sendable {
 		let cycleKeyByNode: [Int32]
 		var constructions = ScopeGenerator.MockConstructions()
 		var typeNames = Set<String>()
+		/// The places `foldPaths(from:parentContext:componentByKey:foldsBeneathSendableWrappersByKey:)` laid out, and the
+		/// keys its folds by key reached, which `GenerationWork` counts.
+		var placesLaidOut = 0
 
 		func isSendableWrapper(_ node: Int) -> Bool {
 			builtProperty(of: node).propertyType.isSendable
@@ -194,8 +199,7 @@ struct TypeFactsSendableConfigurations: Sendable {
 			return instantiable.declarationType == .actorType && !instantiable.mockReturnTypeIsCompatible(withPropertyType: builtProperty(of: node).typeDescription.asInstantiatedType)
 		}
 
-		/// Folds one place of `node`, built in `parentContext`, and returns the context it hands its children, as
-		/// `ScopeGenerator.sendableConfigurationTypeNames(ofMockRootOf:)` treats a child.
+		/// Folds one place of `node`, built in `parentContext`, and returns the context it hands its children.
 		mutating func fold(_ node: Int, parentContext: Context, buildsInSendableFunction: Bool, closesCycle: Bool) -> Context {
 			let declaration = graph.nodes[node]
 			let property = builtProperty(of: node)
@@ -231,17 +235,25 @@ struct TypeFactsSendableConfigurations: Sendable {
 
 		/// Folds `start`, which is on a cycle of keys, in `parentContext`, laying its places out per path up to the places
 		/// that close a cycle and the declarations of another component of keys, and returns those declarations, each with
-		/// the context it is built in.
-		mutating func foldPaths(from start: Int, parentContext: Context, componentByKey: [Int32]) -> [(node: Int, parentContext: Context)] {
+		/// the context it is built in. Where `foldsBeneathSendableWrappersByKey`, which holds only where each key's
+		/// declarations build the same children, a place built for a `Sendable` wrapper is folded by key
+		/// (`foldByKey(beneath:of:component:componentByKey:)`) instead of laying out the paths beneath it: everything beneath it is
+		/// built inside a `Sendable` scope, which every later context keeps, so a declaration of another component it reaches
+		/// names the same types whatever the rest of the context it is handed.
+		mutating func foldPaths(from start: Int, parentContext: Context, componentByKey: [Int32], foldsBeneathSendableWrappersByKey: Bool) -> [(node: Int, parentContext: Context)] {
 			let component = componentByKey[Int(cycleKeyByNode[start])]
 			var places = [PathPlace(node: start, parent: -1, closedOn: -1)]
 			// The declarations of other components each place builds, in edge order.
 			var exits = [[Int]()]
+			// The folds by key of the places built for a `Sendable` wrapper, by place.
+			var foldsByKey = [Int: FoldByKey]()
 			// Places are laid out parents first, so a place's children follow it.
 			var next = 0
 			while next < places.count {
 				let place = places[next]
-				if place.closedOn < 0 {
+				if place.closedOn < 0, foldsBeneathSendableWrappersByKey, isSendableWrapper(place.node) {
+					foldsByKey[next] = foldByKey(beneath: next, of: places, component: component, componentByKey: componentByKey)
+				} else if place.closedOn < 0 {
 					for target in graph.edges(from: place.node) {
 						let targetKey = cycleKeyByNode[Int(target)]
 						var ancestor = Int32(next)
@@ -258,6 +270,7 @@ struct TypeFactsSendableConfigurations: Sendable {
 				}
 				next += 1
 			}
+			placesLaidOut += places.count + foldsByKey.values.reduce(0) { $0 + $1.keysReached }
 			// What cycle closings give each place, children first: the places above it closed on beneath it, and those referred
 			// to from a `@Sendable` builder function beneath it (`ScopeGenerator.cycleClosings`). A declaration of another
 			// component closes on nothing above it, so it adds nothing.
@@ -271,6 +284,11 @@ struct TypeFactsSendableConfigurations: Sendable {
 					if isSendableWrapper(place.node) {
 						referencedFromSendableFunction[index] = [place.closedOn]
 					}
+				} else if let foldByKey = foldsByKey[index] {
+					// It builds in a `@Sendable` function, its own wrapper's, so every place it closes on is referred to from it.
+					buildsInSendableFunction[index] = true
+					closedOnBeneath[index] = foldByKey.closedOn
+					referencedFromSendableFunction[index] = foldByKey.closedOn
 				} else {
 					let builds = isSendableWrapper(place.node) || referencedFromSendableFunction[index].contains(Int32(index))
 					buildsInSendableFunction[index] = builds
@@ -298,8 +316,64 @@ struct TypeFactsSendableConfigurations: Sendable {
 				)
 				contexts.append(context)
 				declarationsOfOtherComponents += exits[index].map { (node: $0, parentContext: context) }
+				if let foldByKey = foldsByKey[index] {
+					typeNames.formUnion(foldByKey.typeNames)
+					declarationsOfOtherComponents += foldByKey.exits.map { (node: $0, parentContext: context) }
+				}
 			}
 			return declarationsOfOtherComponents
+		}
+
+		/// What the places beneath a place built inside a `Sendable` scope give the fold (`foldByKey(beneath:of:component:componentByKey:)`).
+		private struct FoldByKey {
+			/// The places above it that a place beneath it closes a cycle on.
+			var closedOn = Set<Int32>()
+			/// The concrete types of the places beneath it, each inside a `Sendable` scope and needing its configuration.
+			var typeNames = Set<String>()
+			/// The declarations of other components the places beneath it build, each inside a `Sendable` scope.
+			var exits = [Int]()
+			/// The keys of the places beneath it that close on nothing, it included.
+			var keysReached = 0
+		}
+
+		/// Folds the places beneath `index` of `places`, a place of `component` built for a `Sendable` wrapper whose keys'
+		/// declarations each build the same children, without laying them out: every place beneath it is inside a
+		/// `Sendable` scope, so each place's configuration is read in the `Sendable` form wherever it needs one, and only
+		/// which declarations the paths beneath it reach matters, not which paths reach them.
+		///
+		/// A path beneath it repeats no key and closes a cycle where it reaches a key on it. The declarations of a key build
+		/// the same children, so the keys of the places that close on nothing are those reachable from its key in the
+		/// keys' graph of `component` without the keys of the places above it: a shortest path to one repeats no key. Each
+		/// such place builds a child, a declaration of its component, so it needs its configuration; a place that closes a
+		/// cycle needs its configuration too, and one that closes on a place beneath `index` has a type already reached.
+		/// The places above it closed on are those whose keys an edge from a reached key leads to, and the declarations of
+		/// other components those the reached keys build.
+		private func foldByKey(beneath index: Int, of places: [PathPlace], component: Int32, componentByKey: [Int32]) -> FoldByKey {
+			var placeByKeyAbove = [Int32: Int32]()
+			var ancestor = places[index].parent
+			while ancestor >= 0 {
+				placeByKeyAbove[cycleKeyByNode[places[Int(ancestor)].node]] = ancestor
+				ancestor = places[Int(ancestor)].parent
+			}
+			var fold = FoldByKey()
+			var reachedKeys: Set<Int32> = [cycleKeyByNode[places[index].node]]
+			var nodesToVisit = [places[index].node]
+			while let node = nodesToVisit.popLast() {
+				fold.typeNames.insert(graph.nodes[node].scope.instantiable.concreteInstantiable.asSource)
+				for target in graph.edges(from: node) {
+					let targetKey = cycleKeyByNode[Int(target)]
+					if let above = placeByKeyAbove[targetKey] {
+						fold.closedOn.insert(above)
+						fold.typeNames.insert(graph.nodes[Int(target)].scope.instantiable.concreteInstantiable.asSource)
+					} else if componentByKey[Int(targetKey)] != component {
+						fold.exits.append(Int(target))
+					} else if reachedKeys.insert(targetKey).inserted {
+						nodesToVisit.append(Int(target))
+					}
+				}
+			}
+			fold.keysReached = reachedKeys.count
+			return fold
 		}
 	}
 }
@@ -359,6 +433,7 @@ extension TypeFactsSendableConfigurations {
 		var foldCount = 0
 		defer {
 			GenerationWork.record(foldCount, by: .foldingMockWorldsSendableNames)
+			GenerationWork.record(folding.placesLaidOut, by: .layingOutMockWorldsSendableNamesPerPath)
 		}
 		while let (node, isInside) = declarationsToFold.popLast() {
 			guard foldedBits[node] & (isInside ? 2 : 1) == 0 else { continue }
@@ -380,7 +455,7 @@ extension TypeFactsSendableConfigurations {
 				} else {
 					folds.componentsLaidOutPerPath += 1
 					foldCount += 1
-					declarationsToFold += folding.foldPaths(from: node, parentContext: Context(isInsideSendableScope: isInside, isInsideActorArgument: false), componentByKey: keys.componentByKey).map { exit in
+					declarationsToFold += folding.foldPaths(from: node, parentContext: Context(isInsideSendableScope: isInside, isInsideActorArgument: false), componentByKey: keys.componentByKey, foldsBeneathSendableWrappersByKey: summary.keysBuildAlike).map { exit in
 						(node: exit.node, isInside: exit.parentContext.isInsideSendableScope || exit.parentContext.isInsideActorArgument)
 					}
 				}
@@ -438,22 +513,4 @@ extension TypeFactsSendableConfigurations {
 
 		let summaries: [Summary]
 	}
-}
-
-/// The `Sendable` configurations of each mock root the fold finds beside those the walk of its generator tree finds
-/// (`ScopeGenerator.sendableConfigurationTypeNames(ofMockRootOf:)`), handed to `comparesWalk`, which the tests set, never
-/// the tool: the two must be equal on every test and fuzzer graph. Whichever of the two mock generation does not read
-/// (`MockRootTreeFacts`) runs only where it is set.
-public enum TypeFactsSendableConfigurationsObservation {
-	@TaskLocal public static var comparesWalk: TaskLocalFunction<@Sendable (TypeFactsSendableConfigurationsComparison) -> Void>?
-}
-
-/// One mock root's `Sendable` configurations, from the fold and from the walk.
-public struct TypeFactsSendableConfigurationsComparison: Sendable {
-	/// The mocked type.
-	public let root: String
-	/// What mock generation reads: the fold's.
-	public let foldedTypeNames: Set<String>
-	/// What the walk of the root's generator tree finds.
-	public let walkedTypeNames: Set<String>
 }

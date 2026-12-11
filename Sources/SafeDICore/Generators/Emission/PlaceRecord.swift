@@ -61,6 +61,16 @@ struct PlaceRead: Hashable, Sendable {
 	/// Whether the value cannot cross into a `@Sendable` function, so that no function sharing puts its read in one
 	/// captures it.
 	var staysOutsideSendableFunctions = false
+	/// The name the mock root's body reads the value by, where each body that builds the place reads its own name of the
+	/// label and the root's body sees it under the name the mock binds apart (`NodeRecords.labelsReadInRootBody`).
+	var rootBodyLabel: String?
+
+	/// The read as the mock root's body makes it: of `rootBodyLabel`, where the root's body reads the label by a name of its
+	/// own.
+	var readInRootBody: PlaceRead {
+		guard let rootBodyLabel else { return self }
+		return PlaceRead(argumentLabel: argumentLabel, label: rootBodyLabel, property: Property(label: rootBodyLabel, typeDescription: property.typeDescription), source: .binding(label: rootBodyLabel), staysOutsideSendableFunctions: staysOutsideSendableFunctions)
+	}
 }
 
 /// A place that builds `property`.
@@ -80,7 +90,7 @@ struct BuiltPlaceRecord: Sendable {
 	/// The parameters the path key's function takes for a lazy cycle that closes on it.
 	let cycleParameters: [Property]
 	/// What the place's binding passes those parameters.
-	let callCycleArguments: [PlaceRead]
+	var callCycleArguments: [PlaceRead]
 	/// The path key's name of the place's function.
 	let functionName: String
 	let isSendable: Bool
@@ -120,10 +130,32 @@ struct BuiltPlaceRecord: Sendable {
 	/// wrapper's function builds, or the builder an instantiator keeps, a closure that hands the function what it is
 	/// forwarded. A fill of a wrapper's place is such a place (`NodeRecordsObservation.recordsFilledCalls`).
 	var returnsInsteadOfBindingItsWrapper = false
+	/// The optional value a binding reads first, `if let <name> { <name> } else { <call> }`: the value a public mock's
+	/// caller passes for a property its root promotes. A wrapper's function, building the wrapped value, cannot return
+	/// it, and a constant's function would build its children before reading it, so each binding of a call reads it
+	/// first, as the walk does; a constant built in line reads it as its first alternative. `nil` for every other place.
+	var wrapperValueTriedFirst: String?
 	/// The row of the module's shared subtrees the place is built from, or `nil` for a place its world makes of its own.
 	/// Every place built from one row records the same, so a layout can spell the row's function once and replay it in
 	/// another world with that world's names.
 	var row: Int32?
+	/// The labels this place's call passes `nil` though a declaration of each is visible where it is made: a mock root's call
+	/// beneath a required receive of its own type that pins the binding the callee's function reads, where another call of
+	/// that function is not beneath it (`NodeRecords.MockNamesReadApart.namesPassedNilByRootCall`). Its function takes each as
+	/// a parameter, and the call resolves each to none.
+	var labelsCallPassesNil: Set<String> = []
+	/// A line written before this place, which another place's target leads with: the guard line of a call of another
+	/// module's public mock, written before the local its parent binds the call's override closure to, as the walk writes
+	/// it (`NodeRecords`' bound place). `nil` for every other place.
+	var leadingLineBefore: String?
+	/// Whether the place leaves its target's leading line out, since the place before it writes the line
+	/// (`leadingLineBefore`).
+	var omitsTargetLeadingLine = false
+
+	/// The line written before the place's construction, or before its builder function.
+	var leadingLine: String? {
+		leadingLineBefore ?? (omitsTargetLeadingLine ? nil : target.leadingLine)
+	}
 
 	/// The statement the place's builder function begins with, before its children.
 	var leadingStatement: CallGuard? {
@@ -157,7 +189,7 @@ struct BuiltPlaceRecord: Sendable {
 	/// still names the parameter and its type: a member of a value, or a call of one, which the construction evaluates
 	/// once, where the argument is passed.
 	var argumentValues: [Int: ValuePath] {
-		get { sharingFields?.argumentValues ?? [:] }
+		get { sharingFields?.argumentValues ?? [Int: ValuePath]() }
 		set { sharingFields = PlaceSharingFields(passedArguments: passedArguments, constructionValue: constructionValue, alternatives: alternatives, argumentValues: newValue, functionReturnType: functionReturnType) }
 	}
 
@@ -208,7 +240,7 @@ struct ClosingPlaceRecord: Sendable {
 	/// The properties the place's wrapper forwards, sorted.
 	let forwardedProperties: [Property]
 	/// What the place passes the parameters of the function it calls.
-	let cycleArguments: [PlaceRead]
+	var cycleArguments: [PlaceRead]
 	/// What the place hands the passed arguments of the function it calls (`BuiltPlaceRecord.passedArguments`), in order.
 	/// Unlike a built place's, these and their count are part of the closer's structural key: the closer's call must match
 	/// the function it closes on.
@@ -220,10 +252,19 @@ struct ClosingPlaceRecord: Sendable {
 	/// Whether the place is a member of a loop of builders wrapped again inside a sibling's function
 	/// (`ScopeGenerator.LoopRebinding`).
 	var rebindsLoopMember = false
+	/// Whether the place makes again a member of a loop of builders that its parent's body builds through the member's
+	/// own function, declared where its place is, as a call of a seam is (`NodeRecords.init`'s loop members), never through
+	/// a `_received` function: a `_received` function that holds the place stays where its statement is
+	/// (`CallingFunction.isDeclaredWhereEveryFunctionIs`), in sight of that function.
+	var callsFunctionDeclaredWhereItsPlaceIs = false
 	/// Where the place rebinds a rename of the loop member `property` (`ScopeGenerator.LoopRebinding`), the rename's own
 	/// property, which the place declares, with its type annotated, bound to the wrapper made again of the member's function;
 	/// `nil` for every other place.
 	var rebindsRenameAs: Property?
+	/// The optional value the place's binding reads first, `if let <name> { <name> } else { <wrapper> }`: the member a
+	/// public mock's caller passes for a loop member its root promotes, which every rebinding of the member reads, as the
+	/// root's binding does (`BuiltPlaceRecord.wrapperValueTriedFirst`). `nil` for every other place.
+	var wrapperValueTriedFirst: String?
 
 	/// The property the place declares: the rename it rebinds, or else `property`.
 	var boundProperty: Property {
@@ -269,15 +310,52 @@ struct AliasPlaceRecord: Sendable {
 	var reads: [PlaceRead]?
 	/// The labels the text binds besides `property`, which code after it may read.
 	var otherBindings = [Property]()
-	/// Whether the text binds payloads of a seam's loop of builders before the loop's first member, or the box that holds
-	/// them (`ScopeGenerator`'s `valuesBindingPlacesByLoop`, `SeamLoopPayloads`), which the type key lays out only where
-	/// the path key writes the loop once (`TypeKeyLayout.holdsLoopPayloadBindings`).
-	var bindsLoopPayloads = false
 	/// Whether the rename reads `fulfillingProperty` only if available where the path key binds it optionally, so the
 	/// text takes `nil` and requires nothing of the function it is in: the path key takes that cycle parameter
 	/// optionally. A rename only if available of a value the path holds non-optional is written for that value, and
 	/// requires it.
 	var readsOnlyIfAvailable = false
+	/// Whether the place binds its label to `nil` and reads nothing, so a read that resolves to it reads `nil`, which the
+	/// path key's look-up gives as no declaration (`TypeKeyLayout.normalized(_:)`): a mock's binding to `nil` of a
+	/// receive a required receive pins (`NodeRecords.MockReceiveBoundAgain`).
+	var bindsNil = false
+	/// The text of a rename only if available, bound to `nil`, for a place where no declaration answers its fulfilling
+	/// label, as 2.4.6 writes it there: the variant's one record binds the label for every call of its function, and a
+	/// call that sees no declaration of it, as one made before the label is bound or outside the loop whose member
+	/// declares it, finds none at its place (`OnlyIfAvailableAnswers`). The type key writes it only where its look-up
+	/// finds no declaration (`TypeKeyLayout.spelledStatement(_:inClass:at:)`), which the path key's look-up confirms
+	/// (`checkEveryRead`). `nil` for a rename with no fulfilling label, a required one, or one called as an autoclosure.
+	var textBoundToNil: String?
+	/// The text of a rename that reads a lazy wrapper's instance through the optional parameter of its function, which a call
+	/// that sees no wrapper passes `nil` (`text`), for a place where the wrapper is a non-optional declaration, which has no
+	/// optional to read through: a class the layout gives no such parameter, its look-up finding the wrapper itself
+	/// (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for every other rename.
+	var textReadingDeclaredWrapper: String?
+	/// The text of a mock's property nothing fulfills, bound to `nil`, for a place in a `@Sendable` function, as the walk
+	/// writes it there, while `text` binds `mock()`'s override of it elsewhere: one declaration can be built by bodies inside
+	/// and outside `@Sendable` functions, and the override is not `Sendable`
+	/// (`NodeRecords.mockUnavailableDependencyRecord(of:in:)`). The type key writes it where the class that holds the place is
+	/// `@Sendable` (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other place.
+	var textInsideSendableFunctions: String?
+	/// The text of a rename that reads a lazy wrapper's instance through the optional parameter a function takes from its
+	/// calls (`x?.instance ?? nil`), reading it from a non-optional wrapper (`x.instance`), for a place where the type key's
+	/// look-up finds the label declared non-optional: a `@Sendable` copy of the function that only calls handing the wrapper
+	/// reach takes it non-optional (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other rename.
+	var textReadingNonOptionalWrapper: String?
+	/// The text of a rename whose `text` reads a lazy wrapper's instance, reading its fulfilling label as a value instead,
+	/// for a place where the type key's look-up finds the label declared as a value: a cycle member's function that takes
+	/// the label as a value, as it does where one call holds the wrapper and another the value
+	/// (`TypeKeyLayout.parameterType(combining:)`), as 2.4.6 writes it there
+	/// (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other rename.
+	var textReadingValue: String?
+	/// `textReadingValue` for a place where the look-up finds the label declared as an optional value, where an erased
+	/// rename maps the value (`(x as X?).map { … }`) and so spells it otherwise; `nil` where the two spell alike.
+	var textReadingOptionalValue: String?
+	/// The text of a rename whose `text` reads a non-optional lazy wrapper's instance, reading it through the optional
+	/// instead (`x?.instance`), for a place where the type key's look-up finds the wrapper declared optional: a cycle
+	/// member's function that takes the wrapper optionally, as it does where a call passes `nil`
+	/// (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other rename.
+	var textReadingOptionalWrapper: String?
 	/// The names of the functions the text calls, compared as text: where sharing would name a callee apart, the engine
 	/// rewrites the name in the text or keeps the place one per path, never assuming the name stays.
 	var calledFunctionNames = [String]()
@@ -293,7 +371,7 @@ struct AliasPlaceRecord: Sendable {
 	var listsEveryRootFunctionOfPlan = false
 	/// The names of the functions a seam call's text declares inside its builder function: the fills and dispatchers it
 	/// keeps in place rather than leaving to the root, and the level functions a builder argument's closure declares
-	/// (`BuilderCallArgument.levelFunctionNames`). The text calls them where it declares them, so nothing outside the text
+	/// (`LevelsWithoutScope`). The text calls them where it declares them, so nothing outside the text
 	/// reads them, and none is among `declaredFunctionNames` or `calledFunctionNames`.
 	var keptFunctionNames = [String]()
 	/// The call the engine spells where the place is written, in place of `text`, which it equals; `nil` where the engine
@@ -304,6 +382,10 @@ struct AliasPlaceRecord: Sendable {
 	/// the engine plans. Where it is set, `text` is the binding alone, which the engine writes after the function it
 	/// spells.
 	var function: CallingFunction?
+	/// Whether the place declares its function and binds no wrapper around it: no statement after it reads the wrapper,
+	/// and a call elsewhere calls the function (`NodeRecords`' mock place of a loop member that takes its level's
+	/// overrides).
+	var bindsNothing = false
 }
 
 /// A function whose body is a call of another function (`AliasPlaceRecord.function`):
@@ -316,21 +398,61 @@ final class CallingFunction: Sendable {
 	let parameters: [Property]
 	let typesDeclaredEscaping: Set<TypeDescription>
 	let returnType: TypeDescription
+	/// The statements before the call: each a member of the function's loop of builders made again, a call of that
+	/// member's own `_received` function, which the call's cycle arguments read in place of the declarations around the
+	/// function.
+	let rebindings: [ClosingPlaceRecord]
 	/// The call the body returns: a closing place on the function it calls, whose cycle arguments read the declarations
 	/// around the function.
 	let returnedCall: ClosingPlaceRecord
 	/// Whether the wrapper the place binds around the function erases what it returns, which the engine spells after
 	/// the function (`TypeKeyBody.spelledBinding(ofFunctionOf:)`): the place's text is empty.
 	let bindingIsErased: Bool
+	/// What a mock's place hands the member's function beside what the wrapper forwards (the places entered, a level's
+	/// overrides), and what it hands each mate its rebindings make again, named apart
+	/// (`NodeRecords.receivedFunctionParameterName(of:rebinding:)`): the function takes them as parameters of its own,
+	/// after `parameters`, and is declared where every other function is (`TypeKeyLayout.isHoistedCallingFunctionClass`).
+	/// The binding passes each its value, read where the place is, and a mate's rebinding what its own function holds.
+	let bindingArguments: [PassedArgument]
 
-	init(name: String, isSendable: Bool, parameters: [Property], typesDeclaredEscaping: Set<TypeDescription>, returnType: TypeDescription, returnedCall: ClosingPlaceRecord, bindingIsErased: Bool) {
+	/// Whether the function is declared where every other function is (`TypeKeyLayout.isHoistedCallingFunctionClass`): it
+	/// takes what its binding hands it as parameters (`bindingArguments`), or reads nothing of the body its statement is
+	/// in, each value its rebindings and its returned call read being a mate an earlier rebinding makes again.
+	/// Declared there, the function is found by every function that calls it by name: a mate's function the type key
+	/// declares beside the body's own, at a level that holds no place of the member (`rebindingCalls(of:)`).
+	var isDeclaredWhereEveryFunctionIs: Bool {
+		guard bindingArguments.isEmpty else { return true }
+		guard !rebindings.contains(where: \.callsFunctionDeclaredWhereItsPlaceIs) else { return false }
+		var reboundLabels = Set<String>()
+		for rebinding in rebindings {
+			guard rebinding.cycleArguments.allSatisfy({ Self.readsNothingOfTheBody($0, reboundLabels: reboundLabels) }) else { return false }
+			reboundLabels.insert(rebinding.property.label)
+		}
+		return returnedCall.cycleArguments.allSatisfy { Self.readsNothingOfTheBody($0, reboundLabels: reboundLabels) }
+	}
+
+	/// Whether `read` is of a mate an earlier rebinding makes again. A read of anything else, `nil` too, keeps the function
+	/// where its statement is, as every such function was declared before.
+	private static func readsNothingOfTheBody(_ read: PlaceRead, reboundLabels: Set<String>) -> Bool {
+		guard case let .binding(label) = read.source else { return false }
+		return reboundLabels.contains(label)
+	}
+
+	/// The parameters the function takes of `bindingArguments`.
+	var passedParameters: [Property] {
+		bindingArguments.map { Property(label: $0.parameterName, typeDescription: $0.type) }
+	}
+
+	init(name: String, isSendable: Bool, parameters: [Property], typesDeclaredEscaping: Set<TypeDescription>, returnType: TypeDescription, rebindings: [ClosingPlaceRecord], returnedCall: ClosingPlaceRecord, bindingIsErased: Bool, bindingArguments: [PassedArgument] = []) {
 		self.name = name
 		self.isSendable = isSendable
 		self.parameters = parameters
 		self.typesDeclaredEscaping = typesDeclaredEscaping
 		self.returnType = returnType
+		self.rebindings = rebindings
 		self.returnedCall = returnedCall
 		self.bindingIsErased = bindingIsErased
+		self.bindingArguments = bindingArguments
 	}
 }
 
@@ -493,7 +615,7 @@ struct ConstructionAlternative: Sendable {
 	/// The name the closure is bound to where it is optional; `nil` where it is not, and is used as read.
 	let bindingName: String?
 	/// Values that must be `nil` for the closure to be used: a builder a public mock's caller hands a place built inline is
-	/// used only where the place's own override is not set (`HoleBuilder.inlinePlaceValue`).
+	/// used only where the place's own override is not set (`NodeRecords.readingInlinePlaceBuilder(_:of:variant:in:)`).
 	let requiresAbsent: [ValuePath]
 	/// How the closure gives the place's value.
 	let use: Use
@@ -508,16 +630,30 @@ struct ConstructionAlternative: Sendable {
 	/// construction's arguments: each made of text and of the values the closure is called with at other positions, such as
 	/// a function over a function the place declares, which the construction is passed a struct of.
 	var argumentsMadeOfOtherArguments = [Int: [CalledArgumentPiece]]()
+	/// Whether the closure is tried before the place's body builds anything, where the alternative is the construction's
+	/// first: a builder a public mock's caller hands a place built inline replaces the place whole, so a function that
+	/// builds the place returns the builder's value before it builds the place's children, as the mock's caller tries the
+	/// builder where it makes the place's instantiator (`NodeRecords.readingInlinePlaceBuilder(_:of:variant:in:)`).
+	var isTriedBeforeChildren = false
 
 	enum Use: Hashable, Sendable {
 		/// Called with the values of the construction's arguments, by position.
 		case calledWithConstructionArguments
 		/// Called with no arguments.
 		case calledWithNoArguments
+		/// Called with the values of the construction's arguments at these positions alone, in this order.
+		case calledWithArguments(at: [Int])
+		/// Called with one tuple of the values of the construction's arguments at these positions, in this order, each
+		/// labeled as its argument: a builder of a wrapper whose built type forwards more than one value takes them as one
+		/// tuple, its `ForwardedProperties`.
+		case calledWithTupleOfArguments(at: [Int])
 		/// The value itself, once it is bound: `if let <bindingName> { <bindingName> }`.
 		case boundValue
 		/// Handed to the place's wrapper of this type, which calls it with what it forwards.
 		case wrapped(in: TypeDescription)
+		/// No closure: the closure is a flag, and where it is set the place is the construction itself, called with only
+		/// the arguments at these positions, which leaves the others to their defaults.
+		case constructionWhenSet(keepingArgumentsAt: [Int])
 	}
 }
 

@@ -23,7 +23,7 @@ extension DependencyTreeGenerator {
 	/// can pass (`UnpassableCycleLabel`), read from the scopes alone, once per scope, whatever the number of paths
 	/// through them.
 	///
-	/// `CycleParameter.parameters` finds a label unpassable only among the labels a scope between the function and one
+	/// `CycleParameter.property(passing:requiredForms:)` finds a label unpassable only among the labels a scope between the function and one
 	/// of its cycle-closing scopes declares, and only where the function's body receives the label in two or more
 	/// forms: one form is always the parameter's, or the form the parameter was made optional from. Both the declaring
 	/// scope and every receiver are scopes of the tree, so a tree none of whose declared labels its scopes receive in
@@ -56,5 +56,27 @@ extension DependencyTreeGenerator {
 		}
 		GenerationWork.record(visitedScopes.count, by: step)
 		return declaredLabels.contains { (receivedFormsByLabel[$0]?.count ?? 0) > 1 }
+	}
+
+	/// `canHoldUnpassableCycleLabel(inTreeRootedAt:)` of the tree a mock root's promotion plan builds, read
+	/// from its own declarations and the subtrees of the children it builds, folded once per map
+	/// (`MockRootCycleSubtrees.CycleLabelReach`): the mock root's own labels and forms are inserted into its children's
+	/// largest sets; the records of a lazy cycle share one subtree, the union of theirs. Each child read and each insert
+	/// counts as `.promotingMockRoot`'s work. Only the map's candidate labels are inserted
+	/// (`MockRootCycleSubtrees.candidateLabels`), so a root whose module receives no label in two forms inserts nothing.
+	static func canHoldUnpassableCycleLabel(inMockTreeOf plan: MockRootPromotionPlan, rows: some PromotionRows) -> Bool {
+		let children = plan.rootChildren(rows: rows)
+		var ownDeclaredLabels = plan.rootRecord.declaredLabels
+		for promotedChild in plan.promoted {
+			ownDeclaredLabels.insert(promotedChild.property.label)
+		}
+		let ownReceivedForms = MockRootCycleSubtrees.CycleLabelReach.receivedForms(of: plan.instantiable)
+		// Every child is a record of the map, which folds every record's subtree, a cycle's included.
+		let childReaches = children.compactMap { rows.cycleSubtrees.subtree(of: $0.record)?.reach }
+		GenerationWork.record(children.count, by: .promotingMockRoot)
+		var inserted = 0
+		let reach = MockRootCycleSubtrees.CycleLabelReach(ownDeclaredLabels: ownDeclaredLabels.sorted(), ownReceivedForms: ownReceivedForms, children: childReaches, keepingLabelsIn: rows.cycleSubtrees.candidateLabels, inserted: &inserted)
+		GenerationWork.record(inserted, by: .promotingMockRoot)
+		return reach.holdsUnpassableCycleLabel
 	}
 }

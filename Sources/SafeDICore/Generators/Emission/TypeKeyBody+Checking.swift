@@ -46,6 +46,8 @@ extension TypeKeyLayout {
 		while case let .read(owner, label) = declaration, !bodies[instance(ofClass: owner, enclosing: body)].cycleParameterLabels.contains(label) {
 			let place = instance(ofClass: owner, enclosing: body)
 			let parent = bodies[place].parent
+			// A call that passes `nil` for the label (`labelsPassedNilByCall`) hands the parameter no declaration.
+			guard labelsPassedNilByCall[[parent, bodies[place].position]]?.contains(label) != true else { return PathValue.none }
 			declaration = typeLookUp(label, inClass: classByBody[parent], before: bodies[place].position)
 			body = parent
 		}
@@ -65,6 +67,9 @@ extension TypeKeyLayout {
 	func normalized(_ value: PathValue) -> PathValue {
 		if case let .cycleParameter(body, label) = value, let passed = normalizedCycleParameters[body]?[label] {
 			passed
+		} else if case let .statement(body, index) = value, case let .alias(record) = bodies[body].statements[index], record.bindsNil {
+			// A binding to `nil` that reads nothing is read as `nil`, as the path key reads a label no declaration answers.
+			PathValue.none
 		} else {
 			value
 		}
@@ -115,70 +120,97 @@ extension TypeKeyLayout {
 	/// `checkEveryRead()` past normalizing the cycle parameters, which mutates nothing: a mutating function copies the whole
 	/// layout for each closure it makes over `self`.
 	private func everyReadChecks() -> Bool {
-		// Whether each read is `nil` in every member of its class, asked once per class rather than once per member: the
-		// answer is the class's, and asking it for every member walked every member again.
-		var isNilByRead = [NilReadKey: Bool]()
+		// Which reads of each statement are `nil` in every member of its class, asked once per class and statement rather
+		// than once per member and read: the answer is the class's, and asking it for every read copied the statement's
+		// record again for each.
+		var nilReadsByStatement = [NilReadsKey: [Bool]]()
+		// The spelling of each declaration's type, which a text place's reads compare, asked once per declaration: asking it
+		// for every read copied the declaring statement's record again for each.
+		var spellings = TypeSpellings()
 		// The module's pass of rows checks no call its root makes: each world checks its own calls of the rows.
 		for body in bodies.indices where !(isModulePass && body == 0) && skeletonsByBody[body] == nil {
 			let owner = classByBody[body]
 			let statements = bodies[body].statements
 			if let record = bodies[body].record {
+				let key = NilReadsKey(owner: owner, statement: -1)
+				let isNil = nilReadsByStatement[key] ?? argumentsNilAtEveryMember(owner: owner, count: record.arguments.count)
+				nilReadsByStatement[key] = isNil
 				for (position, argument) in record.arguments.enumerated() where record.argumentValues[position] == nil {
-					let key = NilReadKey(owner: owner, statement: -1, position: position)
-					let isNil: Bool
-					if let known = isNilByRead[key] {
-						isNil = known
-					} else {
-						isNil = isNilAtEveryMember(owner: owner) { $0.arguments[position] }
-						isNilByRead[key] = isNil
-					}
-					guard checkRead(argument, inBody: body, before: statements.count, owner: owner, isNilAtEveryMember: isNil) else { return false }
+					guard checkRead(argument, inBody: body, before: statements.count, owner: owner, isNilAtEveryMember: isNil[position]) else { return false }
 				}
 			}
 			for (index, statement) in statements.enumerated() {
 				switch statement {
 				case let .inline(record):
+					let key = NilReadsKey(owner: owner, statement: index)
+					let isNil = nilReadsByStatement[key] ?? readsNilAtEveryMember(owner: owner, statementAt: index, count: record.arguments.count) { statement in
+						guard case let .inline(record) = statement else { return nil }
+						return record.arguments
+					}
+					nilReadsByStatement[key] = isNil
 					for position in record.arguments.indices where record.argumentValues[position] == nil {
-						let key = NilReadKey(owner: owner, statement: index, position: position)
-						let isNil: Bool
-						if let known = isNilByRead[key] {
-							isNil = known
-						} else {
-							isNil = isNilAtEveryMember(owner: owner, inlineStatement: index, argument: position)
-							isNilByRead[key] = isNil
-						}
-						guard checkRead(record.arguments[position], inBody: body, before: index, owner: owner, isNilAtEveryMember: isNil) else { return false }
+						guard checkRead(record.arguments[position], inBody: body, before: index, owner: owner, isNilAtEveryMember: isNil[position]) else { return false }
 					}
 				case let .alias(record):
-					for position in record.listedReads.indices {
-						let key = NilReadKey(owner: owner, statement: index, position: position)
-						let isNil: Bool
-						if let known = isNilByRead[key] {
-							isNil = known
-						} else {
-							isNil = isNilAtEveryMember(owner: owner, aliasStatement: index, read: position)
-							isNilByRead[key] = isNil
-						}
-						guard checkRead(record.listedReads[position], inBody: body, before: index, owner: owner, isNilAtEveryMember: isNil),
-						      isNil || readsDeclarationOfSameType(record.listedReads[position], inBody: body, before: index, owner: owner)
-						else { return false }
+					let key = NilReadsKey(owner: owner, statement: index)
+					let isNil = nilReadsByStatement[key] ?? readsNilAtEveryMember(owner: owner, statementAt: index, count: record.listedReads.count) { statement in
+						guard case let .alias(record) = statement else { return nil }
+						return record.listedReads
+					}
+					nilReadsByStatement[key] = isNil
+					// A read that is `nil` at every member checks; any other reads in the type key's code the declaration it reads
+					// in the path key's, of the type spelled alike there. The engine adds `.instance` only to the reads it spells,
+					// so where two places of one function hand it a value and its `LazilyInstantiated`, the merged function's
+					// wrapper would reach the text unread. The types are compared by exact spelling (`any P` and `P`,
+					// `Optional<X>` and `X?`, differ), which is what text copied as written needs: a looser match would only share
+					// more places, never one the copy reads alike.
+					for position in record.listedReads.indices where !isNil[position] {
+						let read = record.listedReads[position]
+						let expected = normalized(pathValue(of: read, inBody: body, before: index))
+						// A read of the statement's own label is its own initializer's, which its declaration does not hide: a text
+						// place that builds the root's type again and hands it the label's declaration above it reads that one, as
+						// the path key's look-up climbs past the statement.
+						let declaration = typeLookUp(read.label, inClass: owner, before: index, readByStatementsOwnInitializer: read.label == record.property.label)
+						guard normalized(evaluate(declaration, inBody: body)) == expected else { return false }
+						// The values are equal, so a receiver that declares the read optional reads a declaration of its optional
+						// type as the path key's code reads the value, or `nil` where that code has no declaration.
+						let spelling = spellings.spelling(of: declaration, label: read.label, in: self)
+						let expectedSpelling = spellings.spelling(of: expected, label: read.label, in: self)
+						let receivedType = read.property.typeDescription
+						guard spelling == expectedSpelling || (receivedType.isOptional && spelling == receivedType.asSource && (expectedSpelling == nil || expectedSpelling == receivedType.unwrapped.asSource)) else { return false }
 					}
 					guard let fulfillingProperty = record.fulfillingProperty else { continue }
 					let expected = normalized(lookUp(fulfillingProperty.label, inBody: body, before: index))
-					let declaration = typeLookUp(fulfillingProperty.label, inClass: owner, before: index)
+					let declaration = typeLookUp(fulfillingProperty.label, inClass: owner, before: index, readByStatementsOwnInitializer: true)
+					// A rename only if available whose look-up finds no declaration that provides a form it reads, where the path key
+					// finds none either, is bound to `nil` (`spelledStatement(_:inClass:at:)`).
+					if record.textBoundToNil != nil,
+					   Self.givesRenameNoValue(declaration == .none ? nil : type(of: declaration, label: fulfillingProperty.label), renaming: fulfillingProperty),
+					   Self.givesRenameNoValue(expected == .none ? nil : type(of: expected, label: fulfillingProperty.label), renaming: fulfillingProperty)
+					{
+						continue
+					}
+					// A rename only if available binds an optional, from a value or from `nil`, whichever it is handed: where the
+					// class's function takes the fulfilling label as an optional parameter, each call passing its own answer, a
+					// member whose call passes `nil` or a declaration of the unwrapped type reads what the parameter holds, the
+					// value the path key's rename binds there, wrapped as the optional the rename declares.
 					guard normalized(evaluate(declaration, inBody: body)) == expected,
 					      let typeModeType = type(of: declaration, label: fulfillingProperty.label),
-					      let pathType = type(of: expected, label: fulfillingProperty.label),
-					      typeModeType.asSource == pathType.asSource
+					      Self.renameReads(expected: expected, ofType: type(of: expected, label: fulfillingProperty.label), throughParameterOfType: typeModeType, declaration: declaration, bindingOptional: record.property.typeDescription.isOptional)
 					else { return false }
 				case let .function(record, _):
-					// The function takes no parameters (`callingFunctionsTakeNoParameters`), so only what its statement lists is
-					// read here; its own statements are its body's, checked as every body's are.
+					// What its statement lists is read here; what it hands the function for the labels the function takes from its
+					// callers (`labelsTakenFromCallers(byCallingFunctionOf:)`) is what the function's own calls are checked to pass
+					// (`checkCall`), each read where the statement is (`evaluate(_:inBody:)`); its own statements are its body's,
+					// checked as every body's are.
+					let key = NilReadsKey(owner: owner, statement: index)
+					let isNil = nilReadsByStatement[key] ?? readsNilAtEveryMember(owner: owner, statementAt: index, count: record.listedReads.count) { statement in
+						guard case let .function(record, _) = statement else { return nil }
+						return record.listedReads
+					}
+					nilReadsByStatement[key] = isNil
 					for position in record.listedReads.indices {
-						let key = NilReadKey(owner: owner, statement: index, position: position)
-						let isNil = isNilByRead[key] ?? isNilAtEveryMember(owner: owner, functionStatement: index, read: position)
-						isNilByRead[key] = isNil
-						guard checkRead(record.listedReads[position], inBody: body, before: index, owner: owner, isNilAtEveryMember: isNil) else { return false }
+						guard checkRead(record.listedReads[position], inBody: body, before: index, owner: owner, isNilAtEveryMember: isNil[position]) else { return false }
 					}
 				case let .built(child):
 					// A place that declares only its function makes no call of it: its closers' calls are checked.
@@ -191,55 +223,94 @@ extension TypeKeyLayout {
 		return true
 	}
 
-	/// A read of a class's statement at `statement` (-1 for the arguments of the class's own place), the read at
-	/// `position` of it.
-	struct NilReadKey: Hashable {
+	/// Whether a rename reads, through the type key's declaration of its fulfilling label, the value its path key reads:
+	/// one of the same type, or, for a rename only if available (`bindingOptional`) whose class's function takes the label
+	/// as an optional parameter (`.read`), `nil` or a declaration of the parameter's unwrapped type, which the call passes.
+	static func renameReads(expected: PathValue, ofType pathType: TypeDescription?, throughParameterOfType typeModeType: TypeDescription, declaration: TypeDeclaration, bindingOptional: Bool) -> Bool {
+		if let pathType, typeModeType.asSource == pathType.asSource {
+			return true
+		}
+		guard bindingOptional, case .read = declaration, typeModeType.isOptional else { return false }
+		guard let pathType else { return expected == .none }
+		return typeModeType.unwrapped.asSource == pathType.asSource
+	}
+
+	/// A class's statement at `statement`, or -1 for the arguments of the class's own place.
+	struct NilReadsKey: Hashable {
 		let owner: Int
 		let statement: Int
-		let position: Int
 	}
 
-	func isNilAtEveryMember(owner: Int, read: (BuiltPlaceRecord) -> PlaceRead) -> Bool {
-		guard owner != 0 else { return false }
+	/// The spelling of the type of each declaration a text place's reads compare, by the declaration and the label read.
+	struct TypeSpellings {
+		private var byTypeDeclaration = [TypeDeclarationRead: String?]()
+		private var byPathValue = [PathValueRead: String?]()
+
+		/// The spelling of the type of `declaration` in the type key's code, read as `label`.
+		mutating func spelling(of declaration: TypeDeclaration, label: String, in layout: TypeKeyLayout) -> String? {
+			let key = TypeDeclarationRead(declaration: declaration, label: label)
+			if let known = byTypeDeclaration[key] {
+				return known
+			} else {
+				let spelling = layout.type(of: declaration, label: label)?.asSource
+				byTypeDeclaration[key] = spelling
+				return spelling
+			}
+		}
+
+		/// The spelling of the type of `value` in the path key's code, read as `label`.
+		mutating func spelling(of value: PathValue, label: String, in layout: TypeKeyLayout) -> String? {
+			let key = PathValueRead(value: value, label: label)
+			if let known = byPathValue[key] {
+				return known
+			} else {
+				let spelling = layout.type(of: value, label: label)?.asSource
+				byPathValue[key] = spelling
+				return spelling
+			}
+		}
+
+		private struct TypeDeclarationRead: Hashable {
+			let declaration: TypeDeclaration
+			let label: String
+		}
+
+		private struct PathValueRead: Hashable {
+			let value: PathValue
+			let label: String
+		}
+	}
+
+	/// Whether each of the `count` arguments of the place of `owner`'s class is `nil` in every member of the class; none is
+	/// for the root's body.
+	func argumentsNilAtEveryMember(owner: Int, count: Int) -> [Bool] {
+		guard owner != 0 else { return Array(repeatedly: false, count: count) }
 		GenerationWork.record(membersByClass[owner].count, by: .checkingReadsAtEveryMember)
-		return membersByClass[owner].allSatisfy { member in
-			bodies[member].record.map { read($0).source == .nil } ?? false
+		var isNil = Array(repeatedly: true, count: count)
+		for member in membersByClass[owner] {
+			guard let record = bodies[member].record else { return Array(repeatedly: false, count: count) }
+			for position in isNil.indices where record.arguments[position].source != .nil {
+				isNil[position] = false
+			}
 		}
+		return isNil
 	}
 
-	/// Whether the argument at `position` of the inline place at `index` is `nil` in every member of `owner`'s class. Every
-	/// member's statement at `index` is of one kind, since a class's key holds each statement's shape, which names its kind
-	/// (`statementPart(_:parts:)`).
-	func isNilAtEveryMember(owner: Int, inlineStatement index: Int, argument position: Int) -> Bool {
-		for case let .inline(record) in statements(at: index, ofEveryMemberOf: owner) where record.arguments[position].source != .nil {
-			return false
-		}
-		return true
-	}
-
-	/// Whether the read at `position` of the text place at `index` is `nil` in every member of `owner`'s class, as
-	/// `isNilAtEveryMember(owner:inlineStatement:argument:)` judges an inline place's.
-	func isNilAtEveryMember(owner: Int, aliasStatement index: Int, read position: Int) -> Bool {
-		for case let .alias(record) in statements(at: index, ofEveryMemberOf: owner) where record.listedReads[position].source != .nil {
-			return false
-		}
-		return true
-	}
-
-	/// Whether the read at `position` of the statement at `index`, which declares a function a place written as text declares,
-	/// is `nil` in every member of `owner`'s class, as `isNilAtEveryMember(owner:aliasStatement:read:)` judges a text place's.
-	func isNilAtEveryMember(owner: Int, functionStatement index: Int, read position: Int) -> Bool {
-		!statements(at: index, ofEveryMemberOf: owner).contains { statement in
-			guard case let .function(record, _) = statement else { return false }
-			return record.listedReads[position].source != .nil
-		}
-	}
-
-	/// The statement at `index` of each member of `owner`'s class, or of the root's body.
-	func statements(at index: Int, ofEveryMemberOf owner: Int) -> LazyMapSequence<[Int], Statement> {
+	/// Whether each of the `count` reads `reads` lists of the statement at `index` is `nil` in every member of `owner`'s
+	/// class, or of the root's body. Every member's statement at `index` is of one kind, since a class's key holds each
+	/// statement's shape, which names its kind (`statementPart(_:parts:)`); `reads` answers `nil` for any other kind. Each
+	/// member's statement is read once for all its reads, not once for each.
+	func readsNilAtEveryMember(owner: Int, statementAt index: Int, count: Int, reads: (Statement) -> [PlaceRead]?) -> [Bool] {
 		let members = owner == 0 ? [0] : membersByClass[owner]
 		GenerationWork.record(members.count, by: .checkingReadsAtEveryMember)
-		return members.lazy.map { bodies[$0].statements[index] }
+		var isNil = Array(repeatedly: true, count: count)
+		for member in members {
+			guard let memberReads = reads(bodies[member].statements[index]) else { continue }
+			for position in isNil.indices where memberReads[position].source != .nil {
+				isNil[position] = false
+			}
+		}
+		return isNil
 	}
 
 	func checkRead(_ read: PlaceRead, inBody body: Int, before index: Int, owner: Int, isNilAtEveryMember: Bool) -> Bool {
@@ -247,15 +318,6 @@ extension TypeKeyLayout {
 		let expected = normalized(pathValue(of: read, inBody: body, before: index))
 		let declaration = typeLookUp(read.label, inClass: owner, before: index)
 		return normalized(evaluate(declaration, inBody: body)) == expected
-	}
-
-	/// Whether `read`, which a text place spells as written, names a declaration of the type in the type key's code that it
-	/// names in the path key's. The engine adds `.instance` only to the reads it spells, so where two places of one
-	/// function hand it a value and its `LazilyInstantiated`, the merged function's wrapper would reach the text unread.
-	/// The types are compared by exact spelling (`any P` and `P`, `Optional<X>` and `X?`, differ), which is what text
-	/// copied as written needs: a looser match would only share more places, never one the copy reads alike.
-	func readsDeclarationOfSameType(_ read: PlaceRead, inBody body: Int, before index: Int, owner: Int) -> Bool {
-		type(of: typeLookUp(read.label, inClass: owner, before: index), label: read.label)?.asSource == type(of: normalized(pathValue(of: read, inBody: body, before: index)), label: read.label)?.asSource
 	}
 
 	/// Whether the call of `place`'s function from the statement at `index` of `body` passes each parameter what the path
@@ -271,13 +333,25 @@ extension TypeKeyLayout {
 			guard let edges = edgesOfSibling(place, closedOnBy: closer, from: body) else { return false }
 			siblingEdges = edges
 		}
+		// A call that passes a name the mock root binds apart passes that name's declaration (`namesRead(byCallOf:)`).
+		// So does a closer's, which reads it as its argument does (`namesRead(byCloserAt:)`).
+		let namesRead = closer == nil ? namesRead(byCallOf: place, atEdge: (parent: body, position: index)) : namesRead(byCloserAt: CallSite(owner: body, index: index))
 		for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed {
-			let declaration = passedDeclaration(label, toParameterOf: callee, inClass: owner, before: index)
+			// The nearest declaration of the label, which hides every one above it whatever its form. A nearest declaration
+			// that provides no form of an optional parameter's type would read a receive beneath the call hidden from a
+			// declaration above that provides it, which validation rejects (`HiddenReceivedProperty`).
+			let declaration = typeLookUp(namesRead[label] ?? label, inClass: owner, before: index)
 			let actual = normalized(evaluate(declaration, inBody: body))
-			if let siblingEdges {
+			if labelsPassedNilByCall[[body, index]]?.contains(label) == true {
+				// The call passes `nil` (`spelledArguments(toCallOf:inClass:at:)`), as the records answer the call: each read of
+				// the parameter in the call's place reads `nil`, which `evaluate(_:inBody:)` checks.
+				continue
+			} else if let siblingEdges {
 				// A member of a loop of builders calls a sibling's function: at each of its own places, the sibling its body's
 				// own parent declares, which reads there what that parent holds before it. The closer passes what its function
 				// was passed for the label, which each place's call passes from that same parent, or a declaration of its own.
+				// A label the sibling's function takes as a cycle parameter is refused: no graph was found where a closer that
+				// makes a loop member again passes it that way, so the records refuse such a call.
 				guard !bodies[place].cycleParameterLabels.contains(label) else { return false }
 				let readsOwnParameter = declaration == .read(owner: owner, label: label) && !bodies[body].cycleParameterLabels.contains(label)
 				for pair in siblingEdges {
@@ -288,14 +362,25 @@ extension TypeKeyLayout {
 				// The call is an edge of the place: it passes what the place resolves the label to there.
 				guard actual == normalized(resolution(of: label, atPlace: place, edge: (parent: body, position: index))) else { return false }
 			} else if bodies[place].cycleParameterLabels.contains(label) {
-				guard actual == normalized(closerValue(of: label, closing: (body: body, index: index), onPlace: place)) else { return false }
+				// A closer that makes a loop member again, passing no cycle argument of the label, calls the `_received`
+				// function, which binds the label itself before its returned call (`CallingFunction.rebindings`): the call
+				// passes nothing the body reads for it.
+				guard closer?.rebindsLoopMember == true && closer?.cycleArguments.contains(where: { $0.label == label }) == false
+					|| actual == normalized(closerValue(of: label, closing: (body: body, index: index), onPlace: place))
+				else { return false }
 			} else {
 				// A closer that hands on what the place it calls was passed passes, beneath each edge of that place, what that
 				// edge resolves the label to, which the call at the edge is checked for. A closer that passes anything else
 				// passes a declaration between it and the place, which makes the label a cycle parameter of the place (the
 				// branch above), so no graph of the suite or the fuzzer’s corpora reaches it: the root keeps the path key's body there rather than lay out a call
 				// no test checks.
-				guard passesOwnParameter(declaration, inBody: body, of: place) else { return false }
+				// A `_received` function takes from its callers what the function it calls reads from above
+				// (`labelsTakenFromCallers(byCallingFunctionOf:)`): its returned call, and a rebinding that makes its member
+				// again, pass the declaration they see, which is checked against what the path key's call passes.
+				guard passesOwnParameter(declaration, inBody: body, of: place)
+					|| (callingFunction(ofClass: owner) != nil || callingFunction(ofClass: callee) != nil)
+					&& actual == normalized(closerValue(of: label, closing: (body: body, index: index), onPlace: place))
+				else { return false }
 			}
 		}
 		return true
@@ -341,5 +426,21 @@ extension TypeKeyLayout {
 			body = bodies[body].parent
 		}
 		return false
+	}
+}
+
+extension TypeKeyLayout {
+	/// Whether a declaration of a rename's fulfilling label, of `type` (`nil` where there is none), gives a rename only if
+	/// available of `fulfillingProperty` no value: an instantiator of any kind provides none of the forms the rename reads,
+	/// so the walk binds the rename `nil` (`Property.formsReadByOnlyIfAvailableReceive`). A value or a lazy wrapper, a seam's
+	/// deferred parameter's memo included, is left to the record's own text.
+	static func givesRenameNoValue(_ type: TypeDescription?, renaming fulfillingProperty: Property) -> Bool {
+		guard let type else { return true }
+		switch type.propertyType {
+		case .instantiator, .erasedInstantiator, .sendableInstantiator, .sendableErasedInstantiator:
+			return !ScopeGenerator.provides(Property(label: fulfillingProperty.label, typeDescription: type), aFormReadBy: fulfillingProperty)
+		case .constant, .lazilyInstantiated, .sendableLazilyInstantiated:
+			return false
+		}
 	}
 }

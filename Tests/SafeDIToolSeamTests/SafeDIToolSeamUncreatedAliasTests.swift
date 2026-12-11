@@ -802,26 +802,19 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Code you write and code SafeDI generates can both call this initializer.
 			    public convenience init() {
-			        @inline(never) func __safeDI_detailBuilder() -> Detail {
-			            let authToken: Secret? = nil // Declared as Detail.authToken
-			            let reader = Reader(authToken: authToken)
-			            return Detail(authToken: authToken, reader: reader)
-			        }
-			        @inline(never) func __safeDI_token() -> Secret {
-			            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+			        @inline(never) func __safeDI_token(token: Secret?) -> Secret {
+			            let detailBuilder = Instantiator<Detail> {
+			                __safeDI_detailBuilder(token: token)
+			            }
 			            return Secret(detailBuilder: detailBuilder)
 			        }
-			        let token: Secret = __safeDI_token()
-			        @inline(never) func __safeDI_detailBuilder_() -> Detail {
+			        @inline(never) func __safeDI_detailBuilder(token: Secret?) -> Detail {
 			            let authToken: Secret? = token // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        @inline(never) func __safeDI_authToken() -> Secret {
-			            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder_)
-			            return Secret(detailBuilder: detailBuilder)
-			        }
-			        let authToken: Secret = __safeDI_authToken()
+			        let token: Secret = __safeDI_token(token: nil)
+			        let authToken: Secret = __safeDI_token(token: token)
 			        self.init(authToken: authToken, token: token)
 			    }
 			}
@@ -836,30 +829,21 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_authToken() -> Secret {
-			            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
-			            return Secret(detailBuilder: detailBuilder)
-			        }
-			        func __safeDI_detailBuilder() -> Detail {
-			            let authToken: Secret? = nil // Declared as Detail.authToken
-			            let reader = Reader(authToken: authToken)
-			            return Detail(authToken: authToken, reader: reader)
-			        }
-			        let authToken: Secret = __safeDI_authToken()
-			        func __safeDI_authToken_(token: Secret) -> Secret {
+			        func __safeDI_authToken(token: Secret?) -> Secret {
 			            let detailBuilder = Instantiator<Detail> {
-			                __safeDI_detailBuilder_(token: token)
+			                __safeDI_detailBuilder(token: token)
 			            }
 			            return Secret(detailBuilder: detailBuilder)
 			        }
-			        func __safeDI_detailBuilder_(token: Secret) -> Detail {
+			        func __safeDI_detailBuilder(token: Secret?) -> Detail {
 			            let authToken: Secret? = token // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
+			        let authToken: Secret = __safeDI_authToken(token: nil)
 			        func __safeDI_screen() -> Screen {
-			            let token: Secret = __safeDI_authToken()
-			            let authToken: Secret = __safeDI_authToken_(token: token)
+			            let token: Secret = __safeDI_authToken(token: nil)
+			            let authToken: Secret = __safeDI_authToken(token: token)
 			            return Screen(authToken: authToken, token: token)
 			        }
 			        let screen: Screen = __safeDI_screen()
@@ -3389,6 +3373,150 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 
 	// MARK: Across modules
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToAliasBeneathFulfillingPropertyBeingBuilt_whenSeamsLazyPropertyAndChildBuildFulfillingType() async throws {
+		// `Screen` builds `authToken` lazily and `Left`, which builds `token`; each `Secret` builds `Detail`, whose alias reads
+		// `token`: the seam's pass-through inside `authToken`, `nil` inside `token`, which is still being built.
+		let fixture = Self.fixture(rootHolds: ["@Instantiated let token: Secret"], screen: ["@Instantiated let authToken: LazilyInstantiated<Secret>", "@Instantiated let left: Left"], left: ["@Instantiated let token: Secret"], secret: ["@Instantiated let detailBuilder: Instantiator<Detail>"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_detailBuilder() -> Detail {
+			            let authToken: Secret? = nil // Declared as Detail.authToken
+			            let reader = Reader(authToken: authToken)
+			            return Detail(authToken: authToken, reader: reader)
+			        }
+			        func __safeDI_token() -> Secret {
+			            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+			            return Secret(detailBuilder: detailBuilder)
+			        }
+			        let token: Secret = __safeDI_token()
+			        func __safeDI_screen() -> Screen {
+			            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
+			            return Screen(__safeDI_token: token)
+			        }
+			        let screen: Screen = __safeDI_screen()
+			        self.init(token: token, screen: screen)
+			    }
+			}
+			""",
+			"Screen+SafeDI.swift": generatedFileHeader + """
+			extension Screen {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret?) {
+			        let token = LazilyInstantiated<Secret?>(__safeDI_token_)
+			        @inline(never) func __safeDI_authToken(token: LazilyInstantiated<Secret?>?) -> Secret {
+			            let detailBuilder = Instantiator<Detail> {
+			                __safeDI_detailBuilder(token: token)
+			            }
+			            return Secret(detailBuilder: detailBuilder)
+			        }
+			        @inline(never) func __safeDI_detailBuilder(token: LazilyInstantiated<Secret?>?) -> Detail {
+			            let authToken: Secret? = token?.instance ?? nil // Declared as Detail.authToken
+			            let reader = Reader(authToken: authToken)
+			            return Detail(authToken: authToken, reader: reader)
+			        }
+			        let authToken = LazilyInstantiated<Secret> {
+			            __safeDI_authToken(token: token)
+			        }
+			        @inline(never) func __safeDI_left() -> Left {
+			            let token: Secret = __safeDI_authToken(token: nil)
+			            return Left(token: token)
+			        }
+			        let left: Left = __safeDI_left()
+			        self.init(authToken: authToken, left: left)
+			    }
+			}
+
+			extension Screen {
+			    public enum __safeDI_Screen_8763BEDE3E51EBC4 {}
+			}
+			""",
+		])
+		let inlineOutput = try await executeSafeDIToolTest(swiftFileContent: inlineFixture(fixture), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(inlineOutput.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_token(token: Secret?) -> Secret {
+			            let detailBuilder = Instantiator<Detail> {
+			                __safeDI_detailBuilder(token: token)
+			            }
+			            return Secret(detailBuilder: detailBuilder)
+			        }
+			        func __safeDI_detailBuilder(token: Secret?) -> Detail {
+			            let authToken: Secret? = token // Declared as Detail.authToken
+			            let reader = Reader(authToken: authToken)
+			            return Detail(authToken: authToken, reader: reader)
+			        }
+			        let token: Secret = __safeDI_token(token: nil)
+			        func __safeDI_left() -> Left {
+			            let token: Secret = __safeDI_token(token: nil)
+			            return Left(token: token)
+			        }
+			        func __safeDI_screen() -> Screen {
+			            let authToken = LazilyInstantiated<Secret> {
+			                __safeDI_token(token: token)
+			            }
+			            let left: Left = __safeDI_left()
+			            return Screen(authToken: authToken, left: left)
+			        }
+			        let screen: Screen = __safeDI_screen()
+			        self.init(token: token, screen: screen)
+			    }
+			}
+			""",
+		])
+		try await expectSeamBuildsInlineValues(of: fixture, seamOutput: output, inlineOutput: inlineOutput, filesToDelete: &filesToDelete)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToAliasBeneathFulfillingPropertyBeingBuilt_whenSeamReceivesItOnlyIfAvailableAndChildBuildsItBesideAliasLabel() async throws {
+		// `Screen` receives `token` only if available, holds an instantiator of `authToken`, and builds `Left`, which builds
+		// `token` and `authToken`; each `Secret` builds `Detail`, whose alias `authToken` reads `token`: the seam's pass-through
+		// inside `Screen.authToken` and `Left.authToken`, `nil` inside `Left.token`, which is still being built. One function
+		// cannot build both of `Left`'s properties, since a seam's parameter is captured, never passed `nil` by a call.
+		let fixture = Self.fixture(rootHolds: ["@Instantiated let token: Secret"], screen: ["@Instantiated let authToken: Instantiator<Secret>", "@Instantiated let left: Left", "@Received(onlyIfAvailable: true) let token: Secret?"], left: ["@Instantiated let authToken: Secret", "@Instantiated let token: Secret"], detail: [Self.alias], reader: nil, secret: ["@Instantiated let detailBuilder: Instantiator<Detail>"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles["Screen+SafeDI.swift"] == generatedFileHeader + """
+		extension Screen {
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_token token: Secret?) {
+		        @inline(never) func __safeDI_authToken(token: Secret?) -> Secret {
+		            let detailBuilder = Instantiator<Detail> {
+		                __safeDI_detailBuilder(token: token)
+		            }
+		            return Secret(detailBuilder: detailBuilder)
+		        }
+		        @inline(never) func __safeDI_detailBuilder(token: Secret?) -> Detail {
+		            let authToken: Secret? = token // Declared as Detail.authToken
+		            return Detail(authToken: authToken)
+		        }
+		        let authToken = Instantiator<Secret> {
+		            __safeDI_authToken(token: token)
+		        }
+		        @inline(never) func __safeDI_left() -> Left {
+		            let token: Secret = __safeDI_authToken(token: nil)
+		            let authToken: Secret = __safeDI_authToken(token: token)
+		            return Left(authToken: authToken, token: token)
+		        }
+		        let left: Left = __safeDI_left()
+		        self.init(authToken: authToken, left: left, token: token)
+		    }
+		}
+
+		extension Screen {
+		    public enum __safeDI_Screen_D306FBD537400E08 {}
+		}
+		""")
+	}
+
 	@Test(arguments: MultiModuleIntegration.allCases, Holder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesReaderAliasBindingInSeamsModule_whateverAnotherModuleHolds(integration: MultiModuleIntegration, holder: Holder) async throws {
@@ -4139,6 +4267,465 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			],
 		]
 		#expect(try #require(output.modules["App"]).generatedFiles == expectedAppFiles["\(integration)"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToAliasBeneathValueBeingBuilt_whenSeamBuildsAliasesTypeAgainAsItsFulfillingProperty() async throws {
+		// `Value` is built three times: as the seam's own `auth`, which reads the seam's parameter `token`; as `Left`'s
+		// `token`, still being built where its `Detail` reads it, so `nil`; and inside `Left`'s `SendableInstantiator`, which
+		// reads its sibling `token`. One function builds `Detail` for every place, each call passing its own answer.
+		let fixture = [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable, Sendable {
+			    public init(auth: Value, screen: Screen) {
+			        self.auth = auth
+			        self.screen = screen
+			    }
+			    @Instantiated let auth: Value
+			    @Instantiated let screen: Screen
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Detail: Instantiable, Sendable {
+			    public init(auth: Value?) { self.auth = auth }
+			    @Received(fulfilledByDependencyNamed: "token", ofType: Value.self, onlyIfAvailable: true) let auth: Value?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Left: Instantiable, Sendable {
+			    public init(auth: SendableInstantiator<Value>, token: Value) {
+			        self.auth = auth
+			        self.token = token
+			    }
+			    @Instantiated let auth: SendableInstantiator<Value>
+			    @Instantiated let token: Value
+			}
+			""",
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class Screen: Instantiable, Sendable {
+			    public init(auth: Value, left: Left) {
+			        self.auth = auth
+			        self.left = left
+			    }
+			    @Instantiated let auth: Value
+			    @Instantiated let left: Left
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Value: Instantiable, Sendable {
+			    public init(detailBuilder: SendableInstantiator<Detail>) { self.detailBuilder = detailBuilder }
+			    @Instantiated let detailBuilder: SendableInstantiator<Detail>
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        @Sendable nonisolated func __safeDI_detailBuilder() -> Detail {
+			            let auth: Value? = nil // Declared as Detail.auth
+			            return Detail(auth: auth)
+			        }
+			        func __safeDI_auth() -> Value {
+			            let detailBuilder = SendableInstantiator<Detail>(__safeDI_detailBuilder)
+			            return Value(detailBuilder: detailBuilder)
+			        }
+			        let auth: Value = __safeDI_auth()
+			        func __safeDI_screen() -> Screen {
+			            _ = Screen.__safeDI_Screen_FE7D87F96FF0B3CD.self
+			            return Screen(__safeDI_token: nil)
+			        }
+			        let screen: Screen = __safeDI_screen()
+			        self.init(auth: auth, screen: screen)
+			    }
+			}
+			""",
+			"Screen+SafeDI.swift": generatedFileHeader + """
+			extension Screen {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping @Sendable () -> Value?) {
+			        let token = SendableLazilyInstantiated<Value?>(__safeDI_token_)
+			        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder() -> Detail {
+			            let auth: Value? = token.instance // Declared as Detail.auth
+			            return Detail(auth: auth)
+			        }
+			        @inline(never) func __safeDI_auth() -> Value {
+			            let detailBuilder = SendableInstantiator<Detail>(__safeDI_detailBuilder)
+			            return Value(detailBuilder: detailBuilder)
+			        }
+			        let auth: Value = __safeDI_auth()
+			        @inline(never) func __safeDI_token() -> Value {
+			            let detailBuilder = SendableInstantiator<Detail> {
+			                __safeDI_detailBuilder_(token: nil)
+			            }
+			            return Value(detailBuilder: detailBuilder)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder_(token: Value?) -> Detail {
+			            let auth: Value? = token // Declared as Detail.auth
+			            return Detail(auth: auth)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_auth_(token: Value) -> Value {
+			            let detailBuilder = SendableInstantiator<Detail> {
+			                __safeDI_detailBuilder_(token: token)
+			            }
+			            return Value(detailBuilder: detailBuilder)
+			        }
+			        @inline(never) func __safeDI_left() -> Left {
+			            let token: Value = __safeDI_token()
+			            let auth = SendableInstantiator<Value> {
+			                __safeDI_auth_(token: token)
+			            }
+			            return Left(auth: auth, token: token)
+			        }
+			        let left: Left = __safeDI_left()
+			        self.init(auth: auth, left: left)
+			    }
+			}
+
+			extension Screen {
+			    public enum __safeDI_Screen_FE7D87F96FF0B3CD {}
+			}
+			""",
+		])
+		let inlineOutput = try await executeSafeDIToolTest(swiftFileContent: inlineFixture(fixture), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(inlineOutput.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_auth() -> Value {
+			            let detailBuilder = SendableInstantiator<Detail> {
+			                __safeDI_detailBuilder(token: nil)
+			            }
+			            return Value(detailBuilder: detailBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_detailBuilder(token: Value?) -> Detail {
+			            let auth: Value? = token // Declared as Detail.auth
+			            return Detail(auth: auth)
+			        }
+			        let auth: Value = __safeDI_auth()
+			        func __safeDI_left() -> Left {
+			            let token: Value = __safeDI_auth()
+			            let auth = SendableInstantiator<Value> {
+			                __safeDI_auth_(token: token)
+			            }
+			            return Left(auth: auth, token: token)
+			        }
+			        @Sendable nonisolated func __safeDI_auth_(token: Value) -> Value {
+			            let detailBuilder = SendableInstantiator<Detail> {
+			                __safeDI_detailBuilder(token: token)
+			            }
+			            return Value(detailBuilder: detailBuilder)
+			        }
+			        func __safeDI_screen() -> Screen {
+			            let auth: Value = __safeDI_auth()
+			            let left: Left = __safeDI_left()
+			            return Screen(auth: auth, left: left)
+			        }
+			        let screen: Screen = __safeDI_screen()
+			        self.init(auth: auth, screen: screen)
+			    }
+			}
+			""",
+		])
+		try await expectSeamBuildsInlineValues(of: fixture, seamOutput: output, inlineOutput: inlineOutput, filesToDelete: &filesToDelete)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsDeferredParameterDirectly_whenSeamBuildsAliasesTypeAgainBesideSeamCallReceivingFulfillingLabel() async throws {
+		// `Detail` renames `token` only if available and builds the seam `Panel`, which takes `token` too. `Value` is built as
+		// the seam's own `auth`, where both read the seam's parameter, and as `Left`'s `token`, still being built where its
+		// `Detail` reads it, so `nil`. The call of `Panel` keeps the two builds of `Detail` apart, so the one beneath `auth`
+		// reads the parameter's instance directly, with no optional to read it through.
+		let fixture = [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable, Sendable {
+			    public init(auth: Value, screen: Screen) {
+			        self.auth = auth
+			        self.screen = screen
+			    }
+			    @Instantiated let auth: Value
+			    @Instantiated let screen: Screen
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Detail: Instantiable, Sendable {
+			    public init(auth: Value?, panel: Panel) {
+			        self.auth = auth
+			        self.panel = panel
+			    }
+			    @Received(fulfilledByDependencyNamed: "token", ofType: Value.self, onlyIfAvailable: true) let auth: Value?
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Left: Instantiable, Sendable {
+			    public init(token: Value) { self.token = token }
+			    @Instantiated let token: Value
+			}
+			""",
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class Panel: Instantiable, Sendable {
+			    public init(reader: Reader) { self.reader = reader }
+			    @Instantiated let reader: Reader
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Reader: Instantiable, Sendable {
+			    public init(auth: Value?) { self.auth = auth }
+			    @Received(fulfilledByDependencyNamed: "token", ofType: Value.self, onlyIfAvailable: true) let auth: Value?
+			}
+			""",
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class Screen: Instantiable, Sendable {
+			    public init(auth: Value, left: Left) {
+			        self.auth = auth
+			        self.left = left
+			    }
+			    @Instantiated let auth: Value
+			    @Instantiated let left: Left
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Value: Instantiable, Sendable {
+			    public init(detailBuilder: SendableInstantiator<Detail>) { self.detailBuilder = detailBuilder }
+			    @Instantiated let detailBuilder: SendableInstantiator<Detail>
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Panel+SafeDI.swift": generatedFileHeader + """
+			extension Panel {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Value?) {
+			        let token = LazilyInstantiated<Value?>(__safeDI_token)
+			        @inline(never) func __safeDI_reader() -> Reader {
+			            let auth: Value? = token.instance // Declared as Reader.auth
+			            return Reader(auth: auth)
+			        }
+			        let reader: Reader = __safeDI_reader()
+			        self.init(reader: reader)
+			    }
+			}
+
+			extension Panel {
+			    public enum __safeDI_Panel_B320B706FBAD8EBF {}
+			}
+			""",
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        @Sendable nonisolated func __safeDI_detailBuilder() -> Detail {
+			            let auth: Value? = nil // Declared as Detail.auth
+			            func __safeDI_panel() -> Panel {
+			                _ = Panel.__safeDI_Panel_B320B706FBAD8EBF.self
+			                return Panel(__safeDI_token: nil)
+			            }
+			            let panel: Panel = __safeDI_panel()
+			            return Detail(auth: auth, panel: panel)
+			        }
+			        func __safeDI_auth() -> Value {
+			            let detailBuilder = SendableInstantiator<Detail>(__safeDI_detailBuilder)
+			            return Value(detailBuilder: detailBuilder)
+			        }
+			        let auth: Value = __safeDI_auth()
+			        func __safeDI_screen() -> Screen {
+			            _ = Screen.__safeDI_Screen_FE7D87F96FF0B3CD.self
+			            return Screen(__safeDI_token: nil)
+			        }
+			        let screen: Screen = __safeDI_screen()
+			        self.init(auth: auth, screen: screen)
+			    }
+			}
+			""",
+			"Screen+SafeDI.swift": generatedFileHeader + """
+			extension Screen {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping @Sendable () -> Value?) {
+			        let token = SendableLazilyInstantiated<Value?>(__safeDI_token_)
+			        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder() -> Detail {
+			            let auth: Value? = token.instance // Declared as Detail.auth
+			            @inline(never) func __safeDI_panel() -> Panel {
+			                _ = Panel.__safeDI_Panel_B320B706FBAD8EBF.self
+			                return Panel(__safeDI_token: token.instance)
+			            }
+			            let panel: Panel = __safeDI_panel()
+			            return Detail(auth: auth, panel: panel)
+			        }
+			        @inline(never) func __safeDI_auth() -> Value {
+			            let detailBuilder = SendableInstantiator<Detail>(__safeDI_detailBuilder)
+			            return Value(detailBuilder: detailBuilder)
+			        }
+			        let auth: Value = __safeDI_auth()
+			        @inline(never) func __safeDI_token() -> Value {
+			            let detailBuilder = SendableInstantiator<Detail>(__safeDI_detailBuilder_)
+			            return Value(detailBuilder: detailBuilder)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder_() -> Detail {
+			            let auth: Value? = nil // Declared as Detail.auth
+			            @inline(never) func __safeDI_panel() -> Panel {
+			                _ = Panel.__safeDI_Panel_B320B706FBAD8EBF.self
+			                return Panel(__safeDI_token: nil)
+			            }
+			            let panel: Panel = __safeDI_panel()
+			            return Detail(auth: auth, panel: panel)
+			        }
+			        @inline(never) func __safeDI_left() -> Left {
+			            let token: Value = __safeDI_token()
+			            return Left(token: token)
+			        }
+			        let left: Left = __safeDI_left()
+			        self.init(auth: auth, left: left)
+			    }
+			}
+
+			extension Screen {
+			    public enum __safeDI_Screen_FE7D87F96FF0B3CD {}
+			}
+			""",
+		])
+		let inlineOutput = try await executeSafeDIToolTest(swiftFileContent: inlineFixture(fixture), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(inlineOutput.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_auth() -> Value {
+			            let detailBuilder = SendableInstantiator<Detail>(__safeDI_detailBuilder)
+			            return Value(detailBuilder: detailBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_detailBuilder() -> Detail {
+			            let auth: Value? = nil // Declared as Detail.auth
+			            let panel: Panel = __safeDI_panel()
+			            return Detail(auth: auth, panel: panel)
+			        }
+			        @Sendable nonisolated func __safeDI_panel() -> Panel {
+			            let reader: Reader = __safeDI_reader()
+			            return Panel(reader: reader)
+			        }
+			        @Sendable nonisolated func __safeDI_reader() -> Reader {
+			            let auth: Value? = nil // Declared as Reader.auth
+			            return Reader(auth: auth)
+			        }
+			        let auth: Value = __safeDI_auth()
+			        func __safeDI_left() -> Left {
+			            let token: Value = __safeDI_auth()
+			            return Left(token: token)
+			        }
+			        func __safeDI_screen() -> Screen {
+			            let auth: Value = __safeDI_auth()
+			            let left: Left = __safeDI_left()
+			            return Screen(auth: auth, left: left)
+			        }
+			        let screen: Screen = __safeDI_screen()
+			        self.init(auth: auth, screen: screen)
+			    }
+			}
+			""",
+		])
+		try await expectSeamBuildsInlineValues(of: fixture, seamOutput: output, inlineOutput: inlineOutput, filesToDelete: &filesToDelete)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesDeclarationAboveToSeamBuiltAgain_whenSeamsTreeBuildsItAgainUnderLabelItReceivesOnlyIfAvailable() async throws {
+		// `Middle` builds the seam again as `screenBuilder`, whose call reads the label its own statement declares, and
+		// `Reader` reads the seam's parameter of that label only if available. The seam's own root is laid out as its tree
+		// writes it: the statement's declaration hides nothing from its own call.
+		let fixture = [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Middle: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>?) { self.screenBuilder = screenBuilder }
+			    @Received(onlyIfAvailable: true) let screenBuilder: Instantiator<Screen>?
+			}
+			""",
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class Screen: Instantiable {
+			    public init(middleBuilder: Instantiator<Middle>, readerBuilder: Instantiator<Reader>) {
+			        self.middleBuilder = middleBuilder
+			        self.readerBuilder = readerBuilder
+			    }
+			    @Instantiated let middleBuilder: Instantiator<Middle>
+			    @Instantiated let readerBuilder: Instantiator<Reader>
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_screenBuilder() -> Screen {
+			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			            _ = Screen.__safeDI_Screen_6872BAEC027DC4FC.self
+			            return Screen(__safeDI_screenBuilder: screenBuilder)
+			        }
+			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        self.init(screenBuilder: screenBuilder)
+			    }
+			}
+			""",
+			"Screen+SafeDI.swift": generatedFileHeader + """
+			extension Screen {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_screenBuilder screenBuilder: Instantiator<Screen>?) {
+			        @inline(never) func __safeDI_middleBuilder() -> Middle {
+			            @inline(never) func __safeDI_screenBuilder() -> Screen {
+			                let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			                _ = Screen.__safeDI_Screen_6872BAEC027DC4FC.self
+			                return Screen(__safeDI_screenBuilder: screenBuilder)
+			            }
+			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			            return Middle(screenBuilder: screenBuilder)
+			        }
+			        let middleBuilder = Instantiator<Middle>(__safeDI_middleBuilder)
+			        @inline(never) func __safeDI_readerBuilder() -> Reader {
+			            Reader(screenBuilder: screenBuilder)
+			        }
+			        let readerBuilder = Instantiator<Reader>(__safeDI_readerBuilder)
+			        self.init(middleBuilder: middleBuilder, readerBuilder: readerBuilder)
+			    }
+			}
+
+			extension Screen {
+			    public enum __safeDI_Screen_6872BAEC027DC4FC {}
+			}
+			""",
+		])
 	}
 
 	// MARK: Private

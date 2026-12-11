@@ -63,6 +63,45 @@ enum BuildsAlikeRewrite {
 	}
 }
 
+/// Entry 80, a loop mate's builder handed on where the tree wraps its function again (lead, 2026-12-03). A member of a
+/// loop of builders built inside another member's body, where the tree nests the member's function, makes a mate the
+/// body declares again at its top, a fresh `Instantiator` around the body's `_received` function of that mate, each time
+/// a call that closes on the member builds it again. Node records write one function per member, which takes the mate
+/// as a parameter, and such a call hands on the wrapper it holds, which wraps the same function. What the two wrappers
+/// build is the same; only whether the two are one instance differs. The rewrite returns the tree's text where the
+/// records' text declares no more functions and the two texts are proved to build alike (`ConstructionBisimulation`)
+/// with each loop mate's wrapper read as the function it wraps: the wrappers either text makes around a member's
+/// `_received` function (`let a2Builder = Instantiator<A2>(__safeDI_a2Builder_received)`), so the instances of a user's
+/// type, a lazily instantiated wrapper, and every construction and its order are compared as entry 69 compares them,
+/// and the functions two such wrappers stand for are compared as any two builders handed on.
+enum LoopMateWrapperRewrite {
+	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
+		let wrappers = loopMateWrappers(in: nodeRecordsText).union(loopMateWrappers(in: treeText))
+		guard !wrappers.isEmpty,
+		      nodeRecordsText != treeText,
+		      let records = ConstructionText(nodeRecordsText),
+		      let tree = ConstructionText(treeText),
+		      records.header == tree.header,
+		      records.functionCount <= tree.functionCount,
+		      ConstructionBisimulation.buildsAlike(records, tree, wrappersReadAsTheirFunctions: wrappers)
+		else { return nil }
+		return treeText
+	}
+
+	/// The types of the wrappers `text` makes around a loop member's `_received` function.
+	static func loopMateWrappers(in text: String) -> Set<String> {
+		var wrappers = Set<String>()
+		for match in loopMateWrapper.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+			if let range = Range(match.range(at: 1), in: text) {
+				wrappers.insert(String(text[range]))
+			}
+		}
+		return wrappers
+	}
+
+	private static let loopMateWrapper = try! NSRegularExpression(pattern: #"= (Instantiator<[A-Za-z_][A-Za-z0-9_.]*>)\(__safeDI_[A-Za-z0-9_]+_received\)$"#, options: .anchorsMatchLines)
+}
+
 /// A root's generated extension read as the statements of its one initializer: what the proof of entry 69 runs.
 struct ConstructionText {
 	/// The text outside the initializer's body: the extension's line, the initializer's declaration and the lines that
@@ -602,9 +641,17 @@ extension Array {
 /// is compared once for each pattern of what they capture (which instances, symbols and builders, and how those pair),
 /// so the comparison of builders that build each other again ends; it is coinductive, as equal infinite trees are.
 enum ConstructionBisimulation {
-	static func buildsAlike(_ first: ConstructionText, _ second: ConstructionText, permittingPlainCallersOfSendableFunctions: Bool = false) -> Bool {
+	/// - Parameter wrappersReadAsTheirFunctions: The wrapper types, such as `Instantiator<A2>`, whose construction around
+	///   a loop member's `__safeDI_<label>_received` function each run makes with no event (entry 80); one around any other
+	///   function is a construction as every other. Two such wrappers stand for the same value where the builders
+	///   they wrap do, which the proof compares as every builder handed on, whether or not the two are one instance on
+	///   one side and two on the other. A wrapper one run hands on then matches one the other run makes again around the
+	///   same function.
+	static func buildsAlike(_ first: ConstructionText, _ second: ConstructionText, permittingPlainCallersOfSendableFunctions: Bool = false, wrappersReadAsTheirFunctions: Set<String> = []) -> Bool {
 		guard first.parameterNames == second.parameterNames else { return false }
 		var proof = Proof(permitsPlainCallersOfSendableFunctions: permittingPlainCallersOfSendableFunctions)
+		proof.first.wrappersReadAsTheirFunctions = wrappersReadAsTheirFunctions
+		proof.second.wrappersReadAsTheirFunctions = wrappersReadAsTheirFunctions
 		return proof.run(first, second)
 	}
 
@@ -725,6 +772,11 @@ enum ConstructionBisimulation {
 		var declaredTypes = [Value: Set<String>]()
 		/// The words of the attributes of each builder that is a function named as a value.
 		var builderAttributes = [Int: Set<String>]()
+		/// The wrapper types whose construction around one builder makes no event (`buildsAlike`'s
+		/// `wrappersReadAsTheirFunctions`).
+		var wrappersReadAsTheirFunctions = Set<String>()
+		/// The builder each such wrapper wraps, by the wrapper's instance.
+		var wrappedBuilders = [Int: Int]()
 
 		mutating func record(_ event: Event, in scope: Scope) {
 			events.append(ContextualEvent(event: event, context: scope.context))
@@ -897,6 +949,14 @@ enum ConstructionBisimulation {
 
 		private mutating func construct(_ type: String, arguments: [(label: String?, value: ConstructionExpression)], in scope: Scope) throws -> Value {
 			let values = try arguments.map { try evaluate($0.value, in: scope) }
+			if wrappersReadAsTheirFunctions.contains(type), arguments.count == 1, arguments[0].label == nil, case let .builder(builder) = values[0],
+			   case let .function(function) = builders[builder].code, function.name.hasPrefix("__safeDI_"), function.name.hasSuffix("_received")
+			{
+				instanceCount += 1
+				wrappedBuilders[instanceCount] = builder
+				declare(.instance(instanceCount), as: type)
+				return .instance(instanceCount)
+			}
 			instanceCount += 1
 			record(.construct(type: type, labels: arguments.map(\.label), arguments: values, instance: instanceCount), in: scope)
 			declare(.instance(instanceCount), as: type)
@@ -1073,6 +1133,12 @@ enum ConstructionBisimulation {
 		mutating func relates(_ firstValue: Value, _ secondValue: Value) -> Bool {
 			switch (firstValue, secondValue) {
 			case let (.instance(firstInstance), .instance(secondInstance)):
+				// Two loop mates' wrappers stand for the same value where their builders do (entry 80).
+				if let firstBuilder = first.wrappedBuilders[firstInstance], let secondBuilder = second.wrappedBuilders[secondInstance] {
+					pendingBuilders.append((firstBuilder, secondBuilder))
+					pairedBuilders.append((firstBuilder, secondBuilder))
+					return true
+				}
 				return firstToSecond[firstInstance] == secondInstance
 			case let (.symbol(firstSymbol), .symbol(secondSymbol)):
 				return firstSymbol == secondSymbol
@@ -1094,7 +1160,12 @@ enum ConstructionBisimulation {
 		func pairing(_ firstValue: Value, _ secondValue: Value, depth: Int) -> String {
 			switch (firstValue, secondValue) {
 			case let (.instance(firstInstance), .instance(secondInstance)):
-				firstToSecond[firstInstance] == secondInstance ? "=" : "≠"
+				if let firstBuilder = first.wrappedBuilders[firstInstance], let secondBuilder = second.wrappedBuilders[secondInstance] {
+					// Two loop mates' wrappers, which a call that hands them on compares as builders: the key names their code.
+					"w(\(first.builders[firstBuilder].codeIdentifier)|\(second.builders[secondBuilder].codeIdentifier))"
+				} else {
+					firstToSecond[firstInstance] == secondInstance ? "=" : "≠"
+				}
 			case let (.symbol(firstSymbol), .symbol(secondSymbol)):
 				firstSymbol == secondSymbol ? "=" : "≠"
 			case let (.literal(firstLiteral), .literal(secondLiteral)):

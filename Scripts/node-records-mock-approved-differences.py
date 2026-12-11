@@ -237,7 +237,9 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         entered=entered_at_level
         line=lines[i]
         own=FUNC.match(line)
-        if own and len(own.group(1))==base_indent and any(name in body_line for body_line in lines[i+1:block_end(lines,i)] for name in hoisted):
+        # a function whose closing brace this level does not hold (its block ends beyond the lines handed here) is read
+        # line by line, as any other line, rather than as a scope of its own
+        if own and len(own.group(1))==base_indent and block_end(lines,i)<len(lines) and any(name in body_line for body_line in lines[i+1:block_end(lines,i)] for name in hoisted):
             # a function declared here that is handed no configuration (only this level calls it, entry 1's
             # exception) is a scope of its own: the functions its body calls are declared inside it, as the
             # walk nests them, and not before it
@@ -842,6 +844,24 @@ def e8(text,walk=None):
             return m.group(0)
         return m.group(1)+' = '+m.group(4) if re.search(r'else \{ (?:try |await )*'+re.escape(m.group(3))+r'\.[a-z_]\w*\(',m.group(0)+m.string[m.end():m.string.find('\n',m.end())]) else m.group(0)
     return re.sub(r'^(\s*let (\w+)): (.+?) = ((?:if let \2 \{ \2 \} else )?if let safeDIBuilder = )',f,text,flags=re.M)
+# entry 48, as widened (lead, 12-01; G1): a child the public mock promotes, bound first from the value mock() takes
+# (`let x: T = if let x { x } else …`), states its type where the walk's binding leaves it out. Rewritten only where
+# the walk holds the same line without the annotation, so no other change on the line, and no other form of binding,
+# is rewritten.
+# An optional annotation changes the binding's type (not approved), so it is never rewritten. A binding whose else
+# branch reads a builder (`else if let safeDIBuilder = …`) is entry 8's, which proves the type from the flat
+# parameter's declaration, and is left to it.
+E48_ANNOTATION=re.compile(r'^(\s*let (\w+)): ((?!Optional<)[^=]+?(?<![?!])) = (if let \2 \{ \2 \} else (?!if let safeDIBuilder = ).*)$')
+def e48_annotation(text,walk=None):
+    if walk is None: return text
+    walk_lines=set(walk.split('\n'))
+    out=[]
+    for line in text.split('\n'):
+        annotated=E48_ANNOTATION.match(line)
+        if annotated and line not in walk_lines and annotated.group(1)+' = '+annotated.group(4) in walk_lines:
+            line=annotated.group(1)+' = '+annotated.group(4)
+        out.append(line)
+    return '\n'.join(out)
 def e9(text,walk=None):
     # entry 9: only a member of a path that starts at safeDIOverrides, so nothing else in the text is touched
     return re.sub(r'(safeDIOverrides(?:\.\w+)*)\.`(Type|Protocol)`',r'\1.\2',text)
@@ -954,10 +974,29 @@ def places_declaration_classes(sendable, enters_nearest, passes, leaves_out, slo
     carried = ', isLeftOut: isLeftOut' if leaves_out else ''
     any_value = 'any Sendable' if sendable else 'Any'
     words = range(max(1, (slot_count + 63) // 64))
-    lines = [
-        'nonisolated struct %s<Configuration: Sendable>: Sendable {' % configured if sendable else 'struct %s<Configuration> {' % configured,
-        i + 'let configuration: Configuration',
-        '}',
+    # the plain form holds each configuration behind a reference made lazily, from what the call hands by autoclosure,
+    # so a configuration nothing reads is never made (row 48); the Sendable form holds the configuration itself
+    made = '__safeDI_Made'
+    if sendable:
+        lines = [
+            'nonisolated struct %s<Configuration: Sendable>: Sendable {' % configured,
+            i + 'let configuration: Configuration',
+            '}',
+        ]
+    else:
+        lines = [
+            'final class %s<Configuration> {' % made,
+            i + 'init(_ make: @escaping () -> Configuration) {',
+            i * 2 + 'self.make = make',
+            i + '}',
+            i + 'lazy var configuration: Configuration = make()',
+            i + 'let make: () -> Configuration',
+            '}',
+            'struct %s<Configuration> {' % configured,
+            i + 'let made: %s<Configuration>' % made,
+            '}',
+        ]
+    lines += [
         'nonisolated final class %s: Sendable {' % place if sendable else 'final class %s {' % place,
         i + 'let slot: Int?',
         i + 'let isNearestOfType: Bool',
@@ -1003,8 +1042,10 @@ def places_declaration_classes(sendable, enters_nearest, passes, leaves_out, slo
     lines += [i * 2 + 'entered%d = (above?.entered%d ?? 0) | (word == %d ? bit : 0)' % (w, w, w) for w in words]
     lines += [i + '}', i + 'func has(_ slot: Int) -> Bool {', i * 2 + 'let bit: UInt64 = 1 << UInt64(slot & 63)', i * 2 + 'switch slot >> 6 {']
     lines += [i * 2 + 'case %d: return entered%d & bit != 0' % (w, w) for w in words]
-    lines += [i * 2 + 'default: return false', i * 2 + '}', i + '}', '}',
-              'nonisolated struct %s<Configuration: Sendable>: Sendable {' % entered if sendable else 'struct %s<Configuration> {' % entered,
+    lines += [i * 2 + 'default: return false', i * 2 + '}', i + '}', '}']
+    if not sendable:
+        return lines + places_entered_plain(enters_nearest, passes, leaves_out)
+    lines += ['nonisolated struct %s<Configuration: Sendable>: Sendable {' % entered,
               i + 'let configuration: Configuration',
               i + 'var top: %s?' % place]
     if leaves_out:
@@ -1047,6 +1088,71 @@ def places_declaration_classes(sendable, enters_nearest, passes, leaves_out, slo
                   i * 2 + '.init(configuration: handed, top: top%s)' % carried,
                   i + '}']
     return lines + ['}', 'let __safeDI_entered = %s(configuration: ())' % entered]
+def places_entered_plain(enters_nearest, passes, leaves_out):
+    """the plain form's `__safeDI_Entered` and the value mock() binds, after the places' class: the generator's text
+    (MockEnteredSlot.mockEnteredPlacesDeclaration since row 48), as MockProgramEnteredPlaces.lines() holds it"""
+    i = '    '
+    place, configured, entered, made = '__safeDI_Place', '__safeDI_Configured', '__safeDI_Entered', '__safeDI_Made'
+    left_out_parameter = ', isLeftOut: Bool = false' if leaves_out else ''
+    carried = ', isLeftOut: isLeftOut' if leaves_out else ''
+    lines = [
+        'struct %s<Configuration> {' % entered,
+        i + 'init(configuration: @autoclosure @escaping () -> Configuration, top: %s? = nil%s) {' % (place, left_out_parameter),
+        i * 2 + 'self.init(made: %s(configuration), top: top%s)' % (made, carried),
+        i + '}',
+        i + 'init(made: %s<Configuration>, top: %s?%s) {' % (made, place, left_out_parameter),
+        i * 2 + 'self.made = made',
+        i * 2 + 'self.top = top',
+    ]
+    if leaves_out:
+        lines.append(i * 2 + 'self.isLeftOut = isLeftOut')
+    lines += [
+        i + '}',
+        i + 'let made: %s<Configuration>' % made,
+        i + 'var configuration: Configuration { made.configuration }',
+        i + 'let top: %s?' % place,
+    ]
+    if leaves_out:
+        lines += [i + 'let isLeftOut: Bool',
+                  i + 'var leavingOut: %s<Configuration> { .init(made: made, top: top, isLeftOut: true) }' % entered]
+    lines += [
+        i + 'func nearest<Handed>(_: Handed.Type) -> %s<Handed>? {' % made,
+        i * 2 + 'let type = ObjectIdentifier(%s<Handed>.self)' % configured,
+        i * 2 + 'var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }',
+        i * 2 + 'if let candidate = place, candidate.configuredType != type {',
+        i * 3 + 'place = candidate.nearestOfEachTypeAbove[type]',
+        i * 2 + '}',
+        i * 2 + ('guard let place, let found = place.configured as? %s<Handed>, !place.isLeftOut else { return nil }' % configured if leaves_out
+                 else 'guard let place, let found = place.configured as? %s<Handed> else { return nil }' % configured),
+        i * 2 + 'return found.made',
+        i + '}',
+        i + 'func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> %s<Handed> {' % entered,
+        i * 2 + 'if var place = top, place.has(slot) {',
+        i * 3 + 'while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {',
+        i * 4 + 'place = next',
+        i * 3 + '}',
+        i * 3 + 'if let found = place.configured as? %s<Handed> {' % configured,
+        i * 4 + ('return .init(made: place.isLeftOut ? %s(handed) : found.made, top: place, isLeftOut: place.isLeftOut)' % made if leaves_out
+                 else 'return .init(made: found.made, top: place)'),
+        i * 3 + '}',
+        i * 2 + '}',
+        i * 2 + 'if nearestOfType, let nearest = nearest(Handed.self) {',
+        i * 3 + 'return .init(made: nearest, top: %s(slot: slot, isNearestOfType: true, configured: %s(made: nearest)%s, above: top))' % (place, configured, ', isLeftOut: false' if leaves_out else ''),
+        i * 2 + '}',
+        i * 2 + 'let made = %s(handed)' % made,
+        i * 2 + 'return .init(made: made, top: %s(slot: slot, isNearestOfType: nearestOfType, configured: %s(made: made)%s, above: top)%s)' % (place, configured, carried, carried),
+        i + '}',
+    ]
+    if enters_nearest:
+        lines += [i + 'func enteringNearest<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> %s<Handed> {' % entered,
+                  i * 2 + 'let made = %s(handed)' % made,
+                  i * 2 + 'return .init(made: made, top: %s(slot: nil, isNearestOfType: true, configured: %s(made: made)%s, above: top)%s)' % (place, configured, carried, carried),
+                  i + '}']
+    if passes:
+        lines += [i + 'func passing<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> %s<Handed> {' % entered,
+                  i * 2 + '.init(made: %s(handed), top: top%s)' % (made, carried),
+                  i + '}']
+    return lines + ['}', 'let __safeDI_entered = %s(configuration: ())' % entered]
 # entry 16 with entry 20: a loop member's level argument follows its places, as it follows its overrides
 ENTERED_PARAMETER=re.compile(r'(^|, )__safeDI_entered: __safeDI_Entered<(.*)>((?:, __safeDI_\w+_loopConfiguration_*: [^,<>]*)?)$')
 HANDS_ON=re.compile(r'__safeDI_entered: __safeDI_entered\.(leavingOut\.)?(entering|enteringNearest|passing)\(')
@@ -1060,9 +1166,10 @@ PLACES_FIRST_LINES={
     'indirect enum __safeDI_Places {':'enum',
     'nonisolated indirect enum __safeDI_Places: Sendable {':'enum',
     'struct __safeDI_Configured<Configuration> {':'classes',
+    'final class __safeDI_Made<Configuration> {':'classes',
     'nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {':'classes',
 }
-FILE_SCOPE_PLACES=re.compile(r'^struct __safeDI_Configured<Configuration> \{$',re.M)
+FILE_SCOPE_PLACES=re.compile(r'^(?:struct __safeDI_Configured<Configuration>|final class __safeDI_Made<Configuration>) \{$',re.M)
 def e20_places_declared_later(lines,walk):
     """entry 20 where mock() declares its places after the functions that enter them (the classes' text, written in
     mock()'s body just before `let __safeDI_entered`, below the functions the records lay out first): the form and
@@ -3021,7 +3128,7 @@ def e77(text,walk=None):
         if any('ErasedInstantiator<' in other and (other.endswith(handed_after_arguments) or other.endswith(handed_alone)) for other in lines):
             lines[i]=match.group(1)+existential+' {'
     return '\n'.join(lines)
-REWRITES=[('39 homes',e39_homes),('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('71',e71),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11 nested',e11_nested),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('23 reverse',e23_reverse),('21',e21),('18',e18),('26',e26),('42',e42),('68',e68),('25',e25),('36',e36),('11 per scope',e11_scopes),('77',e77)]
+REWRITES=[('39 homes',e39_homes),('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('71',e71),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11 nested',e11_nested),('11',e11),('5',e5),('3',e3),('8',e8),('48 annotation',e48_annotation),('9',e9),('6',e6),('4',e4),('23 reverse',e23_reverse),('21',e21),('18',e18),('26',e26),('42',e42),('68',e68),('25',e25),('36',e36),('11 per scope',e11_scopes),('77',e77)]
 
 MOCK_PARAMETER=re.compile(r'^        (\w+): (.+?),?$')
 ROOT_CONSTANT_BINDING=re.compile(r'^( *)let (\w+)(?:: ([^=]+))? = (\w+)$')
@@ -3868,7 +3975,7 @@ AWAITING_CELLS = {
     ],
     # the one-function pin form (lead, 11-28 10:58Z): its cells are F5's, this test and its sibling, which
     # passed compiled on Swift 6.4.2 in the whole suite of df8fd3968 (coordinator 17:25Z)
-    '25': ['SafeDIToolNodeRecordsMockOverrideNotParentFieldTests/mock_buildsTheWalksValues_whenRequiredReceiveAbovePlacePinsLabelNamedApart',
+    '25': ['SafeDIToolNodeRecordsMockOverrideNotParentFieldTests/mock_readsEveryOverride_whenRequiredReceiveAbovePlacePinsLabelNamedApart',
            # the form for a caller whose call sees no sibling declaring the receive, beside a call that sees one
            'SafeDIToolNodeRecordsMockOverrideNotParentFieldTests/mock_passesNilFromCallerBesideNoDeclaration_whenPinnedReceiveIsBuiltBesidePromotedChildAndBesideNoDeclaration'],
     # one builder function for several properties of one type (lead, 11-28 08:00Z): the cell (20 properties
@@ -3879,7 +3986,7 @@ AWAITING_CELLS = {
     '27': ['SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenTypeBuiltAlongEdgeConfigurationsLeaveOutAndByRootTakesDefaultValuedParameter'],
     # a function handed nothing, declared at mock()'s level where the walk nests it (lead, 11-28 10:55Z); the
     # cell is on claude/mock-kinds-integration-facts-wip at e8b8f7cc0 (one function read from two parents)
-    '30': ['SafeDIToolNodeRecordsMockCycleTests/mock_buildsTheWalksValues_whenFunctionThatCapturesOnlyMocksParameterIsReadFromTwoParents',
+    '30': ['SafeDIToolNodeRecordsMockCycleTests/mock_readsEachParentsOverride_whenFunctionThatCapturesOnlyMocksParameterIsReadFromTwoParents',
            # the function whose captures became parameters, under a @Sendable parent (lead, 11-28 22:16Z)
            'SafeDIToolNodeRecordsMockSendableTests/mock_buildsTheWalksValues_whenFunctionThatSendableParentDeclaresTakesItsCapturesAsParameters'],
     # the second is entry 25's extension's cell (lead, 11-28 10:58Z), the alias pair

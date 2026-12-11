@@ -28,9 +28,6 @@ struct VariantCall: Sendable {
 	/// The values the call hands the called body's function besides its labels' answers, one per passed argument its
 	/// record declares (`BuiltPlaceRecord.passedArguments`), in that order.
 	var passedArguments = [PassedArgument]()
-	/// The labels the called function takes as parameters a lazy cycle passes it, which the call evaluates at its place
-	/// (`VariantBodies.Call.parameterLabels`).
-	var parameterLabels = Set<String>()
 
 	/// The paths of the places beneath which one of `calls` is made: each proper prefix of a call's path, `[]` included.
 	static func pathsLeadingTo(_ calls: [VariantCall]) -> Set<[Int]> {
@@ -108,18 +105,12 @@ enum TypeKeyRefusal: Error, Hashable, Sendable {
 	case leafDescendantMeetsReadClass(rowsToWalk: Set<Int32>)
 	/// A loop of builders the path key writes once (`laysOutLoops`).
 	case loopWrittenOnce
-	/// A seam's loop of builders that binds its members' payloads before it is written more than once
-	/// (`TypeKeyLayout.holdsLoopPayloadBindings`).
-	case loopPayloadsBoundBeforeLoopBuiltTwice
 	/// A function has no place every call of it sees (`computePlacement`).
 	case functionNotPlaced
 	/// A loop member declared as the path key declares it, or a function that reaches one a place written as text
 	/// declares, calls a function that captures what the root binds after its statement
 	/// (`keepsCapturesOfLoopMembersDeclaredAsThePathKeyDoes`).
 	case loopMemberCapturesLaterBinding
-	/// A function a place written as text declares would take a parameter, which the text's binding does not pass
-	/// (`callingFunctionsTakeNoParameters`).
-	case callingFunctionTakesParameter
 	/// No one type takes what every call of a function passes for a label (`computeParameterTypes`).
 	case parameterHasNoType
 	/// A read resolves at a place to another declaration than its view's (`checkEveryRead`).

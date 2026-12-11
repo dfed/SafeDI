@@ -471,11 +471,7 @@ extension GraphFuzzerQuerySupplies {
 		if !fixture.activeCompilationConditions.isEmpty {
 			arguments += ["--active-compilation-conditions"] + fixture.activeCompilationConditions
 		}
-		// Every tree built around receives nothing provides is read by the fold and the walk alike
-		// (`TypeFactsReceivedValueSuppliesChecks`).
-		return try await TypeFactsReceivedValueSuppliesChecks.comparing(handingOn: TypeFactsReceivedValueSuppliesObservation.comparesWalk) {
-			try await QueryGraph.parse(arguments).graph().json()
-		}
+		return try await QueryGraph.parse(arguments).graph().json()
 	}
 }
 

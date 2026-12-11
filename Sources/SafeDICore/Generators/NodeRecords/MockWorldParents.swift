@@ -63,6 +63,12 @@ final class MockWorldParents {
 		sharedParents.isSentToActor(ofShared: declaration)
 	}
 
+	/// Whether a declaration above `declaration` on a path by which the world reaches it is built in a `@Sendable`
+	/// function (`MockWorldSharedParents.isReachedInsideSendableFunction(ofShared:)`).
+	func isReachedInsideSendableFunction(_ declaration: DeclarationID) -> Bool {
+		sharedParents.isReachedInsideSendableFunction(ofShared: declaration)
+	}
+
 	/// Whether the world reaches `declaration` through exactly one parent. A deliberate gap: a world that takes rows keeps
 	/// refusing a child of a `@Sendable` node with another parent, since rows answer parents from the shared graph, which no
 	/// world logs; a world built whole lays it out (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`).
@@ -178,10 +184,10 @@ final class MockWorldParents {
 	}
 
 	/// Whether the calls by which the world reaches `node` see declarations of `label` that the world built whole cannot
-	/// pass one variant together (`OnlyIfAvailableAnswers.bindings(merging:with:isMockWorld:)`, the one rule both fold with): what each
+	/// pass one variant together (`OnlyIfAvailableAnswers.bindings(merging:with:)`, the one rule both fold with): what each
 	/// path's call sees, folded. A path whose call sees no declaration of the label takes what the others see, so it
-	/// refuses nothing. The outcome does not depend on the order the paths are folded in, since the rule compares each
-	/// path's declarations with the first's.
+	/// refuses nothing. Whether it answers apart does not depend on the order the paths are folded in, since the rule
+	/// compares each path's declarations with the first's; the order of the folded declarations does, which nothing here reads.
 	///
 	/// Asked of the declaration that reads the label. The world built whole folds the calls of every variant whose
 	/// subtree reads the label, so where a declaration between the two declares the label again, it refuses at a variant
@@ -194,31 +200,38 @@ final class MockWorldParents {
 		// through parents of one type, which one function holds, where one sees the label only hidden and another sees it,
 		// are refused (`OnlyIfAvailableAnswers.isHidden(atOneCallOf:_:)`).
 		var seenByParentType = [TypeDescription: [OnlyIfAvailableAnswers.Binding]]()
-		for step in walkSteps(beneath: node) {
-			let (graph, parent) = graphAndDeclaration(of: step.parent)
-			let parentType = graph.scope(of: parent).instantiable.concreteInstantiable
-			for parentSeen in table[NodeLabel(node: step.parent, label: label)] ?? [] {
-				let seen = seenByCall(at: step, label: label, parentSeen: parentSeen)
-				guard !seen.isEmpty else { continue }
-				guard let first = seenByParentType[parentType] else {
-					seenByParentType[parentType] = seen
+		// Either refusal answers apart, in one catch. No test nor corpus graph makes the fold below throw: in a mock's world a
+		// call sees its caller's children built before it, or the one declaration they hide (`OnlyIfAvailableAnswers`'
+		// `nearestBindings`, NodeRecords+OnlyIfAvailable.swift:514, which keeps no `Instantiator` built later there), all available, so two calls' declarations differ
+		// only in a declaration one of them lacks, which merges unless it is held lazily, and the table shares no reader only
+		// if available of a label declared lazily (`MockWorldsTable.exclusions(of:nodesByComponent:worldRoots:)`, MockWorldsTable.swift:176). The fixtures
+		// tried, `Panel` forwarded the label beside `Dock` building it after, or building the reader inside it, merge or build
+		// both worlds whole.
+		do {
+			for step in walkSteps(beneath: node) {
+				let (graph, parent) = graphAndDeclaration(of: step.parent)
+				let parentType = graph.scope(of: parent).instantiable.concreteInstantiable
+				for parentSeen in table[NodeLabel(node: step.parent, label: label)] ?? [] {
+					let seen = seenByCall(at: step, label: label, parentSeen: parentSeen)
+					guard !seen.isEmpty else { continue }
+					guard let first = seenByParentType[parentType] else {
+						seenByParentType[parentType] = seen
+						continue
+					}
+					guard !OnlyIfAvailableAnswers.isHidden(atOneCallOf: first, seen) else { throw NodeRecordRefusal.onlyIfAvailableAnsweredApart }
+				}
+			}
+			for seen in seenByEveryCall where !seen.isEmpty {
+				guard let existing = merged else {
+					merged = seen
 					continue
 				}
-				guard !OnlyIfAvailableAnswers.isHidden(atOneCallOf: first, seen) else { return true }
+				merged = OnlyIfAvailableAnswers.bindings(merging: existing, with: seen)
 			}
+			return false
+		} catch {
+			return true
 		}
-		for seen in seenByEveryCall where !seen.isEmpty {
-			guard let existing = merged else {
-				merged = seen
-				continue
-			}
-			do {
-				merged = try OnlyIfAvailableAnswers.bindings(merging: existing, with: seen, isMockWorld: true)
-			} catch {
-				return true
-			}
-		}
-		return false
 	}
 
 	/// What each call by which the world reaches `node` sees of `label`, as `OnlyIfAvailableAnswers` finds what a variant's
@@ -469,7 +482,7 @@ enum MockWorldAnswerAbove: Hashable, Sendable {
 	/// the root binds before its nodes answers (`MockWorldParents.rootBindings(ofLabel:)`).
 	case mockRoot
 	/// Not one path's answer: the world's calls of the declaration see declarations of the label that the world built
-	/// whole refuses to pass one variant (`OnlyIfAvailableAnswers.bindings(merging:with:isMockWorld:)`), so its row is none. Listed
+	/// whole refuses to pass one variant (`OnlyIfAvailableAnswers.bindings(merging:with:)`), so its row is none. Listed
 	/// after every path's answer, and only where it holds.
 	case answeredApart
 
@@ -486,6 +499,7 @@ enum MockWorldAnswerAbove: Hashable, Sendable {
 /// One question a record asks of its declaration's parents in one world (`MockWorldParents`), with its argument.
 enum MockWorldParentsQuestion: Hashable, Sendable {
 	case isSentToActor(DeclarationID)
+	case isReachedInsideSendableFunction(DeclarationID)
 	case hasExactlyOneParent(DeclarationID)
 	case firstParentCapturesOverridesLocal(DeclarationID)
 	case answersAbove(DeclarationID, reading: Property)
@@ -496,6 +510,7 @@ enum MockWorldParentsQuestion: Hashable, Sendable {
 	var name: String {
 		switch self {
 		case .isSentToActor: "isSentToActor"
+		case .isReachedInsideSendableFunction: "isReachedInsideSendableFunction"
 		case .hasExactlyOneParent: "hasExactlyOneParent"
 		case .firstParentCapturesOverridesLocal: "firstParentCapturesOverridesLocal"
 		case .answersAbove: "answersAbove"
@@ -508,7 +523,7 @@ enum MockWorldParentsQuestion: Hashable, Sendable {
 	/// a read only if available reads, or the label asked of the mock root's bindings.
 	var argument: String {
 		switch self {
-		case let .isSentToActor(declaration), let .hasExactlyOneParent(declaration), let .firstParentCapturesOverridesLocal(declaration):
+		case let .isSentToActor(declaration), let .isReachedInsideSendableFunction(declaration), let .hasExactlyOneParent(declaration), let .firstParentCapturesOverridesLocal(declaration):
 			"d\(declaration)"
 		case let .answersAbove(declaration, property), let .renameAnswers(declaration, property):
 			"d\(declaration) \(property.asSource)"
@@ -522,6 +537,8 @@ enum MockWorldParentsQuestion: Hashable, Sendable {
 		switch self {
 		case let .isSentToActor(declaration):
 			"\(parents.isSentToActor(declaration))"
+		case let .isReachedInsideSendableFunction(declaration):
+			"\(parents.isReachedInsideSendableFunction(declaration))"
 		case let .hasExactlyOneParent(declaration):
 			"\(parents.hasExactlyOneParent(declaration))"
 		case let .firstParentCapturesOverridesLocal(declaration):

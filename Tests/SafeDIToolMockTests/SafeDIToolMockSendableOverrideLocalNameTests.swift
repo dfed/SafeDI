@@ -88,11 +88,11 @@ struct SafeDIToolMockSendableOverrideLocalNameTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_screenBuilder__overrides = safeDIOverrides.screenBuilder
+		        @Sendable nonisolated func __safeDI_header() -> Header {
+		            let leaf = if let safeDIBuilder = __safeDI_screenBuilder__overrides.header.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = __safeDI_screenBuilder__overrides.header.safeDIBuilder { safeDIBuilder(leaf) } else { Header(leaf: leaf) }
+		        }
 		        @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
-		            func __safeDI_header() -> Header {
-		                let leaf = if let safeDIBuilder = __safeDI_screenBuilder__overrides.header.leaf { safeDIBuilder() } else { Leaf() }
-		                return if let safeDIBuilder = __safeDI_screenBuilder__overrides.header.safeDIBuilder { safeDIBuilder(leaf) } else { Header(leaf: leaf) }
-		            }
 		            let header: Header = __safeDI_header()
 		            let header_leaf = if let safeDIBuilder = __safeDI_screenBuilder__overrides.header_leaf { safeDIBuilder() } else { Leaf() }
 		            return if let safeDIBuilder = __safeDI_screenBuilder__overrides.safeDIBuilder { safeDIBuilder(header, header_leaf) } else { Screen(header: header, header_leaf: header_leaf) }
@@ -265,15 +265,15 @@ struct SafeDIToolMockSendableOverrideLocalNameTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_screenBuilder__overrides = safeDIOverrides.screenBuilder
+		        @Sendable nonisolated func __safeDI_header() -> Header {
+		            let leaf = if let safeDIBuilder = __safeDI_screenBuilder__overrides.header.leaf { safeDIBuilder() } else { Leaf() }
+		            let screenBuilder__screenBuilder_header_safeDIBuilder = Instantiator<Leaf>(__safeDI_screenBuilder__screenBuilder_header_safeDIBuilder)
+		            return if let safeDIBuilder = __safeDI_screenBuilder__overrides.header.safeDIBuilder { safeDIBuilder(leaf, screenBuilder__screenBuilder_header_safeDIBuilder) } else { Header(leaf: leaf, screenBuilder__screenBuilder_header_safeDIBuilder: screenBuilder__screenBuilder_header_safeDIBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_screenBuilder__screenBuilder_header_safeDIBuilder() -> Leaf {
+		            if let safeDIBuilder = __safeDI_screenBuilder__overrides.header.screenBuilder__screenBuilder_header_safeDIBuilder { safeDIBuilder() } else { Leaf() }
+		        }
 		        @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
-		            func __safeDI_header() -> Header {
-		                let leaf = if let safeDIBuilder = __safeDI_screenBuilder__overrides.header.leaf { safeDIBuilder() } else { Leaf() }
-		                func __safeDI_screenBuilder__screenBuilder_header_safeDIBuilder() -> Leaf {
-		                    if let safeDIBuilder = __safeDI_screenBuilder__overrides.header.screenBuilder__screenBuilder_header_safeDIBuilder { safeDIBuilder() } else { Leaf() }
-		                }
-		                let screenBuilder__screenBuilder_header_safeDIBuilder = Instantiator<Leaf>(__safeDI_screenBuilder__screenBuilder_header_safeDIBuilder)
-		                return if let safeDIBuilder = __safeDI_screenBuilder__overrides.header.safeDIBuilder { safeDIBuilder(leaf, screenBuilder__screenBuilder_header_safeDIBuilder) } else { Header(leaf: leaf, screenBuilder__screenBuilder_header_safeDIBuilder: screenBuilder__screenBuilder_header_safeDIBuilder) }
-		            }
 		            let header: Header = __safeDI_header()
 		            return if let safeDIBuilder = __safeDI_screenBuilder__overrides.safeDIBuilder { safeDIBuilder(header) } else { Screen(header: header) }
 		        }

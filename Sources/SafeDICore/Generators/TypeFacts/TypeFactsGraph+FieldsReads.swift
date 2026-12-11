@@ -21,17 +21,31 @@
 extension TypeFactsGraph {
 	/// What `readColumns(of:…)` finds of the reads a world’s nodes make and hide.
 	struct ReadColumns {
-		let readInterner: TypeFactsInterner<Read>
 		let formInterner: TypeFactsInterner<OnlyIfAvailableForm>
 		let ownFormsByNode: [[Int32]]
 		let own: BitRows
 		let hidden: BitRows
 		let hiddenAtEdge: BitRows
 		let madeAgain: MadeAgainEdges?
+		/// The columns of a fold of every node, the served ones too, by the IDs the tables already hold: made only where a
+		/// test watches the module's rows (`TypeFactsModuleReadsObservation.observer`) and the world serves a node, for the
+		/// oracle that compares each served row with the world's own fold of it.
+		let unserved: Unserved?
+		/// What each public mock of another module built inline binds of its places' builders, by node and label ID
+		/// (`TypeFactsInlinePlaceBuilderReads.answersByBinder`): empty where the world reads no builder from above.
+		let inlinePlaceBuilderAnswersByBinder: [Int32: [Int32: Bool]]
+
+		struct Unserved {
+			let own: BitRows
+			let hidden: BitRows
+			let hiddenAtEdge: BitRows
+		}
 	}
 
 	/// The reads each node of a world makes itself and those it hides, at a node and at a fill’s edge, the forms its own
-	/// receives only if available declare, and the edges its loops of builders make again.
+	/// receives only if available declare, and the edges its loops of builders make again. A node `served` serves gives its
+	/// reads no ID: its subtree's reads are the module's row, which the fold takes (`ReadsFromAbove.init(…served:)`). A place
+	/// `inlinePlaceBuilderReads` names reads its builder from above too, which each public mock it names hides.
 	static func readColumns(
 		of walk: TypeFactsWalk,
 		forMockGeneration: Bool,
@@ -41,6 +55,8 @@ extension TypeFactsGraph {
 		fillFields: [TypeFactsFillField],
 		hasLoop: Bool,
 		madeAgainByEdge: [[LoopTarget]],
+		served: ServedReadRows?,
+		inlinePlaceBuilderReads: TypeFactsInlinePlaceBuilderReads? = nil,
 		ids: inout TypeFactsWorldIDs,
 		recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord,
 	) -> ReadColumns {
@@ -52,48 +68,118 @@ extension TypeFactsGraph {
 			recordFactsByRecord.facts(of: scope)
 		}
 
-		// The reads each node makes itself, and those it hides: each read of a label it binds.
-		var readInterner = TypeFactsInterner<Read>()
+		// The reads each node makes itself, and those it hides: each read of a label it binds. A world numbers its reads in
+		// the tables its module's worlds share (`TypeFactsModuleTables`).
 		// The forms each node's own receives only if available declare, by label and kind, as columns of their own.
 		var formInterner = TypeFactsInterner<OnlyIfAvailableForm>()
 		var ownFormsByNode = [[Int32]]()
-		let ownReadsByNode = zip(nodes, frontiers).map { node, frontier in
+		let foldsServedNodesAgain = served != nil && TypeFactsModuleReadsObservation.observer != nil
+		var ownReadsOfServedNodes = [Int: [Read]]()
+		let ownReadsByNode = zip(nodes, frontiers).enumerated().map { index, nodeAndFrontier in
+			let (node, frontier) = nodeAndFrontier
 			if let frontier {
 				ownFormsByNode.append(frontier.formsRead.map { formInterner.id(of: OnlyIfAvailableForm(label: ids.id(ofLabel: $0.label), kindPosition: $0.kindPosition)) })
-				return frontier.reads.map { read in readInterner.id(of: read.label.map { Read(read.channel, label: ids.id(ofLabel: $0)) } ?? Read(read.channel)) }
+				return frontier.reads.map { read in ids.id(of: read.label.map { Read(read.channel, label: ids.id(ofLabel: $0)) } ?? Read(read.channel)) }
 			}
 			var ownForms = [OnlyIfAvailableForm]()
-			let reads = TypeFactsGraph.ownReads(of: node, forMockGeneration: forMockGeneration, ids: &ids, recordFacts: recordFacts(of:), formsReadOnlyIfAvailable: &ownForms).map { readInterner.id(of: $0) }
+			var reads = TypeFactsGraph.ownReads(of: node, forMockGeneration: forMockGeneration, ids: &ids, recordFacts: recordFacts(of:), formsReadOnlyIfAvailable: &ownForms)
+			if let label = inlinePlaceBuilderReads?.labelByReader[Int32(index)] {
+				reads.append(Read(.inlinePlaceBuilder, label: ids.id(ofLabel: label)))
+			}
 			ownFormsByNode.append(ownForms.map { formInterner.id(of: $0) })
-			return reads
+			guard served?.row(ofNode: index) == nil else {
+				if foldsServedNodesAgain {
+					ownReadsOfServedNodes[index] = reads
+				}
+				return [Int32]()
+			}
+			return reads.map { ids.id(of: $0) }
 		}
-		let own = BitRows(rowCount: nodes.count, columnCount: readInterner.values.count) { index, insert in
+		// The reads of each served row a node the world folds has an edge to, which that node takes as its target's row.
+		var readsTaken = [Int32]()
+		if let served {
+			for index in nodes.indices where served.row(ofNode: index) == nil {
+				for edgeIndex in graph.edgeIndices(from: index) {
+					readsTaken.append(contentsOf: served.row(ofNode: Int(graph.edgeTargets[edgeIndex])) ?? [])
+				}
+			}
+		}
+		// The folds' columns are the module's reads this world touches, numbered once for the world, so no fold is as wide as
+		// the module's reads: those it gave an ID, and those of the served rows its folded nodes take.
+		let readSpace = BitColumnSpace(ids: ids.readsGiven + readsTaken)
+		let own = BitRows(rowCount: nodes.count, space: readSpace) { index, insert in
 			ownReadsByNode[index].forEach(insert)
 		}
-		var readsByLabel = [[Int32]](repeating: [], count: ids.labels.values.count)
-		for (id, read) in readInterner.values.enumerated() where read.channel.asksAboutLabel {
-			readsByLabel[Int(read.label)].append(Int32(id))
+		// By the module's label ID: as many entries as the world reads labels. A node hides what the rows it takes read as
+		// well as what its world's nodes read.
+		var readsByLabel = [Int32: [Int32]]()
+		let readValues = ids.readValues
+		var readsListed = Set<Int32>()
+		func list(_ id: Int32) {
+			if readValues[Int(id)].channel.asksAboutLabel, readsListed.insert(id).inserted {
+				readsByLabel[readValues[Int(id)].label, default: []].append(id)
+			}
+		}
+		ids.readsGiven.forEach(list)
+		readsTaken.forEach(list)
+		// Each public mock that binds its places' builders declares their labels.
+		var inlinePlaceBuilderAnswersByBinder = [Int32: [Int32: Bool]]()
+		for (binder, answers) in (inlinePlaceBuilderReads?.answersByBinder ?? [:]).sorted(by: { $0.key < $1.key }) {
+			var answersByLabel = [Int32: Bool]()
+			for (label, readsBuilder) in answers.sorted(by: { $0.key < $1.key }) {
+				answersByLabel[ids.id(ofLabel: label)] = readsBuilder
+			}
+			inlinePlaceBuilderAnswersByBinder[binder] = answersByLabel
 		}
 		// A fill builds its place's property: its tree beneath it reads that label as still being built, and its own read is
 		// the caller's (`Scope`'s fill, which builds the property past the caller's declarations).
-		let hidden = BitRows(rowCount: nodes.count, columnCount: readInterner.values.count) { index, insert in
-			for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] where frontiers[index] == nil {
-				readsByLabel[Int(binding.label)].forEach(insert)
+		func hiddenRows(readsByLabel: [Int32: [Int32]], space: BitColumnSpace) -> (hidden: BitRows, hiddenAtEdge: BitRows) {
+			let hidden = BitRows(rowCount: nodes.count, space: space) { index, insert in
+				for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] where frontiers[index] == nil {
+					readsByLabel[binding.label]?.forEach(insert)
+				}
+				if nodes[index].key.isFill, let propertyID = nodes[index].propertyID, let label = ids.existingLabelID(of: propertyID) {
+					readsByLabel[label]?.forEach(insert)
+				}
+				// A public mock that binds its places' builders hides their reads from beneath it only: a node's own reads are
+				// never masked by its own hidden row (`ReadsFromAbove`), so a binder that reads the label itself takes its
+				// parent's answer, as its binding is at its own edges alone (`AnswerTable.inlinePlaceBuilderBinding(at:of:)`).
+				for label in inlinePlaceBuilderAnswersByBinder[Int32(index)]?.keys ?? [:].keys {
+					readsByLabel[label]?.forEach(insert)
+				}
 			}
-			if nodes[index].key.isFill, let propertyID = nodes[index].propertyID, let label = ids.existingLabelID(of: propertyID) {
-				readsByLabel[Int(label)].forEach(insert)
+			// A call's edge to a fill hides what the fill binds as fields, which the call's other fills do not.
+			var fillIndexByEdge = [Int32: Int]()
+			for (index, fill) in fills.enumerated() {
+				fillIndexByEdge[fill.edge] = index
 			}
+			let hiddenAtEdge = BitRows(rowCount: graph.edgeCount, space: space) { edge, insert in
+				guard let fill = fillIndexByEdge[Int32(edge)].map({ fills[$0] }) else { return }
+				for field in fillFields[Int(fill.fieldStart)..<Int(fill.fieldStart + fill.fieldCount)] {
+					readsByLabel[field.label]?.forEach(insert)
+				}
+			}
+			return (hidden, hiddenAtEdge)
 		}
-		// A call's edge to a fill hides what the fill binds as fields, which the call's other fills do not.
-		var fillIndexByEdge = [Int32: Int]()
-		for (index, fill) in fills.enumerated() {
-			fillIndexByEdge[fill.edge] = index
-		}
-		let hiddenAtEdge = BitRows(rowCount: graph.edgeCount, columnCount: readInterner.values.count) { edge, insert in
-			guard let fill = fillIndexByEdge[Int32(edge)].map({ fills[$0] }) else { return }
-			for field in fillFields[Int(fill.fieldStart)..<Int(fill.fieldStart + fill.fieldCount)] {
-				readsByLabel[Int(field.label)].forEach(insert)
+		let (hidden, hiddenAtEdge) = hiddenRows(readsByLabel: readsByLabel, space: readSpace)
+		// Under a test, the columns of a fold of every node: the served nodes' own reads by the IDs the tables hold, and the
+		// hidings of every read those give.
+		var unserved: ReadColumns.Unserved?
+		if foldsServedNodesAgain {
+			var ownIDsOfServedNodes = [Int: [Int32]]()
+			for index in ownReadsOfServedNodes.keys.sorted() {
+				ownIDsOfServedNodes[index] = ownReadsOfServedNodes[index]?.map { ids.unlistedID(of: $0) }
+				ownIDsOfServedNodes[index]?.forEach(list)
 			}
+			let unservedSpace = BitColumnSpace(ids: readSpace.ids + ownIDsOfServedNodes.values.joined())
+			let unservedHiddenRows = hiddenRows(readsByLabel: readsByLabel, space: unservedSpace)
+			unserved = ReadColumns.Unserved(
+				own: BitRows(rowCount: nodes.count, space: unservedSpace) { index, insert in
+					(ownIDsOfServedNodes[index] ?? ownReadsByNode[index]).forEach(insert)
+				},
+				hidden: unservedHiddenRows.hidden,
+				hiddenAtEdge: unservedHiddenRows.hiddenAtEdge,
+			)
 		}
 		// A member binds each label it rebinds at the top of its body, which its parent's edge answers for every read of the
 		// label from beneath it (`answers`), so no node hides a rebound read: the reads closure keeps them, and the member's
@@ -104,7 +190,7 @@ extension TypeFactsGraph {
 		let madeAgain = hasLoop ? MadeAgainEdges(
 			graph: graph,
 			setsByEdge: madeAgainByEdge.map { $0.map { ($0.node, $0.label, $0.parentEdge, $0.reboundDeclaration, $0.memberLabel) } },
-			readCount: readInterner.values.count,
+			readSpace: readSpace,
 			answeredAtParentEdge: { member, parentEdge in
 				var answeredLabels = [Int32]()
 				for target in madeAgainByEdge[Int(parentEdge)] {
@@ -116,9 +202,10 @@ extension TypeFactsGraph {
 				if let ownLabel = nodes[Int(member)].propertyID.flatMap({ ids.existingLabelID(of: $0) }) {
 					answeredLabels.append(ownLabel)
 				}
-				return answeredLabels.flatMap { readsByLabel[Int($0)] }
+				return answeredLabels.flatMap { readsByLabel[$0] ?? [] }
 			},
 		) : nil
-		return ReadColumns(readInterner: readInterner, formInterner: formInterner, ownFormsByNode: ownFormsByNode, own: own, hidden: hidden, hiddenAtEdge: hiddenAtEdge, madeAgain: madeAgain)
+		GenerationWork.record(readSpace.entryCount + own.columnCount + hidden.columnCount + hiddenAtEdge.columnCount + (madeAgain?.answered.columnCount ?? 0), by: .sizingWorldFoldColumns)
+		return ReadColumns(formInterner: formInterner, ownFormsByNode: ownFormsByNode, own: own, hidden: hidden, hiddenAtEdge: hiddenAtEdge, madeAgain: madeAgain, unserved: unserved, inlinePlaceBuilderAnswersByBinder: inlinePlaceBuilderAnswersByBinder)
 	}
 }

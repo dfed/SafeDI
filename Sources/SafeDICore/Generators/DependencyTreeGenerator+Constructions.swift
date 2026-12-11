@@ -232,6 +232,34 @@ extension DependencyTreeGenerator {
 		let usesMockMethod: Bool
 	}
 
+	/// What a type another module declares, `instantiable`, offers a mock of this module that builds its tree: `nil`
+	/// for a type with a hand-written mock, which the mock calls, one this module declares, or one that cannot have a
+	/// public mock as it is declared: an extension's, which the macro rejects `generateMock: .public` on, or one an
+	/// enclosing type, or the type an enclosing extension extends, keeps narrower than `public`.
+	static func publicMockCandidate(of instantiable: Instantiable, emittingModule: EmittingModule, extendedTypes: ExtendedTypeDeclarations) -> PublicMockCandidate? {
+		guard !instantiable.declarationType.isExtension,
+		      instantiable.mockInitializer == nil,
+		      !(instantiable.sourceFilePath.map(emittingModule.isOwnFile) ?? false),
+		      instantiable.enclosingTypeAccess.enumerated().allSatisfy({ enclosingType in
+		      	AccessLevel.ownLevel(of: enclosingType.element, directlyInside: enclosingType.offset == 0 ? instantiable.enclosingExtensionAccess : nil).satisfies(.public)
+		      }),
+		      extendedTypeAccessNeeds(of: instantiable, in: extendedTypes).allSatisfy({ $0.level.satisfies(.public) })
+		else { return nil }
+		let isPublic = AccessLevel.effective(ofTypeDeclaredBy: instantiable).satisfies(.public)
+		if let moduleName = instantiable.moduleName {
+			// A public mock of a type of a module SafeDI knows is called wherever the tree cannot be built; a type narrower
+			// than `public` – a seam under adoption is usually `package` – needs that declaration widened too.
+			return moduleName != emittingModule.identity.moduleName && instantiable.generateMock != .public
+				? .withoutMock(instantiable.concreteInstantiable, declaringModuleName: moduleName, needsPublicDeclaration: !isPublic, isSeam: instantiable.generatesDependencyTree)
+				: nil
+		} else {
+			guard isPublic else { return nil }
+			return instantiable.generateMock == .public
+				? .publicMockOfUnknownModule(instantiable.concreteInstantiable, emittingModuleIsUnknown: emittingModule.identity.moduleName == nil)
+				: .withoutMock(instantiable.concreteInstantiable, declaringModuleName: nil, needsPublicDeclaration: false, isSeam: instantiable.generatesDependencyTree)
+		}
+	}
+
 	/// The constructions the code generated for the tree rooted at `rootScope` emits: the root's own, and each scope
 	/// the tree instantiates, transitively – the trees of the fills of each seam call it makes included, and of each call of
 	/// another module's public mock a mock root's tree makes – once each, in no particular order.
@@ -288,33 +316,8 @@ extension DependencyTreeGenerator {
 			else { return nil }
 			return .init(type: scope.instantiable.concreteInstantiable, referenceLocation: referenceLocation)
 		}
-		/// What a type another module declares, `instantiable`, offers a mock of this module that builds its tree: `nil`
-		/// for a type with a hand-written mock, which the mock calls, one this module declares, or one that cannot have a
-		/// public mock as it is declared: an extension's, which the macro rejects `generateMock: .public` on, or one an
-		/// enclosing type, or the type an enclosing extension extends, keeps narrower than `public`.
 		func candidate(of instantiable: Instantiable) -> PublicMockCandidate? {
-			guard isMock,
-			      !instantiable.declarationType.isExtension,
-			      instantiable.mockInitializer == nil,
-			      !(instantiable.sourceFilePath.map(emittingModule.isOwnFile) ?? false),
-			      instantiable.enclosingTypeAccess.enumerated().allSatisfy({ enclosingType in
-			      	AccessLevel.ownLevel(of: enclosingType.element, directlyInside: enclosingType.offset == 0 ? instantiable.enclosingExtensionAccess : nil).satisfies(.public)
-			      }),
-			      Self.extendedTypeAccessNeeds(of: instantiable, in: extendedTypes).allSatisfy({ $0.level.satisfies(.public) })
-			else { return nil }
-			let isPublic = AccessLevel.effective(ofTypeDeclaredBy: instantiable).satisfies(.public)
-			if let moduleName = instantiable.moduleName {
-				// A public mock of a type of a module SafeDI knows is called wherever the tree cannot be built; a type narrower
-				// than `public` – a seam under adoption is usually `package` – needs that declaration widened too.
-				return moduleName != emittingModule.identity.moduleName && instantiable.generateMock != .public
-					? .withoutMock(instantiable.concreteInstantiable, declaringModuleName: moduleName, needsPublicDeclaration: !isPublic, isSeam: instantiable.generatesDependencyTree)
-					: nil
-			} else {
-				guard isPublic else { return nil }
-				return instantiable.generateMock == .public
-					? .publicMockOfUnknownModule(instantiable.concreteInstantiable, emittingModuleIsUnknown: emittingModule.identity.moduleName == nil)
-					: .withoutMock(instantiable.concreteInstantiable, declaringModuleName: nil, needsPublicDeclaration: false, isSeam: instantiable.generatesDependencyTree)
-			}
+			isMock ? Self.publicMockCandidate(of: instantiable, emittingModule: emittingModule, extendedTypes: extendedTypes) : nil
 		}
 		// The root is the module's own, or a mock's, so it is neither a seam candidate nor a seam built inline.
 		var scopesToWalk = [(scope: rootScope, usesMockMethod: rootIsConstructedWithMockMethod, referenceLocation: rootReferenceLocation, seamCandidateOnPaths: SeamCandidateOnPaths.agreed(nil), inlineSeamOnPath: DependencyTreeGeneratorError.InaccessibleConstruction.InlineSeam?.none, publicMockCandidate: candidate(of: rootScope.instantiable), isInMockFill: false)]

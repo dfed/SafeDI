@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 import Foundation
-import SafeDICore
 import Testing
+@testable import SafeDICore
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
@@ -281,6 +281,160 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 			"GammaScreen flatParameters: today [received clock: Clock named clock], from facts [received clock: Clock? named clock]",
 		])
 		#expect(alpha.differences(from: alpha, ofMockedType: "AlphaScreen") == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesPublicMockFromItsWorld_whenPublicMocksWorldHoldsTypeReceivingInstantiatorBesideHoleSite() async throws {
+		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
+				fallbackContinuation.yield("\(root): \(fallback.description)")
+			}) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [
+						"""
+						public protocol Api {}
+						""",
+						"""
+						@Instantiable
+						public struct Clock: Instantiable {
+						    public init() {}
+						}
+						""",
+						"""
+						@Instantiable
+						public struct Panel: Instantiable {
+						    public init(clockBuilder: Instantiator<Clock>) {
+						        self.clockBuilder = clockBuilder
+						    }
+
+						    @Received let clockBuilder: Instantiator<Clock>
+						}
+						""",
+						"""
+						@Instantiable(generateMock: .public)
+						public struct Service: Instantiable {
+						    public init(clockBuilder: Instantiator<Clock>, panel: Panel, api: any Api) {
+						        self.clockBuilder = clockBuilder
+						        self.panel = panel
+						        self.api = api
+						    }
+
+						    @Instantiated let clockBuilder: Instantiator<Clock>
+						    @Instantiated let panel: Panel
+						    @Instantiated let api: any Api
+						}
+						""",
+						"""
+						@Instantiable(generateMock: true)
+						public struct Screen: Instantiable {
+						    public init(clock: Clock) {
+						        self.clock = clock
+						    }
+
+						    @Instantiated let clock: Clock
+						}
+						""",
+					],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
+		fallbackContinuation.finish()
+		var fallbacks = [String]()
+		for await fallback in fallbackStream {
+			fallbacks.append(fallback)
+		}
+		// `Panel`, beside `Service`'s hole, receives an instantiator, and `Service`'s facts read the hole's builders: the
+		// root keeps no tree, and is named from its world built whole, as every public mock is, so the report of the pre-pass
+		// `Screen` is in lists it with no reason.
+		#expect(fallbacks.filter { $0.hasPrefix("Service") } == [])
+		#expect(report.printed.split(separator: "\n").filter { $0.hasPrefix("Service") } == ["Service: keeps tree (no reason)"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsHoleBoundApartErrorAndHandsNoNamesReport_whenPublicMockBindsHoleSiteApartFromItsLabel() async {
+		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
+		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: MockRootNamesFromFactsReport.self)
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Screen.swift"]):8:5: error: SafeDI cannot generate the public mock of `Screen`: the mock builds `gizmo: Gizmo`, which `Screen` instantiates, with a builder `mock()` is passed, and `Settings` receives `gizmo: Widget` with the same label, so the mock holds two values labeled `gizmo` and cannot hand `gizmo` to the builder `mock()` is passed. Declare `gizmo: Gizmo` on `Screen` under another label to fix.
+				\(fixtures["Settings.swift"]):7:5: note: `gizmo: Widget` is received here
+				"""
+			},
+		) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockRootNamesFromFactsObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
+					try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
+						fallbackContinuation.yield("\(root): \(fallback.description)")
+					}) {
+						try await executeSafeDIToolTest(
+							swiftFileContent: [
+								"""
+								@Instantiable(generateMock: .public)
+								public final class Screen: Instantiable {
+								    public init(settingsBuilder: Instantiator<Settings>, gizmo: Gizmo, gadget: Gadget) {
+								        fatalError("SafeDI doesn't inspect the initializer body")
+								    }
+
+								    @Received let settingsBuilder: Instantiator<Settings>
+								    @Instantiated let gizmo: Gizmo
+								    @Instantiated let gadget: Gadget
+								}
+
+								public final class Gizmo: Instantiable {}
+
+								public final class Gadget: Instantiable {}
+
+								public final class Widget: Instantiable {}
+								""",
+								"""
+								@Instantiable
+								public final class Settings: Instantiable {
+								    public init(widget: Widget) {
+								        fatalError("SafeDI doesn't inspect the initializer body")
+								    }
+
+								    @Received(fulfilledByDependencyNamed: "gizmo", ofType: Widget.self) let widget: Widget
+								}
+								""",
+								"""
+								@Instantiable(generateMock: true)
+								public struct Panel: Instantiable {
+								    public init(gadget: Gadget) {
+								        self.gadget = gadget
+								    }
+
+								    @Instantiated let gadget: Gadget
+								}
+								""",
+							],
+							buildSwiftOutputDirectory: true,
+							filesToDelete: &filesToDelete,
+							activeCompilationConditions: ["DEBUG"],
+						)
+					}
+				}
+			}
+		}
+		fallbackContinuation.finish()
+		reportContinuation.finish()
+		var fallbacks = [String]()
+		for await fallback in fallbackStream {
+			fallbacks.append(fallback)
+		}
+		var reports = [MockRootNamesFromFactsReport]()
+		for await report in reportStream {
+			reports.append(report)
+		}
+		// `Screen`'s mock binds its hole's site apart from its label, which its facts report as an error, with the root's
+		// other errors, before the mock worlds' pre-pass hands the names report: `Screen` keeps no tree.
+		#expect(fallbacks.filter { $0.hasPrefix("Screen") } == [])
+		#expect(reports.isEmpty)
 	}
 
 	@Test
@@ -1081,7 +1235,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_namesNoRootFromFacts_whenTwinsAreBeneathWhatWouldBeTheirFrontier() async throws {
+	mutating func generate_namesRootsFromWorldsBuiltWhole_whenTwinsAreBeneathWhatWouldBeTheirFrontier() async throws {
 		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: Self.screensWhoseSectionHoldsClockTwins,
@@ -1089,9 +1243,9 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		// Each world built whole refuses its root's names on the twins `x` and lazy `x`, so each root keeps its tree, and the
-		// table shares neither twin nor what reaches them, so no top graph could name the root otherwise.
-		#expect(report.namesFromTopGraph == ["AlphaScreen: not named from facts (treeNames)", "BetaScreen: not named from facts (treeNames)"])
+		// The table shares neither twin `x` and lazy `x` nor what reaches them, so each top graph is its world built whole.
+		// No name beneath the twins reads which path reached a declaration, so that world names its root as the tree does.
+		#expect(report.namesFromTopGraph == ["AlphaScreen: differences []", "BetaScreen: differences []"])
 		#expect(report.roots.map(\.differences) == [[], []])
 	}
 
@@ -1370,11 +1524,9 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 				"""
 			},
 		) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-					try await MockRootNamesFromFactsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-						try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-					}
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockRootNamesFromFactsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 				}
 			}
 		}
@@ -1574,6 +1726,28 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsRingBeneathSendableWrapperByKey_whenRingOutsideSendableScopeBuildsSendableWrapperAndLeafLeavesIt() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingRing(rootProperty: "ring0Builder: Instantiator<Ring0>", ringWrappers: ["SendableInstantiator", "Instantiator", "Instantiator"], leafAt: 2)],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// Entered outside a `Sendable` scope at `Ring0`, the ring is laid out per path, but `ring1Builder` is built for a
+		// `SendableInstantiator`, so every place beneath it is inside one and is folded by key: `Ring1`, `Ring2`, and the
+		// closer of `ring0Builder` beneath them, which makes `Ring0`'s builder function `@Sendable` too. `leaf`, which
+		// `Ring2` builds, leaves the ring beneath it, inside a `Sendable` scope, and is folded once from there, as each
+		// world's fold whole lays it out; `Leaf` is configured by nothing, so it adds no name.
+		#expect(report.sendableConfigurationTypeNamesFromFacts == ["Ring0", "Ring1", "Ring2"])
+		#expect(report.sendableConfigurationsDifference == nil)
+		#expect(report.componentsLaidOutPerPathForSendableConfigurations == 1)
+		#expect(report.declarationsFoldedForSendableConfigurations == 1)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_foldsDeclarationLeavingRing_whenRingLaidOutPerPathHoldsActorBuildingIt() async throws {
 		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
@@ -1662,17 +1836,15 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		var folds = [Int]()
 		for length in [4, 6, 8] {
 			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-					try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-						try await executeSafeDIToolTest(
-							swiftFileContent: [],
-							swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingRingWithChords(length: length)],
-							buildSwiftOutputDirectory: true,
-							filesToDelete: &filesToDelete,
-							skipCompileVerification: true,
-						)
-					}
+			_ = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolTest(
+						swiftFileContent: [],
+						swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingRingWithChords(length: length)],
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesToDelete,
+						skipCompileVerification: true,
+					)
 				}
 			}
 			continuation.finish()
@@ -1787,79 +1959,77 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 				"""
 			},
 		) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
-					try await executeSafeDIToolTest(
-						swiftFileContent: [
-							"""
-							@Instantiable(generateMock: true)
-							public struct AlphaScreen: Instantiable {
-							    public init(panel: Panel) {
-							        self.panel = panel
-							    }
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [
+						"""
+						@Instantiable(generateMock: true)
+						public struct AlphaScreen: Instantiable {
+						    public init(panel: Panel) {
+						        self.panel = panel
+						    }
 
-							    @Instantiated let panel: Panel
-							}
-							""",
-							"""
-							@Instantiable(generateMock: true)
-							public struct BetaScreen: Instantiable {
-							    public init(panel: Panel) {
-							        self.panel = panel
-							    }
+						    @Instantiated let panel: Panel
+						}
+						""",
+						"""
+						@Instantiable(generateMock: true)
+						public struct BetaScreen: Instantiable {
+						    public init(panel: Panel) {
+						        self.panel = panel
+						    }
 
-							    @Instantiated let panel: Panel
-							}
-							""",
-							"""
-							@Instantiable
-							public struct Panel: Instantiable {
-							    public init(section: Section) {
-							        self.section = section
-							    }
+						    @Instantiated let panel: Panel
+						}
+						""",
+						"""
+						@Instantiable
+						public struct Panel: Instantiable {
+						    public init(section: Section) {
+						        self.section = section
+						    }
 
-							    @Instantiated let section: Section
-							}
-							""",
-							"""
-							@Instantiable
-							public struct Section: Instantiable {
-							    public init(holder: Holder) {
-							        self.holder = holder
-							    }
+						    @Instantiated let section: Section
+						}
+						""",
+						"""
+						@Instantiable
+						public struct Section: Instantiable {
+						    public init(holder: Holder) {
+						        self.holder = holder
+						    }
 
-							    @Instantiated let holder: Holder
-							}
-							""",
-							"""
-							@Instantiable
-							public final class Holder: Instantiable {
-							    public init(childBuilder: ErasedInstantiator<Int, AnyChild>) {
-							        fatalError("SafeDI doesn't inspect the initializer body")
-							    }
+						    @Instantiated let holder: Holder
+						}
+						""",
+						"""
+						@Instantiable
+						public final class Holder: Instantiable {
+						    public init(childBuilder: ErasedInstantiator<Int, AnyChild>) {
+						        fatalError("SafeDI doesn't inspect the initializer body")
+						    }
 
-							    @Instantiated(fulfilledByType: "Child", erasedToConcreteExistential: true) let childBuilder: ErasedInstantiator<Int, AnyChild>
-							}
-							""",
-							"""
-							public final class AnyChild {
-							    public init(_ child: Child) {}
-							}
+						    @Instantiated(fulfilledByType: "Child", erasedToConcreteExistential: true) let childBuilder: ErasedInstantiator<Int, AnyChild>
+						}
+						""",
+						"""
+						public final class AnyChild {
+						    public init(_ child: Child) {}
+						}
 
-							@Instantiable
-							public final class Child: Instantiable {
-							    public init(name: String) {
-							        fatalError("SafeDI doesn't inspect the initializer body")
-							    }
+						@Instantiable
+						public final class Child: Instantiable {
+						    public init(name: String) {
+						        fatalError("SafeDI doesn't inspect the initializer body")
+						    }
 
-							    @Forwarded let name: String
-							}
-							""",
-						],
-						buildSwiftOutputDirectory: true,
-						filesToDelete: &filesToDelete,
-					)
-				}
+						    @Forwarded let name: String
+						}
+						""",
+					],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
 			}
 		}
 	}
@@ -2797,11 +2967,9 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		_ body: (inout [URL]) async throws -> some Sendable,
 	) async throws -> MockRootNamesFromFactsReport {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockRootNamesFromFactsReport.self)
-		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockRootNamesFromFactsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await body(&filesToDelete)
-				}
+		_ = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await MockRootNamesFromFactsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await body(&filesToDelete)
 			}
 		}
 		continuation.finish()

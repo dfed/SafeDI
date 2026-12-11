@@ -334,7 +334,7 @@ struct SafeDIToolRenameSpellingTests: ~Copyable {
 
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_child(x: X) -> Child {
+			        func __safeDI_child(x: X?) -> Child {
 			            let a: X? = x // Declared as Child.a
 			            let b: X? = x // Declared as Child.b
 			            return Child(a: a, b: b)
@@ -345,12 +345,7 @@ struct SafeDIToolRenameSpellingTests: ~Copyable {
 			            return Available(x: x, child: child)
 			        }
 			        let available: Available = __safeDI_available()
-			        func __safeDI_unavailable() -> Child {
-			            let a: X? = nil // Declared as Child.a
-			            let b: X? = nil // Declared as Child.b
-			            return Child(a: a, b: b)
-			        }
-			        let unavailable: Child = __safeDI_unavailable()
+			        let unavailable: Child = __safeDI_child(x: nil)
 			        self.init(available: available, unavailable: unavailable)
 			    }
 			}

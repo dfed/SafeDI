@@ -68,7 +68,7 @@ struct MockHomes: Sendable {
 	}
 
 	/// The homes of `table`, the module's rows' (`MockHomes.Table`), spelled from `prelaid`, the module's pass of rows;
-	/// `nil` where no row has a home that can be spelled from the pass's text, where every world keeps its rows'
+	/// `nil` where no row has a home, or a home cannot be spelled from the pass's text, where every world keeps its rows'
 	/// functions, as without homes.
 	init?(table: Table, prelaid: PrelaidRows) {
 		var candidates = [Int32: Home]()
@@ -78,40 +78,33 @@ struct MockHomes: Sendable {
 			let prelaidClass = prelaid.classes[skeleton.passClass]
 			let key = RowTextKey(row: row, isSendable: false, parameters: prelaidClass.parameters)
 			guard !prelaidClass.isSendableOfItself, prelaid.texts[key] != nil else { continue }
+			// The pass's text takes a label as a parameter where its calls pass the function other declarations of it, as a
+			// call from a function placed beside the one that declares it does, though the row's own reads, of one world's
+			// variant, capture it. The text's parameter is what its body reads, so the home takes the label once, as that
+			// parameter, and each call hands it what the world's call of the function hands it.
+			let passedReadLabels = Set(prelaidClass.passedReadLabels)
+			let capturedParameters = home.capturedParameters.filter { !passedReadLabels.contains($0.label) }
 			candidates[row] = Home(
 				row: row,
 				type: home.type,
 				mockAttributes: home.mockAttributes,
-				capturedLabels: home.capturedParameters.map(\.label),
-				capturedTypes: home.capturedParameters.map(\.typeDescription),
+				capturedLabels: capturedParameters.map(\.label),
+				capturedTypes: capturedParameters.map(\.typeDescription),
 				takesOnlyItsConfiguration: home.ownParameters.map(\.label) == [ReservedName.mockOverridesParameterName],
 				key: key,
 			)
 		}
 		self.table = table
-		// A home that cannot be spelled from the pass's text is no home, and the homes that would call it are spelled again
-		// without it, until every home left is spelled: each home stands on its row and its callees, never on the module's
-		// other rows. A round spells again only the homes that called a home the last round removed, and each home is
-		// removed at most once.
-		var homeByRow = candidates
+		// Each candidate's own text is in the pass (the guard above), and the pass decides before this point which rows it
+		// lays out and which have homes, so no test or corpus graph has a candidate the pass's text cannot spell. Should one
+		// ever have none, the module keeps every world's row functions, as without homes, which is always correct, rather
+		// than spelling the other homes again without it in rounds no input reaches.
 		var declarationByRow = [Int32: Declaration]()
-		var toSpell = Array(homeByRow.keys)
-		while !toSpell.isEmpty {
-			var unspelled = Set<Int32>()
-			for row in toSpell {
-				guard let home = homeByRow[row] else { continue }
-				if let declaration = Self.declaration(of: home, among: homeByRow, prelaid: prelaid) {
-					declarationByRow[row] = declaration
-				} else {
-					unspelled.insert(row)
-				}
-			}
-			for row in unspelled {
-				homeByRow[row] = nil
-				declarationByRow[row] = nil
-			}
-			toSpell = declarationByRow.filter { !unspelled.isDisjoint(with: $0.value.calledRows) }.map(\.key)
+		for (row, home) in candidates {
+			guard let declaration = Self.declaration(of: home, among: candidates, prelaid: prelaid) else { return nil }
+			declarationByRow[row] = declaration
 		}
+		let homeByRow = candidates
 		guard !homeByRow.isEmpty else { return nil }
 		self.homeByRow = homeByRow
 		self.declarationByRow = declarationByRow
@@ -189,7 +182,7 @@ struct MockHomes: Sendable {
 		guard signature.lazilyInstantiatedBindings.isEmpty else { return .failure(.lazilyInstantiatedBinding) }
 		guard signature.passedUpBuilders.isEmpty else { return .failure(.builder) }
 		guard signature.unavailableDependencyOverrideNames.isEmpty else { return .failure(.unavailableDependencyOverride) }
-		guard signature.sendableAutoclosureBindings.isEmpty else { return .failure(.sendableAutoclosure) }
+		guard !signature.uncoveredRootParameters.contains(where: \.isSendableAutoclosure) else { return .failure(.sendableAutoclosure) }
 		// The values `mock()` binds from its signature, by label and type: each is one of the home's captures.
 		var nameByCapture = [String: [TypeDescription: String]]()
 		for parameter in signature.flatReceivedParameters + signature.uncoveredParameters {
@@ -257,15 +250,18 @@ struct MockHomes: Sendable {
 		return String(name[..<end])
 	}
 
-	/// Whether code whose `mock()` or home spells `callerAttributes` may call `home`: the two spell the same attributes, or
-	/// the home spells none (a nonisolated caller cannot call a home on an actor).
+	/// Whether code whose `mock()` or home spells `callerAttributes` may call `home`: the two spell the same attributes,
+	/// compared as written, none and none alike. A home that spells none takes its type's isolation, which need not be its
+	/// caller's: in a module whose declarations default to the main actor, a home of a type that spells no attributes is
+	/// isolated as its type is, while a caller spelling `@MainActor` reads its configuration's fields there, so a caller
+	/// of other attributes builds the row in a local function of its own `mock()`, which takes the `mock()`'s isolation.
 	static func may(callFromAttributes callerAttributes: String, _ home: Home) -> Bool {
 		may(callFromAttributes: callerAttributes, homeAttributes: home.mockAttributes)
 	}
 
 	/// The same, for a home that spells `homeAttributes`.
 	static func may(callFromAttributes callerAttributes: String, homeAttributes: String) -> Bool {
-		homeAttributes.isEmpty || homeAttributes == callerAttributes
+		homeAttributes == callerAttributes
 	}
 
 	/// The call of `home` that replaces a call of the function named `name`: `name(` becomes this text, which hands the
@@ -595,10 +591,12 @@ struct MockHomes: Sendable {
 	}
 
 	/// The declarations of the homes this module writes, grouped by the mocked type whose extension, in that type's own
-	/// file, declares them (its host), each host's by homed type in type order. Which homes are written is a fact of the
-	/// module's rows, never of which `mock()` calls them: every home of a type in `selfHostedTypes`, which this run mocks,
-	/// sits in its type's own extension, and every home such a home or a caller reaches through home calls is written too,
-	/// so a mock that calls a home, or stops calling it, changes no other mock's file. `callers` are the mocked types
+	/// file, declares them (its host), each host's by homed type in type order. The homes written are those `callers`
+	/// reach through home calls, and no other: a home nothing calls can take a configuration of its type that no mock of
+	/// the module reads, which is then never generated (a mocked type whose own `mock()` takes its default-valued
+	/// argument, built in the module only inside fills). Each home of a type in `selfHostedTypes`, which this run mocks,
+	/// sits in its type's own extension, whichever caller reaches it, so a caller that stops calling a home another
+	/// caller still reaches moves it to no other file. `callers` are the mocked types
 	/// whose `mock()`s call homes, each with the rows of the homes it calls, in source order (file path, then position),
 	/// so renaming a type moves no home.
 	///
@@ -627,8 +625,14 @@ struct MockHomes: Sendable {
 				}
 			}
 		}
+		var reached = Set<Int32>()
+		var pendingReached = callers.flatMap(\.calledRows)
+		while let row = pendingReached.popLast() {
+			guard reached.insert(row).inserted else { continue }
+			pendingReached += declarationByRow[row]?.calledRows ?? []
+		}
 		for type in selfHostedTypes {
-			guard let home = homeByType[type] else { continue }
+			guard let home = homeByType[type], reached.contains(home.row) else { continue }
 			host(home.row, by: type)
 		}
 		hostingCalls()
@@ -663,7 +667,7 @@ extension TypeKeyBody {
 	/// as leaves may (`MockHomes.world(laidText:references:mockAttributes:texts:)`), with the rows of the homes it calls.
 	static func spelledStatementsReadingPrelaidRows(ofRootBody rootBody: [GeneratedCode], leadingStatements: [GeneratedCode], outerDeclarations: [Property], prelaid: PrelaidRows, mockAttributes: String) -> (text: String, calledHomeRows: [Int32], homeClaims: MockHomeClaims?)? {
 		// A world reads each row it may call the home of as that call, never walking it or naming what is beneath it,
-		// unless one such row is laid out under another key than its home's, which the world then reads as a row again.
+		// unless one such row is laid out under another key than its home's, where the world keeps every row's function.
 		let readsRowAsCall: (@Sendable (Int32) -> Bool)? = if let homes = prelaid.homes {
 			{ @Sendable row in homes.homeByRow[row].map { MockHomes.may(callFromAttributes: mockAttributes, $0) } == true }
 		} else {
@@ -677,17 +681,17 @@ extension TypeKeyBody {
 		} == true
 		if callsEveryHomeItReads, let laid = laidCallingHomes, laid.readsRowsAsLeaves, let homes = prelaid.homes, let world = homes.world(laidText: laid.text, references: laid.references, mockAttributes: mockAttributes, texts: prelaid.texts) {
 			// The claims a review restores the world's local functions from name every row beneath its homes, which a world
-			// that calls them reads none of: a test that observes them has them of the world read with its rows.
+			// that calls them reads none of: a test that observes them has them of the world read with its rows. Where that world
+			// walks the homed row itself, so it calls no home (base corpus seed 556), the claims are the calling world's own:
+			// a world that calls a home always records claims.
 			let claims = MockHomeClaimsObservation.recorded {
 				laidWorldReadingPrelaidRows(ofRootBody: rootBody, leadingStatements: leadingStatements, outerDeclarations: outerDeclarations, prelaid: prelaid)
-					.flatMap { laid in homes.world(laidText: laid.text, references: laid.references, mockAttributes: mockAttributes, texts: prelaid.texts)?.claims }
+					.flatMap { laid in homes.world(laidText: laid.text, references: laid.references, mockAttributes: mockAttributes, texts: prelaid.texts)?.claims } ?? world.claims
 			}
 			return (world.text, world.calledRows, claims)
 		}
+		// A world that cannot read its rows as calls of their homes keeps every row's function, as a world without homes does.
 		guard let laid = laidWorldReadingPrelaidRows(ofRootBody: rootBody, leadingStatements: leadingStatements, outerDeclarations: outerDeclarations, prelaid: prelaid) else { return nil }
-		if laid.readsRowsAsLeaves, let homes = prelaid.homes, let world = homes.world(laidText: laid.text, references: laid.references, mockAttributes: mockAttributes, texts: prelaid.texts) {
-			return (world.text, world.calledRows, world.claims)
-		}
 		return NameSlots.replacingRowReferences(in: laid.text, references: laid.references, texts: prelaid.texts).map { ($0, [], nil) }
 	}
 }
@@ -759,7 +763,7 @@ public enum MockHomeClaimsObservation {
 	static func recorded(_ claims: () -> MockHomeClaims?) -> MockHomeClaims? {
 		guard recordsClaims else { return nil }
 		guard observer == nil else { return claims() }
-		return GenerationWork.$observer.withValue(nil) { claims() }
+		return GenerationWork.$observer.withValueInItsOwnFrame(nil) { claims() }
 	}
 }
 
@@ -831,7 +835,7 @@ extension MockHomes {
 		/// deciding before the signature counts it laid out (`OneCallRefusal.captureBoundByNode`).
 		func oneCallRowFacts(ofRow row: Int32, mockAttributes: String) -> OneCallDecision {
 			guard let home = homeByRow[row] else { return .laidOut(.noHome) }
-			guard home.mockAttributes.isEmpty || home.mockAttributes == mockAttributes else { return .laidOut(.mockAttributesDiffer) }
+			guard MockHomes.may(callFromAttributes: mockAttributes, homeAttributes: home.mockAttributes) else { return .laidOut(.mockAttributesDiffer) }
 			guard home.capturedParameters.isEmpty else { return .laidOut(.captureBoundByNode) }
 			return .oneCall
 		}

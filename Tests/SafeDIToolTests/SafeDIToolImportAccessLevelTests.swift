@@ -2166,11 +2166,11 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			\(childConstruction)
-			        func __safeDI_panel() -> Panel {
-			            let gauge = if let safeDIBuilder = safeDIOverrides.panel.gauge { safeDIBuilder() } else { Gauge() }
-			            return if let safeDIBuilder = safeDIOverrides.panel.safeDIBuilder { safeDIBuilder(gauge) } else { Panel(gauge: gauge) }
+			        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+			            let gauge = if let safeDIBuilder = safeDIOverrides.gauge { safeDIBuilder() } else { Gauge() }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(gauge) } else { Panel(gauge: gauge) }
 			        }
-			        let panel: Panel = __safeDI_panel()
+			        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
 			        return Root(child: child, panel: panel)
 			    }
 			}

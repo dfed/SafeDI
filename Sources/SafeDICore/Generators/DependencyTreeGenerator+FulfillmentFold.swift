@@ -86,7 +86,12 @@ extension DependencyTreeGenerator {
 		/// The receives `scope`'s own type makes, in declaration order, for the initializer: the facts core's `receives(of:)`
 		/// answers the same for a declaration, once its world is built before validation.
 		static func receives(of scope: Scope) -> [Receive] {
-			scope.instantiable.dependencies.compactMap { dependency in
+			receives(of: scope.instantiable)
+		}
+
+		/// The receives `instantiable` makes, in declaration order, as `receives(of:)` has a scope's.
+		static func receives(of instantiable: Instantiable) -> [Receive] {
+			instantiable.dependencies.compactMap { dependency in
 				switch dependency.source {
 				case let .received(onlyIfAvailable):
 					Receive(

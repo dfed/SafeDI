@@ -260,7 +260,7 @@ struct MockWorldsCandidacies {
 	/// `builtWholeReasons` are why each world would be built whole for its calls (`MockWorldsSharedGraph.builtWholeReasonsSeedingEveryWorld()`).
 	func fromTopGraph(of promoted: DependencyTreeGenerator.PromotedMockRoot, builtWholeReasons: [MockWorldSharingReport.BuiltWholeReason?]) -> MockWorldsCandidacy? {
 		indexByMockedType[promoted.instantiable.concreteInstantiable].map { index in
-			GenerationWork.$observer.withValue(nil) {
+			GenerationWork.$observer.withValueInItsOwnFrame(nil) {
 				MockWorldsCandidacy.fromTopGraph(of: promoted, sharedWorld: graphs.standInWorld(ofWorld: index, builtWholeReasons: builtWholeReasons), typesBuiltByShared: Set(declarationsByType.keys))
 			}
 		}

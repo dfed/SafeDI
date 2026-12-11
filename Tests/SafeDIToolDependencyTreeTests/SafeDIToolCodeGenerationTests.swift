@@ -9293,20 +9293,20 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_parentBuilder(session: Session) -> Parent {
-		            let source = if let safeDIBuilder = safeDIOverrides.parentBuilder.source { safeDIBuilder(session) } else { Source(session: session) }
-		            func __safeDI_child() -> Child {
-		                let first: FirstGreeter? = source // Declared as Child.first
-		                let second: SecondGreeter? = source // Declared as Child.second
-		                let firstReceiver = if let safeDIBuilder = safeDIOverrides.parentBuilder.child.firstReceiver { safeDIBuilder(first) } else { FirstReceiver(first: first) }
-		                let secondReceiver = if let safeDIBuilder = safeDIOverrides.parentBuilder.child.secondReceiver { safeDIBuilder(second) } else { SecondReceiver(second: second) }
-		                return if let safeDIBuilder = safeDIOverrides.parentBuilder.child.safeDIBuilder { safeDIBuilder(first, second, firstReceiver, secondReceiver) } else { Child(first: first, second: second, firstReceiver: firstReceiver, secondReceiver: secondReceiver) }
-		            }
-		            let child: Child = __safeDI_child()
-		            return if let safeDIBuilder = safeDIOverrides.parentBuilder.safeDIBuilder { safeDIBuilder(session, child, source) } else { Parent(session: session, child: child, source: source) }
+		        func __safeDI_child(source: Source, safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		            let first: FirstGreeter? = source // Declared as Child.first
+		            let second: SecondGreeter? = source // Declared as Child.second
+		            let firstReceiver = if let safeDIBuilder = safeDIOverrides.firstReceiver { safeDIBuilder(first) } else { FirstReceiver(first: first) }
+		            let secondReceiver = if let safeDIBuilder = safeDIOverrides.secondReceiver { safeDIBuilder(second) } else { SecondReceiver(second: second) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(first, second, firstReceiver, secondReceiver) } else { Child(first: first, second: second, firstReceiver: firstReceiver, secondReceiver: secondReceiver) }
+		        }
+		        func __safeDI_parentBuilder(session: Session, safeDIOverrides: Parent.SafeDIMockConfiguration) -> Parent {
+		            let source = if let safeDIBuilder = safeDIOverrides.source { safeDIBuilder(session) } else { Source(session: session) }
+		            let child: Child = __safeDI_child(source: source, safeDIOverrides: safeDIOverrides.child)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session, child, source) } else { Parent(session: session, child: child, source: source) }
 		        }
 		        let parentBuilder = Instantiator<Parent> {
-		            __safeDI_parentBuilder(session: $0)
+		            __safeDI_parentBuilder(session: $0, safeDIOverrides: safeDIOverrides.parentBuilder)
 		        }
 		        return Root(parentBuilder: parentBuilder)
 		    }
@@ -10592,7 +10592,7 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 		            let b: B = __safeDI_b(c: c)
 		            return D(b: b)
 		        }
-		        func __safeDI_b(c: C) -> B {
+		        func __safeDI_b(c: C?) -> B {
 		            let cRenamed: CRenamed? = c // Declared as B.cRenamed
 		            return B(cRenamed: cRenamed)
 		        }
@@ -10602,11 +10602,9 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 		            return A(c: c, d: d)
 		        }
 		        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-		        func __safeDI_bBuilder() -> B {
-		            let cRenamed: CRenamed? = nil // Declared as B.cRenamed
-		            return B(cRenamed: cRenamed)
+		        let bBuilder = Instantiator<B> {
+		            __safeDI_b(c: nil)
 		        }
-		        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
 		        self.init(aBuilder: aBuilder, bBuilder: bBuilder)
 		    }
 		}
@@ -14366,18 +14364,18 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
+		        func __safeDI_b(x: X?) -> B {
+		            let c: C = __safeDI_c(x: x)
+		            return B(c: c)
+		        }
+		        func __safeDI_c(x: X?) -> C {
+		            let y: X? = x // Declared as C.y
+		            let d = D(y: y)
+		            return C(y: y, d: d)
+		        }
 		        func __safeDI_p() -> P {
 		            let x = X()
-		            func __safeDI_b() -> B {
-		                func __safeDI_c() -> C {
-		                    let y: X? = x // Declared as C.y
-		                    let d = D(y: y)
-		                    return C(y: y, d: d)
-		                }
-		                let c: C = __safeDI_c()
-		                return B(c: c)
-		            }
-		            let b: B = __safeDI_b()
+		            let b: B = __safeDI_b(x: x)
 		            let y: X = x // Declared as P.y
 		            return P(b: b, x: x, y: y)
 		        }
@@ -14696,17 +14694,17 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
+		        func __safeDI_b(x: X?) -> B {
+		            let c: C = __safeDI_c(x: x)
+		            return B(c: c)
+		        }
+		        func __safeDI_c(x: X?) -> C {
+		            let y: X? = x // Declared as C.y
+		            let d = D(y: y)
+		            return C(y: y, d: d)
+		        }
 		        func __safeDI_sBuilder(x: X) -> S {
-		            func __safeDI_b() -> B {
-		                func __safeDI_c() -> C {
-		                    let y: X? = x // Declared as C.y
-		                    let d = D(y: y)
-		                    return C(y: y, d: d)
-		                }
-		                let c: C = __safeDI_c()
-		                return B(c: c)
-		            }
-		            let b: B = __safeDI_b()
+		            let b: B = __safeDI_b(x: x)
 		            let y = X(b: b)
 		            return S(x: x, b: b, y: y)
 		        }

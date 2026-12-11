@@ -32,20 +32,27 @@ struct InnerScopeReaders: Sendable {
 	/// The labels of `fields`, a place's, that a level of an inner seam's enum the place's route carries holds on some route
 	/// of that enum and on none of its others, where no level of the place's own seam on the route holds them either: on
 	/// such a route inline reads the declaration enclosing the call, so a fill reads it from the caller's scope there.
+	///
+	/// The labels the inner levels hold on some route are found first, and the labels the place's own levels hold only where
+	/// there are some: a route that carries no inner enum, as most do, then reads none of its levels' fields.
 	func labelsSomeInnerRouteLacks(of place: SeamSignature.Hole) -> Set<String> {
 		guard let enumPlace = place.enumPlace else { return [] }
-		var heldByOwnLevels = Set(enumPlace.values.filter { !$0.isDeferredParameter }.map(\.property.label))
 		var heldByInnerLevels = Set<String>()
 		var heldOnEveryInnerRoute = Set<String>()
 		for step in enumPlace.route {
-			heldByOwnLevels.formUnion((step.values?.fields ?? []).filter { !$0.isDeferredParameter }.map(\.property.label))
 			if let innerKey = step.innerScope?.innerKey {
 				heldByInnerLevels.formUnion(labelsHeld(from: innerKey))
 				heldOnEveryInnerRoute.formUnion(labelsEveryRouteHolds(from: innerKey))
 			}
 		}
+		let heldOnSomeInnerRoute = heldByInnerLevels.subtracting(heldOnEveryInnerRoute)
+		guard !heldOnSomeInnerRoute.isEmpty else { return [] }
+		var heldByOwnLevels = Set(enumPlace.values.filter { !$0.isDeferredParameter }.map(\.property.label))
+		for step in enumPlace.route {
+			heldByOwnLevels.formUnion((step.values?.fields ?? []).filter { !$0.isDeferredParameter }.map(\.property.label))
+		}
 		let placeLabels = Set(place.fields.filter { !$0.isDeferredParameter }.map(\.property.label))
-		return heldByInnerLevels.subtracting(heldOnEveryInnerRoute).subtracting(heldByOwnLevels).intersection(placeLabels)
+		return heldOnSomeInnerRoute.subtracting(heldByOwnLevels).intersection(placeLabels)
 	}
 
 	/// The labels a reader finds a value of on every route of the enum of `key`.

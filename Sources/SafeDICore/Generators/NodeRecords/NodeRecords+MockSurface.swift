@@ -24,14 +24,15 @@ extension NodeRecords {
 	func mockRootSurface(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordRootBody, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]]) -> MockLowering.RootSurface? {
 		// `mock()`'s overrides hold a member for each child of the root as a configuration holds one for each child of its
 		// node, outside any `@Sendable` function, the mocked type's own initializer taking an actor's arguments.
-		guard let fieldSources = mockChildFieldSources(of: bodyEntries[Int(world.rootVariant)], requiresSendable: false, childrenAreBuiltForActorArgument: Self.childrenAreBuiltForActorArgument(of: world.rootDeclaration, isBuiltForActorArgument: false, in: world), in: world),
+		let rootEntries = inlineOrdered(bodyEntries[Int(world.rootVariant)], of: world.rootDeclaration, in: world)
+		guard let fieldSources = Self.mockChildFieldSources(of: mockConfigurationChildren(of: rootEntries, in: world, frontier: nil), requiresSendable: false, childrenAreBuiltForActorArgument: Self.childrenAreBuiltForActorArgument(of: world.rootDeclaration, isBuiltForActorArgument: false, in: world), in: world, childrenNamedApartInOverrides: Self.rootChildrenBoundUnderLabelBesideNameApart(in: world)),
 		      let configurations = mockConfigurationRecords(in: world, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 		else { return nil }
 		var surface = mockRootSurface(in: world, overridesFields: fieldSources.map(\.overridesField), configurations: configurations)
 		// A public mock's overrides hold a public member for each, as a public configuration does.
 		if world.mockRootNames.publicMock != nil {
 			surface.publicOverridesMembers = Self.publicMockChildMembers(
-				of: mockConfigurationChildren(of: bodyEntries[Int(world.rootVariant)], in: world, frontier: nil),
+				of: mockConfigurationChildren(of: rootEntries, in: world, frontier: nil),
 				requiresSendable: false,
 				childrenAreBuiltForActorArgument: Self.childrenAreBuiltForActorArgument(of: world.rootDeclaration, isBuiltForActorArgument: false, in: world),
 				in: world,
@@ -93,33 +94,46 @@ extension NodeRecords {
 	/// the call cannot hand a builder it fills as a function a person could write
 	/// (`PublicMockFilledCallRecords.overrideFillsByLabel`).
 	func isCallNothingConfigures(_ variant: VariantID, in world: some NodeRecordVariantFacts) -> Bool {
-		guard case let .alias(alias) = records[Int(variant)], let record = alias.call?.record, let call = world.scope(of: declarationByVariant[Int(variant)]).publicMockCall else { return false }
-		return !call.takesOverrides && record.alternatives.isEmpty
+		let declaration = declarationByVariant[Int(variant)]
+		guard let call = world.scope(of: declaration).publicMockCall else { return false }
+		if Self.publicMockRootPassesPlaceUp(through: declaration, in: world) {
+			return true
+		}
+		guard case let .alias(alias) = records[Int(variant)], let record = alias.call?.record else { return false }
+		// The value `mock()` takes for a call its root promotes is tried first (`publicMockPromotedAlternative(named:of:)`), and
+		// configures nothing: only an override closure is a member of the configuration.
+		return !call.takesOverrides && !record.alternatives.contains { $0.bindingName == ReservedName.configurationBuilderPropertyName }
+	}
+
+	/// Whether `declaration` is a call, made in a public mock root's world, of another module's public mock that takes no
+	/// overrides and through which the root passes a place up: the root's body holds only the struct its caller built, from
+	/// which no builder a person writes can be made, so the call has no override closure, as the walk generates none
+	/// (`ScopeGenerator.publicMockOverrideBuilders`).
+	static func publicMockRootPassesPlaceUp(through declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
+		let scope = world.scope(of: declaration)
+		guard world.mockRootNames.publicMock != nil, let call = scope.publicMockCall, !call.takesOverrides else { return false }
+		return scope.holeArguments.contains { argument in
+			switch argument {
+			case .passUp: true
+			case .fill: false
+			}
+		}
 	}
 
 	/// The member of the configuration of a node of a mock root's world, or of `mock()`'s overrides, for each of
-	/// `children`, the places its body holds, in order, as the walk spells it (`MockLowering.ConfigurationRecord.init(of:children:)`):
-	/// a node it builds has its configuration where it is overridden by one (`isOverriddenByConfiguration(_:in:)`), else the
-	/// closure that overrides it, `@Sendable` where the node is built in a `@Sendable` function, beneath one
-	/// (`requiresSendable`), or for an actor's argument (`childrenAreBuiltForActorArgument`); a call of another module's
-	/// public mock has its member (`mockPublicMockCallChildField(of:record:in:)`); a place that closes a cycle has the
-	/// configuration of the type it repeats; a rename and a property nothing fulfills have none.
-	func mockChildFieldSources(
-		of children: [BodyEntry],
-		requiresSendable: Bool,
-		childrenAreBuiltForActorArgument: Bool,
-		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts,
-	) -> [MockLowering.ConfigurationRecord.ChildFieldSource]? {
-		Self.mockChildFieldSources(of: mockConfigurationChildren(of: children, in: world, frontier: nil), requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument, in: world)
-	}
-
-	/// The members `mockChildFieldSources(of:requiresSendable:childrenAreBuiltForActorArgument:in:)` makes, of children read
-	/// as a configuration reads them (`MockConfigurationChild`).
+	/// `children`, the places its body holds read as a configuration reads them (`MockConfigurationChild`), in order, as the
+	/// walk spells it (`MockLowering.ConfigurationRecord.init(of:children:)`): a node it builds has its configuration where
+	/// it is overridden by one (`isOverriddenByConfiguration(_:in:)`), else the closure that overrides it, `@Sendable` where
+	/// the node is built in a `@Sendable` function, beneath one (`requiresSendable`), or for an actor's argument
+	/// (`childrenAreBuiltForActorArgument`); a call of another module's public mock has its member
+	/// (`mockPublicMockCallChildField(of:record:in:)`); a place that closes a cycle has the configuration of the type it
+	/// repeats; a rename and a property nothing fulfills have none.
 	static func mockChildFieldSources(
 		of children: [MockConfigurationChild],
 		requiresSendable: Bool,
 		childrenAreBuiltForActorArgument: Bool,
 		in world: some NodeRecordVariantFacts,
+		childrenNamedApartInOverrides: Set<DeclarationID> = [],
 	) -> [MockLowering.ConfigurationRecord.ChildFieldSource]? {
 		var sources = [MockLowering.ConfigurationRecord.ChildFieldSource]()
 		for child in children {
@@ -138,7 +152,7 @@ extension NodeRecords {
 					guard let field = mockPublicMockCallChildField(of: childDeclaration, in: world) else { return nil }
 					sources.append(.spelled(field))
 				} else {
-					sources.append(mockBuiltChildFieldSource(of: childDeclaration, record: record, isOverriddenByConfiguration: isOverriddenByConfiguration, requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument, in: world))
+					sources.append(mockBuiltChildFieldSource(of: childDeclaration, record: record, isOverriddenByConfiguration: isOverriddenByConfiguration, requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument, in: world, isNamedApartInOverrides: childrenNamedApartInOverrides.contains(childDeclaration)))
 				}
 			case .callNothingConfigures:
 				continue
@@ -153,8 +167,14 @@ extension NodeRecords {
 	}
 
 	/// The member of a configuration for `childDeclaration`, a place built by `record` that is no call of another module's
-	/// public mock (`mockChildFieldSources(of:requiresSendable:childrenAreBuiltForActorArgument:in:)`): its configuration
+	/// public mock (`mockChildFieldSources(of:requiresSendable:childrenAreBuiltForActorArgument:in:childrenNamedApartInOverrides:)`): its configuration
 	/// where it is overridden by one, else the closure that overrides it.
+	/// The children of the mock root's level whose override the root's overrides hold under their name apart
+	/// (`bindsUnderLabelBesideNameApart(_:in:)`).
+	static func rootChildrenBoundUnderLabelBesideNameApart(in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Set<DeclarationID> {
+		Set(world.edges(from: world.rootDeclaration).filter { bindsUnderLabelBesideNameApart($0, in: world) })
+	}
+
 	static func mockBuiltChildFieldSource(
 		of childDeclaration: DeclarationID,
 		record: BuiltPlaceRecord,
@@ -162,10 +182,14 @@ extension NodeRecords {
 		requiresSendable: Bool,
 		childrenAreBuiltForActorArgument: Bool,
 		in world: some NodeRecordVariantFacts,
+		isNamedApartInOverrides: Bool = false,
 	) -> MockLowering.ConfigurationRecord.ChildFieldSource {
 		let childInstantiable = world.scope(of: childDeclaration).instantiable
+		// The root's overrides hold a child it names apart that another parent builds too under the name apart
+		// (`bindsUnderLabelBesideNameApart(_:in:)`), which the node's record does not read.
+		let nameApart = isNamedApartInOverrides ? world.property(of: childDeclaration).flatMap(world.rootLevelNames.nameApart(of:)) : nil
 		return .built(
-			bindingName: record.property.label,
+			bindingName: nameApart ?? record.property.label,
 			hasConfiguration: isOverriddenByConfiguration,
 			requiresSendable: requiresSendable || record.isSendable || childrenAreBuiltForActorArgument,
 			concreteType: childInstantiable.concreteInstantiable,
@@ -181,21 +205,25 @@ extension NodeRecords {
 
 	/// The member that configures `declaration`, a call of another module's public mock in a mock root's world, under its
 	/// label: the called mock's own overrides where it takes them, else the closure that builds the called type
-	/// (`publicMockCallOverrideType(of:calledType:instantiable:calledFunction:builtAs:)`), as its own record reads it, never `@Sendable`;
-	/// in a configuration `@Sendable`-typed, always a `@Sendable` closure (`MockLowering.PublicMockCallNode.sendableConfigurationFieldForm`).
+	/// (`publicMockCallOverrideType(of:calledType:instantiable:calledFunction:builtAs:isSendable:)`), as its own record reads it;
+	/// in a configuration `@Sendable`-typed, always a `@Sendable` closure (as 2.4.6's tree walk did),
+	/// as it is in every configuration where a `@Sendable` function of the call's own builds it, which captures its override
+	/// (`publicMockCallSendableOverrideType(of:in:)`).
 	static func mockPublicMockCallChildField(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> MockLowering.ConfigurationRecord.ChildField? {
 		let scope = world.scope(of: declaration)
 		guard let property = world.property(of: declaration), let call = scope.publicMockCall, let calledFunction = calledMockFunction(of: scope.instantiable, builtAs: property) else { return nil }
 		let calledType = scope.instantiable.concreteInstantiable
-		let type = publicMockCallOverrideType(of: call, calledType: calledType, instantiable: scope.instantiable, calledFunction: calledFunction, builtAs: property)
+		let isSendable = isBuiltInSendableFunction(declaration, in: world)
+		let type = publicMockCallOverrideType(of: call, calledType: calledType, instantiable: scope.instantiable, calledFunction: calledFunction, builtAs: property, isSendable: isSendable)
 		let sendableTypeSource = call.takesOverrides
 			? "(@Sendable () -> \(calledType.asSource).\(ReservedName.mockOverridesTypeName))?"
 			: "(@Sendable \(publicMockCallOverrideClosureType(of: call, instantiable: scope.instantiable, calledFunction: calledFunction, builtAs: property)))?"
 		return .init(
 			name: property.label,
 			typeSource: type.asSource,
-			defaultValue: call.takesOverrides ? ".init()" : "nil",
+			defaultValue: call.takesOverrides && !isSendable ? ".init()" : "nil",
 			sendableForm: .init(typeSource: sendableTypeSource, defaultValue: "nil", configuredTypeName: nil),
+			isSendable: isSendable,
 		)
 	}
 
@@ -226,7 +254,7 @@ extension MockLowering.ConfigurationRecord.ChildFieldSource {
 		case let .built(_, hasConfiguration, requiresSendable, concreteType, _, _):
 			hasConfiguration ? .whenConfigurationIsTypedSendable(concreteType.asSource) : requiresSendable ? .always : .never
 		case let .spelled(childField):
-			childField.sendableForm?.configuredTypeName.map { .whenConfigurationIsTypedSendable($0) } ?? .never
+			childField.isSendable ? .always : childField.sendableForm?.configuredTypeName.map { .whenConfigurationIsTypedSendable($0) } ?? .never
 		}
 		return MockLowering.OverridesField(name: field.name, typeSource: field.typeSource, defaultValue: field.defaultValue, sendability: sendability)
 	}

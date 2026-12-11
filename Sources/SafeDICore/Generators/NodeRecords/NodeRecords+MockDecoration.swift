@@ -20,8 +20,8 @@
 
 extension NodeRecords {
 	/// A term of production's chain that marks a node rather than making its record: what it discharges, the record that
-	/// makes the node honors by reading the node, never by the term's kind. `mockDecoratedRecord` honors both, a public mock
-	/// call's record an erasure (`publicMockCallRecord`).
+	/// makes the node honors by reading the node, never by the term's kind. `mockDecoratedRecord` honors both, and so does a
+	/// public mock call's record (`publicMockCallRecord`), which declares the builder function a lazy call's wrapper is made of.
 	enum ProductionMark {
 		/// `erasedClaim(of:in:)`: the record wraps what it builds in the property's type where the node is erased.
 		case erased
@@ -64,14 +64,14 @@ extension NodeRecords {
 	}
 
 	/// What the override of `declaration`, a node of a mock root's world, discharges of stage 1's refusals, and the
-	/// refusals of shapes it does not make yet, which `refusals(in:)` lists as it lists a kind's: a hand-written mock builds
+	/// refusals of shapes it does not make yet, as a kind's are listed: a hand-written mock builds
 	/// the type with or without an initializer (a fake has none); a receive only if available is passed what the mock's
 	/// walk passes it (`mockOnlyIfAvailableDischarges(of:in:)`); a rename the type declares is a node of its own
 	/// (`mockRenameDischargesAndRefusals(of:in:)`); a node built in a `@Sendable` function of its own reads its override
 	/// from a local bound before the function (`NodeRecords+MockSendable.swift`); a dependency the mock cannot build is a
 	/// parameter of `mock()` (`NodeRecords+MockUncoveredDependency.swift`); a node on a cycle finds its place among those
 	/// entered above it (`NodeRecords+MockCycle.swift`).
-	static func mockOverrideDischargesAndRefusals(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, filledCalls: inout FilledCallRecordsMemo) -> (discharges: Set<NodeRecordRefusal>, refusals: [NodeRecordRefusal]) {
+	static func mockOverrideDischargesAndRefusals(of declaration: DeclarationID, in world: some NodeRecordSources, filledCalls: inout FilledCallRecordsMemo) -> (discharges: Set<NodeRecordRefusal>, refusals: [NodeRecordRefusal]) {
 		let rename = mockRenameDischargesAndRefusals(of: declaration, in: world)
 		var discharges: Set<NodeRecordRefusal> = world.construction(of: declaration) == .handWrittenMock ? [.construction, .noInitializer] : []
 		discharges.formUnion(mockOnlyIfAvailableDischarges(of: declaration, in: world))
@@ -93,15 +93,25 @@ extension NodeRecords {
 		// A wrapper the actor builds calls its function in a closure, which would capture the configuration the actor's
 		// function is handed, so its override is read into a local before it (`isWrapperSentToActor(_:in:)`).
 		// The root's own default-valued parameters are parameters of `mock()`, which the root's lowering judges
-		// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`).
-		if declaration != world.rootDeclaration, mockConstructionFunction(of: declaration, in: world).map({ passesValueNoRecordMakes($0, given: instantiable.dependencies) }) ?? false {
+		// (`ScopeGenerator.nodeRecordsMockStatements(of:world:levelNames:rootBindings:sendableConfigurationTypeNames:outerDeclarations:handWrittenMockDefaultParameters:cleanWorld:prelaidRows:ownHome:declaresEnteredPlacesInModule:mockRootHoles:)`).
+		// A `@Sendable` `@autoclosure` argument is the records' where the node starts an extraction of its own
+		// (`startsSendableAutoclosureExtraction(_:in:)`) or is handed those fields by each of its parents
+		// (`handsSendableAutoclosureFieldsToItsFunction(_:in:)`), or where a public mock builds the node with its type's construction
+		// function, which is handed the field and calls it where it builds the type (`isBuiltByPublicConstructionFunction(_:in:)`),
+		// or where the node is built in a `@Sendable` function of its own, which captures the local its configuration, of the
+		// `Sendable` form, is read into before it (`isBuiltInSendableFunction(_:in:)`), as the walk writes it.
+		// A type with a hand-written mock built with `init` on a cycle beside a node its hand-written mock builds, reading none
+		// of them from a configuration, passes none
+		// (`leavesSendableAutoclosuresToTheirDefaults(_:in:)`).
+		// So is one of an internal mock whose configuration takes the `Sendable` form, as beneath an actor
+		// (`readsSendableFormOfItsConfiguration(_:in:)`): the autoclosure captures the configuration its function is handed.
+		if declaration != world.rootDeclaration, let construction = mockConstructionFunction(of: declaration, in: world), passesSendableAutoclosureNoRecordMakes(construction, given: instantiable.dependencies), !(leavesSendableAutoclosuresToTheirDefaults(declaration, in: world) || startsSendableAutoclosureExtraction(declaration, in: world) || handsSendableAutoclosureFieldsToItsFunction(declaration, in: world) || isBuiltByPublicConstructionFunction(declaration, in: world) || isBuiltInSendableFunction(declaration, in: world) || readsSendableFormOfItsConfiguration(declaration, in: world)) {
 			refusals.append(.mockDefaultValuedParameter)
 		}
 		// A child the mock root names apart reads the root's field under that name, where every read of its label is one
-		// the records make (`NodeRecords+MockOverrideNotParentField.swift`).
-		if let refusal = refusalOfNamingApart(declaration, in: world) {
-			refusals.append(refusal)
-		}
+		// the records make (`mockNamesReadApart(in:)`). No node holds two children of one label that are not both named
+		// apart: a type declares each label once, and the mock root names apart every form of a label it promotes
+		// (`ScopeGenerator.disambiguatePropertyLabels(forProperties:besideParametersKeepingTheirLabels:reservedNames:)`).
 		return (discharges, refusals)
 	}
 
@@ -115,13 +125,15 @@ extension NodeRecords {
 	static func mockDecoratedRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
-		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts,
 		unavailableProperties: Set<Property>,
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		receivesBoundAgain: [MockReceiveBoundAgain],
 		enteredSlots: MockEnteredSlots?,
 		hasConfigurationByDeclaration: [Bool]?,
+		sendableAutoclosureExtractionStartByDeclaration: [DeclarationID?]?,
 		wrapperArgumentNames: [Property: String],
+		instanceArgumentNames: [Property: String] = [:],
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children: [GeneratedCode],
 	) throws(NodeRecordRefusal) -> BuiltPlaceRecord {
@@ -134,7 +146,9 @@ extension NodeRecords {
 			receivesBoundAgain: receivesBoundAgain,
 			enteredSlots: enteredSlots,
 			hasConfigurationByDeclaration: hasConfigurationByDeclaration,
+			sendableAutoclosureExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration,
 			wrapperArgumentNames: wrapperArgumentNames,
+			instanceArgumentNames: instanceArgumentNames,
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			children: children,
 		)

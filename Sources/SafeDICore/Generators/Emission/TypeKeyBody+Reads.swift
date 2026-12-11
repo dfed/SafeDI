@@ -29,18 +29,43 @@ extension TypeKeyLayout {
 		// would, at a cost that follows what changes.
 		let dependents = dependentsOfBodies()
 		postOrder = postOrderOfViews()
-		reads = Array(repeating: [], count: bodies.count)
+		reads = Array(repeatedly: [], count: bodies.count)
 		guard settle(dependents: dependents, recompute: { layout, body in
 			let bodyReads = layout.readsOfBody(body)
 			guard bodyReads != layout.reads[body] else { return false }
 			layout.reads[body] = bodyReads
 			return true
 		}) else { return false }
-		escapingReads = Array(repeating: [:], count: bodies.count)
+		escapingReads = Array(repeatedly: [String: PathValue](), count: bodies.count)
 		for body in postOrder {
 			escapingReads[body] = escapingReadsOfBody(body)
 		}
-		requiredReads = Array(repeating: [], count: bodies.count)
+		// A closer whose record passes a cycle argument `nil` (the path key's closer, made where the closing body declares the
+		// label only after it) passes the label `nil`, though a declaration the type key's look-up finds sits above it: the
+		// closing call hands the function no value of the label, as the path key's does.
+		for body in bodies.indices {
+			for case let (index, .closer(_, target)) in bodies[body].statements.enumerated() {
+				for (label, argument) in cycleArgumentsByCloser[CallSite(owner: body, index: index)] ?? [:]
+					where argument.source == .nil && bodies[target].cycleParameterLabels.contains(label)
+				{
+					labelsPassedNilByCall[[body, index], default: []].insert(label)
+				}
+			}
+		}
+		// A call of a view every read of whose label inside it reads `nil` passes the label `nil`, as the records answer it
+		// (`resolution(of:atPlace:edge:)`), though a declaration of another form sits above the call. In a mock's layout, the
+		// mocked type's own receive of the label hides the mock root's binding of it, which a sibling's call that receives the
+		// label elsewhere still reads; in production, a receive only if available of another type than the declaration above
+		// reads `nil`, while a place a cycle builds again, which reads the label nowhere, resolves it to that declaration. A
+		// call no declaration sits above passes `nil` already, and stays a read the call's body escapes with.
+		for body in bodies.indices {
+			for case let (index, .built(child)) in bodies[body].statements.enumerated() {
+				for (label, value) in escapingReads[child] where value == PathValue.none && lookUp(label, inBody: body, before: index) != PathValue.none {
+					labelsPassedNilByCall[[body, index], default: []].insert(label)
+				}
+			}
+		}
+		requiredReads = Array(repeatedly: [], count: bodies.count)
 		return settle(dependents: dependents, recompute: { layout, body in
 			let required = layout.requiredReadsOfBody(body)
 			guard required != layout.requiredReads[body] else { return false }
@@ -51,7 +76,7 @@ extension TypeKeyLayout {
 
 	/// The bodies whose reads read each body's: the body holding it as a child, and each body holding a closer on it.
 	func dependentsOfBodies() -> [[Int]] {
-		var dependents = [[Int]](repeating: [], count: bodies.count)
+		var dependents = [[Int]](repeatedly: [], count: bodies.count)
 		for body in bodies.indices.dropFirst() {
 			for statement in bodies[body].statements {
 				switch statement {
@@ -90,7 +115,7 @@ extension TypeKeyLayout {
 	/// walk has visited already.
 	func postOrderOfViews() -> [Int] {
 		var order = [Int]()
-		var isVisited = [Bool](repeating: false, count: bodies.count)
+		var isVisited = [Bool](repeatedly: false, count: bodies.count)
 		var frames = [(body: 0, next: 0)]
 		isVisited[0] = true
 		while let frame = frames.last {
@@ -127,7 +152,7 @@ extension TypeKeyLayout {
 
 	/// How many places each view stands for, saturating at `Int.max`; the root's body stands for one.
 	func placesByBody() -> [Int] {
-		var placesByBody = [Int](repeating: 0, count: bodies.count)
+		var placesByBody = [Int](repeatedly: 0, count: bodies.count)
 		placesByBody[0] = 1
 		for body in postOrder.reversed() {
 			placesByBody[body] = Self.saturatingSum(bodies[body].edges.map { placesByBody[$0.parent] })
@@ -159,7 +184,7 @@ extension TypeKeyLayout {
 	/// computed, or a view it reads changed since. `recompute` returns whether the view changed. `false` where the passes
 	/// do not settle within one pass per place, as many as the path key's per-place passes could take.
 	mutating func settle(dependents: [[Int]], recompute: (inout TypeKeyLayout, Int) -> Bool) -> Bool {
-		var dirty = [Bool](repeating: true, count: bodies.count)
+		var dirty = [Bool](repeatedly: true, count: bodies.count)
 		var anyDirty = true
 		var passes = 0
 		let (bound, overflow) = placeCount().addingReportingOverflow(2)
@@ -180,6 +205,15 @@ extension TypeKeyLayout {
 		return true
 	}
 
+	/// The reads the call of `child`'s function from the statement at `index` of `body` makes there: what it passes the
+	/// cycle parameters, which the view's key holds alike at each of its places, then the reads of what this call hands
+	/// its passed arguments (`passedArguments(ofStatementAt:inBody:)`), which the key does not hold, so that a view standing
+	/// for places of several parents, as a cycle's function entered from each parent's own route to a hole is, reads at
+	/// each what that place's own call hands.
+	func callSiteReads(ofCallOf child: Int, at index: Int, inBody body: Int) -> [PlaceRead] {
+		(bodies[child].record?.callCycleArguments ?? []) + passedArguments(ofStatementAt: index, inBody: body).flatMap(\.value.reads)
+	}
+
 	/// The labels of `body`'s reads that some read inside it requires a value of, as a non-optional receive does.
 	func requiredReadsOfBody(_ body: Int) -> Set<String> {
 		if let skeleton = skeletonsByBody[body] {
@@ -192,11 +226,11 @@ extension TypeKeyLayout {
 			}
 		}
 		bodies[body].record?.constructionReads.forEach(note)
-		for statement in bodies[body].statements {
+		for (index, statement) in bodies[body].statements.enumerated() {
 			switch statement {
 			case let .built(child):
 				required.formUnion(bodies[child].record?.declaresOnlyItsFunction == true ? requiredReads[child].subtracting(bodies[child].cycleParameterLabels) : requiredReads[child])
-				bodies[child].record?.callSiteReads.forEach(note)
+				callSiteReads(ofCallOf: child, at: index, inBody: body).forEach(note)
 			case let .inline(record):
 				record.constructionReads.forEach(note)
 			case let .closer(record, target):
@@ -248,7 +282,7 @@ extension TypeKeyLayout {
 				for label in reads[child] where bodies[child].record?.declaresOnlyItsFunction != true || !bodies[child].cycleParameterLabels.contains(label) {
 					add(label)
 				}
-				for argument in bodies[child].record?.callSiteReads ?? [] {
+				for argument in callSiteReads(ofCallOf: child, at: index, inBody: body) {
 					add(argument.label)
 				}
 			case let .inline(record):
@@ -266,7 +300,11 @@ extension TypeKeyLayout {
 					if target != body {
 						reads[target].forEach { add($0) }
 					}
-					variantCallSiteReads += record.callSiteReads.map(\.label)
+					// A cycle argument is read only where the variant called reads its parameter: the reads start empty and
+					// settle on the least set, so a label the members of a loop only hand one another, which no statement of
+					// theirs reads, is no parameter of theirs (a seam's run struct bound between the loop's places).
+					variantCallSiteReads += record.cycleArguments.filter { reads[target].contains($0.argumentLabel) }.map(\.label)
+					variantCallSiteReads += record.passedArguments.flatMap(\.value.reads).map(\.label)
 				}
 			case let .alias(record):
 				if let fulfillingProperty = record.fulfillingProperty {
@@ -313,10 +351,12 @@ extension TypeKeyLayout {
 		for (index, statement) in statements.enumerated() {
 			switch statement {
 			case let .built(child):
-				for (label, value) in escapingReads[child].sorted(by: { $0.key < $1.key }) {
+				// A label the call passes `nil` is answered at the call, and escapes no further.
+				let passedNil = labelsPassedNilByCall[[body, index]] ?? []
+				for (label, value) in escapingReads[child].sorted(by: { $0.key < $1.key }) where !passedNil.contains(label) {
 					note(label, value)
 				}
-				for argument in bodies[child].record?.callSiteReads ?? [] {
+				for argument in callSiteReads(ofCallOf: child, at: index, inBody: body) {
 					note(argument.label, pathValue(of: argument, inBody: body, before: index))
 				}
 			case let .inline(record):
@@ -340,6 +380,26 @@ extension TypeKeyLayout {
 				}
 				for read in record.listedReads {
 					note(read.label, pathValue(of: read, inBody: body, before: index))
+				}
+			}
+		}
+		// A closer passes the function it calls each label that function reads and takes as no cycle parameter, which the
+		// path key's function captures from above the loop: where the body's own reads of the label read `nil`, as a receive
+		// only if available of another type does, the label escapes with the declaration the closer passes, so the body's
+		// function takes it from its calls.
+		for case let (index, .closer(_, target)) in statements.enumerated() {
+			for label in reads[target] where escaping[label] == PathValue.none && !bodies[target].cycleParameterLabels.contains(label) {
+				// A declaration of the body's own escapes it nowhere: a closer that builds its own body again (a type's
+				// instantiator of itself) passes the body's own declaration, which the body's reads, made while it is being
+				// built, never read.
+				let value = lookUp(label, inBody: body, before: index)
+				let isDeclaredByBody = if case let .statement(declaringBody, _) = value {
+					declaringBody == body
+				} else {
+					false
+				}
+				if value != PathValue.none, !isDeclaredByBody {
+					escaping[label] = value
 				}
 			}
 		}

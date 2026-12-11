@@ -196,7 +196,11 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 			_ = try await executeSafeDIToolMultiModuleTest(modules: Self.modules(rootAttribute: caller.attribute, calledTypeAttribute: Self.twinCalledTypes, innerInstantiatesValue: true), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			Issue.record("Did not throw error!")
 		} catch let error as SafeDIToolMultiModuleTestError {
-			#expect(error.moduleName == "App")
+			// The expected diagnostics name `App`'s fixtures, which a module that threw before it never wrote.
+			guard error.moduleName == "App" else {
+				Issue.record("Threw in module \(error.moduleName), not App: \(error.underlyingError)")
+				return
+			}
 			// Each side is bound apart: Xcode 26.0’s Swift 6.2 (swiftlang-6.2.0) gives up type-checking the comparison written
 			// as one expression inside `#expect` ("unable to type-check this expression in reasonable time"); Linux’s Swift 6.2.4
 			// accepts it.
@@ -233,6 +237,191 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 		)
 
 		#expect(output.modules["App"]?.generatedFiles == (caller == .public ? Self.expectedPublicRootAppFiles : Self.expectedAppFiles))
+	}
+
+	// MARK: Tests – a fill that calls a public mock
+
+	/// `Root`’s mock calls `Q`’s public mock, whose hole `service` `App` fills with `ServiceImpl`, a type of a third module
+	/// whose public mock has a hole of its own, `other`, which `App` fills with `OtherImpl`. The fill is itself a call that
+	/// fills a builder, so `Root.mock()` takes `otherBuilder` for that family, as it takes `serviceBuilder` for `Q`’s, and
+	/// hands it to `ServiceImpl`’s mock, as 2.4.5 does.
+	@Test
+	mutating func generate_takesBuilderOfFamilyTheFillsCallFills_whenFillOfCalledMockCallsPublicMockWithHoleOfItsOwn() async throws {
+		let modules = [
+			ModuleFixture(name: "Contracts", packageName: "Shop", swiftFileContentByFilePath: [
+				"ContractsTypes.swift": """
+				import SafeDI
+
+				public protocol Service {}
+				public protocol Other {}
+
+				@Instantiable(generateMock: .public)
+				public final class P: Instantiable {
+				    init(other: any Other) {
+				        self.other = other
+				    }
+
+				    @Instantiated let other: any Other
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Q: Instantiable {
+				    init(service: any Service) {
+				        self.service = service
+				    }
+
+				    @Instantiated let service: any Service
+				}
+				""",
+			]),
+			ModuleFixture(name: "Services", packageName: "Shop", swiftFileContentByFilePath: [
+				"ServicesTypes.swift": """
+				import Contracts
+				import SafeDI
+
+				@Instantiable(fulfillingAdditionalTypes: [Service.self], generateMock: .public)
+				public final class ServiceImpl: Instantiable, Service {
+				    init(other: any Other, leaf: Leaf, p: P) {
+				        self.other = other
+				        self.leaf = leaf
+				        self.p = p
+				    }
+
+				    @Instantiated let other: any Other
+				    @Instantiated let p: P
+				    @Instantiated let leaf: Leaf
+				}
+
+				@Instantiable
+				public final class Leaf: Instantiable {
+				    public init() {}
+				}
+				""",
+			], dependencies: ["Contracts"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContentByFilePath: [
+				"AppTypes.swift": """
+				import Contracts
+				import SafeDI
+				import Services
+
+				@Instantiable(fulfillingAdditionalTypes: [Other.self])
+				public final class OtherImpl: Instantiable, Other {
+				    public init(leaf: Leaf) {
+				        self.leaf = leaf
+				    }
+
+				    @Instantiated let leaf: Leaf
+				}
+
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable {
+				    public init(q: Q, leaf: Leaf) {
+				        self.q = q
+				        self.leaf = leaf
+				    }
+
+				    @Instantiated let q: Q
+				    @Instantiated let leaf: Leaf
+				}
+				""",
+			], dependencies: ["Contracts", "Services"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Contracts)
+		import Contracts
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+		#if canImport(Services)
+		import Services
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            q: ((@escaping () -> any Service) -> Q)? = nil,
+		            leaf: (() -> Leaf)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                q: q,
+		                leaf: leaf
+		            )
+		        }
+
+		        var q: ((@escaping () -> any Service) -> Q)? { __safeDI_storage.q }
+		        var leaf: (() -> Leaf)? { __safeDI_storage.leaf }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                q: ((@escaping () -> any Service) -> Q)?,
+		                leaf: (() -> Leaf)?
+		            ) {
+		                self.q = q
+		                self.leaf = leaf
+		            }
+
+		            let q: ((@escaping () -> any Service) -> Q)?
+		            let leaf: (() -> Leaf)?
+		        }
+		    }
+
+		    static func mock(
+		        otherBuilder: (() -> any Other)? = nil,
+		        serviceBuilder: (() -> any Service)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_q() -> Q {
+		            func __safeDI_serviceBuilder_Q_service() -> any Service {
+		                func __safeDI_fillBody_0AF3BC2E2A845499() -> any Other {
+		                    func __safeDI_other() -> OtherImpl {
+		                        let leaf = Leaf()
+		                        return OtherImpl(leaf: leaf)
+		                    }
+		                    let other: any Other = __safeDI_other()
+		                    return other
+		                }
+		                func __safeDI_service() -> ServiceImpl {
+		                    func __safeDI_otherBuilder_ServiceImpl_other(_ scope: ServiceImpl.SafeDIMockScope_Other.other_Values) -> any Other {
+		                        return __safeDI_fillBody_0AF3BC2E2A845499()
+		                    }
+		                    func __safeDI_otherBuilder_P_P_other(_ scope: P.SafeDIMockScope_Other.other_Values) -> any Other {
+		                        return __safeDI_fillBody_0AF3BC2E2A845499()
+		                    }
+		                    func __safeDI_otherBuilder_ServiceImpl() -> ServiceImpl.SafeDIMockScope_Other.__safeDI_Builder<any Other> {
+		                        .init(other: { scope in __safeDI_otherBuilder_ServiceImpl_other(scope) }, p: { _ in __safeDI_otherBuilder_P() })
+		                    }
+		                    func __safeDI_otherBuilder_P() -> P.SafeDIMockScope_Other.__safeDI_Builder<any Other> {
+		                        .init(other: { scope in __safeDI_otherBuilder_P_P_other(scope) })
+		                    }
+		                    _ = ServiceImpl.__safeDI_ServiceImpl_mock_0C8C126288608C7C.self // If this line does not compile, compile the code SafeDI generates for module Services into Services: under Bazel, add Services’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return ServiceImpl.__safeDI_mock(otherBuilder: otherBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_otherBuilder_ServiceImpl())
+		                }
+		                let service: any Service = __safeDI_service()
+		                return service
+		            }
+		            func __safeDI_serviceBuilder_Q() -> Q.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		                .init(service: { _ in __safeDI_serviceBuilder_Q_service() })
+		            }
+		            _ = Q.__safeDI_Q_mock_CBAC8C941FD725D4.self // If this line does not compile, compile the code SafeDI generates for module Contracts into Contracts: under Bazel, add Contracts’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder = safeDIOverrides.q { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_serviceBuilder_Q_service() } }) } else { Q.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Q()) }
+		        }
+		        let q: Q = __safeDI_q()
+		        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		        return Root(q: q, leaf: leaf)
+		    }
+		}
+		#endif
+		"""])
+		guard compileVerificationIsEnabled else { return }
+		let compilation = try #require(output.compilation)
+		#expect(compilation.failure == nil, "\(compilation.failure.map { "\($0)" } ?? "")")
 	}
 
 	// MARK: Private

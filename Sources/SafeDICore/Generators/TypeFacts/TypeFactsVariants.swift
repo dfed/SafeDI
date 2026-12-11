@@ -111,22 +111,23 @@ struct TypeFactsVariants: Sendable {
 	///   - madeAgain: The world's made-again calls, `nil` for a world with no loop of builders.
 	init(
 		graph: OrderedGraph<some Hashable & Sendable>,
-		reads: ReadsFromAbove,
+		reads: TypeFactsWorldReads,
 		rootAnswer: (_ read: Int32) -> VariantBinding?,
 		binding: (_ edge: Int, _ read: Int32) -> VariantBinding?,
 		family: (_ edge: Int, _ callerFamily: VariantFamily) -> VariantFamily,
 		key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
 		madeAgain: MadeAgainEdges? = nil,
 		bucket: (_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int = TypeFactsVariants.hash,
+		keepsCycleApartBeneathMember: Bool = false,
 	) {
 		var rootKeys = [Int32]()
 		var rootSources = [AnswerSource]()
-		reads.rows.forEachColumn(inRow: 0) { read, _ in
+		reads.forEachColumn(inRow: 0) { read, _ in
 			let answer = rootAnswer(read)
 			rootKeys.append(key(read, answer?.answer ?? -1, 0))
 			rootSources.append(answer.map { .bound($0.declaration, answer: $0.answer) } ?? .none)
 		}
-		self.init(graph: graph, reads: reads, seeds: [Seed(node: 0, family: .plain, keys: rootKeys, offered: [])], rootSources: rootSources, binding: binding, family: family, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: nil)
+		self.init(graph: graph, reads: reads, seeds: [Seed(node: 0, family: .plain, keys: rootKeys, offered: [])], rootSources: rootSources, binding: binding, family: family, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: nil, keepsCycleApartBeneathMember: keepsCycleApartBeneathMember)
 	}
 
 	/// A body the worklist starts from where no root of the graph is: a call made from outside the graph, of `node` in
@@ -156,7 +157,7 @@ struct TypeFactsVariants: Sendable {
 
 	private init(
 		graph: OrderedGraph<some Hashable & Sendable>,
-		reads: ReadsFromAbove,
+		reads: TypeFactsWorldReads,
 		seeds: [Seed],
 		rootSources: [AnswerSource],
 		binding: (_ edge: Int, _ read: Int32) -> VariantBinding?,
@@ -165,8 +166,9 @@ struct TypeFactsVariants: Sendable {
 		madeAgain: MadeAgainEdges?,
 		bucket: (_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int,
 		offeredClass: ((_ read: Int32, _ isBound: Bool) -> OfferedClass)?,
+		keepsCycleApartBeneathMember: Bool,
 	) {
-		var worklist = Worklist(tracksOffered: offeredClass != nil, rootSources: rootSources)
+		var worklist = Worklist(tracksOffered: offeredClass != nil, rootSources: rootSources, keepsCycleApartBeneathMember: keepsCycleApartBeneathMember)
 		worklist.run(seeds: seeds, graph: graph, reads: reads, binding: binding, family: family, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: offeredClass)
 		self.init(finishing: worklist, graph: graph)
 	}
@@ -187,7 +189,11 @@ struct TypeFactsVariants: Sendable {
 			!isSeedVariant[variant] && callsOfVariant[variant] == 1 && !graph.isOnCycle(Int(columns.nodes[variant]))
 		}
 		seedVariants = worklist.seedVariants
-		self.columns = columns
+		// No round adds to the variants after this, and a world keeps them until its root is lowered, so each column holds
+		// its count and no more.
+		var trimmed = columns
+		trimmed.trimStorage()
+		self.columns = trimmed
 		work = worklist.work
 	}
 
@@ -209,16 +215,23 @@ struct TypeFactsVariants: Sendable {
 	/// It holds the variants' columns, the buckets that intern them and the loop contexts, for as long as its owner keeps
 	/// adding rounds: the mock worlds' shared graph's build (`TypeFactsGraph.SeededRounds`), or one initializer's.
 	struct Worklist: Sendable {
-		init(tracksOffered: Bool, rootSources: [AnswerSource]) {
+		/// - Parameter keepsCycleApartBeneathMember: Whether a member made again keeps the nodes of its cycle beneath it
+		///   apart from other variants of them (`run(seeds:graph:reads:binding:family:key:madeAgain:bucket:offeredClass:)`):
+		///   a mock root's world's, whose records close a cycle on the nearest place of a member as 2.4.5's mock does. A
+		///   production root's world shares them, as its records lay the shared loop out.
+		init(tracksOffered: Bool, rootSources: [AnswerSource], keepsCycleApartBeneathMember: Bool = false) {
 			columns = Columns(tracksOffered: tracksOffered)
 			columns.rootSources = rootSources
+			self.keepsCycleApartBeneathMember = keepsCycleApartBeneathMember
 		}
+
+		private let keepsCycleApartBeneathMember: Bool
 
 		/// Interns `seeds` as variants and walks every variant not walked yet, the ones they reach included, to the end.
 		mutating func run(
 			seeds: [Seed],
 			graph: OrderedGraph<some Hashable & Sendable>,
-			reads: ReadsFromAbove,
+			reads: TypeFactsWorldReads,
 			binding: (_ edge: Int, _ read: Int32) -> VariantBinding?,
 			family: (_ edge: Int, _ callerFamily: VariantFamily) -> VariantFamily,
 			key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
@@ -271,9 +284,26 @@ struct TypeFactsVariants: Sendable {
 						}
 					}
 				}
+				// A member that makes a set again is told apart from another variant of its node beneath its own place, so the
+				// nodes of its cycle beneath it, down to the member's node met again, are too: a call there that closes the cycle
+				// closes on the nearest place of the member's node, which differs between the two (`NodeRecords`' walk closes on
+				// the place on the path), so one body cannot serve both.
+				var beneathMember: (marker: Int32, node: Int32)?
+				if keepsCycleApartBeneathMember, madeAgain != nil {
+					if columns.sets[caller] != 0 {
+						beneathMember = (-2 - Int32(caller), Int32(node))
+					} else if columns.loopContexts[caller] <= -2 {
+						beneathMember = (columns.loopContexts[caller], columns.nodes[Int(-2 - columns.loopContexts[caller])])
+					}
+				}
 				for (edgeIndex, target) in graph.edges(from: node).enumerated() {
 					let edge = graph.edgeOffset(of: node) + edgeIndex
-					appendCall(of: target, from: caller, of: node, family: { family(edge, callerFamily) }, set: madeAgain?.set(ofEdge: edge) ?? 0, loopContext: loopContext, binding: { binding(edge, $0) }, reads: reads, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: offeredClass)
+					let marker: Int32 = if let beneathMember, target != beneathMember.node, graph.componentByNode[Int(target)] == graph.componentByNode[Int(beneathMember.node)], graph.isOnCycle(Int(target)) {
+						beneathMember.marker
+					} else {
+						-1
+					}
+					appendCall(of: target, from: caller, of: node, family: { family(edge, callerFamily) }, set: madeAgain?.set(ofEdge: edge) ?? 0, loopContext: loopContext, beneathMember: marker, binding: { binding(edge, $0) }, reads: reads, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: offeredClass)
 				}
 				if let madeAgain {
 					columns.madeAgainOffsets.append(Int32(columns.callees.count))
@@ -317,21 +347,21 @@ struct TypeFactsVariants: Sendable {
 			from caller: Int,
 			of node: Int,
 			binding: (_ read: Int32) -> VariantBinding?,
-			reads: ReadsFromAbove,
+			reads: TypeFactsWorldReads,
 			key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
 			offeredClass: ((_ read: Int32, _ isBound: Bool) -> OfferedClass)?,
 		) {
 			scratchKeys.removeAll(keepingCapacity: true)
 			scratchOffered.removeAll(keepingCapacity: true)
 			scratchSources.removeAll(keepingCapacity: true)
-			reads.rows.forEachColumn(inRow: Int(target)) { read, _ in
+			reads.forEachColumn(inRow: Int(target)) { read, _ in
 				work += 1
 				if let bound = binding(read) {
 					// A node that binds a read's label and answers it none hides it from above and hands no answer.
 					scratchKeys.append(key(read, bound.answer, target))
 					scratchSources.append(bound.answer < 0 ? .none : .bound(bound.declaration, answer: bound.answer))
 					scratchOffered.append((offeredClass?(read, true) ?? .unclassed).rawValue)
-				} else if let position = reads.rows.rank(of: read, inRow: node) {
+				} else if let position = reads.rank(of: read, inRow: node) {
 					// The caller's key, as it is: an answer its callers share, which is all a body shared by them can hand
 					// on. It is a key already, so `key` is never applied to it again. So is its offered class.
 					scratchKeys.append(columns.key(ofVariant: caller, at: position))
@@ -353,8 +383,9 @@ struct TypeFactsVariants: Sendable {
 			family calleeFamily: () -> VariantFamily,
 			set: Int32,
 			loopContext: Int32,
+			beneathMember: Int32 = -1,
 			binding: (_ read: Int32) -> VariantBinding?,
-			reads: ReadsFromAbove,
+			reads: TypeFactsWorldReads,
 			key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
 			madeAgain: MadeAgainEdges?,
 			bucket: (_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int,
@@ -363,7 +394,7 @@ struct TypeFactsVariants: Sendable {
 			answerCall(of: target, from: caller, of: node, binding: binding, reads: reads, key: key, offeredClass: offeredClass)
 			columns.sourceOffsets.append(Int32(columns.sources.count))
 			columns.sources.append(contentsOf: scratchSources)
-			let callee = variant(of: target, family: calleeFamily(), set: set, loopContext: set == 0 ? -1 : loopContext, madeAgain: madeAgain, bucket: bucket)
+			let callee = variant(of: target, family: calleeFamily(), set: set, loopContext: set == 0 ? beneathMember : loopContext, madeAgain: madeAgain, bucket: bucket)
 			columns.callees.append(callee)
 		}
 
@@ -483,6 +514,23 @@ struct TypeFactsVariants: Sendable {
 		var sourceOffsets = [Int32]()
 		var sources = [AnswerSource]()
 		var rootSources = [AnswerSource]()
+
+		/// Gives each column its own count as its capacity (`Array.trimmedToCount()`).
+		mutating func trimStorage() {
+			nodes = nodes.trimmedToCount()
+			families = families.trimmedToCount()
+			sets = sets.trimmedToCount()
+			loopContexts = loopContexts.trimmedToCount()
+			keyOffsets = keyOffsets.trimmedToCount()
+			keys = keys.trimmedToCount()
+			offered = offered.trimmedToCount()
+			callOffsets = callOffsets.trimmedToCount()
+			madeAgainOffsets = madeAgainOffsets.trimmedToCount()
+			callees = callees.trimmedToCount()
+			sourceOffsets = sourceOffsets.trimmedToCount()
+			sources = sources.trimmedToCount()
+			rootSources = rootSources.trimmedToCount()
+		}
 
 		func key(ofVariant variant: Int, at position: Int) -> Int32 {
 			keys[Int(keyOffsets[variant]) + position]

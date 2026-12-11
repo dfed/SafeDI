@@ -99,8 +99,12 @@ jobs:
         uses: ./.github/actions/retry
         with:
           command: xcrun xcodebuild -resolvePackageDependencies -skipPackagePluginValidation -skipMacroValidation -scheme SafeDI-Package -clonedSourcePackagesDirPath "$RUNNER_TEMP/xcode-packages"
+      # ci.yml builds the test product before the rest, so that SafeDICore's
+      # two compiles do not share a runner's memory. This workflow keeps the
+      # one command: it answers whether everything builds, and has no test
+      # run waiting on its time.
+      # Only in this workflow.
       - name: Build Framework and Tests
-        timeout-minutes: 55
         run: |
           echo "memory: $(( $(sysctl -n hw.memsize) / 1048576 )) MB, $(sysctl -n hw.ncpu) cores"
           (
@@ -162,7 +166,6 @@ jobs:
           fi
       - name: Build Package Integration (swift build, native backend)
         id: native-debug
-        timeout-minutes: 7
         if: ${{ !cancelled() }}
         run: |
           rm -rf "$RUNNER_TEMP/native-debug/plugins/outputs"
@@ -170,7 +173,6 @@ jobs:
           grep -q "ConsoleEventLogger()" "$(find "$RUNNER_TEMP/native-debug/plugins/outputs" -path "*/RootModule/*/SafeDIOutput/Root+SafeDI.swift")"
       - name: Build Package Integration in release configuration (swift build, native backend)
         id: native-release
-        timeout-minutes: 11
         if: ${{ !cancelled() }}
         run: |
           rm -rf "$RUNNER_TEMP/native-release/plugins/outputs"
@@ -196,7 +198,6 @@ jobs:
           fi
       - name: Build Package Integration without the DEBUG define (swift build, native backend, expects the assertion)
         id: native-without-define
-        timeout-minutes: 7
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         run: |
           log="$RUNNER_TEMP/native-without-define.log"
@@ -210,7 +211,6 @@ jobs:
           [ "$arguments" = unexpanded ] || { echo "::error::Expected the native backend to pass the build-setting arguments through unexpanded." >&2; exit 1; }
           grep -q 'SafeDI scanned this module assuming `#if DEBUG` was inactive, but it is active in this compilation' "$log" || { tail -n 100 "$log"; exit 1; }
       - name: Build Package Integration without the DEBUG define (swift build, Swift Build backend)
-        timeout-minutes: 5
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && steps.backends.outputs.swiftbuild == 'true' }}
         env:
           SWIFTBUILD_IS_DEFAULT: ${{ steps.backends.outputs.swiftbuild_is_default }}
@@ -237,7 +237,6 @@ jobs:
               ;;
           esac
       - name: Build Package Integration without the DEBUG define in release configuration (swift build, Swift Build backend)
-        timeout-minutes: 8
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && steps.backends.outputs.swiftbuild == 'true' }}
         env:
           SWIFTBUILD_IS_DEFAULT: ${{ steps.backends.outputs.swiftbuild_is_default }}

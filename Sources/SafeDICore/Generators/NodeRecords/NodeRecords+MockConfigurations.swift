@@ -45,8 +45,9 @@ extension NodeRecords {
 	struct MockConfigurationFrontier: Sendable {
 		/// The row each variant of the top graph takes, `nil` for a variant of the world's own (`FrontierRowRecords.rowByVariant`).
 		let rowByVariant: [Int32?]
-		/// The places each row's subtree enters, by row ID (`MockWorldsConfigurationRecords.enteredCountByRow`).
-		let enteredCountByRow: [Int]
+		/// The places each row's subtree enters, by row ID (`MockWorldsConfigurationRecords.enteredCountByRow`), `nil` where
+		/// they are more than an `Int` counts.
+		let enteredCountByRow: [Int?]
 		/// Whether each row's node is overridden by its configuration, by row ID, as the shared graph answers it.
 		let isOverriddenByConfigurationByRow: [Bool]
 	}
@@ -79,6 +80,24 @@ extension NodeRecords {
 		var configuredAncestorTypes = Set<String>()
 		var isBeneathRepeatedAncestor = false
 		var walkOrder = 0
+		// A subtree the walk entered before in the same state makes again only records equal to those it made then, but for
+		// their walk order, which comes later: every reader takes the first record of a type or a construction
+		// (`MockLowering.configurationCode`, `MockLowering.configurationsBuiltTwoWays`), so the walk enters each state
+		// once, counts the places it entered there, and hands the parent the record it finished then. Without it, a world
+		// of nested cycles, whose variants share their children, is entered once per path, a count that doubles with each
+		// level of cycles.
+		var walkedSubtrees = [MockConfigurationSubtreeKey: WalkedMockConfigurationSubtree]()
+		var typesBeneathByVariant = [Set<String>?](repeating: nil, count: bodyEntries.count)
+		// A type configured above a place is entered beneath it only where two variants build it, since a place's children
+		// are never above it: the sets of types beneath keep only those types, so that a chain's sets stay empty rather
+		// than hold every type beneath each place.
+		var variantCountByType = [String: Int]()
+		for variant in bodyEntries.indices {
+			variantCountByType[world.scope(of: declarationByVariant[variant]).instantiable.concreteInstantiable.asSource, default: 0] += 1
+		}
+		let typesOfTwoVariants = Set(variantCountByType.compactMap { $0.value > 1 ? $0.key : nil })
+		// The places entered, which `GenerationWork` counts.
+		var enteredCount = 0
 		var stack = [MockConfigurationFrame(variant: world.rootVariant, parentConcreteType: nil, requiresSendable: false, childrenAreBuiltForActorArgument: Self.childrenAreBuiltForActorArgument(of: world.rootDeclaration, isBuiltForActorArgument: false, in: world), isReachable: true, insertedType: nil, wasBeneathRepeatedAncestor: false, recordsConfiguration: false, walkOrder: -1)]
 		while let top = stack.last {
 			let entries = bodyEntries[Int(top.variant)]
@@ -94,26 +113,58 @@ extension NodeRecords {
 				let ownConcreteType = top.variant == world.rootVariant ? nil : world.scope(of: declarationByVariant[Int(top.variant)]).instantiable.concreteInstantiable.asSource
 				let requiresSendable = top.requiresSendable || record.isSendable || top.childrenAreBuiltForActorArgument
 				let childrenAreBuiltForActorArgument = Self.childrenAreBuiltForActorArgument(of: childDeclaration, isBuiltForActorArgument: top.childrenAreBuiltForActorArgument, in: world)
+				let repeatsAncestor = configuredAncestorTypes.contains(concreteType)
+				let isReachable = top.isReachable && !isLeftOut(childDeclaration, beneath: ownConcreteType)
+				// What the subtree's records read of the walk above it: the frame's own inputs, and which of the types it
+				// enters, its own included, are configured above it.
+				let key = MockConfigurationSubtreeKey(
+					variant: child,
+					parentConcreteType: ownConcreteType,
+					requiresSendable: requiresSendable,
+					childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument,
+					isReachable: isReachable,
+					isBeneathRepeatedAncestor: isBeneathRepeatedAncestor,
+					ancestorTypesEntered: configuredAncestorTypes.intersection(mockConfiguredTypes(beneath: child, frontier: frontier, keeping: typesOfTwoVariants, in: world, memo: &typesBeneathByVariant).union([concreteType])),
+				)
 				if let frontier, let row = frontier.rowByVariant[Int(child)] {
+					guard let rowEnteredCount = frontier.enteredCountByRow[Int(row)], let advancedWalkOrder = Self.walkOrder(walkOrder, advancedBy: rowEnteredCount) else { return nil }
 					let pair = MockWorldsConfigurationRecords.Pair(requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument)
-					items.append(.frontier(row: row, pair: pair, parentConcreteType: ownConcreteType, walkOrder: walkOrder))
 					pairsByFrontierVariant[child, default: []].append(pair)
-					walkOrder += frontier.enteredCountByRow[Int(row)]
+					// A row entered again in a state it was entered in before is recorded once, as the walk of the world built
+					// whole enters the subtree it stands for once.
+					if walkedSubtrees[key] == nil {
+						items.append(.frontier(row: row, pair: pair, parentConcreteType: ownConcreteType, walkOrder: walkOrder))
+						walkedSubtrees[key] = WalkedMockConfigurationSubtree(enteredCount: rowEnteredCount, finishedChild: nil)
+					}
+					walkOrder = advancedWalkOrder
 					continue
 				}
-				let repeatsAncestor = !configuredAncestorTypes.insert(concreteType).inserted
+				if let walked = walkedSubtrees[key] {
+					guard let advancedWalkOrder = Self.walkOrder(walkOrder, advancedBy: walked.enteredCount) else { return nil }
+					walkOrder = advancedWalkOrder
+					if let finishedChild = walked.finishedChild {
+						stack[stack.count - 1].finishedChildren.append(finishedChild)
+					}
+					continue
+				}
+				if !repeatsAncestor {
+					configuredAncestorTypes.insert(concreteType)
+				}
+				enteredCount += 1
 				stack.append(MockConfigurationFrame(
 					variant: child,
 					parentConcreteType: ownConcreteType,
 					requiresSendable: requiresSendable,
 					childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument,
-					isReachable: top.isReachable && !isLeftOut(childDeclaration, beneath: ownConcreteType),
+					isReachable: isReachable,
 					insertedType: repeatsAncestor ? nil : concreteType,
 					wasBeneathRepeatedAncestor: isBeneathRepeatedAncestor,
 					recordsConfiguration: !repeatsAncestor && !isBeneathRepeatedAncestor,
 					walkOrder: walkOrder,
+					key: key,
 				))
-				walkOrder += 1
+				guard let advancedWalkOrder = Self.walkOrder(walkOrder, advancedBy: 1) else { return nil }
+				walkOrder = advancedWalkOrder
 				isBeneathRepeatedAncestor = isBeneathRepeatedAncestor || repeatsAncestor
 				continue
 			}
@@ -124,12 +175,27 @@ extension NodeRecords {
 			}
 			isBeneathRepeatedAncestor = top.wasBeneathRepeatedAncestor
 			let declaration = declarationByVariant[Int(top.variant)]
-			guard Self.isOverriddenByConfiguration(declaration, in: world) else { continue }
+			guard Self.isOverriddenByConfiguration(declaration, in: world) else {
+				if let key = top.key {
+					walkedSubtrees[key] = WalkedMockConfigurationSubtree(enteredCount: walkOrder - top.walkOrder, finishedChild: nil)
+				}
+				continue
+			}
 			let instantiable = world.scope(of: declaration).instantiable
 			let concreteType = instantiable.concreteInstantiable.asSource
 			let recordIndex: Int?
-			if top.recordsConfiguration || top.wasBeneathRepeatedAncestor && top.insertedType != nil {
-				let recorded = entries.filter { entry in
+			if !top.recordsConfiguration, world.mockRootNames.publicMock != nil {
+				// Every node a public mock builds with a construction function declares it, beneath a repeated configured
+				// ancestor too, as the walk records it: a construction with no configuration of its own, whose type's
+				// configuration a node that records one describes (`PublicConstructionRecord.describesConfiguration`).
+				guard var configurationRecord = Self.mockConfigurationRecord(of: declaration, children: [], requiresSendable: top.requiresSendable, childrenAreBuiltForActorArgument: top.childrenAreBuiltForActorArgument, in: world, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters) else { return nil }
+				configurationRecord.publicConstruction = Self.publicMockConstructionRecord(of: declaration, children: [], requiresSendable: top.requiresSendable, childrenAreBuiltForActorArgument: top.childrenAreBuiltForActorArgument, defaultFields: configurationRecord.defaultFields, in: world)
+				configurationRecord.publicConstruction?.describesConfiguration = false
+				configurationRecord.publicConstruction?.fulfillers = configurationRecord.fulfillers
+				items.append(.record(configurationRecord))
+				recordIndex = nil
+			} else if top.recordsConfiguration || top.wasBeneathRepeatedAncestor && top.insertedType != nil {
+				let recorded = inlineOrdered(entries, of: declaration, in: world).filter { entry in
 					switch entry {
 					case let .place(child): !isLeftOut(declarationByVariant[Int(child)], beneath: concreteType)
 					case let .closer(_, building: closedOn): !isLeftOut(closedOn, beneath: concreteType)
@@ -171,11 +237,56 @@ extension NodeRecords {
 			} else {
 				recordIndex = nil
 			}
-			if let property = world.property(of: declaration) {
-				stack[stack.count - 1].finishedChildren.append(MockLowering.FinishedConfiguredChild(property: property, recordIndex: recordIndex))
+			let finishedChild = world.property(of: declaration).map { MockLowering.FinishedConfiguredChild(property: $0, recordIndex: recordIndex) }
+			if let key = top.key {
+				walkedSubtrees[key] = WalkedMockConfigurationSubtree(enteredCount: walkOrder - top.walkOrder, finishedChild: finishedChild)
+			}
+			if let finishedChild {
+				stack[stack.count - 1].finishedChildren.append(finishedChild)
 			}
 		}
+		GenerationWork.record(enteredCount, by: .walkingMockConfigurations)
 		return (items: items, pairsByFrontierVariant: pairsByFrontierVariant)
+	}
+
+	/// The concrete types among `keptTypes` of the places the walk of `mockConfigurationItems(in:frontier:handWrittenMockDefaultParameters:)`
+	/// enters beneath `variant`, itself left out, stopping at a variant `frontier` gives a row; each variant's kept in `memo`.
+	/// A place's children are other places or closers, never a place above it, so the walk ends.
+	private func mockConfiguredTypes(
+		beneath variant: VariantID,
+		frontier: MockConfigurationFrontier?,
+		keeping keptTypes: Set<String>,
+		in world: some NodeRecordVariantFacts,
+		memo: inout [Set<String>?],
+	) -> Set<String> {
+		// Children first, on a stack of its own: the places beneath a variant may run deeper than a task's stack.
+		var variantsToFinish = [variant]
+		while let top = variantsToFinish.last {
+			guard memo[Int(top)] == nil else {
+				variantsToFinish.removeLast()
+				continue
+			}
+			let children = bodyEntries[Int(top)].compactMap { entry -> VariantID? in
+				guard case let .place(child) = entry, let record = mockBuiltRecord(of: child), !record.target.isPublicMockCall, frontier?.rowByVariant[Int(child)] == nil else { return nil }
+				return child
+			}
+			let unfinished = children.filter { memo[Int($0)] == nil }
+			guard unfinished.isEmpty else {
+				variantsToFinish += unfinished.reversed()
+				continue
+			}
+			var types = Set<String>()
+			for child in children {
+				let childType = world.scope(of: declarationByVariant[Int(child)]).instantiable.concreteInstantiable.asSource
+				if keptTypes.contains(childType) {
+					types.insert(childType)
+				}
+				types.formUnion(memo[Int(child)] ?? [])
+			}
+			memo[Int(top)] = types
+			variantsToFinish.removeLast()
+		}
+		return memo[Int(variant)] ?? []
 	}
 
 	/// A child of a configured node of a mock root's world as its configuration reads it: a place, with its record where
@@ -189,6 +300,33 @@ extension NodeRecords {
 		/// A call of another module's public mock that nothing configures, for which a configuration holds no member: the
 		/// called mock takes no overrides, and the call has no override closure (`isCallNothingConfigures(_:in:)`).
 		case callNothingConfigures
+	}
+
+	/// `entries`, the body entries of `parent`, with its places in inline order, the order a mock's overrides and its
+	/// configurations' fields hold their members in: the build order without a child that holds a place starting after
+	/// its siblings (`TypeFactsEdge.inlinePosition`, as `ScopeGenerator.inlineOrdered(_:property:)` orders the walk's).
+	/// A call that closes a cycle keeps its slot. The entries themselves where no child of `parent` holds a place.
+	func inlineOrdered(_ entries: [BodyEntry], of parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordEdgeFacts) -> [BodyEntry] {
+		let edges = world.edgeFacts(from: parent)
+		guard edges.contains(where: \.isCarrier) else { return entries }
+		var inlinePositionByChild = [DeclarationID: Int32]()
+		for edge in edges where inlinePositionByChild[edge.child] == nil {
+			inlinePositionByChild[edge.child] = edge.inlinePosition
+		}
+		var placeSlots = [Int]()
+		var places = [(variant: VariantID, inlinePosition: Int32)]()
+		for (slot, entry) in entries.enumerated() {
+			if case let .place(variant) = entry {
+				placeSlots.append(slot)
+				places.append((variant, inlinePositionByChild[declarationByVariant[Int(variant)]] ?? Int32.max))
+			}
+		}
+		let sortedPlaces = places.enumerated().sorted { ($0.element.inlinePosition, $0.offset) < ($1.element.inlinePosition, $1.offset) }
+		var ordered = entries
+		for (slot, place) in zip(placeSlots, sortedPlaces) {
+			ordered[slot] = .place(place.element.variant)
+		}
+		return ordered
 	}
 
 	/// `entries`, places of this world's bodies, as a configuration reads them. A variant of a clean world's frontier is a
@@ -300,7 +438,41 @@ extension NodeRecords {
 		let wasBeneathRepeatedAncestor: Bool
 		let recordsConfiguration: Bool
 		let walkOrder: Int
+		/// What the frame was entered with (`MockConfigurationSubtreeKey`), `nil` for the root's.
+		var key: MockConfigurationSubtreeKey?
 		var next = 0
 		var finishedChildren = [MockLowering.FinishedConfiguredChild]()
+	}
+
+	/// The state the walk enters a variant in, which decides every record its subtree makes but for the records' walk
+	/// order: the frame's inputs, and the types configured above it that the subtree enters again
+	/// (`mockConfiguredTypes(beneath:frontier:in:memo:)`).
+	private struct MockConfigurationSubtreeKey: Hashable {
+		let variant: VariantID
+		let parentConcreteType: String?
+		let requiresSendable: Bool
+		let childrenAreBuiltForActorArgument: Bool
+		let isReachable: Bool
+		let isBeneathRepeatedAncestor: Bool
+		let ancestorTypesEntered: Set<String>
+	}
+
+	/// `order` advanced by `count` places, `nil` where the sum is more than an `Int` holds. The walk's order counts every
+	/// place the tree would enter, once per path, though the walk enters each subtree once per state: in a chain whose
+	/// levels each enter the next at two types (nested cycles, or plain types that each build both types of the next
+	/// level), the count doubles with each level, so about sixty levels count more places than an `Int` holds. The order
+	/// only sorts the constructions the configurations record (`MockLowering.configurationsBuiltTwoWays`), and an order
+	/// that wrapped or stopped at the largest `Int` would sort them wrongly, so the walk says it does not record such a
+	/// world yet, and its mock is refused.
+	static func walkOrder(_ order: Int, advancedBy count: Int) -> Int? {
+		let (advanced, overflows) = order.addingReportingOverflow(count)
+		return overflows ? nil : advanced
+	}
+
+	/// What entering a subtree again hands the walk: how many places it enters, which advance the walk order, and the
+	/// child its root's frame finished, `nil` where it finishes none.
+	private struct WalkedMockConfigurationSubtree {
+		let enteredCount: Int
+		let finishedChild: MockLowering.FinishedConfiguredChild?
 	}
 }

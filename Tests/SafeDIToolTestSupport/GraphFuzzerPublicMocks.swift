@@ -373,7 +373,7 @@ enum GraphFuzzerPublicMockDrawFeature: String, CaseIterable, Comparable {
 	/// On a stream of its own (`publicMockHoleLabelRandomSeedMask`), a hole whose label a promoted sibling receives as another
 	/// type: `LabelHome`, a `.public` type, instantiates `labelGadget` of a type no declaration fulfills, and receives
 	/// `labelPanelBuilder`, whose `LabelPanel` receives `labelGadget: Instantiator<LabelWidget>`, so that the public mock would
-	/// bind the hole's value under a name of its own, which the tool rejects (`publicMockHoleSiteBoundApartFinding`), so no
+	/// bind the hole's value under a name of its own, which the tool rejects (`requireNoHoleSiteBoundApart(of:labelsBoundApart:in:)`), so no
 	/// graph of this shape is accepted. The hole is held as itself, or as one of the wrappers below.
 	case holeLabelReceivedByPromotedSibling
 	case holeLabelReceivedByPromotedSiblingHeldInInstantiator
@@ -481,6 +481,34 @@ enum GraphFuzzerPublicMockDrawFeature: String, CaseIterable, Comparable {
 	/// `OptionalScreen`'s mock is `.public`.
 	case optionalPlacePublicMockPublicConsumer
 
+	/// On a stream of its own (`publicMockSendableHolderRandomSeedMask`), a call of a public mock whose place the calling
+	/// module fills, held by a type that one mocked consumer builds inside a `@Sendable` function: `PluggedPlug`, a `.public`
+	/// type of the declaring module with an `internal` initializer, holds a place of `PluggedApi`, which `PluggedLive` fills
+	/// in a consumer module; `PluggedHolder` there builds `PluggedPlug`, and `PluggedHost`, a mocked consumer, builds
+	/// `PluggedHolder` through a `Sendable` wrapper, so that the call is inside the `@Sendable` builder function and takes
+	/// its builder from the `@Sendable` family.
+	case sendableHolderOfPublicMockCall
+	/// `PluggedHost` builds `PluggedHolder` through a `SendableInstantiator`, not a `SendableLazilyInstantiated`.
+	case sendableHolderOfPublicMockCallThroughInstantiator
+	/// `PluggedSibling`, another mocked consumer, builds `PluggedHolder` by value, so that the module's mocks build the
+	/// holder inside and outside a `@Sendable` function and share its configuration.
+	case sendableHolderOfPublicMockCallBesideByValueSibling
+	/// `PluggedLive` reads `pluggedToken`, which `PluggedHolder` declares before the call, only if available.
+	case sendableHolderOfPublicMockCallFillReadsHoldersValue
+
+	/// On a stream of its own (`publicMockSharedAcrossSendableFunctionsRandomSeedMask`), one configured type two sibling
+	/// `@Sendable` functions of a public mock build: `SplitScreen`, a `.public` type of the declaring module, builds
+	/// `SplitLeft` and `SplitRight` each in a `Sendable` wrapper, and each builds `SplitShared`, which takes a default-valued
+	/// `timeout`, so that the mock's records build `SplitShared` in one function each extraction hands its own locals.
+	case sharedTypeOfTwoSendableFunctions
+	/// One side builds its type through a `SendableLazilyInstantiated`, not a `SendableInstantiator`.
+	case sharedTypeOfTwoSendableFunctionsThroughLazyWrapper
+	/// `SplitShared` takes a second default-valued parameter, `label: String?`.
+	case sharedTypeOfTwoSendableFunctionsTakesTwoDefaults
+	/// `SplitApp`, a mocked consumer, builds `SplitScreen`, whose `internal` initializer it cannot call, so that its mock
+	/// calls the public mock.
+	case sharedTypeOfTwoSendableFunctionsCalledByConsumer
+
 	/// On a stream of its own (`publicMockTwinRandomSeedMask`), twins over a shared screen beneath a public mock
 	/// (`drawTwinsPublicMock`), one case per `TwinShape` it draws.
 	case twinsPublicMock
@@ -515,7 +543,8 @@ enum GraphFuzzerPublicMockDrawFeature: String, CaseIterable, Comparable {
 	/// `retentionPublicMockValueBeforeBuilder…`, `sharedConstructionPublicMock…`, `keywordLabeledPublicMock…`,
 	/// `overrideClosure…`, `promotedHolePublicMock…`, `unbuildableValuePublicMockCall…`, `carrierBeforeSibling…`,
 	/// `wrapperReadByValuePublicMock…`, `valueFormsBesidePublicMockCall…`, `optionalPlacePublicMock…`,
-	/// `outerFulfillerPublicMockCall`, `twinsPublicMock…`, `passThroughRingPublicMock…`, and `T6`'s mock isolated to the main
+	/// `outerFulfillerPublicMockCall`, `twinsPublicMock…`, `passThroughRingPublicMock…`, `sendableHolderOfPublicMockCall…`,
+	/// `sharedTypeOfTwoSendableFunctions…`, and `T6`'s mock isolated to the main
 	/// actor or built with its hand-written mock in another public mock) draws this shape, whose count in accepted graphs the
 	/// public mock corpus pins too (`acceptedPublicMockDrawFeatureCounts`), at least ten each.
 	/// `unbuildableValuePublicMockCallTierOmits` is not one: the tool rejects every graph of it, which
@@ -533,6 +562,8 @@ enum GraphFuzzerPublicMockDrawFeature: String, CaseIterable, Comparable {
 			|| rawValue.hasPrefix("outerFulfillerPublicMockCall")
 			|| rawValue.hasPrefix("twinsPublicMock")
 			|| rawValue.hasPrefix("passThroughRingPublicMock")
+			|| rawValue.hasPrefix("sendableHolderOfPublicMockCall")
+			|| rawValue.hasPrefix("sharedTypeOfTwoSendableFunctions")
 			|| self == .holeMockIsolatedToMainActor || self == .holeHandWrittenMockBuiltInPublicMock
 			|| self == .ownOptionalDefaultOnNonisolatedTypeThatBuilds
 	}
@@ -731,10 +762,7 @@ struct GraphFuzzerPublicMockDraw {
 	/// - Parameters:
 	///   - omitsSecondHolePlace: Whether the draw leaves out `secondHolePlace`, drawing the rest as with it.
 	///   - builderSurfaceEdit: The edit the hole draw makes to `T6`'s hole after every roll, for the builder surface's checks.
-	///   - omitsDrawsOlderReleasesReject: Whether the draw leaves out `drawOptionalPlacePublicMock`, whose
-	///     `@Instantiated(onlyIfAvailable: true)` 2.3.0 rejects, for release acceptance; it draws from a stream of its own,
-	///     so the rest is drawn as with it.
-	init(seed: UInt64, omitsSecondHolePlace: Bool = false, builderSurfaceEdit: GraphFuzzerBuilderSurfaceEdit? = nil, omitsDrawsOlderReleasesReject: Bool = false) {
+	init(seed: UInt64, omitsSecondHolePlace: Bool = false, builderSurfaceEdit: GraphFuzzerBuilderSurfaceEdit? = nil) {
 		self.omitsSecondHolePlace = omitsSecondHolePlace
 		self.builderSurfaceEdit = builderSurfaceEdit
 		prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
@@ -816,16 +844,22 @@ struct GraphFuzzerPublicMockDraw {
 		drawWrapperReadByValuePublicMock(random: &wrapperReadByValueRandom)
 		var valueFormsRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockValueFormsRandomSeedMask)
 		drawValueFormsBesidePublicMockCall(random: &valueFormsRandom)
-		if !omitsDrawsOlderReleasesReject {
-			var optionalPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockOptionalPlaceRandomSeedMask)
-			drawOptionalPlacePublicMock(random: &optionalPlaceRandom)
-		}
+		var optionalPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockOptionalPlaceRandomSeedMask)
+		drawOptionalPlacePublicMock(random: &optionalPlaceRandom)
 		var outerFulfillerRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockOuterFulfillerRandomSeedMask)
 		drawFulfillerOnlyCallingModuleCanBuild(random: &outerFulfillerRandom)
 		var twinRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockTwinRandomSeedMask)
 		drawTwinsPublicMock(random: &twinRandom)
 		var passThroughRingRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockPassThroughRingRandomSeedMask)
 		drawPassThroughRingPublicMock(random: &passThroughRingRandom)
+		var sendableHolderRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockSendableHolderRandomSeedMask)
+		drawSendableHolderOfPublicMockCall(random: &sendableHolderRandom)
+		var sharedAcrossSendableFunctionsRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockSharedAcrossSendableFunctionsRandomSeedMask)
+		drawSharedTypeOfTwoSendableFunctions(random: &sharedAcrossSendableFunctionsRandom)
+		if Self.drawsCallerValueFormsOfSharedCall {
+			var sharedCallRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockSharedCallCallerFormsRandomSeedMask)
+			drawCallerValueFormsOfSharedCall(random: &sharedCallRandom)
+		}
 	}
 
 	/// The files of the graph, each beginning with its module's marker: as drawn, or, for the known-right path of the
@@ -1011,6 +1045,18 @@ struct GraphFuzzerPublicMockDraw {
 	/// Draws only a place a public mock's tree instantiates only if available (`drawOptionalPlacePublicMock`): rolls added
 	/// after the rest of the draw was pinned, so that its other shapes are drawn as before.
 	static let publicMockOptionalPlaceRandomSeedMask: UInt64 = 0x7075626D6B6F7074
+	/// Draws a holder of a call of a public mock that one mocked consumer builds inside a `@Sendable` function and another by
+	/// value (`drawSendableHolderOfPublicMockCall`): a roll added after the rest of the draw was pinned.
+	static let publicMockSendableHolderRandomSeedMask: UInt64 = 0x7075626D6B73686C
+	/// Draws only one configured type two sibling `@Sendable` functions of a public mock build
+	/// (`drawSharedTypeOfTwoSendableFunctions`): a roll added after the rest of the draw was pinned.
+	static let publicMockSharedAcrossSendableFunctionsRandomSeedMask: UInt64 = 0x7075626D6B737366
+	/// Draws only two mocked consumers that call one public mock whose fill captures a value they declare in two forms
+	/// (`drawCallerValueFormsOfSharedCall`), where `drawsCallerValueFormsOfSharedCall` is on.
+	static let publicMockSharedCallCallerFormsRandomSeedMask: UInt64 = 0x7075626D6B736366
+	/// Whether the draw adds `drawCallerValueFormsOfSharedCall`'s types. The corpus draws none, so that its pins stand;
+	/// `SafeDIToolGraphFuzzerSharedCallCallerFormsTests` switches it on for the seeds it names.
+	@TaskLocal static var drawsCallerValueFormsOfSharedCall = false
 	/// What begins the comment in `T6`'s file that holds its hand-written caller's call, after the caller's module:
 	/// `// publicMockCaller in FuzzOther: S1_T6.mock(s1_HoleBuilder: …)`. `GraphFuzzerOracle.addingPublicMockCallers` reads it.
 	static let publicMockCallerMarker = "// publicMockCaller in "
@@ -2395,6 +2441,48 @@ struct GraphFuzzerPublicMockDraw {
 		files.append(File(module: consumerModule, declarations: consumerDeclarations))
 	}
 
+	/// Two mocked consumers that call one public mock whose fill captures a value they declare in two forms, in three graphs
+	/// in five: `ShareCall`, a `.public` type of the declaring module with an `internal` initializer, holds a place of
+	/// `ShareApi`, which `ShareLive`, beside the consumers, fills; `ShareLive` receives `shareToken`, which `ShareCall` does
+	/// not hold, so that the fill captures the caller's declaration. `ShareValueRoot` declares `shareToken` by value and
+	/// `ShareLazyRoot` as a `LazilyInstantiated`, or, in half the `Sendable` graphs, a `SendableLazilyInstantiated`; each
+	/// declares it before or after `shareCall`, and either root is declared first, so that either is the first world to
+	/// make the call. With mock worlds shared, a part of the call made in one world and read in the other spells the first
+	/// world's form. Every roll is made before any is read.
+	private mutating func drawCallerValueFormsOfSharedCall(random: inout GraphFuzzerRandomNumberGenerator) {
+		let drawsShape = random.percentChance(60)
+		let consumerModuleRoll = random.integer(in: 0...1)
+		let valueRootFirst = random.percentChance(50)
+		let valueRootDeclaresTokenFirst = random.percentChance(50)
+		let lazyRootDeclaresTokenFirst = random.percentChance(50)
+		let wrapperIsSendable = random.percentChance(50)
+		let consumerModules = consumerModules
+		guard drawsShape, !consumerModules.isEmpty, !hasDifferingMockCondition else { return }
+		let consumerModule = consumerModules[consumerModuleRoll % consumerModules.count]
+		let conformances = isSendableGraph ? ["@unchecked Sendable"] : []
+		let apiName = name("ShareApi")
+		let tokenName = name("ShareToken")
+		var call = InstantiableClass(name: name("ShareCall"), conformances: conformances)
+		call.mockGeneration = ".public"
+		call.initializerAccess = .internal
+		call.properties = [Property(attribute: "@Instantiated", label: "shareApi", type: "any \(apiName)")]
+		var live = InstantiableClass(name: name("ShareLive"), conformances: [apiName] + conformances)
+		live.arguments = ["fulfillingAdditionalTypes: [\(apiName).self]"]
+		live.properties = [Property(attribute: "@Received", label: "shareToken", type: tokenName)]
+		let callProperty = Property(attribute: "@Instantiated", label: "shareCall", type: call.name)
+		let valueToken = Property(attribute: "@Instantiated", label: "shareToken", type: tokenName)
+		let lazyToken = Property(attribute: "@Instantiated", label: "shareToken", type: "\(isSendableGraph && wrapperIsSendable ? "SendableLazilyInstantiated" : "LazilyInstantiated")<\(tokenName)>")
+		var valueRoot = InstantiableClass(name: name("ShareValueRoot"), conformances: conformances)
+		valueRoot.mockGeneration = "true"
+		valueRoot.properties = valueRootDeclaresTokenFirst ? [valueToken, callProperty] : [callProperty, valueToken]
+		var lazyRoot = InstantiableClass(name: name("ShareLazyRoot"), conformances: conformances)
+		lazyRoot.mockGeneration = "true"
+		lazyRoot.properties = lazyRootDeclaresTokenFirst ? [lazyToken, callProperty] : [callProperty, lazyToken]
+		let roots = valueRootFirst ? [valueRoot, lazyRoot] : [lazyRoot, valueRoot]
+		files.append(File(module: .seamModule, declarations: [protocolDeclaration(apiName), Self.renderer(of: call)]))
+		files.append(File(module: consumerModule, declarations: roots.map(Self.renderer(of:)) + [Self.renderer(of: live), Self.renderer(of: InstantiableClass(name: tokenName, conformances: conformances))]))
+	}
+
 	/// A place inside a public mock's fill, in two graphs in five: `PlaceInFillInner`, a `.public` type of the module
 	/// beneath the declaring module (`FuzzSession`), whose initializer is `internal` seven times in ten and otherwise
 	/// `package`, holds a place of `PlaceInFillService`; `PlaceInFillOuter`, a `.public` type of the declaring module
@@ -3116,7 +3204,7 @@ struct GraphFuzzerPublicMockDraw {
 	/// which its mock builds at its root, beside the hole. `LabelPanel` receives `labelGadget: Instantiator<LabelWidget>`,
 	/// which `mock()` takes, so that the mock would bind the hole's value under a name of its own and hand its builder
 	/// `LabelHome`'s values by label while it holds two under the hole's: the tool rejects the graph
-	/// (`publicMockHoleSiteBoundApartFinding`). In half the draws the hole is labeled `labelGadget_lazilyInstantiated`
+	/// (`requireNoHoleSiteBoundApart(of:labelsBoundApart:in:)`). In half the draws the hole is labeled `labelGadget_lazilyInstantiated`
 	/// instead, and `LabelPanel` receives `labelGadget: LazilyInstantiated<LabelWidget>`, around whose value the mock binds a
 	/// `LazilyInstantiated` under that name: no type receives the hole's label, and the tool rejects the graph naming the
 	/// generated value. The roll is rare, since each graph it draws is one the tool rejects, which no oracle of an accepted
@@ -3285,6 +3373,111 @@ struct GraphFuzzerPublicMockDraw {
 		}
 		files.append(File(module: .seamModule, declarations: [Self.renderer(of: node), Self.renderer(of: reader), session]))
 		files.append(File(module: consumerModule, declarations: [Self.renderer(of: screen), sessionExtension]))
+	}
+
+	/// A call of a public mock inside a `@Sendable` builder function, whose place the calling module fills, in one graph in
+	/// four whose types are all `Sendable`: the shape of the defect in which such a call took its builder from its own
+	/// family rather than the `@Sendable` one, and its record then dropped the fill's override, so that a mock building the
+	/// holder by value read a configuration field no mock declared (value harness seed 36). `PluggedPlug`, a `.public` type
+	/// of the declaring module with an `internal` initializer, so that a consumer's mock calls its public mock, holds
+	/// `pluggedApi: any PluggedApi`, which no declaration of its module fulfills. In one consumer module `PluggedLive` fills
+	/// it, now and then reading `pluggedToken` only if available, which `PluggedHolder`, a type no mock is generated for,
+	/// then declares before it builds `PluggedPlug`. `PluggedHost`, a mocked consumer, builds `PluggedHolder` through a
+	/// `SendableLazilyInstantiated` or a `SendableInstantiator`; four draws in five `PluggedSibling`, another mocked
+	/// consumer, declared before or after it, builds `PluggedHolder` by value, so that the module's mocks build the holder
+	/// inside and outside a `@Sendable` function and share its configuration. Every roll is made before any is read.
+	private mutating func drawSendableHolderOfPublicMockCall(random: inout GraphFuzzerRandomNumberGenerator) {
+		let drawsShape = random.percentChance(25)
+		let throughInstantiator = random.percentChance(50)
+		let hasSibling = random.percentChance(80)
+		let siblingFirst = random.percentChance(50)
+		let fillReadsToken = random.percentChance(40)
+		let consumerModuleRoll = random.integer(in: 0...1)
+		let consumerModules = consumerModules
+		guard drawsShape, isSendableGraph, !consumerModules.isEmpty, !hasDifferingMockCondition else { return }
+		let consumerModule = consumerModules[consumerModuleRoll % consumerModules.count]
+		let conformances = ["@unchecked Sendable"]
+		let apiName = name("PluggedApi")
+		let tokenName = name("PluggedToken")
+		var plug = InstantiableClass(name: name("PluggedPlug"), conformances: conformances)
+		plug.mockGeneration = ".public"
+		// An `internal` initializer, which no consumer module can call, so that each consumer's mock calls the public mock.
+		plug.initializerAccess = .internal
+		plug.properties = [Property(attribute: "@Instantiated", label: "pluggedApi", type: "any \(apiName)")]
+		var live = InstantiableClass(name: name("PluggedLive"), conformances: [apiName] + conformances)
+		live.arguments = ["fulfillingAdditionalTypes: [\(apiName).self]"]
+		var holder = InstantiableClass(name: name("PluggedHolder"), conformances: conformances)
+		if fillReadsToken {
+			live.properties = [Property(attribute: "@Received(onlyIfAvailable: true)", label: "pluggedToken", type: "\(tokenName)?")]
+			holder.properties.append(Property(attribute: "@Instantiated", label: "pluggedToken", type: tokenName))
+		}
+		holder.properties.append(Property(attribute: "@Instantiated", label: "pluggedPlug", type: plug.name))
+		var host = InstantiableClass(name: name("PluggedHost"), conformances: conformances)
+		host.mockGeneration = "true"
+		host.properties = [throughInstantiator
+			? Property(attribute: "@Instantiated", label: "pluggedHolderBuilder", type: "SendableInstantiator<\(holder.name)>")
+			: Property(attribute: "@Instantiated", label: "pluggedHolder", type: "SendableLazilyInstantiated<\(holder.name)>")]
+		var consumerDeclarations = [Self.renderer(of: live), Self.renderer(of: holder), Self.renderer(of: host)]
+		if fillReadsToken {
+			consumerDeclarations.append(Self.renderer(of: InstantiableClass(name: tokenName, conformances: conformances)))
+		}
+		if hasSibling {
+			var sibling = InstantiableClass(name: name("PluggedSibling"), conformances: conformances)
+			sibling.mockGeneration = "true"
+			sibling.properties = [Property(attribute: "@Instantiated", label: "pluggedHolder", type: holder.name)]
+			consumerDeclarations.insert(Self.renderer(of: sibling), at: siblingFirst ? 0 : consumerDeclarations.count)
+		}
+		files.append(File(module: .seamModule, declarations: [protocolDeclaration(apiName), Self.renderer(of: plug)]))
+		files.append(File(module: consumerModule, declarations: consumerDeclarations))
+	}
+
+	/// One configured type that two sibling `@Sendable` functions of a public mock build, in three `Sendable` graphs in
+	/// ten: `SplitScreen`, a `.public` type of the declaring module, instantiates `SplitLeft` and `SplitRight`, each in a
+	/// `SendableInstantiator` or, one side in four, a `SendableLazilyInstantiated`, and each instantiates `SplitShared`,
+	/// whose initializer takes `timeout: Int = 30` and, half the time, `label: String? = nil`. Its mock's
+	/// `SafeDIOverrides` holds an entry for each path, which each `@Sendable` function reads into locals of its own, so
+	/// `SplitShared`'s one function is handed each extraction's locals. Half the time `SplitApp`, a mocked consumer, builds
+	/// `SplitScreen`, whose initializer is then `internal`, so that its mock calls the public mock. Every roll is made before
+	/// any is read.
+	private mutating func drawSharedTypeOfTwoSendableFunctions(random: inout GraphFuzzerRandomNumberGenerator) {
+		let drawsShape = random.percentChance(30)
+		let leftIsLazy = random.percentChance(25)
+		let rightIsLazy = random.percentChance(25)
+		let takesTwoDefaults = random.percentChance(50)
+		let hasConsumer = random.percentChance(50)
+		let consumerModuleRoll = random.integer(in: 0...1)
+		let consumerModules = consumerModules
+		guard drawsShape, isSendableGraph, !hasDifferingMockCondition else { return }
+		let conformances = ["@unchecked Sendable"]
+		var shared = InstantiableClass(name: name("SplitShared"), conformances: conformances)
+		shared.defaults = [DefaultParameter(name: "timeout", type: "Int", defaultValue: "30")]
+		if takesTwoDefaults {
+			shared.defaults.append(DefaultParameter(name: "label", type: "String?", defaultValue: "nil"))
+		}
+		func side(_ sideName: String, isLazy: Bool) -> (InstantiableClass, Property) {
+			var type = InstantiableClass(name: name("Split\(sideName)"), conformances: conformances)
+			type.properties = [Property(attribute: "@Instantiated", label: "splitShared", type: shared.name)]
+			let property = isLazy
+				? Property(attribute: "@Instantiated", label: "split\(sideName)", type: "SendableLazilyInstantiated<\(type.name)>")
+				: Property(attribute: "@Instantiated", label: "split\(sideName)Builder", type: "SendableInstantiator<\(type.name)>")
+			return (type, property)
+		}
+		let (left, leftProperty) = side("Left", isLazy: leftIsLazy)
+		let (right, rightProperty) = side("Right", isLazy: rightIsLazy)
+		var screen = InstantiableClass(name: name("SplitScreen"), conformances: conformances)
+		screen.mockGeneration = ".public"
+		screen.properties = [leftProperty, rightProperty]
+		let usesConsumer = hasConsumer && !consumerModules.isEmpty
+		if usesConsumer {
+			// An `internal` initializer, which no consumer module can call, so that the consumer's mock calls the public mock.
+			screen.initializerAccess = .internal
+		}
+		files.append(File(module: .seamModule, declarations: [Self.renderer(of: screen), Self.renderer(of: left), Self.renderer(of: right), Self.renderer(of: shared)]))
+		guard usesConsumer else { return }
+		var app = InstantiableClass(name: name("SplitApp"), conformances: conformances)
+		app.mockGeneration = "true"
+		app.properties = [Property(attribute: "@Instantiated", label: "splitScreen", type: screen.name)]
+		files.append(File(module: consumerModules[consumerModuleRoll % consumerModules.count], declarations: [Self.renderer(of: app)]))
 	}
 
 	/// A ring of types that pass to one another the answer to whether a value is handed, read by a call of a public mock, in
@@ -4837,6 +5030,30 @@ extension GraphFuzzerPublicMockDraw {
 			}
 			if node.properties.contains(where: { $0.label == "wrapReaderBuilder" }) {
 				features.insert(.wrapperReadByValuePublicMockReaderThroughInstantiator)
+			}
+		}
+		if let host = types.declarations["\(prefix)PluggedHost"], let holder = types.declarations["\(prefix)PluggedHolder"], types.declarations["\(prefix)PluggedPlug"] != nil {
+			features.insert(.sendableHolderOfPublicMockCall)
+			if host.properties.contains(where: { $0.type.hasPrefix("SendableInstantiator<") }) {
+				features.insert(.sendableHolderOfPublicMockCallThroughInstantiator)
+			}
+			if types.declarations["\(prefix)PluggedSibling"] != nil {
+				features.insert(.sendableHolderOfPublicMockCallBesideByValueSibling)
+			}
+			if holder.properties.contains(where: { $0.label == "pluggedToken" }) {
+				features.insert(.sendableHolderOfPublicMockCallFillReadsHoldersValue)
+			}
+		}
+		if let screen = types.declarations["\(prefix)SplitScreen"], let shared = types.declarations["\(prefix)SplitShared"] {
+			features.insert(.sharedTypeOfTwoSendableFunctions)
+			if screen.properties.contains(where: { $0.type.hasPrefix("SendableLazilyInstantiated<") }) {
+				features.insert(.sharedTypeOfTwoSendableFunctionsThroughLazyWrapper)
+			}
+			if shared.defaultParameters.count > 1 {
+				features.insert(.sharedTypeOfTwoSendableFunctionsTakesTwoDefaults)
+			}
+			if types.declarations["\(prefix)SplitApp"] != nil {
+				features.insert(.sharedTypeOfTwoSendableFunctionsCalledByConsumer)
 			}
 		}
 		if let screen = types.declarations["\(prefix)RingScreen"], types.declarations["\(prefix)RingCache"] != nil {

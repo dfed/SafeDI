@@ -141,6 +141,10 @@ struct ChunkedTable<Element: Sendable>: Sendable {
 /// the serial `Builder` that owns the generator's ID space, and read by every task that builds a tree. A later snapshot
 /// of the same builder answers every ID an earlier one gave as it did, since the builder never renumbers.
 final class ConstructionInterner: Sendable {
+	/// The snapshot of a space that holds no declaration, made once: a world with no record, and seed inputs no world has
+	/// filled yet, read their IDs over it and ask it nothing.
+	static let empty = ConstructionInternerSpace(declarationsOf: [Instantiable]()).snapshot()
+
 	fileprivate init(
 		typeClass: ChunkedTable<TypeClassID>,
 		typeAlike: ChunkedTable<TypeAlikeID>,
@@ -333,19 +337,15 @@ final class ConstructionInterner: Sendable {
 			}
 		}
 
-		/// The class of `type`, as a snapshot answers it.
-		func classID(of type: TypeID) -> TypeClassID {
-			typeClass[Int(type.raw)]
-		}
+		/// The first module declaration ID no freeze or serial builder has reserved yet (`reservingModuleDeclarationIDs(_:)`).
+		/// Copied with the builder, so a task's space reserves after what its base reserved, which every map it reads holds.
+		private(set) var moduleDeclarationIDCount: Int32 = 0
 
-		/// The class of `property`, as a snapshot answers it.
-		func classID(of property: PropertyID) -> PropertyClassID {
-			propertyClass[Int(property.raw)]
-		}
-
-		/// `Property.asValidatedForDependencyCycles` of `property`, as a snapshot answers it.
-		func asValidatedForDependencyCycles(_ property: PropertyID) -> PropertyID {
-			propertyValidatedForDependencyCycles[Int(property.raw)]
+		/// The first of `count` module declaration IDs, reserved now, after every ID reserved before.
+		mutating func reservingModuleDeclarationIDs(_ count: Int) -> Int32 {
+			let first = moduleDeclarationIDCount
+			moduleDeclarationIDCount += Int32(count)
+			return first
 		}
 
 		/// How many types, labels and properties the builder has interned: a snapshot's tables differ from the builder's
@@ -601,19 +601,11 @@ final class ConstructionInternerSpace {
 		return body()
 	}
 
-	/// The class of `type`.
-	func classID(of type: TypeID) -> TypeClassID {
-		builder.classID(of: type)
-	}
-
-	/// The class of `property`.
-	func classID(of property: PropertyID) -> PropertyClassID {
-		builder.classID(of: property)
-	}
-
-	/// `Property.asValidatedForDependencyCycles` of `property`.
-	func asValidatedForDependencyCycles(_ property: PropertyID) -> PropertyID {
-		builder.asValidatedForDependencyCycles(property)
+	/// The first of `count` module declaration IDs, reserved now (`TypeFactsModuleIDs`): a base freeze reserves its records'
+	/// declarations at once (`FrozenModuleDeclarations`), and the serial builder of a module's IDs one per declaration a
+	/// root adds. One counter per generator run, so no two of them give one ID.
+	func reservingModuleDeclarationIDs(_ count: Int) -> Int32 {
+		builder.reservingModuleDeclarationIDs(count)
 	}
 
 	/// What the space holds now: the snapshot published last, while nothing has been interned since.

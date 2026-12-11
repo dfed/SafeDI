@@ -24,8 +24,9 @@
 
 extension SeamPlacesCaseAssembly {
 	/// The cases of the places in the tree of each edge's child, by the edge's level and the family its variant's body is
-	/// built in there: the edge's own hole, the places its call passes up, and the cases beneath a child it builds in line,
-	/// each case once. A passed-up place is listed under the first case presenting it. The variants a loop of in-line calls
+	/// built in there: the edge's own hole and the cases beneath a child it builds in line, each case once. A called seam's
+	/// stored graph numbers no case of its own (`TypeFactsPassUp.calledCaseIndex` is always `-1`), so no place a call
+	/// passes up is a case here. The variants a loop of in-line calls
 	/// joins (where one variant's call builds in line on some routes and closes a cycle on others) reach the same places,
 	/// so each strongly connected set of them is folded once, after the sets it reaches.
 	struct PlacesInTreeFold {
@@ -54,8 +55,7 @@ extension SeamPlacesCaseAssembly {
 			return (local + cases(in: successor)).uniqued()
 		}
 
-		/// The cases of the edge of `level` itself, its hole and the places its call passes up, and the body it builds in
-		/// line, if any.
+		/// The cases of the edge of `level` itself, its hole, and the body it builds in line, if any.
 		private func edge(_ level: SeamPlacesLevelID, isSendable: Bool) -> (cases: [Int], successor: VariantKey?) {
 			let world = drafts.world
 			let declaration = world.declaration(of: level.variant)
@@ -65,18 +65,6 @@ extension SeamPlacesCaseAssembly {
 			let childIsSendable = isSendable || edgeFacts[edgeFacts.startIndex + Int(level.edge)].opens.opensSendableFunction
 			let node = world.graph.nodes[Int(target)]
 			var found = [Int]()
-			if node.scope.calledBuilders != nil {
-				for passUp in world.passUps(of: Int(target)) where passUp.calledCaseIndex >= 0 {
-					let calledCase = SeamSignature.Places.CalledCase(
-						seamType: world.typeTable[Int(world.builtTypes[Int(target)])],
-						isPublicMock: world.constructions[Int(target)] == .publicMockCall,
-						caseIndex: Int(passUp.calledCaseIndex),
-					)
-					if let index = cases.passedUpCaseByKey[PassedUpKey(owner: level, isSendable: childIsSendable, calledCase: calledCase)] {
-						found.append(cases.cases[index].firstCasePresentingSamePlaces ?? index)
-					}
-				}
-			}
 			switch node.key.leaf {
 			case .hole:
 				let isSendableHole = node.property?.propertyType.isSendable ?? false
@@ -165,58 +153,5 @@ extension SeamPlacesCaseAssembly {
 				casesByVariant[member] = unique
 			}
 		}
-	}
-}
-
-extension SeamPlacesLevelAssembly {
-	/// How the places in each child's tree, as assembled case indices, differ from the stored graph's: per level key and
-	/// child label, the union over the levels of that key of the cases' spellings. The first line is a count report.
-	/// Test only.
-	func placesInTreeDifferences(of drafts: SeamPlacesDrafts, from places: SeamSignature.Places) -> [String] {
-		let caseAssembly = cases(of: drafts)
-		var fold = SeamPlacesCaseAssembly.PlacesInTreeFold(drafts: drafts, cases: caseAssembly)
-		let world = drafts.world
-		func spelledKey(_ key: SeamSignature.Places.LevelKey) -> String {
-			"\(key.builtType?.asSource ?? "fill") before \(key.nextProperty?.label ?? "none")"
-		}
-		func spelledCase(_ index: Int, in cases: [SeamSignature.Places.Case], levels: [SeamSignature.Places.Level]) -> String {
-			guard cases.indices.contains(index) else { return "out of range" }
-			let placeCase = cases[index]
-			let kind = placeCase.passedUp.map { "passed up \($0.seamType.asSource) case \($0.caseIndex)" } ?? "own"
-			let owner = levels.indices.contains(placeCase.ownerLevel) ? spelledKey(levels[placeCase.ownerLevel].key) : "out of range"
-			return "\(kind) \(placeCase.isBuiltInSendableFunction ? "sendable" : "plain") at \(owner)"
-		}
-		var stored = [String: Set<String>]()
-		for level in places.levels {
-			for declaration in places.declarationLists[level.declarationList] {
-				guard let buildability = declaration.buildability else { continue }
-				stored["\(spelledKey(level.key)) | \(declaration.field.property.label)", default: []].formUnion(buildability.placesInTree.map { spelledCase($0, in: places.cases, levels: places.levels) })
-			}
-		}
-		var assembled = [String: Set<String>]()
-		for (level, draft) in zip(levels, draftedLevels) where level.key.builtType != nil {
-			let declaration = world.declaration(of: draft.variant)
-			let targets = world.edges(from: declaration)
-			let families = drafts.families[Int(draft.variant)]
-			let familyFlags = [(SeamPlacesFamilies.plain, false), (.sendable, true)].filter { families.contains($0.0) }.map(\.1)
-			for listed in declarationLists[level.declarationList] where listed.buildability != nil {
-				guard let edge = targets.firstIndex(where: { !world.graph.nodes[Int($0)].key.isFill && world.graph.nodes[Int($0)].property == listed.field.property }) else { continue }
-				let edgeLevel = SeamPlacesLevelID(variant: draft.variant, edge: Int32(edge - targets.startIndex))
-				let found = (familyFlags.isEmpty ? [false] : familyFlags).flatMap { fold.cases(beneath: edgeLevel, isSendable: $0) }
-				assembled["\(spelledKey(level.key)) | \(listed.field.property.label)", default: []].formUnion(found.map { spelledCase($0, in: caseAssembly.cases, levels: levels) })
-			}
-		}
-		var alike = 0
-		var differences = [String]()
-		for (key, storedCases) in stored.sorted(by: { $0.key < $1.key }) {
-			// A child no assembled level lists is told apart from one listed with no cases.
-			let assembledCases = assembled[key]
-			guard storedCases != assembledCases else {
-				alike += 1
-				continue
-			}
-			differences.append("places in tree: \(key): only stored \(storedCases.subtracting(assembledCases ?? []).sorted().joined(separator: "; ")); only assembled \(assembledCases.map { $0.subtracting(storedCases).sorted().joined(separator: "; ") } ?? "none, as no assembled level lists the child")")
-		}
-		return ["report: places in tree: \(stored.count) stored children, \(alike) alike, \(stored.values.count { !$0.isEmpty }) stored with places"] + differences
 	}
 }

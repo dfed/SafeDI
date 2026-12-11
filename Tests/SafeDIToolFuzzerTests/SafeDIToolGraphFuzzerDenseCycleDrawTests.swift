@@ -36,7 +36,7 @@ struct SafeDIToolGraphFuzzerDenseCycleDrawTests {
 		var drawn = 0
 		var sendable = 0
 		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
-			let source = GraphFuzzerGenerator.$drawsMockRootEnteringDenseCycleTwice.withValue(true) {
+			let source = GraphFuzzerGenerator.$drawsMockRootEnteringDenseCycleTwice.withValueInItsOwnFrame(true) {
 				GraphFuzzerGenerator.fixture(forSeed: seed).swiftFileContent.joined(separator: "\n")
 			}
 			guard source.contains("_DenseRoot") else { continue }
@@ -56,7 +56,7 @@ struct SafeDIToolGraphFuzzerDenseCycleDrawTests {
 		// cycle from a body that takes no places read the configuration from a local that body binds. Each mock compiles,
 		// is laid out from node records, and builds the walk's values; refused, it keeps the walk, and the second
 		// expectation fails.
-		let fixture = GraphFuzzerGenerator.$drawsMockRootEnteringDenseCycleTwice.withValue(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
+		let fixture = GraphFuzzerGenerator.$drawsMockRootEnteringDenseCycleTwice.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
 		var files = [String: String]()
 		for (index, content) in fixture.swiftFileContent.enumerated() {
 			files[String(format: "F%03d.swift", index)] = content
@@ -66,10 +66,8 @@ struct SafeDIToolGraphFuzzerDenseCycleDrawTests {
 			try? FileManager.default.removeItem(at: file)
 		} }
 		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
-				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-			}
+		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		reportContinuation.finish()
 		var denseRootReports = [NodeRecordsReport]()

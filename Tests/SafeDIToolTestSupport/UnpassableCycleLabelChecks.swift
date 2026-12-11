@@ -21,43 +21,22 @@
 import SafeDICore
 import Testing
 
-/// Checks, for every production root, that a root whose tree today reports a label no one parameter can pass is one the
-/// plan's detector keeps on today's tree: the detector may fire where today reports nothing, never the other way.
+/// Checks, for every production root, that a root whose world finds a label no one parameter can pass is one the plan's
+/// detector keeps per path: the detector may fire where the world finds nothing, never the other way.
 enum UnpassableCycleLabelChecks {
 	/// Runs `operation` while checking each root, handing each to `enclosingObserver` too, and records an issue for each
-	/// root whose tree reports a label the detector missed, or a label or a cycle function's parameters the facts find
-	/// otherwise; the facts' comparison is handed to the enclosing facts observer too.
+	/// root whose world finds a label the detector missed.
 	static func checking<Result>(
-		handingOn enclosingObserver: TaskLocalFunction<@Sendable (_ root: String, _ detectorFires: Bool, _ todaysTreeReports: Bool) -> Void>?,
+		handingOn enclosingObserver: TaskLocalFunction<@Sendable (_ root: String, _ detectorFires: Bool, _ worldReports: Bool) -> Void>?,
 		_ operation: () async throws -> Result,
 	) async throws -> Result {
-		try await UnpassableCycleLabelObservation.$observer.withValue(TaskLocalFunction { root, detectorFires, todaysTreeReports in
-			if todaysTreeReports, !detectorFires {
-				Issue.record(Comment(rawValue: "The tree of \(root) reports a label no one parameter can pass, which the plan’s detector does not keep on today’s tree."))
+		try await UnpassableCycleLabelObservation.$detectorObserver.withValue(TaskLocalFunction { root, detectorFires, worldReports in
+			if worldReports, !detectorFires {
+				Issue.record(Comment(rawValue: "The world of \(root) finds a label no one parameter can pass, which the plan’s detector does not keep per path."))
 			}
-			enclosingObserver?(root, detectorFires, todaysTreeReports)
+			enclosingObserver?(root, detectorFires, worldReports)
 		}) {
-			let enclosingFactsObserver = UnpassableCycleLabelObservation.factsObserver
-			return try await UnpassableCycleLabelObservation.$factsObserver.withValue(TaskLocalFunction { root, factsLabels, todaysTreeLabels, factsParameterLines, todaysTreeParameterLines in
-				if factsLabels != todaysTreeLabels {
-					Issue.record(Comment(rawValue: "UNPASSABLE-FACTS The facts of \(root) find \(factsLabels) where its tree reports \(todaysTreeLabels)."))
-				}
-				// A place's line names the members above it, which the facts keep only where a call beneath can close on them
-				// and the tree keeps on every path, so the lines are compared without them: what the diagnostic prints, the
-				// labels and the chain each is received in, is compared whole above.
-				CheckKnownIssues.judge(root, of: .unpassableCycleLabels, kind: "CYCLE-FUNCTION-PARAMETERS", fails: withoutMembersAbove(factsParameterLines) != withoutMembersAbove(todaysTreeParameterLines), Comment(rawValue: "CYCLE-FUNCTION-PARAMETERS The facts of \(root) find \(factsParameterLines) where its tree declares \(todaysTreeParameterLines)."))
-				enclosingFactsObserver?.function(root, factsLabels, todaysTreeLabels, factsParameterLines, todaysTreeParameterLines)
-			}) {
-				try await operation()
-			}
+			try await operation()
 		}
-	}
-
-	/// `lines` with the members above each place left out (` beneath [...]`), each distinct line once, sorted.
-	private static func withoutMembersAbove(_ lines: [String]) -> [String] {
-		Set(lines.map { line in
-			guard let start = line.range(of: " beneath ["), let end = line.range(of: "] takes ", range: start.upperBound..<line.endIndex) else { return line }
-			return String(line[..<start.lowerBound]) + " takes " + String(line[end.upperBound...])
-		}).sorted()
 	}
 }

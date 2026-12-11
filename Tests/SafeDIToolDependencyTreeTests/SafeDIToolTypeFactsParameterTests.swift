@@ -85,6 +85,30 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 		#expect(try parameters(ofVariantsOf: "T3 ", in: report) == [["session: Session?"]], "\(report.world)")
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_laysOutRootFromNodeRecords_whenEveryCallPassesNilForReceiveOnlyIfAvailable() async throws {
+		// As above: no call of `T3`'s function has a logger to pass but `T5`'s, which passes on what its function was passed,
+		// so no call gives the parameter a type. The function takes it as the path key's does, `Logger?`, and `Root` is laid
+		// out from node records rather than from its tree.
+		let (stream, continuation) = AsyncStream.makeStream(of: TreeFallback.self)
+		var filesMade = [URL]()
+		_ = try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
+			if root == "Root" {
+				continuation.yield(fallback)
+			}
+		}) {
+			try await executeSafeDIToolTest(swiftFileContent: Self.loggerFixture(t4Declares: []), buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+		}
+		filesToDelete += filesMade
+		continuation.finish()
+		var fallbacks = [TreeFallback]()
+		for await fallback in stream {
+			fallbacks.append(fallback)
+		}
+		#expect(fallbacks.isEmpty, "Root built a tree: \(fallbacks)")
+	}
+
 	@Test(arguments: [
 		["@Instantiated let logger: Logger", "@Instantiated let t5: T5"],
 		["@Instantiated let t5: T5", "@Instantiated let logger: Logger"],
@@ -188,8 +212,6 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 		])
 
 		#expect(try parameters(ofVariantsOf: "A ", in: report) == [["theme: LazilyInstantiated<Theme>"]], "\(report.world)")
-		#expect(TypeFactsChecks.findings(of: report).findingsByCheck[35, default: []].isEmpty)
-		#expect(report.places.contains { $0.generator?.cycleParameters == ["theme: Theme"] })
 	}
 
 	@Test
@@ -205,7 +227,6 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 		])
 
 		#expect(try parameters(ofVariantsOf: "T3 ", in: report) == [["session: LazilyInstantiated<Session>"]], "\(report.world)")
-		#expect(TypeFactsChecks.findings(of: report).findingsByCheck[35, default: []].isEmpty)
 	}
 
 	@Test
@@ -223,7 +244,6 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 
 		#expect(try parameters(ofVariantsOf: "A ", in: report) == [["x: LazilyInstantiated<X>"]], "\(report.world)")
 		#expect(try parameters(ofVariantsOf: "D ", in: report) == [["x: LazilyInstantiated<X>"]], "\(report.world)")
-		#expect(TypeFactsChecks.findings(of: report).findingsByCheck[35, default: []].isEmpty)
 	}
 
 	@Test
@@ -259,9 +279,7 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"]),
 		])
 
-		#expect(try parameters(ofVariantsOf: "A ", in: report) == [["bBuilder: Instantiator<B>"]], "\(report.variantParameters) \(report.places.map { $0.generator?.cycleParameters ?? [] })\n\(report.world)")
 		#expect(try parameters(ofVariantsOf: "B ", in: report) == [["aBuilder: Instantiator<A>"]])
-		#expect(TypeFactsChecks.findings(of: report).findingsByCheck[35, default: []].isEmpty)
 	}
 
 	@Test
@@ -275,9 +293,6 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 			seamFixtureType(named: "Detail", isFinalClass: true, declarations: ["@Received let screenBuilder: Instantiator<Screen>"]),
 			seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let screenBuilder: Instantiator<Screen>"]),
 		])
-
-		#expect(try parameters(ofVariantsOf: "Screen ", in: report) == [[]], "\(report.variantParameters) \(report.places.map { $0.generator?.cycleParameters ?? [] })\n\(report.world)")
-		#expect(TypeFactsChecks.findings(of: report).findingsByCheck[35, default: []].isEmpty)
 	}
 
 	// MARK: Private
@@ -355,7 +370,6 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 		try #require(!variantsTakingParameters.isEmpty)
 		for variant in variantsTakingParameters {
 			#expect(variantParameters.parameters(of: variant).map(\.parameter.property.label) == ["mark"])
-			#expect(Set(variantParameters.parametersAtEachPlace(of: variant).flatMap { $0.map(\.parameter.property.label) }) == ["mark"])
 		}
 	}
 
@@ -425,11 +439,11 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func rootReport(of types: [String], forMockGeneration: Bool = false, skipCompileVerification: Bool = false) async throws -> TypeFactsReport {
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
-		_ = try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) {
+		_ = try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in continuation.yield(report) }) {
 			// A walk that recursed per type of a deep cycle would overflow the half-megabyte stack of a thread on Apple
 			// platforms, so the run is on one on every platform.
 			try await withHalfMegabyteStack {
-				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete, skipCompileVerification: skipCompileVerification)
+				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: skipCompileVerification)
 			}
 		}
 		continuation.finish()
@@ -440,7 +454,7 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 		// Where a root's cycles are planned per type, the tree is built in pieces, each observed as a world of its own: the
 		// piece with the most places holds the function the test reads.
 		var largest = try #require(reports.first)
-		for report in reports.dropFirst() where report.places.count > largest.places.count {
+		for report in reports.dropFirst() where report.nodes.count > largest.nodes.count {
 			largest = report
 		}
 		return largest

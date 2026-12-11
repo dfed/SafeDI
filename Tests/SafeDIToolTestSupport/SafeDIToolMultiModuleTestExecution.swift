@@ -301,7 +301,13 @@ func assertThrowsMultiModuleError(
 		_ = try await block()
 		Issue.record("Did not throw error!", sourceLocation: sourceLocation)
 	} catch let error as SafeDIToolMultiModuleTestError {
-		#expect(error.moduleName == expectedModuleName, sourceLocation: sourceLocation)
+		// The expected diagnostics name fixtures of the modules up to the one expected to fail, which an error thrown by
+		// an earlier module was never given: such an error fails the test, rather than the expectation trapping on a
+		// fixture path the harness did not write.
+		guard error.moduleName == expectedModuleName else {
+			Issue.record("Threw in module \(error.moduleName), not \(expectedModuleName): \(error.underlyingError)", sourceLocation: sourceLocation)
+			return
+		}
 		if let recordDirectory {
 			// The expected diagnostics are evaluated once, as without recording, since a fixture they name that the
 			// harness did not write records an issue.
@@ -343,8 +349,8 @@ struct MultiModuleFixtureError: Error, CustomStringConvertible {
 ///     plans the build does. The CSV then names every file by its absolute path.
 ///   - moduleInfoOverrides: Under `.moduleInfo`, the `.safedi` file to give the other modules for each named
 ///     module instead of running the tool for it – one an earlier run wrote, so a dependent reads module info written
-///     against other declarations than this run's. The module's files are still written, so a consumer's CSV can list
-///     them. Such a run is not compiled.
+///     against other declarations than this run's, with the index and the projection beside it where they exist. The
+///     module's files are still written, so a consumer's CSV can list them. Such a run is not compiled.
 ///   - writesDOTTrees: Whether `.moduleInfo` has `generate` write each module's DOT tree (`--dot-file-output`), which
 ///     `ModuleTestOutput.dotTree` holds.
 ///   - modulesBeneath: Under `.moduleInfo`, the order in which `generate` is told, with
@@ -356,6 +362,15 @@ struct MultiModuleFixtureError: Error, CustomStringConvertible {
 ///   - writesModuleTypes: Under `.moduleInfo`, whether every module that writes a `.safedi` writes the index of its
 ///     declared types beside it (`--module-types-output`), and every module told of the modules beneath it reads those
 ///     indices (`--module-types-beside-module-info`), as the Bazel rule does.
+///   - fixtureDirectoryName: The name of the directory the fixture is written in, or `nil` for a new name. A test that
+///     compares the bytes of two runs' files names one directory for both, since a file's checksums cover the paths of the
+///     declarations it records: the second run replaces the first's directory, so the test reads what it compares first.
+///   - writesModuleProjections: Under `.moduleInfo` with `viewsReferToModules`, whether every module that writes a
+///     `.safedi` writes its projection beside it (`--module-projection-output`), and every module told of the modules
+///     beneath it reads those projections (`--module-projections-beside-module-info`), as the Bazel rule does.
+///   - generatesAsRunNoTestObserves: Whether each module generates as a run no test observes, as a build does
+///     (`generateUnderTestObservers`): it observes no place graph, so a seam whose tree holds its own place reads its
+///     signature from the facts.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 func executeSafeDIToolMultiModuleTest(
 	modules: [ModuleFixture],
@@ -369,17 +384,69 @@ func executeSafeDIToolMultiModuleTest(
 	modulesBeneath: ((_ moduleNames: [String]) -> [String])? = nil,
 	viewsReferToModules: Bool = false,
 	writesModuleTypes: Bool = false,
+	writesModuleProjections: Bool = false,
+	fixtureDirectoryName: String? = nil,
 	filesToDelete: inout [URL],
+	generatesAsRunNoTestObserves: Bool = false,
 	recordDirectory: URL? = ExpectationRecording.directoryFromEnvironment,
-	placeGraphComparison: PlaceGraphComparison = .lastSettlingPass,
 	sourceLocation: SourceLocation = #_sourceLocation,
+) async throws -> MultiModuleTestOutput {
+	// A module's `generate` that returns hands on its node records reports only once every module's has: where a later
+	// module rejects the graph, the graph generates nothing (`NodeRecordsChecks.handingOnReportsOnlyIfEveryGenerateReturns`).
+	try await NodeRecordsChecks.handingOnReportsOnlyIfEveryGenerateReturns {
+		try await executeSafeDIToolMultiModuleTestHoldingReports(
+			modules: modules,
+			integration: integration,
+			compileVerification: compileVerification,
+			writesTargetGraph: writesTargetGraph,
+			scansDuringGenerate: scansDuringGenerate,
+			moduleInfoOverrides: moduleInfoOverrides,
+			discardsStoredSeamSignatures: discardsStoredSeamSignatures,
+			writesDOTTrees: writesDOTTrees,
+			modulesBeneath: modulesBeneath,
+			viewsReferToModules: viewsReferToModules,
+			writesModuleTypes: writesModuleTypes,
+			writesModuleProjections: writesModuleProjections,
+			fixtureDirectoryName: fixtureDirectoryName,
+			filesToDelete: &filesToDelete,
+			generatesAsRunNoTestObserves: generatesAsRunNoTestObserves,
+			recordDirectory: recordDirectory,
+			sourceLocation: sourceLocation,
+		)
+	}
+}
+
+/// See `executeSafeDIToolMultiModuleTest`, which runs this with the node records reports of each module's `generate` held.
+@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+private func executeSafeDIToolMultiModuleTestHoldingReports(
+	modules: [ModuleFixture],
+	integration: MultiModuleIntegration,
+	compileVerification: MultiModuleCompileVerification,
+	writesTargetGraph: Bool,
+	scansDuringGenerate: Bool,
+	moduleInfoOverrides: [String: String],
+	discardsStoredSeamSignatures: Bool,
+	writesDOTTrees: Bool,
+	modulesBeneath: ((_ moduleNames: [String]) -> [String])?,
+	viewsReferToModules: Bool,
+	writesModuleTypes: Bool,
+	writesModuleProjections: Bool,
+	fixtureDirectoryName: String?,
+	filesToDelete: inout [URL],
+	generatesAsRunNoTestObserves _: Bool,
+	recordDirectory: URL?,
+	sourceLocation: SourceLocation,
 ) async throws -> MultiModuleTestOutput {
 	await ProcessSlots.shared.takePlaceInLine(for: Test.current?.id)
 	let transitiveDependencies = try transitiveDependenciesByModuleName(of: modules)
 
-	let fixtureRoot = (TestFixtureLocation.parentDirectory ?? TestTemporaryDirectory.root).appendingPathComponent(UUID().uuidString)
+	let fixtureRoot = (TestFixtureLocation.parentDirectory ?? TestTemporaryDirectory.root).appendingPathComponent(fixtureDirectoryName ?? UUID().uuidString, isDirectory: true)
+	if filesToDelete.contains(fixtureRoot) {
+		try FileManager.default.removeItem(at: fixtureRoot)
+	} else {
+		filesToDelete.append(fixtureRoot)
+	}
 	try FileManager.default.createDirectory(at: fixtureRoot, withIntermediateDirectories: true)
-	filesToDelete.append(fixtureRoot)
 	let moduleInfoDirectory = fixtureRoot.appendingPathComponent("ModuleInfo")
 
 	// Every module's files are written before any module runs, since a module's CSV may list a dependency's.
@@ -466,6 +533,10 @@ func executeSafeDIToolMultiModuleTest(
 			if let overridePath = moduleInfoOverrides[moduleName] {
 				// The module's info comes from the earlier run: nothing runs for it.
 				try FileManager.default.copyItem(atPath: overridePath, toPath: output.path)
+				// With the index and the projection written beside it, which a run that reads them beside a `.safedi` reads.
+				for suffix in ["_types", "_projection"] where FileManager.default.fileExists(atPath: overridePath + suffix) {
+					try FileManager.default.copyItem(atPath: overridePath + suffix, toPath: output.path + suffix)
+				}
 				outputs[moduleName] = ModuleTestOutput(
 					generateRan: false,
 					moduleInfoFile: try ModuleInfoFile(moduleInfoData: Data(contentsOf: output)),
@@ -498,6 +569,9 @@ func executeSafeDIToolMultiModuleTest(
 				if writesModuleTypes {
 					arguments += ["--module-types-output", output.path + "_types"]
 				}
+				if writesModuleProjections {
+					arguments += ["--module-projection-output", output.path + "_projection"]
+				}
 			}
 			if !module.fixture.omitsPackageName {
 				arguments += ["--package-name", module.fixture.packageName]
@@ -523,6 +597,9 @@ func executeSafeDIToolMultiModuleTest(
 					arguments += ["--transitive-module-info-file-path", modulesBeneathCSV.path]
 					if writesModuleTypes {
 						arguments.append("--module-types-beside-module-info")
+					}
+					if writesModuleProjections {
+						arguments.append("--module-projections-beside-module-info")
 					}
 				}
 			}
@@ -608,12 +685,9 @@ func executeSafeDIToolMultiModuleTest(
 			let tool = try Generate.parse(generateArguments)
 			// Call `generate()` rather than `run()`: `run()` prints located errors in compiler format and
 			// rethrows them as an `ExitCode`, which would hide the error from the assertion helpers.
-			// Each seam's place graph is compared after the run, for its last settling pass only (`LastSettlingPassPlaces`).
-			let lastSettlingPassPlaces = LastSettlingPassPlaces()
 			let (homeClaimsStream, homeClaimsContinuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
 			do {
-				generateOutput = try await generateUnderTestObservers(tool: tool, placeGraphComparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces, sweepsMockTreeNames: false, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
-				await lastSettlingPassPlaces.recordMismatches()
+				generateOutput = try await generateUnderTestObservers(tool: tool, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
 				homeClaimsContinuation.finish()
 				for await claimsByType in homeClaimsStream {
 					for (type, claims) in claimsByType {
@@ -621,7 +695,6 @@ func executeSafeDIToolMultiModuleTest(
 					}
 				}
 			} catch {
-				await lastSettlingPassPlaces.recordMismatches()
 				// A run that read a stored seam signature and failed reports what a run computing every signature reports.
 				if !discardsStoredSeamSignatures {
 					try await expectErrorMatchesRunComputingEverySeamSignature(error, arguments: generateArguments, sourceLocation: sourceLocation)
@@ -720,6 +793,9 @@ func executeSafeDIToolMultiModuleTest(
 		// Recorded only when set, so every record made without it keeps its digest.
 		if viewsReferToModules {
 			inputs.append(("viewsReferToModules", "true"))
+		}
+		if writesModuleProjections {
+			inputs.append(("writesModuleProjections", "true"))
 		}
 		inputs.append(("moduleInfoOverrides", moduleInfoOverrides.sorted { $0.key < $1.key }.flatMap { [$0.key, $0.value] }.joinedForRecording))
 		inputs.append(("writesDOTTrees", "\(writesDOTTrees)"))
@@ -924,7 +1000,6 @@ enum UnobservedRun {
 		let sharesMockWorlds = NodeRecordsChecks.sharesMockWorlds
 		let writesHomes = NodeRecordsChecks.writesHomes
 		let recordsFilledCalls = NodeRecordsChecks.recordsFilledCalls
-		let recordsFilledCallsInSeamTrees = NodeRecordsChecks.recordsFilledCallsInSeamTrees
 		let unobservedRun: Result<Generate.Output, any Error> = await Task.detached {
 			do {
 				// One observer at a time, so Swift 6.2.4 cannot inline the stack (`generateUnderTestObservers`).
@@ -935,9 +1010,7 @@ enum UnobservedRun {
 					}
 				}
 				observers.append { generate in
-					try await NodeRecordsObservation.$laysOutMockRoots.withValue(laysOutMockRoots) {
-						try await generate()
-					}
+					try await generate()
 				}
 				observers.append { generate in
 					try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
@@ -951,11 +1024,6 @@ enum UnobservedRun {
 				}
 				observers.append { generate in
 					try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
-						try await generate()
-					}
-				}
-				observers.append { generate in
-					try await NodeRecordsObservation.$recordsFilledCallsInSeamTrees.withValue(recordsFilledCallsInSeamTrees) {
 						try await generate()
 					}
 				}

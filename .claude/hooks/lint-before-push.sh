@@ -1,6 +1,6 @@
 #!/bin/bash
 # PreToolUse hook on Bash: block `git push`, `gh stack push|sync` and `gh pr create` when SwiftFormat --lint fails
-# in the worktree the command runs in. Exit 2 blocks the command and shows stderr to Claude; exit 0 lets it run.
+# in the worktree the command runs in, or when the branch's pull request contains another open pull request. Exit 2 blocks the command and shows stderr to Claude; exit 0 lets it run.
 set -u
 input=$(cat)
 case "$input" in
@@ -22,5 +22,20 @@ if ! (cd "$root" && ./CLI/lint.sh --check >"$root/.build/swiftformat-lint.out" 2
 		grep -v '^Building\|^Compiling\|^Build complete' "$root/.build/swiftformat-lint.out" | head -20
 	} >&2
 	exit 2
+fi
+# A pull request never contains another open one (`.claude/rules/scripts.md`). A check that could not read GitHub
+# (exit 2) lets the push through and says so; only a branch that breaks the rule (exit 1) blocks it.
+if [[ -f "$root/Scripts/stacked-pull-request-check.py" ]]; then
+	stacked=$(cd "$root" && python3 -I Scripts/stacked-pull-request-check.py 2>&1)
+	case $? in
+		1)
+			{
+				echo "The push was not run: this branch's pull request contains another open pull request."
+				echo "$stacked"
+			} >&2
+			exit 2
+			;;
+		2) echo "$stacked" >&2 ;;
+	esac
 fi
 exit 0

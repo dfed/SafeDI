@@ -308,7 +308,7 @@ struct SafeDIToolMockKeywordLabelTests: ~Copyable {
 		    ) -> Root {
 		        let Protocol: Kind? = safeDIOverrides.Protocol
 		        let `self` = if let safeDIBuilder = safeDIOverrides.`self` { safeDIBuilder() } else { Kind() }
-		        let gadget = if let safeDIBuilder = safeDIOverrides.gadget { safeDIBuilder(`self`) } else { Gadget.instantiate(self: `self`) }
+		        let gadget: Gadget = if let safeDIBuilder = safeDIOverrides.gadget { safeDIBuilder(`self`) } else { Gadget.instantiate(self: `self`) }
 		        return Root(gadget: gadget, Protocol: Protocol)
 		    }
 		}
@@ -373,15 +373,15 @@ struct SafeDIToolMockKeywordLabelTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_holder() -> Holder {
-		            let Type = if let safeDIBuilder = safeDIOverrides.holder.Type { safeDIBuilder() } else { Kind() }
-		            let Protocol = if let safeDIBuilder = safeDIOverrides.holder.Protocol { safeDIBuilder() } else { Kind() }
-		            let `Self` = if let safeDIBuilder = safeDIOverrides.holder.`Self` { safeDIBuilder() } else { Kind() }
-		            let `init` = if let safeDIBuilder = safeDIOverrides.holder.`init` { safeDIBuilder() } else { Kind() }
-		            let `my leaf` = if let safeDIBuilder = safeDIOverrides.holder.`my leaf` { safeDIBuilder() } else { Kind() }
-		            return if let safeDIBuilder = safeDIOverrides.holder.safeDIBuilder { safeDIBuilder(Type, Protocol, `Self`, `init`, `my leaf`, safeDIOverrides.holder.`default`) } else { Holder(Type: Type, Protocol: Protocol, Self: `Self`, init: `init`, `my leaf`: `my leaf`, default: safeDIOverrides.holder.`default`) }
+		        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+		            let Type = if let safeDIBuilder = safeDIOverrides.Type { safeDIBuilder() } else { Kind() }
+		            let Protocol = if let safeDIBuilder = safeDIOverrides.Protocol { safeDIBuilder() } else { Kind() }
+		            let `Self` = if let safeDIBuilder = safeDIOverrides.`Self` { safeDIBuilder() } else { Kind() }
+		            let `init` = if let safeDIBuilder = safeDIOverrides.`init` { safeDIBuilder() } else { Kind() }
+		            let `my leaf` = if let safeDIBuilder = safeDIOverrides.`my leaf` { safeDIBuilder() } else { Kind() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(Type, Protocol, `Self`, `init`, `my leaf`, safeDIOverrides.`default`) } else { Holder(Type: Type, Protocol: Protocol, Self: `Self`, init: `init`, `my leaf`: `my leaf`, default: safeDIOverrides.`default`) }
 		        }
-		        let holder: Holder = __safeDI_holder()
+		        let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
 		        return Root(holder: holder)
 		    }
 		}
@@ -534,15 +534,15 @@ struct SafeDIToolMockKeywordLabelTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let Type = if let safeDIBuilder = safeDIOverrides.Type { safeDIBuilder() } else { Kind() }
-		        func __safeDI_Protocol() -> Holder {
-		            let Type = if let safeDIBuilder = safeDIOverrides.Protocol.Type { safeDIBuilder() } else { Kind() }
-		            let Protocol = if let safeDIBuilder = safeDIOverrides.Protocol.Protocol { safeDIBuilder() } else { Kind() }
-		            let `Self` = if let safeDIBuilder = safeDIOverrides.Protocol.`Self` { safeDIBuilder() } else { Kind() }
-		            let `init` = if let safeDIBuilder = safeDIOverrides.Protocol.`init` { safeDIBuilder() } else { Kind() }
-		            let `my leaf` = if let safeDIBuilder = safeDIOverrides.Protocol.`my leaf` { safeDIBuilder() } else { Kind() }
-		            return Holder.__safeDI_init(Type: Type, Protocol: Protocol, Self: `Self`, init: `init`, `my leaf`: `my leaf`, default: safeDIOverrides.Protocol.`default`, safeDIBuilder: safeDIOverrides.Protocol.safeDIBuilder)
+		        func __safeDI_Protocol(safeDIOverrides: __safeDI_Holder_MockConfiguration) -> Holder {
+		            let Type = if let safeDIBuilder = safeDIOverrides.Type { safeDIBuilder() } else { Kind() }
+		            let Protocol = if let safeDIBuilder = safeDIOverrides.Protocol { safeDIBuilder() } else { Kind() }
+		            let `Self` = if let safeDIBuilder = safeDIOverrides.`Self` { safeDIBuilder() } else { Kind() }
+		            let `init` = if let safeDIBuilder = safeDIOverrides.`init` { safeDIBuilder() } else { Kind() }
+		            let `my leaf` = if let safeDIBuilder = safeDIOverrides.`my leaf` { safeDIBuilder() } else { Kind() }
+		            return Holder.__safeDI_init(Type: Type, Protocol: Protocol, Self: `Self`, init: `init`, `my leaf`: `my leaf`, default: safeDIOverrides.`default`, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let Protocol: Holder = __safeDI_Protocol()
+		        let Protocol: Holder = __safeDI_Protocol(safeDIOverrides: safeDIOverrides.Protocol)
 		        return Root(Type: Type, Protocol: Protocol)
 		    }
 		}

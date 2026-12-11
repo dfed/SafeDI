@@ -23,16 +23,16 @@ import SafeDICore
 import SafeDIToolLibrary
 import Testing
 
-/// The check of a seam's own root laid out from node records where its tree holds a filled call
-/// (`NodeRecordsObservation.recordsFilledCallsInSeamTrees`): an approved difference such a root holds is judged on its
-/// text alone (`ApprovedDifferences`), so a test compares what the two texts build too.
+/// The check of a seam's own root laid out from node records where it holds a filled call: an approved difference such a
+/// root holds is judged on its text alone (`ApprovedDifferences`), so a test compares what its code builds too, with what
+/// the same types build inline, as the graph fuzzer's value oracle judges a seam (`GraphFuzzerFixture.withoutSeams`).
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum FilledCallRecordsValueChecks {
-	/// Generates `modules` once from their trees and once laying out every root node records accept, the records of filled
-	/// calls in seams' own trees included; expects `root` to be laid out from its records with the approved differences
-	/// `approvedEntries` and no other; and expects the code of the two runs to build the same values, in the same order,
-	/// for `probes`. Each run's code is compiled, as every multi-module test's is.
-	static func expectRecordsBuildTreesValues(
+	/// Generates `modules` once with no type declared as a seam, so that every tree is built inline, and once as they are;
+	/// expects `root` to be laid out from its node records with the approved differences `approvedEntries` and no other;
+	/// and expects the code of the two runs to build the same values, in the same order, for `probes`. Each run's code is
+	/// compiled, as every multi-module test's is.
+	static func expectRecordsBuildInlineValues(
 		modules: [ModuleFixture],
 		root: String,
 		approvedEntries: [Int],
@@ -40,16 +40,13 @@ enum FilledCallRecordsValueChecks {
 		filesToDelete: inout [URL],
 		sourceLocation: SourceLocation = #_sourceLocation,
 	) async throws {
-		let treeOutput = try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(false) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
+		let inlineModules = modules.map(\.withoutSeams)
+		let inlineOutput = try await executeSafeDIToolMultiModuleTest(modules: inlineModules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		let recordsOutput = try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(true) {
-			try await NodeRecordsObservation.$recordsFilledCallsInSeamTrees.withValue(true) {
-				try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-					try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-					}
+			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 				}
 			}
 		}
@@ -67,10 +64,40 @@ enum FilledCallRecordsValueChecks {
 		}
 		try await expectDifferentialValuesAgree(
 			feature: DifferentialValuePath(output: recordsOutput, modules: modules),
-			knownRight: DifferentialValuePath(output: treeOutput, modules: modules),
+			knownRight: DifferentialValuePath(output: inlineOutput, modules: inlineModules),
 			probes: probes,
 			filesToDelete: &filesToDelete,
 			sourceLocation: sourceLocation,
+		)
+	}
+}
+
+extension ModuleFixture {
+	/// The module with no type declared as a seam, so that the trees of the modules that build its types build them inline,
+	/// as `GraphFuzzerFixture.withoutSeams` makes a graph's known-right build.
+	fileprivate var withoutSeams: ModuleFixture {
+		func inline(_ content: String) -> String {
+			content
+				.replacingOccurrences(of: "@Instantiable(generateDependencyTree: true, ", with: "@Instantiable(")
+				.replacingOccurrences(of: "@Instantiable(generateDependencyTree: true)", with: "@Instantiable")
+		}
+		return ModuleFixture(
+			name: name,
+			packageName: packageName,
+			swiftFileContent: swiftFileContent.map(inline),
+			swiftFileContentByFilePath: swiftFileContentByFilePath.mapValues(inline),
+			dependencies: dependencies,
+			isCheckoutPackage: isCheckoutPackage,
+			activeCompilationConditions: activeCompilationConditions,
+			buildSettingArguments: buildSettingArguments,
+			verificationCompilationConditions: verificationCompilationConditions,
+			mockConditionalCompilation: mockConditionalCompilation,
+			deletesSwiftFilesAfterRunning: deletesSwiftFilesAfterRunning,
+			omitsModuleName: omitsModuleName,
+			omitsPackageName: omitsPackageName,
+			isReleaseConfiguration: isReleaseConfiguration,
+			runsSafeDI: runsSafeDI,
+			compilerSettings: compilerSettings,
 		)
 	}
 }

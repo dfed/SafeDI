@@ -27,7 +27,7 @@
 /// declaration on its own path, as every other `@Received` property does. So the function takes such a label as a
 /// parameter, the scope that declares the function passes the binding in scope there, and each cycle-closing scope
 /// passes its own nearest declaration: the property, its instance, or `nil` where it is unavailable.
-struct CycleParameter: Hashable, Sendable {
+enum CycleParameter {
 	/// A receive of a parameter's label in the function's body.
 	struct Receiver: Hashable, Sendable {
 		/// The property received: the fulfilling property for an aliased dependency, the declared property otherwise.
@@ -36,43 +36,6 @@ struct CycleParameter: Hashable, Sendable {
 		let declarationLocation: Dependency.DeclarationLocation?
 		/// The types from the type the function builds to the receiving type, both included.
 		let chain: [TypeDescription]
-	}
-
-	/// The property the parameter binds: the form of the label that provides every other form the function's body
-	/// receives, made optional when no receiver requires it, since a scope that calls the function may then have
-	/// nothing to pass.
-	let property: Property
-	/// The forms of the label that the function's body receives from the scopes enclosing it.
-	let receivedForms: Set<Property>
-	/// Those of `receivedForms` that some receiver requires (see `ScopeGenerator.requiredReceivedProperties`).
-	let requiredForms: Set<Property>
-	/// Those of `receivedForms` that some receiver requires through an `onlyIfAvailable` alias (see
-	/// `ScopeGenerator.requiredAliasFulfillingProperties`). They order the scopes that declare the label where a
-	/// cycle-closing scope's function is called, but require nothing of them: the alias is `nil` where the label's nearest
-	/// declaration is unavailable.
-	let requiredAliasFulfillingForms: Set<Property>
-	/// The unwrapped forms of the label that every receiver receives only if available (see
-	/// `ScopeGenerator.onlyIfAvailableUnwrappedReceivedProperties`).
-	let onlyIfAvailableUnwrappedForms: Set<Property>
-	/// The first receive of the label a walk of the function's body meets (see
-	/// `ScopeGenerator.inOrderTheBodyFirstReceives`), which a diagnostic about what a cycle-closing scope passes the
-	/// parameter is reported at.
-	let receiver: Receiver
-	/// The declaration of the parameter's label between the scope that declares the function and one of its
-	/// cycle-closing scopes that precedes the others in source order, which a diagnostic about the label notes.
-	let redeclaration: Redeclaration
-
-	/// Whether every scope that calls the function passes a value: a receiver in its body requires the label.
-	var isRequired: Bool {
-		!requiredForms.isEmpty
-	}
-
-	/// The forms the parameter provides to the function's body: its property, the optional form of a non-optional
-	/// one, and the instance of a non-optional lazily instantiated one, as `ScopeGenerator.provides` decides for a
-	/// declaration. A parameter made optional also provides the non-optional form it was made from, which the
-	/// function's body reads as a value that may be `nil`, as a seam's tree reads an optional parameter.
-	var providedForms: Set<Property> {
-		Self.forms(providedBy: property, receivedForms: receivedForms)
 	}
 
 	/// The forms a parameter of `property` provides to a function's body that receives `receivedForms` of its label: those
@@ -84,6 +47,25 @@ struct CycleParameter: Hashable, Sendable {
 			providedForms.insert(property.asUnwrappedProperty)
 		}
 		return providedForms
+	}
+
+	/// `forms(providedBy: property).spelledInOrder`, spelled without hashing a form: the forms share `property`'s label, so
+	/// their order is that of their types' source texts.
+	static func spelledForms(providedBy property: Property) -> String {
+		var forms = [property]
+		if !property.typeDescription.isOptional {
+			forms.append(property.asOptionalProperty)
+		}
+		if let instanceProperty = property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding {
+			for form in [instanceProperty, instanceProperty.asOptionalProperty] where !forms.contains(form) {
+				forms.append(form)
+			}
+		}
+		guard forms.count > 1 else { return property.asSource }
+		return forms.map(\.typeDescription.asSource)
+			.sorted()
+			.map { "\(property.label): \($0)" }
+			.joined(separator: ", ")
 	}
 
 	/// The forms a declaration of `property` provides to the scopes beneath it.
@@ -101,7 +83,7 @@ struct CycleParameter: Hashable, Sendable {
 
 	/// The property one parameter takes to pass `forms`, the forms of one label a function's body receives from the
 	/// scopes enclosing it, of which some receiver requires `requiredForms`, with the forms it passes; or `nil` where no
-	/// one parameter can pass them (see `parameters(firstReceives:…)`, which states the rule). It reads the forms alone,
+	/// one parameter can pass them. It reads the forms alone,
 	/// so the per-type facts type a function's parameter by it too (`TypeFactsWorld.parameterType(of:_:)`).
 	static func property(passing forms: Set<Property>, requiredForms: Set<Property>) -> (property: Property, passedForms: Set<Property>)? {
 		// The forms the parameter must provide: those a receiver requires, or every form where none is required.
@@ -123,58 +105,6 @@ struct CycleParameter: Hashable, Sendable {
 		}
 		guard let property, passesEveryFormACallCanProvide else { return nil }
 		return (property, passedForms)
-	}
-
-	/// The parameters of the builder function of a scope whose tree receives `receivedProperties` from the scopes
-	/// enclosing it, for each label of `firstReceives` – those a scope between it and one of its cycle-closing scopes
-	/// declares that the tree receives, each with its first receive and that declaration – in that order, and the labels
-	/// among them that no one parameter can pass.
-	///
-	/// A parameter takes the form of its label that provides every other form the tree receives: a declaration of that
-	/// form does, so each scope that calls the function passes one value. Where a receiver requires the label, the
-	/// parameter takes the required form that provides every other required form, which each call's nearest declaration
-	/// provides, as validation has checked. A form received only if available that it does not provide is passed `nil` in
-	/// the function's body, as it is beneath any declaration that does not provide it, where no declaration that provides
-	/// the required forms could provide it too: such as `x: Y?` or `x: Instantiator<X>?` beside a required `x: X`. One
-	/// that such a declaration could provide – `x: LazilyInstantiated<X>?` beside a required `x: X` – would be handed a
-	/// value by a call whose nearest declaration provides it, which the parameter cannot carry, so the label is
-	/// unpassable. The parameter cannot tell which declarations its calls see, so a call whose nearest declaration
-	/// provides only the required form, where `nil` would be right, is rejected too. Where every form is received only if
-	/// available and no one parameter provides them all – such as `x: X?` and `x: Instantiator<X>?` – the label is
-	/// unpassable as well. `DependencyTreeGenerator` reports an unpassable label (see `UnpassableCycleLabel`).
-	static func parameters(
-		firstReceives: [(label: String, receiver: Receiver, redeclaration: Redeclaration)],
-		receivedProperties: Set<Property>,
-		requiredReceivedProperties: Set<Property>,
-		requiredAliasFulfillingProperties: Set<Property>,
-		onlyIfAvailableUnwrappedReceivedProperties: Set<Property>,
-		builtType: TypeDescription,
-	) -> (parameters: [CycleParameter], unpassableLabels: [UnpassableCycleLabel]) {
-		let labels = Set(firstReceives.map(\.label))
-		var formsByLabel = [String: Set<Property>]()
-		for receivedProperty in receivedProperties where labels.contains(receivedProperty.label) {
-			formsByLabel[receivedProperty.label, default: []].insert(receivedProperty)
-		}
-		var parameters = [CycleParameter]()
-		var unpassableLabels = [UnpassableCycleLabel]()
-		for (label, receiver, redeclaration) in firstReceives {
-			let forms = formsByLabel[label, default: []]
-			let requiredForms = forms.intersection(requiredReceivedProperties)
-			guard let (property, passedForms) = Self.property(passing: forms, requiredForms: requiredForms) else {
-				unpassableLabels.append(UnpassableCycleLabel(builtType: builtType, receiver: receiver, forms: forms.sorted(), redeclaration: redeclaration))
-				continue
-			}
-			parameters.append(CycleParameter(
-				property: property,
-				receivedForms: passedForms,
-				requiredForms: requiredForms,
-				requiredAliasFulfillingForms: passedForms.intersection(requiredAliasFulfillingProperties),
-				onlyIfAvailableUnwrappedForms: Set(passedForms.map(\.asUnwrappedProperty)).intersection(onlyIfAvailableUnwrappedReceivedProperties),
-				receiver: receiver,
-				redeclaration: redeclaration,
-			))
-		}
-		return (parameters, unpassableLabels)
 	}
 }
 
@@ -204,7 +134,7 @@ extension CycleParameter {
 /// A label the body of the builder function a lazy cycle closes on receives from the scopes enclosing the function, which
 /// a scope between the function and one of its cycle-closing scopes declares again, in forms no one parameter can pass:
 /// a form a receiver requires beside one the parameter cannot carry that a declaration providing it could provide too,
-/// or, where no receiver requires one, forms no one parameter provides together (see `CycleParameter.parameters`). The
+/// or, where no receiver requires one, forms no one parameter provides together (see `CycleParameter.property(passing:requiredForms:)`). The
 /// type a cycle-closing scope builds again would read the label from above the function instead of from its nearest
 /// declaration, so SafeDITool reports it.
 struct UnpassableCycleLabel: Hashable, Sendable {
@@ -216,14 +146,4 @@ struct UnpassableCycleLabel: Hashable, Sendable {
 	let forms: [Property]
 	/// The declaration of the label between the function and one of its cycle-closing scopes.
 	let redeclaration: CycleParameter.Redeclaration
-}
-
-/// The parameters of the builder function a lazy cycle closes on, as the scopes beneath the function see them while
-/// their generators are created. Each scope judges what it passes them against the nearest declaration of their labels
-/// (see `NearestDeclarations`).
-struct CycleParameterContext: Sendable {
-	/// The function's parameters.
-	let parameters: [CycleParameter]
-	/// The depth in the tree of the scope whose builder function this is (see `ConstructionMemo`).
-	let depth: Int
 }

@@ -29,12 +29,12 @@ import SafeDICore
 ///
 /// | Offset | Size | Field |
 /// | ------ | ---- | ----- |
-/// | 0 | 4 | The kind's ``Kind/magic``: `SDSC` for a scan cache, `SDMI` for module info, `SDMT` for module types |
+/// | 0 | 4 | The kind's ``Kind/magic``: `SDSC` for a scan cache, `SDMI` for module info, `SDMT` for module types, `SDMP` for a module projection |
 /// | 4 | 2 | ``formatVersion`` |
 /// | 6 | 8 | ``schemaFingerprint`` |
 /// | 14 | 8 | The body's length in bytes |
 /// | 22 | 8 | The body's ``checksum(of:)`` |
-/// | 30 | | The body: a string table, then one ``CachedScannedModuleInfo``, ``ModuleInfoFile`` or ``ModuleDeclaredTypes`` |
+/// | 30 | | The body: a string table, then one ``CachedScannedModuleInfo``, ``ModuleInfoFile``, ``ModuleDeclaredTypes`` or ``ModuleProjection`` |
 ///
 /// A file that fails any check is not read. A scan cache that cannot be read makes `generate` parse the
 /// module afresh, so a cache written by a SafeDITool whose stored types write other fields, fields of other
@@ -52,6 +52,9 @@ enum BinaryFile {
 		/// The index of a module's declared types that `generate --module-types-output` writes beside its `.safedi`, which
 		/// holds a ``ModuleDeclaredTypes``.
 		case moduleTypes
+		/// What a module's dependents read of it through a view's reference, which `generate --module-projection-output`
+		/// writes beside its `.safedi`, which holds a ``ModuleProjection``.
+		case moduleProjection
 
 		/// The bytes that begin every file of this kind.
 		var magic: [UInt8] {
@@ -62,6 +65,8 @@ enum BinaryFile {
 				Array("SDMI".utf8)
 			case .moduleTypes:
 				Array("SDMT".utf8)
+			case .moduleProjection:
+				Array("SDMP".utf8)
 			}
 		}
 
@@ -74,6 +79,8 @@ enum BinaryFile {
 				"module info file"
 			case .moduleTypes:
 				"module types file"
+			case .moduleProjection:
+				"module projection file"
 			}
 		}
 
@@ -109,6 +116,7 @@ enum BinaryFile {
 			ModuleInfo.self,
 			ModuleInfoFile.self,
 			ModuleDeclaredTypes.self,
+			ModuleProjection.self,
 			ModuleSeamSignatures.self,
 			ModulePublicMockPlans.self,
 			ModuleInfoView.self,
@@ -205,7 +213,7 @@ enum BinaryFile {
 	/// because describing the schema reflects on every member's type, and reflection scans the runtime's
 	/// protocol conformance tables: computing it took most of a small module's `generate`. A test computes it
 	/// and fails, giving the new value, when a stored type's layout changes.
-	static let schemaFingerprint: UInt64 = 0x51E2E7739B85080
+	static let schemaFingerprint: UInt64 = 0xF29DF7290984F72C
 
 	/// The format version and every schema member's layout, one member per line: the name and type of each
 	/// field a struct writes, and the name and payload types of each case an enum writes, in the order written.

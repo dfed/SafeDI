@@ -42,31 +42,22 @@ extension DependencyTreeGenerator {
 			}
 			unfulfilledReceives = ScopeGenerator.UnfulfilledReceives(locations: unfulfilledReceiveLocations, labels: labels)
 		}
-		// The walk of each root's generator tree is compared with the fold where a test observes them, and only there is a tree
-		// built for this reader.
-		let comparesWalk = unfulfilledReceives != nil && TypeFactsReceivedValueSuppliesObservation.comparesWalk != nil
-		let roots = try await TypeFactsReceivedValueSupplies.$readsWhereTreesAreBuilt.withValue(true) {
+		let trees = try await TypeFactsReceivedValueSupplies.$readsWhereTreesAreBuilt.withValue(true) {
 			try await TypeFactsReceivedValueSupplies.$unfulfilledReceives.withValue(unfulfilledReceives) {
-				try await dependencyTrees(unreadTypeComment: nil, ownAccessProof: proof, plansCyclesPerType: false, readersOfEveryTree: comparesWalk ? [.reader(.receivedValueSupplies)] : []).roots
+				try await dependencyTrees(unreadTypeComment: nil, ownAccessProof: proof, plansCyclesPerType: false, readersOfEveryTree: [])
 			}
+		}
+		// Each root's supplies, in the roots' order, whether or not its node records lay it out: the query reads its world.
+		var suppliesOfRoots = trees.roots.map(\.receivedValueSupplies)
+		for root in trees.suppliesOfRootsNotLaidOut.reversed() {
+			suppliesOfRoots.insert(root.supplies, at: root.position)
 		}
 		var supplies = [ReceivedValueSupply]()
 		var constructedTypes = [TypeDescription]()
 		var isJudged = true
-		for root in roots {
-			if let unfulfilledReceives, let observer = TypeFactsReceivedValueSuppliesObservation.comparesWalk, let tree = root.tree {
-				let walked = await GenerationWork.$observer.withValue(nil) {
-					await tree.scopeGenerator.receivedValueSupplies(ofTreeRootedAt: tree.instantiable, unfulfilledReceives: unfulfilledReceives)
-				}
-				observer(TypeFactsReceivedValueSuppliesComparison(
-					root: root.typeDescription.asSource,
-					folded: root.receivedValueSupplies,
-					walked: walked.map { ReceivedValueSupplies(supplies: $0.supplies.uniqued(), constructedTypes: $0.constructedTypes.uniqued()) },
-				))
-			}
-			// Read from the root's per-type graph, where a node stands for every place of its declaration, where the tree was
-			// built.
-			guard let tree = root.receivedValueSupplies else {
+		for rootSupplies in suppliesOfRoots {
+			// Read from the root's per-type graph, where a node stands for every place of its declaration.
+			guard let tree = rootSupplies else {
 				isJudged = false
 				continue
 			}
@@ -124,10 +115,5 @@ public struct ReceivedValueSupply: Hashable, Sendable {
 		public let declaringType: TypeDescription
 		/// The declaration's label.
 		public let label: String
-	}
-
-	/// This supply with its value `nil`, for `reason`.
-	func passingNil(because reason: NilReason) -> Self {
-		Self(receivingType: receivingType, label: label, value: .passedNil(reason))
 	}
 }

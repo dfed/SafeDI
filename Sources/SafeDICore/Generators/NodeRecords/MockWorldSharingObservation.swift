@@ -62,6 +62,9 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 	public enum BuiltWholeReason: String, Equatable, Sendable {
 		/// Node records refuse the world (`NodeRecordRefusal`), so it holds no records to share.
 		case recordsRefused
+		/// No world was built whole for the root, which is left unbuilt and lowered from its world's rows, so no records
+		/// built whole are there to compare clean ones with.
+		case noWorldBuiltWhole
 		/// The world's root is on a cycle, which is the world's own.
 		case rootOnCycle
 		/// The root of a public mock or of a seam reaches a hole, a place its builder fills.

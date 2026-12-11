@@ -1,0 +1,34 @@
+name: Build Release SafeDITool on Linux
+description: >-
+  Builds SafeDITool as a release ships it on Linux and strips it: the one place that holds the release's Linux build
+  command. publish.yml's two Linux jobs and release-tool-build.yml run it, so a binary built for a commit to measure
+  it is built as the published one is. The job that uses it runs in publish.yml's container (`swift:6.4-noble`).
+  It leaves the binary's path in `SAFEDI_TOOL` for the job's later steps. ci.yml's "Build Release SafeDITool on Linux"
+  passes the same flags and also reads the build's log for warnings; change the flags here and there together.
+
+inputs:
+  directory:
+    description: The checkout to build, relative to the workspace.
+    default: '.'
+
+outputs:
+  command:
+    description: The build command, for a record of how a binary was built.
+    value: ${{ steps.build.outputs.command }}
+
+runs:
+  using: composite
+  steps:
+    - name: Build SafeDITool
+      id: build
+      # A container step's default shell is `sh`, which has no arrays.
+      shell: bash
+      working-directory: ${{ inputs.directory }}
+      run: |
+        build=(swift build -c release --product SafeDITool --static-swift-stdlib)
+        "${build[@]}"
+        echo "SAFEDI_TOOL=$("${build[@]}" --show-bin-path)/SafeDITool" >> "$GITHUB_ENV"
+        echo "command=${build[*]}" >> "$GITHUB_OUTPUT"
+    - name: Strip binary
+      shell: bash
+      run: strip -s "$SAFEDI_TOOL"

@@ -183,6 +183,29 @@ struct TypeKeyBodyCycleVariantTests {
 	}
 
 	@Test
+	func statements_keepsThePathKeysBody_whenVariantsOfOneFunctionReadTheRootsStatementOnlyAfterItsFirstCall() {
+		// The two variants share one function, declared at the first call, before the root's body declares `q`: the second
+		// variant's call reads that `q`, which the function cannot capture, and no call passes it as a parameter.
+		#expect(TypeKeyBody.statements(
+			ofRootBody: [
+				Self.call("aBuilder", building: "A", variant: 0, reading: []),
+				Self.alias("q", "Q"),
+				Self.call("bBuilder", building: "A", variant: 1, reading: []),
+			],
+			variants: [
+				Self.variant("aBuilder", building: "A", reading: [], children: [
+					Self.call("aBuilder", building: "A", variant: 0, reading: []),
+					Self.inline("k", "K", reading: "q", "Q"),
+				]),
+				Self.variant("aBuilder", building: "A", reading: [], children: [
+					Self.call("aBuilder", building: "A", variant: 1, reading: []),
+					Self.inline("k", "K", reading: "q", "Q"),
+				]),
+			],
+		) == nil)
+	}
+
+	@Test
 	func statements_namesVariantsApart_whenTwoVariantsBuildPropertiesOfOneLabel() throws {
 		let statements = try #require(TypeKeyBody.statements(
 			ofRootBody: [
@@ -643,6 +666,18 @@ struct TypeKeyBodyCycleVariantTests {
 		}
 	}
 
+	@Test
+	func prelaidRowsComparison_namesTheWorld_whenItsBodyReadWithRowsLaysOutOtherwiseThanItsBodyBuiltWhole() {
+		// The comparison is the oracle of the module's pass of rows: a world whose body read with rows spells other text
+		// than its body built whole is a difference it names.
+		let comparison = TypeKeyBody.prelaidRowsComparison(
+			of: [PrelaidRowsWorld(mockedType: "Root", rootBody: [Self.alias("a", "A")], wholeRootBody: [Self.alias("b", "B")], outerDeclarations: [])],
+			prelaid: PrelaidRows(texts: [:], skeletons: [:], domains: [:], classes: []),
+		)
+		#expect(comparison.differences == ["Root: the world reading the module’s prelaid rows lays out otherwise than the world built whole"])
+		#expect(comparison.laidOutAgainWholeCount == 0)
+	}
+
 	/// A call place of the plan for `label`, an `Instantiator` of `type`, as a body's generator builds it: a place with no
 	/// children, which the plan's calls name by path.
 	private static func leaf(_ label: String, building type: String) -> GeneratedCode {
@@ -793,7 +828,8 @@ struct TypeKeyBodyCycleVariantTests {
 	/// each of which its construction reads.
 	private static func variant(_ label: String, building type: String, reading: [String], answers: [Answer]? = nil, children: [GeneratedCode]) -> CycleVariantRecord {
 		let childReads = children.compactMap { child -> PlaceRead? in
-			guard case let .place(plan) = child.node, let record = plan.record else { return nil }
+			guard case let .place(plan) = child.node else { return nil }
+			let record = plan.record
 			let property = switch record {
 			case let .built(built):
 				built.property

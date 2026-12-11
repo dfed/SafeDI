@@ -202,21 +202,18 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 		            return if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(token) } else { Reader(token: token) }
 		        }
 		        let reader: Reader = __safeDI_reader()
-		        func __safeDI_leaf() -> Leaf {
-		            let token: Token? = token_Token
-		            return if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token) } else { Leaf(token: token) }
-		        }
-		        let leaf: Leaf = __safeDI_leaf()
+		        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token_Token) } else { Leaf(token: token_Token) }
 		        func __safeDI_token_Instantiator__Token() -> Token {
 		            if let safeDIBuilder = safeDIOverrides.token_Instantiator__Token { safeDIBuilder() } else { Token() }
 		        }
 		        let token_Instantiator__Token = Instantiator<Token>(__safeDI_token_Instantiator__Token)
-		        func __safeDI_source() -> Source {
+		        func __safeDI_source(safeDIOverrides: Source.SafeDIMockConfiguration) -> Source {
+		            let token_Token: Token? = nil
 		            let token: Instantiator<Token> = token_Instantiator__Token
-		            let leaf = if let safeDIBuilder = safeDIOverrides.source.leaf { safeDIBuilder(nil) } else { Leaf(token: nil) }
-		            return if let safeDIBuilder = safeDIOverrides.source.safeDIBuilder { safeDIBuilder(token, leaf) } else { Source(token: token, leaf: leaf) }
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token_Token) } else { Leaf(token: token_Token) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Source(token: token, leaf: leaf) }
 		        }
-		        let source: Source = __safeDI_source()
+		        let source: Source = __safeDI_source(safeDIOverrides: safeDIOverrides.source)
 		        return Screen(reader: reader, leaf: leaf, source: source)
 		    }
 		}
@@ -369,27 +366,24 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 		            if let safeDIBuilder = safeDIOverrides.token_Instantiator__Token { safeDIBuilder() } else { Token() }
 		        }
 		        let token_Instantiator__Token = Instantiator<Token>(__safeDI_token_Instantiator__Token)
-		        func __safeDI_holder() -> Holder {
+		        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+		            let token_Token: Token? = nil
 		            let token: Instantiator<Token> = token_Instantiator__Token
-		            let leaf = if let safeDIBuilder = safeDIOverrides.holder.leaf { safeDIBuilder(nil) } else { Leaf(token: nil) }
-		            return if let safeDIBuilder = safeDIOverrides.holder.safeDIBuilder { safeDIBuilder(token, leaf) } else { Holder(token: token, leaf: leaf) }
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token_Token) } else { Leaf(token: token_Token) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Holder(token: token, leaf: leaf) }
 		        }
-		        let holder: Holder = __safeDI_holder()
+		        let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
 		        let token_Token = if let safeDIBuilder = safeDIOverrides.token_Token { safeDIBuilder() } else { Token() }
-		        func __safeDI_source() -> Source {
-		            func __safeDI_reader() -> Reader {
-		                let token: Token = token_Token
-		                return if let safeDIBuilder = safeDIOverrides.source.reader { safeDIBuilder(token) } else { Reader(token: token) }
-		            }
-		            let reader: Reader = __safeDI_reader()
-		            func __safeDI_leaf() -> Leaf {
-		                let token: Token? = token_Token
-		                return if let safeDIBuilder = safeDIOverrides.source.leaf { safeDIBuilder(token) } else { Leaf(token: token) }
-		            }
-		            let leaf: Leaf = __safeDI_leaf()
-		            return if let safeDIBuilder = safeDIOverrides.source.safeDIBuilder { safeDIBuilder(reader, leaf) } else { Source(reader: reader, leaf: leaf) }
+		        func __safeDI_reader(safeDIOverrides: ((Token) -> Reader)?) -> Reader {
+		            let token: Token = token_Token
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(token) } else { Reader(token: token) }
 		        }
-		        let source: Source = __safeDI_source()
+		        func __safeDI_source(safeDIOverrides: Source.SafeDIMockConfiguration) -> Source {
+		            let reader: Reader = __safeDI_reader(safeDIOverrides: safeDIOverrides.reader)
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token_Token) } else { Leaf(token: token_Token) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(reader, leaf) } else { Source(reader: reader, leaf: leaf) }
+		        }
+		        let source: Source = __safeDI_source(safeDIOverrides: safeDIOverrides.source)
 		        return Screen(holder: holder, source: source)
 		    }
 		}
@@ -521,20 +515,16 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 		        }
 		        let token_Instantiator__Token = Instantiator<Token>(__safeDI_token_Instantiator__Token)
 		        let token_Token = if let safeDIBuilder = safeDIOverrides.token_Token { safeDIBuilder() } else { Token() }
-		        func __safeDI_source() -> Source {
-		            func __safeDI_reader() -> Reader {
-		                let token: Token = token_Token
-		                return if let safeDIBuilder = safeDIOverrides.source.reader { safeDIBuilder(token) } else { Reader(token: token) }
-		            }
-		            let reader: Reader = __safeDI_reader()
-		            func __safeDI_leaf() -> Leaf {
-		                let token: Token? = token_Token
-		                return if let safeDIBuilder = safeDIOverrides.source.leaf { safeDIBuilder(token) } else { Leaf(token: token) }
-		            }
-		            let leaf: Leaf = __safeDI_leaf()
-		            return if let safeDIBuilder = safeDIOverrides.source.safeDIBuilder { safeDIBuilder(reader, leaf) } else { Source(reader: reader, leaf: leaf) }
+		        func __safeDI_reader(safeDIOverrides: ((Token) -> Reader)?) -> Reader {
+		            let token: Token = token_Token
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(token) } else { Reader(token: token) }
 		        }
-		        let source: Source = __safeDI_source()
+		        func __safeDI_source(safeDIOverrides: Source.SafeDIMockConfiguration) -> Source {
+		            let reader: Reader = __safeDI_reader(safeDIOverrides: safeDIOverrides.reader)
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token_Token) } else { Leaf(token: token_Token) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(reader, leaf) } else { Source(reader: reader, leaf: leaf) }
+		        }
+		        let source: Source = __safeDI_source(safeDIOverrides: safeDIOverrides.source)
 		        return Screen(token: token_Instantiator__Token, leaf: leaf, source: source)
 		    }
 		}
@@ -670,25 +660,22 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 		            return if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(token) } else { Reader(token: token) }
 		        }
 		        let reader: Reader = __safeDI_reader()
-		        func __safeDI_leaf() -> Leaf {
+		        func __safeDI_leaf(token_Token: Token?, safeDIOverrides: ((Token?) -> Leaf)?) -> Leaf {
 		            let renamedToken: Token? = token_Token // Declared as Leaf.renamedToken
-		            return if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(renamedToken) } else { Leaf(renamedToken: renamedToken) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(renamedToken) } else { Leaf(renamedToken: renamedToken) }
 		        }
-		        let leaf: Leaf = __safeDI_leaf()
+		        let leaf: Leaf = __safeDI_leaf(token_Token: token_Token, safeDIOverrides: safeDIOverrides.leaf)
 		        func __safeDI_token_Instantiator__Token() -> Token {
 		            if let safeDIBuilder = safeDIOverrides.token_Instantiator__Token { safeDIBuilder() } else { Token() }
 		        }
 		        let token_Instantiator__Token = Instantiator<Token>(__safeDI_token_Instantiator__Token)
-		        func __safeDI_source() -> Source {
+		        func __safeDI_source(safeDIOverrides: Source.SafeDIMockConfiguration) -> Source {
+		            let token_Token: Token? = nil
 		            let token: Instantiator<Token> = token_Instantiator__Token
-		            func __safeDI_leaf() -> Leaf {
-		                let renamedToken: Token? = nil // Declared as Leaf.renamedToken
-		                return if let safeDIBuilder = safeDIOverrides.source.leaf { safeDIBuilder(renamedToken) } else { Leaf(renamedToken: renamedToken) }
-		            }
-		            let leaf: Leaf = __safeDI_leaf()
-		            return if let safeDIBuilder = safeDIOverrides.source.safeDIBuilder { safeDIBuilder(token, leaf) } else { Source(token: token, leaf: leaf) }
+		            let leaf: Leaf = __safeDI_leaf(token_Token: token_Token, safeDIOverrides: safeDIOverrides.leaf)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Source(token: token, leaf: leaf) }
 		        }
-		        let source: Source = __safeDI_source()
+		        let source: Source = __safeDI_source(safeDIOverrides: safeDIOverrides.source)
 		        return Screen(reader: reader, leaf: leaf, source: source)
 		    }
 		}
@@ -844,19 +831,21 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 		            if let safeDIBuilder = safeDIOverrides.token_Instantiator__Token { safeDIBuilder() } else { Token() }
 		        }
 		        let token_Instantiator__Token = Instantiator<Token>(__safeDI_token_Instantiator__Token)
-		        func __safeDI_source() -> Source {
-		            let token: Instantiator<Token> = token_Instantiator__Token
-		            func __safeDI_maker() -> Maker {
-		                func __safeDI_leafBuilder() -> Leaf {
-		                    if let safeDIBuilder = safeDIOverrides.source.maker.leafBuilder { safeDIBuilder(nil) } else { Leaf(token: nil) }
-		                }
-		                let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
-		                return if let safeDIBuilder = safeDIOverrides.source.maker.safeDIBuilder { safeDIBuilder(leafBuilder) } else { Maker(leafBuilder: leafBuilder) }
+		        func __safeDI_maker(safeDIOverrides: Maker.SafeDIMockConfiguration) -> Maker {
+		            let leafBuilder = Instantiator<Leaf> {
+		                __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides.leafBuilder)
 		            }
-		            let maker: Maker = __safeDI_maker()
-		            return if let safeDIBuilder = safeDIOverrides.source.safeDIBuilder { safeDIBuilder(token, maker) } else { Source(token: token, maker: maker) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder) } else { Maker(leafBuilder: leafBuilder) }
 		        }
-		        let source: Source = __safeDI_source()
+		        func __safeDI_leafBuilder(safeDIOverrides: ((Token?) -> Leaf)?) -> Leaf {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(nil) } else { Leaf(token: nil) }
+		        }
+		        func __safeDI_source(safeDIOverrides: Source.SafeDIMockConfiguration) -> Source {
+		            let token: Instantiator<Token> = token_Instantiator__Token
+		            let maker: Maker = __safeDI_maker(safeDIOverrides: safeDIOverrides.maker)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, maker) } else { Source(token: token, maker: maker) }
+		        }
+		        let source: Source = __safeDI_source(safeDIOverrides: safeDIOverrides.source)
 		        return Screen(reader: reader, leaf: leaf, source: source)
 		    }
 		}
@@ -1004,21 +993,18 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 		            return if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(token) } else { Reader(token: token) }
 		        }
 		        let reader: Reader = __safeDI_reader()
-		        func __safeDI_leaf() -> Leaf {
-		            let token: Token? = token_Token
-		            return if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token) } else { Leaf(token: token) }
-		        }
-		        let leaf: Leaf = __safeDI_leaf()
+		        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token_Token) } else { Leaf(token: token_Token) }
 		        func __safeDI_token_Instantiator__Token() -> Token {
 		            if let safeDIBuilder = safeDIOverrides.token_Instantiator__Token { safeDIBuilder() } else { Token() }
 		        }
 		        let token_Instantiator__Token = if let token_Instantiator__Token { token_Instantiator__Token } else { Instantiator<Token>(__safeDI_token_Instantiator__Token) }
-		        func __safeDI_source() -> Source {
+		        func __safeDI_source(safeDIOverrides: __safeDI_Source_MockConfiguration) -> Source {
+		            let token_Token: Token? = nil
 		            let token: Instantiator<Token> = token_Instantiator__Token
-		            let leaf = if let safeDIBuilder = safeDIOverrides.source.leaf { safeDIBuilder(nil) } else { Leaf(token: nil) }
-		            return Source.__safeDI_init(token: token, leaf: leaf, safeDIBuilder: safeDIOverrides.source.safeDIBuilder)
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token_Token) } else { Leaf(token: token_Token) }
+		            return Source.__safeDI_init(token: token, leaf: leaf, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let source: Source = if let source { source } else { __safeDI_source() }
+		        let source: Source = if let source { source } else { __safeDI_source(safeDIOverrides: safeDIOverrides.source) }
 		        return Screen(reader: reader, leaf: leaf, source: source)
 		    }
 		}
@@ -1125,17 +1111,179 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 		            if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
 		        }
 		        let token = LazilyInstantiated<Token>(__safeDI_token)
-		        func __safeDI_source() -> Source {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.source.leaf { safeDIBuilder(nil) } else { Leaf(token: nil) }
-		            return if let safeDIBuilder = safeDIOverrides.source.safeDIBuilder { safeDIBuilder(token.instance, leaf) } else { Source(token: token.instance, leaf: leaf) }
+		        func __safeDI_source(safeDIOverrides: Source.SafeDIMockConfiguration) -> Source {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(nil) } else { Leaf(token: nil) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token.instance, leaf) } else { Source(token: token.instance, leaf: leaf) }
 		        }
-		        let source: Source = __safeDI_source()
+		        let source: Source = __safeDI_source(safeDIOverrides: safeDIOverrides.source)
 		        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(nil) } else { Leaf(token: nil) }
 		        return A(token: token, source: source, leaf: leaf)
 		    }
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["A+SafeDIMock.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsPlaceTheValuePassedIn_whenPublicMockReceivesValueThatTypeBeneathReceivesOnlyIfAvailable() async throws {
+		// `Flow`'s public mock takes the `holder` it receives. Production builds `holder` above `Host`, so the `Detail` beneath
+		// `Host`'s `screen` reads that `holder`, the one `Flow` receives too. The mock hands the `Detail` beneath the `screen`
+		// it builds the `holder` passed in, as production does; 2.4.5 passed it `nil`, since `Holder` receives `screen` only
+		// if available and the mock builds its own `holder` after `screen`. Production decides, by ruling: this approves only
+		// a mock that now matches production, never a mock that differs from 2.4.5 in general.
+		let fixture = [
+			"""
+			@Instantiable
+			public final class Holder: Instantiable {
+			    public init(screen: Screen?) {
+			        self.screen = screen
+			    }
+
+			    @Received(onlyIfAvailable: true) let screen: Screen?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Screen: Instantiable {
+			    public init(detail: Detail) {
+			        self.detail = detail
+			    }
+
+			    @Instantiated let detail: Detail
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Detail: Instantiable {
+			    public init(holder: Holder?) {
+			        self.holder = holder
+			    }
+
+			    @Received(onlyIfAvailable: true) let holder: Holder?
+			}
+			""",
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(holder: Holder, hostBuilder: Instantiator<Host>) {
+			        self.holder = holder
+			        self.hostBuilder = hostBuilder
+			    }
+
+			    @Instantiated let holder: Holder
+			    @Instantiated let hostBuilder: Instantiator<Host>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Host: Instantiable {
+			    public init(screen: Screen, flowBuilder: Instantiator<Flow>) {
+			        self.screen = screen
+			        self.flowBuilder = flowBuilder
+			    }
+
+			    @Instantiated let screen: Screen
+			    @Instantiated let flowBuilder: Instantiator<Flow>
+			}
+			""",
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Flow: Instantiable {
+			    public init(holder: Holder, screen: Screen) {
+			        self.holder = holder
+			        self.screen = screen
+			    }
+
+			    @Received let holder: Holder
+			    @Received let screen: Screen
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: fixture,
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.mockFiles["Flow+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Flow {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            screen: __safeDI_Screen_MockConfiguration = .init(),
+		            holder: ((Screen?) -> Holder)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen,
+		                holder: holder
+		            )
+		        }
+
+		        public var screen: __safeDI_Screen_MockConfiguration { __safeDI_storage.screen }
+		        public var holder: ((Screen?) -> Holder)? { __safeDI_storage.holder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: __safeDI_Screen_MockConfiguration,
+		                holder: ((Screen?) -> Holder)?
+		            ) {
+		                self.screen = screen
+		                self.holder = holder
+		            }
+
+		            let screen: __safeDI_Screen_MockConfiguration
+		            let holder: ((Screen?) -> Holder)?
+		        }
+		    }
+
+		    public static func mock(
+		        holder: Holder? = nil,
+		        screen: Screen? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Flow {
+		        Flow.__safeDI_mock(holder: holder, screen: screen, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        holder: Holder? = nil,
+		        screen: Screen? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Flow {
+		        func __safeDI_screen(safeDIOverrides: __safeDI_Screen_MockConfiguration) -> Screen {
+		            let detail = if let safeDIBuilder = safeDIOverrides.detail { safeDIBuilder(holder) } else { Detail(holder: holder) }
+		            return Screen.__safeDI_init(detail: detail, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let screen: Screen = if let screen { screen } else { __safeDI_screen(safeDIOverrides: safeDIOverrides.screen) }
+		        let holder = if let holder { holder } else if let safeDIBuilder = safeDIOverrides.holder { safeDIBuilder(screen) } else { Holder(screen: screen) }
+		        return Flow(holder: holder, screen: screen)
+		    }
+		}
+
+		extension Flow {
+		    public enum __safeDI_Flow_mock_31BFEEA45A6222CC {}
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Flow+SafeDIMock.swift"] ?? "")")
+		// Production hands the `Detail` beneath `Host`'s `screen` the `holder` `Flow` receives; so does the mock, given it.
+		let fixtureFiles = Dictionary(uniqueKeysWithValues: fixture.enumerated().map { ("File\($0.offset).swift", $0.element) })
+		let probe = "{ let flow = flowWithHolder(); return flow.screen.detail.holder === flow.holder ? 1 : 0 }()"
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(
+				fixtureFiles: fixtureFiles,
+				generatedFiles: #require(output.generatedFiles).merging(["FlowWithHolder.swift": "func flowWithHolder() -> Flow {\n    Flow.mock(holder: Holder(screen: nil))\n}\n"]) { first, _ in first },
+			),
+			knownRight: DifferentialValuePath(
+				fixtureFiles: fixtureFiles,
+				generatedFiles: output.dependencyTreeFiles.merging(["FlowWithHolder.swift": "func flowWithHolder() -> Flow {\n    Root().hostBuilder.instantiate().flowBuilder.instantiate()\n}\n"]) { first, _ in first },
+			),
+			probes: [DifferentialValueProbe(probe)],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	// MARK: Private

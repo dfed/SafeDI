@@ -34,30 +34,31 @@ extension NodeRecords {
 		// A call held in a wrapper, erased or not, or in a `@Sendable` function is bound as a built place of its form is, which
 		// discharges what that form's claim does.
 		let wrapperDischarges = (erasedClaim(of: declaration, in: world) ?? lazyClaim(of: declaration, in: world) ?? sendableClaim(of: declaration, in: world))?.discharges ?? []
-		// A call that makes a member of a loop of builders again rebinds it in the call's body, which the tree writes as text
-		// rather than spelling the call where its place is (`ScopeGenerator`'s `seamCallRecord`). The record holds the
-		// rebindings (`seamCallRecord`'s `loopRebindings`), but the call spelled from it passes `nil` for a member it rebinds
-		// where the member is an `ErasedInstantiator` another module's seam receives, so the call is refused until it reads them.
-		let rebindsLoopMember = !world.madeAgain(from: declaration).isEmpty
+		// A call that makes a member of a loop of builders again rebinds it before its guard (`seamCallRecord`'s
+		// `loopRebindings`), which the engine spells where the call is (`TypeKeyBody.spelledInPlace(_:inClass:at:)`).
 		return NodeRecordClaim(
 			kind: .seamCall,
 			// Every builder the call passes is passed up: a call that fills a place is claimed above (`filledSeamCallClaim(of:in:filledCalls:)`).
 			discharges: Set<NodeRecordRefusal>([.construction, .fill, .onlyIfAvailable]).union(wrapperDischarges),
-			refusals: rebindsLoopMember ? [.builderLoop] : [],
+			refusals: [],
 		)
 	}
 
-	/// Whether `declaration` is built as a call of another module's seam that fills none of its places: a node whose
-	/// construction is the call, or, once records of filled calls are on, a fill's node, which its call builds as the
-	/// fill's tree builds it, a call of a seam too, which its scope says (`FillFacts.treesHoldCall(_:in:)`), where the call
-	/// passes the seam no builder: one it passes up reads the levels the fill is handed, which no record reads yet
-	/// (`FillFacts.fillsHoldCall(_:in:)`).
+	/// Whether `declaration` is built as a call of another module's seam that fills none of its places (`callsSeam(_:in:)`).
 	static func callsSeamPassingEveryBuilderUp(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
+		callsSeam(declaration, in: world) && !fillsAPlace(declaration, in: world)
+	}
+
+	/// Whether `declaration` is built as a call of another module's seam: a node whose construction is the call, or, once
+	/// records of filled calls are on, a fill's node, which its call builds as the fill's tree builds it, a call of a seam
+	/// too, which its scope says, claimed as such a call is, whether it passes the seam
+	/// builders up from the levels the fill is handed or fills the seam's places (`filledSeamCallClaim(of:in:filledCalls:)`).
+	static func callsSeam(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
 		switch world.construction(of: declaration) {
 		case .seamCall:
 			true
 		case .fill:
-			NodeRecordsObservation.recordsFilledCalls && world.scope(of: declaration).seamCall != nil && world.scope(of: declaration).holeArguments.isEmpty
+			NodeRecordsObservation.recordsFilledCalls(inMockWorld: world.isMockWorld) && world.scope(of: declaration).seamCall != nil
 		case .initializer, .handWrittenMock, .publicMockCall, .constructionFunction:
 			false
 		}
@@ -89,22 +90,42 @@ extension NodeRecords {
 		let scope = world.scope(of: declaration)
 		let construction = try builtByInitializerRecord(of: declaration, variant: variant, in: world, unavailableProperties: answers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties.union(answers.rootWrappersInstancesRead(by: variant)), alwaysDeclaresFunction: true, typesDeclaredEscaping: typesDeclaredEscaping, children: [])
 		var arguments = construction.arguments
-		// A value the call is forwarded is its function's parameter, which no declaration outside it answers.
-		var reads = construction.arguments.filter { read in !construction.forwardedProperties.contains { $0.label == read.label } }
+		// A value the call is forwarded is its function's parameter, and a label the function binds again before its guard
+		// (`loopRebindings`), as a call that passes its own builder binds that builder, is that binding: no declaration
+		// outside the function answers either.
+		let labelsBoundAgain = Set(loopRebindings.compactMap { $0.placeRecord?.boundProperty.label })
+		var reads = construction.arguments.filter { read in !construction.forwardedProperties.contains { $0.label == read.label } && !labelsBoundAgain.contains(read.label) }
 		var argumentValues = [Int: ValuePath]()
 		var closureArguments = [ClosureArgumentEntry]()
 		// A call that passes nothing up passes no builder: the tier's builders take what the seam's tree builds.
 		for builder in scope.holeArguments.isEmpty ? [] : scope.seamCall?.calledBuilders.builders ?? [] {
-			guard let passedUp = routes.read(passedUpBy: declaration, at: sitePath, to: builder) else { throw NodeRecordRefusal.fill }
 			let label = builder.generatedOnlyArgumentLabel
-			let structProperty = Property(label: passedUp.structName, typeDescription: passedUp.read.structType)
-			// SafeDI cannot tell the struct is `Sendable`, as for a hole site's read of it.
-			let structRead = PlaceRead(argumentLabel: label, label: passedUp.structName, property: structProperty, source: .binding(label: passedUp.structName), staysOutsideSendableFunctions: true)
-			argumentValues[arguments.count] = passedUp.read.member.value(reading: structRead, caseName: passedUp.read.caseName)
+			guard let passedUp = routes.read(passedUpBy: declaration, at: sitePath, to: builder) else {
+				// A builder each parent binds the member of before the call's place is read by that name.
+				if let readsByParent = routes.readsByParent(passedUpBy: declaration, to: builder), let property = world.property(of: declaration), let firstRead = readsByParent.min(by: { $0.key < $1.key })?.value {
+					argumentValues[arguments.count] = .spliced([.text(SeamCallRoutes.passedUpName(of: builder, byCallBuiltAs: property))])
+					arguments.append(PlaceRead(argumentLabel: label, label: label, property: Property(label: label, typeDescription: .void(.tuple)), source: .spelledArgument(label), staysOutsideSendableFunctions: true))
+					closureArguments.append(ClosureArgumentEntry(label: label, value: .passedOn(firstRead.read)))
+					continue
+				}
+				// A builder of places only if available that no route passes up, as in a root, which has no builder to pass, is
+				// handed the levels built from a builder that returns `nil`, as the tree hands it (`LevelsWithoutScope`).
+				guard let calledBuilders = scope.seamCall?.calledBuilders, builder.enumKey.holeType.builtType.isOptional else { throw NodeRecordRefusal.fill }
+				argumentValues[arguments.count] = .spliced([.text(ScopeGenerator.LevelsWithoutScope.passingNil(toLevelOf: builder.enumKey, scopeEnums: calledBuilders.scopeEnums).value)])
+				arguments.append(PlaceRead(argumentLabel: label, label: label, property: Property(label: label, typeDescription: .void(.tuple)), source: .spelledArgument(label), staysOutsideSendableFunctions: true))
+				closureArguments.append(ClosureArgumentEntry(label: label, value: .passingNil(builder.enumKey)))
+				continue
+			}
+			let structRead = passedUp.structRead(argumentLabel: label)
+			// The struct itself is the read, spelled from its nearest declaration, as any read is: a member call at the top of
+			// the call's own function may bind it there (`memberCallPlaces(seamHoles:at:readingInstancesOf:)`).
+			if let value = passedUp.read.member.value(reading: structRead, caseName: passedUp.read.caseName) {
+				argumentValues[arguments.count] = value
+			}
 			arguments.append(structRead)
 			closureArguments.append(ClosureArgumentEntry(label: label, value: .passedOn(passedUp.read)))
 			if !reads.contains(where: { $0.label == passedUp.structName }) {
-				reads.append(PlaceRead(argumentLabel: passedUp.structName, label: passedUp.structName, property: structProperty, source: .binding(label: passedUp.structName), staysOutsideSendableFunctions: true))
+				reads.append(passedUp.structRead(argumentLabel: passedUp.structName))
 			}
 		}
 		var record = BuiltPlaceRecord(
@@ -136,6 +157,23 @@ extension NodeRecords {
 		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: loopRebindings, statementsAfterLeadingStatement: children)
 		return alias
 	}
+
+	/// The bindings the body of `parent` writes before the place of the call `declaration` where the call reads a builder's
+	/// member from the struct each parent binds (`SeamCallRoutes.readsByParent(passedUpBy:to:)`): for each such builder, the
+	/// member of the struct this parent's edge hands it, under the one name the call reads.
+	static func passedUpPlacesOnEdge(to declaration: DeclarationID, from parent: DeclarationID, in world: some NodeRecordVariantFacts, routes: SeamCallRoutes) -> [GeneratedCode] {
+		let scope = world.scope(of: declaration)
+		guard let property = world.property(of: declaration) else { return [] }
+		var places = [GeneratedCode]()
+		for builder in scope.holeArguments.isEmpty ? [] : scope.seamCall?.calledBuilders.builders ?? [] {
+			guard let read = routes.readsByParent(passedUpBy: declaration, to: builder)?[parent] else { continue }
+			let name = SeamCallRoutes.passedUpName(of: builder, byCallBuiltAs: property)
+			let line = "let \(name) = \(read.read.member.spelled(on: read.structName, caseName: read.read.caseName))"
+			let record = AliasPlaceRecord(property: Property(label: name, typeDescription: builder.parameterType), fulfillingProperty: nil, text: line, reads: [read.structRead(argumentLabel: read.structName)])
+			places.append(.place(PlacePlan(code: .text("\(line)\n"), record: .alias(record))))
+		}
+		return places
+	}
 }
 
 /// How a seam's own tree passes its builders' structs up to the seams it calls (`SeamSignature.callRoutes`): for each node
@@ -147,39 +185,56 @@ struct SeamCallRoutes: Sendable {
 		readsByCall = [:]
 		readsByCallPath = [:]
 		callsPlacedPerPath = []
+		readsByParentByCall = [:]
 	}
 
 	/// The routes of `seamTree`, whose world is `world`.
-	init(world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordLoopFacts, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree) {
-		guard !seamTree.callRoutes.isEmpty else {
-			readsByCall = [:]
-			readsByCallPath = [:]
-			callsPlacedPerPath = []
-			return
+	init(world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordLoopFacts & TypeFactsWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree) {
+		if seamTree.callRoutes.isEmpty {
+			self.init()
+		} else {
+			self.init(world: world, callRoutes: seamTree.callRoutes, seamHoles: seamTree.makeSeamHoles())
 		}
-		let seamHoles = seamTree.makeSeamHoles()
+	}
+
+	/// The routes `callRoutes` of a tree whose holes are `seamHoles` and whose world is `world`: a seam's own tree, or a
+	/// public mock root's, whose calls of other modules' public mocks pass up the members of the root's own struct as a
+	/// seam's calls pass up its builders' (`NodeRecords.publicMockCallInputs`).
+	init(world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordLoopFacts & TypeFactsWorld, callRoutes: [SeamSignature.CallRoute], seamHoles: SeamHoles) {
 		var readsByPathByCall = [Call: [[Property]: PassedUp?]]()
 		var callsInWalkOrder = [Call]()
 		// The calls whose case is nested in another's, whose route binds payloads before the scopes that lead to them.
 		var nestedCalls = Set<Call>()
-		for callRoute in seamTree.callRoutes where !callRoute.reentersEnclosingFill {
-			// The node at the end of the route's path: each step the child of the step before built as the step's property. A
-			// path into a fill names no edge's property, and leaves its call without a read.
-			var declaration: DeclarationID? = world.rootDeclaration
-			for property in callRoute.sitePath {
-				declaration = declaration.flatMap { node in world.edges(from: node).first { world.property(of: $0) == property } }
-			}
-			guard let declaration, declaration != world.rootDeclaration,
-			      let calledBuilder = world.scope(of: declaration).seamCall?.calledBuilders.builders.first(where: { $0.enumKey == callRoute.innerKey })
+		for callRoute in callRoutes where !callRoute.reentersEnclosingFill {
+			// The node at the end of the route's path: each step the child of the step before built as the step's property, or
+			// the fill of a call whose site's path inside the called seam, then the hole's property, the path names next.
+			guard let declaration = Self.declaration(at: callRoute.sitePath, in: world), declaration != world.rootDeclaration,
+			      let calledBuilder = world.scope(of: declaration).calledBuilders?.builders.first(where: { $0.enumKey == callRoute.innerKey })
 			else { continue }
 			// A call whose case is nested in another's reads the struct the member of the last case on its route returns, whose
-			// payloads the records of the scopes on the route bind before them (`SeamHoles.bindsPayloads`). One inside a fill
-			// hands the fill's struct, which has no read here.
-			let read = callRoute.handsFillLevelStruct ? nil : seamHoles.routeCase(at: callRoute.sitePath, innerKey: callRoute.innerKey)?.passedUpStruct.map { passedUpStruct in
-				PassedUp(
-					read: PassedOnRead(calledType: world.scope(of: declaration).instantiable.concreteInstantiable, builderLabel: calledBuilder.label, structType: passedUpStruct.type, caseName: passedUpStruct.caseName, member: passedUpStruct.member),
-					structName: passedUpStruct.name,
-				)
+			// payloads the records of the scopes on the route bind before them (`SeamHoles.bindsPayloads`). One that fulfills a
+			// fill is handed the struct of the fill's own level itself (`fillLevelStruct(of:)`).
+			let calledType = world.scope(of: declaration).instantiable.concreteInstantiable
+			// A call built in a `Sendable` wrapper's function reads the struct only where the member call at the top of that
+			// function binds it (`SeamHoles.memberCallsInsideFunction(at:)`); one bound outside it would be read across the
+			// function, which node records leave to the tree.
+			let read: PassedUp? = if callRoute.handsFillLevelStruct {
+				Self.fillLevelStruct(of: callRoute).flatMap { level in
+					guard !NodeRecords.isBuiltInSendableFunction(declaration, in: world) || seamHoles.memberCallsInsideFunction(at: callRoute.sitePath).contains(where: { $0.bindingName == level.label }) else { return nil }
+					return PassedUp(read: PassedOnRead(calledType: calledType, builderLabel: calledBuilder.label, structType: level.typeDescription, caseName: callRoute.caseName, member: .wholeStruct), structName: level.label, isSendable: false)
+				}
+			} else {
+				seamHoles.routeCase(at: callRoute.sitePath, innerKey: callRoute.innerKey).flatMap { routeCase in
+					// The builder of the root enum's `@Sendable` family, and each level its route returns, is `Sendable`; the
+					// struct of a fill's own level is of the called seam's family.
+					(routeCase.passedUpStruct.map { ($0, callRoute.rootKey.isSendable) } ?? routeCase.fillLevelStruct.map { ($0, false) }).map { passedUpStruct, isSendable in
+						PassedUp(
+							read: PassedOnRead(calledType: calledType, builderLabel: calledBuilder.label, structType: passedUpStruct.type, caseName: passedUpStruct.caseName, member: passedUpStruct.member),
+							structName: passedUpStruct.name,
+							isSendable: isSendable,
+						)
+					}
+				}
 			}
 			let call = Call(declaration: declaration, innerKey: callRoute.innerKey)
 			if !callRoute.route.isEmpty {
@@ -193,15 +248,27 @@ struct SeamCallRoutes: Sendable {
 		// Reads stand for the node only where a route with a read reaches it along every path from the root. One read stands
 		// for every path where each path passes the same struct and the call's case is nested in no other's. Otherwise the
 		// node is placed once for each path, which reads its own path's struct: two paths that pass two structs pass two
-		// members, and the payloads a scope on a nested call's route binds are named by its path.
+		// members, and the payloads a scope on a nested call's route binds are named by its path. A path through a fill a
+		// call passes by name, which an enclosing call already declares, is not counted: the tree builds the fill once, in
+		// that call's function (`TypeFactsWorld.isReenteredFill(from:edgeIndex:)`).
 		let pathCounts = Self.pathCounts(in: world)
 		var readsByCall = [Call: PassedUp]()
 		var readsByCallPath = [CallPath: PassedUp]()
 		var callsPlacedPerPath = Set<DeclarationID>()
+		var readsByParentByCall = [Call: [DeclarationID: PassedUp]]()
 		for call in callsInWalkOrder {
 			let readsByPath = readsByPathByCall[call, default: [:]]
 			let reads = readsByPath.values.compactMap(\.self)
-			guard reads.count == readsByPath.count, readsByPath.count == pathCounts[Int(call.declaration)], let firstRead = reads.first else { continue }
+			guard reads.count == readsByPath.count, let firstRead = reads.first else { continue }
+			// Where cycles reach the node on more paths than the world counts, since the tree closes a cycle only on a type
+			// above it on that path, the node's one place cannot be placed once for each path. Each path's struct is its last
+			// edge's, the parent's own: each parent binds it before the node's place (`passedUpPlacesOnEdge(to:from:in:routes:)`).
+			guard readsByPath.count == pathCounts[Int(call.declaration)] else {
+				if let readsByParent = Self.readsByParent(of: call.declaration, readsByPath: readsByPath, in: world) {
+					readsByParentByCall[call] = readsByParent
+				}
+				continue
+			}
 			if readsByPath.count == 1 || !nestedCalls.contains(call) && reads.allSatisfy({ $0 == firstRead }) {
 				readsByCall[call] = firstRead
 			} else {
@@ -214,6 +281,121 @@ struct SeamCallRoutes: Sendable {
 		self.readsByCall = readsByCall
 		self.readsByCallPath = readsByCallPath
 		self.callsPlacedPerPath = callsPlacedPerPath
+		self.readsByParentByCall = readsByParentByCall
+	}
+
+	/// The struct each parent of `declaration` hands the call along every route through its edge to it, where every parent
+	/// of the world has routes through its edge and they read one struct; `nil` otherwise.
+	private static func readsByParent(of declaration: DeclarationID, readsByPath: [[Property]: PassedUp?], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & TypeFactsWorld) -> [DeclarationID: PassedUp]? {
+		var readsByParent = [DeclarationID: PassedUp]()
+		for (sitePath, read) in readsByPath {
+			guard let read, let last = sitePath.last, let parent = walk(Array(sitePath.dropLast()), in: world)?.declaration,
+			      world.edges(from: parent).contains(where: { $0 == declaration && world.property(of: $0) == last })
+			else { return nil }
+			if let earlier = readsByParent[parent] {
+				guard earlier == read else { return nil }
+			} else {
+				readsByParent[parent] = read
+			}
+		}
+		guard Set(readsByParent.keys) == Set(world.parents(of: declaration).map(\.parent)) else { return nil }
+		return readsByParent
+	}
+
+	/// The struct of the fill's own level that `callRoute`, the route of a call that fulfills a fill
+	/// (`SeamSignature.CallRoute.handsFillLevelStruct`), hands the call, as the seam's tree spells it
+	/// (`ScopeGenerator.SeamHoles`' route case's `memberCall`): the inner scope the fill is handed, or, where the fill's case
+	/// carries none, the struct the last member on the route returns, bound under its name. `nil` where the route makes
+	/// neither.
+	private static func fillLevelStruct(of callRoute: SeamSignature.CallRoute) -> Property? {
+		if let innerScope = callRoute.route.last?.innerScope {
+			Property(label: innerScope.name, typeDescription: innerScope.enumType)
+		} else {
+			(callRoute.routeMembers.last ?? nil).map { Property(label: $0.bindingName, typeDescription: $0.levelType) }
+		}
+	}
+
+	/// The node of `world` that `sitePath`, a call route's path from the seam's root, ends on, or `nil` where it names no
+	/// node's way (`walk(_:in:)`).
+	private static func declaration(at sitePath: [Property], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & TypeFactsWorld) -> DeclarationID? {
+		walk(sitePath, in: world)?.declaration
+	}
+
+	/// The node `sitePath`, a call route's path from the seam's root, ends on, and each fill's node the way passes through,
+	/// with how many of the path's properties lead to the call that passes the fill; `nil` where the path names no node's
+	/// way. A step is the way to a fill, where the fill's whole way matches: the site's path inside the seam the fill's call
+	/// calls (`TypeFactsWorld.sitePathLabels(ofFill:)`), then the hole's property, which the fill's node is built as; else
+	/// an edge's property.
+	private static func walk(_ sitePath: [Property], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & TypeFactsWorld) -> (declaration: DeclarationID, fillsEntered: [(fill: DeclarationID, callPathLength: Int)])? {
+		var declaration: DeclarationID? = world.rootDeclaration
+		var position = sitePath.startIndex
+		var fillsEntered = [(fill: DeclarationID, callPathLength: Int)]()
+		while let node = declaration, position < sitePath.endIndex {
+			let edges = world.edges(from: node)
+			// `edges` holds the node's edges at their positions among the world's, which a fill's edge names. Where two fills'
+			// whole ways both match, the fill with the lower index is taken, an order the world fixes.
+			if let (child, length) = world.fillIndices(ofEdgesIn: edges.indices).lazy.compactMap({ index -> (DeclarationID, Int)? in
+				let fill = world.fill(index)
+				let child = edges[Int(fill.edge)]
+				let labels = world.sitePathLabels(ofFill: index)
+				let length = labels.count + 1
+				guard sitePath.endIndex - position >= length,
+				      zip(labels, sitePath[position...]).allSatisfy({ $0.0 == $0.1.label }),
+				      world.property(of: child) == sitePath[position + labels.count]
+				else { return nil }
+				return (child, length)
+			}).first {
+				fillsEntered.append((child, position - sitePath.startIndex))
+				declaration = child
+				position += length
+			} else {
+				declaration = edges.first { world.property(of: $0) == sitePath[position] }
+				position += 1
+			}
+		}
+		return declaration.map { ($0, fillsEntered) }
+	}
+
+	/// A route of the seam's calls that passes through a fill's node: its index among the seam's call routes, and how many
+	/// of its path's properties lead to the call that passes the fill.
+	struct RouteThroughFill: Sendable {
+		let routeIndex: Int
+		let callPathLength: Int
+	}
+
+	/// The routes of `seamTree`'s calls whose paths pass through each fill's node of `world`, in the order of the routes: one
+	/// walk per route, made once for the world.
+	static func callRoutesThroughFills(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & TypeFactsWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree) -> [DeclarationID: [RouteThroughFill]] {
+		var routesByFill = [DeclarationID: [RouteThroughFill]]()
+		for (routeIndex, callRoute) in seamTree.callRoutes.enumerated() where !callRoute.reentersEnclosingFill {
+			for (fill, callPathLength) in walk(callRoute.sitePath, in: world)?.fillsEntered ?? [] {
+				routesByFill[fill, default: []].append(RouteThroughFill(routeIndex: routeIndex, callPathLength: callPathLength))
+			}
+		}
+		return routesByFill
+	}
+
+	/// The structs the seam's tree binds outside a fill that the calls `routes` lead to, beneath the fill, pass a member of up
+	/// (`SeamHoles.RouteCase.passedUpStruct`), in the order of their names. The tree binds each where the route's last
+	/// member is called, at or above the call that passes the fill, or reads the builder the seam's initializer takes, and
+	/// the fill's code captures it there: the fill's body, laid out alone, declares each around it as it does the caller's
+	/// declarations it reads (`FilledCallRecords.Fill.callerDeclarations`). A struct of the fill's own level is the fill's
+	/// parameter instead (`FillInnerScopes`). One binding name is one struct of one type, which the tree binds once.
+	static func structsBoundOutside(by routes: [RouteThroughFill], seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree, seamHoles: SeamHoles) -> [Property] {
+		var structs = Set<Property>()
+		for route in routes {
+			let callRoute = seamTree.callRoutes[route.routeIndex]
+			guard (callRoute.routeMembers.last ?? nil).map({ $0.bindingPathLength <= route.callPathLength }) ?? true else { continue }
+			// A call that fulfills a fill is handed the struct of the fill's own level, which is bound outside the fill only where
+			// the fill's case carries no inner scope, which the fill would be handed (`fillLevelStruct(of:)`).
+			if callRoute.handsFillLevelStruct {
+				guard callRoute.route.last?.innerScope == nil, let level = fillLevelStruct(of: callRoute) else { continue }
+				structs.insert(level)
+			} else if let passedUpStruct = seamHoles.routeCase(at: callRoute.sitePath, innerKey: callRoute.innerKey)?.passedUpStruct {
+				structs.insert(Property(label: passedUpStruct.name, typeDescription: passedUpStruct.type))
+			}
+		}
+		return structs.sorted { ($0.label, $0.typeDescription.asSource) < ($1.label, $1.typeDescription.asSource) }
 	}
 
 	/// The read of the struct `declaration`'s call passes `builder` of the seam it calls: where the call is placed once for
@@ -227,6 +409,22 @@ struct SeamCallRoutes: Sendable {
 	/// The seam calls placed once for each path the tree reaches them along, each reading its own path's struct.
 	let callsPlacedPerPath: Set<DeclarationID>
 
+	/// The struct each parent of `declaration` binds for the call's `builder`, by parent, where the struct follows the
+	/// parent's edge rather than the path (`passedUpPlacesOnEdge(to:from:in:routes:)`); `nil` otherwise.
+	func readsByParent(passedUpBy declaration: DeclarationID, to builder: SeamSignature.Builder) -> [DeclarationID: PassedUp]? {
+		readsByParentByCall.isEmpty ? nil : readsByParentByCall[Call(declaration: declaration, innerKey: builder.enumKey)]
+	}
+
+	/// Whether some builder of the call `declaration` makes is read from the struct each parent binds before its place.
+	func isReadByEachParent(_ declaration: DeclarationID) -> Bool {
+		!readsByParentByCall.isEmpty && readsByParentByCall.keys.contains { $0.declaration == declaration }
+	}
+
+	/// The name each parent of the call `declaration` binds the member it passes `builder` under, before the call's place.
+	static func passedUpName(of builder: SeamSignature.Builder, byCallBuiltAs property: Property) -> String {
+		"\(builder.generatedOnlyArgumentLabel)_\(property.label)_passedUp"
+	}
+
 	private struct Call: Hashable {
 		let declaration: DeclarationID
 		let innerKey: SeamSignature.ScopeEnum.Key
@@ -236,6 +434,16 @@ struct SeamCallRoutes: Sendable {
 	struct PassedUp: Equatable, Sendable {
 		let read: PassedOnRead
 		let structName: String
+		/// Whether the struct is of a builder's `@Sendable` family, whose structs are `Sendable`
+		/// (`SeamSignature.ScopeEnum.Key.isSendable`), as a hole site's struct is where its place is built by a `Sendable`
+		/// builder (`HoleSiteReads`).
+		let isSendable: Bool
+
+		/// The read of the struct, passed as `argumentLabel`: one a `@Sendable` function may capture only where the struct
+		/// is `Sendable`.
+		func structRead(argumentLabel: String) -> PlaceRead {
+			PlaceRead(argumentLabel: argumentLabel, label: structName, property: Property(label: structName, typeDescription: read.structType), source: .binding(label: structName), staysOutsideSendableFunctions: !isSendable)
+		}
 	}
 
 	private struct CallPath: Hashable {
@@ -245,13 +453,14 @@ struct SeamCallRoutes: Sendable {
 
 	private let readsByCall: [Call: PassedUp]
 	private let readsByCallPath: [CallPath: PassedUp]
+	private let readsByParentByCall: [Call: [DeclarationID: PassedUp]]
 
 	/// How many paths reach each declaration from the root, counting each up to `Int.max`, along every edge but those
 	/// that close a cycle: an edge to a declaration on the path from the root to its parent, which the walk in edge order
 	/// meets as it builds that declaration. A closing call places nothing (`holesPlacedOnSeveralPaths`): it calls the
 	/// function of the place above it, whose text every level of the cycle shares, and the tree hands each level's call the
 	/// same struct. Every declaration's parents along the other edges are counted before it.
-	private static func pathCounts(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordLoopFacts) -> [Int] {
+	private static func pathCounts(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordLoopFacts & TypeFactsWorld) -> [Int] {
 		// The edges that close a cycle, by parent and position among its edges, from a walk in edge order from the root.
 		var closesCycle = Set<EdgePosition>()
 		var isOnPath = [Bool](repeating: false, count: world.declarationCount)
@@ -280,14 +489,14 @@ struct SeamCallRoutes: Sendable {
 		var counts = [Int](repeating: 0, count: world.declarationCount)
 		var parentsLeft = [Int](repeating: 0, count: world.declarationCount)
 		for declaration in 0..<Int32(world.declarationCount) {
-			for (position, child) in world.edges(from: declaration).enumerated() where !closesCycle.contains(EdgePosition(parent: declaration, position: position)) {
+			for (position, child) in world.edges(from: declaration).enumerated() where !closesCycle.contains(EdgePosition(parent: declaration, position: position)) && !world.isReenteredFill(from: declaration, edgeIndex: position) {
 				parentsLeft[Int(child)] += 1
 			}
 		}
 		counts[Int(world.rootDeclaration)] = 1
 		var ready = [world.rootDeclaration]
 		while let declaration = ready.popLast() {
-			for (position, child) in world.edges(from: declaration).enumerated() where !closesCycle.contains(EdgePosition(parent: declaration, position: position)) {
+			for (position, child) in world.edges(from: declaration).enumerated() where !closesCycle.contains(EdgePosition(parent: declaration, position: position)) && !world.isReenteredFill(from: declaration, edgeIndex: position) {
 				let (sum, overflows) = counts[Int(child)].addingReportingOverflow(counts[Int(declaration)])
 				counts[Int(child)] = overflows ? Int.max : sum
 				parentsLeft[Int(child)] -= 1

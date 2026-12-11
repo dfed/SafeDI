@@ -754,8 +754,19 @@ struct GraphFuzzerRenaming: Equatable, CustomStringConvertible {
 	/// `text` with each path to a fixture file reduced to the file's name, so that the oracle compares no part of a
 	/// path but the name a renaming may change and restore.
 	static func reducingFixturePathsToFileNames(in text: String) -> String {
-		text.replacingOccurrences(of: #"[^\s"'`(]*<fixture-directory>/"#, with: "", options: .regularExpression)
+		// The expression's leading run starts again at every character, so on a generated file of thousands of lines that
+		// holds no path it took most of the time the oracle spent judging a batch. A match holds no whitespace, so it lies
+		// within one line: only the lines that hold a path are searched, and the others are kept as they are.
+		guard text.contains(fixtureDirectoryPathPrefix) else { return text }
+		return text.split(separator: "\n", omittingEmptySubsequences: false).map { line in
+			line.contains(fixtureDirectoryPathPrefix)
+				? line.replacingOccurrences(of: #"[^\s"'`(]*<fixture-directory>/"#, with: "", options: .regularExpression)
+				: String(line)
+		}.joined(separator: "\n")
 	}
+
+	/// What every path to a fixture file holds before the file's name.
+	private static let fixtureDirectoryPathPrefix = "<fixture-directory>/"
 
 	/// `text` with the `S` that begins each type name's `typeNamePrefix` replaced by `A` or `Z`, chosen by the
 	/// letters and index that follow the prefix: the type's kind and index, without a suffix such as `Protocol`.
@@ -1592,8 +1603,7 @@ enum GraphFuzzerSeamDrawFeature: String, CaseIterable, Comparable {
 	/// of a later member's level holds a value.
 	case holeLoopMemberLevelReadByFill
 	/// The scope that declares the loop also builds `HoleRingA` by value, beside the loop: that build wraps none of the
-	/// instantiators `HoleRingA`'s builder function wraps again, which a level of its type leaves out
-	/// (`SeamPlaceLevels.Level.fieldsOfType`).
+	/// instantiators `HoleRingA`'s builder function wraps again.
 	case holeLoopMemberAlsoBuiltByValue
 	/// `HoleNestImpl`, inside a plain fill, holds a place of `HoleErasureImpl`'s erasure `HoleErasureAny`: a place inside a
 	/// fill of a builder whose filling type is not the type it returns.
@@ -1955,6 +1965,10 @@ enum GraphFuzzerSeamDrawFeature: String, CaseIterable, Comparable {
 	/// with a place no one fills, which the tool rejects by design at `NestedFillRoot`'s property, as it rejects a place of
 	/// `NestedFillHome`'s own that no one fills.
 	case nestedFillHoleUnfilled
+	/// `addingNestedCallChainShapes`' chain: `NestedCallChainHome0` to `NestedCallChainHome{d-1}`, seams of the seam's module,
+	/// seven to ten of them, each holding a place the roots' module fills with a type that builds the next seam, so that
+	/// the roots' module's call of the last seam is inside a fill of each call around it.
+	case nestedCallChain
 	/// `addingSeamRingShapes`' tree: `RingSeamA` to `RingSeamC`, three seams that each build three panels through
 	/// instantiators, each panel holding a place of `RingService` and building the next seam, so that each seam passes up
 	/// the places of the others in one component of the seam-reaches-seam graph.
@@ -2154,7 +2168,7 @@ enum GraphFuzzerSeamDrawFeature: String, CaseIterable, Comparable {
 		     .nestedFillHoleUnfilled, .nestedCycleHoleLabelNoFunctionTakes:
 			false
 		default:
-			["fillCallReadsOwnLevel", "carriedLevel", "passingUpCopies", "reenteredFill", "wrapperMix", "placesOfOneCase", "nestedFillHole", "seamRing", "nestedCycleHole"].contains { rawValue.hasPrefix($0) }
+			["fillCallReadsOwnLevel", "carriedLevel", "passingUpCopies", "reenteredFill", "wrapperMix", "placesOfOneCase", "nestedFillHole", "seamRing", "nestedCycleHole", "nestedCallChain"].contains { rawValue.hasPrefix($0) }
 		}
 	}
 
@@ -2630,6 +2644,38 @@ enum GraphFuzzerGenerator {
 	/// oracle's traversals; on in the draw's own rolls, which lay `DenseRoot`'s mock out and compare its values.
 	@TaskLocal static var drawsMockRootEnteringDenseCycleTwice = false
 
+	/// Whether a graph may gain `SelfLoopRoot`'s tree (`addingPromotedLoopMemberBuildingItselfAgain`). Off in the corpora,
+	/// whose graphs drew no `SelfLoopRoot` until its mock hands a promoted loop member's `_received` function what its
+	/// rebinding of itself takes; on in the draw's own rolls, which lay `SelfLoopRoot`'s mock out and compare its values.
+	@TaskLocal static var drawsPromotedLoopMemberBuildingItselfAgain = false
+
+	/// Whether a graph may gain `FoldRoot`'s tree (`addingRootDeclaringWhatCycleMockBinds`). Off in the corpora, whose
+	/// graphs drew no `FoldRoot` until a fold that walks a cycle entered at two identities keeps to 2.4.5's
+	/// acceptance; on in the draw's own rolls, which generate and compile `FoldRoot`'s code.
+	@TaskLocal static var drawsRootDeclaringWhatCycleMockBinds = false
+
+	/// Whether a split seam corpus graph may gain `KeptHome`'s tree (`addingDispatcherKeptBesideFills`). Off in the corpora,
+	/// whose graphs drew no `KeptHome` until a seam call writes a dispatcher it keeps in place once for all its fills; on in
+	/// the draw's own rolls, which generate, compile and judge `KeptRoot`'s code.
+	@TaskLocal static var drawsDispatcherKeptBesideFills = false
+
+	/// Whether a split seam corpus graph may gain `TwiceRoot`'s tree (`addingSeamCallLoopBuiltInTwoBodies`). Off in the
+	/// corpora, whose graphs drew no `TwiceRoot` until a loop mate's `_received` function that makes a seam call's own
+	/// function again is declared in each body that declares that function; on in the draw's own rolls, which generate,
+	/// compile and judge `TwiceRoot`'s code.
+	@TaskLocal static var drawsSeamCallLoopBuiltInTwoBodies = false
+
+	/// Whether a graph may gain `SelfScreen`'s tree (`addingTypeBuildingItselfBesideSendableChildWithDefault`). Off in the
+	/// corpora, whose graphs drew no `SelfScreen` until its mock lays the `@Sendable` child's configuration out beside the
+	/// cycle's own; on in the draw's own rolls, which generate and compile `SelfScreen`'s mock.
+	@TaskLocal static var drawsTypeBuildingItselfBesideSendableChildWithDefault = false
+
+	/// Whether a graph may gain `PollRoot`'s tree (`addingSendableAutoclosureBeneathNamedCycle`). Off in the corpora, whose
+	/// graphs drew no `PollRoot` until its mock builds a `@Sendable` `@autoclosure` default beneath an edge the
+	/// configurations leave out with the default; on in the draw's own rolls, which lay `PollRoot`'s mock out and compare
+	/// its values.
+	@TaskLocal static var drawsSendableAutoclosureBeneathNamedCycle = false
+
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
 	///   default-valued parameters of a type's initializer, and the parameters of an extension's `instantiate(…)`,
@@ -2644,17 +2690,17 @@ enum GraphFuzzerGenerator {
 		return GraphFuzzerFixture.seamCorpusFixture(seed: seed, swiftFileContent: builder.build())
 	}
 
-	/// The graph release acceptance compares for `seed` and `features`: drawn storing every parameter, and without the
-	/// draws of features 2.3.0 rejects (`Builder.omitsDrawsOlderReleasesReject`), each of which
-	/// draws from a stream of its own, so that the rest of the graph is the corpus's. Release acceptance compares a graph
-	/// only where the older release accepts it, so a graph that draws such a feature would compare nothing. Only release
-	/// acceptance draws it, so no corpus pin moves.
-	static func releaseAcceptanceFixture(forSeed seed: UInt64, features: Set<GraphFuzzerGeneratorFeature>) -> GraphFuzzerFixture {
+	/// The graph release acceptance compares for `seed` and `features`: drawn storing every parameter, without the draws
+	/// of shapes the last release rejects (`Builder.omitsDrawsLastReleaseRejects`), each of which draws from a stream of its
+	/// own, so that the rest of the graph is the corpus's, and, where `drawsLargeGraphs`, with six or seven types
+	/// (`Builder.drawsLargeGraphs`). Release acceptance compares a graph only where the last release accepts it, so a graph
+	/// that draws such a shape would compare nothing. Only release acceptance draws it, so no corpus pin moves.
+	static func releaseAcceptanceFixture(forSeed seed: UInt64, features: Set<GraphFuzzerGeneratorFeature>, drawsLargeGraphs: Bool = false) -> GraphFuzzerFixture {
 		guard !features.contains(.generateMockPublic) else {
-			return GraphFuzzerFixture(seed: seed, swiftFileContent: GraphFuzzerPublicMockDraw(seed: seed, omitsDrawsOlderReleasesReject: true).swiftFileContent(storingEveryParameter: true, isKnownRight: false))
+			return GraphFuzzerFixture(seed: seed, swiftFileContent: GraphFuzzerPublicMockDraw(seed: seed).swiftFileContent(storingEveryParameter: true, isKnownRight: false))
 		}
-		var builder = Builder(seed: seed, features: features, storesEveryParameter: true)
-		builder.omitsDrawsOlderReleasesReject = true
+		var builder = Builder(seed: seed, features: features, storesEveryParameter: true, drawsLargeGraphs: drawsLargeGraphs)
+		builder.omitsDrawsLastReleaseRejects = true
 		return GraphFuzzerFixture.seamCorpusFixture(seed: seed, swiftFileContent: builder.build())
 	}
 
@@ -2769,6 +2815,12 @@ enum GraphFuzzerGenerator {
 		var isStruct = false
 		/// Whether the type is an `actor` rather than a `final class`.
 		var isActor = false
+		/// The global actor the type is isolated to, such as `@MainActor`, written before the type, or `nil`.
+		var globalActor: String?
+		/// Whether the initializer and the hand-written mock spell `globalActor` themselves, beside the type's.
+		var membersSpellGlobalActor = false
+		/// The class the type inherits from, listed before its conformances, whose `init()` its initializer calls, or `nil`.
+		var superclass: String?
 		/// Declarations written before the type's own, in its file.
 		var precedingDeclarations = [String]()
 		/// Modules the type's file imports beyond those of its module's header.
@@ -2999,84 +3051,100 @@ enum GraphFuzzerGenerator {
 	}
 
 	private struct Builder {
-		init(seed: UInt64, features: Set<GraphFuzzerGeneratorFeature>, storesEveryParameter: Bool) {
+		init(seed: UInt64, features: Set<GraphFuzzerGeneratorFeature>, storesEveryParameter: Bool, drawsLargeGraphs: Bool = false) {
+			// A large graph draws from streams of its own, so that the base-large corpus never repeats a base corpus graph at
+			// the same seed; its type names still name `seed`.
+			let drawSeed = drawsLargeGraphs ? seed ^ Self.largeGraphRandomSeedMask : seed
+			self.drawsLargeGraphs = drawsLargeGraphs
 			self.features = features
 			self.storesEveryParameter = storesEveryParameter
-			random = GraphFuzzerRandomNumberGenerator(seed: seed)
-			seamRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.seamRandomSeedMask)
-			spellingRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.spellingRandomSeedMask)
-			aliasSpellingRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.aliasSpellingRandomSeedMask)
-			aliasOnlyReceiverRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.aliasOnlyReceiverRandomSeedMask)
-			uncreatedAliasRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.uncreatedAliasRandomSeedMask)
-			generatedNameRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.generatedNameRandomSeedMask)
-			unbuildableDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.unbuildableDependencyRandomSeedMask)
-			unbuildableDependencyReceiverRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.unbuildableDependencyReceiverRandomSeedMask)
-			unbuildableDependencySiblingReceiverRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.unbuildableDependencySiblingReceiverRandomSeedMask)
-			aliasChainRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.aliasChainRandomSeedMask)
-			siblingAliasChainRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.siblingAliasChainRandomSeedMask)
-			passedLabelRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.passedLabelRandomSeedMask)
-			cycleWalkRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.cycleWalkRandomSeedMask)
-			erasedOptionalRenameRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.erasedOptionalRenameRandomSeedMask)
-			forwardedTupleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.forwardedTupleRandomSeedMask)
-			proofRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.proofRandomSeedMask)
-			holeRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.holeRandomSeedMask)
-			holePassUpRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.holePassUpRandomSeedMask)
-			holeReentryRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.holeReentryRandomSeedMask)
-			holeSelfReentryRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.holeSelfReentryRandomSeedMask)
-			holeRolls = HoleRolls(seed: seed)
-			aliasExtensionRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.aliasExtensionRandomSeedMask)
-			formsRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.formsRandomSeedMask)
-			crossModuleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.crossModuleRandomSeedMask)
-			proofExtensionRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.proofExtensionRandomSeedMask)
-			markerFreeFileRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.markerFreeFileRandomSeedMask)
-			holeProtocolAccessRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.holeProtocolAccessRandomSeedMask)
-			unreadTypeRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.unreadTypeRandomSeedMask)
-			unreadBoundaryRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.unreadBoundaryRandomSeedMask)
-			mockOnlyBlockRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.mockOnlyBlockRandomSeedMask)
-			mockVocabularyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.mockVocabularyRandomSeedMask)
-			cycleParameterRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.cycleParameterRandomSeedMask)
-			forwardedLabelRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.forwardedLabelRandomSeedMask)
-			retentionRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.retentionRandomSeedMask)
-			retentionLoopRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.retentionLoopRandomSeedMask)
-			builderReceivedBesideReceiveLeftNilRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.builderReceivedBesideReceiveLeftNilRandomSeedMask)
-			builderLoopAtTwoLevelsRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.builderLoopAtTwoLevelsRandomSeedMask)
-			sendableOnlyInsideClosureRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.sendableOnlyInsideClosureRandomSeedMask)
-			throwingAutoclosureRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.throwingAutoclosureRandomSeedMask)
-			sendableAutoclosureRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.sendableAutoclosureRandomSeedMask)
-			keywordLabelRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.keywordLabelRandomSeedMask)
+			random = GraphFuzzerRandomNumberGenerator(seed: drawSeed)
+			seamRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.seamRandomSeedMask)
+			spellingRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.spellingRandomSeedMask)
+			aliasSpellingRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.aliasSpellingRandomSeedMask)
+			aliasOnlyReceiverRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.aliasOnlyReceiverRandomSeedMask)
+			uncreatedAliasRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.uncreatedAliasRandomSeedMask)
+			generatedNameRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.generatedNameRandomSeedMask)
+			unbuildableDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.unbuildableDependencyRandomSeedMask)
+			unbuildableDependencyReceiverRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.unbuildableDependencyReceiverRandomSeedMask)
+			unbuildableDependencySiblingReceiverRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.unbuildableDependencySiblingReceiverRandomSeedMask)
+			aliasChainRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.aliasChainRandomSeedMask)
+			siblingAliasChainRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.siblingAliasChainRandomSeedMask)
+			passedLabelRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.passedLabelRandomSeedMask)
+			cycleWalkRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.cycleWalkRandomSeedMask)
+			erasedOptionalRenameRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.erasedOptionalRenameRandomSeedMask)
+			forwardedTupleRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.forwardedTupleRandomSeedMask)
+			proofRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.proofRandomSeedMask)
+			holeRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.holeRandomSeedMask)
+			holePassUpRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.holePassUpRandomSeedMask)
+			holeReentryRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.holeReentryRandomSeedMask)
+			holeSelfReentryRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.holeSelfReentryRandomSeedMask)
+			holeRolls = HoleRolls(seed: drawSeed)
+			aliasExtensionRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.aliasExtensionRandomSeedMask)
+			formsRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.formsRandomSeedMask)
+			crossModuleRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.crossModuleRandomSeedMask)
+			proofExtensionRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.proofExtensionRandomSeedMask)
+			markerFreeFileRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.markerFreeFileRandomSeedMask)
+			holeProtocolAccessRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.holeProtocolAccessRandomSeedMask)
+			unreadTypeRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.unreadTypeRandomSeedMask)
+			unreadBoundaryRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.unreadBoundaryRandomSeedMask)
+			mockOnlyBlockRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.mockOnlyBlockRandomSeedMask)
+			mockVocabularyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.mockVocabularyRandomSeedMask)
+			cycleParameterRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.cycleParameterRandomSeedMask)
+			forwardedLabelRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.forwardedLabelRandomSeedMask)
+			retentionRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.retentionRandomSeedMask)
+			retentionLoopRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.retentionLoopRandomSeedMask)
+			builderReceivedBesideReceiveLeftNilRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.builderReceivedBesideReceiveLeftNilRandomSeedMask)
+			builderLoopAtTwoLevelsRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.builderLoopAtTwoLevelsRandomSeedMask)
+			sendableOnlyInsideClosureRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sendableOnlyInsideClosureRandomSeedMask)
+			throwingAutoclosureRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.throwingAutoclosureRandomSeedMask)
+			sendableAutoclosureRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sendableAutoclosureRandomSeedMask)
+			keywordLabelRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.keywordLabelRandomSeedMask)
 
-			fillCallRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.fillCallRandomSeedMask)
-			carriedLevelRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.carriedLevelRandomSeedMask)
-			passingUpCopyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.passingUpCopyRandomSeedMask)
-			reenteredFillRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.reenteredFillRandomSeedMask)
-			wrapperMixRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.wrapperMixRandomSeedMask)
-			carrierDrawRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.carrierDrawRandomSeedMask)
-			placesOfOneCaseRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.placesOfOneCaseRandomSeedMask)
-			placeStoodForRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.placeStoodForRandomSeedMask)
-			nestedFillHoleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.nestedFillHoleRandomSeedMask)
-			seamRingRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.seamRingRandomSeedMask)
-			nestedCycleHoleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.nestedCycleHoleRandomSeedMask)
-			reenteredPlaceFieldRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.reenteredPlaceFieldRandomSeedMask)
-			reenteredRelayTagRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.reenteredRelayTagRandomSeedMask)
-			repeatedAncestorRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.repeatedAncestorRandomSeedMask)
-			guardedMockParameterRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.guardedMockParameterRandomSeedMask)
-			differingPinsRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.differingPinsRandomSeedMask)
-			wrapperKindsRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.wrapperKindsRandomSeedMask)
-			wrapperKindsWorkerRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.wrapperKindsWorkerRandomSeedMask)
-			actorArgumentRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.actorArgumentRandomSeedMask)
-			actorClassWrapperRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.actorClassWrapperRandomSeedMask)
-			erasedFirstPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.erasedFirstPlaceRandomSeedMask)
-			instantiatedOnlyIfAvailableRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.instantiatedOnlyIfAvailableRandomSeedMask)
-			instantiatedOnlyIfAvailableErasureRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.instantiatedOnlyIfAvailableErasureRandomSeedMask)
-			optionalPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.optionalPlaceRandomSeedMask)
-			nestedCycleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.nestedCycleRandomSeedMask)
-			denseCycleEntryRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.denseCycleEntryRandomSeedMask)
-			perTypePlanRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.perTypePlanRandomSeedMask)
-			perTypePlanJobRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.perTypePlanJobRandomSeedMask)
-			twinRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.twinRandomSeedMask)
-			renamedLazyReaderRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.renamedLazyReaderRandomSeedMask)
-			renameSplitRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.renameSplitRandomSeedMask)
-			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
+			fillCallRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.fillCallRandomSeedMask)
+			carriedLevelRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.carriedLevelRandomSeedMask)
+			passingUpCopyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.passingUpCopyRandomSeedMask)
+			reenteredFillRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.reenteredFillRandomSeedMask)
+			wrapperMixRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.wrapperMixRandomSeedMask)
+			carrierDrawRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.carrierDrawRandomSeedMask)
+			placesOfOneCaseRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.placesOfOneCaseRandomSeedMask)
+			placeStoodForRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.placeStoodForRandomSeedMask)
+			nestedFillHoleRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nestedFillHoleRandomSeedMask)
+			seamRingRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.seamRingRandomSeedMask)
+			nestedCallChainRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nestedCallChainRandomSeedMask)
+			keptDispatcherRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.keptDispatcherRandomSeedMask)
+			twoBodiesLoopRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.twoBodiesLoopRandomSeedMask)
+			nestedCycleHoleRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nestedCycleHoleRandomSeedMask)
+			reenteredPlaceFieldRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.reenteredPlaceFieldRandomSeedMask)
+			reenteredRelayTagRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.reenteredRelayTagRandomSeedMask)
+			repeatedAncestorRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.repeatedAncestorRandomSeedMask)
+			guardedMockParameterRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.guardedMockParameterRandomSeedMask)
+			differingPinsRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.differingPinsRandomSeedMask)
+			wrapperKindsRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.wrapperKindsRandomSeedMask)
+			wrapperKindsWorkerRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.wrapperKindsWorkerRandomSeedMask)
+			actorArgumentRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.actorArgumentRandomSeedMask)
+			actorClassWrapperRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.actorClassWrapperRandomSeedMask)
+			erasedFirstPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.erasedFirstPlaceRandomSeedMask)
+			hiddenAtOneCallRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.hiddenAtOneCallRandomSeedMask)
+			instantiatedOnlyIfAvailableRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.instantiatedOnlyIfAvailableRandomSeedMask)
+			instantiatedOnlyIfAvailableErasureRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.instantiatedOnlyIfAvailableErasureRandomSeedMask)
+			homeBesidePassedLabelRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.homeBesidePassedLabelRandomSeedMask)
+			optionalPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.optionalPlaceRandomSeedMask)
+			nestedCycleRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nestedCycleRandomSeedMask)
+			nestedCycleFormRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nestedCycleFormRandomSeedMask)
+			denseCycleEntryRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.denseCycleEntryRandomSeedMask)
+			selfLoopRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.selfLoopRandomSeedMask)
+			perTypePlanRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.perTypePlanRandomSeedMask)
+			perTypePlanJobRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.perTypePlanJobRandomSeedMask)
+			twinRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.twinRandomSeedMask)
+			renamedLazyReaderRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.renamedLazyReaderRandomSeedMask)
+			renameSplitRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.renameSplitRandomSeedMask)
+			lazyInstanceNamedApartRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.lazyInstanceNamedApartRandomSeedMask)
+			mainActorBuilderRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.mainActorBuilderRandomSeedMask)
+			cycleMockBindingsRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.cycleMockBindingsRandomSeedMask)
+			sendableChildWithDefaultRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sendableChildWithDefaultRandomSeedMask)
+			namedCyclePollRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.namedCyclePollRandomSeedMask)
+			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
 			let sendabilityRoll = random.integer(in: 0...99)
@@ -3087,7 +3155,7 @@ enum GraphFuzzerGenerator {
 			} else {
 				.nonSendable
 			}
-			typeCount = random.integer(in: 3...7)
+			typeCount = random.integer(in: drawsLargeGraphs ? 6...7 : 3...7)
 			lazyPercent = random.element(of: [25, 50, 75])
 		}
 
@@ -3160,6 +3228,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingActorArgumentShapes(to: finalDeclarations)
 			finalDeclarations = addingDependencyInstantiatedOnlyIfAvailable(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingHomeBesidePassedLabel(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingTypeBuiltAgainThroughSecondLazyCycle(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingScreensLaidOutFromPerTypePlan(to: finalDeclarations)
@@ -3174,7 +3244,21 @@ enum GraphFuzzerGenerator {
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingMockRootEnteringDenseCycleTwice(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingPromotedLoopMemberBuildingItselfAgain(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingErasedBuilderFirstReachingMockedType(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingSubtreeSeeingRedeclaredLabelApart(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingLazyInstanceReadBesideLabelNamedApart(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingMainActorBuilderPassedFromPreview(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingRootDeclaringWhatCycleMockBinds(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingTypeBuildingItselfBesideSendableChildWithDefault(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingSendableAutoclosureBeneathNamedCycle(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3206,24 +3290,28 @@ enum GraphFuzzerGenerator {
 				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
 				finalDeclarations = addingCarrierShapes(to: finalDeclarations)
 				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
-				if !omitsDrawsOlderReleasesReject {
-					finalDeclarations = addingOptionalPlaceShapes(to: finalDeclarations)
-				}
+				finalDeclarations = addingOptionalPlaceShapes(to: finalDeclarations)
 				finalDeclarations = addingNestedCycleHoleShapes(to: finalDeclarations)
 				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
 				finalDeclarations = addingPlacesOfOneCaseShapes(to: finalDeclarations)
 				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
 				// Every release rejects its shapes, so release acceptance, which would compare nothing of the graph, leaves it out.
-				if !omitsDrawsOlderReleasesReject {
+				if !omitsDrawsLastReleaseRejects {
 					finalDeclarations = addingPlaceStoodForShapes(to: finalDeclarations)
 				}
 				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
 				finalDeclarations = addingNestedFillHoleShapes(to: finalDeclarations)
 				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
-				// Every release before the fix rejects it, so release acceptance leaves it out.
-				if !omitsDrawsOlderReleasesReject {
+				// Every release before the fix, 2.4.6 among them, rejects it, so release acceptance leaves it out.
+				if !omitsDrawsLastReleaseRejects {
 					finalDeclarations = addingSeamRingShapes(to: finalDeclarations)
 				}
+				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
+				finalDeclarations = addingNestedCallChainShapes(to: finalDeclarations)
+				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
+				finalDeclarations = addingDispatcherKeptBesideFills(to: finalDeclarations)
+				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
+				finalDeclarations = addingSeamCallLoopBuiltInTwoBodies(to: finalDeclarations)
 				presentModules = Set(finalDeclarations.compactMap(\.module))
 			}
 			// Left out after every draw, so that the graph without its second place is drawn, and split, as the graph with it.
@@ -3501,6 +3589,7 @@ enum GraphFuzzerGenerator {
 		private static let throwingAutoclosureRandomSeedMask: UInt64 = 0x5468726F77417574
 		/// The stream of the extension's `@Sendable` `@autoclosure` parameter.
 		private static let sendableAutoclosureRandomSeedMask: UInt64 = 0x53656E6441757463
+		private static let largeGraphRandomSeedMask: UInt64 = 0x4C61726765477270
 
 		/// The name of a helper type the `Sendable` builder motif declares, which is never `Sendable`.
 		private func nonSendableHelperTypeName(_ name: String) -> String {
@@ -3569,11 +3658,14 @@ enum GraphFuzzerGenerator {
 		private(set) var drawnHolePlaces = [GraphFuzzerDrawnHolePlace]()
 		/// Whether `build()` leaves out `secondHolePlace`, after every draw, so that the graph is drawn as with it.
 		var omitsSecondHolePlace = false
-		/// Whether `build()` leaves out the draws of features 2.3.0 rejects – `@Instantiated(onlyIfAvailable: true)`
-		/// (`addingDependencyInstantiatedOnlyIfAvailable`, `addingOptionalPlaceShapes`) and actors
-		/// (`addingActorArgumentShapes`) – and the shapes every release rejects (`addingPlaceStoodForShapes`), for release
-		/// acceptance (`GraphFuzzerGenerator.releaseAcceptanceFixture`).
-		var omitsDrawsOlderReleasesReject = false
+		/// Whether `build()` leaves out the draws of shapes the last release rejects – the shapes every release rejects
+		/// (`addingPlaceStoodForShapes`) and the seam rings 2.4.6 rejects (`addingSeamRingShapes`) – for release acceptance
+		/// (`GraphFuzzerGenerator.releaseAcceptanceFixture`).
+		var omitsDrawsLastReleaseRejects = false
+		/// Whether the graph draws six or seven types rather than three to seven, as the refusal hunts that found what the
+		/// corpora missed drew them, for release acceptance's `base-large` corpus, whose draws come from streams of their own
+		/// (`largeGraphRandomSeedMask`), so that it never repeats a base graph; no corpus graph changes.
+		let drawsLargeGraphs: Bool
 		/// The property `addingHoleShapes` adds that is a second path to a type that already holds a place on another path,
 		/// on a type that holds a place without it – by its type's name and its label – which the second-path oracle removes
 		/// (`GraphFuzzerGenerator.fixtureWithoutSecondPath`).
@@ -3651,6 +3743,13 @@ enum GraphFuzzerGenerator {
 		private var nestedFillHoleRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingSeamRingShapes`' choices.
 		private var seamRingRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingNestedCallChainShapes`' choices.
+		private var nestedCallChainRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingDispatcherKeptBesideFills`' choices: whether a split graph gains `KeptHome`'s tree, and its rolls.
+		private var keptDispatcherRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingSeamCallLoopBuiltInTwoBodies`' choices: whether a split graph gains `TwiceRoot`'s tree, and its
+		/// rolls.
+		private var twoBodiesLoopRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingNestedCycleHoleShapes`' choices: whether a split graph gains `NestHoleHome`'s tree, a place on
 		/// a type a second lazy cycle builds again, and its rolls.
 		private var nestedCycleHoleRandom: GraphFuzzerRandomNumberGenerator
@@ -3679,21 +3778,33 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingErasedBuilderFirstReachingMockedType`'s choices: whether a graph gains `ErasedFirstHost`'s tree,
 		/// and every shape of that tree.
 		private var erasedFirstPlaceRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingSubtreeSeeingRedeclaredLabelApart`'s choices: whether a graph gains `HiddenCallRoot`'s tree, and
+		/// every shape of that tree.
+		private var hiddenAtOneCallRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingDependencyInstantiatedOnlyIfAvailable`'s choices: whether a graph gains `IfAvailableRoot`'s
 		/// tree, and every shape of that tree.
 		private var instantiatedOnlyIfAvailableRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only whether `addingDependencyInstantiatedOnlyIfAvailable`'s fulfilled token is erased, so that every other
 		/// choice of the draw is drawn as before.
 		private var instantiatedOnlyIfAvailableErasureRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingHomeBesidePassedLabel`'s choices: whether a graph gains `HomeScreen`'s tree, and every shape of
+		/// that tree.
+		private var homeBesidePassedLabelRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingOptionalPlaceShapes`' choices: whether a split graph gains `OptionalPlaceRoot`'s tree, and every
 		/// shape of that tree.
 		private var optionalPlaceRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingTypeBuiltAgainThroughSecondLazyCycle`'s choices: whether a graph gains `NestRoot`'s tree, and
 		/// every shape of that tree.
 		private var nestedCycleRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only the forms in which `addingTypeBuiltAgainThroughSecondLazyCycle` declares `nestLabel`, after its other
+		/// choices, so that the graphs it draws keep every other shape.
+		private var nestedCycleFormRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingMockRootEnteringDenseCycleTwice`'s choices: whether a graph gains `DenseRoot`'s tree, and every
 		/// shape of that tree.
 		private var denseCycleEntryRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingPromotedLoopMemberBuildingItselfAgain`'s choices: whether a graph gains `SelfLoopRoot`'s tree, and
+		/// every shape of that tree.
+		private var selfLoopRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingScreensLaidOutFromPerTypePlan`'s choices: whether a graph gains `PlanRoot`'s tree, and every
 		/// shape of that tree.
 		private var perTypePlanRandom: GraphFuzzerRandomNumberGenerator
@@ -3708,6 +3819,21 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingRenameFulfilledByValueAndWrapper`'s choices: whether a graph gains `RenameSplitRoot`'s tree, and
 		/// every shape of that tree.
 		private var renameSplitRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingLazyInstanceReadBesideLabelNamedApart`'s choices: whether a graph gains `ApartScreen`'s tree,
+		/// and every shape of that tree.
+		private var lazyInstanceNamedApartRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingMainActorBuilderPassedFromPreview`'s choices: whether a graph gains `MainLoader`'s mocks, and
+		/// every shape of them.
+		private var mainActorBuilderRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingRootDeclaringWhatCycleMockBinds`'s choices: whether a graph gains `FoldRoot`'s tree, and the
+		/// order of each of its types' properties.
+		private var cycleMockBindingsRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingTypeBuildingItselfBesideSendableChildWithDefault`'s choices: whether a graph gains
+		/// `SelfScreen`'s tree, and every shape of it.
+		private var sendableChildWithDefaultRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingSendableAutoclosureBeneathNamedCycle`'s choices: whether a graph gains `PollRoot`'s tree, and
+		/// every shape of it.
+		private var namedCyclePollRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -8593,7 +8719,7 @@ enum GraphFuzzerGenerator {
 		/// mock's overrides, which a lazy builder reading them joined, so the compile is the oracle. No root reaches the tree.
 		/// `actorArgumentRandom` draws only for this pass, after every other, and only in the base corpus.
 		private mutating func addingActorArgumentShapes(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
-			guard !omitsDrawsOlderReleasesReject, features.isEmpty, actorArgumentRandom.percentChance(16), sendability != .sendable else { return declarations }
+			guard features.isEmpty, actorArgumentRandom.percentChance(16), sendability != .sendable else { return declarations }
 			var declarations = declarations
 			let wrapper = actorArgumentRandom.percentChance(50) ? "Instantiator" : "LazilyInstantiated"
 			let throughHelper = actorArgumentRandom.percentChance(50)
@@ -8669,7 +8795,7 @@ enum GraphFuzzerGenerator {
 		/// compile and the value oracle's mirror of the host judge it. `actorClassWrapperRandom` draws only for this pass,
 		/// after every other, and only in the base corpus.
 		private mutating func addingActorAndClassBuildingSameWrapper(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
-			guard !omitsDrawsOlderReleasesReject, features.isEmpty, actorClassWrapperRandom.percentChance(12), sendability != .sendable else { return declarations }
+			guard features.isEmpty, actorClassWrapperRandom.percentChance(12), sendability != .sendable else { return declarations }
 			var declarations = declarations
 			let wrapperKind = actorClassWrapperRandom.integer(in: 0...2)
 			let storeComesFirst = actorClassWrapperRandom.percentChance(50)
@@ -8741,9 +8867,10 @@ enum GraphFuzzerGenerator {
 		/// place first, the order in which a mock's builder home of the screen once took the existential for its return
 		/// type, so the home returned `any ErasedFirstScreenApi` where the screen's `mock()` returns the screen, which does not
 		/// compile. No root reaches the tree, so the compile and the value oracle's mirror of each mock judge it.
-		/// `erasedFirstPlaceRandom` draws only for this pass, after every other, and only in the base corpus.
+		/// `erasedFirstPlaceRandom` draws only for this pass, after every other, and only in the base corpus. No release is
+		/// known to reject the shape, so the release acceptance fixture draws it too, and its run judges it.
 		private mutating func addingErasedBuilderFirstReachingMockedType(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
-			guard !omitsDrawsOlderReleasesReject, features.isEmpty, erasedFirstPlaceRandom.percentChance(12) else { return declarations }
+			guard features.isEmpty, erasedFirstPlaceRandom.percentChance(12) else { return declarations }
 			// Every roll is made before any is read, so that each draws as it does whatever the others draw.
 			let hostHoldsValueToo = erasedFirstPlaceRandom.percentChance(50)
 			let erasedComesFirst = erasedFirstPlaceRandom.percentChance(70)
@@ -8793,6 +8920,59 @@ enum GraphFuzzerGenerator {
 
 		private static let erasedFirstPlaceRandomSeedMask: UInt64 = 0x4572617365644669
 
+		// MARK: A subtree two calls see a redeclared label apart in
+
+		/// The base corpus's draw of one type's subtree that two calls see a label apart in, where the label is declared again
+		/// on the way to one of them. `HiddenCallRoot`, whose mock is generated, builds `HiddenCallFirst` and
+		/// `HiddenCallSecond`, in either order. `HiddenCallFirst` builds `HiddenCallHolder` through an instantiator, so its
+		/// subtree sees the mock root's `hiddenCallHolder`; `HiddenCallSecond` builds it by value as `hiddenCallHolder`,
+		/// which hides the mock root's from everything the holder builds while it is being built. The holder builds
+		/// `HiddenCallBadge`, by value or through an instantiator, which receives `hiddenCallHolder` only if available: the
+		/// root's override beneath `HiddenCallFirst`, `nil` beneath `HiddenCallSecond`. Facts that fold what a subtree reads
+		/// from above see no read of the label in `HiddenCallSecond`, which declares it, though its call decides what the
+		/// badge beneath sees (seed in `SafeDIToolGraphFuzzerHiddenAtOneCallTests`). In `Sendable` graphs, and in half the
+		/// mixed ones, the instantiators are `Sendable`. No root reaches the tree, so the compile and the value oracle's mirror
+		/// of the mock judge it. `hiddenAtOneCallRandom` draws only for this pass, after every other, and only in the base
+		/// corpus.
+		private mutating func addingSubtreeSeeingRedeclaredLabelApart(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, hiddenAtOneCallRandom.percentChance(8) else { return declarations }
+			// Every roll is made before any is read, so that each draws as it does whatever the others draw.
+			let secondComesFirst = hiddenAtOneCallRandom.percentChance(50)
+			let badgeThroughInstantiator = hiddenAtOneCallRandom.percentChance(60)
+			let sendableRoll = hiddenAtOneCallRandom.percentChance(50)
+			let isSendable = switch sendability {
+			case .nonSendable: false
+			case .sendable: true
+			case .mixed: sendableRoll
+			}
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func declaration(_ name: String, generatesMock: Bool = false, _ properties: [PropertyDeclaration]) -> TypeDeclaration {
+				TypeDeclaration(
+					name: "\(prefix)\(name)",
+					instantiableArguments: generatesMock ? ["generateMock: true"] : [],
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: conformances,
+				)
+			}
+			let instantiator = isSendable ? "SendableInstantiator" : "Instantiator"
+			let holderName = "\(prefix)HiddenCallHolder"
+			let badgeName = "\(prefix)HiddenCallBadge"
+			var declarations = declarations
+			declarations.append(declaration("HiddenCallBadge", [PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "hiddenCallHolder", type: holderName + "?")]))
+			declarations.append(declaration("HiddenCallHolder", [badgeThroughInstantiator
+					? PropertyDeclaration(attribute: "@Instantiated", label: "hiddenCallBadgeBuilder", type: "\(instantiator)<\(badgeName)>")
+					: PropertyDeclaration(attribute: "@Instantiated", label: "hiddenCallBadge", type: badgeName)]))
+			declarations.append(declaration("HiddenCallFirst", [PropertyDeclaration(attribute: "@Instantiated", label: "hiddenCallHolderBuilder", type: "\(instantiator)<\(holderName)>")]))
+			declarations.append(declaration("HiddenCallSecond", [PropertyDeclaration(attribute: "@Instantiated", label: "hiddenCallHolder", type: holderName)]))
+			let first = PropertyDeclaration(attribute: "@Instantiated", label: "hiddenCallFirst", type: "\(prefix)HiddenCallFirst")
+			let second = PropertyDeclaration(attribute: "@Instantiated", label: "hiddenCallSecond", type: "\(prefix)HiddenCallSecond")
+			declarations.append(declaration("HiddenCallRoot", generatesMock: true, secondComesFirst ? [second, first] : [first, second]))
+			return declarations
+		}
+
+		private static let hiddenAtOneCallRandomSeedMask: UInt64 = 0x48696464656E4361
+
 		// MARK: A dependency instantiated only if available
 
 		/// The base corpus's draw of `@Instantiated(onlyIfAvailable: true)`. `IfAvailableRoot`, a root, instantiates
@@ -8809,7 +8989,7 @@ enum GraphFuzzerGenerator {
 		/// its optionality, as production does (`AnyT?(…)` does not compile). The compile and the value oracles judge the
 		/// tree. `instantiatedOnlyIfAvailableRandom` draws only for this pass, after every other, and only in the base corpus.
 		private mutating func addingDependencyInstantiatedOnlyIfAvailable(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
-			guard !omitsDrawsOlderReleasesReject, features.isEmpty, instantiatedOnlyIfAvailableRandom.percentChance(16) else { return declarations }
+			guard features.isEmpty, instantiatedOnlyIfAvailableRandom.percentChance(16) else { return declarations }
 			var declarations = declarations
 			let tokenComesFirst = instantiatedOnlyIfAvailableRandom.percentChance(50)
 			let leafRequiresToken = instantiatedOnlyIfAvailableRandom.percentChance(40)
@@ -8865,6 +9045,70 @@ enum GraphFuzzerGenerator {
 		private static let instantiatedOnlyIfAvailableRandomSeedMask: UInt64 = 0x4966417661696C21
 		private static let instantiatedOnlyIfAvailableErasureRandomSeedMask: UInt64 = 0x4966417661696C45
 
+		// MARK: A mock home beside a label its module's pass hands as a parameter
+
+		/// The base corpus's draw, in one graph of twenty-five, of a type a mock builds in a home of its own
+		/// (`__safeDI_mockBuilder…`, a type with no mock of its own in its first caller's module, whose initializer takes a
+		/// default-valued parameter), whose function the module's pass places beside the function of the type that builds
+		/// it, which hands it a label the type's own row captures. `HomeScreen`, mocked, instantiates `HomeWidget`, which
+		/// instantiates `homeToken: HomeToken`, and `HomeSection`, in either order; `HomeSection` instantiates `HomePanel`,
+		/// which instantiates `homeApi: any HomeApi`, or `homeImpl: HomeImpl` itself, and receives `homeToken: HomeToken?`
+		/// only if available; `HomeImpl`, which fulfills `HomeApi`, receives it too. `HomeToken`, and mostly `HomeImpl`, take
+		/// a default-valued `homeName`, so the mock builds them in homes. Now and then `HomeHub`, mocked too, instantiates
+		/// `HomeScreen`, so that a second mock calls the homes. The home of `HomeImpl` once declared `homeToken` twice, as a
+		/// label its row captures and as a parameter of the pass's function, and the mock did not compile (gen3 seed 1774);
+		/// with that fix reverted, seeds 8, 170, 624 and 652 fail to compile ("invalid redeclaration of 'homeToken'").
+		/// `homeBesidePassedLabelRandom` draws only for this pass, after every other, and only in the base corpus.
+		private mutating func addingHomeBesidePassedLabel(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, homeBesidePassedLabelRandom.percentChance(4) else { return declarations }
+			var declarations = declarations
+			let widgetComesFirst = homeBesidePassedLabelRandom.percentChance(60)
+			let panelInstantiatesProtocol = homeBesidePassedLabelRandom.percentChance(70)
+			let implTakesDefault = homeBesidePassedLabelRandom.percentChance(80)
+			let hubCallsScreen = homeBesidePassedLabelRandom.percentChance(50)
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func append(_ name: String, arguments: [String] = [], _ properties: [PropertyDeclaration], defaultValued: Bool = false) {
+				var declaration = TypeDeclaration(
+					name: "\(prefix)\(name)",
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: conformances,
+				)
+				if defaultValued {
+					declaration.defaultValuedParameters = [ParameterDeclaration(name: "homeName", type: "String", defaultValue: "\"\"")]
+				}
+				declarations.append(declaration)
+			}
+			let tokenName = "\(prefix)HomeToken"
+			let apiName = "\(prefix)HomeApi"
+			let implName = "\(prefix)HomeImpl"
+			let tokenReceive = PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "homeToken", type: tokenName + "?")
+			append("HomeToken", [], defaultValued: true)
+			append("HomeImpl", arguments: panelInstantiatesProtocol ? ["fulfillingAdditionalTypes: [\(apiName).self]"] : [], [tokenReceive], defaultValued: implTakesDefault)
+			if panelInstantiatesProtocol {
+				declarations[declarations.count - 1].additionalConformances.append(apiName)
+				declarations[declarations.count - 1].precedingDeclarations.append("public protocol \(apiName)\(helperTypesAreSendable ? ": Sendable" : "") {}")
+			}
+			append("HomePanel", [
+				panelInstantiatesProtocol
+					? PropertyDeclaration(attribute: "@Instantiated", label: "homeApi", type: "any \(apiName)")
+					: PropertyDeclaration(attribute: "@Instantiated", label: "homeImpl", type: implName),
+				tokenReceive,
+			])
+			append("HomeSection", [PropertyDeclaration(attribute: "@Instantiated", label: "homePanel", type: "\(prefix)HomePanel")])
+			append("HomeWidget", [PropertyDeclaration(attribute: "@Instantiated", label: "homeToken", type: tokenName)])
+			let widget = PropertyDeclaration(attribute: "@Instantiated", label: "homeWidget", type: "\(prefix)HomeWidget")
+			let section = PropertyDeclaration(attribute: "@Instantiated", label: "homeSection", type: "\(prefix)HomeSection")
+			append("HomeScreen", arguments: ["generateMock: true"], widgetComesFirst ? [widget, section] : [section, widget])
+			if hubCallsScreen {
+				append("HomeHub", arguments: ["generateMock: true"], [PropertyDeclaration(attribute: "@Instantiated", label: "homeScreen", type: "\(prefix)HomeScreen")])
+			}
+			return declarations
+		}
+
+		private static let homeBesidePassedLabelRandomSeedMask: UInt64 = 0x486F6D6550617373
+
 		// MARK: A type built again through a second lazy cycle
 
 		/// The base corpus's draw, in one graph of twenty-five, of two lazy cycles that share a type, with a label declared
@@ -8887,6 +9131,20 @@ enum GraphFuzzerGenerator {
 			let hasThirdCycle = nestedCycleRandom.percentChance(33)
 			let receivesOnlyIfAvailable = nestedCycleRandom.percentChance(25)
 			let instantiator = sendability == .sendable ? "SendableInstantiator" : "Instantiator"
+			// Each declaration of the label by value or lazily, so that the reader, built beneath both, reads the instance
+			// of the nearest one in either form (R48: the root's lazy label read beneath a redeclarer's plain one).
+			let lazyWrapper = sendability == .sendable ? "SendableLazilyInstantiated" : "LazilyInstantiated"
+			// Every roll is made before any is read, so that each draws as it does whatever the others draw.
+			let rootDeclaresLazily = nestedCycleFormRandom.percentChance(50)
+			let redeclarerLazilyRoll = nestedCycleFormRandom.percentChance(50)
+			// C1's repro of R48: the closer builds the shared type itself, and the root builds it by value too.
+			let redeclarerBuildsOuter = nestedCycleFormRandom.percentChance(50)
+			let rootBuildsOuterByValueRoll = nestedCycleFormRandom.percentChance(50)
+			// Beside a root that declares the label lazily, the redeclarer declares it by value and the root does not also
+			// build `NestOuter` by value: with either, a mock laid out from node records builds otherwise than the tree's
+			// mock, or two runs of the tool differ, which no known issue may list, so those forms wait for their fix.
+			let redeclarerDeclaresLazily = redeclarerLazilyRoll && !rootDeclaresLazily
+			let rootBuildsOuterByValue = rootBuildsOuterByValueRoll && !rootDeclaresLazily
 			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
 			func append(_ name: String, isRoot: Bool = false, _ properties: [PropertyDeclaration]) {
 				declarations.append(TypeDeclaration(
@@ -8901,7 +9159,9 @@ enum GraphFuzzerGenerator {
 				PropertyDeclaration(attribute: "@Instantiated", label: label, type: "\(instantiator)<\(prefix)\(name)>")
 			}
 			let labelName = "\(prefix)NestLabel"
-			let label = PropertyDeclaration(attribute: "@Instantiated", label: "nestLabel", type: labelName)
+			func label(lazily: Bool) -> PropertyDeclaration {
+				PropertyDeclaration(attribute: "@Instantiated", label: "nestLabel", type: lazily ? "\(lazyWrapper)<\(labelName)>" : labelName)
+			}
 			append(labelName, [])
 			append("\(prefix)NestReader", [receivesOnlyIfAvailable
 					? PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "nestLabel", type: labelName + "?")
@@ -8913,12 +9173,15 @@ enum GraphFuzzerGenerator {
 			if hasThirdCycle {
 				append("\(prefix)NestThird", [builder("nestRedeclarerBuilder", of: "NestRedeclarer"), builder("nestInnerBuilder", of: "NestInner")])
 			}
-			append("\(prefix)NestRedeclarer", [label, hasThirdCycle ? builder("nestThirdBuilder", of: "NestThird") : builder("nestInnerBuilder", of: "NestInner")])
-			append("\(prefix)NestRoot", isRoot: true, (receivesOnlyIfAvailable ? [] : [label]) + [builder("nestOuterBuilder", of: "NestOuter")])
+			append("\(prefix)NestRedeclarer", [label(lazily: redeclarerDeclaresLazily), hasThirdCycle ? builder("nestThirdBuilder", of: "NestThird") : builder("nestInnerBuilder", of: "NestInner")]
+				+ (redeclarerBuildsOuter ? [builder("nestOuterBuilder", of: "NestOuter")] : []))
+			append("\(prefix)NestRoot", isRoot: true, (receivesOnlyIfAvailable ? [] : [label(lazily: rootDeclaresLazily)]) + [builder("nestOuterBuilder", of: "NestOuter")]
+				+ (rootBuildsOuterByValue ? [PropertyDeclaration(attribute: "@Instantiated", label: "nestOuter", type: "\(prefix)NestOuter")] : []))
 			return declarations
 		}
 
 		private static let nestedCycleRandomSeedMask: UInt64 = 0x6E657374437963
+		private static let nestedCycleFormRandomSeedMask: UInt64 = 0x6E657374466F726D
 
 		/// Adds, to one base corpus graph in twenty-five, `DenseRoot`'s tree: a mocked root that enters one dense cycle at
 		/// two members, at the root and beneath it. `DenseRoot`, declared with `generateMock: true`, opens `Dense0` through an
@@ -8981,6 +9244,56 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let denseCycleEntryRandomSeedMask: UInt64 = 0x64656E7365456E74
+
+		// MARK: A promoted loop member that builds itself again
+
+		/// Adds, to one base corpus graph of non-`Sendable` types in twenty-five, `SelfLoopRoot`'s tree. `SelfLoopRoot`,
+		/// declared with `generateMock: true`, builds `SelfLoopMember` and `SelfLoopMate` through erased builders whose values
+		/// wrap them (`AnySelfLoopMember`, `AnySelfLoopMate`); `SelfLoopMember` receives `selfLoopMateBuilder` and
+		/// `SelfLoopMate` receives `selfLoopMemberBuilder`, which nothing above declares, so the mock promotes both to its root,
+		/// where they make a loop of builders. `SelfLoopMember` opens `SelfLoopOpener`, which opens `SelfLoopRoot` again and
+		/// now and then forwards it, so `SelfLoopMember`'s function makes `selfLoopMemberBuilder` again beside its mate. Each
+		/// type's properties are in an order of their own. `selfLoopRandom` draws only for this pass, after every other, and
+		/// only in the base corpus.
+		private mutating func addingPromotedLoopMemberBuildingItselfAgain(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability == .nonSendable, selfLoopRandom.percentChance(4), GraphFuzzerGenerator.drawsPromotedLoopMemberBuildingItselfAgain else { return declarations }
+			var declarations = declarations
+			let prefix = prefix
+			func append(_ name: String, arguments: [String] = [], _ properties: [PropertyDeclaration], additionalDeclarations: [String] = []) {
+				var properties = properties
+				// Each type's properties in an order of their own, so that no order the walk relies on is always drawn.
+				for index in properties.indices.reversed() {
+					properties.swapAt(index, selfLoopRandom.integer(in: 0...index))
+				}
+				var declaration = TypeDeclaration(name: "\(prefix)\(name)", instantiableArguments: arguments, properties: properties, declaresHelperTypes: false)
+				declaration.additionalDeclarations = additionalDeclarations
+				declarations.append(declaration)
+			}
+			func wrapper(of name: String) -> String {
+				"public final class \(prefix)Any\(name) {\n\tpublic init(_ value: \(prefix)\(name)) {\n\t\tself.value = value\n\t}\n\n\tpublic let value: \(prefix)\(name)\n}"
+			}
+			let forwardsRoot = selfLoopRandom.percentChance(50)
+			var openerProperties = [PropertyDeclaration(attribute: "@Instantiated", label: "selfLoopRootBuilder", type: "Instantiator<\(prefix)SelfLoopRoot>")]
+			if forwardsRoot {
+				openerProperties.append(PropertyDeclaration(attribute: "@Forwarded", label: "selfLoopRoot", type: "\(prefix)SelfLoopRoot"))
+			}
+			append("SelfLoopOpener", openerProperties)
+			append("SelfLoopMember", [
+				PropertyDeclaration(attribute: "@Instantiated", label: "selfLoopOpenerBuilder", type: "Instantiator<\(prefix)SelfLoopOpener>"),
+				PropertyDeclaration(attribute: "@Received", label: "selfLoopMateBuilder", type: "Instantiator<\(prefix)SelfLoopMate>"),
+			], additionalDeclarations: [wrapper(of: "SelfLoopMember")])
+			append("SelfLoopMate", [
+				PropertyDeclaration(attribute: "@Received", label: "selfLoopMemberBuilder", type: "Instantiator<\(prefix)SelfLoopMember>"),
+			], additionalDeclarations: [wrapper(of: "SelfLoopMate")])
+			append("SelfLoopRoot", arguments: ["generateMock: true"], [
+				PropertyDeclaration(attribute: "@Instantiated(fulfilledByType: \"\(prefix)SelfLoopMember\", erasedToConcreteExistential: true)", label: "anySelfLoopMemberBuilder", type: "ErasedInstantiator<(), \(prefix)AnySelfLoopMember>"),
+				PropertyDeclaration(attribute: "@Instantiated(fulfilledByType: \"\(prefix)SelfLoopMate\", erasedToConcreteExistential: true)", label: "anySelfLoopMateBuilder", type: "ErasedInstantiator<(), \(prefix)AnySelfLoopMate>"),
+			])
+			return declarations
+		}
+
+		/// "selfLoop" in ASCII.
+		private static let selfLoopRandomSeedMask: UInt64 = 0x73656C664C6F6F70
 
 		// MARK: Screens laid out from the per-type plan
 
@@ -9266,6 +9579,294 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let renamedLazyReaderRandomSeedMask: UInt64 = 0x52656E4C617A79
+
+		// MARK: A lazy instance read beside a label its mock names apart
+
+		/// The base corpus's draw, in one graph of sixteen, of a rename of a lazy instance whose label a mock names apart.
+		/// `ApartScreen`, whose mock is generated, instantiates or receives `apartValue` as an `ApartLegacy` and receives
+		/// `ApartLogger` and `ApartTracker` (built beneath the screen, a type receiving `apartValue` in another form would be
+		/// hidden by the screen's, which the plugin rejects). The tracker receives `apartValue` as a
+		/// `LazilyInstantiated<ApartValue>` (its `Sendable` kind in a `Sendable` graph), which the mock promotes and names
+		/// apart from the screen's `ApartLegacy`. The logger receives the same wrapper only if available, as an optional,
+		/// and renames its instance, `@Received(fulfilledByDependencyNamed: "apartValue", ofType: ApartValue.self)`. The
+		/// rename must read the instance through the wrapper the mock names apart, never through the logger's optional
+		/// binding, which does not compile. The logger's and the screen's properties come in orders of their own.
+		/// `lazyInstanceNamedApartRandom` draws only for this pass, after every other, and only in the base corpus.
+		private mutating func addingLazyInstanceReadBesideLabelNamedApart(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, lazyInstanceNamedApartRandom.percentChance(6) else { return declarations }
+			var declarations = declarations
+			let screenInstantiatesLegacy = lazyInstanceNamedApartRandom.percentChance(50)
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func append(_ name: String, arguments: [String] = [], _ properties: [PropertyDeclaration]) {
+				var properties = properties
+				for index in properties.indices.reversed() {
+					properties.swapAt(index, lazyInstanceNamedApartRandom.integer(in: 0...index))
+				}
+				declarations.append(TypeDeclaration(
+					name: "\(prefix)\(name)",
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: conformances,
+				))
+			}
+			let valueName = "\(prefix)ApartValue"
+			let wrapped = "\(lazilyInstantiatedWrapper(isSendable: sendability == .sendable))<\(valueName)>"
+			append("ApartValue", [])
+			append("ApartLegacy", [])
+			append("ApartTracker", [PropertyDeclaration(attribute: "@Received", label: "apartValue", type: wrapped)])
+			append("ApartLogger", [
+				PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "apartValue", type: "\(wrapped)?"),
+				PropertyDeclaration(attribute: "@Received(fulfilledByDependencyNamed: \"apartValue\", ofType: \(valueName).self)", label: "apartRenamed", type: valueName),
+			])
+			append("ApartScreen", arguments: ["generateMock: true"], [
+				PropertyDeclaration(attribute: screenInstantiatesLegacy ? "@Instantiated" : "@Received", label: "apartValue", type: "\(prefix)ApartLegacy"),
+				PropertyDeclaration(attribute: "@Received", label: "apartLogger", type: "\(prefix)ApartLogger"),
+				PropertyDeclaration(attribute: "@Received", label: "apartTracker", type: "\(prefix)ApartTracker"),
+			])
+			return declarations
+		}
+
+		private static let lazyInstanceNamedApartRandomSeedMask: UInt64 = 0x4170617274
+
+		// MARK: A main-actor builder a preview passes
+
+		/// The base corpus's draw, in one graph of sixteen, of a closure a `@MainActor` preview passes for the builder of a
+		/// main-actor type that an actor's mock builds, which makes the type's override `@Sendable`. `MainLoader` is a
+		/// `@MainActor` class whose `mockAttributes` spell the main actor, now and then with a hand-written mock.
+		/// `MainLibrary`, an actor whose mock spells the main actor too, instantiates it, and so does a second mocked type:
+		/// - in one arm `MainShelf`, a `@MainActor` class whose mock spells the main actor, so every mock that builds the
+		///   loader spells it, while the loader's initializer and mock spell nothing of their own;
+		/// - in the other `MainScreen`, main-actor only through its superclass `MainScreenBase` and spelling no
+		///   `mockAttributes`, while the loader's initializer and hand-written mock spell `@MainActor` themselves.
+		/// The preview, which the compile adds beside the generated code (`GraphFuzzerMainActorPreview`), passes closures
+		/// that touch main-actor state, `MainPainter`'s, so they compile only where the builder is isolated to the main
+		/// actor, as 2.2.0 typed it and 2.4.5 did not. `mainActorBuilderRandom` draws only for this pass, after every
+		/// other, and only in the base corpus. A fixture drawn for comparison with an older release omits it, since 2.3.0
+		/// rejects its actor.
+		private mutating func addingMainActorBuilderPassedFromPreview(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, mainActorBuilderRandom.percentChance(6) else { return declarations }
+			var declarations = declarations
+			let constructionsSpellIsolation = mainActorBuilderRandom.percentChance(50)
+			let hasHandWrittenMock = mainActorBuilderRandom.percentChance(50)
+			let loaderName = "\(prefix)MainLoader"
+			let painterName = "\(prefix)MainPainter"
+			let libraryName = "\(prefix)MainLibrary"
+			let secondName = constructionsSpellIsolation ? "\(prefix)MainScreen" : "\(prefix)MainShelf"
+			let loaderProperty = PropertyDeclaration(attribute: "@Instantiated", label: "mainLoader", type: loaderName)
+			var loader = TypeDeclaration(name: loaderName, instantiableArguments: ["mockAttributes: \"@MainActor\""], properties: [], declaresHelperTypes: false)
+			loader.globalActor = "@MainActor"
+			loader.membersSpellGlobalActor = constructionsSpellIsolation
+			loader.handWrittenMockName = hasHandWrittenMock ? "mock" : nil
+			loader.additionalDeclarations = ["@MainActor\npublic final class \(painterName) {\n\tpublic init() {}\n\tpublic func paint() -> Int { 1 }\n}"]
+			declarations.append(loader)
+			var library = TypeDeclaration(name: libraryName, instantiableArguments: ["mockAttributes: \"@MainActor\"", "generateMock: true"], properties: [loaderProperty], declaresHelperTypes: false)
+			library.isActor = true
+			declarations.append(library)
+			var second = TypeDeclaration(name: secondName, instantiableArguments: ["generateMock: true"], properties: [loaderProperty], declaresHelperTypes: false)
+			if constructionsSpellIsolation {
+				second.superclass = "\(prefix)MainScreenBase"
+				second.precedingDeclarations = ["@MainActor\nopen class \(prefix)MainScreenBase {\n\tpublic init() {}\n}"]
+			} else {
+				second.instantiableArguments.insert("mockAttributes: \"@MainActor\"", at: 0)
+				second.globalActor = "@MainActor"
+			}
+			declarations.append(second)
+			return declarations
+		}
+
+		private static let mainActorBuilderRandomSeedMask: UInt64 = 0x4D61696E4163
+
+		// MARK: A root declaring what a cycle's mock binds
+
+		/// Adds, to one mixed base corpus graph in ten, `FoldRoot`'s tree: a cycle entered at two identities, beneath a
+		/// production root that declares every value the mock of one member binds, so that no module fold stands between a
+		/// world's per-path fold and the user. `FoldHead` opens `FoldOpener` through a `SendableInstantiator`, whose
+		/// `@Sendable` builder function the cycle's code declares; `FoldOpener` declares `lazyAnyFoldValue`, a
+		/// `LazilyInstantiated` (not `Sendable`) of `FoldValue` erased to `AnyFoldValue`, receives `foldValue` erased by
+		/// alias, and opens `FoldBack` through an `Instantiator`; `FoldBack` builds `FoldHead` both by value and through a
+		/// `SendableErasedInstantiator` erased to `AnyFoldHead`, the cycle's two entries, declares `foldLeaf`, and receives
+		/// `lazyAnyFoldValue` only if available. `FoldRoot` declares `foldValue`, `foldLeaf`, and both entries, as
+		/// `FoldBack` does. 2.4.5 hands `lazyAnyFoldValue` to `FoldBack`'s builder function as a parameter, so no
+		/// `@Sendable` function captures it; a fold that walks the cycle one round past the entry it closed on reports a
+		/// capture that is not there, and refuses the root. Each type's properties are in an order of their own. Every type
+		/// but `FoldRoot` and `FoldLeaf` is `@unchecked Sendable`, as in every mixed graph, so a builder function's
+		/// capture of a value is never what fails to compile. `cycleMockBindingsRandom` draws only for this pass, after
+		/// every other, and only in the base corpus.
+		private mutating func addingRootDeclaringWhatCycleMockBinds(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability == .mixed, cycleMockBindingsRandom.percentChance(10), GraphFuzzerGenerator.drawsRootDeclaringWhatCycleMockBinds else { return declarations }
+			var declarations = declarations
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			func append(_ suffix: String, isRoot: Bool = false, isSendable: Bool = true, _ properties: [PropertyDeclaration], additionalDeclarations: [String] = []) {
+				var properties = properties
+				// Each type's properties in an order of their own, so that no order the walk relies on is always drawn.
+				for index in properties.indices.reversed() {
+					properties.swapAt(index, cycleMockBindingsRandom.integer(in: 0...index))
+				}
+				declarations.append(TypeDeclaration(
+					name: name(suffix),
+					instantiableArguments: isRoot ? ["isRoot: true"] : [],
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: isSendable ? ["@unchecked Sendable"] : [],
+					additionalDeclarations: additionalDeclarations,
+				))
+			}
+			func erasedWrapper(of suffix: String) -> String {
+				"public final class \(name("Any" + suffix)): Sendable {\n\tpublic init(_ value: \(name(suffix))) {\n\t\tself.value = value\n\t}\n\n\tpublic let value: \(name(suffix))\n}"
+			}
+			let value = PropertyDeclaration(attribute: "@Instantiated", label: "foldValue", type: name("FoldValue"))
+			let leaf = PropertyDeclaration(attribute: "@Instantiated", label: "foldLeaf", type: name("FoldLeaf"))
+			let headByValue = PropertyDeclaration(attribute: "@Instantiated", label: "foldHead", type: name("FoldHead"))
+			let headBuilder = PropertyDeclaration(attribute: "@Instantiated(fulfilledByType: \"\(name("FoldHead"))\", erasedToConcreteExistential: true)", label: "anyFoldHeadBuilder", type: "SendableErasedInstantiator<(), \(name("AnyFoldHead"))>")
+			append("FoldRoot", isRoot: true, isSendable: false, [value, leaf, headBuilder, headByValue])
+			append("FoldHead", [
+				PropertyDeclaration(attribute: "@Instantiated", label: "foldOpenerBuilder", type: "SendableInstantiator<\(name("FoldOpener"))>"),
+				PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "foldValue", type: name("FoldValue") + "?"),
+			], additionalDeclarations: [erasedWrapper(of: "FoldHead")])
+			append("FoldOpener", [
+				PropertyDeclaration(attribute: "@Instantiated(fulfilledByType: \"\(name("FoldValue"))\", erasedToConcreteExistential: true)", label: "lazyAnyFoldValue", type: "LazilyInstantiated<\(name("AnyFoldValue"))>"),
+				PropertyDeclaration(attribute: "@Instantiated", label: "foldBackBuilder", type: "Instantiator<\(name("FoldBack"))>"),
+				PropertyDeclaration(attribute: "@Received(fulfilledByDependencyNamed: \"foldValue\", ofType: \(name("FoldValue")).self, erasedToConcreteExistential: true)", label: "anyFoldValueAlias", type: name("AnyFoldValue")),
+			])
+			append("FoldBack", [
+				leaf,
+				headBuilder,
+				headByValue,
+				PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "lazyAnyFoldValue", type: "LazilyInstantiated<\(name("AnyFoldValue"))>?"),
+			])
+			append("FoldValue", [], additionalDeclarations: [erasedWrapper(of: "FoldValue")])
+			append("FoldLeaf", isSendable: false, [])
+			return declarations
+		}
+
+		private static let cycleMockBindingsRandomSeedMask: UInt64 = 0x466F6C6452746F
+
+		// MARK: A type that builds itself beside a `@Sendable` child with a default
+
+		/// The base corpus's draw of a mocked type that builds itself and, beside that, a child in a `@Sendable` builder
+		/// function whose initializer has a default-valued parameter. `SelfScreen` (`generateMock: true`) builds itself
+		/// through an `Instantiator` or a `SendableInstantiator`, and builds `SelfLeaf` through a `SendableInstantiator`,
+		/// in either order, optionally beneath `SelfPanel`, which `SelfScreen` builds by value. `SelfLeaf`'s initializer
+		/// takes `count: Int = 3`. The mock enters `SelfLeaf`'s place inside the cycle's left-out closer, so its
+		/// configuration is bound to a local before the `@Sendable` function rather than read through the cycle's
+		/// configuration, which is not `Sendable`; a mock that hands the `@Sendable` function the cycle's places refuses
+		/// `SelfScreen`, which 2.4.5 lays out. `sendableChildWithDefaultRandom` draws only for this pass, after every
+		/// other, and only in the base corpus.
+		private mutating func addingTypeBuildingItselfBesideSendableChildWithDefault(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability == .mixed, sendableChildWithDefaultRandom.percentChance(10), GraphFuzzerGenerator.drawsTypeBuildingItselfBesideSendableChildWithDefault else { return declarations }
+			var declarations = declarations
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			let selfBuilderWrapper = sendableChildWithDefaultRandom.percentChance(50) ? "Instantiator" : "SendableInstantiator"
+			let selfBuilder = PropertyDeclaration(attribute: "@Instantiated", label: "selfScreenBuilder", type: "\(selfBuilderWrapper)<\(name("SelfScreen"))>")
+			let leafBuilder = PropertyDeclaration(attribute: "@Instantiated", label: "selfLeafBuilder", type: "SendableInstantiator<\(name("SelfLeaf"))>")
+			let selfBuilderIsFirst = sendableChildWithDefaultRandom.percentChance(50)
+			var screenProperties = selfBuilderIsFirst ? [selfBuilder] : []
+			if sendableChildWithDefaultRandom.percentChance(50) {
+				screenProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "selfPanel", type: name("SelfPanel")))
+				declarations.append(TypeDeclaration(
+					name: name("SelfPanel"),
+					instantiableArguments: [],
+					properties: [leafBuilder],
+					declaresHelperTypes: false,
+					additionalConformances: ["@unchecked Sendable"],
+				))
+			} else {
+				screenProperties.append(leafBuilder)
+			}
+			if !selfBuilderIsFirst {
+				screenProperties.append(selfBuilder)
+			}
+			declarations.append(TypeDeclaration(
+				name: name("SelfScreen"),
+				instantiableArguments: ["generateMock: true"],
+				properties: screenProperties,
+				declaresHelperTypes: false,
+				additionalConformances: ["@unchecked Sendable"],
+			))
+			var leaf = TypeDeclaration(
+				name: name("SelfLeaf"),
+				instantiableArguments: [],
+				properties: [],
+				declaresHelperTypes: false,
+				additionalConformances: ["@unchecked Sendable"],
+			)
+			leaf.defaultValuedParameters = [ParameterDeclaration(name: "count", type: "Int", defaultValue: "3")]
+			declarations.append(leaf)
+			return declarations
+		}
+
+		private static let sendableChildWithDefaultRandomSeedMask: UInt64 = 0x53656C6653637265
+
+		// MARK: A `@Sendable` `@autoclosure` default beneath a cycle whose names pick the edge left out
+
+		/// Adds, to two base corpus graphs of non-`Sendable` types in twenty-five, `PollRoot`'s tree. `PollRoot`
+		/// (`generateMock: true`) receives the builder of `PollAlpha` or `PollBravo`, which nothing above declares, so its
+		/// mock promotes it; the two build each other through `Instantiator`s, and the one not received builds `PollTicker`,
+		/// an extension whose `instantiate(…)` takes a `@Sendable` `@autoclosure` with a default, directly or beneath
+		/// `PollHolder`. The configurations leave out the edge the cycle's names pick, so where `PollBravo` is received,
+		/// `PollTicker` is reached only beneath the edge left out, has no configuration, and is built with its own default.
+		/// `namedCyclePollRandom` draws only for this pass, after every other, and only in the base corpus.
+		private mutating func addingSendableAutoclosureBeneathNamedCycle(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability == .nonSendable, namedCyclePollRandom.percentChance(8), GraphFuzzerGenerator.drawsSendableAutoclosureBeneathNamedCycle else { return declarations }
+			var declarations = declarations
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			let (entry, other) = namedCyclePollRandom.percentChance(50) ? ("PollAlpha", "PollBravo") : ("PollBravo", "PollAlpha")
+			let ticker = PropertyDeclaration(attribute: "@Instantiated", label: "pollTicker", type: name("PollTicker"))
+			let tickerExtension = """
+			public final class \(name("PollTicker")) {
+			\tpublic init(interval: Int) {
+			\t\tself.interval = interval
+			\t}
+
+			\tpublic let interval: Int
+			}
+
+			@Instantiable
+			extension \(name("PollTicker")): Instantiable {
+			\tpublic static func instantiate(interval: @autoclosure @escaping @Sendable () -> Int = 3) -> \(name("PollTicker")) {
+			\t\t\(name("PollTicker"))(interval: interval())
+			\t}
+			}
+			"""
+			var otherProperties = [PropertyDeclaration(attribute: "@Instantiated", label: "\(entry.prefix(1).lowercased())\(entry.dropFirst())Builder", type: "Instantiator<\(name(entry))>")]
+			var holder: TypeDeclaration?
+			if namedCyclePollRandom.percentChance(50) {
+				otherProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "pollHolderBuilder", type: "Instantiator<\(name("PollHolder"))>"))
+				holder = TypeDeclaration(name: name("PollHolder"), instantiableArguments: [], properties: [ticker], declaresHelperTypes: false)
+			} else {
+				otherProperties.append(ticker)
+			}
+			// The other type's properties in either order, so that no order the walk relies on is always drawn.
+			if namedCyclePollRandom.percentChance(50) {
+				otherProperties.reverse()
+			}
+			declarations.append(TypeDeclaration(name: name("PollRoot"), instantiableArguments: ["generateMock: true"], properties: [
+				PropertyDeclaration(attribute: "@Received", label: "\(entry.prefix(1).lowercased())\(entry.dropFirst())Builder", type: "Instantiator<\(name(entry))>"),
+			], declaresHelperTypes: false))
+			declarations.append(TypeDeclaration(name: name(entry), instantiableArguments: [], properties: [
+				PropertyDeclaration(attribute: "@Instantiated", label: "\(other.prefix(1).lowercased())\(other.dropFirst())Builder", type: "Instantiator<\(name(other))>"),
+			], declaresHelperTypes: false))
+			var otherDeclaration = TypeDeclaration(name: name(other), instantiableArguments: [], properties: otherProperties, declaresHelperTypes: false)
+			if holder == nil {
+				otherDeclaration.additionalDeclarations = [tickerExtension]
+			}
+			declarations.append(otherDeclaration)
+			if var holder {
+				holder.additionalDeclarations = [tickerExtension]
+				declarations.append(holder)
+			}
+			return declarations
+		}
+
+		/// "PollCycl" in ASCII.
+		private static let namedCyclePollRandomSeedMask: UInt64 = 0x506F6C6C4379636C
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
@@ -10906,7 +11507,7 @@ enum GraphFuzzerGenerator {
 		/// before its panel. A place beneath a parent that declares it hands its fill that parent's token, and one beneath
 		/// a parent that does not hands it none, so its fill reads the root's, or nothing where the root declares none
 		/// and the read is only if available: the call is handed the case's first place alone and builds one fill for every
-		/// kind, which `GraphFuzzerToolRuns.placesJudgedByAnotherPlacesFillFailure` counts.
+		/// kind.
 		///
 		/// `placesOfOneCaseRandom` draws only for this pass, which runs after every other pass and only in a graph another
 		/// pass split, so that every graph in one module, and every other draw of a graph it draws in, draws as before.
@@ -10973,9 +11574,7 @@ enum GraphFuzzerGenerator {
 		/// Adds a seam whose one case nested by type has a place beneath each of three parents, as
 		/// `addingPlacesOfOneCaseShapes` does, in a shape the tool rejects by design with an error that names a place: the
 		/// places' fills are alike, so the call builds the first place's and one more, which stands for the third
-		/// (`ScopeGenerator.FillStoodFor`), and each place must still be reported as its own fill would report it. The
-		/// second run of every graph builds a fill for every place (`SeamFillSharing.buildsFillOfEveryPlace`) and must print
-		/// the first run's diagnostics (`runsDifferFailure`). One of three shapes, by roll:
+		/// (`ScopeGenerator.FillStoodFor`), and each place must still be reported as its own fill would report it. One of three shapes, by roll:
 		///
 		/// - `StoodForHome` builds `stoodForShellBuilder`, an instantiator of `StoodForShell`, which builds `StoodForA` to
 		///   `StoodForC`; each builds `StoodForPanel`, the holder of a place of `StoodForApi`, one of them, by roll, through
@@ -11096,7 +11695,7 @@ enum GraphFuzzerGenerator {
 			guard !modulesOmittingPackageName.contains(.seamModule) else { return declarations }
 			let declaresHole = declarations.contains { $0.name == "\(prefix)HoleSeam" || $0.name == prefix + GraphFuzzerCycleNames.seam }
 			// Release acceptance draws the fulfilled tree too: every release before the fix wrote a call that does not compile.
-			let leavesGadgetUnfilled = unfilledRoll && !declaresHole && !omitsDrawsOlderReleasesReject
+			let leavesGadgetUnfilled = unfilledRoll && !declaresHole
 			func instantiator(sendableRoll: Bool) -> String {
 				switch sendability {
 				case .nonSendable: "Instantiator"
@@ -11245,6 +11844,201 @@ enum GraphFuzzerGenerator {
 
 		/// "seamRing" plus an offset, chosen so that no seam smoke seed draws the ring.
 		private static let seamRingRandomSeedMask: UInt64 = 0x7365616D5269E6DD
+
+		// MARK: Calls nested in fills past the gate's depths
+
+		/// With the `generateDependencyTree` feature on, one in five graphs already split across modules gain a chain of seam
+		/// calls each inside a fill of the call around it, seven to ten deep, past every other draw's nesting
+		/// (`nestedCallChain`): `NestedCallChainHome0` to `NestedCallChainHome{d-1}`, seams of the seam's module, each hold a
+		/// place of `NestedCallChainHeld{i}`, which `NestedCallChainFill{i}`, beside `NestedCallChainRoot` in the roots'
+		/// module, fills by building the next seam, the last fill building nothing. Every fill of a call holds the calls
+		/// nested below it, which generation once read again at each call around them, so that its work grew with the cube
+		/// of the depth (`SafeDIToolSeamGenerationWorkTests`' `findsRootFunctionsInWorkLinearInDepth_whenRecordsLayOutFillsThatNestDeep`).
+		/// `nestedCallChainRandom` draws only for this pass, which runs after every other pass and only in a graph another pass
+		/// split, so that every graph in one module, and every other draw of a graph it draws in, draws as before.
+		private mutating func addingNestedCallChainShapes(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			// `build()` calls this pass only for a graph split across modules.
+			guard features.contains(.generateDependencyTree), nestedCallChainRandom.percentChance(20) else { return declarations }
+			let depth = 7 + Int(nestedCallChainRandom.next() % 4)
+			guard !modulesOmittingPackageName.contains(.seamModule) else { return declarations }
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			let sendableSuffix = helperTypesAreSendable ? ": Sendable" : ""
+			let prefix = prefix
+			func instantiable(_ name: String, module: GraphFuzzerModule, properties: [PropertyDeclaration]) -> TypeDeclaration {
+				var declaration = TypeDeclaration(name: "\(prefix)NestedCallChain\(name)", instantiableArguments: [], properties: properties, declaresHelperTypes: false, additionalConformances: conformances)
+				declaration.module = module
+				return declaration
+			}
+			var added = [TypeDeclaration]()
+			for level in 0..<depth {
+				let heldName = "\(prefix)NestedCallChainHeld\(level)"
+				var home = instantiable("Home\(level)", module: .seamModule, properties: [PropertyDeclaration(attribute: "@Instantiated", label: "nestedCallChainHeld\(level)", type: "any \(heldName)")])
+				home.instantiableArguments = ["generateDependencyTree: true"]
+				home.additionalDeclarations.append("public protocol \(heldName)\(sendableSuffix) {}")
+				var fill = instantiable("Fill\(level)", module: .samePackageCaller, properties: level + 1 < depth ? [PropertyDeclaration(attribute: "@Instantiated", label: "nestedCallChainHome\(level + 1)", type: "\(prefix)NestedCallChainHome\(level + 1)")] : [])
+				fill.instantiableArguments = ["fulfillingAdditionalTypes: [\(heldName).self]"]
+				fill.additionalConformances.append(heldName)
+				fill.fillsHole = true
+				added += [home, fill]
+			}
+			var root = instantiable("Root", module: .samePackageCaller, properties: [PropertyDeclaration(attribute: "@Instantiated", label: "nestedCallChainHome0", type: "\(prefix)NestedCallChainHome0")])
+			root.instantiableArguments = ["isRoot: true"]
+			return declarations + added + [root]
+		}
+
+		/// "nestCall" in ASCII.
+		private static let nestedCallChainRandomSeedMask: UInt64 = 0x6E65737443616C6C
+
+		// MARK: A dispatcher kept beside a call's fills
+
+		/// Adds, to one split `Sendable` or mixed seam corpus graph in five, `KeptHome`'s tree: `KeptHome`, a seam, builds two
+		/// to four `KeptOwner`s, each through a `SendableInstantiator` or by value, each of which builds `KeptService`, a hole
+		/// `KeptLiveService` fills in the caller's module; and `KeptHandedHolder`, whose `KeptHanded` (an open class
+		/// `KeptLiveHanded` fills there) it also builds through a `SendableErasedInstantiator`. `KeptLiveService` builds
+		/// `KeptHome` again and `KeptRelay`, a seam that builds `KeptHome`, and now and then receives `KeptLogger`.
+		/// `KeptRoot` calls `KeptHome` itself and through `KeptBoth`, a seam that builds it through an instantiator and now
+		/// and then by value too, so the two calls spell `KeptHome`'s `KeptHanded` dispatcher apart and the root keeps each
+		/// call's dispatchers in that call (`RootFunctionHoisting`). Each fill of `KeptService` in one call builds
+		/// `KeptRelay`, whose dispatcher the call holds after the fill: written once per fill, one scope declared it more
+		/// than once, which does not compile. `keptDispatcherRandom` draws only for this pass, after every other.
+		private mutating func addingDispatcherKeptBesideFills(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			// `build()` calls this pass only for a graph split across modules.
+			guard features.contains(.generateDependencyTree), GraphFuzzerGenerator.drawsDispatcherKeptBesideFills, helperTypesAreSendable, keptDispatcherRandom.percentChance(20) else { return declarations }
+			let ownerCount = 2 + Int(keptDispatcherRandom.next() % 3)
+			let ownersByBuilder = (0..<ownerCount).map { _ in keptDispatcherRandom.percentChance(70) }
+			let relayByBuilder = keptDispatcherRandom.percentChance(50)
+			let receivesLogger = keptDispatcherRandom.percentChance(50)
+			let bothBuildsHomeByValue = keptDispatcherRandom.percentChance(50)
+			guard !modulesOmittingPackageName.contains(.seamModule), !modulesOmittingPackageName.contains(.samePackageCaller) else { return declarations }
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			let prefix = prefix
+			func name(_ suffix: String) -> String {
+				"\(prefix)Kept\(suffix)"
+			}
+			func instantiable(_ suffix: String, module: GraphFuzzerModule = .seamModule, properties: [PropertyDeclaration] = []) -> TypeDeclaration {
+				var declaration = TypeDeclaration(name: name(suffix), instantiableArguments: [], properties: properties, declaresHelperTypes: false, additionalConformances: conformances)
+				declaration.module = module
+				return declaration
+			}
+			func builder(of suffix: String) -> String {
+				"SendableInstantiator<\(name(suffix))>"
+			}
+			let service = name("Service")
+			let handed = name("Handed")
+			var added = [TypeDeclaration]()
+			for index in 0..<ownerCount {
+				added.append(instantiable("Owner\(index)", properties: [PropertyDeclaration(attribute: "@Instantiated", label: "keptService", type: "any \(service)")]))
+			}
+			added.append(instantiable("HandedHolder", properties: [PropertyDeclaration(attribute: "@Instantiated", label: "keptHandedBuilder", type: "SendableInstantiator<\(handed)>")]))
+			var home = instantiable("Home", properties: ownersByBuilder.enumerated().map { index, byBuilder in
+				byBuilder
+					? PropertyDeclaration(attribute: "@Instantiated", label: "keptOwner\(index)Builder", type: builder(of: "Owner\(index)"))
+					: PropertyDeclaration(attribute: "@Instantiated", label: "keptOwner\(index)", type: name("Owner\(index)"))
+			} + [
+				PropertyDeclaration(attribute: "@Instantiated", label: "keptHandedHolderBuilder", type: builder(of: "HandedHolder")),
+				PropertyDeclaration(attribute: "@Instantiated(fulfilledByType: \"\(handed)\")", label: "keptHandedLater", type: "SendableErasedInstantiator<Void, \(handed)>"),
+			])
+			home.instantiableArguments = ["generateDependencyTree: true"]
+			home.additionalDeclarations = ["public protocol \(service): Sendable {}", "open class \(handed): Instantiable, @unchecked Sendable {\n\tpublic init() {}\n}"]
+			added.append(home)
+			var relay = instantiable("Relay", properties: [PropertyDeclaration(attribute: "@Instantiated", label: "keptHomeBuilder", type: builder(of: "Home"))])
+			relay.instantiableArguments = ["generateDependencyTree: true"]
+			added.append(relay)
+			var both = instantiable("Both", properties: [PropertyDeclaration(attribute: "@Instantiated", label: "keptHomeBuilder", type: builder(of: "Home"))] + (bothBuildsHomeByValue ? [PropertyDeclaration(attribute: "@Instantiated", label: "keptHome", type: name("Home"))] : []))
+			both.instantiableArguments = ["generateDependencyTree: true"]
+			added.append(both)
+			added.append(instantiable("Logger"))
+			var liveService = instantiable("LiveService", module: .samePackageCaller, properties: [
+				PropertyDeclaration(attribute: "@Instantiated", label: "keptHomeBuilder", type: builder(of: "Home")),
+				relayByBuilder ? PropertyDeclaration(attribute: "@Instantiated", label: "keptRelayBuilder", type: builder(of: "Relay")) : PropertyDeclaration(attribute: "@Instantiated", label: "keptRelay", type: name("Relay")),
+			] + (receivesLogger ? [PropertyDeclaration(attribute: "@Received", label: "keptLogger", type: name("Logger"))] : []))
+			liveService.instantiableArguments = ["fulfillingAdditionalTypes: [\(service).self]"]
+			liveService.additionalConformances.append(service)
+			liveService.additionalDeclarations = ["@Instantiable(fulfillingAdditionalTypes: [\(handed).self], conformsElsewhere: true)\npublic final class \(name("LiveHanded")): \(handed), @unchecked Sendable {\n\tpublic override init() {\n\t\tsuper.init()\n\t}\n}"]
+			liveService.fillsHole = true
+			added.append(liveService)
+			var root = instantiable("Root", module: .samePackageCaller, properties: [
+				PropertyDeclaration(attribute: "@Instantiated", label: "keptBoth", type: name("Both")),
+				PropertyDeclaration(attribute: "@Instantiated", label: "keptLogger", type: name("Logger")),
+				PropertyDeclaration(attribute: "@Instantiated", label: "keptHome", type: name("Home")),
+			])
+			root.instantiableArguments = ["isRoot: true"]
+			added.append(root)
+			return declarations + added
+		}
+
+		/// "keptDisp" in ASCII.
+		private static let keptDispatcherRandomSeedMask: UInt64 = 0x6B65707444697370
+
+		// MARK: A seam call among a loop's mates built in two bodies
+
+		/// Adds, to one split `Sendable` or mixed seam corpus graph in five, `TwiceRoot`'s tree: `TwiceMid` builds `TwiceMate`
+		/// and `TwiceSeam`, a seam, each through a `SendableInstantiator`, and each receives the other's builder (now and then
+		/// only if available), so the two make a loop of builders whose seam call makes `TwiceSeam` again. `TwiceRoot` builds
+		/// `TwiceMid` in two bodies, by value and through a builder, so each body declares the seam call's own function, and
+		/// `TwiceMate`'s `_received` function, which names it, is declared in each body too: declared beside the root's
+		/// statements, it named the seam call's function out of its scope, which does not compile. `TwiceLeaf` builds itself
+		/// through a builder and `TwiceSeam` now and then builds it, as do `TwiceMid` and `TwiceOther`, which `TwiceMid` now
+		/// and then builds through a builder too. `TwiceMid`'s properties are in an order of its own. Two builders of
+		/// `TwiceMid`, which share one body, are not drawn: there `TwiceMate`'s own function is declared beside the root's
+		/// statements and names the seam call's function out of its scope too, a defect this draw leaves to a fix of its own.
+		/// `twoBodiesLoopRandom` draws only for this pass, after every other.
+		private mutating func addingSeamCallLoopBuiltInTwoBodies(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			// `build()` calls this pass only for a graph split across modules.
+			guard features.contains(.generateDependencyTree), GraphFuzzerGenerator.drawsSeamCallLoopBuiltInTwoBodies, helperTypesAreSendable, twoBodiesLoopRandom.percentChance(20) else { return declarations }
+			let seamReceivesOnlyIfAvailable = twoBodiesLoopRandom.percentChance(50)
+			let mateReceivesOnlyIfAvailable = twoBodiesLoopRandom.percentChance(70)
+			let seamBuildsLeaf = twoBodiesLoopRandom.percentChance(50)
+			let midBuildsOther = twoBodiesLoopRandom.percentChance(50)
+			let rootBuildsLeaf = twoBodiesLoopRandom.percentChance(50)
+			guard !modulesOmittingPackageName.contains(.seamModule), !modulesOmittingPackageName.contains(.samePackageCaller) else { return declarations }
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			let prefix = prefix
+			func name(_ suffix: String) -> String {
+				"\(prefix)Twice\(suffix)"
+			}
+			func instantiable(_ suffix: String, module: GraphFuzzerModule = .seamModule, properties: [PropertyDeclaration] = []) -> TypeDeclaration {
+				var declaration = TypeDeclaration(name: name(suffix), instantiableArguments: [], properties: properties, declaresHelperTypes: false, additionalConformances: conformances)
+				declaration.module = module
+				return declaration
+			}
+			func builder(of suffix: String) -> String {
+				"SendableInstantiator<\(name(suffix))>"
+			}
+			func received(_ suffix: String, onlyIfAvailable: Bool) -> PropertyDeclaration {
+				onlyIfAvailable
+					? PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "twice\(suffix)Builder", type: builder(of: suffix) + "?")
+					: PropertyDeclaration(attribute: "@Received", label: "twice\(suffix)Builder", type: builder(of: suffix))
+			}
+			let leafBuilder = PropertyDeclaration(attribute: "@Instantiated", label: "twiceLeafBuilder", type: builder(of: "Leaf"))
+			var added = [instantiable("Leaf", properties: [leafBuilder])]
+			var seam = instantiable("Seam", properties: (seamBuildsLeaf ? [leafBuilder] : []) + [received("Mate", onlyIfAvailable: seamReceivesOnlyIfAvailable)])
+			seam.instantiableArguments = ["generateDependencyTree: true"]
+			added.append(seam)
+			added.append(instantiable("Mate", properties: [received("Seam", onlyIfAvailable: mateReceivesOnlyIfAvailable)]))
+			if midBuildsOther {
+				added.append(instantiable("Other", properties: [leafBuilder]))
+			}
+			var midProperties = [
+				PropertyDeclaration(attribute: "@Instantiated", label: "twiceMateBuilder", type: builder(of: "Mate")),
+				PropertyDeclaration(attribute: "@Instantiated", label: "twiceSeamBuilder", type: builder(of: "Seam")),
+				PropertyDeclaration(attribute: "@Instantiated", label: "twiceLeaf", type: name("Leaf")),
+			] + (midBuildsOther ? [PropertyDeclaration(attribute: "@Instantiated", label: "twiceOtherBuilder", type: builder(of: "Other"))] : [])
+			for index in midProperties.indices.reversed() {
+				midProperties.swapAt(index, twoBodiesLoopRandom.integer(in: 0...index))
+			}
+			added.append(instantiable("Mid", properties: midProperties))
+			var root = instantiable("Root", module: .samePackageCaller, properties: [
+				PropertyDeclaration(attribute: "@Instantiated", label: "twiceMid", type: name("Mid")),
+				PropertyDeclaration(attribute: "@Instantiated", label: "twiceMidBuilder", type: builder(of: "Mid")),
+			] + (rootBuildsLeaf ? [PropertyDeclaration(attribute: "@Instantiated", label: "twiceLeaf", type: name("Leaf"))] : []))
+			root.instantiableArguments = ["isRoot: true"]
+			added.append(root)
+			return declarations + added
+		}
+
+		/// "twoBodys" in ASCII.
+		private static let twoBodiesLoopRandomSeedMask: UInt64 = 0x74776F426F647973
 
 		// MARK: Carriers
 
@@ -11904,8 +12698,10 @@ enum GraphFuzzerGenerator {
 			case (.nonSendable, false), (.mixed, false):
 				"Instantiable"
 			}
-			let conformances = ([baseConformances] + declaration.additionalConformances).joined(separator: ", ")
-			var lines = [instantiableAttribute, "\(declaration.access.modifier)\(declaration.isStruct ? "struct" : declaration.isActor ? "actor" : "final class") \(declaration.name): \(conformances) {"]
+			let conformances = ((declaration.superclass.map { [$0] } ?? []) + [baseConformances] + declaration.additionalConformances).joined(separator: ", ")
+			let memberGlobalActor = declaration.membersSpellGlobalActor ? declaration.globalActor.map { "\($0) " } ?? "" : ""
+			let superInitialization = declaration.superclass == nil ? [String]() : ["\t\tsuper.init()"]
+			var lines = (declaration.globalActor.map { [$0] } ?? []) + [instantiableAttribute, "\(declaration.access.modifier)\(declaration.isStruct ? "struct" : declaration.isActor ? "actor" : "final class") \(declaration.name): \(conformances) {"]
 			// A function-typed parameter is stored, so it escapes.
 			let parameters = (declaration.properties.map { "\($0.label): \(GraphFuzzerSpelling.escapingType(of: $0.type))" } + declaration.defaultValuedParameters.map(\.declaration)).joined(separator: ", ")
 			// The initializer is no wider, once its type caps it, than the narrowest type it names, so that the fixture
@@ -11916,12 +12712,13 @@ enum GraphFuzzerGenerator {
 			let storedParameters = storesEveryParameter ? declaration.defaultValuedParameters.filter(\.isStored) : []
 			if let guardedMockParameter = declaration.guardedMockParameter {
 				lines += guardedMockParameter.bodyLines(ofTypeNamed: declaration.name)
-			} else if declaration.properties.isEmpty, storedParameters.isEmpty {
-				lines.append("\t\(initializerAccess.modifier)init(\(parameters)) {}")
+			} else if declaration.properties.isEmpty, storedParameters.isEmpty, superInitialization.isEmpty {
+				lines.append("\t\(memberGlobalActor)\(initializerAccess.modifier)init(\(parameters)) {}")
 			} else {
-				lines.append("\t\(initializerAccess.modifier)init(\(parameters)) {")
+				lines.append("\t\(memberGlobalActor)\(initializerAccess.modifier)init(\(parameters)) {")
 				lines += declaration.properties.map { "\t\tself.\($0.label) = \($0.label)" }
 				lines += storedParameters.map { "\t\tself.\($0.name) = \($0.name)" }
+				lines += superInitialization
 				lines.append("\t}")
 				lines.append("")
 				lines += declaration.properties.map { "\t\($0.attribute) let \($0.label): \($0.type)" }
@@ -11934,7 +12731,7 @@ enum GraphFuzzerGenerator {
 				lines += [
 					"",
 					"\t#if DEBUG",
-					"\t\(initializerAccess.modifier)static func \(handWrittenMockName)(\(parameters)) -> \(declaration.name) {",
+					"\t\(memberGlobalActor)\(initializerAccess.modifier)static func \(handWrittenMockName)(\(parameters)) -> \(declaration.name) {",
 					"\t\t\(declaration.name)(\(arguments.joined(separator: ", ")))",
 					"\t}",
 					"\t#endif",
@@ -13428,6 +14225,9 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 				features.insert(.nestedFillHoleUnfilled)
 			}
 		}
+		if propertiesByType[prefix + "NestedCallChainHome0"] != nil {
+			features.insert(.nestedCallChain)
+		}
 		if let ringSeamProperties = propertiesByType[prefix + "RingSeamA"] {
 			features.insert(.seamRing)
 			if ringSeamProperties.contains(where: { $0.type.hasPrefix("SendableInstantiator<") }) {
@@ -13681,17 +14481,6 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 
 	/// Each type's properties, in declaration order, and the types declared with `generateMock: true`, by name, read from
 	/// every file of `fixture`.
-	/// What `SameCaseHome`'s call builds to fill its places in a graph that draws `addingPlacesOfOneCaseShapes`' tree, or
-	/// `nil` in any other graph: one fill, of the case's first place, which the call alone is handed, and which stands for
-	/// no other place, whatever kinds of places beneath the parents the case holds. Its place graph hands each route its
-	/// values, which the value oracles compare, and the graph judge judges each route.
-	static func fillsOfPlacesOfOneCase(in fixture: GraphFuzzerFixture) -> (calledType: String, builtFillCount: Int, placeStoodForCount: Int)? {
-		let prefix = fixture.typeNamePrefix
-		let (propertiesByType, _) = declaredProperties(of: fixture)
-		guard propertiesByType[prefix + "SameCaseLive"] != nil else { return nil }
-		return (prefix + "SameCaseHome", 1, 0)
-	}
-
 	private static func declaredProperties(of fixture: GraphFuzzerFixture) -> (propertiesByType: [String: [(attribute: String, label: String, type: String)]], mockedTypeNames: Set<String>) {
 		var propertiesByType = [String: [(attribute: String, label: String, type: String)]]()
 		var mockedTypeNames = Set<String>()
@@ -15662,28 +16451,10 @@ struct GraphFuzzerFailure: Equatable {
 		/// The tool rejects the remedy of places of one builder that forward other values, whose places forward the same
 		/// values (`GraphFuzzerToolRuns.forwardingRemedyFailure`). No known issue lists it.
 		case remedyOfPlacesForwardingOtherValuesRejected = "the remedy of places of one builder that forward other values is rejected"
-		/// Two builds of one type in a seam's tree bind other values before the same property (`SeamPlaceLevels.levelDisagreements()`):
-		/// the levels a scope enum would nest by type would depend on the path.
-		case placeLevelsDifferBetweenBuildsOfType = "two builds of one type in a seam's tree bind other values before the same property"
 		case rootFunctionTextDiffersForOneKey = "two root functions of one root with one key have different text"
-		/// A seam call built other fills for the places of one case than the one fill of the case
-		/// (`GraphFuzzerToolRuns.placesJudgedByAnotherPlacesFillFailure`). No known issue lists it.
-		case placesJudgedByAnotherPlacesFill = "a seam call builds other fills for the places of one case than one fill"
-		/// A place's path in a seam's tree repeats a declaration (`GraphFuzzerPlaceFacts.chainRepeats`): a scope value's
-		/// chain would repeat one, which a build that closes a cycle, being the first build, never makes.
-		case placeChainRepeatsDeclaration = "a place's path in a seam's tree repeats a declaration"
 		/// A second path to a type that holds a place adds or changes a level, or, where the generator nests by type, an
 		/// enum, a case, a struct or a field, besides its own property's case (`GraphFuzzerToolRuns.secondPathFailure`).
 		case secondPathChangesScope = "a second path to a type that holds a place changes the scope beyond its own case"
-		/// A case a place's path produces that no generated scope enum declares
-		/// (`GraphFuzzerScopeDeclarations.undeclaredProducedCases(of:)`).
-		case producedCaseUndeclared = "a place's path produces a case no scope enum declares"
-		/// A generated scope enum or case of its own that no place's path produces, in a graph without a tangle of cycles
-		/// (`GraphFuzzerScopeDeclarations.unproducedDeclaredCases(of:)`).
-		case declaredCaseNeverProduced = "a scope enum or case no place's path produces, without a tangle of cycles"
-		/// A case of a scope enum that names no property of the type the enum describes
-		/// (`GraphFuzzerScopeDeclarations.casesNamingNoPropertyOfTheirType(of:)`).
-		case scopeCaseNamesNoProperty = "a scope enum's case names no property of the type it describes"
 		/// The tool rejects a base corpus graph, and applying a remedy one of its errors states
 		/// (`GraphFuzzerRemedies`) leaves an error at the declaration the error is at: the remedy does not fix the error, or
 		/// trades it for another there.
@@ -16014,6 +16785,9 @@ struct GraphFuzzerKnownIssue: Equatable {
 		/// The generated code passes a literal `nil` more often with the seam than without it, to an argument whose
 		/// description contains this text.
 		case seamPassesNilWhereInlinePassesValue(containing: String)
+		/// The `query graph` export names other suppliers for a receive than the generated production code hands it, with
+		/// details containing this text, such as the receive and both supplier lists.
+		case querySuppliersDifferFromGeneratedCode(containing: String)
 		/// The seam build constructs other values than the inline build, with a difference whose description
 		/// contains this text.
 		case seamBuildsOtherValuesThanInline(containing: String)
@@ -16085,7 +16859,7 @@ struct GraphFuzzerKnownIssue: Equatable {
 			switch signature {
 			case .mockBuildsOtherValuesThanProduction, .valueOracleFixtureDoesNotCompile, .valueOracleFixtureRejected, .valueOracleFixtureChangesDrawnMocks:
 				true
-			case .remedyLeavesErrorAtSite, .compilerError, .compilerWarning, .compilerCrashInGeneratedMock, .renamedGraphDiffers, .integrationsDiffer, .macroRejectsFixture, .seamRejectsGraphInlineAccepts, .seamAcceptsGraphInlineRejects, .integrationsDisagree, .seamPassesNilWhereInlinePassesValue, .seamBuildsOtherValuesThanInline, .holeBuildsOtherValuesThanVisibleBuild, .holeAcceptedWhereVisibleBuildRejects, .valueComparatorCouldNotDescribeGraph, .publicMockRejectsGraphKnownRightAccepts, .publicMockBuildsOtherValuesThanKnownRight, .seamRetainsWhatInlineFrees, .publicMockRetainsWhatKnownRightFrees, .holeNamesChangeWithSecondPlace, .callingMockAcceptedWhereTwinReportsShapeError, .callingMockPassesUpUnclassifiedPlace, .callingMockDoesNotCompile:
+			case .remedyLeavesErrorAtSite, .compilerError, .compilerWarning, .compilerCrashInGeneratedMock, .renamedGraphDiffers, .integrationsDiffer, .macroRejectsFixture, .seamRejectsGraphInlineAccepts, .seamAcceptsGraphInlineRejects, .integrationsDisagree, .seamPassesNilWhereInlinePassesValue, .querySuppliersDifferFromGeneratedCode, .seamBuildsOtherValuesThanInline, .holeBuildsOtherValuesThanVisibleBuild, .holeAcceptedWhereVisibleBuildRejects, .valueComparatorCouldNotDescribeGraph, .publicMockRejectsGraphKnownRightAccepts, .publicMockBuildsOtherValuesThanKnownRight, .seamRetainsWhatInlineFrees, .publicMockRetainsWhatKnownRightFrees, .holeNamesChangeWithSecondPlace, .callingMockAcceptedWhereTwinReportsShapeError, .callingMockPassesUpUnclassifiedPlace, .callingMockDoesNotCompile:
 				false
 			case .builderSurface:
 				false
@@ -16100,7 +16874,7 @@ struct GraphFuzzerKnownIssue: Equatable {
 			switch signature {
 			case .seamRetainsWhatInlineFrees, .publicMockRetainsWhatKnownRightFrees:
 				true
-			case .seamBuildsOtherValuesThanInline, .holeBuildsOtherValuesThanVisibleBuild, .holeAcceptedWhereVisibleBuildRejects, .publicMockBuildsOtherValuesThanKnownRight, .mockBuildsOtherValuesThanProduction, .valueOracleFixtureRejected, .valueOracleFixtureChangesDrawnMocks, .valueOracleFixtureDoesNotCompile, .compilerError, .compilerWarning, .compilerCrashInGeneratedMock, .renamedGraphDiffers, .integrationsDiffer, .macroRejectsFixture, .seamRejectsGraphInlineAccepts, .seamAcceptsGraphInlineRejects, .integrationsDisagree, .seamPassesNilWhereInlinePassesValue, .valueComparatorCouldNotDescribeGraph, .publicMockRejectsGraphKnownRightAccepts, .holeNamesChangeWithSecondPlace, .remedyLeavesErrorAtSite, .callingMockAcceptedWhereTwinReportsShapeError, .callingMockPassesUpUnclassifiedPlace, .callingMockDoesNotCompile:
+			case .seamBuildsOtherValuesThanInline, .holeBuildsOtherValuesThanVisibleBuild, .holeAcceptedWhereVisibleBuildRejects, .publicMockBuildsOtherValuesThanKnownRight, .mockBuildsOtherValuesThanProduction, .valueOracleFixtureRejected, .valueOracleFixtureChangesDrawnMocks, .valueOracleFixtureDoesNotCompile, .compilerError, .compilerWarning, .compilerCrashInGeneratedMock, .renamedGraphDiffers, .integrationsDiffer, .macroRejectsFixture, .seamRejectsGraphInlineAccepts, .seamAcceptsGraphInlineRejects, .integrationsDisagree, .seamPassesNilWhereInlinePassesValue, .querySuppliersDifferFromGeneratedCode, .valueComparatorCouldNotDescribeGraph, .publicMockRejectsGraphKnownRightAccepts, .holeNamesChangeWithSecondPlace, .remedyLeavesErrorAtSite, .callingMockAcceptedWhereTwinReportsShapeError, .callingMockPassesUpUnclassifiedPlace, .callingMockDoesNotCompile:
 				false
 			case .builderSurface:
 				false
@@ -16115,7 +16889,7 @@ struct GraphFuzzerKnownIssue: Equatable {
 			switch signature {
 			case .seamRetainsWhatInlineFrees, .publicMockRetainsWhatKnownRightFrees:
 				true
-			case .seamBuildsOtherValuesThanInline, .holeBuildsOtherValuesThanVisibleBuild, .holeAcceptedWhereVisibleBuildRejects, .publicMockBuildsOtherValuesThanKnownRight, .mockBuildsOtherValuesThanProduction, .valueOracleFixtureRejected, .valueOracleFixtureChangesDrawnMocks, .valueOracleFixtureDoesNotCompile, .compilerError, .compilerWarning, .compilerCrashInGeneratedMock, .renamedGraphDiffers, .integrationsDiffer, .macroRejectsFixture, .seamRejectsGraphInlineAccepts, .seamAcceptsGraphInlineRejects, .integrationsDisagree, .seamPassesNilWhereInlinePassesValue, .valueComparatorCouldNotDescribeGraph, .publicMockRejectsGraphKnownRightAccepts, .holeNamesChangeWithSecondPlace, .remedyLeavesErrorAtSite, .builderSurface, .callingMockAcceptedWhereTwinReportsShapeError, .callingMockPassesUpUnclassifiedPlace, .callingMockDoesNotCompile:
+			case .seamBuildsOtherValuesThanInline, .holeBuildsOtherValuesThanVisibleBuild, .holeAcceptedWhereVisibleBuildRejects, .publicMockBuildsOtherValuesThanKnownRight, .mockBuildsOtherValuesThanProduction, .valueOracleFixtureRejected, .valueOracleFixtureChangesDrawnMocks, .valueOracleFixtureDoesNotCompile, .compilerError, .compilerWarning, .compilerCrashInGeneratedMock, .renamedGraphDiffers, .integrationsDiffer, .macroRejectsFixture, .seamRejectsGraphInlineAccepts, .seamAcceptsGraphInlineRejects, .integrationsDisagree, .seamPassesNilWhereInlinePassesValue, .querySuppliersDifferFromGeneratedCode, .valueComparatorCouldNotDescribeGraph, .publicMockRejectsGraphKnownRightAccepts, .holeNamesChangeWithSecondPlace, .remedyLeavesErrorAtSite, .builderSurface, .callingMockAcceptedWhereTwinReportsShapeError, .callingMockPassesUpUnclassifiedPlace, .callingMockDoesNotCompile:
 				false
 			}
 		}
@@ -16132,7 +16906,7 @@ struct GraphFuzzerKnownIssue: Equatable {
 			switch signature {
 			case .seamBuildsOtherValuesThanInline, .holeBuildsOtherValuesThanVisibleBuild, .publicMockBuildsOtherValuesThanKnownRight, .seamRetainsWhatInlineFrees, .publicMockRetainsWhatKnownRightFrees, .mockBuildsOtherValuesThanProduction, .valueOracleFixtureRejected, .valueOracleFixtureChangesDrawnMocks, .valueOracleFixtureDoesNotCompile, .builderSurface, .renamedGraphDiffers:
 				true
-			case .compilerError, .compilerWarning, .compilerCrashInGeneratedMock, .integrationsDiffer, .macroRejectsFixture, .seamRejectsGraphInlineAccepts, .seamAcceptsGraphInlineRejects, .holeAcceptedWhereVisibleBuildRejects, .integrationsDisagree, .seamPassesNilWhereInlinePassesValue, .valueComparatorCouldNotDescribeGraph, .publicMockRejectsGraphKnownRightAccepts, .holeNamesChangeWithSecondPlace, .remedyLeavesErrorAtSite, .callingMockAcceptedWhereTwinReportsShapeError, .callingMockPassesUpUnclassifiedPlace, .callingMockDoesNotCompile:
+			case .compilerError, .compilerWarning, .compilerCrashInGeneratedMock, .integrationsDiffer, .macroRejectsFixture, .seamRejectsGraphInlineAccepts, .seamAcceptsGraphInlineRejects, .holeAcceptedWhereVisibleBuildRejects, .integrationsDisagree, .seamPassesNilWhereInlinePassesValue, .querySuppliersDifferFromGeneratedCode, .valueComparatorCouldNotDescribeGraph, .publicMockRejectsGraphKnownRightAccepts, .holeNamesChangeWithSecondPlace, .remedyLeavesErrorAtSite, .callingMockAcceptedWhereTwinReportsShapeError, .callingMockPassesUpUnclassifiedPlace, .callingMockDoesNotCompile:
 				false
 			}
 		}
@@ -16162,6 +16936,8 @@ struct GraphFuzzerKnownIssue: Equatable {
 				failure.kind == .integrationsDisagree && failure.details.contains(text)
 			case let .seamPassesNilWhereInlinePassesValue(text):
 				failure.kind == .seamPassesNilWhereInlinePassesValue && failure.details.contains(text)
+			case let .querySuppliersDifferFromGeneratedCode(text):
+				failure.kind == .querySuppliersDifferFromGeneratedCode && failure.details.contains(text)
 			case let .valueComparatorCouldNotDescribeGraph(text):
 				failure.kind == .valueComparatorCouldNotDescribeGraph && failure.details.contains(text)
 			case .seamBuildsOtherValuesThanInline:
@@ -16467,12 +17243,11 @@ struct GraphFuzzerHash {
 
 /// The run of a graph without its second path to a type that holds a place
 /// (`GraphFuzzerGenerator.fixtureWithoutSecondPath(forSeed:features:)`): the property left out, by its type's name and its
-/// label, what the tool produced, and the facts of the places it computed.
+/// label, and what the tool produced.
 struct GraphFuzzerSecondPathRun {
 	let typeName: String
 	let label: String
 	let outcome: GraphFuzzerToolOutcome
-	let placeFacts: GraphFuzzerPlaceFacts
 }
 
 /// A graph with what two runs of the tool produced for it.
@@ -16499,9 +17274,6 @@ struct GraphFuzzerToolRuns {
 	///   - valueOracle: The value oracle's run of a base corpus graph the tool accepts.
 	///   - withoutSecondHolePlaceOutcome: The outcome of the graph without its second place of a hole
 	///     (`GraphFuzzerGenerator.fixtureWithoutSecondHolePlace`), when it has one, with the place it leaves out.
-	///   - placeLevelDisagreements: Each level of a place of a seam that one build of a type gives with other values than
-	///     another build of it, in the run of `firstOutcome` (`SeamPlaceLevels.levelDisagreements()`).
-	///   - placeFacts: The facts of the places of every seam's holes the run of `firstOutcome` computes.
 	///   - withoutSecondPath: The run of the graph without its second path to a type that holds a place
 	///     (`GraphFuzzerGenerator.fixtureWithoutSecondPath(forSeed:features:)`), when it has one.
 	///   - remedyRuns: The outcome of each remedy the errors of a rejected base corpus graph state, applied to the graph
@@ -16537,10 +17309,7 @@ struct GraphFuzzerToolRuns {
 		lineShiftRuns: (run: GraphFuzzerToolRun, shiftedRun: GraphFuzzerToolRun)? = nil,
 		valueOracle: GraphFuzzerValueOracleRun? = nil,
 		withoutSecondHolePlaceOutcome: (place: String, outcome: GraphFuzzerToolOutcome)? = nil,
-		placeLevelDisagreements: [String] = [],
 		rootFunctionKeyDisagreements: [String] = [],
-		fillsOfCalls: [SeamFillSharing.FillsOfCall] = [],
-		placeFacts: GraphFuzzerPlaceFacts = GraphFuzzerPlaceFacts(),
 		withoutSecondPath: GraphFuzzerSecondPathRun? = nil,
 		remedyRuns: [GraphFuzzerRemedyRun] = [],
 		builderSurfaceRuns: [GraphFuzzerBuilderSurfaceRun] = [],
@@ -16559,10 +17328,7 @@ struct GraphFuzzerToolRuns {
 		self.builderSurfaceRuns = builderSurfaceRuns
 		self.drawnHolePlaces = drawnHolePlaces
 		self.withoutSecondHolePlaceOutcome = withoutSecondHolePlaceOutcome
-		self.placeLevelDisagreements = placeLevelDisagreements
 		self.rootFunctionKeyDisagreements = rootFunctionKeyDisagreements
-		self.fillsOfCalls = fillsOfCalls
-		self.placeFacts = placeFacts
 		self.withoutSecondPath = withoutSecondPath
 		self.remedyRuns = remedyRuns
 		self.fixture = fixture
@@ -16602,12 +17368,8 @@ struct GraphFuzzerToolRuns {
 	let readTwinPluginOutcome: GraphFuzzerToolOutcome?
 	let valueOracle: GraphFuzzerValueOracleRun?
 	let withoutSecondHolePlaceOutcome: (place: String, outcome: GraphFuzzerToolOutcome)?
-	let placeLevelDisagreements: [String]
 	/// Each key a root reaches root functions of with two texts (`collectingRootFunctionKeyDisagreements(during:)`).
 	let rootFunctionKeyDisagreements: [String]
-	/// What each seam call that fills a place built in the first run (`SeamFillSharing.observer`).
-	let fillsOfCalls: [SeamFillSharing.FillsOfCall]
-	let placeFacts: GraphFuzzerPlaceFacts
 	let withoutSecondPath: GraphFuzzerSecondPathRun?
 	let remedyRuns: [GraphFuzzerRemedyRun]
 	let builderSurfaceRuns: [GraphFuzzerBuilderSurfaceRun]
@@ -16618,21 +17380,6 @@ struct GraphFuzzerToolRuns {
 	let queryDeletion: (deletion: GraphFuzzerQueryDeletion, export: String)?
 	let queryProviderDeletion: (deletion: GraphFuzzerQueryProviderDeletion, export: String)?
 
-	/// The failure of a graph some place of whose seam's tree has a path that repeats a declaration, or `nil`: the tree
-	/// closes a cycle where a declaration is already being built above, and a build that closes a cycle is the first build,
-	/// so a scope value's chain never repeats a declaration and a recursive scope enum's value has a bounded depth (the
-	/// design's section 2.4). The per-path bodies 2.3.0 generates build each place's scope value from its path, so this
-	/// judges their chains; a body with one function per type, after the tag, builds them at run time, which only a run of
-	/// the generated code can judge.
-	var placeChainFailure: GraphFuzzerFailure? {
-		guard !placeFacts.chainRepeats.isEmpty else { return nil }
-		return GraphFuzzerFailure(
-			seed: fixture.seed,
-			kind: .placeChainRepeatsDeclaration,
-			details: "\(placeFacts.chainRepeats.joined(separator: "\n"))\nThis graph:\n\(firstOutcome.description)",
-		)
-	}
-
 	/// Whether the tool accepts the graph and the graph without its second path to a type that holds a place, which
 	/// `secondPathFailure` compares.
 	var isComparedWithoutSecondPath: Bool {
@@ -16641,17 +17388,15 @@ struct GraphFuzzerToolRuns {
 	}
 
 	/// The failure of a graph with a second path to a type that holds a place, when the tool accepts it with and without
-	/// the path, whose levels (`GraphFuzzerPlaceFacts.secondPathLevelChanges(comparedWith:typeName:label:)`) or scope enums,
-	/// cases, structs and fields (`GraphFuzzerScopeDeclarations.secondPathChanges(comparedWith:typeName:label:)`) differ
-	/// beyond the case of the
+	/// the path, whose scope enums, cases, structs and fields
+	/// (`GraphFuzzerScopeDeclarations.secondPathChanges(comparedWith:typeName:label:)`) differ beyond the case of the
 	/// path's own property, or `nil`: a second path to a type that holds a place adds nothing (the design's section 2.10).
 	var secondPathFailure: GraphFuzzerFailure? {
 		guard case let .accepted(generatedFiles, _) = firstOutcome,
 		      let withoutSecondPath,
 		      case let .accepted(filesWithoutPath, _) = withoutSecondPath.outcome
 		else { return nil }
-		var changes = placeFacts.secondPathLevelChanges(comparedWith: withoutSecondPath.placeFacts, typeName: withoutSecondPath.typeName, label: withoutSecondPath.label)
-		changes += GraphFuzzerScopeDeclarations(generatedFiles: generatedFiles).secondPathChanges(
+		let changes = GraphFuzzerScopeDeclarations(generatedFiles: generatedFiles).secondPathChanges(
 			comparedWith: GraphFuzzerScopeDeclarations(generatedFiles: filesWithoutPath),
 			typeName: withoutSecondPath.typeName,
 			label: withoutSecondPath.label,
@@ -16661,60 +17406,6 @@ struct GraphFuzzerToolRuns {
 			seed: fixture.seed,
 			kind: .secondPathChangesScope,
 			details: "The second path `\(withoutSecondPath.typeName).\(withoutSecondPath.label)`:\n\(changes.joined(separator: "\n"))\nThis graph:\n\(firstOutcome.description)\nWithout its second path:\n\(withoutSecondPath.outcome.description)",
-		)
-	}
-
-	/// The failures of an accepted graph whose generated scope enums, nested by type, disagree with the cases its places'
-	/// paths produce (`GraphFuzzerScopeDeclarations`): a produced case no enum declares; in a graph without a tangle of
-	/// cycles, an enum, a case of its own or a fill case no path produces; and a case that names no property of its type.
-	/// A place inside a fill is judged as every other (`GraphFuzzerPlaceFacts`): its path produces the call's case for the
-	/// builder filled, `<call>_<builder>`, and a case of the enum of each type the fill builds. A public mock's enums keep a
-	/// case per path inside a fill and are left to the public mock corpus.
-	var scopeCaseFailures: [GraphFuzzerFailure] {
-		guard case let .accepted(generatedFiles, _) = firstOutcome else { return [] }
-		let declarations = GraphFuzzerScopeDeclarations(generatedFiles: generatedFiles)
-		var failures = [GraphFuzzerFailure]()
-		func append(_ kind: GraphFuzzerFailure.Kind, _ descriptions: [String]) {
-			guard !descriptions.isEmpty else { return }
-			failures.append(GraphFuzzerFailure(seed: fixture.seed, kind: kind, details: "\(descriptions.joined(separator: "\n"))\nThis graph:\n\(firstOutcome.description)"))
-		}
-		append(.producedCaseUndeclared, declarations.undeclaredProducedCases(of: placeFacts))
-		// A tangle of cycles no type always encloses can keep a case no run produces, which the design accepts.
-		if !GraphFuzzerFeature.seamDrawFeatures(of: fixture).contains(.holeTangleOfCycles) {
-			append(.declaredCaseNeverProduced, declarations.unproducedDeclaredCases(of: placeFacts))
-		}
-		append(.scopeCaseNamesNoProperty, declarations.casesNamingNoPropertyOfTheirType(of: placeFacts.addingSeamRootLabels(declaredIn: fixture.swiftFileContent)))
-		return failures
-	}
-
-	/// The failure of a graph in whose seam's tree two builds of one type bind other values before the same property, or
-	/// `nil`: a scope enum nested by type holds one level per type, so what a type binds before a property, the seam's
-	/// root's parameters included, must not depend on the path the type is built on, inside a fill the seam generates too
-	/// (`SeamPlaceLevels.levelDisagreements()`).
-	var placeLevelsFailure: GraphFuzzerFailure? {
-		guard !placeLevelDisagreements.isEmpty else { return nil }
-		return GraphFuzzerFailure(
-			seed: fixture.seed,
-			kind: .placeLevelsDifferBetweenBuildsOfType,
-			details: "\(placeLevelDisagreements.joined(separator: "\n"))\nThis graph:\n\(firstOutcome.description)",
-		)
-	}
-
-	/// The failure of an accepted graph that draws `addingPlacesOfOneCaseShapes`' tree whose call of `SameCaseHome` built
-	/// other fills in the first run than the draw's own count (`GraphFuzzerFeature.fillsOfPlacesOfOneCase(in:)`), or `nil`:
-	/// the call is handed one place per case and builds the one fill of its case, which stands for no other place. A
-	/// call handed every place again builds a fill per kind of place, which no output shows while the fills' judgments
-	/// agree; this count does. With `SeamSignature.placesHandedToCallers` handing every place, the 11 accepted draws of
-	/// this tree among the seam smoke seeds fail, seeds 68 and 1890 among them.
-	var placesJudgedByAnotherPlacesFillFailure: GraphFuzzerFailure? {
-		guard case .accepted = firstOutcome, let expected = GraphFuzzerFeature.fillsOfPlacesOfOneCase(in: fixture) else { return nil }
-		let fills = fillsOfCalls.last { $0.calledType == expected.calledType }
-		guard fills?.builtFillCount != expected.builtFillCount || fills?.placeStoodForCount != expected.placeStoodForCount else { return nil }
-		let built = fills.map { "built \($0.builtFillCount) fills, of which other places’ stand for \($0.placeStoodForCount) places" } ?? "reported no fill"
-		return GraphFuzzerFailure(
-			seed: fixture.seed,
-			kind: .placesJudgedByAnotherPlacesFill,
-			details: "The call of `\(expected.calledType)` \(built); its places are of kinds that take \(expected.builtFillCount) fills, standing for \(expected.placeStoodForCount) places.\nThis graph:\n\(firstOutcome.description)",
 		)
 	}
 
@@ -17367,18 +18058,11 @@ enum GraphFuzzerOracle {
 	/// - Parameter concurrentToolRuns: How many seeds' graphs the tool runs at once. The results are in the order of
 	///   `seeds` whatever it is. A long run passes 1: its batches already run side by side, and with one seed running
 	///   per batch the last seed a batch recorded is the one a crash interrupted.
-	/// - Parameter comparesLastSettlingPassOnly: Whether the place graph of each seam is compared with its per-site walk
-	///   only on the last pass that settles its signature (`collectingPlaceLevelDisagreements`), as the long run asks. A
-	///   seam is computed again on every pass, five or six times a seam on seed 614, and comparing each ran the seam
-	///   coverage shards past their step's limit. The smoke seeds and the seam suite compare every pass, which is where a
-	///   case whose chain ends at a place of another pass (`SeamPlacesOracle.Report.passedUpCasesOfAnotherPass`,
-	///   `passedUpReasonsOfAnotherPass`) stays proven.
 	static func results(
 		forSeeds seeds: [UInt64],
 		features: Set<GraphFuzzerGeneratorFeature> = [],
 		isolatingValueGraphsOf isolatedSeeds: Set<UInt64> = [],
 		concurrentToolRuns: Int = ProcessInfo.processInfo.activeProcessorCount,
-		comparesLastSettlingPassOnly: Bool = false,
 		willRunSeed: @escaping @Sendable (UInt64) -> Void = { _ in },
 	) async throws -> [GraphFuzzerResult] {
 		await ProcessSlots.shared.takePlaceInLine(for: Test.current?.id)
@@ -17387,7 +18071,7 @@ enum GraphFuzzerOracle {
 		let toolRuns = try await valuesInOrder(of: seeds, concurrent: concurrentToolRuns) { seed in
 			try await GraphFuzzerPhaseAccount.measuring(.toolRuns) {
 				willRunSeed(seed)
-				return try await self.toolRuns(of: GraphFuzzerGenerator.fixture(forSeed: seed, features: features), comparesLastSettlingPassOnly: comparesLastSettlingPassOnly)
+				return try await self.toolRuns(of: GraphFuzzerGenerator.fixture(forSeed: seed, features: features))
 			}
 		}
 		return try await results(of: toolRuns, isolatingValueGraphsOf: isolatedSeeds)
@@ -17465,12 +18149,13 @@ enum GraphFuzzerOracle {
 		let valueComparisons = try await GraphFuzzerPhaseAccount.measuring(.valueComparisons) {
 			try await self.valueComparisons(of: toolRuns.filter { $0.runsDifferFailure == nil && codeCompilationFailures[$0.fixture.seed] == nil }, isolatingValueGraphsOf: isolatedSeeds)
 		}
-		return toolRuns.map { runs in
+		// Each graph is judged on its own from what the batch compiled and compared, so the graphs are judged at once, in
+		// their order: a serial loop here ran on one core for minutes after every other core had finished.
+		return try await valuesInOrder(of: toolRuns, concurrent: ProcessInfo.processInfo.activeProcessorCount) { runs in
 			let renamedGraphFailures = runs.renamedGraphFailures(refutingOrderOf: valueComparisons.listOrderRefutations[runs.fixture.seed] ?? [:])
 			var failures = [runs.runsDifferFailure, runs.cleanSubtreeSkipFailure, runs.differentialFailure, runs.acceptanceDifferentialFailure, runs.integrationsDisagreeFailure, runs.storedSeamSignaturesDisagreeFailure, runs.visibleBuildFailure, runs.publicMockAcceptanceFailure, runs.seamRejectedWhereInlineAcceptsFailure, runs.nilArgumentFailure, runs.tierAccessFailure, runs.publicMockAccessFailure, runs.publicMockRootLevelFailure, runs.publicMockOverrideClosureFailure, runs.publicMockOverridesOrderFailure, runs.omittedValueFailure, codeCompilationFailures[runs.fixture.seed], runs.valueOracleFixtureFailure].compactMap(\.self)
 			failures.append(contentsOf: valueComparisons.failures[runs.fixture.seed] ?? [])
-			failures.append(contentsOf: [runs.wrapperParameterFailure, runs.generatedCodeCallsEntryMeantForPeopleFailure, runs.generatedOnlyInitializerTakesDefaultFailure, runs.carrierMemberReadApartFailure, runs.configurationStorageFailure, runs.handWrittenMockBypassFailure, runs.readTwinFailure, runs.lineShiftFailure, runs.multiModuleRuns.compactMap(\.lineShiftFailure).first, runs.holeNameStabilityFailure, runs.builderSurfaceFailure, builderCallFailures[runs.fixture.seed], runs.builderLabelFailure, runs.sameSupplyFailure, runs.sameSupplyEditRejectedFailure, runs.addedSupplyFailure, runs.forwardedValuesFailure, runs.forwardingRemedyFailure, runs.remedyBuildersFailure, runs.callingMockFailure, runs.placeLevelsFailure, runs.rootFunctionKeyFailure, runs.placesJudgedByAnotherPlacesFillFailure, runs.placeChainFailure, runs.secondPathFailure, runs.multiModuleFailures.first, runs.remedyFailure, runs.querySuppliersFailure, runs.queryUnfulfilledFailure, runs.queryDeletionFailure].compactMap(\.self))
-			failures.append(contentsOf: runs.scopeCaseFailures)
+			failures.append(contentsOf: [runs.wrapperParameterFailure, runs.generatedCodeCallsEntryMeantForPeopleFailure, runs.generatedOnlyInitializerTakesDefaultFailure, runs.carrierMemberReadApartFailure, runs.configurationStorageFailure, runs.handWrittenMockBypassFailure, runs.readTwinFailure, runs.lineShiftFailure, runs.multiModuleRuns.compactMap(\.lineShiftFailure).first, runs.holeNameStabilityFailure, runs.builderSurfaceFailure, builderCallFailures[runs.fixture.seed], runs.builderLabelFailure, runs.sameSupplyFailure, runs.sameSupplyEditRejectedFailure, runs.addedSupplyFailure, runs.forwardedValuesFailure, runs.forwardingRemedyFailure, runs.remedyBuildersFailure, runs.callingMockFailure, runs.rootFunctionKeyFailure, runs.secondPathFailure, runs.multiModuleFailures.first, runs.remedyFailure, runs.querySuppliersFailure, runs.queryUnfulfilledFailure, runs.queryDeletionFailure].compactMap(\.self))
 			// Whether a closure a level function returns keeps a level's values, read from the generated text, so it judges
 			// with compiles and without.
 			let levelFunctionCaptures: GraphFuzzerLevelFunctionCaptures? = if case let .accepted(generatedFiles, _) = runs.firstOutcome {
@@ -18329,13 +19014,11 @@ enum GraphFuzzerOracle {
 
 	/// Runs the tool twice over `fixture`, once over it renamed by each of `renamings`, and, when it declares no seam and
 	/// no public mock, split across modules by `GraphFuzzerPartition` and renamed by each of `multiModuleRenamings`, once
-	/// through each multi-module integration. The place graph is compared on the first run only, on its last settling pass
-	/// where it `comparesLastSettlingPassOnly` (`results(forSeeds:features:isolatingValueGraphsOf:concurrentToolRuns:comparesLastSettlingPassOnly:willRunSeed:)`).
+	/// through each multi-module integration.
 	static func toolRuns(
 		of fixture: GraphFuzzerFixture,
 		renamings: [GraphFuzzerRenaming] = GraphFuzzerRenaming.all,
 		multiModuleRenamings: [GraphFuzzerRenaming?] = multiModuleRenamings,
-		comparesLastSettlingPassOnly: Bool = false,
 	) async throws -> GraphFuzzerToolRuns {
 		var renamedOutcomes = [(renaming: GraphFuzzerRenaming, outcome: GraphFuzzerToolOutcome)]()
 		for renaming in renamings {
@@ -18357,42 +19040,24 @@ enum GraphFuzzerOracle {
 				return multiModuleRuns
 			}
 		}
-		// The levels of each place of a seam the first run computes must be the same on every build of a type
-		// (`placeLevelsFailure`).
-		// The paths of the places the first run computes must repeat no declaration (`placeChainFailure`), and their cases
-		// must be the ones the generated scope enums declare (`scopeCaseFailures`).
 		// The validation walk skips a subtree whose walk along an equal context completed and found nothing. A graph whose
 		// first run skipped one is run again with no skip, which must give the same outcome (`cleanSubtreeSkipFailure`).
 		let (skippedSubtrees, skippedSubtreesContinuation) = AsyncStream.makeStream(of: Void.self)
 		// Every root's root functions with one key must have one text (`rootFunctionKeyFailure`).
-		// The call of `addingPlacesOfOneCaseShapes`' seam must build one fill for its case
-		// (`placesJudgedByAnotherPlacesFillFailure`).
-		let (fillsOfCallsStream, fillsOfCallsContinuation) = AsyncStream.makeStream(of: SeamFillSharing.FillsOfCall.self)
 		// A base corpus graph the tool accepts is run again as its value-oracle fixture (below), whose R6 check reads the
 		// homes of both runs' mocks put back inline, from the claims each run records (`GraphFuzzerRestoredHomes`).
 		let runsValueOracle = compileVerificationIsEnabled && GraphFuzzerGeneratorFeature.features(drawnIn: fixture).isEmpty && fixture.modules == nil
-		let (((firstRunAndClaims, placeLevelDisagreements), placeFacts), rootFunctionKeyDisagreements) = try await collectingRootFunctionKeyDisagreements(during: {
-			try await collectingPlaceFacts(during: {
-				try await collectingPlaceLevelDisagreements(comparesLastSettlingPassOnly: comparesLastSettlingPassOnly, during: {
-					try await ValidationWalkObservation.$observer.withValue(TaskLocalFunction { observation in
-						if case .skippedCleanSubtree = observation {
-							skippedSubtreesContinuation.yield()
-						}
-					}) {
-						try await SeamFillSharing.$observer.withValue(TaskLocalFunction { fillsOfCallsContinuation.yield($0) }) {
-							try await collectingHomeClaims(if: runsValueOracle) { try await toolRun(of: fixture) }
-						}
-					}
-				})
-			})
+		let (firstRunAndClaims, rootFunctionKeyDisagreements) = try await collectingRootFunctionKeyDisagreements(during: {
+			try await ValidationWalkObservation.$observer.withValue(TaskLocalFunction { observation in
+				if case .skippedCleanSubtree = observation {
+					skippedSubtreesContinuation.yield()
+				}
+			}) {
+				try await collectingHomeClaims(if: runsValueOracle) { try await toolRun(of: fixture) }
+			}
 		})
 		let (firstRun, drawnHomeClaims) = firstRunAndClaims
 		let firstOutcome = firstRun.outcome
-		fillsOfCallsContinuation.finish()
-		var fillsOfCalls = [SeamFillSharing.FillsOfCall]()
-		for await fills in fillsOfCallsStream {
-			fillsOfCalls.append(fills)
-		}
 		skippedSubtreesContinuation.finish()
 		var skippedSubtreeCount = 0
 		for await _ in skippedSubtrees {
@@ -18481,8 +19146,7 @@ enum GraphFuzzerOracle {
 		if isDrawnForItsSeed, case .accepted = firstOutcome,
 		   let withoutPath = GraphFuzzerGenerator.fixtureWithoutSecondPath(forSeed: fixture.seed, features: drawnFeatures)
 		{
-			let (outcome, facts) = try await collectingPlaceFacts(during: { try await toolOutcome(of: withoutPath.fixture) })
-			withoutSecondPath = GraphFuzzerSecondPathRun(typeName: withoutPath.typeName, label: withoutPath.label, outcome: outcome, placeFacts: facts)
+			withoutSecondPath = try await GraphFuzzerSecondPathRun(typeName: withoutPath.typeName, label: withoutPath.label, outcome: toolOutcome(of: withoutPath.fixture))
 		}
 		// A base corpus graph the tool rejects is run again with each remedy its errors state, each of which must leave no
 		// error where the error is (`remedyFailure`).
@@ -18532,22 +19196,14 @@ enum GraphFuzzerOracle {
 		return try await GraphFuzzerToolRuns(
 			fixture: fixture,
 			firstOutcome: firstOutcome,
-			// The second run creates the mock roots in reverse order, so that a construction memo shared between them
-			// carries other roots' generators to each, and shares generators between places by a schedule of its seed
-			// (`ConstructionSharingSchedule.sharingOracleSchedule(forGraphSeed:)`), and interns in another order, reversed or
-			// permuted by its seed (`ConstructionInternerOrder.secondRun(forGraphSeed:)`), which gives every ID another value;
-			// it must still give the first run's outcome. A hand mutation that appends a root's interned type ID to its
-			// generated code fails seed 0 (reversed) and seed 1 (permuted) of the base corpus with "two runs of the tool differ".
-			// It also builds a fill for every place of every seam call, where the first run builds one for the places of a
-			// case whose fills would be built alike (`SeamFillSharing`), so a place judged against another place's fill must
-			// be judged as against its own.
-			secondOutcome: ConstructionMemoOracle.$buildsMockRootsInReverseOrder.withValue(true) {
-				try await ConstructionSharingSchedule.$current.withValue(.sharingOracleSchedule(forGraphSeed: fixture.seed)) {
-					try await ConstructionInternerOrder.secondRun(forGraphSeed: fixture.seed).applying {
-						try await SeamFillSharing.$buildsFillOfEveryPlace.withValue(true) {
-							try await toolOutcome(of: fixture)
-						}
-					}
+			// The second run promotes and lays out the mock roots in reverse order (`MockRootOrder`), so that state the
+			// module's mock roots share reaches each from other roots, and interns in another order, reversed or permuted by
+			// its seed (`ConstructionInternerOrder.secondRun(forGraphSeed:)`), which gives every ID another value; it must
+			// still give the first run's outcome. A hand mutation that appends a root's interned type ID to its generated code fails seed 0
+			// (reversed) and seed 1 (permuted) of the base corpus with "two runs of the tool differ".
+			secondOutcome: MockRootOrder.$promotesInReverse.withValue(true) {
+				try await ConstructionInternerOrder.secondRun(forGraphSeed: fixture.seed).applying {
+					try await toolOutcome(of: fixture)
 				}
 			},
 			cleanSubtreeSkipOffOutcome: cleanSubtreeSkipOffOutcome,
@@ -18563,10 +19219,7 @@ enum GraphFuzzerOracle {
 			lineShiftRuns: lineShiftedRun.map { (run: firstRun, shiftedRun: $0) },
 			valueOracle: valueOracle,
 			withoutSecondHolePlaceOutcome: withoutSecondHolePlaceOutcome,
-			placeLevelDisagreements: placeLevelDisagreements,
 			rootFunctionKeyDisagreements: rootFunctionKeyDisagreements,
-			fillsOfCalls: fillsOfCalls,
-			placeFacts: placeFacts,
 			withoutSecondPath: withoutSecondPath,
 			remedyRuns: remedyRuns,
 			builderSurfaceRuns: builderSurfaceRuns,
@@ -18608,8 +19261,8 @@ enum GraphFuzzerOracle {
 		return (value, claimsByType)
 	}
 
-	static func toolOutcome(of fixture: GraphFuzzerFixture, fileNames: [String]? = nil, integration: MultiModuleIntegration = .moduleInfo, listsTransitiveDependencies: Bool = false, discardingStoredSeamSignatures: Bool = false) async throws -> GraphFuzzerToolOutcome {
-		try await toolRun(of: fixture, fileNames: fileNames, integration: integration, listsTransitiveDependencies: listsTransitiveDependencies, discardingStoredSeamSignatures: discardingStoredSeamSignatures).outcome
+	static func toolOutcome(of fixture: GraphFuzzerFixture, fileNames: [String]? = nil, integration: MultiModuleIntegration = .moduleInfo, listsTransitiveDependencies: Bool = false, discardingStoredSeamSignatures: Bool = false, writesDOTTrees: Bool = false) async throws -> GraphFuzzerToolOutcome {
+		try await toolRun(of: fixture, fileNames: fileNames, integration: integration, listsTransitiveDependencies: listsTransitiveDependencies, discardingStoredSeamSignatures: discardingStoredSeamSignatures, writesDOTTrees: writesDOTTrees).outcome
 	}
 
 	/// The tool's outcome for `fixture`, as `toolOutcome(of:fileNames:integration:listsTransitiveDependencies:)` gives it,
@@ -18619,18 +19272,18 @@ enum GraphFuzzerOracle {
 	/// - Parameter shiftingLines: Whether the files the tool reads hold the fixture's content with every line shifted
 	///   (`GraphFuzzerLineShift.shifted(_:)`), while the files' names, modules, and the callers the oracle adds stay the
 	///   fixture's.
-	static func toolRun(of fixture: GraphFuzzerFixture, fileNames: [String]? = nil, integration: MultiModuleIntegration = .moduleInfo, listsTransitiveDependencies: Bool = false, discardingStoredSeamSignatures: Bool = false, shiftingLines: Bool = false) async throws -> GraphFuzzerToolRun {
+	static func toolRun(of fixture: GraphFuzzerFixture, fileNames: [String]? = nil, integration: MultiModuleIntegration = .moduleInfo, listsTransitiveDependencies: Bool = false, discardingStoredSeamSignatures: Bool = false, shiftingLines: Bool = false, writesDOTTrees: Bool = false) async throws -> GraphFuzzerToolRun {
 		// A stored block that does not read back is reported by the run's harness, which knows no seed (`StoredBlockDecodeChecks`).
 		try await StoredBlockDecodeChecks.$runDescription.withValue("graph fuzzer seed \(fixture.seed)") {
-			try await toolRunOfGraph(of: fixture, fileNames: fileNames, integration: integration, listsTransitiveDependencies: listsTransitiveDependencies, discardingStoredSeamSignatures: discardingStoredSeamSignatures, shiftingLines: shiftingLines)
+			try await toolRunOfGraph(of: fixture, fileNames: fileNames, integration: integration, listsTransitiveDependencies: listsTransitiveDependencies, discardingStoredSeamSignatures: discardingStoredSeamSignatures, shiftingLines: shiftingLines, writesDOTTrees: writesDOTTrees)
 		}
 	}
 
-	/// See `toolRun(of:fileNames:integration:listsTransitiveDependencies:discardingStoredSeamSignatures:shiftingLines:)`.
-	private static func toolRunOfGraph(of fixture: GraphFuzzerFixture, fileNames: [String]?, integration: MultiModuleIntegration, listsTransitiveDependencies: Bool, discardingStoredSeamSignatures: Bool, shiftingLines: Bool) async throws -> GraphFuzzerToolRun {
+	/// See `toolRun(of:fileNames:integration:listsTransitiveDependencies:discardingStoredSeamSignatures:shiftingLines:writesDOTTrees:)`.
+	private static func toolRunOfGraph(of fixture: GraphFuzzerFixture, fileNames: [String]?, integration: MultiModuleIntegration, listsTransitiveDependencies: Bool, discardingStoredSeamSignatures: Bool, shiftingLines: Bool, writesDOTTrees: Bool) async throws -> GraphFuzzerToolRun {
 		let swiftFileContent = shiftingLines ? fixture.swiftFileContent.map(GraphFuzzerLineShift.shifted(_:)) : fixture.swiftFileContent
 		if let modules = fixture.modules {
-			return try await splitToolRun(of: fixture, swiftFileContent: swiftFileContent, modules: modules, fileNames: fileNames ?? fixture.fileNames, integration: integration, listsTransitiveDependencies: listsTransitiveDependencies, discardingStoredSeamSignatures: discardingStoredSeamSignatures)
+			return try await splitToolRun(of: fixture, swiftFileContent: swiftFileContent, modules: modules, fileNames: fileNames ?? fixture.fileNames, integration: integration, listsTransitiveDependencies: listsTransitiveDependencies, discardingStoredSeamSignatures: discardingStoredSeamSignatures, writesDOTTrees: writesDOTTrees)
 		}
 		var filesToDelete = [URL]()
 		defer {
@@ -18643,14 +19296,21 @@ enum GraphFuzzerOracle {
 				swiftFileContent: fileNames == nil ? swiftFileContent : [],
 				swiftFileContentByFilePath: fileNames.map { Dictionary(uniqueKeysWithValues: zip($0, swiftFileContent)) } ?? [:],
 				buildSwiftOutputDirectory: true,
+				buildDOTFileOutput: writesDOTTrees,
 				filesToDelete: &filesToDelete,
 				skipCompileVerification: true,
 				activeCompilationConditions: fixture.activeCompilationConditions,
 				// The fuzzer's graphs are no test's expectations, so a record run never writes them.
 				recordDirectory: nil,
-				// The graph's first run compares the place graph (`collectingPlaceLevelDisagreements`).
-				placeGraphComparison: .none,
 			)
+			try GraphFuzzerAcceptedFixtures.write(seed: fixture.seed, isSplit: false, modules: [GraphFuzzerAcceptedFixtures.Module(
+				name: "Module",
+				passesModuleName: false,
+				packageName: "",
+				dependencies: [],
+				activeCompilationConditions: fixture.activeCompilationConditions,
+				files: Dictionary(zip(fileNames ?? fixture.fileNames, swiftFileContent)) { first, _ in first },
+			)])
 			let normalize = try normalizer(fixtureDirectory: fixtureDirectory(of: fileNames ?? fixture.fileNames, in: output.fixtures, seed: fixture.seed).path)
 			return GraphFuzzerToolRun(outcome: .accepted(
 				generatedFiles: addingSeamCallers(to: (output.generatedFiles ?? [:]).mapValues(normalize), seamTypeAccess: fixture.seamTypeAccess),
@@ -18680,7 +19340,7 @@ enum GraphFuzzerOracle {
 	/// Each generated file is keyed by its module's name and its own (`FuzzFeature/Type+SafeDI.swift`), and the outcome is
 	/// the first module's error, if any, with that module's name.
 	/// The files hold `swiftFileContent`, the fixture's content or its shifted content, in the fixture's order.
-	private static func splitToolRun(of fixture: GraphFuzzerFixture, swiftFileContent: [String], modules: [GraphFuzzerModule], fileNames: [String], integration: MultiModuleIntegration, listsTransitiveDependencies: Bool, discardingStoredSeamSignatures: Bool) async throws -> GraphFuzzerToolRun {
+	private static func splitToolRun(of fixture: GraphFuzzerFixture, swiftFileContent: [String], modules: [GraphFuzzerModule], fileNames: [String], integration: MultiModuleIntegration, listsTransitiveDependencies: Bool, discardingStoredSeamSignatures: Bool, writesDOTTrees: Bool) async throws -> GraphFuzzerToolRun {
 		var filesToDelete = [URL]()
 		defer {
 			for fileToDelete in filesToDelete {
@@ -18700,7 +19360,8 @@ enum GraphFuzzerOracle {
 		}
 		do {
 			// The fuzzer's graphs are no test's expectations, so a record run never writes them.
-			let output = try await executeSafeDIToolMultiModuleTest(modules: moduleFixtures, integration: integration, compileVerification: .skipped, discardsStoredSeamSignatures: discardingStoredSeamSignatures, filesToDelete: &filesToDelete, recordDirectory: nil, placeGraphComparison: .none)
+			let output = try await executeSafeDIToolMultiModuleTest(modules: moduleFixtures, integration: integration, compileVerification: .skipped, discardsStoredSeamSignatures: discardingStoredSeamSignatures, writesDOTTrees: writesDOTTrees, filesToDelete: &filesToDelete, recordDirectory: nil)
+			try GraphFuzzerAcceptedFixtures.write(seed: fixture.seed, moduleFixtures: moduleFixtures)
 			let normalize = normalizer(fixtureDirectory: output.fixtureRoot.path)
 			var generatedFiles = [String: String]()
 			var warnings = [String]()
@@ -19510,7 +20171,11 @@ enum GraphFuzzerOracle {
 			let fileModules = runs.fixture.modules ?? Array(repeating: .seamModule, count: runs.fixture.swiftFileContent.count)
 			// The hand-written calls `C` of each seam's readable initializer compile with the generated code; the outcomes the
 			// other oracles compare hold none.
-			let generatedFilesWithCalls = GraphFuzzerBuilderSurface.addingBuilderCalls(to: runs.generatedFiles, seamTypeAccess: runs.fixture.seamTypeAccess, modules: Set(runs.fixture.modules ?? []))
+			// The preview of `addingMainActorBuilderPassedFromPreview`'s draw calls the generated mocks, so it compiles with them.
+			let generatedFilesWithCalls = GraphFuzzerMainActorPreview.addingPreview(
+				to: GraphFuzzerBuilderSurface.addingBuilderCalls(to: runs.generatedFiles, seamTypeAccess: runs.fixture.seamTypeAccess, modules: Set(runs.fixture.modules ?? [])),
+				of: runs.fixture,
+			)
 			// A type a module's generated code declares once for the module at file scope, such as the plain form of the
 			// places a mock's cycles enter (`__safeDI_Place`), carries no graph's prefix, so two such graphs in one
 			// invocation would declare it twice: the graph compiles in an invocation of its own.
@@ -19909,5 +20574,39 @@ enum GraphFuzzerHostedHomes {
 			separated[name] = compacted.joined(separator: "\n")
 		}
 		return (separated, homesByModule.mapValues { $0.sorted() })
+	}
+}
+
+/// The preview a person writes for the mocks of the base corpus's draw of a main-actor builder
+/// (`addingMainActorBuilderPassedFromPreview`): a `@MainActor` function that passes each mock a closure for
+/// `MainLoader`'s builder that touches `MainPainter`'s main-actor state and builds the loader with its hand-written mock or
+/// its initializer. It calls the generated mocks, so it compiles beside the generated code, never with the fixture alone.
+enum GraphFuzzerMainActorPreview {
+	/// `generatedFiles` with the preview, in a file named after the graph's prefix, where `fixture` holds the draw in one
+	/// module and the tool generated code for it; `generatedFiles` unchanged otherwise.
+	static func addingPreview(to generatedFiles: [String: String], of fixture: GraphFuzzerFixture) -> [String: String] {
+		let prefix = fixture.typeNamePrefix
+		guard fixture.modules == nil,
+		      generatedFiles.keys.contains(where: { $0.hasPrefix("\(prefix)MainLibrary+") }),
+		      let loaderFile = fixture.swiftFileContent.first(where: { $0.contains("final class \(prefix)MainLoader:") })
+		else { return generatedFiles }
+		let secondName = fixture.swiftFileContent.contains { $0.contains("final class \(prefix)MainScreen:") } ? "\(prefix)MainScreen" : "\(prefix)MainShelf"
+		let build = loaderFile.contains("static func mock(") ? "\(prefix)MainLoader.mock()" : "\(prefix)MainLoader()"
+		let closure = "{\n\t\t\t_ = painter.paint()\n\t\t\treturn \(build)\n\t\t}"
+		var withPreview = generatedFiles
+		withPreview["\(prefix)MainPreview.swift"] = [
+			"#if DEBUG",
+			"@MainActor",
+			"func \(prefix)mainPreview() -> (\(prefix)MainLibrary, \(secondName)) {",
+			"\tlet painter = \(prefix)MainPainter()",
+			"\treturn (",
+			"\t\t\(prefix)MainLibrary.mock(safeDIOverrides: .init(mainLoader: \(closure))),",
+			"\t\t\(secondName).mock(safeDIOverrides: .init(mainLoader: \(closure))),",
+			"\t)",
+			"}",
+			"#endif",
+			"",
+		].joined(separator: "\n")
+		return withPreview
 	}
 }

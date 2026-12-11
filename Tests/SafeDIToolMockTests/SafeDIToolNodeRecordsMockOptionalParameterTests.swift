@@ -135,21 +135,17 @@ struct SafeDIToolNodeRecordsMockOptionalParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenTypeIsBuiltBeforePromotedPropertyAndBeneathTypeThatReceivesIt() async throws {
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+	mutating func mock_readsEveryOverride_whenTypeIsBuiltBeforePromotedPropertyAndBeneathTypeThatReceivesIt() async throws {
 		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
 		func badge(_ place: String) -> String {
 			".init(icon: { marked(Icon(), \"\(place).icon\") }, formatter: { marked(Formatter(), \"\(place).formatter\") }, panelBuilder: { marked(Panel(title: $0), \"\(place).panel\") }, { marked(Badge(icon: $0, formatter: $1, panelBuilder: $2), \"\(place)\") })"
 		}
 		let detail = ".init(viewModel: { marked(ViewModel(session: $0), \"viewModel\") }, settings: .init(badge: \(badge("settings.badge")), { marked(Settings(session: $0, badge: $1), \"settings\") }), { marked(Detail(viewModel: $0, settings: $1), \"detail\") })"
 		let overridden = "Root.mock(safeDIOverrides: .init(badge: \(badge("badge")), session: { marked(Session(), \"session\") }, detailBuilder: \(detail)))"
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: ["Root.swift": Self.fixture], generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: ["Root.swift": Self.fixture], generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Root.swift": Self.fixture], generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe("Root.mock()"),
 				DifferentialValueProbe("Root.mock().badge.formatter.instance"),
@@ -166,12 +162,11 @@ struct SafeDIToolNodeRecordsMockOptionalParameterTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
 		// Every override was read at each place: each marks a value its closure built.
 		for marker in ["badge", "badge.icon", "badge.formatter", "badge.panel", "session", "detail", "viewModel", "settings", "settings.badge", "settings.badge.icon", "settings.badge.formatter", "settings.badge.panel"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
@@ -401,10 +396,8 @@ struct SafeDIToolNodeRecordsMockOptionalParameterTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await body(&filesMade)
-			}
+		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await body(&filesMade)
 		}
 		continuation.finish()
 		var reports = [NodeRecordsReport]()

@@ -1344,11 +1344,11 @@ struct SafeDIToolPublicMockNestedTypeTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Shell {
-			        func __safeDI_root() -> Root {
-			            let child = if let safeDIBuilder = safeDIOverrides.root.child { safeDIBuilder() } else { Child() }
-			            return Root.__safeDI_init(child: child, theme: safeDIOverrides.root.theme, label: safeDIOverrides.root.label, safeDIBuilder: safeDIOverrides.root.safeDIBuilder)
+			        func __safeDI_root(safeDIOverrides: __safeDI_Root_MockConfiguration) -> Root {
+			            let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder() } else { Child() }
+			            return Root.__safeDI_init(child: child, theme: safeDIOverrides.theme, label: safeDIOverrides.label, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let root: Root = __safeDI_root()
+			        let root: Root = __safeDI_root(safeDIOverrides: safeDIOverrides.root)
 			        return Shell(root: root)
 			    }
 			}
@@ -2022,7 +2022,7 @@ struct SafeDIToolPublicMockNestedTypeTests: ~Copyable {
 			"SafeDIMockConfiguration.swift": generatedFileHeader + """
 			#if DEBUG
 			/// Configuration for how `Child` is constructed within the public mock trees of this module.
-			nonisolated public struct __safeDI_Child_MockConfiguration {
+			nonisolated public struct __safeDI_Child_MockConfiguration: Sendable {
 			    public init(
 			        theme: @autoclosure @escaping @Sendable () -> Child.Theme? = nil,
 			        _ safeDIBuilder: (@Sendable (Child.Theme) -> Child)? = nil
@@ -2040,7 +2040,7 @@ struct SafeDIToolPublicMockNestedTypeTests: ~Copyable {
 
 			    private let __safeDI_storage: __safeDI_Storage
 
-			    private final class __safeDI_Storage {
+			    private final class __safeDI_Storage: Sendable {
 			        init(
 			            theme: @escaping @Sendable () -> Child.Theme?,
 			            safeDIBuilder: (@Sendable (Child.Theme) -> Child)?

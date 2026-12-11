@@ -40,9 +40,6 @@ struct SeamPlacesLevelAssembly {
 	let passingUpLevelByLevelIndex: [Int]
 	/// For each drafted level whose next edge is a fill, the fill's entry level for the hole that edge fills.
 	let entryLevelByCall: [SeamPlacesLevelID: Int]
-	/// Whether some variant's function takes different cycle parameters at different places
-	/// (`SeamPlacesCycleParameters.takesDifferentParametersAtSomePlace`).
-	let takesDifferentCycleParametersAtSomePlace: Bool
 	/// The cycle parameters each variant's and each place's function takes (`SeamPlacesCycleParameters.solved`).
 	let variantCycleParameters: TypeFactsVariantCycleParameters?
 }
@@ -56,8 +53,11 @@ extension SeamPlacesDrafts {
 	///   not, no level lists them. The draft report solves them only where the places from facts replace the walk's: the
 	///   fold keys a place by its path through a cycle, which a tangle of cycles makes many, until the per-variant fold of
 	///   the facts core replaces it.
-	func assembledLevels(parameters: [SeamSignature.Parameter], access: SeamPlacesFieldAccess? = nil, solvesCycleFunctionParameters: Bool) -> SeamPlacesLevelAssembly {
-		let drafter = SeamPlacesDeclarationDrafter(drafts: self, parameters: parameters, access: access)
+	/// - Parameter declaresRootForwardedProperties: Whether the root's level declares what its type forwards, as a mock root's
+	///   scope binds it, rather than reading it from the seam's `parameters`.
+	func assembledLevels(parameters: [SeamSignature.Parameter], access: SeamPlacesFieldAccess? = nil, solvesCycleFunctionParameters: Bool, declaresRootForwardedProperties: Bool = false) -> SeamPlacesLevelAssembly {
+		let cycleParameters = SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: solvesCycleFunctionParameters)
+		let drafter = SeamPlacesDeclarationDrafter(drafts: self, parameters: parameters, access: access, cycleParameters: cycleParameters.solved)
 		let rootVariant = drafter.rootVariant
 		let closesOn = Dictionary(closedOnEntries().map { ($0.level, $0.entry) }, uniquingKeysWith: { first, _ in first })
 		let draftByLevel = Dictionary((levels + closingLevels).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -70,32 +70,33 @@ extension SeamPlacesDrafts {
 			return targets[targets.startIndex + Int(level.edge)]
 		}
 		// The `@Sendable` function a level's scope is built in, which the edge of its first parent that builds it in line opens,
-		// or its own builder function, where a cycle closes on it from inside a `@Sendable` function.
+		// or its own builder function, where a cycle closes on it from inside a `@Sendable` function. Only a fill's edge opens
+		// another `@Sendable` function (`TypeFactsGraph.edgeColumns`), and the variant a fill's edge enters is the fill's, whose
+		// entry level is built in the fill's function instead (`fillEntriesByVariant`): no level asks of such an edge.
 		func opensSendableFunction(into draft: SeamPlacesLevelDraft) -> SeamSignature.Places.SendableFunctionOpened? {
 			guard let parent = draft.parents.first(where: buildsInLine), let parentDraft = draftByLevel[parent], let property = node(of: draft.id.variant).property else { return nil }
 			let builtType = world.typeTable[Int(world.builtTypes[Int(target(of: parent))])]
 			switch parentDraft.opens {
-			case .none, .instantiatorBuilder:
+			case .none, .instantiatorBuilder, .otherSendableFunction:
 				guard world.isMadeSendableByClosingCall(draft.id.variant) else { return nil }
 				return .init(property: property, function: DependencyTreeGenerator.sendableFunction(openedBy: property, building: builtType))
 			case .sendableInstantiatorBuilder:
 				return .init(property: property, function: .instantiator(builtType: builtType))
 			case .sendableLazyWrapper:
 				return .init(property: property, function: .sendableLazyWrapper(builtType: builtType))
-			case .otherSendableFunction:
-				return .init(property: property, function: .other)
 			}
 		}
-		let cycleParameters = SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: solvesCycleFunctionParameters)
 		// The declarations a variant's scope binds: the seam's root, its parameters, then its children; any other scope, its
 		// bindings, with the members of loops its function makes again and the parameters of the function a lazy cycle closes on
 		// after the properties its type forwards.
-		func declarations(of variant: VariantID) -> [SeamSignature.Places.Declaration] {
+		func declarations(of variant: VariantID, isInFill: Bool) -> [SeamSignature.Places.Declaration] {
 			let parameterDeclarations = variant == rootVariant ? parameters.map(drafter.parameterDeclaration(of:)) : []
-			let bindings = world.worldBindings(of: Int(world.declaration(of: variant))).filter { variant != rootVariant || !$0.isForwarded }
+			let labelsNoRootChildDeclares = variant == rootVariant ? drafter.publicMockRoot?.labelsNoRootChildDeclares ?? [] : []
+			let bindings = world.worldBindings(of: Int(world.declaration(of: variant))).filter { variant != rootVariant || (declaresRootForwardedProperties || !$0.isForwarded) && !labelsNoRootChildDeclares.contains(world.propertyTable[Int($0.property)].label) }
 			let forwardedCount = bindings.prefix { $0.isForwarded }.count
-			let bindingDeclarations = bindings.map { drafter.declaration(of: $0, atVariant: variant).declaration }
-			return parameterDeclarations + Array(bindingDeclarations.prefix(forwardedCount)) + cycleParameters.reboundDeclarations(atVariant: variant, drafter: drafter) + cycleParameters.declarations(atVariant: variant, drafter: drafter) + Array(bindingDeclarations.dropFirst(forwardedCount))
+			let siblings = SeamPlacesDeclarationDrafter.Siblings(of: variant, in: world)
+			let bindingDeclarations = bindings.map { drafter.declaration(of: $0, atVariant: variant, siblings: siblings).declaration }
+			return parameterDeclarations + Array(bindingDeclarations.prefix(forwardedCount)) + cycleParameters.reboundDeclarations(atVariant: variant, drafter: drafter) + cycleParameters.declarations(atVariant: variant, drafter: drafter) + (isInFill ? [] : drafter.receivesBoundAgainDeclarations(atVariant: variant)) + Array(bindingDeclarations.dropFirst(forwardedCount))
 		}
 		// What a parent declares on the way to a level: the level's property, declared by the parent's type.
 		func declaredSegment(of draft: SeamPlacesLevelDraft, from parent: SeamPlacesLevelID) -> [SeamSignature.Hole.DeclaredProperty] {
@@ -111,6 +112,12 @@ extension SeamPlacesDrafts {
 		struct ListKey: Hashable {
 			let builtType: TypeDescription?
 			let declarations: [SeamSignature.Places.Declaration]
+			let opensSendableFunction: SeamSignature.Places.SendableFunctionOpened?
+			let pathSegment: [Property]
+		}
+		/// What decides a level's list besides its variant, whose built type and declarations are its own.
+		struct VariantListKey: Hashable {
+			let variant: VariantID
 			let opensSendableFunction: SeamSignature.Places.SendableFunctionOpened?
 			let pathSegment: [Property]
 		}
@@ -138,6 +145,7 @@ extension SeamPlacesDrafts {
 		}
 		var lists = [[SeamSignature.Places.Declaration]]()
 		var listIndexByKey = [ListKey: Int]()
+		var listIndexByVariantListKey = [VariantListKey: Int]()
 		var assembled = [AssembledLevel]()
 		var levelIndexByKey = [LevelKey: Int]()
 		// The level each drafted level is built in line as, which its children's levels are enclosed by.
@@ -175,19 +183,19 @@ extension SeamPlacesDrafts {
 				continue
 			}
 			let hole = calledBuilders.holes[Int(fill.holeIndex)]
-			let calledType = world.typeTable[Int(fill.calledType)]
 			fillEntriesByVariant[callee, default: []].append(FillEntry(
 				call: draft.id,
 				fill: fill,
 				hole: hole,
-				calledCase: calledBuilders.caseIndexBySite[hole.site].map { SeamSignature.Places.CalledCase(seamType: calledType, isPublicMock: fill.isPublicMock, caseIndex: $0) },
+				// A called signature numbers no case of its own (`HolesAndPlaces.caseIndexBySite` is never set).
+				calledCase: nil,
 			))
 		}
 		// A fill's entry level, beneath the call level whose edge passes it: the declarations on the paths of the places it
 		// stands for that their structs do not carry, each label once, then the fields it binds from the struct, which are
 		// those no such declaration's label hides, and of a deferred parameter only where the place is passed up.
 		// A fill of a case nested by type stands for every place of the case the call fills, the first such fill of the call:
-		// it binds the fields every route to the case hands (`ScopeGenerator.caseFields(of:calledBuilders:placesQuery:)`), and
+		// it binds the fields every route to the case hands (`CalledBuilders.caseFields(of:labelsSomeInnerRouteLacksBySite:)`), and
 		// the declarations any of the places leaves uncarried. Every other fill stands for its hole alone.
 		var caseHolesByKeyByCall = [VariantID: [String: [SeamSignature.Hole]]]()
 		func standsFor(_ entry: FillEntry) -> (places: [SeamSignature.Hole], fields: [SeamSignature.Hole.Field]) {
@@ -203,7 +211,7 @@ extension SeamPlacesDrafts {
 				return caseHolesByKey
 			}()
 			guard let places = caseHolesByKey[ScopeGenerator.fillCaseKey(of: hole)], places.first?.site == hole.site else { return ([hole], hole.fields) }
-			return (places, CalledBuilders.caseFields(of: places, calledBuilders: scope.calledBuilders, in: scope.calledBuilders.flatMap { $0.places.cases.isEmpty ? nil : $0.placesQuery }, labelsSomeInnerRouteLacksBySite: [:]).fields)
+			return (places, CalledBuilders.caseFields(of: places, labelsSomeInnerRouteLacksBySite: [:]).fields)
 		}
 		func entryDeclarations(of entry: FillEntry) -> [SeamSignature.Places.Declaration] {
 			let hole = entry.hole
@@ -317,15 +325,24 @@ extension SeamPlacesDrafts {
 			let fillEntry = fillEntriesByVariant[draft.id.variant]?.first
 			let opened = fillEntry == nil ? opensSendableFunction(into: draft) : nil
 			let pathSegment = draft.id.variant == rootVariant ? [] : fillEntry.map { [$0.hole.property] } ?? variantNode.property.map { [$0] } ?? []
-			let listDeclarations = declarations(of: draft.id.variant)
-			let listKey = ListKey(builtType: builtType, declarations: listDeclarations, opensSendableFunction: opened, pathSegment: pathSegment)
+			// The list of a variant's levels, drafted and found once for each function opened into them and path segment, not again
+			// for each level: a variant's scope is the scope of each of its levels, one per edge, so drafting its bindings for each
+			// level grew with the cube of a scope's children.
+			let variantListKey = VariantListKey(variant: draft.id.variant, opensSendableFunction: opened, pathSegment: pathSegment)
 			let listIndex: Int
-			if let known = listIndexByKey[listKey] {
+			if let known = listIndexByVariantListKey[variantListKey] {
 				listIndex = known
 			} else {
-				listIndex = lists.count
-				listIndexByKey[listKey] = listIndex
-				lists.append(listDeclarations)
+				let listDeclarations = declarations(of: draft.id.variant, isInFill: isInFill.contains(draft.id.variant))
+				let listKey = ListKey(builtType: builtType, declarations: listDeclarations, opensSendableFunction: opened, pathSegment: pathSegment)
+				if let known = listIndexByKey[listKey] {
+					listIndex = known
+				} else {
+					listIndex = lists.count
+					listIndexByKey[listKey] = listIndex
+					lists.append(listDeclarations)
+				}
+				listIndexByVariantListKey[variantListKey] = listIndex
 			}
 			let next = world.graph.nodes[Int(target(of: draft.id))]
 			let key = SeamSignature.Places.LevelKey(builtType: builtType, nextProperty: next.key.isFill ? nil : next.property, isSeamRoot: draft.id.variant == rootVariant, isInFill: isInFill.contains(draft.id.variant), filledType: nil)
@@ -489,123 +506,7 @@ extension SeamPlacesDrafts {
 			inLineLevelByLevelIndex: inLineLevelByLevelIndex,
 			passingUpLevelByLevelIndex: passingUpLevelByLevelIndex,
 			entryLevelByCall: entryLevelByCall,
-			takesDifferentCycleParametersAtSomePlace: cycleParameters.takesDifferentParametersAtSomePlace,
 			variantCycleParameters: cycleParameters.solved,
 		)
-	}
-}
-
-extension SeamPlacesLevelAssembly {
-	/// How the assembled levels differ from the levels of `places`, a seam's stored graph: each level whole,
-	/// its declarations, its parents' keys and what each parent declares on the way included, but its declarations' field
-	/// access and places in their trees, which the assembly does not give yet. The first line is a count report. Test only.
-	func differences(from places: SeamSignature.Places) -> [String] {
-		func normalized(_ declaration: SeamSignature.Places.Declaration) -> SeamSignature.Places.Declaration {
-			let field = declaration.field
-			let normalized = SeamSignature.Places.Declaration(
-				field: SeamSignature.Hole.Field(
-					property: field.property,
-					access: .internal,
-					declaringType: field.declaringType,
-					declarationLocation: field.declarationLocation,
-					isReceivedOnlyIfAvailable: field.isReceivedOnlyIfAvailable,
-					parameterTakingType: field.parameterTakingType,
-					deferral: field.deferral,
-					bindsMemo: field.bindsMemo,
-					isSeamParameter: field.isSeamParameter,
-					isBoundByPublicMockRoot: field.isBoundByPublicMockRoot,
-					seamParameterOrigin: field.seamParameterOrigin,
-				),
-				isBoundBeforeNextProperty: declaration.isBoundBeforeNextProperty,
-				builtAfter: declaration.builtAfter,
-				reason: declaration.reason,
-				isForwarded: declaration.isForwarded,
-				cycleParameterOrigin: declaration.cycleParameterOrigin,
-				alias: declaration.alias,
-				isBoundFromCallersArgument: declaration.isBoundFromCallersArgument,
-				isCycleParameter: declaration.isCycleParameter,
-				isReboundByBuilderFunction: declaration.isReboundByBuilderFunction,
-				isFieldOfSeamParameter: declaration.isFieldOfSeamParameter,
-				fillFieldHiding: declaration.fillFieldHiding,
-				buildability: declaration.buildability.map { .init(labelsHeldAboveSeam: $0.labelsHeldAboveSeam, placesInTree: []) },
-			)
-			return declaration.child.map(normalized.asChild) ?? normalized
-		}
-		func spelledKey(_ key: SeamSignature.Places.LevelKey) -> String {
-			"\(key.builtType?.asSource ?? "fill") before \(key.nextProperty?.label ?? "fill")"
-		}
-		struct Spelling: Hashable {
-			let key: String
-			let fullKey: SeamSignature.Places.LevelKey
-			let fillBaseStack: [SeamSignature.Places.StackEntry]
-			let fillOwnerType: TypeDescription?
-			let declarations: [SeamSignature.Places.Declaration]
-			let nextPosition: Int?
-			let nextLoop: Int?
-			let opensSendableFunction: SeamSignature.Places.SendableFunctionOpened?
-			let pathSegment: [Property]
-			let pathTypes: [SeamSignature.Hole.PathType]
-			let closesOn: SeamSignature.Places.StackEntry?
-			let parents: [String]
-		}
-		func spellings(of levels: [SeamSignature.Places.Level], lists: [[SeamSignature.Places.Declaration]]) -> [Spelling] {
-			levels.map { level in
-				Spelling(
-					key: spelledKey(level.key),
-					fullKey: level.key,
-					fillBaseStack: level.fillBaseStack,
-					fillOwnerType: level.fillOwnerType,
-					declarations: lists[level.declarationList].map(normalized),
-					nextPosition: level.nextPosition,
-					nextLoop: level.nextLoop,
-					opensSendableFunction: level.opensSendableFunction,
-					pathSegment: level.pathSegment,
-					pathTypes: level.pathTypes,
-					closesOn: level.closesOn,
-					parents: zip(level.parents, level.declaredSegmentByParent).map { parent, segment in
-						"\(spelledKey(levels[parent].key)) declaring \(segment.map { "\($0.property.label) by \($0.declaringType?.asSource ?? "none") at \(Dependency.DeclarationLocation.reportSpelling(of: $0.declarationLocation))" }.joined(separator: ", "))"
-					}.sorted(),
-				)
-			}
-		}
-		let stored = spellings(of: places.levels, lists: places.declarationLists)
-		let assembled = spellings(of: levels, lists: declarationLists)
-		let assembledSet = Set(assembled)
-		var assembledByKey = [String: [Spelling]]()
-		for spelling in assembled {
-			assembledByKey[spelling.key, default: []].append(spelling)
-		}
-		var differences = Set<String>()
-		var alike = 0
-		var alikeInFills = 0
-		for (spelling, level) in zip(stored, places.levels) {
-			guard !assembledSet.contains(spelling) else {
-				if level.key.isInFill {
-					alikeInFills += 1
-				} else {
-					alike += 1
-				}
-				continue
-			}
-			// Name the parts no assembled level of the key shares: every part, where none has the key.
-			let candidates = assembledByKey[spelling.key, default: []]
-			let parts: [(String, (Spelling) -> String)] = [
-				("key", { "in fill \($0.fullKey.isInFill) filled \($0.fullKey.filledType?.asSource ?? "none") case \($0.fullKey.filledCase.map { "\($0.caseIndex)" } ?? "none")" }),
-				("fill stack", { "\($0.fillBaseStack.map { "\($0.property.label): \($0.concreteType.asSource)" }) owner \($0.fillOwnerType?.asSource ?? "none")" }),
-				("declarations", { "\($0.declarations)" }),
-				("position", { "\($0.nextPosition.map(String.init) ?? "none")" }),
-				("loop", { "\($0.nextLoop.map(String.init) ?? "none")" }),
-				("opens", { "\($0.opensSendableFunction.map { "\($0)" } ?? "none")" }),
-				("segment", { $0.pathSegment.map(\.label).joined(separator: ".") }),
-				("types", { "\($0.pathTypes)" }),
-				("closes on", { $0.closesOn.map { "\($0.property.label): \($0.concreteType.asSource)" } ?? "none" }),
-				("parents", { $0.parents.joined(separator: "; ") }),
-			]
-			for (name, part) in parts where !candidates.contains(where: { part($0) == part(spelling) }) {
-				differences.insert("assembled levels: \(spelling.key): \(name): stored \(part(spelling)), assembled \(candidates.isEmpty ? "none of the key" : Set(candidates.map(part)).sorted().joined(separator: " | "))")
-			}
-		}
-		let inFillCount = places.levels.count(where: \.key.isInFill)
-		return ["report: assembled levels: \(places.levels.count - inFillCount) stored outside fills, \(levels.count) assembled, \(alike) alike, \(inFillCount) stored in fills, \(alikeInFills) alike"] + differences.sorted()
 	}
 }

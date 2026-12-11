@@ -123,6 +123,11 @@ struct TypeFactsInterner<Value: Hashable & Sendable>: Sendable {
 		if let id = idByValue[value] {
 			return id
 		}
+		if values.isEmpty {
+			// Most interners of a world hold a few values: room for several at the first spares the first growths.
+			values.reserveCapacity(8)
+			idByValue.reserveCapacity(8)
+		}
 		let id = Int32(values.count)
 		idByValue[value] = id
 		values.append(value)
@@ -131,6 +136,15 @@ struct TypeFactsInterner<Value: Hashable & Sendable>: Sendable {
 
 	func existingID(of value: Value) -> Int32? {
 		idByValue[value]
+	}
+
+	/// The ID of `value`, and whether this call gave it.
+	mutating func insertingID(of value: Value) -> (id: Int32, isNew: Bool) {
+		if let id = idByValue[value] {
+			(id, false)
+		} else {
+			(id(of: value), true)
+		}
 	}
 
 	private(set) var values = [Value]()

@@ -1,13 +1,13 @@
 {
-  "originHash" : "5de41e55c8f56f58d99bd8af662515f1b73d9cf6c37dae519a1bc74f4dea8836",
+  "originHash" : "62eddc0cb0277d02ac3e58829a5b1cbb811ba09d135ea003cd53e0c1e87529f7",
   "pins" : [
     {
       "identity" : "safedi",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/dfed/SafeDI.git",
       "state" : {
-        "revision" : "d6ca583cc4862e5b9d4783ff685e79ee5b66053d",
-        "version" : "2.4.1"
+        "revision" : "785b6ef8846e8ba10e45d837a22495b5bbc9a7cb",
+        "version" : "2.4.6"
       }
     },
     {

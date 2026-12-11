@@ -159,7 +159,7 @@ public enum ReservedName: Hashable, Sendable {
 
 	/// The name of the parameter under which a mock's function of a member of a loop of builders takes the overrides of the
 	/// loop's level, a node of the type `typeIdentifier` names, or `mock()` itself, whose overrides every member's
-	/// configuration is a field of (`NodeRecords.mockLoopLevelArgument(of:in:levels:slots:)`).
+	/// configuration is a field of (`NodeRecords.mockLoopLevelArgument(of:variant:in:loopsOfBuilders:levels:)`).
 	static func loopLevelConfigurationParameterName(ofTypeIdentifier typeIdentifier: String) -> String {
 		"\(builderFunctionNamePrefix)\(typeIdentifier)_loopConfiguration".spelledAsJoinedIdentifier
 	}
@@ -169,6 +169,13 @@ public enum ReservedName: Hashable, Sendable {
 	/// level's configuration (`NodeRecords.SendableLoopStruct`).
 	static func sendableLoopOverridesTypeName(ofTypeIdentifier typeIdentifier: String) -> String {
 		"\(builderFunctionNamePrefix)\(typeIdentifier)_LoopOverrides".spelledAsJoinedIdentifier
+	}
+
+	/// The name of the closure a function of a seam's builder loop takes in place of the payload bound under
+	/// `bindingName` where only some calls of the function bind the payload that payload is made from: each call makes it
+	/// from what it holds (`NodeRecords.SeamPayloadMaker`).
+	static func seamPayloadMakerName(of bindingName: String) -> String {
+		"\(bindingName)_make".spelledAsJoinedIdentifier
 	}
 
 	/// The name of the box a scope binds the levels and payloads of a loop of builders in, beside the builder function
@@ -195,6 +202,9 @@ public enum ReservedName: Hashable, Sendable {
 	static let mockEnteredPlaceTypeName = "\(builderFunctionNamePrefix)Place"
 	/// The name of the struct such a `mock()` declares to box a place's configuration, generic over it.
 	static let mockEnteredConfiguredTypeName = "\(builderFunctionNamePrefix)Configured"
+	/// The name of the class the plain form of that struct holds a configuration in, which makes it the first time it
+	/// is read.
+	static let mockEnteredMadeTypeName = "\(builderFunctionNamePrefix)Made"
 	/// The name of the struct such a `mock()` declares beside it, generic over a configuration: what a function on a
 	/// cycle is handed, its configuration with the nearest place entered.
 	static let mockEnteredTypeName = "\(builderFunctionNamePrefix)Entered"
@@ -213,6 +223,14 @@ public enum ReservedName: Hashable, Sendable {
 	static let mockEnteringFunctionName = "entering"
 	/// The label under which that function is told to enter a new place with the nearest configuration of its type.
 	static let mockEnteringNearestOfTypeArgumentLabel = "nearestOfType"
+	/// The function of that struct a call of a function a path can close on hands the function its value with, in a world
+	/// whose cycles build one concrete type as two types: the place entered before under the call's slot where there is
+	/// one, as `entering` finds it; otherwise, as the walk reads a node no node around it builds as its property and type,
+	/// its own field, and the nearest configuration of its type only where that field is left out
+	/// (`MockEnteredSlots.readsFieldBeforeNearest`).
+	static let mockEnteringFieldFirstFunctionName = "enteringFieldFirst"
+	/// The label under which that function is told that the configuration it is handed is not its node's own field.
+	static let mockEnteringOwnFieldLeftOutArgumentLabel = "ownFieldLeftOut"
 	/// The function a call of a function on no cycle hands the function its value with, where its configuration is the
 	/// nearest of its type for a place entered beneath it.
 	static let mockEnteringNearestFunctionName = "enteringNearest"
