@@ -953,8 +953,11 @@ extension NodeRecords {
 	/// What a rebinding of `member` inside another member's function hands `member`'s function, where the members take
 	/// their level's overrides (`mockLoopLevelArgument(of:variant:in:loopsOfBuilders:levels:)`): `member`'s own overrides, its field of the level's,
 	/// where its function takes them, then the level's, where its function takes that.
-	/// A member whose function takes the places a mock's cycles entered is handed its overrides with those places, held by
-	/// the function `declaration` that rebinds it, as every other call of that function hands them.
+	/// A member whose function takes the places a mock's cycles entered is handed its overrides with the places its level
+	/// held where it bound the member: the rebinding stands for the level's own wrapper, which 2.4.5's walk reads from
+	/// inside `declaration`'s function by Swift's scope, so the places `declaration`'s callers entered below the level are
+	/// none of the member's. Where the mock root alone binds the member (`mockLoopMemberIsBoundOnlyByMockRoot(_:in:levels:)`),
+	/// those are none; otherwise, and for a member that may be left out, the places `declaration` holds are handed.
 	static func mockLoopRebindingArguments(of member: DeclarationID, level: PassedArgument, reboundIn declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, slots: MockEnteredSlots?) -> [PassedArgument] {
 		var arguments = [PassedArgument]()
 		// A level's configuration is not `Sendable`; the struct a loop of `@Sendable` members is handed is.
@@ -964,9 +967,20 @@ extension NodeRecords {
 		// override, as a call along such an edge hands it (`mockArgumentsHanded(to:labeled:by:in:slots:)`).
 		let leavesOut = levels.homeLevelByMember[member].map { mockConfigurationLeavesOut(member, builtBy: $0, in: world) } ?? false
 		if let slots, takesMockEnteredPlaces(member, in: slots), let property = world.property(of: member) {
-			let handed: ValuePath = handsMockEnteredPlaces(from: declaration, to: member, in: slots)
-				? .passedArgument(ReservedName.mockEnteredPlacesParameterName)
-				: .rootDeclaration(mockEnteredPlacesDeclarationForm(handedTo: member, in: slots).noneEnteredName)
+			let form = mockEnteredPlacesDeclarationForm(handedTo: member, in: slots)
+			// `declaration`'s function takes places of the member's form under the name `mock()` binds none entered to, so a
+			// rebinding that hands none spells a value with none entered in its place.
+			// A member left out, or entered left out, is made from the nearest place of its type entered on the caller's path, as
+			// 2.4.5 makes it beneath the edge left out, so it keeps the places `declaration` holds.
+			let mayBeLeftOut = leavesOut || slots.mayBeEnteredLeftOutByDeclaration[Int(member)] || slots.mayBeEnteredLeftOutByDeclaration[Int(declaration)]
+			let handsDeclarationsPlaces = handsMockEnteredPlaces(from: declaration, to: member, in: slots) && (mayBeLeftOut || !mockLoopMemberIsBoundOnlyByMockRoot(member, in: world, levels: levels))
+			let handed: ValuePath = if handsDeclarationsPlaces {
+				.passedArgument(ReservedName.mockEnteredPlacesParameterName)
+			} else if handsMockEnteredPlaces(from: declaration, to: member, in: slots) {
+				.spliced([.text("\(form.enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): (), top: nil)")])
+			} else {
+				.rootDeclaration(form.noneEnteredName)
+			}
 			// The level's field is its own overrides', never the empty configuration of a member a level made again with no
 			// override, so the member it configures is not left out, even where `declaration` was entered left out: the walk's
 			// copy of `declaration` nested in the level's function reaches the member's builder function that reads the level's
@@ -1051,6 +1065,16 @@ extension NodeRecords {
 			arguments.append(PassedArgument(parameterName: level.parameterName, type: level.type, value: .passedArgument(level.parameterName), staysOutsideSendableFunctions: staysOutsideSendableFunctions))
 		}
 		return arguments
+	}
+
+	/// Whether `member`, a member of a loop of builders, is bound only where no place is entered: the mock root is its only
+	/// level, builds it itself, and is of another type than the member. 2.4.5 reads such a member, wherever a mate's
+	/// function makes it again, as the mock root's own wrapper. A member of the mock root's own type, or one the root
+	/// leaves to another level, is reached through a level that may hold places, which the rebinding cannot name.
+	static func mockLoopMemberIsBoundOnlyByMockRoot(_ member: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> Bool {
+		levels.loopLevelsByMember[member] == [world.rootDeclaration]
+			&& world.parents(of: member).contains { $0.parent == world.rootDeclaration }
+			&& world.scope(of: member).instantiable.concreteInstantiable != world.scope(of: world.rootDeclaration).instantiable.concreteInstantiable
 	}
 
 	/// The field of `member`'s home level's overrides that holds its override: its label, but the name apart where its
