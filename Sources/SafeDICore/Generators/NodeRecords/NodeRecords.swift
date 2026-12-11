@@ -683,22 +683,32 @@ struct NodeRecords: Sendable {
 		// passes both (`cycleTakesParameters`), the records are made again with every such function taking the facts'
 		// wrapper, which each call passes and whose instance the body reads, as 2.4.6 writes it. Made again at most once, and
 		// only where the first walk refuses, so every world the first walk lays out keeps its text.
+		// A walk that makes a loop's mates again through the root's `_received` functions (`rootReceivedFunctionNames(of:madeAgainIn:)`)
+		// and refuses is made again without them, as the line before made every world, so a world the root's functions cannot
+		// lay out keeps the text it had.
+		func walk(takesCycleParameterWrappers: Bool, membersTakingNoLevel: Set<DeclarationID>) throws -> NodeRecords {
+			do {
+				return try NodeRecords(walking: world, seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: frontierRows, filledCalls: madeFilledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters, membersTakingNoLevel: membersTakingNoLevel, takesCycleParameterWrappers: takesCycleParameterWrappers)
+			} catch NodeRecordRefusal.cycleMemberBuiltTwoWays {
+				return try NodeRecords(walking: world, seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: frontierRows, filledCalls: madeFilledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters, membersTakingNoLevel: membersTakingNoLevel, takesCycleParameterWrappers: takesCycleParameterWrappers, makesMatesThroughRootFunctions: false)
+			}
+		}
 		let walked: NodeRecords
 		do {
-			walked = try NodeRecords(walking: world, seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: frontierRows, filledCalls: madeFilledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters)
+			walked = try walk(takesCycleParameterWrappers: false, membersTakingNoLevel: [])
 		} catch NodeRecordRefusal.cycleTakesParameters where !world.isMockWorld {
-			walked = try NodeRecords(walking: world, seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: frontierRows, filledCalls: madeFilledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters, takesCycleParameterWrappers: true)
+			walked = try walk(takesCycleParameterWrappers: true, membersTakingNoLevel: [])
 		}
 		// A mock's member whose function reads none of its level takes none: the records are made again with the level left
 		// out of its function and of every call of it. Made again at most once, since a member that takes no level hands its
 		// function nothing a second walk could find unread.
 		let readingNoLevel = walked.membersReadingNoLevel
-		self = readingNoLevel.isEmpty ? walked : try NodeRecords(walking: world, seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: frontierRows, filledCalls: madeFilledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters, membersTakingNoLevel: readingNoLevel)
+		self = readingNoLevel.isEmpty ? walked : try walk(takesCycleParameterWrappers: false, membersTakingNoLevel: readingNoLevel)
 	}
 
 	/// The walk the entry point above makes once, or twice for a mock whose loop member's function reads none of its level,
 	/// or for a production world whose cycle functions take their facts' wrappers (`takesCycleParameterWrappers`).
-	private init(walking world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, seamHoles: SeamHoles?, outerDeclarations: [Property], declaredTypeNames: DeclaredTypeNames?, frontierRows: FrontierRowRecords?, filledCalls madeFilledCalls: FilledCallRecordsMemo? = nil, solvedCycleFunctionParameters: TypeFactsCycleFunctionParameters? = nil, membersTakingNoLevel: Set<DeclarationID> = [], takesCycleParameterWrappers: Bool = false) throws {
+	private init(walking world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, seamHoles: SeamHoles?, outerDeclarations: [Property], declaredTypeNames: DeclaredTypeNames?, frontierRows: FrontierRowRecords?, filledCalls madeFilledCalls: FilledCallRecordsMemo? = nil, solvedCycleFunctionParameters: TypeFactsCycleFunctionParameters? = nil, membersTakingNoLevel: Set<DeclarationID> = [], takesCycleParameterWrappers: Bool = false, makesMatesThroughRootFunctions: Bool = true) throws {
 		// A mock root's walk asks each node whether it reads its overrides beneath a child of a `@Sendable` function that
 		// captures the local, whose answer is its chain of parents up to the root: folded once here, the chain is read once
 		// for the world rather than once for each node beneath it.
@@ -2666,7 +2676,7 @@ struct NodeRecords: Sendable {
 				// the root's builders again at its top (graph fuzzer seed 30000495). Only a mate whose label no other
 				// type declares on a chain down to the body: a chain beneath another declaration of it makes that
 				// declaration's mates again, which the root's function would not (`rootReceivedFunctionNames(of:madeAgainIn:)`).
-				var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: try rootReceivedFunctionNames(of: madeAgain, madeAgainIn: parent).merging(receivedFunctionNames[parent] ?? [:]) { $1 }, in: world)
+				var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: (makesMatesThroughRootFunctions ? try rootReceivedFunctionNames(of: madeAgain, madeAgainIn: parent) : [:]).merging(receivedFunctionNames[parent] ?? [:]) { $1 }, in: world)
 				// In a mock, each rebinding hands its mate's function what a call closing a cycle on it in the body hands it. A
 				// member that makes itself again calls its own `_received` function, which also takes what it hands that rebinding
 				// named apart (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:bindsNothing:in:)`):
@@ -3182,6 +3192,12 @@ struct NodeRecords: Sendable {
 				// A member its parent builds as a variant of the per-type plan is never one a loop's mate makes again here: across
 				// every graph of the base corpus, no such member is a variant of the plan's cycle, so it is rebound by name.
 				guard let name = receivedFunctionNames[parent]?[member] else { continue }
+				// A variant of the per-type plan is written at the root's level, where a `_received` function of another body is
+				// out of scope. The walk through the root's functions refuses there, and the walk without them (the line's) is
+				// made instead.
+				if makesMatesThroughRootFunctions, cycleVariantIndex[Int(variant)] != nil, parent != world.rootVariant {
+					throw NodeRecordRefusal.cycleMemberBuiltTwoWays
+				}
 				var call = Self.rebindingRecord(of: member, property: property, closedOnFunctionName: name, cycleArguments: [], in: world)
 				// In a mock, the `_received` function takes as parameters what its rebinding of each mate hands that mate's
 				// function (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:in:)`):
