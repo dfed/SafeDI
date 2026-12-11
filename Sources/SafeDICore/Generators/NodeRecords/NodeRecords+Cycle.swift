@@ -326,7 +326,7 @@ extension NodeRecords {
 		///   - entries: What each variant's body holds (`BodyEntry`), by variant.
 		///   - variantsClosedOn: The variants above each variant's place that a call in its tree closes a cycle on, by
 		///     variant.
-		init(entries: [[BodyEntry]], variantsClosedOn: [Set<VariantID>], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCycleFacts & NodeRecordRootBody) throws(NodeRecordRefusal) {
+		init(entries: [[BodyEntry]], variantsClosedOn: [Set<VariantID>], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCycleFacts & NodeRecordRootBody & NodeRecordParentFacts) throws(NodeRecordRefusal) {
 			functionNames = Array(repeating: nil, count: world.variantCount)
 			enclosingFunctionNames = Array(repeating: [:], count: world.variantCount)
 			var isNamed = [Bool](repeating: false, count: world.variantCount)
@@ -341,9 +341,11 @@ extension NodeRecords {
 				}
 			}
 			// The name a place's function takes before any body renames it: a child of the mock root's level that the mock
-			// names apart is built in a function named after that name (`mockConstructionRecord`).
+			// names apart is built in a function named after that name (`mockConstructionRecord`), unless another parent builds
+			// it in line too, where its one record binds it, and names its function, by its label
+			// (`bindsUnderLabelBesideNameApart(_:in:)`), so a call that closes a cycle on it calls it by that name.
 			func unrenamedFunctionName(of declaration: DeclarationID, property: Property) -> String {
-				let nameApart = isMockWorld && world.edges(from: world.rootDeclaration).contains(declaration) ? world.rootLevelNames.nameApart(of: property) : nil
+				let nameApart = isMockWorld && world.edges(from: world.rootDeclaration).contains(declaration) && !NodeRecords.bindsUnderLabelBesideNameApart(declaration, in: world) ? world.rootLevelNames.nameApart(of: property) : nil
 				return ScopeGenerator.functionName(toBuildPropertyNamed: nameApart ?? property.label)
 			}
 			func callee(of entry: BodyEntry) -> VariantID {

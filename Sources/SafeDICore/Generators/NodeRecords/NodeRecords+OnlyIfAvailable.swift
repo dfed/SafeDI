@@ -170,6 +170,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var renameBindingByVariant = [RenameBinding?](repeating: nil, count: world.variantCount)
 		// The renames whose binding is a lazy wrapper, which a function its calls answer apart takes as an optional parameter.
 		var renamesBoundToLazyWrapper = Set<Int>()
+		// In a mock's world, the renames a call of whose variant sees no declaration of the fulfilling label.
+		var renamesFindingNoneAtACall = Set<Int>()
 		// Per variant, the labels of its renames only if available that its calls answer apart in a production world: its
 		// function takes each as one optional parameter, which each call passes, `nil` where it sees no declaration.
 		var renamedLabelsAnsweredApartByVariant = [Set<String>](repeating: [], count: world.variantCount)
@@ -684,7 +686,16 @@ struct OnlyIfAvailableAnswers: Sendable {
 								renameContext[fulfillingProperty.label] = childBindings
 							}
 							isBoundFromAbove = childBindings.isEmpty
-							binding = Self.declaration(reading: fulfillingProperty, in: renameContext)
+							let declaration = Self.declaration(reading: fulfillingProperty, in: renameContext)
+							// The mock root's own rename of a label whose override `mock()` names apart, since a value of
+							// another type holds the label, reads that override, which no context holds under the label, as
+							// 2.4.5 reads it (read review A-20: `Root`'s `xv1`, renaming `v1: T6` only if available beside the
+							// `v1: X` the root builds, reads the override `v1_T6`).
+							binding = if declaration == nil, world.isMockWorld, variant == world.rootVariant {
+								fulfillingProperty.formsReadByOnlyIfAvailableReceive.lazy.compactMap { form in world.rootLevelNames.nameApart(of: form).map { Binding(property: Property(label: $0, typeDescription: form.typeDescription), state: .available) } }.first
+							} else {
+								declaration
+							}
 						}
 					}
 					if let binding {
@@ -701,7 +712,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 						if binding.property.asLazilyInstantiatedInstanceProperty != nil {
 							renamesBoundToLazyWrapper.insert(Int(callee))
 						}
-						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional || readsOptionalCycleParameter || !pinsOfRenameByVariant[Int(callee)].isEmpty, fulfillingBindingIsLazyWrapper: binding.property.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty), readsOptionalWrapper: binding.property.typeDescription.isOptional && binding.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType != nil, readsOptionalCycleParameter: readsOptionalCycleParameter)
+						// In a mock's world, a rename of the instance of a lazy wrapper that the cycle member's function building it
+						// takes as an optional cycle parameter, `nil` at the call that sees none, reads the instance through that
+						// optional, as 2.4.5 binds `nil` there (read review A-v2-3: `T2`'s `y2`, renaming the lazy `v2` its
+						// function takes from the mock root's call, which passes `nil`, and from `T4`'s, which passes the root's).
+						let readsWrapperThroughOptionalCycleParameter = world.isMockWorld && isBoundFromAbove
+							&& binding.property.asLazilyInstantiatedInstanceProperty != nil && !binding.property.typeDescription.isOptional
+							&& world.isOnCycle(declaration) && Self.takesOptionallyAsCycleParameter(fulfillingProperty.label, variant, in: world)
+						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional || readsOptionalCycleParameter || !pinsOfRenameByVariant[Int(callee)].isEmpty, fulfillingBindingIsLazyWrapper: binding.property.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty), readsWrapperFromOptionalParameter: readsWrapperThroughOptionalCycleParameter, readsOptionalWrapper: binding.property.typeDescription.isOptional && binding.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType != nil, readsOptionalCycleParameter: readsOptionalCycleParameter)
 						renamesFound.append((Int(callee), variant, fulfillingProperty))
 					} else {
 						// In production, where another call of the rename's variant binds its fulfilling label, the one statement
@@ -718,6 +736,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 						if renameCallerByVariant[Int(callee)] == nil {
 							renameBindingByVariant[Int(callee)] = .boundToNil
 							renamesFoundNoDeclaration.append((Int(callee), variant, fulfillingProperty))
+						}
+						if world.isMockWorld {
+							renamesFindingNoneAtACall.insert(Int(callee))
 						}
 						unavailablePropertiesByVariant[Int(variant)].insert(fulfillingProperty)
 					}
@@ -747,6 +768,23 @@ struct OnlyIfAvailableAnswers: Sendable {
 				guard let renameCaller, renamedLabelsAnsweredApartByVariant[Int(renameCaller.caller)].contains(renameCaller.label) || renamedLabelsAnsweredApartByVariant[rename].contains(renameCaller.label), case let .bound(_, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance, _, readsOptionalWrapper, readsOptionalCycleParameter) = renameBindingByVariant[rename] else { continue }
 				renameBindingByVariant[rename] = .bound(fulfillingBindingIsOptional: true, fulfillingBindingIsLazyWrapper: fulfillingBindingIsLazyWrapper, readsRootWrappersInstance: readsRootWrappersInstance, readsWrapperFromOptionalParameter: readsRootWrappersInstance || renamesBoundToLazyWrapper.contains(rename), readsOptionalWrapper: readsOptionalWrapper, readsOptionalCycleParameter: readsOptionalCycleParameter)
 			}
+		} else {
+			// In a mock's world, a label each call answers apart (`labelsAnsweredPerCall`) is taken by the one function of each
+			// variant that reads it as an optional parameter, `nil` where a call sees none, so a rename bound to a lazy wrapper
+			// of it reads the wrapper's instance through that optional, as a production function reads it (above).
+			for (rename, renameCaller) in renameCallerByVariant.enumerated() {
+				guard let renameCaller, renamesBoundToLazyWrapper.contains(rename), labelsAnsweredPerCall.contains(renameCaller.label), case let .bound(_, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance, _, readsOptionalWrapper, readsOptionalCycleParameter) = renameBindingByVariant[rename] else { continue }
+				renameBindingByVariant[rename] = .bound(fulfillingBindingIsOptional: true, fulfillingBindingIsLazyWrapper: fulfillingBindingIsLazyWrapper, readsRootWrappersInstance: readsRootWrappersInstance, readsWrapperFromOptionalParameter: true, readsOptionalWrapper: readsOptionalWrapper, readsOptionalCycleParameter: readsOptionalCycleParameter)
+			}
+		}
+		// In a mock's world, a rename of a lazy wrapper's instance whose variant's one function also serves a call that sees no
+		// declaration of the wrapper takes the wrapper as an optional parameter, which that call passes `nil`, so the rename
+		// reads the instance through the optional, with no cycle as on one (read review A-36: `A`'s `y`, renaming `G`'s lazy
+		// `x` only if available, where `G` builds `a: A` before `x` and `a2: A` after it, as 2.4.5 binds `nil` in the first
+		// and `x`'s instance in the second).
+		for rename in renamesFindingNoneAtACall.intersection(renamesBoundToLazyWrapper).sorted() {
+			guard case let .bound(fulfillingBindingIsOptional, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance, false, readsOptionalWrapper, readsOptionalCycleParameter) = renameBindingByVariant[rename], !readsRootWrappersInstance, !readsOptionalWrapper else { continue }
+			renameBindingByVariant[rename] = .bound(fulfillingBindingIsOptional: fulfillingBindingIsOptional, fulfillingBindingIsLazyWrapper: fulfillingBindingIsLazyWrapper, readsRootWrappersInstance: false, readsWrapperFromOptionalParameter: true, readsOptionalWrapper: false, readsOptionalCycleParameter: readsOptionalCycleParameter)
 		}
 		// In a mock's world with a cycle, the type key lays two variants of one type out as one function where they differ only
 		// in what their calls see of a label read only if available (rule 1 keys a read alike whether it is `nil` or a value),
