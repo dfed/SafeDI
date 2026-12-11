@@ -3017,8 +3017,12 @@ struct NodeRecords: Sendable {
 					} else {
 						[]
 					}
-					if !onlyIfAvailableAnswers.labelsAnsweredPerCall.isEmpty {
-						let labelsAnsweredNil = Self.labelsPassedNil(byCallOf: callee, from: variant, in: world, amongLabels: onlyIfAvailableAnswers.labelsAnsweredPerCall)
+					// So does a call in a mock's world beneath a required receive that pins a label only some calls of the callee's
+					// one function see pinned, where no name apart of the receive is bound
+					// (`MockNamesReadApart.labelsPassedNilByPinnedCalls`).
+					let labelsAnsweredPerCall = onlyIfAvailableAnswers.labelsAnsweredPerCall.union(mockNamesReadApart.labelsPassedNilByPinnedCalls)
+					if !labelsAnsweredPerCall.isEmpty {
+						let labelsAnsweredNil = Self.labelsPassedNil(byCallOf: callee, from: variant, in: world, amongLabels: labelsAnsweredPerCall)
 						labelsPassedNil.formUnion(labelsAnsweredNil)
 						// A parameter named by the wrapper the mock root binds apart is passed `nil` under that name.
 						labelsPassedNil.formUnion(mockNamesReadApart.wrapperArgumentNames[Int(callee)].compactMap { labelsAnsweredNil.contains($0.key.label) ? $0.value : nil })

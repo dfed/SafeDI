@@ -86,6 +86,12 @@ extension NodeRecords {
 		/// call is beneath a required receive of the mock root's own type that pins them, and another call of the variant
 		/// is not (`OnlyIfAvailableAnswers.rootCallsPinningReceives(of:)`).
 		var namesPassedNilByRootCall: [VariantID: Set<String>] = [:]
+		/// The labels of the receives only if available that a required receive pins at only some calls of a variant, where
+		/// the variant binds no name apart of the receive again and the mock root takes no override of the label: each call
+		/// the facts answer `nil` beneath the pin passes `nil`, and every other call what it sees, to the variant's one
+		/// function, which takes the label as one optional parameter (`NodeRecords.labelsPassedNil(byCallOf:from:in:amongLabels:)`),
+		/// as 2.4.5 builds a function for each call. No name apart reaches the receive to bind to `nil` instead.
+		var labelsPassedNilByPinnedCalls: Set<String> = []
 		/// The labels each variant reads that two of its calls see under different names apart, where no parent can bind
 		/// the name again (`mockNamesReadApart(in:)`): the variant's one function takes each as a cycle parameter, which
 		/// each call passes the name its body sees (`namesApartSeenInBodies`). Empty where every call sees the same names.
@@ -138,6 +144,9 @@ extension NodeRecords {
 		/// The mock root binds nothing to `nil`: it has no builder function. A call beneath its own pin made before it binds
 		/// the name passes `nil` for a name not declared yet, and the function of one made after binds it
 		/// (`OnlyIfAvailableAnswers`).
+		/// A receive that binds no name apart again, where the mock root takes no override of its label, reads the label
+		/// itself, which no function can bind to `nil` for the calls beneath the pin alone: each such call passes `nil` instead
+		/// (`labelsPassedNilByPinnedCalls`).
 		/// - Throws: `onlyIfAvailableAnsweredApart` where the receive reads no name of its own unwrapped form or its
 		///   optional, such as a lazy wrapper's, or its variant is a call of another module's public mock, whose record
 		///   passes no name.
@@ -145,6 +154,10 @@ extension NodeRecords {
 			var namesBoundToNil = [Int: Set<Property>]()
 			for variant in receivesBoundAgain.indices {
 				for (property, pinningVariants) in answers.variantsPinningReceives(of: VariantID(variant)) {
+					guard receivesBoundAgain[variant].contains(where: { $0.property == property }) || world.rootLevelNames.onlyIfAvailableOverrideNames[property.label] != nil else {
+						labelsPassedNilByPinnedCalls.insert(property.label)
+						continue
+					}
 					guard let index = receivesBoundAgain[variant].firstIndex(where: { $0.property == property }),
 					      let nameApart = receivesBoundAgain[variant][index].nameApart,
 					      nameApart.typeDescription.unwrapped == property.asUnwrappedProperty.typeDescription,
