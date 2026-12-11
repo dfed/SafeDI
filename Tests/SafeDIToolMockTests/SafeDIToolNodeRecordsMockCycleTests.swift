@@ -5801,6 +5801,161 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
+	@Test(arguments: [
+		LabelsAnsweredApartGrowth(familyCount: 10, depth: 0, expectedWork: 220),
+		LabelsAnsweredApartGrowth(familyCount: 20, depth: 0, expectedWork: 440),
+		LabelsAnsweredApartGrowth(familyCount: 40, depth: 0, expectedWork: 880),
+		LabelsAnsweredApartGrowth(familyCount: 10, depth: 2, expectedWork: 320),
+		LabelsAnsweredApartGrowth(familyCount: 10, depth: 4, expectedWork: 420),
+		LabelsAnsweredApartGrowth(familyCount: 10, depth: 8, expectedWork: 620),
+	])
+	mutating func mock_readsEachVariantsLabelsAnsweredApartOnce_whenFamiliesOrDepthGrow(growth: LabelsAnsweredApartGrowth) async throws {
+		// Each family is the shape of `mock_passesMockRootsValueToMemberOfCycleItBuildsLazily_whenMembersCallsAnswerLabelApart`,
+		// with `depth` types between `T5` and the lazy `T1` it builds again: `T5` receives the family's `v2` only if available,
+		// which its calls answer `nil` beneath the `v2` being built and the mock's value beneath the root's lazy `T1`.
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let (_, reports) = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(swiftFileContent: [Self.labelsAnsweredApartFamilies(growth)], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			}
+		}
+		continuation.finish()
+		var work = 0
+		for await counted in stream where counted.step == .foldingLabelsCallsAnswerApart {
+			work += counted.elementCount
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		// Linear in the families and in the depth, 22 a family and 5 more a family for each type of the chain: each variant's
+		// own reads are read once, however many twins, members between and calls ask for its labels.
+		#expect(work == growth.expectedWork)
+	}
+
+	struct LabelsAnsweredApartGrowth: CustomTestStringConvertible, Sendable {
+		let familyCount: Int
+		let depth: Int
+		/// The work counted for this growth, measured: linear in the families and in the depth.
+		let expectedWork: Int
+
+		var testDescription: String {
+			"\(familyCount) families, depth \(depth)"
+		}
+	}
+
+	private static func labelsAnsweredApartFamilies(_ growth: LabelsAnsweredApartGrowth) -> String {
+		var rootProperties = [(label: String, type: String)]()
+		var families = ""
+		for family in 0..<growth.familyCount {
+			rootProperties += [("v3x\(family)", "T3x\(family)"), ("v1x\(family)", "LazilyInstantiated<T1x\(family)>")]
+			let firstLink = growth.depth == 0 ? ("v1x\(family)", "LazilyInstantiated<T1x\(family)>") : ("link0x\(family)", "Link0x\(family)")
+			var links = ""
+			for link in 0..<growth.depth {
+				let next = link + 1 == growth.depth ? ("v1x\(family)", "LazilyInstantiated<T1x\(family)>") : ("link\(link + 1)x\(family)", "Link\(link + 1)x\(family)")
+				links += """
+				@Instantiable public final class Link\(link)x\(family): Instantiable {
+				    @Instantiated let \(next.0): \(next.1)
+				    public init(\(next.0): \(next.1)) { self.\(next.0) = \(next.0) }
+				}
+
+				"""
+			}
+			families += """
+			@Instantiable public final class T3x\(family): Instantiable {
+			    @Instantiated let v2x\(family): T2x\(family)
+			    public init(v2x\(family): T2x\(family)) { self.v2x\(family) = v2x\(family) }
+			}
+			@Instantiable public final class T2x\(family): Instantiable {
+			    @Instantiated let v1x\(family): T1x\(family)
+			    public init(v1x\(family): T1x\(family)) { self.v1x\(family) = v1x\(family) }
+			}
+			@Instantiable public final class T1x\(family): Instantiable {
+			    @Instantiated let v5Builderx\(family): Instantiator<T5x\(family)>
+			    public init(v5Builderx\(family): Instantiator<T5x\(family)>) { self.v5Builderx\(family) = v5Builderx\(family) }
+			}
+			@Instantiable public final class T5x\(family): Instantiable {
+			    @Received(onlyIfAvailable: true) let v2x\(family): T2x\(family)?
+			    @Instantiated let \(firstLink.0): \(firstLink.1)
+			    public init(v2x\(family): T2x\(family)?, \(firstLink.0): \(firstLink.1)) { self.v2x\(family) = v2x\(family); self.\(firstLink.0) = \(firstLink.0) }
+			}
+
+			""" + links
+		}
+		let declarations = rootProperties.map { "    @Instantiated let \($0.label): \($0.type)\n" }.joined()
+		let parameters = rootProperties.map { "\($0.label): \($0.type)" }.joined(separator: ", ")
+		let assignments = rootProperties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")
+		return """
+		@Instantiable(isRoot: true, generateMock: true) public final class Root: Instantiable {
+		\(declarations)    public init(\(parameters)) { \(assignments) }
+		}
+
+		""" + families
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesLabelsAnsweredApartInReceiversOrder_whenTwentyLabelsAreDeclaredInAnyOrder() async throws {
+		// `T5` receives twenty labels only if available, each of which `T3` declares and whose type builds `T1`, so every
+		// call answers each `nil` beneath that label's value being built and the mock's value beneath the root's lazy `T1`.
+		// Whatever order `T3` declares them in, `T1`'s and `T5`'s functions take all twenty in the order `T5` receives them.
+		let labels = (0..<20).map { "v2x\($0)" }
+		let receiverOrder: [String] = labels.reversed()
+		var signatures = [[String]]()
+		for permutation in 0..<6 {
+			let start = (permutation * 7) % labels.count
+			let rotated: [String] = Array(labels[start...]) + Array(labels[..<start])
+			let declarationOrder: [String] = permutation.isMultiple(of: 2) ? rotated : rotated.reversed()
+			let fixture = Self.twentyLabelsAnsweredApart(declarationOrder: declarationOrder, receiverOrder: receiverOrder)
+			let output = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			let mockLines: [String] = (output.mockFiles["Root+SafeDIMock.swift"] ?? "").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+			signatures.append(mockLines.filter { $0.hasPrefix("func __safeDI_v1(") || $0.hasPrefix("func __safeDI_v5Builder(") })
+		}
+		let parameters: String = receiverOrder.map { label in "\(label): T2x\(label.dropFirst(3))?" }.joined(separator: ", ")
+		let expected = [
+			"func __safeDI_v1(\(parameters), __safeDI_entered: __safeDI_Entered<T1.SafeDIMockConfiguration>) -> T1 {",
+			"func __safeDI_v5Builder(\(parameters), __safeDI_entered: __safeDI_Entered<T5.SafeDIMockConfiguration>) -> T5 {",
+		]
+		#expect(signatures == [[String]](repeating: expected, count: 6))
+	}
+
+	private static func twentyLabelsAnsweredApart(declarationOrder: [String], receiverOrder: [String]) -> String {
+		func type(of label: String) -> String {
+			"T2x\(label.dropFirst(3))"
+		}
+		let holders = declarationOrder.map { "    @Instantiated let \($0): \(type(of: $0))\n" }.joined()
+		let holderParameters = declarationOrder.map { "\($0): \(type(of: $0))" }.joined(separator: ", ")
+		let holderAssignments = declarationOrder.map { "self.\($0) = \($0)" }.joined(separator: "; ")
+		let receives = receiverOrder.map { "    @Received(onlyIfAvailable: true) let \($0): \(type(of: $0))?\n" }.joined()
+		let receiverParameters = receiverOrder.map { "\($0): \(type(of: $0))?" }.joined(separator: ", ")
+		let receiverAssignments = receiverOrder.map { "self.\($0) = \($0)" }.joined(separator: "; ")
+		let builtTypes = declarationOrder.sorted().map { label in
+			"""
+			@Instantiable public final class \(type(of: label)): Instantiable {
+			    @Instantiated let v1: T1
+			    public init(v1: T1) { self.v1 = v1 }
+			}
+
+			"""
+		}.joined()
+		return """
+		@Instantiable(isRoot: true, generateMock: true) public final class Root: Instantiable {
+		    @Instantiated let v3: T3
+		    @Instantiated let v1: LazilyInstantiated<T1>
+		    public init(v3: T3, v1: LazilyInstantiated<T1>) { self.v3 = v3; self.v1 = v1 }
+		}
+		@Instantiable public final class T3: Instantiable {
+		\(holders)    public init(\(holderParameters)) { \(holderAssignments) }
+		}
+		@Instantiable public final class T1: Instantiable {
+		    @Instantiated let v5Builder: Instantiator<T5>
+		    public init(v5Builder: Instantiator<T5>) { self.v5Builder = v5Builder }
+		}
+		@Instantiable public final class T5: Instantiable {
+		\(receives)    @Instantiated let v1: LazilyInstantiated<T1>
+		    public init(\(receiverParameters), v1: LazilyInstantiated<T1>) { \(receiverAssignments); self.v1 = v1 }
+		}
+
+		""" + builtTypes
+	}
+
 	private static func layingOutMockRoots<Output>(
 		filesToDelete: inout [URL],
 		_ body: (inout [URL]) async throws -> Output,
