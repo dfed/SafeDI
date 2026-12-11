@@ -698,6 +698,98 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		""")
 	}
 
+	/// `mock_makesNoConfigurationOfLevelBeforeItsMembers_whenLevelOfAnotherTypeIsEnteredLeftOutBeneathMockRootHome`’s loop,
+	/// where `Flow` also builds `Root` again, so the mock root hands its members a struct of their overrides: `Flow`, entered
+	/// left out beneath `Screen`, hands `nil` rather than a struct made of the fields of its own configuration, and each
+	/// `Peer` beneath it is entered left out, so each makes its own default `Stamp`, as 2.4.5 builds it, where every `Peer`
+	/// beneath one `Flow` read the one `Stamp` of that configuration.
+	@Test
+	mutating func mock_makesEachDefaultOfMemberBeneathLevel_whenLevelOfAnotherTypeIsEnteredLeftOutBeneathMockRootHandingStruct() async throws {
+		let fixture = [
+			"Stamp.swift": """
+			public final class Stamp {
+			    public init() {}
+			}
+			""",
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, peerBuilder: Instantiator<Peer>, flowBuilder: Instantiator<Flow>, stamp: Stamp = Stamp()) {
+			        self.screenBuilder = screenBuilder
+			        self.peerBuilder = peerBuilder
+			        self.flowBuilder = flowBuilder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let peerBuilder: Instantiator<Peer>
+			    @Instantiated let flowBuilder: Instantiator<Flow>
+			    let stamp: Stamp
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable
+			public final class Screen: Instantiable {
+			    public init(peerBuilder: Instantiator<Peer>?, flowBuilder: Instantiator<Flow>, stamp: Stamp = Stamp()) {
+			        self.peerBuilder = peerBuilder
+			        self.flowBuilder = flowBuilder
+			        self.stamp = stamp
+			    }
+			    @Received(onlyIfAvailable: true) let peerBuilder: Instantiator<Peer>?
+			    @Instantiated let flowBuilder: Instantiator<Flow>
+			    let stamp: Stamp
+			}
+			""",
+			"Flow.swift": """
+			@Instantiable
+			public final class Flow: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, peerBuilder: Instantiator<Peer>, rootBuilder: Instantiator<Root>, stamp: Stamp = Stamp()) {
+			        self.screenBuilder = screenBuilder
+			        self.peerBuilder = peerBuilder
+			        self.rootBuilder = rootBuilder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let peerBuilder: Instantiator<Peer>
+			    @Instantiated let rootBuilder: Instantiator<Root>
+			    let stamp: Stamp
+			}
+			""",
+			"Peer.swift": """
+			@Instantiable
+			public final class Peer: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, stamp: Stamp = Stamp()) {
+			        self.screenBuilder = screenBuilder
+			        self.stamp = stamp
+			    }
+			    @Received let screenBuilder: Instantiator<Screen>
+			    let stamp: Stamp
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let flow = "Root.mock().screenBuilder.instantiate().flowBuilder.instantiate()"
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "two Peers beneath one Screen of a left-out Flow share a Stamp", expression: "{ let screen = \(flow).screenBuilder.instantiate(); return screen.peerBuilder?.instantiate().stamp === screen.peerBuilder?.instantiate().stamp }()"),
+				DifferentialValueProbe(name: "Peers beneath two Screens of one left-out Flow share a Stamp", expression: "{ let flow = \(flow); return flow.screenBuilder.instantiate().peerBuilder?.instantiate().stamp === flow.screenBuilder.instantiate().peerBuilder?.instantiate().stamp }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe two Peers beneath one Screen of a left-out Flow share a Stamp
+		Bool false
+		probe Peers beneath two Screens of one left-out Flow share a Stamp
+		Bool false
+
+		""")
+	}
+
 	/// A loop of plain builders whose home is the mock root `T7`, where `T9`, built by the root itself, leaves out its edge
 	/// back to `T7`, and every member takes a default with a side effect. No place of `t7Builder` is above `T9`, since `T7`
 	/// is the root's own type, so `T8`, which `T9` builds beside that edge, makes `T7` again from the field `T9` hands, as

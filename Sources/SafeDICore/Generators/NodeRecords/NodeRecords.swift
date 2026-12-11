@@ -764,7 +764,7 @@ struct NodeRecords: Sendable {
 			}
 			for (member, home) in madeMockLoopLevels.homeLevelByMember {
 				let mayBeEnteredLeftOut = home == world.rootDeclaration
-					? !rootHomesMemberOfRootsType && madeMockLoopLevels.plainStructByLevel[home] == nil && madeMockLoopLevels.loopLevelsByMember[member, default: []].contains { $0 != home && enteredSlots.mayBeEnteredLeftOutByDeclaration[Int($0)] }
+					? !rootHomesMemberOfRootsType && madeMockLoopLevels.loopLevelsByMember[member, default: []].contains { $0 != home && enteredSlots.mayBeEnteredLeftOutByDeclaration[Int($0)] }
 					: enteredSlots.mayBeEnteredLeftOutByDeclaration[Int(home)]
 				if mayBeEnteredLeftOut {
 					optionalHomes.insert(home)

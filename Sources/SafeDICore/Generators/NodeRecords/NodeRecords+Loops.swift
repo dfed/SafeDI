@@ -557,7 +557,11 @@ extension NodeRecords {
 		let readInSendableFunction = !parents.isEmpty && parents.allSatisfy { isBuiltInsideSendableFunction($0.parent, in: world) }
 		// Plain members handed a struct of their fields are handed one made of the placing body's overrides at every level.
 		if let plainStruct = levels.plainStructByLevel[home] {
-			return PassedArgument(parameterName: parameterName, type: plainStruct.type, value: mockLoopLevelValue(ofHome: home, component: Set(levels.componentByMember[member] ?? []), placedBy: nil, in: world, levels: levels), staysOutsideSendableFunctions: !readInSendableFunction)
+			let value = mockLoopLevelValue(ofHome: home, component: Set(levels.componentByMember[member] ?? []), placedBy: nil, in: world, levels: levels)
+			if levels.optionalHomes.contains(home) {
+				return PassedArgument(parameterName: parameterName, type: .optional(plainStruct.type), value: .spliced([.text("\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredIsLeftOutMemberName) ? nil : "), .value(value)]), staysOutsideSendableFunctions: !readInSendableFunction)
+			}
+			return PassedArgument(parameterName: parameterName, type: plainStruct.type, value: value, staysOutsideSendableFunctions: !readInSendableFunction)
 		}
 		let type = mockLoopLevelType(of: home, in: world)
 		// Each level's place of the member hands the overrides that level's body hands its children, which the body that
