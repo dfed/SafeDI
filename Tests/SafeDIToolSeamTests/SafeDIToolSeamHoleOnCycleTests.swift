@@ -1302,6 +1302,168 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillBuildsInlineValues_whenBuilderCycleEnteredOnSecondPathReentersMemberTheFirstPathBuildsAgain() async throws {
+		// The value harness's area C-35, reduced. `Hub` builds `n0` and then `n1`, each of which enters the cycle `N0`, `N2`,
+		// `N1`, and `N0` holds the hole `api`. `N2`'s body is walked first beneath `n0`, where no `N0` builder is above it, so
+		// its `N1` builds `N0` again; beneath `n1`'s `n0Builder`, the same body's `N1` re-enters that builder, as the tree
+		// does, whose site is `[n1, n0Builder, api]`. Its place reads the payload of that site at every lap, as inline
+		// reads each lap's `v2`.
+		try await expectValuesEqualInlineBuild(
+			feature: [
+				"public protocol Api {}",
+				seamFixtureType(named: "V2", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "N2", isFinalClass: true, declarations: ["@Instantiated public let n1Builder: Instantiator<N1>", "@Instantiated public let v2: V2"]),
+				seamFixtureType(named: "N1", declarations: ["@Instantiated public let n0Builder: Instantiator<N0>"]),
+				seamFixtureType(named: "N0", declarations: ["@Instantiated public let n2: N2", "@Received(onlyIfAvailable: true) public let v2: V2?", "@Instantiated public let api: any Api"]),
+				seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let n0: N0", "@Instantiated public let v2: LazilyInstantiated<V2>", "@Instantiated public let n1: N1"]),
+			],
+			fulfiller: Self.liveApi(["@Received(onlyIfAvailable: true) public let v2: V2?"]),
+			root: Self.root([]),
+			probe: DifferentialValueProbe(
+				name: "which v2 the api of each N0 holds",
+				expression: """
+				{ () -> [String] in
+				    let hub = Root().hub
+				    let fromN1 = hub.n1.n0Builder.instantiate()
+				    let lap = fromN1.n2.n1Builder.instantiate().n0Builder.instantiate()
+				    let lapFromN0 = hub.n0.n2.n1Builder.instantiate().n0Builder.instantiate()
+				    func v2(of n0: N0) -> V2? { (n0.api as! LiveApi).v2 }
+				    return ["\\(v2(of: hub.n0) === hub.v2.instance)", "\\(v2(of: fromN1) === hub.v2.instance)", "\\(v2(of: lap) === fromN1.n2.v2)", "\\(lap.v2 === fromN1.n2.v2)", "\\(v2(of: lapFromN0) === hub.n0.n2.v2)"]
+				}()
+				""",
+			),
+			expectedFeatureFile: (name: "Feature.swift", contents: """
+			extension Hub {
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
+			        public let n0: (LazilyInstantiated<V2>) -> __safeDI_ApiCarrier_N0<__safeDI_Built>
+			        public let n1: (LazilyInstantiated<V2>, N0) -> __safeDI_ApiCarrier_N1<__safeDI_Built>
+
+			        public init(n0: @escaping (LazilyInstantiated<V2>) -> __safeDI_ApiCarrier_N0<__safeDI_Built>, n1: @escaping (LazilyInstantiated<V2>, N0) -> __safeDI_ApiCarrier_N1<__safeDI_Built>) {
+			            self.n0 = n0
+			            self.n1 = n1
+			        }
+			    }
+
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_ApiCarrier_N0<__safeDI_Built> {
+			        public let n2: (V2?) -> __safeDI_ApiCarrier_N2<__safeDI_Built>
+			        public let api: (V2?, N2) -> __safeDI_Built
+
+			        public init(n2: @escaping (V2?) -> __safeDI_ApiCarrier_N2<__safeDI_Built>, api: @escaping (V2?, N2) -> __safeDI_Built) {
+			            self.n2 = n2
+			            self.api = api
+			        }
+			    }
+
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_ApiCarrier_N1<__safeDI_Built> {
+			        public let n0Builder: () -> __safeDI_ApiCarrier_N0<__safeDI_Built>
+
+			        public init(n0Builder: @escaping () -> __safeDI_ApiCarrier_N0<__safeDI_Built>) {
+			            self.n0Builder = n0Builder
+			        }
+			    }
+
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_ApiCarrier_N2<__safeDI_Built> {
+			        public let n1Builder: (V2) -> __safeDI_ApiCarrier_N1<__safeDI_Built>
+
+			        public init(n1Builder: @escaping (V2) -> __safeDI_ApiCarrier_N1<__safeDI_Built>) {
+			            self.n1Builder = n1Builder
+			        }
+			    }
+
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+			        @inline(never) func __safeDI_v2() -> V2 {
+			            V2()
+			        }
+			        let v2 = LazilyInstantiated<V2>(__safeDI_v2)
+			        let __safeDI_apiBuilder_n0 = __safeDI_apiBuilder.n0(v2)
+			        @inline(never) func __safeDI_n2(__safeDI_apiBuilder_n2: __safeDI_ApiCarrier_N2<any Api>) -> N2 {
+			            let v2 = V2()
+			            let __safeDI_apiBuilder_n1Builder = __safeDI_apiBuilder_n2.n1Builder(v2)
+			            let n1Builder = Instantiator<N1> {
+			                __safeDI_n1Builder(__safeDI_apiBuilder_n1Builder: __safeDI_apiBuilder_n1Builder, v2: v2, __safeDI_apiBuilder_n2: __safeDI_apiBuilder_n2)
+			            }
+			            return N2(n1Builder: n1Builder, v2: v2)
+			        }
+			        @inline(never) func __safeDI_n1Builder(__safeDI_apiBuilder_n1Builder: __safeDI_ApiCarrier_N1<any Api>, v2: V2?, __safeDI_apiBuilder_n2: __safeDI_ApiCarrier_N2<any Api>) -> N1 {
+			            let __safeDI_apiBuilder_n0Builder = __safeDI_apiBuilder_n1Builder.n0Builder()
+			            let n0Builder = Instantiator<N0> {
+			                __safeDI_n0Builder(v2: v2, __safeDI_apiBuilder_n2: __safeDI_apiBuilder_n2, __safeDI_apiBuilder_n0Builder: __safeDI_apiBuilder_n0Builder)
+			            }
+			            return N1(n0Builder: n0Builder)
+			        }
+			        @inline(never) func __safeDI_n0Builder(v2: V2?, __safeDI_apiBuilder_n2: __safeDI_ApiCarrier_N2<any Api>, __safeDI_apiBuilder_n0Builder: __safeDI_ApiCarrier_N0<any Api>) -> N0 {
+			            let n2: N2 = __safeDI_n2(__safeDI_apiBuilder_n2: __safeDI_apiBuilder_n2)
+			            let api: any Api = __safeDI_apiBuilder_n0Builder.api(v2, n2)
+			            return N0(n2: n2, v2: v2, api: api)
+			        }
+			        @inline(never) func __safeDI_n0() -> N0 {
+			            let __safeDI_apiBuilder_n2 = __safeDI_apiBuilder_n0.n2(v2.instance)
+			            let n2: N2 = __safeDI_n2(__safeDI_apiBuilder_n2: __safeDI_apiBuilder_n2)
+			            let api: any Api = __safeDI_apiBuilder_n0.api(v2.instance, n2)
+			            return N0(n2: n2, v2: v2.instance, api: api)
+			        }
+			        let n0: N0 = __safeDI_n0()
+			        let __safeDI_apiBuilder_n1 = __safeDI_apiBuilder.n1(v2, n0)
+			        @inline(never) func __safeDI_n0Builder_(__safeDI_apiBuilder_n0Builder: __safeDI_ApiCarrier_N0<any Api>) -> N0 {
+			            let n2: N2 = __safeDI_n2_(__safeDI_apiBuilder_n0Builder: __safeDI_apiBuilder_n0Builder)
+			            let api: any Api = __safeDI_apiBuilder_n0Builder.api(v2.instance, n2)
+			            return N0(n2: n2, v2: v2.instance, api: api)
+			        }
+			        @inline(never) func __safeDI_n2_(__safeDI_apiBuilder_n0Builder: __safeDI_ApiCarrier_N0<any Api>) -> N2 {
+			            let v2 = V2()
+			            let n1Builder = Instantiator<N1> {
+			                __safeDI_n1Builder_(v2: v2, __safeDI_apiBuilder_n0Builder: __safeDI_apiBuilder_n0Builder)
+			            }
+			            return N2(n1Builder: n1Builder, v2: v2)
+			        }
+			        @inline(never) func __safeDI_n1Builder_(v2: V2?, __safeDI_apiBuilder_n0Builder: __safeDI_ApiCarrier_N0<any Api>) -> N1 {
+			            let n0Builder = Instantiator<N0> {
+			                __safeDI_n0Builder__(v2: v2, __safeDI_apiBuilder_n0Builder: __safeDI_apiBuilder_n0Builder)
+			            }
+			            return N1(n0Builder: n0Builder)
+			        }
+			        @inline(never) func __safeDI_n0Builder__(v2: V2?, __safeDI_apiBuilder_n0Builder: __safeDI_ApiCarrier_N0<any Api>) -> N0 {
+			            let n2: N2 = __safeDI_n2_(__safeDI_apiBuilder_n0Builder: __safeDI_apiBuilder_n0Builder)
+			            let api: any Api = __safeDI_apiBuilder_n0Builder.api(v2, n2)
+			            return N0(n2: n2, v2: v2, api: api)
+			        }
+			        @inline(never) func __safeDI_n1() -> N1 {
+			            let __safeDI_apiBuilder_n0Builder = __safeDI_apiBuilder_n1.n0Builder()
+			            let n0Builder = Instantiator<N0> {
+			                __safeDI_n0Builder_(__safeDI_apiBuilder_n0Builder: __safeDI_apiBuilder_n0Builder)
+			            }
+			            return N1(n0Builder: n0Builder)
+			        }
+			        let n1: N1 = __safeDI_n1()
+			        self.init(n0: n0, v2: v2, n1: n1)
+			    }
+			}
+
+			extension Hub {
+			    public enum __safeDI_Hub_A76FE6E9885C1973 {}
+			}
+			"""),
+			expectedValues: """
+			probe which v2 the api of each N0 holds
+			Array<String>
+			  0: String "true"
+			  1: String "true"
+			  2: String "true"
+			  3: String "true"
+			  4: String "true"
+
+			""",
+		)
+	}
+
 	// MARK: Fixtures
 
 	/// `Api`, `A`, `B` and `Hub`:`B` declares `b`'s declarations before its `aBuilder`, and `Hub` declares `hub`'s before its
