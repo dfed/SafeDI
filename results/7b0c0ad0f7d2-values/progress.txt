@@ -1,0 +1,3 @@
+2026-12-11T23:43:12Z values job started: candidate 7b0c0ad0f7d2, line 384b0acac076, cache on
+2026-12-11T23:43:14Z inputs, kit and cache ready
+2026-12-11T23:43:18Z building the release tools (candidate and, unless its result is kept, line)
