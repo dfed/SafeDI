@@ -78,6 +78,11 @@ struct FilledCallRecords: Sendable {
 
 	/// What the call hands each builder of `closureArguments`, in its order, as the tree spells it.
 	let spelledClosureArguments: [String]
+	/// The dispatcher each of `builtClosures` calls, in its order, as `spelledClosureArguments` names it.
+	let closureDispatcherNames: [String]
+	/// The fills the root may declare once whose tree holds a seam call re-entering this call's levels or an enclosing
+	/// call's (`holdsReenteringCall(beneath:in:)`), which names this call's dispatchers.
+	let fillKeysHoldingReenteringCalls: Set<String>
 
 	/// The keys of the call's fills and dispatchers whose function is `@Sendable`, as the call declares them: those its
 	/// decisions make so, and those the root declares at its top that a `@Sendable` function calls. A place its case's fill
@@ -299,6 +304,10 @@ struct FilledCallRecords: Sendable {
 		if !hoistedFillsHoldingReenteringCalls.isEmpty {
 			decisions = madeDecisions(keepingInPlace: hoistedFillsHoldingReenteringCalls)
 		}
+		// Where neither does, the root may still keep the call's dispatchers where the call is, where another call of the seam
+		// declares functions of the same names apart, which only the root sees: such a fill's shared body names them, so it
+		// is declared at the root's top only where they are (`filledSeamCallRecord`).
+		let fillKeysHoldingReenteringCalls = worldHoldsReenteringCall ? Set(allFacts.filter { decisions.rootFunctionFillKeys.contains($0.key) && Self.holdsReenteringCall(beneath: $0.declaration, in: world) }.map(\.key)) : []
 		// A call some route builds inside a `@Sendable` function calls its dispatchers there. Each one the root declares once
 		// at its top, outside that function (`RootFunctionHoisting`), is `@Sendable`, since a `@Sendable` function calls no
 		// other local function, and so is each such dispatcher their cases lead to. A fill the root declares once calls its
@@ -444,12 +453,14 @@ struct FilledCallRecords: Sendable {
 			|| isSpelledInsideSendableFunction
 			&& (keysNamedFromSendableFunctions.subtracting(enclosing.sendableKeys).isSubset(of: enclosing.keysDeclaredInPlace) || EnclosingFilledCalls.calls(enclosing: call, in: world).first.map(world.isBuiltInsideSendableFunction) == true)
 			&& !Self.holdsSendableFunctionBetweenEnclosingCalls(and: call, in: world, sendableKeys: enclosing.sendableKeys)
+			|| isSpelledInsideSendableFunction && !Self.holdsSendableFunctionBelowEnclosingCallOnSomeRoute(to: call, in: world, sendableKeys: enclosing.sendableKeys)
 		else { throw .fillHoldsCall }
 		let dispatcherByKey = Dictionary(dispatchers.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var closureArguments = [ClosureArgumentEntry]()
 		var builtClosures = [BuiltClosure]()
 		var carriedStructNames = [[String]]()
 		var spelledClosureArguments = [String]()
+		var closureDispatcherNames = [String]()
 		let closuresByLabel = Dictionary(levels.builtClosures.map { ($0.label, $0) }, uniquingKeysWith: { first, _ in first })
 		// In the order of the called seam's builders: a closure for each builder the call fills; for each it fills no place of
 		// that a seam's tree passes up, the member of the struct it passes, as the tree's call does (`SeamCallRoutes`); and for
@@ -467,7 +478,9 @@ struct FilledCallRecords: Sendable {
 					carriedStructs: closure.carriedStructs,
 				)
 				builtClosures.append(builtClosure)
-				spelledClosureArguments.append(builtClosure.spelled(dispatcherName: dispatcherNames[closure.rootDispatcherKey] ?? enclosing.functionNameByKey[closure.rootDispatcherKey] ?? "", structNames: closure.carriedStructBindings))
+				let dispatcherName = dispatcherNames[closure.rootDispatcherKey] ?? enclosing.functionNameByKey[closure.rootDispatcherKey] ?? ""
+				closureDispatcherNames.append(dispatcherName)
+				spelledClosureArguments.append(builtClosure.spelled(dispatcherName: dispatcherName, structNames: closure.carriedStructBindings))
 			} else if let passedUp = passedUp(by: call, to: builder, in: world, seamTree: seamTree, routes: &seamCallRoutes) {
 				closureArguments.append(ClosureArgumentEntry(label: builder.generatedOnlyArgumentLabel, value: .passedOn(passedUp.read)))
 				spelledClosureArguments.append(passedUp.read.member.spelled(on: passedUp.structName, caseName: passedUp.read.caseName))
@@ -492,6 +505,8 @@ struct FilledCallRecords: Sendable {
 			builtClosures: builtClosures,
 			carriedStructNames: carriedStructNames,
 			spelledClosureArguments: spelledClosureArguments,
+			closureDispatcherNames: closureDispatcherNames,
+			fillKeysHoldingReenteringCalls: fillKeysHoldingReenteringCalls,
 		)
 	}
 
@@ -515,6 +530,60 @@ struct FilledCallRecords: Sendable {
 				// The world makes a fill of each `.fill` among the call's `holeArguments`, recording its index there as
 				// `holeIndex` (`TypeFactsGraph`), so the subscript cannot trap.
 				guard case let .fill(hole, _, _) = holeArguments[Int(world.fill(index).holeIndex)], !hole.isSendable, !sendableKeys.contains(ScopeGenerator.fillKey(of: hole)) else { return true }
+			}
+		}
+		return false
+	}
+
+	/// Whether a `@Sendable` function may lie, on some route to `call`, between `call` and the seam call whose fill holds it
+	/// there. Each route is climbed from `call` to its one enclosing call: a node on a cycle, a node built in a `@Sendable`
+	/// function of its own, a fill of the call that is `@Sendable` or among `sendableKeys`, a route that meets no such call or
+	/// a fill above it, and an enclosing call that fills other places than the one its first route meets (whose functions
+	/// `call` names) each may. Where none does on any route, `call` is spelled on each route in the function its enclosing
+	/// call is spelled in, so it names that call's plain functions as the call itself does, `@Sendable` or not: a seam built
+	/// plainly and again in a `Sendable` wrapper's function, whose fill builds the seam again (graph fuzzer seed 9617026).
+	/// Each node above `call` and beneath its enclosing calls is visited once.
+	private static func holdsSendableFunctionBelowEnclosingCallOnSomeRoute(to call: DeclarationID, in world: TypeFactsGraph, sendableKeys: Set<String>) -> Bool {
+		func filledKeys(of enclosingCall: DeclarationID) -> Set<String> {
+			var keys = Set<String>()
+			for case let .fill(hole, _, _) in world.scope(of: enclosingCall).holeArguments {
+				keys.insert(ScopeGenerator.fillKey(of: hole))
+			}
+			return keys
+		}
+		func isBeneathFill(_ enclosingCall: DeclarationID) -> Bool {
+			var pending = [enclosingCall]
+			var visited: Set = [enclosingCall]
+			while let declaration = pending.popLast() {
+				guard world.construction(of: declaration) != .fill else { return true }
+				for parent in world.parents(of: declaration) where visited.insert(parent.parent).inserted {
+					pending.append(parent.parent)
+				}
+			}
+			return false
+		}
+		guard let firstEnclosingCall = EnclosingFilledCalls.calls(enclosing: call, in: world).last else { return true }
+		let namedKeys = filledKeys(of: firstEnclosingCall)
+		var pending = [call]
+		var visited: Set = [call]
+		while let declaration = pending.popLast() {
+			let parents = world.parents(of: declaration)
+			guard !parents.isEmpty, !world.isOnCycle(declaration), !NodeRecords.isBuiltInSendableFunction(declaration, in: world) else { return true }
+			// A parent already visited is beneath the declaration, a call inside a fill that re-enters it by name.
+			for parent in parents.map(\.parent) where !visited.contains(parent) {
+				guard world.construction(of: declaration) == .fill, NodeRecords.callsSeam(parent, in: world) else {
+					visited.insert(parent)
+					pending.append(parent)
+					continue
+				}
+				guard filledKeys(of: parent) == namedKeys, !isBeneathFill(parent) else { return true }
+				let holeArguments = world.scope(of: parent).holeArguments
+				let edges = world.edges(from: parent)
+				for index in world.fillIndices(ofEdgesIn: edges.indices) where edges[Int(world.fill(index).edge)] == declaration {
+					// The world makes a fill of each `.fill` among the call's `holeArguments`, recording its index there as
+					// `holeIndex` (`TypeFactsGraph`), so the subscript cannot trap.
+					guard case let .fill(hole, _, _) = holeArguments[Int(world.fill(index).holeIndex)], !hole.isSendable, !sendableKeys.contains(ScopeGenerator.fillKey(of: hole)) else { return true }
+				}
 			}
 		}
 		return false

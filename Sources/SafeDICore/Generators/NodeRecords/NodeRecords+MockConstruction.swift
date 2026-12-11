@@ -140,7 +140,7 @@ extension NodeRecords {
 		.map { property in
 			nameApart.map { Property(label: $0, typeDescription: property.typeDescription) } ?? property
 		}
-		var record = try builtByInitializerRecord(
+		let record = try builtByInitializerRecord(
 			of: declaration,
 			variant: variant,
 			in: world,
@@ -161,6 +161,40 @@ extension NodeRecords {
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			children: childrenAfterReceivesBoundAgain(receivesBoundAgain, children: children),
 		)
+		return mockConstructionRecord(
+			finishing: record,
+			of: declaration,
+			variant: variant,
+			in: world,
+			instantiable: instantiable,
+			handWrittenMock: handWrittenMock,
+			fieldArguments: fieldArguments,
+			fieldArgumentsPassed: fieldArgumentsPassed,
+			hasConfiguration: hasConfiguration,
+			isPublicConstructionWithoutConfiguration: isPublicConstructionWithoutConfiguration,
+			enteredSlots: enteredSlots,
+			sendableAutoclosureExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration,
+		)
+	}
+
+	/// What `mockConstructionRecord(of:variant:in:unavailableProperties:lazilyInstantiatedInstanceProperties:receivesBoundAgain:enteredSlots:hasConfigurationByDeclaration:sendableAutoclosureExtractionStartByDeclaration:wrapperArgumentNames:instanceArgumentNames:typesDeclaredEscaping:children:)`
+	/// makes of the record of its node's construction: in a function of its own, so that none of its locals is on the stack
+	/// while the construction's record is made.
+	private static func mockConstructionRecord(
+		finishing madeRecord: BuiltPlaceRecord,
+		of declaration: DeclarationID,
+		variant: VariantID,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts,
+		instantiable: Instantiable,
+		handWrittenMock: (function: Initializer, target: ConstructionTarget)?,
+		fieldArguments: [(position: Int, argument: Initializer.Argument)],
+		fieldArgumentsPassed: [(position: Int, argument: Initializer.Argument)],
+		hasConfiguration: Bool,
+		isPublicConstructionWithoutConfiguration: Bool,
+		enteredSlots: MockEnteredSlots?,
+		sendableAutoclosureExtractionStartByDeclaration: [DeclarationID?]?,
+	) -> BuiltPlaceRecord {
+		var record = madeRecord
 		// A constant built in a function for its configuration's fields writes `return`, as the walk writes it.
 		record.functionAlwaysWritesReturn = !fieldArguments.isEmpty && record.property.propertyType.isConstant
 		let isConfiguredForChildren = isConfiguredMockNode(declaration, in: world)
@@ -206,6 +240,16 @@ extension NodeRecords {
 			return publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: .spliced([.text("nil")]))
 		}
 		guard hasConfiguration, let slot else {
+			// A node with no configuration of its own that builds a node reading whether its place was entered so as a plain
+			// argument is handed it too, so its calls can hand it on (`mockIsLeftOutRead(of:builtBy:in:slots:)`).
+			if let enteredSlots, enteredSlots.readsLeftOutAsParameterByDeclaration[Int(declaration)] {
+				record.passedArguments.append(PassedArgument(
+					parameterName: ReservedName.mockIsLeftOutParameterName,
+					type: .simple(name: "Bool", generics: []),
+					value: mockIsLeftOutRead(of: declaration, builtBy: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: enteredSlots),
+					staysOutsideSendableFunctions: false,
+				))
+			}
 			let configuredAfresh = ValuePath.emptyInitialization(mockConfigurationType(of: instantiable, in: world))
 			for (position, argument) in fieldArgumentsPassed {
 				record.argumentValues[position] = mockConfigurationFieldValue(of: argument, readFrom: configuredAfresh, storesFieldsAsClosures: storesFieldsAsClosures)
@@ -230,11 +274,30 @@ extension NodeRecords {
 		// A place entered along an edge the configurations leave out, or beneath one, is built as the walk builds it there,
 		// with no override: its construction reads none of its empty configuration, which is then never made, and leaves each
 		// default-valued argument to its own default, but those it reads from a configuration built afresh.
-		if let enteredSlots, enteredSlots.mayBeEnteredLeftOutByDeclaration[Int(declaration)] {
+		// A node that reads whether its place was entered so as a plain argument (`MockEnteredSlots.readsLeftOutAsParameterByDeclaration`)
+		// is handed it beside its configuration where it has a function, by each call as the body that calls it says
+		// (`mockIsLeftOutRead(of:builtBy:in:slots:)`), and reads its parent's where it is built in place.
+		var leftOutRead: ValuePath?
+		if let enteredSlots, enteredSlots.mayBeEnteredLeftOutByDeclaration[Int(declaration)] || enteredSlots.readsLeftOutAsParameterByDeclaration[Int(declaration)] {
 			let readAfresh = mockFieldArgumentsReadAfresh(of: declaration, among: fieldArguments, in: world)
 			let leftToDefaults = Set(fieldArguments.map(\.position)).subtracting(readAfresh.map(\.position))
+			let isLeftOut: ValuePath
+			if !enteredSlots.readsLeftOutAsParameterByDeclaration[Int(declaration)] {
+				isLeftOut = .member(ReservedName.mockEnteredIsLeftOutMemberName, of: .passedArgument(ReservedName.mockEnteredPlacesParameterName))
+			} else {
+				// Such a node has a function of its own: it reads a field of its configuration, or builds a node that does
+				// (`MockEnteredSlots.readsLeftOutAsParameterByDeclaration`), so it declares one (`alwaysDeclaresFunction`, or
+				// its children).
+				isLeftOut = .passedArgument(ReservedName.mockIsLeftOutParameterName)
+				record.passedArguments.append(PassedArgument(
+					parameterName: ReservedName.mockIsLeftOutParameterName,
+					type: .simple(name: "Bool", generics: []),
+					value: mockIsLeftOutRead(of: declaration, builtBy: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: enteredSlots),
+					staysOutsideSendableFunctions: false,
+				))
+			}
 			var leftOut = ConstructionAlternative(
-				closure: .member(ReservedName.mockEnteredIsLeftOutMemberName, of: .passedArgument(ReservedName.mockEnteredPlacesParameterName)),
+				closure: isLeftOut,
 				bindingName: nil,
 				requiresAbsent: [],
 				use: .constructionWhenSet(keepingArgumentsAt: record.arguments.indices.filter { !leftToDefaults.contains($0) }),
@@ -246,6 +309,7 @@ extension NodeRecords {
 				leftOut.argumentsMadeOfOtherArguments[position] = [.text("\(configuredAfresh)().\(argument.label.spelledAsMemberReference)\(call)")]
 			}
 			record.alternatives.insert(leftOut, at: 0)
+			leftOutRead = isLeftOut
 		}
 		guard let publicMock else {
 			// An internal mock's node that passes a field to a `@Sendable` `@autoclosure` reads the locals its parent's body
@@ -267,7 +331,7 @@ extension NodeRecords {
 					// (`mockSendableRefusals(of:in:filledCalls:)`). Its fields are then read where its override is.
 					let takesEnteredPlaces = enteredSlots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false
 					let handedOverrides = record.passedArguments.first(where: { $0.parameterName == ReservedName.mockOverridesParameterName })
-					let fieldArguments = sendableAutoclosureFieldArguments(of: declaration, readOf: takesEnteredPlaces ? Self.mockEnteredConfiguration : handedOverrides?.value ?? slot.value, staysOutsideSendableFunctions: !takesEnteredPlaces && handedOverrides?.staysOutsideSendableFunctions == true, in: world)
+					let fieldArguments = sendableAutoclosureFieldArguments(of: declaration, readOf: takesEnteredPlaces ? Self.mockEnteredConfiguration : handedOverrides?.value ?? slot.value, hasConfiguration: hasConfiguration, staysOutsideSendableFunctions: !takesEnteredPlaces && handedOverrides?.staysOutsideSendableFunctions == true, in: world)
 					record.passedArguments += takesEnteredPlaces ? [] : fieldArguments.map(\.argument)
 					for (position, argument) in fieldArguments {
 						record.argumentValues[position] = .spliced([.value(.passedArgument(argument.parameterName)), .text("()")])
@@ -298,7 +362,7 @@ extension NodeRecords {
 			// configuration of them instead, which every call hands it: no parent's body binds the extraction's locals for it.
 			// A public configuration's local holds every field behind a closure, a function's too
 			// (`publicSendableMemberValueType(of:)`).
-			record.passedArguments = takesEnteredPlaces ? record.passedArguments.filter { $0.parameterName == ReservedName.mockEnteredPlacesParameterName } : []
+			record.passedArguments = record.passedArguments.filter { takesEnteredPlaces && $0.parameterName == ReservedName.mockEnteredPlacesParameterName || $0.parameterName == ReservedName.mockIsLeftOutParameterName }
 			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
 				record.argumentValues[position] = world.mockRootNames.publicMock == nil
 					? publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
@@ -322,19 +386,49 @@ extension NodeRecords {
 			record.passedArguments = [PassedArgument(parameterName: builderName, type: locals.builder.local.property.typeDescription, value: .read(locals.builder.local), staysOutsideSendableFunctions: false)]
 			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
 				record.passedArguments.append(PassedArgument(parameterName: argument.label, type: field.local.property.typeDescription, value: .read(field.local), staysOutsideSendableFunctions: false))
-				record.argumentValues[position] = mockConfigurationStoresAsClosure(argument, storesFieldsAsClosures: storesFieldsAsClosures)
-					? .spliced([.value(.passedArgument(argument.label)), .text("()")])
-					: .passedArgument(argument.label)
+				// A public configuration's local holds every field behind a closure, a function's too
+				// (`publicSendableMemberValueType(of:)`).
+				record.argumentValues[position] = .spliced([.value(.passedArgument(argument.label)), .text("()")])
+			}
+			// Then the builder and fields, or the override closure, of each leaf it builds in place, which the leaf's
+			// construction reads.
+			record.passedArguments += locals.leaves.flatMap(\.arguments).map { argument in
+				PassedArgument(parameterName: argument.parameterName, type: argument.local.local.property.typeDescription, value: .read(argument.local.local), staysOutsideSendableFunctions: false)
 			}
 			record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: .passedArgument(builderName))
+		} else if let parameters = publicMockLeafParameters(of: declaration, in: world, slots: enteredSlots), let builder = parameters.first {
+			// A leaf of such a node reads what its parent's function takes for it (`publicMockExtractionLocals(handedBy:to:in:slots:)`):
+			// a configured leaf's function takes its builder and fields from those parameters, and any other leaf calls its
+			// override closure.
+			if isConfigured {
+				let builderName = ReservedName.configurationBuilderPropertyName
+				record.passedArguments = [PassedArgument(parameterName: builderName, type: builder.type, value: .passedArgument(builder.name), staysOutsideSendableFunctions: false)]
+				for ((position, argument), field) in zip(fieldArguments, parameters.dropFirst()) {
+					record.passedArguments.append(PassedArgument(parameterName: argument.label, type: field.type, value: .passedArgument(field.name), staysOutsideSendableFunctions: false))
+					record.argumentValues[position] = mockConfigurationStoresAsClosure(argument, storesFieldsAsClosures: storesFieldsAsClosures)
+						? .spliced([.value(.passedArgument(argument.label)), .text("()")])
+						: .passedArgument(argument.label)
+				}
+				record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: .passedArgument(builderName))
+			} else {
+				record.passedArguments = []
+				record.alternatives = [ConstructionAlternative(
+					closure: .passedArgument(builder.name),
+					bindingName: ReservedName.configurationBuilderPropertyName,
+					requiresAbsent: [],
+					use: .calledWithConstructionArguments,
+					resultWrapper: nil,
+				)]
+			}
 		} else if isConfigured {
 			// A public mock's `SafeDIOverrides` is not `Sendable`, so a `@Sendable` function reads a local of each member it
 			// reads, which its parent's body binds before it (`publicMockSendableBindingPlaces(of:record:in:slots:)`). A function that
 			// takes the places its world's cycles enter reads its configuration there instead, which is `Sendable` where the
 			// places must be.
 			let sendableLocals = record.isSendable && !takesEnteredPlaces ? publicMockSendableLocals(of: declaration, labeled: record.property.label, in: world) : []
-			for ((position, argument), (local, _)) in zip(fieldArguments, sendableLocals) {
-				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: local, storesFieldsAsClosures: storesFieldsAsClosures)
+			// Each local holds its field behind a closure, a function's too (`publicSendableMemberValueType(of:)`).
+			for ((position, _), (local, _)) in zip(fieldArguments, sendableLocals) {
+				record.argumentValues[position] = .spliced([.value(.read(local)), .text("()")])
 			}
 			// The function reads those locals alone where no child reads its overrides, so it is handed no configuration, which
 			// its parent holds no local of.
@@ -343,6 +437,12 @@ extension NodeRecords {
 			}
 			let builderValue = sendableLocals.last.map { ValuePath.read($0.local) } ?? .member(ReservedName.configurationBuilderPropertyName, of: slot.value)
 			record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: builderValue)
+			// A public construction function tries no alternative, so a place entered left out reads each field's default where
+			// its construction does, as the construction of a node with no configuration reads it, and no builder: it never makes
+			// its configuration, whose fields would hold one evaluation of each default for every build through the place.
+			if let leftOutRead {
+				record = publicMockConstruction(of: record, readingDefaultsWhere: leftOutRead, fieldArguments: fieldArguments, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil)
+			}
 		}
 		if let property = world.property(of: declaration), publicMock.promotedProperties.contains(property), world.edges(from: world.rootDeclaration).contains(declaration) {
 			let name = publicMock.promotedParameterNames[property] ?? record.property.label
@@ -475,14 +575,38 @@ extension NodeRecords {
 	/// parent (not called on a cycle). One record serves every build of the node, and the other parent's body reads it
 	/// under its label, so the node binds its label wherever it is built, as a node beneath the root does, and only the
 	/// root's body reads its override under the name apart (`mockPlace(_:record:of:builtBy:in:slots:)`), which the root's
-	/// overrides hold it under (`mockRootSurface(in:handWrittenMockDefaultParameters:)`).
+	/// overrides hold it under (`mockRootSurface(in:handWrittenMockDefaultParameters:)`). The root's own place binds the
+	/// label only where the root's scope leaves it free (`rootPlaceBindsLabelBesideNameApart(_:in:)`).
 	static func bindsUnderLabelBesideNameApart(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
-		// Only the mocked type declares the node, so another parent builds the mocked type again beneath the root, on a cycle,
-		// and a row of the mock worlds' shared graph is never on one (`MockWorldsTable`), nor a world whose edges it reads.
+		// The world shares one declaration per property, so another parent is any type that instantiates the same property:
+		// the mocked type built again on a cycle, or another type. A row of the mock worlds' shared graph holds no root
+		// (`MockWorldsTable`), nor does a world whose edges it reads.
 		guard world.isMockWorld, world.edges(from: world.rootDeclaration).contains(declaration), let property = world.property(of: declaration), world.rootLevelNames.nameApart(of: property) != nil, let edges = world as? any NodeRecordEdgeFacts else { return false }
 		return world.parents(of: declaration).contains { parent in
 			// A parent that calls the node on a cycle (`TypeFactsEdge.isCallEdge`) does not build it in line.
 			parent.parent != world.rootDeclaration && !edges.edgeFacts(from: parent.parent).contains { $0.child == declaration && $0.isCallEdge }
 		}
+	}
+
+	/// Whether the mock root's own place of `declaration`, a child of its level that another parent builds in line
+	/// (`bindsUnderLabelBesideNameApart(_:in:)`), binds its name apart, as the walk does, while the other parent's place
+	/// binds its label. The root's scope holds the label already where a parameter of `mock()` keeps it (a forwarded
+	/// property, or a default-valued argument of the mocked type's construction) or where another child of the level of
+	/// the label is built in line elsewhere too: binding the label there would hide that parameter, or declare the label
+	/// twice.
+	static func rootPlaceKeepsNameApart(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
+		guard bindsUnderLabelBesideNameApart(declaration, in: world), let label = world.property(of: declaration)?.label else { return false }
+		let rootInstantiable = world.scope(of: world.rootDeclaration).instantiable
+		let parameterLabels = rootInstantiable.dependencies.filter { $0.source == .forwarded }.map(\.property.label) + ScopeGenerator.defaultValuedMockParameterArguments(of: rootInstantiable).map(\.argument.label)
+		return parameterLabels.contains(label) || world.edges(from: world.rootDeclaration).contains { other in
+			other != declaration && world.property(of: other)?.label == label && bindsUnderLabelBesideNameApart(other, in: world)
+		}
+	}
+
+	/// Whether the mock root's own place of `declaration`, a child of its level it names apart, binds its label: another
+	/// parent builds it in line (`bindsUnderLabelBesideNameApart(_:in:)`), and the root's scope leaves the label free
+	/// (`rootPlaceKeepsNameApart(_:in:)`).
+	static func rootPlaceBindsLabelBesideNameApart(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
+		bindsUnderLabelBesideNameApart(declaration, in: world) && !rootPlaceKeepsNameApart(declaration, in: world)
 	}
 }

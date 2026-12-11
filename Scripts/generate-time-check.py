@@ -918,6 +918,24 @@ def shape_nested_cycles(depth, receives_tag=False, mocks=None):
     return [("App", [], source)]
 
 
+def shape_only_if_available_cycles_in_seam(cycles):
+    """One module: the seam `CycleSeam` holds `cycles` cycles, each `CycleKA` building `CycleKB` through a
+    `SendableInstantiator`, `CycleKB` building `CycleKReader`, `CycleKC` and `CycleKA` lazily, and `CycleKC` building
+    `CycleTag` lazily and `CycleKB` again. `CycleKReader` receives `CycleTag?` only if available, so the calls of each
+    cycle's members see the label's two declarations, `CycleTag?` from the seam's parameter and
+    `SendableLazilyInstantiated<CycleTag>` from `CycleKC`, in other orders. The walk that answers reads only if available
+    re-reads a member while what its calls see grows; a merge of those contexts that traded one declaration for another
+    never settled, and the run never ended (value hunt seed 30005202), which the row's time limit catches."""
+    source = "import SafeDI\n\n" + declaration("@Instantiable", "CycleTag", [], conformances="Instantiable, Sendable")
+    source += declaration("@Instantiable(generateDependencyTree: true)", "CycleSeam", [("@Instantiated", f"a{cycle}", f"SendableLazilyInstantiated<Cycle{cycle}A>") for cycle in range(cycles)], conformances="Instantiable, Sendable")
+    for cycle in range(cycles):
+        source += declaration("@Instantiable", f"Cycle{cycle}A", [("@Instantiated", "bBuilder", f"SendableInstantiator<Cycle{cycle}B>")], conformances="Instantiable, Sendable")
+        source += declaration("@Instantiable", f"Cycle{cycle}B", [("@Instantiated", "reader", f"Cycle{cycle}Reader"), ("@Instantiated", "c", f"SendableLazilyInstantiated<Cycle{cycle}C>"), ("@Instantiated", "a", f"SendableLazilyInstantiated<Cycle{cycle}A>")], conformances="Instantiable, Sendable")
+        source += declaration("@Instantiable", f"Cycle{cycle}C", [("@Instantiated", "tag", "SendableLazilyInstantiated<CycleTag>"), ("@Instantiated", "bBuilder", f"SendableInstantiator<Cycle{cycle}B>")], conformances="Instantiable, Sendable")
+        source += declaration("@Instantiable", f"Cycle{cycle}Reader", [("@Received(onlyIfAvailable: true)", "tag", "CycleTag?")], conformances="Instantiable, Sendable")
+    return [("Feature", [], source)]
+
+
 def shape_public_mock_seam_chain(depth, fan=3):
     """Modules `M{depth-1}` up to `M0`, then `App`, each depending on every module beneath it. Each module declares
     `fan` seams with public mocks, `F{k}_{j}`, each receiving `service`, instantiating `any Api` (which only `LiveApi`
@@ -1955,6 +1973,10 @@ GROWTH_ROWS = {
     "MT-stacked-feature-seams": (lambda features: shape_stacked_features(25 * features // 2, features), (8, 16), {"time": 4.2, "memory": 2.8, "code": 2.3}, lambda features: "App"),
     "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
     "AF-feature-module-mocks": (lambda screens: shape_feature_module_mocks(screens), (60, 120), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # OIA: a seam holding many cycles whose members see a label only if available in two forms, in other orders. The
+    # walk that answers reads only if available never ended here before its merge of a member's call contexts only grew;
+    # a run that does not end fails the row at the time limit.
+    "OIA-only-if-available-cycles-in-seam": (lambda cycles: shape_only_if_available_cycles_in_seam(cycles), (20, 40), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
 }
 GROWTH_STEP = 2
 GROWTH_RUNS = 3
@@ -2194,7 +2216,8 @@ def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, 
                 print(f"{shape}: {label}'s peak memory of each run with one arena, lowest first, in MB: {' '.join(f'{peak / 1024 / 1024:.1f}' for peak in sorted(peaks[label]))}", flush=True)
         figure = lambda label: f"{median[label][0]:.3f} s / {median[label][1]:.3f} s"
         verdict = " and ".join(name for name, failed in (("time", over), ("memory", memory_over)) if failed)
-        rows.append(f"| {shape} | {runs}{f', and {one_arena_runs} with one arena' if one_arena_runs else ''} | {figure('base')} | {figure('head')} | {ratio:.2f} | {megabytes(median['base'][2])} | {megabytes(median['head'][2])} | {memory_ratio:.2f}{one_arena} | {'identical' if code['base'] == code['head'] else 'differs'}{f"; {head_code} characters, {'over its' if code_over else 'within its'} ceiling of {code_ceiling}" if code_ceiling is not None else ''} | {f'**{verdict} over the limit**' if verdict else 'within the limits'} |")
+        code_note = f"; {head_code} characters, {'over its' if code_over else 'within its'} ceiling of {code_ceiling}" if code_ceiling is not None else ""
+        rows.append(f"| {shape} | {runs}{f', and {one_arena_runs} with one arena' if one_arena_runs else ''} | {figure('base')} | {figure('head')} | {ratio:.2f} | {megabytes(median['base'][2])} | {megabytes(median['head'][2])} | {memory_ratio:.2f}{one_arena} | {'identical' if code['base'] == code['head'] else 'differs'}{code_note} | {f'**{verdict} over the limit**' if verdict else 'within the limits'} |")
         print(f"{shape}: base {figure('base')}, head {figure('head')} (wall / CPU), ratio {ratio:.2f}; peak memory base {megabytes(median['base'][2])}, head {megabytes(median['head'][2])}, ratio {memory_ratio:.2f}{one_arena}", flush=True)
     return rows, size_rows, failures
 

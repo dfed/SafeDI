@@ -106,6 +106,8 @@ extension NodeRecords {
 	///     them over its children.
 	///   - cycleVariantsMadeBefore: The variants of the per-type plan of the world's cycles made before the call, in the
 	///     plan's order, which a loop of builders inside a fill calls by index (`NodeRecords.cycleVariants`).
+	///   - closesOnCall: Whether the tree of a fill's variant closes a cycle on the call, which the fill then builds again,
+	///     naming the call's dispatchers.
 	///   - loopRebindings: What the call's function binds before its guard, as `seamCallRecord`'s: the member calls a seam's
 	///     own tree makes at the top of the function on a route to a place inside a fill (`memberCallPlaces`), and the
 	///     members of a loop of builders it makes again.
@@ -124,10 +126,12 @@ extension NodeRecords {
 		functionsClosedOnOutsideOf: (VariantID) -> Set<String>,
 		cycleVariantsMadeBefore: (() throws(NodeRecordRefusal) -> [CycleVariantRecord])? = nil,
 		reenteredCallsClosedOnBy: (VariantID) -> Result<[String: AliasPlaceRecord], NodeRecordRefusal>,
+		closesOnCall: (VariantID) -> Bool,
 		loopRebindings: [GeneratedCode],
+		labelsReadByNameWhereCallsCloseOn: Set<String> = [],
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		guard case let .success(records) = filledCallRecords else { throw NodeRecordRefusal.fill }
-		let (construction, record, reads, reentered) = try inPlaceCallRecords(of: declaration, variant: variant, in: world, records: records, answers: answers, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties, typesDeclaredEscaping: typesDeclaredEscaping)
+		let (construction, record, reads, reentered) = try inPlaceCallRecords(of: declaration, variant: variant, in: world, records: records, answers: answers, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties, typesDeclaredEscaping: typesDeclaredEscaping, labelsReadByName: labelsReadByNameWhereCallsCloseOn)
 		let indent = ScopeGenerator.standardIndent
 		// The names a fill's body sees where the call declares it, which a function laid out inside it is named apart from:
 		// the call's function, its other children and their functions, its dispatchers and its fills.
@@ -163,6 +167,13 @@ extension NodeRecords {
 		// root keeps it in place (`RootFunctionHoisting`) the body would otherwise declare it once per fill.
 		var keyByRootFunctionHeldAfterFills = [String: RootFunctionKey]()
 		for fill in records.fills {
+			// A fill whose node the call does not place (one a loop of builders calls by index, or closes on above the call)
+			// has no tree to lay out: the call would name a function nothing declares, so its world keeps the tree. A call of a
+			// seam that a call outside every fill calls too names the function that call declares, where the fill reads
+			// nothing from above but its own label, so builds what that function builds (`closesOnFill`).
+			if let variant = fill.variant, placeByVariantByDeclaration[fill.facts.declaration]?[variant] == nil, !readsOnlyItsOwnLabel(fill.facts.declaration, in: world) || !seamsCalledOutsideFills(in: world).contains(world.scope(of: declaration).instantiable.concreteInstantiable) {
+				throw .fill
+			}
 			if let variant = fill.variant,
 			   let place = placeByVariantByDeclaration[fill.facts.declaration]?[variant],
 			   declaredFillKeys.insert(fill.facts.key).inserted
@@ -171,7 +182,8 @@ extension NodeRecords {
 				let outside = functionsClosedOnOutsideOf(variant)
 				// A fill whose tree builds a call enclosing this one again declares that call in its place too, naming that call's
 				// dispatchers, declared around this call: the call's own record wins where the two share a function's name.
-				let fillReenteredCalls = try reenteredCallsClosedOnBy(variant).get().merging(reenteredCalls) { _, own in own }
+				let enclosingCallsReentered = try reenteredCallsClosedOnBy(variant).get()
+				let fillReenteredCalls = enclosingCallsReentered.merging(reenteredCalls) { _, own in own }
 				let variants = Self.variants(variants, readingOptionalWrappersOf: fill.outerDeclarations)
 				if records.decisions.inlinedFillKeys.contains(fill.facts.key),
 				   let inlinedFill = try ScopeGenerator.FillDispatcher.InlinedFill(hole: fill.facts.hole, carrierUse: fill.facts.carrierUse, builtProperty: world.property(of: fill.facts.declaration), code: fill.functionLines(place: place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, functionsDeclaredOutside: outside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: fillReenteredCalls, variants: variants).map { indent + $0 }.joined(separator: "\n"), leadingMemberWhitespace: indent)
@@ -181,7 +193,13 @@ extension NodeRecords {
 					// A fill that is a function of what it is handed alone, which the root declares once for every call, as the tree's
 					// `fillRootFunction(of:code:in:leadingMemberWhitespace:)` records it: the call leaves it out where it is spelled
 					// where the root declares it (`TypeKeyLayout.spelledInPlace(_:inClass:at:)`), and writes it there otherwise.
-					let record = try fill.rootFunctionRecord(place: place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, indent: indent, functionsDeclaredOutside: outside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: fillReenteredCalls, variants: variants)
+					// Its shared body names the dispatchers of each call its tree builds again, this one's where the tree closes a cycle
+					// on it, and this call's where its tree holds a call re-entering its levels, which the root may keep where a call
+					// declares them: the body is then kept where its fill is, in reach of them.
+					let callsReentered = (closesOnCall(variant) ? [construction.functionName] : []) + enclosingCallsReentered.keys.sorted()
+					let dispatchersOfReenteringCalls = records.fillKeysHoldingReenteringCalls.contains(fill.facts.key) ? records.dispatcherNames.sorted { $0.key < $1.key }.map(\.value) : []
+					let calledDispatcherNames = callsReentered.flatMap { fillReenteredCalls[$0]?.call?.calledDispatcherNames ?? [] } + dispatchersOfReenteringCalls
+					let record = try fill.rootFunctionRecord(place: place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, indent: indent, functionsDeclaredOutside: outside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: fillReenteredCalls, variants: variants, calledFunctionNames: calledDispatcherNames)
 					statements.append(.rootFunction(record))
 				} else {
 					// A fill kept in its call holds the root functions of a call inside its tree after its function, as the call's own
@@ -207,8 +225,10 @@ extension NodeRecords {
 		// (`RootFunctionHoisting`); one the root cannot declare once is written where the call is, as the tree writes it.
 		statements.append(.lines(records.dispatcherDeclarations(inlinedFills: inlinedFills, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping)))
 		// What the root dispatcher hands of the caller's scope, which the call's function captures. A value the call is
-		// forwarded is its function's parameter, which no declaration outside it answers.
-		var alias = AliasPlaceRecord(property: construction.property, fulfillingProperty: nil, text: "", reads: reads)
+		// forwarded is its function's parameter, and a label the function binds again before its guard (`loopRebindings`) is
+		// that binding, as an unfilled call's (`seamCallRecord`): no declaration outside the function answers either.
+		let labelsBoundAgain = Set(loopRebindings.compactMap { $0.placeRecord?.boundProperty.label })
+		var alias = AliasPlaceRecord(property: construction.property, fulfillingProperty: nil, text: "", reads: reads.filter { !labelsBoundAgain.contains($0.label) })
 		alias.declaredFunctionNames = [construction.functionName]
 		// The root functions the call's statements hold, as the tree's record of a seam call lists them: a fill around the
 		// call reads the list, not the call's plan, so the calls nested k deep are read once each, not k times.
@@ -224,52 +244,60 @@ extension NodeRecords {
 	/// the record of its call that hands each builder the argument the records make of it, what the call reads, and the call as
 	/// a fill whose tree builds it again declares it in its place, naming the call's dispatchers rather than declaring its fills
 	/// again, as the tree does (`TypeKeyLayout.reenteredCalls`).
-	static func inPlaceCallRecords(of declaration: DeclarationID, variant: VariantID, in world: some NodeRecordVariantFacts, records: FilledCallRecords, answers: OnlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: Set<Property>, typesDeclaredEscaping: Set<TypeDescription>) throws(NodeRecordRefusal) -> (construction: BuiltPlaceRecord, record: BuiltPlaceRecord, reads: [PlaceRead], reentered: AliasPlaceRecord) {
+	static func inPlaceCallRecords(of declaration: DeclarationID, variant: VariantID, in world: some NodeRecordVariantFacts, records: FilledCallRecords, answers: OnlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: Set<Property>, typesDeclaredEscaping: Set<TypeDescription>, labelsReadByName: Set<String> = []) throws(NodeRecordRefusal) -> (construction: BuiltPlaceRecord, record: BuiltPlaceRecord, reads: [PlaceRead], reentered: AliasPlaceRecord) {
 		let scope = world.scope(of: declaration)
-		let construction = try builtByInitializerRecord(of: declaration, variant: variant, in: world, unavailableProperties: answers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties.union(answers.rootWrappersInstancesRead(by: variant)), alwaysDeclaresFunction: true, typesDeclaredEscaping: typesDeclaredEscaping, children: [])
-		// The construction hands each builder the argument the call's records make of it, in the order of the called seam's
-		// builders: a builder it fills the call of its root dispatcher, which reads nothing but what the dispatcher's
-		// declaration reads, and a builder it passes up the member of the struct it passes, as a call that fills nothing
-		// passes it (`FilledCallRecords`, `seamCallRecord`).
-		var arguments = construction.arguments
-		var argumentValues = [Int: ValuePath]()
-		var closureArguments = [ClosureArgumentEntry]()
-		let filledByLabel = Dictionary(zip(records.closureArguments, records.spelledClosureArguments).map { ($0.label, (entry: $0, spelled: $1)) }, uniquingKeysWith: { first, _ in first })
-		for builder in scope.seamCall?.calledBuilders.builders ?? [] {
-			let label = builder.generatedOnlyArgumentLabel
-			guard let filled = filledByLabel[label] else { throw NodeRecordRefusal.fill }
-			argumentValues[arguments.count] = .spliced([.text(filled.spelled)])
-			arguments.append(PlaceRead(argumentLabel: label, label: label, property: Property(label: label, typeDescription: .void(.tuple)), source: .spelledArgument(label), staysOutsideSendableFunctions: true))
-			closureArguments.append(filled.entry)
+		func placeRecords(unavailableProperties: Set<Property>) throws(NodeRecordRefusal) -> (construction: BuiltPlaceRecord, record: BuiltPlaceRecord, reads: [PlaceRead], reentered: AliasPlaceRecord) {
+			let construction = try builtByInitializerRecord(of: declaration, variant: variant, in: world, unavailableProperties: unavailableProperties, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties.union(answers.rootWrappersInstancesRead(by: variant)), alwaysDeclaresFunction: true, typesDeclaredEscaping: typesDeclaredEscaping, children: [])
+			// The construction hands each builder the argument the call's records make of it, in the order of the called seam's
+			// builders: a builder it fills the call of its root dispatcher, which reads nothing but what the dispatcher's
+			// declaration reads, and a builder it passes up the member of the struct it passes, as a call that fills nothing
+			// passes it (`FilledCallRecords`, `seamCallRecord`).
+			var arguments = construction.arguments
+			var argumentValues = [Int: ValuePath]()
+			var closureArguments = [ClosureArgumentEntry]()
+			let filledByLabel = Dictionary(zip(records.closureArguments, records.spelledClosureArguments).map { ($0.label, (entry: $0, spelled: $1)) }, uniquingKeysWith: { first, _ in first })
+			for builder in scope.seamCall?.calledBuilders.builders ?? [] {
+				let label = builder.generatedOnlyArgumentLabel
+				guard let filled = filledByLabel[label] else { throw NodeRecordRefusal.fill }
+				argumentValues[arguments.count] = .spliced([.text(filled.spelled)])
+				arguments.append(PlaceRead(argumentLabel: label, label: label, property: Property(label: label, typeDescription: .void(.tuple)), source: .spelledArgument(label), staysOutsideSendableFunctions: true))
+				closureArguments.append(filled.entry)
+			}
+			var record = BuiltPlaceRecord(
+				property: construction.property,
+				isErased: construction.isErased,
+				concreteType: construction.concreteType,
+				isExtension: construction.isExtension,
+				target: .initializer(construction.concreteType),
+				arguments: arguments,
+				forwardedProperties: construction.forwardedProperties,
+				cycleParameters: [],
+				callCycleArguments: [],
+				functionName: construction.functionName,
+				isSendable: construction.isSendable,
+				typesDeclaredEscaping: typesDeclaredEscaping,
+				lineEnd: "",
+				hasFunction: true,
+				children: [],
+				node: PlanNode(),
+			)
+			record.argumentValues = argumentValues
+			record.callFields = CallFields(leadingStatement: scope.seamCall?.callGuard(for: construction.concreteType), closureArguments: closureArguments, builtClosures: records.builtClosures)
+			// A fill whose tree builds this call again declares it in its place, naming the call's dispatchers rather than
+			// declaring its fills again, as the tree does (`TypeKeyLayout.reenteredCalls`).
+			let reads = construction.arguments.filter { read in !construction.forwardedProperties.contains { $0.label == read.label } } + records.callerReads
+			var reentered = AliasPlaceRecord(property: construction.property, fulfillingProperty: nil, text: "", reads: reads)
+			reentered.declaredFunctionNames = [construction.functionName]
+			reentered.listsEveryRootFunctionOfPlan = true
+			reentered.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: [], statementsAfterLeadingStatement: [], calledDispatcherNames: records.closureDispatcherNames)
+			return (construction, record, reads, reentered)
 		}
-		var record = BuiltPlaceRecord(
-			property: construction.property,
-			isErased: construction.isErased,
-			concreteType: construction.concreteType,
-			isExtension: construction.isExtension,
-			target: .initializer(construction.concreteType),
-			arguments: arguments,
-			forwardedProperties: construction.forwardedProperties,
-			cycleParameters: [],
-			callCycleArguments: [],
-			functionName: construction.functionName,
-			isSendable: construction.isSendable,
-			typesDeclaredEscaping: typesDeclaredEscaping,
-			lineEnd: "",
-			hasFunction: true,
-			children: [],
-			node: PlanNode(),
-		)
-		record.argumentValues = argumentValues
-		record.callFields = CallFields(leadingStatement: scope.seamCall?.callGuard(for: construction.concreteType), closureArguments: closureArguments, builtClosures: records.builtClosures)
-		// A fill whose tree builds this call again declares it in its place, naming the call's dispatchers rather than
-		// declaring its fills again, as the tree does (`TypeKeyLayout.reenteredCalls`).
-		let reads = construction.arguments.filter { read in !construction.forwardedProperties.contains { $0.label == read.label } } + records.callerReads
-		var reentered = AliasPlaceRecord(property: construction.property, fulfillingProperty: nil, text: "", reads: reads)
-		reentered.declaredFunctionNames = [construction.functionName]
-		reentered.listsEveryRootFunctionOfPlan = true
-		reentered.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: [], statementsAfterLeadingStatement: [])
-		return (construction, record, reads, reentered)
+		let unavailableProperties = answers.unavailableProperties(of: variant)
+		let (construction, record, reads, reentered) = try placeRecords(unavailableProperties: unavailableProperties)
+		// Where a call beneath the call closes on it, the call made again there reads each label of `labelsReadByName` by its
+		// name in that place, which a place between declares.
+		let reenteredReadingByName = unavailableProperties.contains { labelsReadByName.contains($0.label) } ? try placeRecords(unavailableProperties: unavailableProperties.filter { !labelsReadByName.contains($0.label) }).reentered : reentered
+		return (construction, record, reads, reenteredReadingByName)
 	}
 }
 
@@ -424,11 +452,11 @@ extension FilledCallRecords.Fill {
 	/// (`FillSignature.sharedBodyFunction`), as the tree writes every such fill. A fill of a call no fill encloses names no
 	/// other fill or dispatcher of its call (`FillReferences`).
 	/// - Throws: `NodeRecordRefusal.notLaidOut` where the engine cannot lay the place out.
-	func rootFunctionRecord(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, indent: String, functionsDeclaredOutside: Set<String> = [], functionNamesCallsReferTo: Set<String> = [], reenteredCalls: [String: AliasPlaceRecord] = [:], variants: [CycleVariantRecord] = []) throws(NodeRecordRefusal) -> RootFunctionRecord {
+	func rootFunctionRecord(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, indent: String, functionsDeclaredOutside: Set<String> = [], functionNamesCallsReferTo: Set<String> = [], reenteredCalls: [String: AliasPlaceRecord] = [:], variants: [CycleVariantRecord] = [], calledFunctionNames: [String] = []) throws(NodeRecordRefusal) -> RootFunctionRecord {
 		// The root functions of a call inside the fill's tree are held after its body, where the root finds and declares them.
 		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
 		guard let (body, rootFunctions) = TypeKeyBody.statementsAndRootFunctions(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names, functionsDeclaredOutside: functionsDeclaredOutside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: reenteredCalls, variants: variants) else { throw .notLaidOut }
-		let code = signature.sharedBodyFunction(functionName: functionName, scopeParameterName: scopeParameterName, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping, place: place, tree: body, rootFunctions: rootFunctions)
+		let code = signature.sharedBodyFunction(functionName: functionName, scopeParameterName: scopeParameterName, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping, place: place, tree: body, rootFunctions: rootFunctions, calledFunctionNames: calledFunctionNames)
 		// Its code's root functions are listed, so a call around the fill's call reads them once.
 		return RootFunctionRecord.sharedFill(code: code, name: functionName, calledSeam: facts.hole.scopeSeamType, level: facts.key, isSendable: signature.isSendable, calls: [], inPlaceIndentation: indent).listingRootFunctionsOfItsCode
 	}
@@ -490,6 +518,12 @@ extension FilledCallRecords {
 	/// fill's tree reads from above it (`Fill.callerDeclarations`), which the fill captures or the root dispatcher hands
 	/// it, once per label, in label order, so that a function that holds the call takes or captures each as the tree's does.
 	var callerReads: [PlaceRead] {
+		Self.callerReads(of: fills)
+	}
+
+	/// What `fills`, those of one call, read of the caller's scope (`callerReads`): a call of another module's public mock
+	/// reads it as a seam call does (`PublicMockFilledCallRecords.fills`).
+	static func callerReads(of fills: [Fill]) -> [PlaceRead] {
 		var readsByLabel = [String: PlaceRead]()
 		for fill in fills {
 			for declaration in fill.callerDeclarations where readsByLabel[declaration.label] == nil {
