@@ -724,6 +724,80 @@ struct SafeDIToolNodeRecordsMockDefaultValuedParameterTests: ~Copyable {
 		}
 	}
 
+	/// `Screen`’s mock builds `token` at the root’s level twice, in the form `Reader` receives and in the form `Source`
+	/// receives, each named apart. Each starts an extraction of its own, since `Token`’s construction passes a field of its
+	/// configuration to a `@Sendable` `@autoclosure`: the locals of each are named by the name apart, which its override is
+	/// held under, so the two bind apart, as 2.4.5 names them, where the records refused the mock.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_namesExtractionLocalsByNameApart_whenMockRootBuildsTwoFormsOfNodeThatDefaultsSendableAutoclosure() async throws {
+		let files = [
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(reader: Reader, source: Source) {
+			        self.reader = reader
+			        self.source = source
+			    }
+			    @Instantiated let reader: Reader
+			    @Received let source: Source
+			}
+
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(token: Token) {
+			        self.token = token
+			    }
+			    @Received let token: Token
+			}
+
+			@Instantiable
+			public final class Source: Instantiable {
+			    public init(token: Instantiator<Token>) {
+			        self.token = token
+			    }
+			    @Received let token: Instantiator<Token>
+			}
+
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init(count: @autoclosure @escaping @Sendable () -> Int = 1) {
+			        self.count = count()
+			    }
+			    let count: Int
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let overridden = "Screen.mock(safeDIOverrides: .init(token_Token: .init(count: 7), token_Instantiator__Token: .init(count: 8)))"
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: files, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Screen.mock().reader.token.count"),
+				DifferentialValueProbe("Screen.mock().source.token.instantiate().count"),
+				DifferentialValueProbe(name: "overridden", expression: "\(overridden).reader.token.count"),
+				DifferentialValueProbe(name: "overridden, source", expression: "\(overridden).source.token.instantiate().count"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe Screen.mock().reader.token.count
+		Int 1
+		probe Screen.mock().source.token.instantiate().count
+		Int 1
+		probe overridden
+		Int 7
+		probe overridden, source
+		Int 8
+
+		""")
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsSharedNodesFunctionItsSendableAutoclosureField_whenMockRootBuildsAnotherMockRootWhoseNodeDefaultsSendableAutoclosure() async throws {
