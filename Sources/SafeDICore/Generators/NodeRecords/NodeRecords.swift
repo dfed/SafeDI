@@ -1138,9 +1138,10 @@ struct NodeRecords: Sendable {
 		var isOnPath = [Bool](repeating: false, count: world.variantCount)
 		var labelsDeclaredBetween = [Set<String>](repeating: [], count: world.variantCount)
 		// The loop mates a member's function above the place makes again at its top, beneath the root's body, by label, where
-		// the walk first reaches a place on a cycle, of mates whose types are on no cycle: each is a declaration of that
-		// function's body, which the root's body does not hold, so a function of the per-type plan, declared in the root's
-		// body, takes it from its calls. A mate on a cycle is a member the cycle's own functions make again.
+		// the walk first reaches a place on a cycle, of mates whose types are on no cycle, the member itself among them (a
+		// builder whose tree receives its own label): each is a declaration of that function's body, which the root's body
+		// does not hold, so a function of the per-type plan, declared in the root's body, takes it from its calls. A mate on
+		// a cycle is a member the cycle's own functions make again.
 		var matesMadeAgainAbove = [[String: Property]](repeating: [:], count: world.variantCount)
 		var variantsBetween = [Set<VariantID>](repeating: [], count: world.variantCount)
 		// The labels a mock's cycle place receives only if available that a later call of its one function sees declared
@@ -1401,7 +1402,7 @@ struct NodeRecords: Sendable {
 					}
 					var matesAbove = top.matesMadeAgainAbove
 					if top.variant != world.rootVariant {
-						for (member, property) in zip(world.madeAgain(of: top.variant), world.madeAgainProperties(of: top.variant)) where member != world.declaration(of: top.variant) && !world.isOnCycle(member) {
+						for (member, property) in zip(world.madeAgain(of: top.variant), world.madeAgainProperties(of: top.variant)) where !world.isOnCycle(member) {
 							matesAbove[property.label] = property
 						}
 					}
@@ -2624,6 +2625,10 @@ struct NodeRecords: Sendable {
 				}
 				next += 1
 			}
+			// A call of a seam that is a member makes its mates again before its guard (`seamCallRecord`) and takes no cycle
+			// parameter, so no `_received` function wraps it: a mate's `_received` function makes it again through its own
+			// function, as the tree does.
+			members.removeAll { !world.isMockWorld && kinds[Int($0)] == .seamCall }
 			for declaration in members {
 				guard let call = callsByDeclaration[declaration],
 				      let property = world.property(of: declaration),
@@ -3371,7 +3376,8 @@ struct NodeRecords: Sendable {
 		// and every other variant makes its loop's members again at the top of its function.
 		if isBuiltTwoWays {
 			for parent in [world.rootVariant] + postOrder {
-				for case let .place(placed) in entries[Int(parent)] where !variantsWrappedThroughReceivedFunctions.contains(placed) {
+				// A call of a seam makes its mates again before its guard and takes no cycle parameter (`seamCallRecord`).
+				for case let .place(placed) in entries[Int(parent)] where !variantsWrappedThroughReceivedFunctions.contains(placed) && kinds[Int(world.declaration(of: placed))] != .seamCall {
 					let labels = Set(world.madeAgainProperties(of: placed).map(\.label))
 					guard labels.isEmpty || !parametersOfCall(of: placed).contains(where: { labels.contains($0.property.label) }) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 				}
@@ -3905,11 +3911,17 @@ extension NodeRecords {
 				}
 			} ?? []
 			let leadingPlaces = forwardedInnerScopePlaces + memberCallPlaces
+			// A call of a seam takes no cycle parameter (`seamCallRecord`): it makes again before its guard each mate its parent
+			// wraps through a `_received` function, as the tree does, since a mate's `_received` function makes it again through
+			// its own function, which would capture the mate before it is declared.
+			let loopCycleParameters = kind == .seamCall && !world.isMockWorld ? cycleParameters.filter { parameter in
+				!rebindingCalls.keys.contains { world.property(of: $0)?.label == parameter.label }
+			} : cycleParameters
 			func childrenRebindingItself(with ownFunctionArguments: [PassedArgument]) -> [GeneratedCode] {
 				leadingPlaces + NodeRecords.mockBindingsAtTopOfFunction(of: declaration, in: world).map(\.place) + NodeRecords.loopRebindings(
 					of: variant,
 					functionName: functionName,
-					cycleParameters: cycleParameters,
+					cycleParameters: loopCycleParameters,
 					labelsTakenAsParameters: labelsTakenAsParameters,
 					rebindingCalls: rebindingCalls,
 					rebindingCallsTakingNoLevel: rebindingCallsTakingNoLevel,
