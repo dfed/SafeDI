@@ -140,6 +140,16 @@ struct FillSignature: Sendable {
 		}
 	}
 
+	/// Whether the fill's function takes no parameter, so a call of it hands nothing.
+	var takesNoParameter: Bool {
+		signatureParts(scopeParameterName: "", typesDeclaredEscaping: []).parameterList.isEmpty
+	}
+
+	/// The type the fill's function returns.
+	var returnType: TypeDescription {
+		signatureParts(scopeParameterName: "", typesDeclaredEscaping: []).returnType
+	}
+
 	/// The fill's function's first line, named `functionName`, then each line binding a value of its case, indented by
 	/// `indent`: what precedes the fill's tree. The function takes its case's values under `scopeParameterName`
 	/// (`FillNames.scopeParameterName(ofFill:)`).

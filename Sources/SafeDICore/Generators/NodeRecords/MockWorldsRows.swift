@@ -494,6 +494,7 @@ struct MockWorldsRows: Sendable {
 				childPlaces: [],
 				typesDeclaredEscapingOf: { _ in [] },
 				functionsClosedOnOutsideOf: { _ in [] },
+				functionsAroundCallClosedOnBy: { _ in [] },
 				filledCallsClosedOnBy: { _ in [] },
 				// No row is a seam call's place: the table shares no hole.
 				sitePath: nil,
