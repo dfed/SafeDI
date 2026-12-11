@@ -298,6 +298,46 @@ final class MockWorldSharedParents {
 		}
 	}
 
+	/// Whether some declaration above the shared declaration `node`, on a path by which the world reaches it, other than
+	/// `node` itself, is built in a `@Sendable` function, as `NodeRecords.reachedInsideSendableFunctionAnswers(in:)` answers
+	/// a world built whole: the shared graph alone lacks the world's own declarations above its frontiers. A walk up the
+	/// parents the world reaches each declaration through, each once, and of a top parent the top graph's own answer.
+	func isReachedInsideSendableFunction(ofShared node: Int32) -> Bool {
+		var seen: Set<Int32> = [node]
+		var stack = [node]
+		while let current = stack.popLast() {
+			for parent in parents(ofShared: current) {
+				visits += 1
+				switch parent {
+				case let .top(tableID):
+					guard let declaration = topDeclarationByTableID[tableID] else { continue }
+					if NodeRecords.isBuiltInSendableFunction(declaration, in: topGraph) || topReachedInsideSendableFunction()[Int(declaration)] {
+						return true
+					}
+				case let .shared(sharedDeclaration):
+					guard sharedDeclaration != node else { continue }
+					if NodeRecords.isBuiltInSendableFunction(sharedDeclaration, in: shared) {
+						return true
+					}
+					if seen.insert(sharedDeclaration).inserted {
+						stack.append(sharedDeclaration)
+					}
+				}
+			}
+		}
+		return false
+	}
+
+	/// The top graph's own answers of `NodeRecords.reachedInsideSendableFunctionAnswers(in:)`, folded once for the world.
+	private func topReachedInsideSendableFunction() -> [Bool] {
+		if let topReachedInsideSendableFunctionAnswers {
+			return topReachedInsideSendableFunctionAnswers
+		}
+		let answers = NodeRecords.reachedInsideSendableFunctionAnswers(in: topGraph)
+		topReachedInsideSendableFunctionAnswers = answers
+		return answers
+	}
+
 	/// Whether the first parent the world reaches the shared declaration `node` through is a top declaration built in a
 	/// `@Sendable` function of its own that captures the local its override is read into, as
 	/// `MockWorldParents.firstParentCapturesOverridesLocal(_:)` asks, in the world's top graph `answeredGraph`. Only where a
@@ -436,6 +476,7 @@ final class MockWorldSharedParents {
 	private let fold: MockWorldsSharedParentsFold
 	private let frontierTopNodeBySharedNode: [Int32: Int32]
 	private var isReached = [Int32: Bool]()
+	private var topReachedInsideSendableFunctionAnswers: [Bool]?
 	private var parentsByShared = [Int32: [MockWorldsSharedGraph.Parent]]()
 	private var parentsByTopDeclaration = [Int32: [MockWorldsSharedGraph.Parent]?]()
 	private var walk: MockWorldsSharedGraph.ParentsInWalkOrder?
