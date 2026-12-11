@@ -254,6 +254,11 @@ struct ClosingPlaceRecord: Sendable {
 	/// Whether the place is a member of a loop of builders wrapped again inside a sibling's function
 	/// (`ScopeGenerator.LoopRebinding`).
 	var rebindsLoopMember = false
+	/// Whether the place makes again a member of a loop of builders that its parent's body builds through the member's
+	/// own function, declared where its place is, as a call of a seam is (`NodeRecords.init`'s loop members), never through
+	/// a `_received` function: a `_received` function that holds the place stays where its statement is
+	/// (`CallingFunction.isDeclaredWhereEveryFunctionIs`), in sight of that function.
+	var callsFunctionDeclaredWhereItsPlaceIs = false
 	/// Where the place rebinds a rename of the loop member `property` (`ScopeGenerator.LoopRebinding`), the rename's own
 	/// property, which the place declares, with its type annotated, bound to the wrapper made again of the member's function;
 	/// `nil` for every other place.
@@ -312,6 +317,10 @@ struct AliasPlaceRecord: Sendable {
 	/// optionally. A rename only if available of a value the path holds non-optional is written for that value, and
 	/// requires it.
 	var readsOnlyIfAvailable = false
+	/// Whether the place binds its label to `nil` and reads nothing, so a read that resolves to it reads `nil`, which the
+	/// path key's look-up gives as no declaration (`TypeKeyLayout.normalized(_:)`): a mock's binding to `nil` of a
+	/// receive a required receive pins (`NodeRecords.MockReceiveBoundAgain`).
+	var bindsNil = false
 	/// The text of a rename only if available, bound to `nil`, for a place where no declaration answers its fulfilling
 	/// label, as 2.4.6 writes it there: the variant's one record binds the label for every call of its function, and a
 	/// call that sees no declaration of it, as one made before the label is bound or outside the loop whose member
@@ -401,6 +410,7 @@ final class CallingFunction: Sendable {
 	/// declares beside the body's own, at a level that holds no place of the member (`rebindingCalls(of:)`).
 	var isDeclaredWhereEveryFunctionIs: Bool {
 		guard bindingArguments.isEmpty else { return true }
+		guard !rebindings.contains(where: \.callsFunctionDeclaredWhereItsPlaceIs) else { return false }
 		var reboundLabels = Set<String>()
 		for rebinding in rebindings {
 			guard rebinding.cycleArguments.allSatisfy({ Self.readsNothingOfTheBody($0, reboundLabels: reboundLabels) }) else { return false }
