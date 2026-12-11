@@ -10217,7 +10217,7 @@ enum GraphFuzzerGenerator {
 		/// renames a label only if available and is reached on one route where the label is a plain value and on another
 		/// where it is lazily instantiated. In the seam's module: `HoleRenameValue`, a type with no dependencies, and
 		/// `HoleRenameApi`, a protocol no type of the module fulfills; `HoleRenameSeam` (a seam, or, two graphs in five, a
-		/// type with a public mock) instantiates `holeRenameApi: any HoleRenameApi`, `holeRenameMid: HoleRenameMid` and
+		/// type with a public mock and an `internal` initializer) instantiates `holeRenameApi: any HoleRenameApi`, `holeRenameMid: HoleRenameMid` and
 		/// `holeRenameForwardBuilder: Instantiator<HoleRenameForward>`; `HoleRenameForward` forwards
 		/// `holeRenameValue: HoleRenameValue` and builds `HoleRenameMid`, which instantiates the protocol again. In the
 		/// caller's module, `HoleRenameRoot` (a root beside a seam, a mocked type beside a public mock) instantiates
@@ -10267,6 +10267,10 @@ enum GraphFuzzerGenerator {
 					PropertyDeclaration(attribute: "@Instantiated", label: "holeRenameForwardBuilder", type: "Instantiator<\(name("HoleRenameForward"))>"),
 				],
 			)
+			if callsPublicMock, let index = declarations.lastIndex(where: { $0.name == name("HoleRenameSeam") }) {
+				// An `internal` initializer, which the caller's module cannot call, so that the caller's mock calls the public mock.
+				declarations[index].initializerAccess = .internal
+			}
 			append("HoleRenameForward", module: .seamModule, [
 				PropertyDeclaration(attribute: "@Forwarded", label: "holeRenameValue", type: valueName),
 				PropertyDeclaration(attribute: "@Instantiated", label: "holeRenameMid", type: name("HoleRenameMid")),
