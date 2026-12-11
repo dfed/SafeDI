@@ -1565,11 +1565,12 @@ struct NodeRecords: Sendable {
 		// For each type built alike, inside a `@Sendable` function or not, whose variants one function serves
 		// (`NodeRecords.BuiltAlike`), what the calls of every such variant answer each label a scope being built around one
 		// call hides (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`): folded once, linear in the reads of the world's variants.
-		// A type with a variant on a cycle is folded not: its places are laid out as their cycle's calls enter them, each
-		// variant's body a function of its own unless alike.
+		// A type on a cycle is keyed by its type alone: the type key writes one function for the variants its cycle's calls
+		// enter, inside a `@Sendable` function and outside one (graph fuzzer row 176: `T3`, built beneath `T2`'s lazy `v3`
+		// from the mock root and from `T4`'s `SendableInstantiator` builder).
 		var foldedAnswersOfVariantsBuiltAlike: [BuiltAlike: [WorldLabelID: TypeFactsCallAnswers]]?
 		func builtAlikeKey(of variant: VariantID) -> BuiltAlike? {
-			world.wholeWorld?.sendableMarkOfOwnCalls(variant).map { BuiltAlike(builtType: world.builtType(of: world.declaration(of: variant)), isSendable: $0) }
+			world.wholeWorld?.sendableMarkOfOwnCalls(variant).map { BuiltAlike(builtType: world.builtType(of: world.declaration(of: variant)), isSendable: !world.isOnCycle(world.declaration(of: variant)) && $0) }
 		}
 		// What the calls of `variant` and of every variant built alike with it answer its read at `position`: the variants
 		// share one function, so a label one answers `nil` and another a value is answered apart by the function's calls,
@@ -1583,20 +1584,13 @@ struct NodeRecords: Sendable {
 				folded = foldedAnswersOfVariantsBuiltAlike
 			} else {
 				var answersByKey = [BuiltAlike: [WorldLabelID: TypeFactsCallAnswers]]()
-				var keysOnCycles = Set<BuiltAlike>()
 				for other in 0..<VariantID(world.variantCount) {
 					guard let otherKey = builtAlikeKey(of: other) else { continue }
-					if world.isOnCycle(world.declaration(of: other)) {
-						keysOnCycles.insert(otherKey)
-					}
 					for (offset, read) in world.reads(of: world.declaration(of: other)).enumerated() {
 						let label = world.read(read).label
 						guard onlyIfAvailableAnswers.labelsAnsweredPerCall.contains(world.text(ofLabel: label)) else { continue }
 						answersByKey[otherKey, default: [:]][label, default: []].formUnion(world.callAnswers(of: other, at: offset))
 					}
-				}
-				for key in keysOnCycles {
-					answersByKey[key] = nil
 				}
 				foldedAnswersOfVariantsBuiltAlike = answersByKey
 				folded = answersByKey
@@ -2016,7 +2010,10 @@ struct NodeRecords: Sendable {
 			if hasFunctionOfItsOwn {
 				for label in labelsAnsweredPerCall.sorted() where !parameters.contains(where: { parameter in parameter.property.label == label || mockNamesReadApart.wrapperArgumentNames[Int(variant)].contains { property, name in property.label == label && name == parameter.property.label } }) {
 					guard let type = typeReceivedOnlyIfAvailable(labeled: label) else { continue }
-					parameters.append(TypeFactsParameter(property: Property(label: label, typeDescription: .optional(type)), readsInstanceOfWrapper: false))
+					// A label whose lazy wrapper the mock root binds apart is taken under the wrapper's name, which the calls
+					// pass and the body reads (graph fuzzer row 176: `T3`'s `v1_lazilyInstantiated`).
+					let wrapperName = mockNamesReadApart.wrapperArgumentNames[Int(variant)].filter { $0.key.label == label }.map(\.value).min()
+					parameters.append(TypeFactsParameter(property: Property(label: wrapperName ?? label, typeDescription: .optional(type)), readsInstanceOfWrapper: false))
 				}
 			}
 			for property in labelsTakenForCalleesBeneath[variant] ?? [] where !parameters.contains(where: { $0.property.label == property.label }) {
@@ -3065,8 +3062,28 @@ struct NodeRecords: Sendable {
 		// between takes. A label the root's body declares, or the walk declares nowhere above the call, is left to the
 		// layout, which finds what the root's own declarations around the walk hold of it, as a seam's world holds its fill's
 		// parameters: a place several bodies share records the label as its first call saw it, which another call need not.
+		// The label of each name the mock root binds a lazy wrapper apart under (`MockNamesReadApart.wrapperArgumentNames`),
+		// built once, linear in the names; a name two labels share is no label's, sorted out of no order.
+		var foldedLabelOfWrapperArgumentName: [String: String]?
+		func labelOfWrapperArgumentName() -> [String: String] {
+			if let foldedLabelOfWrapperArgumentName {
+				return foldedLabelOfWrapperArgumentName
+			}
+			var labelsByName = [String: Set<String>]()
+			for names in mockNamesReadApart.wrapperArgumentNames {
+				for (property, name) in names {
+					labelsByName[name, default: []].insert(property.label)
+				}
+			}
+			let labelByName = labelsByName.compactMapValues { $0.count == 1 ? $0.first : nil }
+			foldedLabelOfWrapperArgumentName = labelByName
+			return labelByName
+		}
 		func argumentPassingNilWhereNothingIsAvailable(_ argument: PlaceRead, at call: CallIntoCycle, inBodyOf callingVariant: VariantID, parameters: (VariantID) -> [TypeFactsParameter]) -> PlaceRead {
-			guard let nearestDeclaration = nearestDeclarations[call]?[argument.label], nearestDeclaration.depth > 0, argument.property.typeDescription.isOptional, followedLabels.contains(argument.label), !(nearestDeclaration.property.map { ScopeGenerator.provides($0, aFormReadBy: argument.property) } ?? false) else { return argument }
+			// An argument named by the lazy wrapper the mock root binds apart looks its label up: the walk declares the label,
+			// not the wrapper's name (graph fuzzer row 176: `T4`'s call of `T3`'s function beneath `T4`'s `v1` being built).
+			let lookedUpLabel = nearestDeclarations[call]?[argument.label] == nil ? labelOfWrapperArgumentName()[argument.label] ?? argument.label : argument.label
+			guard let nearestDeclaration = nearestDeclarations[call]?[lookedUpLabel], nearestDeclaration.depth > 0, argument.property.typeDescription.isOptional, followedLabels.contains(lookedUpLabel), !(nearestDeclaration.property.map { ScopeGenerator.provides($0, aFormReadBy: argument.property) } ?? false) else { return argument }
 			var frame = callingVariant
 			while frame >= 0, walkDepth[Int(frame)] > nearestDeclaration.depth {
 				guard !parameters(frame).contains(where: { $0.property.label == argument.label }) else { return argument }
@@ -3142,7 +3159,7 @@ struct NodeRecords: Sendable {
 		// A copy's `@Sendable` mark is this world's own (`NodeRecordWholeWorldFacts.sendableMarkOfOwnCalls(_:)`), never the
 		// mark joined over every mock world, which a row decided while the set of worlds grows must not read.
 		func builtAlike(_ variant: VariantID) -> BuiltAlike? {
-			world.wholeWorld?.sendableMarkOfOwnCalls(variant).map { BuiltAlike(builtType: world.builtType(of: world.declaration(of: variant)), isSendable: $0) }
+			world.wholeWorld?.sendableMarkOfOwnCalls(variant).map { BuiltAlike(builtType: world.builtType(of: world.declaration(of: variant)), isSendable: !world.isOnCycle(world.declaration(of: variant)) && $0) }
 		}
 		var foldedLabelsAnsweredByVariantsBuiltAlike: [BuiltAlike: Set<WorldLabelID>]?
 		func labelsAnsweredByVariantsBuiltAlike() -> [BuiltAlike: Set<WorldLabelID>] {

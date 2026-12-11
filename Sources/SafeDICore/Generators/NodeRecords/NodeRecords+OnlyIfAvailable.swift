@@ -745,6 +745,31 @@ struct OnlyIfAvailableAnswers: Sendable {
 				}
 			}
 		}
+		// Two calls of one type in a mock's world with a cycle can land on two of its variants, each called once, which the
+		// type key writes as one function: one call sees a label only hidden by a scope being built around it, the other sees
+		// a declaration of it, the mock root's override included (graph fuzzer row 176: `T3`, built beneath the mock root's
+		// `v1` and beneath `T4`'s `v1` being built). No variant is called both ways, so the walk above compares no two of its
+		// calls; the label is answered per call all the same, under the conditions it is answered so where one variant's
+		// calls differ. One pass over the variants' contexts: linear in the variants times the labels their contexts hold.
+		if world.isMockWorld, holdsCycle {
+			var seenByDeclaration = [DeclarationID: [String: LabelSeenByVariantsOfOneDeclaration]]()
+			for (variant, context) in contextByVariant.enumerated() {
+				guard let context else { continue }
+				let declaration = world.declaration(of: VariantID(variant))
+				for (label, bindings) in context {
+					seenByDeclaration[declaration, default: [:]][label, default: LabelSeenByVariantsOfOneDeclaration()].add(VariantID(variant), seeing: bindings)
+				}
+			}
+			for labels in seenByDeclaration.values {
+				for (label, seen) in labels where seen.isHiddenByScopeBeingBuiltAtOneVariant && seen.isSeenAtAnother
+					&& !labelsAnsweredPerCall.contains(label)
+					&& !seen.variants.contains(where: { Self.takesAsParameters([label], $0, in: world) })
+					&& !seen.variants.allSatisfy({ Self.answersNilAtEveryCall(label, $0, in: world) })
+				{
+					labelsAnsweredPerCall.insert(label)
+				}
+			}
+		}
 		// A label a variant's calls answer apart is the variant's optional parameter, which each call it makes hands on to a
 		// callee that declares no nearer one and is no cycle member, or is one whose function takes the label from its calls
 		// as a cycle parameter, optional since one call passes `nil`: there the callee's function takes it as an optional
@@ -1377,4 +1402,23 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// By rename variant, the variants whose required receives pin its fulfilling label at only some of its calls
 	/// (`variantsPinningRename(of:)`); empty where the world follows no label.
 	private let variantsPinningRenameByVariant: [Set<VariantID>]
+}
+
+extension OnlyIfAvailableAnswers {
+	/// How the variants of one declaration see one label in a mock's world: whether one sees it only hidden by a scope
+	/// being built around its call and another sees a declaration of it.
+	fileprivate struct LabelSeenByVariantsOfOneDeclaration {
+		var isHiddenByScopeBeingBuiltAtOneVariant = false
+		var isSeenAtAnother = false
+		var variants = [VariantID]()
+
+		mutating func add(_ variant: VariantID, seeing bindings: [Binding]) {
+			if OnlyIfAvailableAnswers.isHidden(bindings) {
+				isHiddenByScopeBeingBuiltAtOneVariant = isHiddenByScopeBeingBuiltAtOneVariant || bindings.contains(where: \.isHiddenByScopeBeingBuilt)
+			} else {
+				isSeenAtAnother = true
+			}
+			variants.append(variant)
+		}
+	}
 }
