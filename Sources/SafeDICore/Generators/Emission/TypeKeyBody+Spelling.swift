@@ -21,6 +21,50 @@
 extension TypeKeyLayout {
 	// MARK: Decorators and names
 
+	/// Whether each variant's function is decorated `@Sendable`, where the layout reads its views again so that a place
+	/// inside a decorated function and one outside every such function are no view of one (`Body.isInsideDecoratedFunction`),
+	/// or `nil` where it need not: a class that reads a value apart inside `@Sendable` functions
+	/// (`AliasPlaceRecord.textInsideSendableFunctions`) is decorated, and a class decorated only for its calls is called from
+	/// outside every decorated function, so that one class would read the value of a place outside them as inside them.
+	/// Each class's context is read once, from its placement's.
+	func variantsDecoratedWhereViewsReadApart() -> [Bool]? {
+		guard !variants.isEmpty, isDecorated.count == membersByClass.count else { return nil }
+		let readsApartWhereDecorated = membersByClass.indices.contains { owner in
+			isDecorated[owner] && membersByClass[owner].contains { member in
+				bodies[member].statements.contains { statement in
+					guard case let .alias(record) = statement else { return false }
+					return record.textInsideSendableFunctions != nil
+				}
+			}
+		}
+		guard readsApartWhereDecorated else { return nil }
+		// Whether a class's statements are written inside a decorated function: its own, or one its placement is inside.
+		var isInsideDecorated = [Bool?](repeating: nil, count: membersByClass.count)
+		isInsideDecorated[0] = false
+		func insideDecorated(_ owner: Int) -> Bool {
+			var chain = [Int]()
+			var current = owner
+			while isInsideDecorated[current] == nil, !isDecorated[current] {
+				chain.append(current)
+				current = placementOwner[current]
+			}
+			let answer = isDecorated[current] || isInsideDecorated[current] == true
+			for member in chain + [current] {
+				isInsideDecorated[member] = answer
+			}
+			return answer
+		}
+		let calledFromOutside = membersByClass.indices.contains { owner in
+			owner != 0 && isDecorated[owner]
+				&& !membersByClass[owner].contains { bodies[$0].record?.isSendable == true || bodies[$0].callingFunction?.isSendable == true }
+				&& callSitesByClass[owner].contains { !insideDecorated($0.owner) }
+		}
+		guard calledFromOutside else { return nil }
+		return variants.indices.map { index in
+			variantBodiesByIndex[index].map { isDecorated[classByBody[$0]] } ?? false
+		}
+	}
+
 	mutating func computeDecoratorsAndNames() {
 		let classCount = membersByClass.count
 		isDecorated = membersByClass.indices.map { owner in
@@ -495,9 +539,9 @@ extension TypeKeyLayout {
 
 	/// Whether a call of `body`'s function erases what it returns into a binding that `isErased`: a function that returns
 	/// the property's type has erased it already, whichever place calls it, the place it builds or one that closes a
-	/// cycle on it.
+	/// cycle on it. So has a `_received` function whose binding erases nothing (`NodeRecords.receivedFunctionPlace`).
 	func callErases(_ isErased: Bool, theFunctionOf body: Int) -> Bool {
-		isErased && !(bodies[body].record?.returnsPropertyType ?? false)
+		isErased && !(bodies[body].record?.returnsPropertyType ?? false) && bodies[body].callingFunction?.bindingIsErased != false
 	}
 
 	/// The function of `owner`'s class if it is the class of a function a place written as text declares.
@@ -613,6 +657,11 @@ extension TypeKeyLayout {
 			let memberSpelling: String?
 			if case let .inPlaceCall(sibling) = resolved {
 				memberSpelling = Self.spelledRebinding(closer, callingInPlace: sibling)
+			} else if case let .callingFunction(declaringBody, statementIndex, _) = resolved {
+				// A call of a seam in a loop of builders whose parent wraps a mate through a `_received` function rebinds the mate
+				// around that function, as the tree does.
+				guard case let .function(_, target) = bodies[declaringBody].statements[statementIndex] else { return nil }
+				memberSpelling = spelledCall(of: classByBody[target], binding: closer.property, rebindingRenameAs: closer.rebindsRenameAs, isErased: callErases(closer.isErased, theFunctionOf: target), isExtension: closer.isExtension, inClass: owner, at: index)
 			} else {
 				guard case let .statement(declaringBody, statementIndex, _) = resolved, case let .built(target) = bodies[declaringBody].statements[statementIndex] else { return nil }
 				memberSpelling = spelledCall(of: classByBody[target], binding: closer.property, rebindingRenameAs: closer.rebindsRenameAs, isErased: callErases(closer.isErased, theFunctionOf: target), isExtension: closer.isExtension, inClass: owner, at: index)
@@ -979,8 +1028,13 @@ extension TypeKeyLayout {
 	func spelledArgumentValues(_ reads: [PlaceRead], replacedAt replacements: [Int: ValuePath], inClass owner: Int, before index: Int, forwardedProperties: [Property] = [], reboundTypes: [String: TypeDescription] = [String: TypeDescription](), sourceAtMember: (Int, Int) -> ArgumentSource?) -> [String]? {
 		var values = [String]()
 		let members = owner == 0 ? [0] : membersByClass[owner]
+		// The construction a function only the mock root's body calls returns reads as that body does: its reads of a label
+		// the root's body sees under the name the mock binds apart (`PlaceRead.rootBodyLabel`) read that name, which the
+		// function captures. A construction made before the function's own reads what the function's body sees.
+		let readsAsRootBody = owner == 0 || index == statements(ofClass: owner).count && members.allSatisfy { bodies[$0].parent == 0 }
 		for (position, read) in reads.enumerated() {
-			let read = owner == 0 ? read.readInRootBody : read
+			let readsRootName = readsAsRootBody && read.rootBodyLabel != nil
+			let read = readsAsRootBody ? read.readInRootBody : read
 			let value: String
 			if forwardedProperties.contains(read.property) {
 				// The read is of the forwarded property itself, which the parameter declares. A read of another form of its
@@ -989,7 +1043,7 @@ extension TypeKeyLayout {
 			} else if let path = replacements[position] {
 				guard let spelled = spelledValuePath(path, inClass: owner, before: index) else { return nil }
 				value = spelled
-			} else if members.allSatisfy({ sourceAtMember($0, position) == .nil }) {
+			} else if !readsRootName, members.allSatisfy({ sourceAtMember($0, position) == .nil }) {
 				value = "nil"
 			} else if let reboundType = reboundTypes[read.label] {
 				// The read is of a member of a loop of builders the call's function made again, its nearest declaration.

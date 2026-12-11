@@ -158,6 +158,10 @@ extension NodeRecords {
 		// The fills are declared in the call's order of its fills, as the tree declares them, one per case: two cases whose
 		// fills share a node are declared where each case's fill falls in that order, not side by side at the node.
 		var declaredFillKeys = Set<String>()
+		// The root functions of calls inside the fills' trees held after an earlier fill, by name: a later fill's tree that
+		// holds one of the same key leaves it to that earlier fill, whose declaration the call's body shares, since where the
+		// root keeps it in place (`RootFunctionHoisting`) the body would otherwise declare it once per fill.
+		var keyByRootFunctionHeldAfterFills = [String: RootFunctionKey]()
 		for fill in records.fills {
 			if let variant = fill.variant,
 			   let place = placeByVariantByDeclaration[fill.facts.declaration]?[variant],
@@ -185,8 +189,16 @@ extension NodeRecords {
 					// declaring them at its own top.
 					let (code, rootFunctions) = try fill.functionCodeAndRootFunctions(place: place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, functionsDeclaredOutside: outside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: fillReenteredCalls, variants: variants)
 					statements.append(.indented(code, by: indent))
-					if !rootFunctions.isEmpty {
-						statements.append(.lines(rootFunctions))
+					let rootFunctionsNotHeldYet = rootFunctions.filter { rootFunction in
+						guard case let .rootFunction(record, _) = rootFunction.node else { return true }
+						guard let heldKey = keyByRootFunctionHeldAfterFills[record.name] else {
+							keyByRootFunctionHeldAfterFills[record.name] = record.key
+							return true
+						}
+						return heldKey != record.key
+					}
+					if !rootFunctionsNotHeldYet.isEmpty {
+						statements.append(.lines(rootFunctionsNotHeldYet))
 					}
 				}
 			}
@@ -195,8 +207,10 @@ extension NodeRecords {
 		// (`RootFunctionHoisting`); one the root cannot declare once is written where the call is, as the tree writes it.
 		statements.append(.lines(records.dispatcherDeclarations(inlinedFills: inlinedFills, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping)))
 		// What the root dispatcher hands of the caller's scope, which the call's function captures. A value the call is
-		// forwarded is its function's parameter, which no declaration outside it answers.
-		var alias = AliasPlaceRecord(property: construction.property, fulfillingProperty: nil, text: "", reads: reads)
+		// forwarded is its function's parameter, and a label the function binds again before its guard (`loopRebindings`) is
+		// that binding, as an unfilled call's (`seamCallRecord`): no declaration outside the function answers either.
+		let labelsBoundAgain = Set(loopRebindings.compactMap { $0.placeRecord?.boundProperty.label })
+		var alias = AliasPlaceRecord(property: construction.property, fulfillingProperty: nil, text: "", reads: reads.filter { !labelsBoundAgain.contains($0.label) })
 		alias.declaredFunctionNames = [construction.functionName]
 		// The root functions the call's statements hold, as the tree's record of a seam call lists them: a fill around the
 		// call reads the list, not the call's plan, so the calls nested k deep are read once each, not k times.
