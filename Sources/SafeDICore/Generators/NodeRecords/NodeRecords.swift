@@ -2343,9 +2343,10 @@ struct NodeRecords: Sendable {
 		// the variant's own type among them and the root's not, made at the first ask by passing each type's labels down
 		// every call until nothing changes.
 		var labelsDeclaredOnChainsAbove: [Set<String>]?
-		// The root body's `_received` function names of the declarations whose label no type declares on any chain down to
-		// `body`: there the root's function makes again the same mates the body's chains would.
-		func rootReceivedFunctionNames(madeAgainIn body: VariantID) -> [DeclarationID: String] {
+		// The root body's `_received` function names of the mates in `madeAgain` that `body` wraps through no function of its
+		// own, where no type declares any of their labels on a chain down to `body`: there the root's functions make again the
+		// same mates the body's chains would.
+		func rootReceivedFunctionNames(of madeAgain: [(member: DeclarationID, rebound: Property)], madeAgainIn body: VariantID) throws(NodeRecordRefusal) -> [DeclarationID: String] {
 			let labelsAbove = labelsDeclaredOnChainsAbove ?? {
 				var labels = [Set<String>](repeating: [], count: world.variantCount)
 				var pending = [VariantID]()
@@ -2362,9 +2363,14 @@ struct NodeRecords: Sendable {
 				return labels
 			}()
 			labelsDeclaredOnChainsAbove = labelsAbove
-			return (receivedFunctionNames[world.rootVariant] ?? [:]).filter { declaration, _ in
-				world.property(of: declaration).map { !labelsAbove[Int(body)].contains($0.label) } ?? false
-			}
+			// Where a chain to the body declares the label of a mate the body would make again through the root's functions,
+			// the root's function would make a mate the chain declares apart, and the mate's own function would read the body's
+			// declaration of a mate it makes after it (a reader's graph that 2.4.5 lays out nested): refused, as the line did.
+			let rootNames = receivedFunctionNames[world.rootVariant] ?? [:]
+			let ownNames = receivedFunctionNames[body] ?? [:]
+			let members = madeAgain.map(\.member).filter { rootNames[$0] != nil && ownNames[$0] == nil }
+			guard members.allSatisfy({ world.property(of: $0).map { !labelsAbove[Int(body)].contains($0.label) } ?? false }) else { throw .cycleMemberBuiltTwoWays }
+			return rootNames.filter { declaration, _ in members.contains(declaration) }
 		}
 		var parentByVariant = [VariantID: VariantID]()
 		// Each call that closes a cycle on a member's function taking cycle parameters, outside a world built two ways, which
@@ -2659,8 +2665,8 @@ struct NodeRecords: Sendable {
 				// rebinding of it would have nothing to pass for, where today's tree calls the root's function, which makes
 				// the root's builders again at its top (graph fuzzer seed 30000495). Only a mate whose label no other
 				// type declares on a chain down to the body: a chain beneath another declaration of it makes that
-				// declaration's mates again, which the root's function would not (`rootReceivedFunctionNames(madeAgainIn:)`).
-				var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: rootReceivedFunctionNames(madeAgainIn: parent).merging(receivedFunctionNames[parent] ?? [:]) { $1 }, in: world)
+				// declaration's mates again, which the root's function would not (`rootReceivedFunctionNames(of:madeAgainIn:)`).
+				var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: try rootReceivedFunctionNames(of: madeAgain, madeAgainIn: parent).merging(receivedFunctionNames[parent] ?? [:]) { $1 }, in: world)
 				// In a mock, each rebinding hands its mate's function what a call closing a cycle on it in the body hands it. A
 				// member that makes itself again calls its own `_received` function, which also takes what it hands that rebinding
 				// named apart (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:bindsNothing:in:)`):
