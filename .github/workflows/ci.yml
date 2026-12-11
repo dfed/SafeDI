@@ -2357,7 +2357,9 @@ jobs:
     # Waits for the Linux jobs every macOS job but the Xcode 26 tests waits
     # for, so that the run's longest job queues for a macOS runner first.
     needs: *after-the-long-macos-job-queues
-    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.changes.outputs.source != 'false' }}
+    # A push to main and a dispatch only: never a pull request, and not the
+    # weekly run, whose result nobody is waiting for.
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.source != 'false' }}
     # Runs on macOS because it builds and tests with Xcode 27's Swift, and
     # the stack a test process gets is the operating system's.
     runs-on: macos-26
