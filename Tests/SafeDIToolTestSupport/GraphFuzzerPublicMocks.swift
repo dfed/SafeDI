@@ -508,6 +508,18 @@ enum GraphFuzzerPublicMockDrawFeature: String, CaseIterable, Comparable {
 	/// `SplitApp`, a mocked consumer, builds `SplitScreen`, whose `internal` initializer it cannot call, so that its mock
 	/// calls the public mock.
 	case sharedTypeOfTwoSendableFunctionsCalledByConsumer
+	/// On a stream of its own (`publicMockReenteredFillOrderRandomSeedMask`), a re-entered fill of a public mock's call beside
+	/// a sibling that declares a label the fill receives: `ReentryApp`, a mocked consumer, builds `ReentryScreen`, a `.public`
+	/// type of the declaring module whose place `ReentryLive` fills; `ReentryLive` builds `ReentryHub` and receives
+	/// `reentryTag` only if available; `ReentryHub` builds `ReentryScreen` again and `ReentryCorner`, each through an
+	/// `Instantiator`, and `ReentryCorner` builds `reentryHub` and then `reentryTag`. The call inside `ReentryHub` re-enters
+	/// the fill, which reads the `reentryTag` above the outer fill, never `ReentryCorner`'s, so `ReentryCorner` builds its
+	/// children in declaration order, as release 2.4.5 does (the release acceptance run judges it).
+	case reenteredFillBesideSiblingDeclaringLabel
+	/// `ReentryHub` declares `reentryCornerBuilder` after `reentryScreenBuilder`, rather than before it.
+	case reenteredFillBesideSiblingDeclaringLabelCornerAfterCall
+	/// `ReentryOther`, a second mocked consumer, builds `ReentryScreen` too.
+	case reenteredFillBesideSiblingDeclaringLabelTwoConsumers
 
 	/// On a stream of its own (`publicMockTwinRandomSeedMask`), twins over a shared screen beneath a public mock
 	/// (`drawTwinsPublicMock`), one case per `TwinShape` it draws.
@@ -544,7 +556,7 @@ enum GraphFuzzerPublicMockDrawFeature: String, CaseIterable, Comparable {
 	/// `overrideClosure…`, `promotedHolePublicMock…`, `unbuildableValuePublicMockCall…`, `carrierBeforeSibling…`,
 	/// `wrapperReadByValuePublicMock…`, `valueFormsBesidePublicMockCall…`, `optionalPlacePublicMock…`,
 	/// `outerFulfillerPublicMockCall`, `twinsPublicMock…`, `passThroughRingPublicMock…`, `sendableHolderOfPublicMockCall…`,
-	/// `sharedTypeOfTwoSendableFunctions…`, and `T6`'s mock isolated to the main
+	/// `sharedTypeOfTwoSendableFunctions…`, `reenteredFillBesideSiblingDeclaringLabel…`, and `T6`'s mock isolated to the main
 	/// actor or built with its hand-written mock in another public mock) draws this shape, whose count in accepted graphs the
 	/// public mock corpus pins too (`acceptedPublicMockDrawFeatureCounts`), at least ten each.
 	/// `unbuildableValuePublicMockCallTierOmits` is not one: the tool rejects every graph of it, which
@@ -564,6 +576,7 @@ enum GraphFuzzerPublicMockDrawFeature: String, CaseIterable, Comparable {
 			|| rawValue.hasPrefix("passThroughRingPublicMock")
 			|| rawValue.hasPrefix("sendableHolderOfPublicMockCall")
 			|| rawValue.hasPrefix("sharedTypeOfTwoSendableFunctions")
+			|| rawValue.hasPrefix("reenteredFillBesideSiblingDeclaringLabel")
 			|| self == .holeMockIsolatedToMainActor || self == .holeHandWrittenMockBuiltInPublicMock
 			|| self == .ownOptionalDefaultOnNonisolatedTypeThatBuilds
 	}
@@ -861,6 +874,8 @@ struct GraphFuzzerPublicMockDraw {
 		drawSendableHolderOfPublicMockCall(random: &sendableHolderRandom)
 		var sharedAcrossSendableFunctionsRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockSharedAcrossSendableFunctionsRandomSeedMask)
 		drawSharedTypeOfTwoSendableFunctions(random: &sharedAcrossSendableFunctionsRandom)
+		var reenteredFillOrderRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockReenteredFillOrderRandomSeedMask)
+		drawReenteredFillBesideSiblingDeclaringLabel(random: &reenteredFillOrderRandom)
 		if Self.drawsCallerValueFormsOfSharedCall {
 			var sharedCallRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockSharedCallCallerFormsRandomSeedMask)
 			drawCallerValueFormsOfSharedCall(random: &sharedCallRandom)
@@ -1059,6 +1074,9 @@ struct GraphFuzzerPublicMockDraw {
 	/// Draws only two mocked consumers that call one public mock whose fill captures a value they declare in two forms
 	/// (`drawCallerValueFormsOfSharedCall`), where `drawsCallerValueFormsOfSharedCall` is on.
 	static let publicMockSharedCallCallerFormsRandomSeedMask: UInt64 = 0x7075626D6B736366
+	/// Draws only a re-entered fill of a public mock's call beside a sibling that declares a label the fill receives
+	/// (`drawReenteredFillBesideSiblingDeclaringLabel`): a roll added after the rest of the draw was pinned.
+	static let publicMockReenteredFillOrderRandomSeedMask: UInt64 = 0x7075626D6B72666F
 	/// Whether the draw adds `drawCallerValueFormsOfSharedCall`'s types. The corpus draws none, so that its pins stand;
 	/// `SafeDIToolGraphFuzzerSharedCallCallerFormsTests` switches it on for the seeds it names.
 	@TaskLocal static var drawsCallerValueFormsOfSharedCall = false
@@ -3436,6 +3454,58 @@ struct GraphFuzzerPublicMockDraw {
 		files.append(File(module: consumerModule, declarations: consumerDeclarations))
 	}
 
+	/// A re-entered fill of a public mock's call beside a sibling that declares a label the fill receives, in fifteen graphs
+	/// in a hundred: `ReentryScreen`, a `.public` type of the declaring module with an `internal` initializer, so that a
+	/// consumer calls its mock, instantiates `reentryService: any ReentryService`. In one consumer module, `ReentryApp`, a
+	/// mocked consumer, builds `ReentryScreen`, and `ReentryLive` fills its place: it builds `ReentryHub` and receives
+	/// `reentryTag` only if available. `ReentryHub` builds `ReentryScreen` again, so that its call re-enters the fill, and
+	/// `ReentryCorner`, before it or, half the time, after it, each through an `Instantiator`; `ReentryCorner` builds
+	/// `reentryHub`, which closes the cycle, and then `reentryTag`. The re-entered fill reads the `reentryTag` above the
+	/// outer fill, so it orders none of `ReentryCorner`'s children, which `ReentryCorner` builds in declaration order. Half
+	/// the time `ReentryOther`, a second mocked consumer, builds `ReentryScreen` too. Every roll is made before any is read.
+	private mutating func drawReenteredFillBesideSiblingDeclaringLabel(random: inout GraphFuzzerRandomNumberGenerator) {
+		let drawsShape = random.percentChance(15)
+		let cornerAfterCall = random.percentChance(50)
+		let twoConsumers = random.percentChance(50)
+		let consumerModuleRoll = random.integer(in: 0...1)
+		let consumerModules = consumerModules
+		guard drawsShape, !consumerModules.isEmpty, !hasDifferingMockCondition else { return }
+		let consumerModule = consumerModules[consumerModuleRoll % consumerModules.count]
+		let conformances = isSendableGraph ? ["@unchecked Sendable"] : []
+		let serviceName = name("ReentryService")
+		var screen = InstantiableClass(name: name("ReentryScreen"), conformances: conformances)
+		screen.mockGeneration = ".public"
+		screen.initializerAccess = .internal
+		screen.properties = [Property(attribute: "@Instantiated", label: "reentryService", type: "any \(serviceName)")]
+		let tag = InstantiableClass(name: name("ReentryTag"), conformances: conformances)
+		let hubName = name("ReentryHub")
+		var corner = InstantiableClass(name: name("ReentryCorner"), conformances: conformances)
+		corner.properties = [
+			Property(attribute: "@Instantiated", label: "reentryHub", type: hubName),
+			Property(attribute: "@Instantiated", label: "reentryTag", type: tag.name),
+		]
+		var hub = InstantiableClass(name: hubName, conformances: conformances)
+		var hubProperties = [Property(attribute: "@Instantiated", label: "reentryScreenBuilder", type: "Instantiator<\(screen.name)>")]
+		hubProperties.insert(Property(attribute: "@Instantiated", label: "reentryCornerBuilder", type: "Instantiator<\(corner.name)>"), at: cornerAfterCall ? 1 : 0)
+		hub.properties = hubProperties
+		var live = InstantiableClass(name: name("ReentryLive"), conformances: [serviceName] + conformances)
+		live.arguments = ["fulfillingAdditionalTypes: [\(serviceName).self]"]
+		live.properties = [
+			Property(attribute: "@Instantiated", label: "reentryHub", type: hub.name),
+			Property(attribute: "@Received(onlyIfAvailable: true)", label: "reentryTag", type: "\(tag.name)?"),
+		]
+		var consumerDeclarations = [(Rendering) -> String]()
+		for consumerName in twoConsumers ? ["ReentryApp", "ReentryOther"] : ["ReentryApp"] {
+			var app = InstantiableClass(name: name(consumerName), conformances: conformances)
+			app.mockGeneration = "true"
+			app.properties = [Property(attribute: "@Instantiated", label: "reentryScreen", type: screen.name)]
+			consumerDeclarations.append(Self.renderer(of: app))
+		}
+		consumerDeclarations += [Self.renderer(of: live), Self.renderer(of: hub), Self.renderer(of: corner), Self.renderer(of: tag)]
+		files.append(File(module: .seamModule, declarations: [protocolDeclaration(serviceName), Self.renderer(of: screen)]))
+		files.append(File(module: consumerModule, declarations: consumerDeclarations))
+	}
+
 	/// One configured type that two sibling `@Sendable` functions of a public mock build, in three `Sendable` graphs in
 	/// ten: `SplitScreen`, a `.public` type of the declaring module, instantiates `SplitLeft` and `SplitRight`, each in a
 	/// `SendableInstantiator` or, one side in four, a `SendableLazilyInstantiated`, and each instantiates `SplitShared`,
@@ -4189,6 +4259,9 @@ extension GraphFuzzerOracle {
 	///   declaration of the caller's tree, the probe's type or the type its `Sendable` wrapper builds, holds, so each call
 	///   builds an instance of its own where the known-right path's caller builds one and shares it: the node of a later
 	///   build is exempt where the known-right path's first sight of it is inside a leaf call too.
+	///
+	/// Besides these, one defect 2.4.5 already has, read from the draw rather than a leaf call: `reentryTag` where a public
+	/// mock's call re-enters its fill beneath a sibling that declares it (`isReentryTagOfReenteredFill`).
 	static func statedPublicMockValueDivergences(in comparison: DifferentialValueComparison, of runs: GraphFuzzerToolRuns) -> [DifferentialValueDifference] {
 		guard case let .accepted(generatedFiles, _) = runs.firstOutcome else { return [] }
 		let prefix = runs.fixture.typeNamePrefix
@@ -4197,12 +4270,32 @@ extension GraphFuzzerOracle {
 		return comparison.differences.filter { difference in
 			guard difference.probe.hasSuffix(".mock()") else { return false }
 			let mockedType = String(difference.probe.dropLast(".mock()".count))
+			guard !isReentryTagOfReenteredFill(difference, mockedType: mockedType, types: types, prefix: prefix) else { return true }
 			let calls = leafCalls(ofMockedType: mockedType, in: generatedFiles, prefix: prefix)
 			guard !calls.isEmpty else { return false }
 			let callerLabels = Set([mockedType, "\(prefix)T9"].flatMap { types.declarations[$0]?.properties.map(\.label) ?? [] })
 			return isEarlyReadHeldInstance(difference, calls: calls, featureDescription: comparison.featureDescription)
 				|| isInstancePerLeafCall(difference, calls: calls, callerLabels: callerLabels, onlyIfAvailableLabels: onlyIfAvailableLabels)
 		}
+	}
+
+	/// A defect 2.4.5 already has, kept by the 2.4.7 bar of 2.4.5's values and on the mock API backlog
+	/// (`drawReenteredFillBesideSiblingDeclaringLabel`): where `ReentryScreen`'s public mock is called again beneath a
+	/// `ReentryCorner`, the fill it re-enters reads `reentryTag` from above the outer fill, so the call gets `nil` or
+	/// another `ReentryTag` where the known-right path, which builds `ReentryScreen` inline, passes that `ReentryCorner`'s.
+	/// Exempt is exactly that node: the probe of a mocked consumer of that draw, a path that ends at `reentryTag` beneath
+	/// a `reentryCornerBuilder`, and on each side `nil` or a `ReentryTag`; any other difference of the graph still fails.
+	private static func isReentryTagOfReenteredFill(_ difference: DifferentialValueDifference, mockedType: String, types: GraphFuzzerPublicMockDraw.DeclaredTypes, prefix: String) -> Bool {
+		let tagTypeName = "\(prefix)ReentryTag"
+		func isTagOrNil(_ line: String) -> Bool {
+			line == "reentryTag: nil" || captures(of: #"reentryTag: <\d+> "# + tagTypeName + #"( .*)?"#, in: line) != nil
+		}
+		return types.declarations["\(prefix)ReentryHub"] != nil
+			&& ["\(prefix)ReentryApp", "\(prefix)ReentryOther"].contains(mockedType)
+			&& difference.path.last == "reentryTag"
+			&& difference.path.contains("reentryCornerBuilder")
+			&& isTagOrNil(difference.feature)
+			&& isTagOrNil(difference.knownRight)
 	}
 
 	/// A call, in a mocked type's generated mock, of a `.public` type's mock: the label the leaf is held under (`t<i>`,
@@ -5142,6 +5235,15 @@ extension GraphFuzzerPublicMockDraw {
 			}
 			if types.declarations["\(prefix)CarrierLocal"] != nil {
 				features.insert(.carrierBeforeSiblingBeneathInternallyConfiguredChild)
+			}
+		}
+		if let hub = types.declarations["\(prefix)ReentryHub"] {
+			features.insert(.reenteredFillBesideSiblingDeclaringLabel)
+			if hub.properties.first?.label == "reentryScreenBuilder" {
+				features.insert(.reenteredFillBesideSiblingDeclaringLabelCornerAfterCall)
+			}
+			if types.declarations["\(prefix)ReentryOther"] != nil {
+				features.insert(.reenteredFillBesideSiblingDeclaringLabelTwoConsumers)
 			}
 		}
 		features.formUnion(TwinShape.shapes(of: fixture).compactMap(GraphFuzzerPublicMockDrawFeature.twinsPublicMock))
