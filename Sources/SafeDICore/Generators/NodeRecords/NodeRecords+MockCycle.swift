@@ -299,8 +299,10 @@ extension NodeRecords {
 			}
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}
-		// The root's body hands such a node the members of its own configuration.
-		if parent == world.rootDeclaration, let values = publicMockRootHandedFields(to: declaration, in: world, overrides: overrides) {
+		// The root's body hands such a node the members of its own configuration, but for a node whose function takes the
+		// places entered, as where a cycle enters the mock's type again beneath an actor: the root hands it the places, as
+		// every other call does (`mockArgumentsHanded(to:labeled:by:in:slots:)`).
+		if parent == world.rootDeclaration, !(slots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false), let values = publicMockRootHandedFields(to: declaration, in: world, overrides: overrides) {
 			var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
 			built.passedArguments = zip(built.passedArguments, values).map { argument, value in
 				PassedArgument(parameterName: argument.parameterName, type: argument.type, value: value, staysOutsideSendableFunctions: false)

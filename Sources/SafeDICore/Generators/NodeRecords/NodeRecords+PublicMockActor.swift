@@ -185,18 +185,37 @@ extension NodeRecords {
 		}
 	}
 
-	/// Whether `declaration`, a node of an internal mock's world sent to an actor the mock builds with its initializer
-	/// (`NodeRecordParentFacts.isSentToActor(_:)`), reads a configuration of the `Sendable` form, as a type built beneath an
-	/// actor does (`TypeFactsSendableConfigurations`): its function is handed that configuration, which a `@Sendable`
-	/// `@autoclosure` of a field read of it may capture, as the walk's read of the field of the local it binds the actor's
-	/// overrides into does. A node of that form beneath a `Sendable` wrapper rather than an actor is built in a `@Sendable`
-	/// function whose parent reads the fields into locals the function does not read, so it keeps the walk. A public mock's
-	/// node is built by its type's construction function (`isBuiltByPublicConstructionFunction(_:in:)`).
+	/// Whether `declaration` is sent to an actor the mock builds with its initializer (`NodeRecordParentFacts.isSentToActor(_:)`),
+	/// or is the one child of a node that is, down a chain of nodes with one parent each, none built in a `@Sendable`
+	/// function of its own (`isBuiltInSendableFunction(_:in:)`): its function is declared beside the sent node's and
+	/// reads the configuration that node is handed, of the `Sendable` form, as the walk reads the field of the local it binds
+	/// the actor's overrides into. The walk visits each node once, so it is at most linear in the world's nodes.
+	static func isBeneathActorWithNoSendableFunctionBetween(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		var current = declaration
+		var visited = Set<DeclarationID>()
+		while visited.insert(current).inserted {
+			if world.isSentToActor(current) {
+				return true
+			}
+			guard world.hasExactlyOneParent(current), !isBuiltInSendableFunction(current, in: world), let parent = world.parents(of: current).first?.parent, parent != world.rootDeclaration else { return false }
+			current = parent
+		}
+		return false
+	}
+
+	/// Whether `declaration`, a node of an internal mock's world sent to an actor the mock builds with its initializer, or
+	/// beneath one with no `@Sendable` function between (`isBeneathActorWithNoSendableFunctionBetween(_:in:)`), reads a
+	/// configuration of the `Sendable` form, as a type built beneath an actor does (`TypeFactsSendableConfigurations`): its
+	/// function is handed that configuration, which a `@Sendable` `@autoclosure` of a field read of it may capture, as the
+	/// walk's read of the field of the local it binds the actor's overrides into does. A node of that form beneath a
+	/// `Sendable` wrapper rather than an actor is built in a `@Sendable` function whose parent reads the fields into locals
+	/// the function does not read, so it keeps the walk. A public mock's node is built by its type's construction function
+	/// (`isBuiltByPublicConstructionFunction(_:in:)`).
 	static func readsSendableFormOfItsConfiguration(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		world.isMockWorld
 			&& world.mockRootNames.publicMock == nil
 			&& world.construction(of: declaration) != .publicMockCall
-			&& world.isSentToActor(declaration)
+			&& isBeneathActorWithNoSendableFunctionBetween(declaration, in: world)
 			&& world.mockRootNames.sendableConfigurationTypeNames.contains(world.scope(of: declaration).instantiable.concreteInstantiable.asSource)
 	}
 
