@@ -145,10 +145,14 @@ struct MockEnteredSlots: Sendable {
 		// where its place is entered so, and it matters where a construction there, its own or one beneath it, reads a
 		// field of its configuration: each declaration between the two hands on whether its place was. So is a fill that
 		// takes the places: no override reaches a fill's tree, which builds each construction with its own defaults, every
-		// lap of a loop inside it too, as 2.4.5 builds it.
+		// lap of a loop inside it too, as 2.4.5 builds it. So is a child of a fill, which the fill hands a new configuration
+		// too (`NodeRecords.mockArgumentsHanded(to:labeled:by:in:slots:)`) and which may enter the nearest place of its
+		// type above a builder beneath it: entered kept, every instance that builder makes reads the one configuration the
+		// fill made, sharing its defaults, where 2.4.5 evaluates them again each time.
 		var isBuiltBeneathEdgeLeftOut = [Bool](repeating: false, count: world.declarationCount)
 		var pendingLeftOut = declarations.filter { declaration in
-			world.construction(of: declaration) == .fill && (world.isOnCycle(declaration) || slotIndexByDeclaration[Int(declaration)] >= 0 || nearestEnteredByDeclaration[Int(declaration)] != nil)
+			let entersAPlace = world.isOnCycle(declaration) || slotIndexByDeclaration[Int(declaration)] >= 0 || nearestEnteredByDeclaration[Int(declaration)] != nil
+			return entersAPlace && (world.construction(of: declaration) == .fill || world.parents(of: declaration).contains { world.construction(of: $0.parent) == .fill })
 				|| world.parents(of: declaration).contains { NodeRecords.mockConfigurationLeavesOut(declaration, builtBy: $0.parent, in: world) }
 		}
 		while let declaration = pendingLeftOut.popLast() {
