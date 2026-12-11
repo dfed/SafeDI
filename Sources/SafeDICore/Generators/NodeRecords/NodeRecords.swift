@@ -3903,6 +3903,8 @@ extension NodeRecords {
 					mockLoopLevels: mockLoopLevels,
 					ownFunctionArguments: ownFunctionArguments,
 					enteredSlots: enteredSlots,
+					hasConfigurationByDeclaration: hasConfigurationByDeclaration,
+					sendableAutoclosureExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration,
 					namesApartSeen: mockNamesReadApart.namesApartSeenInBodies[variant] ?? [:],
 				) + builtChildren
 			}
@@ -4035,8 +4037,10 @@ extension NodeRecords {
 			var madeRecord = try makeRecord(children: childrenRebindingItself(with: []))
 			// A member whose variant makes only itself again rebinds itself with what its own function takes, which the record
 			// says once it is made (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`).
-			// The variant's own set says so: another variant of the member may make nothing again.
-			if world.madeAgain(of: variant).contains(declaration), NodeRecords.mockLoopLevelArgument(of: declaration, variant: nil, in: world, loopsOfBuilders: loopsOfBuilders, levels: mockLoopLevels) == nil, case let .built(built) = madeRecord, !built.passedArguments.isEmpty {
+			// The variant's own set says so: another variant of the member may make nothing again, and the variant's own level,
+			// as `loopRebindings` reads it: a variant that makes only itself again takes none where another variant of the member
+			// takes its level's overrides (`mockLoopLevelArgument(of:variant:in:loopsOfBuilders:levels:)`).
+			if world.madeAgain(of: variant).contains(declaration), NodeRecords.mockLoopLevelArgument(of: declaration, variant: variant, in: world, loopsOfBuilders: loopsOfBuilders, levels: mockLoopLevels) == nil, case let .built(built) = madeRecord, !built.passedArguments.isEmpty {
 				madeRecord = try makeRecord(children: childrenRebindingItself(with: built.passedArguments))
 			}
 			var record = NodeRecords.record(madeRecord, functionName: functionName, isMadeSendable: isMadeSendable, cycleParameters: cycleParameters, callCycleArguments: callCycleArguments)

@@ -913,7 +913,10 @@ extension NodeRecords {
 					// binds nowhere, takes what the walk hands its function beneath the level's edge, as a plain loop's struct does
 					// (`mockLoopPlainStructValue(_:placedBy:component:in:levels:)`).
 					segments.append(mockLoopLeftOutFieldValue(of: member, level: level, in: world, levels: levels) ?? .text(isConfigured(member, in: world) ? ".init()" : "nil"))
-				} else if fieldsReadOfOverrides.contains(field.label) {
+				} else if fieldsReadOfOverrides.contains(field.label) || enteredConfiguration == nil && readsCapturedLocalAsSendableNode(member, in: world, slots: slots) {
+					// A member beneath a `@Sendable` function that captures its local binds no local of its own
+					// (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`): its field is read of the
+					// overrides the level hands its children, the captured local, as the member's own construction reads it.
 					segments.append(.value(.member(field.label.spelledAsMemberDeclarationName, of: .handedToChildrenByPlacingBody)))
 				} else {
 					segments.append(.value(.read(enteredConfiguration ?? mockOverridesLocal(of: field.member, labeled: field.label, typed: field.type, isConfigured: isConfigured(field.member, in: world), in: world))))
@@ -1102,6 +1105,10 @@ extension NodeRecords {
 	/// checks).
 	/// - Parameter ownFunctionArguments: What a call of the variant's own function hands it, which a member that makes only
 	///   itself again hands its rebinding of itself, under the names its function takes them by.
+	/// - Parameter hasConfigurationByDeclaration: By declaration, whether it has a configuration to read its overrides
+	///   from; `nil` where every declaration has one.
+	/// - Parameter sendableAutoclosureExtractionStartByDeclaration: By declaration, the node that starts the `@Sendable`
+	///   `@autoclosure` extraction whose locals it reads (`checkSendableAutoclosureExtractions(in:slots:)`).
 	/// - Parameter labelsTakenAsParameters: The labels a variant of the per-type plan takes as parameters, which its
 	///   `_received` function makes again (`NodeRecords.receivedFunctionRebindings(of:named:in:)`).
 	static func loopRebindings(
@@ -1115,6 +1122,8 @@ extension NodeRecords {
 		mockLoopLevels: MockLoopLevels,
 		ownFunctionArguments: [PassedArgument],
 		enteredSlots: MockEnteredSlots?,
+		hasConfigurationByDeclaration: [Bool]? = nil,
+		sendableAutoclosureExtractionStartByDeclaration: [DeclarationID?]? = nil,
 		namesApartSeen: [String: [TypeDescription: String]] = [:],
 	) -> [GeneratedCode] {
 		let declaration = world.declaration(of: variant)
@@ -1157,7 +1166,7 @@ extension NodeRecords {
 				if rebindingCalls[member] != nil, rebindingCallsTakingNoLevel.contains(member) {
 					handed.removeAll { $0.parameterName == level.parameterName }
 				}
-				closer.passedArguments = handed + closer.passedArguments
+				closer.passedArguments = mockLoopRebindingWithFieldArguments(handed, to: member, labeled: property.label, level: level, in: world, hasConfigurationByDeclaration: hasConfigurationByDeclaration, extractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration) + closer.passedArguments
 			} else if member == declaration {
 				// A member that makes only itself again hands the rebinding what its own function was handed, under the names
 				// the function takes it by, which the walk's copy of the function reads at whichever level built it. A
@@ -1168,9 +1177,47 @@ extension NodeRecords {
 				// the places a mock's cycles entered is handed them by every call: the rebinding hands what the root's body hands
 				// it, entered beneath the places entered above the rebinding, as the walk makes the member again there.
 				closer.passedArguments = mockCallArguments(to: member, labeled: property.label, from: .body(of: world.rootDeclaration, slots: enteredSlots), bodyValues: closer.cycleArguments, in: world).passed
+			} else {
+				// A member no level hands overrides, which reads its own of `mock()`'s, is handed only the fields it passes to a
+				// `@Sendable` `@autoclosure`, as the root's call of its function hands them.
+				closer.passedArguments = mockLoopRebindingWithFieldArguments([], to: member, labeled: property.label, level: nil, in: world, hasConfigurationByDeclaration: hasConfigurationByDeclaration, extractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration) + closer.passedArguments
 			}
 			return .indented(.place(PlacePlan(code: .empty, record: .closer(closer))), by: ScopeGenerator.standardIndent)
 		}
+	}
+
+	/// `handed`, what a rebinding of `member`, built as the property labeled `label`, hands its function, with the fields its
+	/// construction passes to a `@Sendable` `@autoclosure` (`sendableAutoclosureFieldArguments(of:readOf:staysOutsideSendableFunctions:in:)`)
+	/// where its function takes them: after its places entered or its overrides and before `level`'s overrides, as its
+	/// function declares them, read of the configuration the rebinding hands, as every other call reads them of the one it
+	/// hands (`mockArgumentsHanded(to:labeled:by:in:slots:)`, `mockConstructionRecord`). A member handed neither reads its
+	/// own of `mock()`'s overrides, as the root's call hands it. A member's function takes no field where the member has no
+	/// configuration, reached only beneath an edge the configurations leave out (`hasConfigurationByDeclaration`), or reads
+	/// the locals of an extraction (`extractionStartByDeclaration`), as its construction reads them (`mockConstructionRecord`).
+	private static func mockLoopRebindingWithFieldArguments(_ handed: [PassedArgument], to member: DeclarationID, labeled label: String, level: PassedArgument?, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, hasConfigurationByDeclaration: [Bool]?, extractionStartByDeclaration: [DeclarationID?]?) -> [PassedArgument] {
+		guard hasConfigurationByDeclaration?[Int(member)] ?? true, (extractionStartByDeclaration?[Int(member)] ?? nil) == nil else { return handed }
+		let configuration: (value: ValuePath, staysOutsideSendableFunctions: Bool) = if let entered = handed.first(where: { $0.parameterName == ReservedName.mockEnteredPlacesParameterName }) {
+			// The places entered hold the configuration the call hands (`mockEnteredPlacesArgument`); one chosen by whether the
+			// level's field is `nil` is spelled whole before its member is read.
+			(.member(ReservedName.mockEnteredConfigurationMemberName, of: spellsChoice(entered.value) ? .spliced([.text("("), .value(entered.value), .text(")")]) : entered.value), entered.staysOutsideSendableFunctions)
+		} else if let overrides = handed.first(where: { $0.parameterName == ReservedName.mockOverridesParameterName }) {
+			(overrides.value, overrides.staysOutsideSendableFunctions)
+		} else {
+			(.member(label, of: .rootDeclaration(ReservedName.mockOverridesParameterName)), true)
+		}
+		let fields = sendableAutoclosureFieldArguments(of: member, readOf: configuration.value, staysOutsideSendableFunctions: configuration.staysOutsideSendableFunctions, in: world).map(\.argument)
+		let levelIndex = handed.firstIndex { $0.parameterName == level?.parameterName } ?? handed.endIndex
+		var arguments = handed
+		arguments.insert(contentsOf: fields, at: levelIndex)
+		return arguments
+	}
+
+	/// Whether `value` is spelled as a choice of two values (`<optional>.map { … } ?? <value>`), which a member read of it
+	/// spells whole first: a spliced value that ends in a value, the right operand of its operator, where a call or a
+	/// member read the places entered are spelled as (`ValuePath.callHanding`) ends in its closing text.
+	private static func spellsChoice(_ value: ValuePath) -> Bool {
+		guard case let .spliced(segments) = value, case .value = segments.last else { return false }
+		return true
 	}
 
 	/// The rebindings a `_received` function begins with: each member of `madeAgain`, rebound as its property, a call of
