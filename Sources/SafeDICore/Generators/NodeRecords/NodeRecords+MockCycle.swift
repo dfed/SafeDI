@@ -61,8 +61,9 @@ extension NodeRecords {
 	/// empty one along an edge the configurations leave out, which enters the node's place left out where a construction
 	/// at or beneath the node reads a field of its configuration (`MockEnteredSlots.mayBeEnteredLeftOutByDeclaration`);
 	/// a call from a place that may itself be entered so hands a new configuration where it was. The places are those `parent`'s body holds: its function's
-	/// own argument, or `mock()`'s own value, with none entered, in the root's body and in the body of a function that
-	/// takes none. Such a function is on no cycle and between no two places of one configuration, so no place entered
+	/// own argument, or `mock()`'s own value, with none entered, in the root's body, in the body of a function that takes
+	/// none, and in that of a function that takes them in the other form, left out there where its own were. Such a
+	/// function is on no cycle and between no two places of one configuration, so no place entered
 	/// above it is one a function beneath it reads. The call looks the node's slot up among them where a path can close
 	/// on the node, for the nearest configuration of its type too where several slots build that type; enters the
 	/// nearest place of its type alone for a node on no cycle that a slot of its configuration is entered beneath; and
@@ -77,19 +78,20 @@ extension NodeRecords {
 			? .emptyInitialization(mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world))
 			: .spliced([.text("nil")]))
 		// A parent that hands the declaration its places is in the declaration's group, and is handed the same form; any
-		// other hands `mock()`'s own with none entered (`handsMockEnteredPlaces(from:to:in:)`).
+		// other hands `mock()`'s own with none entered (`handsMockEnteredPlaces(from:to:in:)`), left out as below.
 		let form = mockEnteredPlacesDeclarationForm(handedTo: declaration, in: slots)
 		let handsPlaces = handsMockEnteredPlaces(from: parent, to: declaration, in: slots)
 		let noneEntered = ValuePath.rootDeclaration(form.noneEnteredName)
 		// A parent that takes the places in the other form hands `mock()`'s with none entered, left out where its own
 		// place was entered left out: no construction beneath reads a configuration another lap stored. A declaration built
-		// in a `@Sendable` function of its own is handed them inside that function, which cannot capture the parent's plain
-		// places to ask, so it is handed `mock()`'s with none entered, and the configuration its parent's body binds before
-		// the function.
-		let parentTakesOtherForm = !handsPlaces && takesMockEnteredPlaces(parent, in: slots) && slots.mayBeEnteredLeftOutByDeclaration[Int(parent)] && !isBuiltInSendableFunction(declaration, in: world)
+		// in a `@Sendable` function of its own, or in a wrapper an actor's initializer is sent, is handed them inside a
+		// closure that cannot capture the parent's plain places to ask, so it is handed `mock()`'s with none entered, and
+		// the configuration its parent's body binds before the closure: such a configuration is made afresh where the
+		// parent's place is left out, whose defaults in the `Sendable` form are read per construction, as the walk reads them.
+		let handsParentsLeftOutMark = !handsPlaces && takesMockEnteredPlaces(parent, in: slots) && slots.mayBeEnteredLeftOutByDeclaration[Int(parent)] && !isBuiltInSendableFunction(declaration, in: world) && !isWrapperSentToActor(declaration, in: world)
 		let held: ValuePath = if handsPlaces {
 			.passedArgument(ReservedName.mockEnteredPlacesParameterName)
-		} else if parentTakesOtherForm {
+		} else if handsParentsLeftOutMark {
 			.spliced([.text("("), .value(.choice(byMember: ReservedName.mockEnteredIsLeftOutMemberName, of: .passedArgument(ReservedName.mockEnteredPlacesParameterName), whenSet: .member(ReservedName.mockEnteredLeavingOutMemberName, of: noneEntered), otherwise: noneEntered)), .text(")")])
 		} else {
 			noneEntered

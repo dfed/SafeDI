@@ -233,10 +233,10 @@ struct SafeDIToolMockEnteredSlotsTests: ~Copyable {
 		// chain forty-eight times. The test reads the world, not the generated code, which takes the compiler over ten
 		// minutes to check.
 		let count = 48
-		let graph = try await mockWorld(of: [Self.type(named: "Root", isMockRoot: true, declarations: ["@Instantiated let link0: Link0"])]
+		let graph = try await mockWorld(of: [Self.type(named: "Root", isMockRoot: true, declarations: ["@Instantiated let link0Builder: Instantiator<Link0>"])]
 			+ (0..<count).map { index in
 				let declarations = index + 1 < count
-					? ["@Instantiated let link\(index + 1): Link\(index + 1)"]
+					? ["@Instantiated let link\(index + 1)Builder: Instantiator<Link\(index + 1)>"]
 					: (0..<count).map { "@Instantiated let home\($0)Builder: Instantiator<Home\($0)>" }
 				return Self.type(named: "Link\(index)", declarations: declarations)
 			}
@@ -252,6 +252,36 @@ struct SafeDIToolMockEnteredSlotsTests: ~Copyable {
 		try #require(declarations.filter { NodeRecords.mockNearestOfTypeEntered(by: $0, in: slots) != nil }.count == count, "\(graph.description)")
 		let edgeCount = declarations.reduce(0) { $0 + graph.edges(from: $1).count }
 		#expect(slots.walkStepCount <= 6 * (graph.declarationCount + edgeCount), "\(slots.walkStepCount) steps over \(graph.declarationCount) declarations and \(edgeCount) edges")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mockEnteredSlots_walksEachEdgeAFixedNumberOfTimes_whenNinetySixLinksOfAChainEachBuildASendableCycle() async throws {
+		// A chain of ninety-six links beneath a type that enters the slot of its cycle of `Sendable` builders, each link
+		// building a type on a cycle of `Sendable` builders of its own: every link lies between that entry and a slot,
+		// so takes the places, is on no cycle, and builds a function inside a `@Sendable` one, so each may start a group
+		// apart. A walk down from each would visit the rest of the chain again.
+		let count = 96
+		let top: [String] = [
+			Self.type(named: "Root", isMockRoot: true, declarations: ["@Instantiated let topBuilder: Instantiator<Top>"]),
+			Self.type(named: "Top", declarations: ["@Instantiated let topBuilder: SendableInstantiator<Top>", "@Instantiated let link0Builder: Instantiator<Link0>"]),
+		]
+		var links = [String]()
+		for index in 0..<count {
+			let next: [String] = index + 1 < count ? ["@Instantiated let link\(index + 1)Builder: Instantiator<Link\(index + 1)>"] : []
+			links.append(Self.type(named: "Link\(index)", declarations: next + ["@Instantiated let room\(index)Builder: SendableInstantiator<Room\(index)>"]))
+			links.append(Self.type(named: "Room\(index)", declarations: ["@Instantiated let room\(index)Builder: SendableInstantiator<Room\(index)>"]))
+		}
+		let graph = try await mockWorld(of: top + links, skipCompileVerification: true)
+
+		let slots = MockEnteredSlots(world: graph)
+		let declarations = 0..<Int32(graph.declarationCount)
+		let linksTakingPlaces = declarations.filter { declaration in
+			slots.takesEnteredPlacesByDeclaration[Int(declaration)] && !graph.isOnCycle(declaration) && graph.scope(of: declaration).instantiable.concreteInstantiable.asSource.hasPrefix("Link")
+		}
+		try #require(linksTakingPlaces.count == count, "\(declarations.filter { graph.description(ofNode: Int($0)).hasPrefix("Link") }.map { "\(graph.description(ofNode: Int($0))) \(slots.takesEnteredPlacesByDeclaration[Int($0)]) \(graph.isOnCycle($0))" }.prefix(8))")
+		let edgeCount = declarations.reduce(0) { $0 + graph.edges(from: $1).count }
+		#expect(slots.walkStepCount <= 10 * (graph.declarationCount + edgeCount), "\(slots.walkStepCount) steps over \(graph.declarationCount) declarations and \(edgeCount) edges")
 	}
 
 	// MARK: Private
