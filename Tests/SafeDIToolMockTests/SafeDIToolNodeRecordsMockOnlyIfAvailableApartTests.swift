@@ -864,6 +864,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 
 		""")
 	}
+
 	@Test(arguments: [
 		Self.promotedDependencyBesidePin,
 		Self.pinnedPlaceWithFunctionBesidePromotedDependency,
