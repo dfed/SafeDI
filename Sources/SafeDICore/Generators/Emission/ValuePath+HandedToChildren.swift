@@ -106,6 +106,7 @@ extension ConstructionAlternative {
 		)
 		alternative.positionsCalledWithArgumentAsRead = positionsCalledWithArgumentAsRead
 		alternative.argumentsMadeOfOtherArguments = argumentsMadeOfOtherArguments
+		alternative.isTriedBeforeChildren = isTriedBeforeChildren
 		return alternative
 	}
 }

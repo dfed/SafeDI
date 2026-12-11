@@ -348,6 +348,15 @@ extension TypeKeyLayout {
 		if representative.property.propertyType.isConstant, representative.wrapperValueTriedFirst != nil {
 			representative.alternatives.removeFirst()
 		}
+		// A closure tried before the function builds anything (`ConstructionAlternative.isTriedBeforeChildren`) returns at the
+		// function's top, so the place's children are built only where it is not used: a wrapper's place, never a
+		// constant's, whose builder is checked at its construction after its children, a deliberate gap
+		// (`calling-mock-hole-builders.md`, and the comment at `NodeRecords.readingInlinePlaceBuilder(_:of:variant:in:)`).
+		var leadingStatements = [GeneratedCode]()
+		if !body.isEmpty, let first = representative.alternatives.first, first.isTriedBeforeChildren, let tried = spelledAlternative(first, of: representative, argumentValues: argumentValues, argumentValuesAsRead: { _ in nil }, erasingKeptCallTo: functionReturnType, inClass: owner, before: 0), !tried.conditions.isEmpty {
+			leadingStatements.append(.indented(.text("if \(tried.conditions.joined(separator: ", ")) { return \(tried.value) }"), by: ScopeGenerator.standardIndent))
+			representative.alternatives.removeFirst()
+		}
 		if !representative.alternatives.isEmpty || representative.constructionValue != nil {
 			let end = statements(ofClass: owner).count
 			let argumentValuesAsRead: (Set<Int>) -> [String]? = { positions in
@@ -356,7 +365,7 @@ extension TypeKeyLayout {
 			guard let construction = spelledConstruction(of: representative, call: value.spelled, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, erasingKeptCallTo: functionReturnType, inClass: owner, before: end) else { return nil }
 			value = .spelledConstruction(construction)
 		}
-		var builderBody = BuilderBody(statements: body)
+		var builderBody = BuilderBody(statements: leadingStatements + body)
 		builderBody.alwaysWritesReturn = representative.functionAlwaysWritesReturn
 		return BuilderNode(
 			name: functionNames[owner],

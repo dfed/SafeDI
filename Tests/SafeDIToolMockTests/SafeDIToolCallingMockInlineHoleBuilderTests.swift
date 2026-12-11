@@ -229,6 +229,182 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 		])
 	}
 
+	@Test(arguments: WrappedPlace.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsNoChildOfInlineBuiltPublicMocksPlace_whenBuilderIsPassed(place: WrappedPlace) async throws {
+		let modules = Self.placeWithChildModules(place: place)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+
+		// How many `Dep`s reading `G`'s place makes: `Live` builds one, and the builder `mock()` takes builds none, so
+		// `Live`'s `Dep` is built only where the builder is not passed.
+		func depsMade(reading mock: String) -> String {
+			"{ () -> Int in let start = App.depsMade; _ = \(place.read(from: "\(mock).g")); return App.depsMade - start }()"
+		}
+		try await expectValues(of: output, modules: modules, pairs: [
+			(depsMade(reading: "App.Root.mock()"), "1"),
+			(depsMade(reading: "App.Root.mock(\(place.builderLabel): \(place.closure(building: "Fake")))"), "0"),
+			("\(place.read(from: "App.Root.mock(\(place.builderLabel): \(place.closure(building: "Fake"))).g")) is App.Fake", "true"),
+		])
+	}
+
+	@Test
+	mutating func mock_triesBuilderBeforeBuildingChildrenOfInlineBuiltPublicMocksPlace_whenPlaceIsBuiltInFunction() async throws {
+		// `api`'s function returns the builder's value at its top, before it builds `Live`'s `Dep`.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.placeWithChildModules(place: .erasedInstantiator), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+
+		if compileVerificationIsEnabled {
+			#expect(output.compilation?.failure == nil)
+		}
+		#expect(output.modules["App"]?.generatedFiles.values.first == generatedFileHeader + """
+		#if canImport(Feat)
+		import Feat
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            f: ((@escaping ErasedInstantiator<Int, any Api>.Builder) -> F)? = nil,
+		            g: G.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                f: f,
+		                g: g
+		            )
+		        }
+
+		        var f: ((@escaping ErasedInstantiator<Int, any Api>.Builder) -> F)? { __safeDI_storage.f }
+		        var g: G.SafeDIMockConfiguration { __safeDI_storage.g }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                f: ((@escaping ErasedInstantiator<Int, any Api>.Builder) -> F)?,
+		                g: G.SafeDIMockConfiguration
+		            ) {
+		                self.f = f
+		                self.g = g
+		            }
+
+		            let f: ((@escaping ErasedInstantiator<Int, any Api>.Builder) -> F)?
+		            let g: G.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        live_ApiBuilder: ErasedInstantiator<Int, any Api>.Builder? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_f() -> F {
+		            func __safeDI_live_ApiBuilder_F_api() -> ErasedInstantiator<Int, any Api>.Builder {
+		                func __safeDI_api(id: Int) -> Live {
+		                    let dep = Dep()
+		                    return Live(id: id, dep: dep)
+		                }
+		                return { forwarded in __safeDI_api(id: forwarded) }
+		            }
+		            func __safeDI_live_ApiBuilder_F() -> F.SafeDIMockScope_Live_Api.__safeDI_Builder<any Api> {
+		                .init(api: { _ in __safeDI_live_ApiBuilder_F_api() })
+		            }
+		            _ = F.__safeDI_F_mock_6E7DEF09698D5E9F.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder = safeDIOverrides.f { safeDIBuilder(live_ApiBuilder ?? __safeDI_live_ApiBuilder_F_api()) } else { F.__safeDI_mock(live_ApiBuilder: live_ApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_live_ApiBuilder_F()) }
+		        }
+		        let f: F = __safeDI_f()
+		        func __safeDI_api(id: Int, safeDIOverrides: Live.SafeDIMockConfiguration) -> any Api {
+		            if let live_ApiBuilder, safeDIOverrides.safeDIBuilder == nil { return live_ApiBuilder(id) }
+		            let dep = if let safeDIBuilder = safeDIOverrides.dep { safeDIBuilder() } else { Dep() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(id, dep) } else { Live(id: id, dep: dep) }
+		        }
+		        func __safeDI_g(safeDIOverrides: G.SafeDIMockConfiguration) -> G {
+		            let api = ErasedInstantiator<Int, any Api> {
+		                __safeDI_api(id: $0, safeDIOverrides: safeDIOverrides.api)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(api) } else { G(api: api) }
+		        }
+		        let g: G = __safeDI_g(safeDIOverrides: safeDIOverrides.g)
+		        return Root(f: f, g: g)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Live {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            dep: (() -> Dep)? = nil,
+		            _ safeDIBuilder: ((Int, Dep) -> Live)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                dep: dep,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var dep: (() -> Dep)? { __safeDI_storage.dep }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Int, Dep) -> Live)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                dep: (() -> Dep)?,
+		                safeDIBuilder: ((Int, Dep) -> Live)?
+		            ) {
+		                self.dep = dep
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let dep: (() -> Dep)?
+		            let safeDIBuilder: ((Int, Dep) -> Live)?
+		        }
+		    }
+		}
+
+		extension G {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            api: Live.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((ErasedInstantiator<Int, any Api>) -> G)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                api: api,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var api: Live.SafeDIMockConfiguration { __safeDI_storage.api }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((ErasedInstantiator<Int, any Api>) -> G)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                api: Live.SafeDIMockConfiguration,
+		                safeDIBuilder: ((ErasedInstantiator<Int, any Api>) -> G)?
+		            ) {
+		                self.api = api
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let api: Live.SafeDIMockConfiguration
+		            let safeDIBuilder: ((ErasedInstantiator<Int, any Api>) -> G)?
+		        }
+		    }
+		}
+		#endif
+
+		""")
+	}
+
 	@Test(arguments: Self.inlineBuildingRootAttributes)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsInlineBuiltPublicMocksPlaceWithBuilder_whenTypeAboveThePublicMockIsBuiltInsideAndOutsideAnotherPublicMock(rootAttribute: String) async throws {
@@ -922,6 +1098,86 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 				}
 
 				\(rootAttribute)
+				public final class Root: Instantiable {
+				    public init(f: F, g: G) {
+				        self.f = f
+				        self.g = g
+				    }
+
+				    @Instantiated public let f: F
+				    @Instantiated public let g: G
+				}
+				""",
+			], dependencies: ["Feat"]),
+		]
+	}
+
+	/// `wrappedPlaceModules(rootAttribute:place:)` where `Live` instantiates a `Dep`, which counts the instances made in
+	/// `depsMade`.
+	private static func placeWithChildModules(place: WrappedPlace) -> [ModuleFixture] {
+		let types = [("F", ""), ("G", "public ")].map { name, access in
+			"""
+			@Instantiable(generateMock: .public)
+			public final class \(name): Instantiable {
+			    \(access)init(\(place.parameter)) {
+			        self.api = api
+			    }
+
+			    \(place.declaration)
+			}
+			"""
+		}
+		let live = switch place {
+		case .erasedInstantiator, .sendableErasedInstantiator:
+			"""
+			@Instantiable
+			public final class Live: Api, Instantiable, Sendable {
+			    public init(id: Int, dep: Dep) {
+			        self.id = id
+			        self.dep = dep
+			    }
+
+			    @Forwarded public let id: Int
+			    @Instantiated public let dep: Dep
+			}
+			"""
+		case .lazilyInstantiated:
+			"""
+			@Instantiable
+			public final class Live: Api, Instantiable, Sendable {
+			    public init(dep: Dep) {
+			        self.dep = dep
+			    }
+
+			    @Instantiated public let dep: Dep
+			}
+			"""
+		}
+		return [
+			ModuleFixture(name: "Feat", packageName: "Feat", swiftFileContentByFilePath: [
+				"FeatTypes.swift": (["import SafeDI\n\npublic protocol Api {}"] + types).joined(separator: "\n\n"),
+			]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+				"AppTypes.swift": """
+				import Feat
+				import SafeDI
+
+				nonisolated(unsafe) public var depsMade = 0
+
+				@Instantiable
+				public final class Dep: Instantiable, Sendable {
+				    public init() {
+				        depsMade += 1
+				    }
+				}
+
+				\(live)
+
+				public final class Fake: Api, Sendable {
+				    public init(id: Int) {}
+				}
+
+				@Instantiable(generateMock: true)
 				public final class Root: Instantiable {
 				    public init(f: F, g: G) {
 				        self.f = f

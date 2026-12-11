@@ -36,13 +36,19 @@ extension NodeRecords {
 			record.returnsPropertyType = true
 		}
 		let override = record.alternatives.last { $0.bindingName == ReservedName.configurationBuilderPropertyName }
-		record.alternatives.insert(ConstructionAlternative(
+		var alternative = ConstructionAlternative(
 			closure: .spliced([.text(builder.name)]),
 			bindingName: builder.isOptional ? builder.name : nil,
 			requiresAbsent: override.map { [$0.closure] } ?? [],
 			use: builderUse(of: record),
 			resultWrapper: nil,
-		), at: 0)
+		)
+		// A wrapper's function checks the builder before it builds the place's children, as the wrapper checked it where it
+		// was made, so a passed builder builds none of them. A constant builds its children first and checks the builder at
+		// its construction, as the walk always has: a deliberate gap (`calling-mock-hole-builders.md`), and the comment at
+		// `TypeKeyLayout.spelledFunction(ofClass:functionCode:)`.
+		alternative.isTriedBeforeChildren = !record.property.propertyType.isConstant
+		record.alternatives.insert(alternative, at: 0)
 		return record
 	}
 

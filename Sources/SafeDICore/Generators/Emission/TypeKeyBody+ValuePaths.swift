@@ -381,57 +381,63 @@ extension TypeKeyLayout {
 			construction = constructionValue.resultWrapper.map { "\($0.asSource)(\(value))" } ?? value
 		}
 		for alternative in record.alternatives.reversed() {
-			guard let closure = spelledValuePath(alternative.closure, inClass: owner, before: index) else { return nil }
-			var conditions = [String]()
-			if let bindingName = alternative.bindingName {
-				conditions.append(bindingName == closure ? "let \(bindingName)" : "let \(bindingName) = \(closure)")
-			} else if case .constructionWhenSet = alternative.use {
-				conditions.append(closure)
-			}
-			for absent in alternative.requiresAbsent {
-				guard let value = spelledValuePath(absent, inClass: owner, before: index) else { return nil }
-				conditions.append("\(value) == nil")
-			}
-			let callee = alternative.bindingName ?? closure
-			guard let valuesAsRead = alternative.positionsCalledWithArgumentAsRead.isEmpty ? argumentValues : argumentValuesAsRead(alternative.positionsCalledWithArgumentAsRead) else { return nil }
-			var calledWith = valuesAsRead
-			for (position, pieces) in alternative.argumentsMadeOfOtherArguments {
-				var value = ""
-				for piece in pieces {
-					switch piece {
-					case let .text(text):
-						value += text
-					case let .argument(at: other):
-						value += valuesAsRead[other]
-					}
-				}
-				calledWith[position] = value
-			}
-			let result = switch alternative.use {
-			case .calledWithConstructionArguments:
-				"\(callee)(\(calledWith.joined(separator: ", ")))"
-			case .calledWithNoArguments:
-				"\(callee)()"
-			case let .calledWithArguments(positions):
-				"\(callee)(\(positions.map { calledWith[$0] }.joined(separator: ", ")))"
-			case let .calledWithTupleOfArguments(positions):
-				"\(callee)((\(positions.map { "\(record.arguments[$0].label): \(calledWith[$0])" }.joined(separator: ", "))))"
-			case .boundValue:
-				callee
-			case let .wrapped(wrapperType):
-				"\(wrapperType.spelledForConstruction)(\(callee))"
-			case let .constructionWhenSet(positions):
-				Self.spelledCall(of: record, keeping: positions.map { (calledWith[$0], record.arguments[$0]) }, erasedTo: keptCallErasure)
-			}
-			let value = alternative.resultWrapper.map { "\($0.asSource)(\(result))" } ?? result
-			if conditions.isEmpty {
-				construction = value
+			guard let alternativeSpelled = spelledAlternative(alternative, of: record, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, erasingKeptCallTo: keptCallErasure, inClass: owner, before: index) else { return nil }
+			if alternativeSpelled.conditions.isEmpty {
+				construction = alternativeSpelled.value
 			} else {
 				let otherwise = construction.hasPrefix("if ") ? construction : "{ \(construction) }"
-				construction = "if \(conditions.joined(separator: ", ")) { \(value) } else \(otherwise)"
+				construction = "if \(alternativeSpelled.conditions.joined(separator: ", ")) { \(alternativeSpelled.value) } else \(otherwise)"
 			}
 		}
 		return construction
+	}
+
+	/// `alternative` of `record`'s construction, made before `index` of `owner`'s body: the conditions under which it gives
+	/// the place's value, and that value (`spelledConstruction(of:call:argumentValues:argumentValuesAsRead:erasingKeptCallTo:inClass:before:)`).
+	func spelledAlternative(_ alternative: ConstructionAlternative, of record: BuiltPlaceRecord, argumentValues: [String], argumentValuesAsRead: (Set<Int>) -> [String]?, erasingKeptCallTo keptCallErasure: TypeDescription?, inClass owner: Int, before index: Int) -> (conditions: [String], value: String)? {
+		guard let closure = spelledValuePath(alternative.closure, inClass: owner, before: index) else { return nil }
+		var conditions = [String]()
+		if let bindingName = alternative.bindingName {
+			conditions.append(bindingName == closure ? "let \(bindingName)" : "let \(bindingName) = \(closure)")
+		} else if case .constructionWhenSet = alternative.use {
+			conditions.append(closure)
+		}
+		for absent in alternative.requiresAbsent {
+			guard let value = spelledValuePath(absent, inClass: owner, before: index) else { return nil }
+			conditions.append("\(value) == nil")
+		}
+		let callee = alternative.bindingName ?? closure
+		guard let valuesAsRead = alternative.positionsCalledWithArgumentAsRead.isEmpty ? argumentValues : argumentValuesAsRead(alternative.positionsCalledWithArgumentAsRead) else { return nil }
+		var calledWith = valuesAsRead
+		for (position, pieces) in alternative.argumentsMadeOfOtherArguments {
+			var value = ""
+			for piece in pieces {
+				switch piece {
+				case let .text(text):
+					value += text
+				case let .argument(at: other):
+					value += valuesAsRead[other]
+				}
+			}
+			calledWith[position] = value
+		}
+		let result = switch alternative.use {
+		case .calledWithConstructionArguments:
+			"\(callee)(\(calledWith.joined(separator: ", ")))"
+		case .calledWithNoArguments:
+			"\(callee)()"
+		case let .calledWithArguments(positions):
+			"\(callee)(\(positions.map { calledWith[$0] }.joined(separator: ", ")))"
+		case let .calledWithTupleOfArguments(positions):
+			"\(callee)((\(positions.map { "\(record.arguments[$0].label): \(calledWith[$0])" }.joined(separator: ", "))))"
+		case .boundValue:
+			callee
+		case let .wrapped(wrapperType):
+			"\(wrapperType.spelledForConstruction)(\(callee))"
+		case let .constructionWhenSet(positions):
+			Self.spelledCall(of: record, keeping: positions.map { (calledWith[$0], record.arguments[$0]) }, erasedTo: keptCallErasure)
+		}
+		return (conditions, alternative.resultWrapper.map { "\($0.asSource)(\(result))" } ?? result)
 	}
 }
 

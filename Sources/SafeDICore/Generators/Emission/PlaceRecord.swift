@@ -606,6 +606,11 @@ struct ConstructionAlternative: Sendable {
 	/// construction's arguments: each made of text and of the values the closure is called with at other positions, such as
 	/// a function over a function the place declares, which the construction is passed a struct of.
 	var argumentsMadeOfOtherArguments = [Int: [CalledArgumentPiece]]()
+	/// Whether the closure is tried before the place's function builds anything, where it is the function's first
+	/// alternative: a builder a public mock's caller hands a wrapper's place built inline, which takes only what the
+	/// function is forwarded, so the place's children are built only where it is not used
+	/// (`NodeRecords.readingInlinePlaceBuilder(_:of:variant:in:)`).
+	var isTriedBeforeChildren = false
 
 	enum Use: Hashable, Sendable {
 		/// Called with the values of the construction's arguments, by position.
