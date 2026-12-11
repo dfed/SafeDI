@@ -88,15 +88,7 @@ extension NodeRecords {
 			for declaration in labelsByDeclaration.keys.sorted() {
 				let dependencies = world.scope(of: declaration).instantiable.dependencies
 				let dependencyLabels = dependencies.map(\.property.label)
-				var declaredLabels = Set<String>()
-				for dependency in dependencies {
-					switch dependency.source {
-					case .instantiated, .forwarded, .aliased:
-						declaredLabels.insert(dependency.property.label)
-					case .received:
-						break
-					}
-				}
+				let declaredLabels = Set(labelsDeclaredInBody(of: declaration, in: world))
 				for child in world.edges(from: declaration) {
 					guard let handed = labelsByDeclaration[child], let builtLabel = world.property(of: child)?.label else { continue }
 					let builtPosition = dependencyLabels.firstIndex(of: builtLabel) ?? dependencyLabels.count
@@ -125,9 +117,14 @@ extension NodeRecords {
 
 	/// The places that bind each of `captured`, a member's captured labels, of the places its function is handed, first in
 	/// its body: the one label is what the place holds, and several are the members of the tuple it holds.
-	static func capturedLabelBindings(of captured: [TypeFactsParameter]) -> [GeneratedCode] {
+	/// A member binds only the captured labels its own tree reads and does not declare: it hands what its place holds
+	/// wherever it has no declaration of its own before the call (`capturedValuesHanded(reads:captured:byCallerCapturing:building:from:in:)`).
+	static func capturedLabelBindings(of captured: [TypeFactsParameter], declaredBy declaration: DeclarationID, in world: some NodeRecordSources) -> [GeneratedCode] {
 		let configuration = "\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredConfigurationMemberName)"
-		return captured.enumerated().map { position, parameter in
+		let declared = labelsDeclaredInBody(of: declaration, in: world)
+		let labelsRead = Set(world.reads(of: declaration).map { world.text(ofLabel: world.read($0).label) })
+		return captured.enumerated().compactMap { position, parameter -> GeneratedCode? in
+			guard !declared.contains(parameter.property.label), labelsRead.contains(parameter.property.label) else { return nil }
 			let property = parameter.property
 			let value = captured.count == 1 ? configuration : "\(configuration).\(position)"
 			let text = "let \(property.label): \(property.typeDescription.asSource) = \(value)"
@@ -138,7 +135,35 @@ extension NodeRecords {
 	/// The places a call of the member at `slot` hands its function: those `takesPlaces`'s body holds, its function's own
 	/// or else `mock()`'s with none entered, with the member's slot entered, holding the call's `handed` reads of the labels
 	/// the member captures, `captured`, or `()` where it captures none.
-	static func capturedPlacesArgument(slot: Int, captured: [TypeFactsParameter], handed: [PlaceRead], takesPlaces: Bool) -> PassedArgument {
+	/// The labels `declaration`'s body declares, in its dependencies' order.
+	static func labelsDeclaredInBody(of declaration: DeclarationID, in world: some NodeRecordSources) -> [String] {
+		world.scope(of: declaration).instantiable.dependencies.compactMap { dependency in
+			switch dependency.source {
+			case .instantiated, .forwarded, .aliased:
+				dependency.property.label
+			case .received:
+				nil
+			}
+		}
+	}
+
+	/// What a call from `caller`'s body of the member it builds as `built` hands each label the member captures,
+	/// `captured`: the call's read of it, or, where the caller captures the label itself (`callerCaptured`) and declares
+	/// it only after the call or not at all, what the caller's place holds, as 2.4.5's function nested in it captures the
+	/// one above it.
+	static func capturedValuesHanded(reads: [PlaceRead], captured: [TypeFactsParameter], byCallerCapturing callerCaptured: [TypeFactsParameter], building built: DeclarationID, from caller: DeclarationID, in world: some NodeRecordSources) -> [ValuePath] {
+		let dependencyLabels = world.scope(of: caller).instantiable.dependencies.map(\.property.label)
+		let declared = Set(labelsDeclaredInBody(of: caller, in: world))
+		let builtPosition = world.property(of: built).flatMap { dependencyLabels.firstIndex(of: $0.label) } ?? dependencyLabels.count
+		return zip(captured, reads).map { parameter, read in
+			let label = parameter.property.label
+			guard let held = callerCaptured.firstIndex(where: { $0.property.label == label }), !declared.contains(label) || (dependencyLabels.firstIndex(of: label) ?? 0) > builtPosition else { return .read(read) }
+			let member = callerCaptured.count == 1 ? "" : ".\(held)"
+			return .spliced([.value(.passedArgument(ReservedName.mockEnteredPlacesParameterName)), .text(".\(ReservedName.mockEnteredConfigurationMemberName)\(member)")])
+		}
+	}
+
+	static func capturedPlacesArgument(slot: Int, captured: [TypeFactsParameter], handed: [ValuePath], takesPlaces: Bool) -> PassedArgument {
 		let held: ValuePath = takesPlaces ? .passedArgument(ReservedName.mockEnteredPlacesParameterName) : .rootDeclaration(ReservedName.mockEnteredPlacesParameterName)
 		let configurationType: TypeDescription
 		let value: ValuePath
@@ -148,12 +173,12 @@ extension NodeRecords {
 			value = .spliced([.text("()")])
 		case 1:
 			configurationType = captured[0].property.typeDescription
-			value = handed.first.map(ValuePath.read) ?? .spliced([.text("nil")])
+			value = handed.first ?? .spliced([.text("nil")])
 		default:
 			configurationType = .tuple(captured.map { TypeDescription.TupleElement(label: nil, $0.property.typeDescription) })
 			var segments = [ValueSegment.text("(")]
-			for (position, read) in handed.enumerated() {
-				segments.append(.value(.read(read)))
+			for (position, value) in handed.enumerated() {
+				segments.append(.value(value))
 				segments.append(.text(position == handed.count - 1 ? ")" : ", "))
 			}
 			value = .spliced(segments)

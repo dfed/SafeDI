@@ -2806,7 +2806,7 @@ struct NodeRecords: Sendable {
 			var children = [GeneratedCode]()
 			// A place that captures labels binds them first, of the place its function returned to or entered.
 			if cycleVariantIndex[Int(variant)] != nil, let captured = capturedParameters(of: variant) {
-				for place in Self.capturedLabelBindings(of: captured) {
+				for place in Self.capturedLabelBindings(of: captured, declaredBy: world.declaration(of: variant), in: world) {
 					children.append(.indented(place, by: indentation))
 				}
 			}
@@ -2863,7 +2863,8 @@ struct NodeRecords: Sendable {
 					)
 					// A call of a member whose world's places capture labels enters the member's place, or returns to it.
 					if let captured = capturedParameters(of: callee), case var .closer(closer) = record {
-						let handed = Self.cycleArguments(of: captured, lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 }.map { argument in call.map { argumentPassingNilWhereNothingIsAvailable(argument, at: $0, inBodyOf: variant, parameters: twoWaysParameters(of:)) } ?? argument }
+						let reads = Self.cycleArguments(of: captured, lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 }.map { argument in call.map { argumentPassingNilWhereNothingIsAvailable(argument, at: $0, inBodyOf: variant, parameters: twoWaysParameters(of:)) } ?? argument }
+						let handed = Self.capturedValuesHanded(reads: reads, captured: captured, byCallerCapturing: cycleVariantIndex[Int(variant)] != nil ? capturedParameters(of: variant) ?? [] : [], building: builtDeclaration, from: world.declaration(of: variant), in: world)
 						closer.passedArguments = [Self.capturedPlacesArgument(slot: index, captured: captured, handed: handed, takesPlaces: cycleVariantIndex[Int(variant)] != nil)]
 						record = .closer(closer)
 					}
