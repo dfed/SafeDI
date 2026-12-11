@@ -348,6 +348,19 @@ extension TypeKeyLayout {
 				}
 			}
 		}
+		// The lazy wrappers calls hold for each label: where calls hold two, as a cycle whose members declare it once as a
+		// `LazilyInstantiated` and once as a `SendableLazilyInstantiated`, every function takes the value.
+		var wrappersHeld = [String: Set<String>]()
+		for owner in membersByClass.indices.dropFirst() {
+			for label in reads[membersByClass[owner][0]] where outcomes[owner][label] == .passed {
+				for site in callSitesByClass[owner] where !everyMemberPassesNil(label, inClass: site.owner, at: site.index) {
+					let name = nameRead(label, byCallInClass: site.owner, at: site.index)
+					if let type = type(of: typeLookUp(name, inClass: site.owner, before: site.index), label: name)?.unwrapped, type.lazilyInstantiatedInstanceType != nil {
+						wrappersHeld[label, default: []].insert(type.asSource)
+					}
+				}
+			}
+		}
 		for _ in 0..<16 {
 			var changed = false
 			for owner in membersByClass.indices.dropFirst() {
@@ -357,8 +370,13 @@ extension TypeKeyLayout {
 					// A type set here can complete a class that passes this parameter on and was typed before it in this pass,
 					// so setting one asks for another pass, as the calls' combined types below do.
 					if let parameter = variantParameter(labeled: label, inClass: owner) {
-						changed = changed || parameterTypes[owner][label]?.asSource != parameter.typeDescription.asSource
-						parameterTypes[owner][label] = parameter.typeDescription
+						// A parameter the class's text reads, as a seam's fill or a text place does, keeps the value's type, which the
+						// text spells (`cycleParameterTypesReadAsText`).
+						let taken = cycleParameterTypesReadAsText[owner][label] == nil && !labelsTypedAsDeclared[owner].contains(label) && wrappersHeld[label, default: []].count == 1
+							? wrapperPassed(label, inClass: owner, ofValue: parameter.typeDescription) ?? parameter.typeDescription
+							: parameter.typeDescription
+						changed = changed || parameterTypes[owner][label]?.asSource != taken.asSource
+						parameterTypes[owner][label] = taken
 					} else if let cycleParameterType = cycleParameterTypesReadAsText[owner][label] {
 						// Each call passes the value or its wrapper's instance (`spelledArgument(_:passing:to:)`).
 						changed = changed || parameterTypes[owner][label]?.asSource != cycleParameterType.asSource
@@ -428,6 +446,24 @@ extension TypeKeyLayout {
 			}
 		}
 		return true
+	}
+
+	/// The lazy wrapper of `value` a call of class `owner` holds for `label`, where every call that holds one in the layout
+	/// holds the same wrapper: the function takes it in place of the value, as 2.4.5 takes a lazy cycle's
+	/// parameter wherever any call holds a lazy wrapper of it, so the value is created at its first read and a call that
+	/// holds the value passes it wrapped. `nil` for an optional value, or where no call holds one.
+	func wrapperPassed(_ label: String, inClass owner: Int, ofValue value: TypeDescription) -> TypeDescription? {
+		// An optional value, which an only-if-available read takes, stays the value: 2.4.5 passes the wrapper's instance
+		// along such a cycle, creating it where the call that holds the wrapper is made.
+		guard !value.isOptional else { return nil }
+		// The caller checks that every call holding a wrapper of the label holds the same one (`wrappersHeld`).
+		for site in callSitesByClass[owner] where !everyMemberPassesNil(label, inClass: site.owner, at: site.index) {
+			let name = nameRead(label, byCallInClass: site.owner, at: site.index)
+			if let type = type(of: typeLookUp(name, inClass: site.owner, before: site.index), label: name)?.unwrapped, type.lazilyInstantiatedInstanceType == value {
+				return type
+			}
+		}
+		return nil
 	}
 
 	/// The parameter labeled `label` of the variant of the per-type plan among the members of class `owner`, if any.
