@@ -1332,6 +1332,19 @@ extension NodeRecords {
 				return PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .passedArgument(parameterName), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 			}
 		}
+		// A rebinding of the member itself hands this function, too, what its rebindings of its mates take, as it was handed it.
+		let mateParameters = rebindings.filter { $0.property.label != property.label }.flatMap { rebinding in
+			rebinding.passedArguments.compactMap { argument -> PassedArgument? in
+				guard case let .passedArgument(parameterName) = argument.value else { return nil }
+				return PassedArgument(parameterName: parameterName, type: argument.type, value: .passedArgument(parameterName), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+			}
+		}
+		for index in rebindings.indices where rebindings[index].property.label == property.label && !rebindings[index].passedArguments.isEmpty {
+			let passedNames = Set(rebindings[index].passedArguments.map(\.parameterName))
+			// The call hands the parameters in the order the function declares them.
+			let positions = Dictionary(bindingArguments.enumerated().map { ($1.parameterName, $0) }, uniquingKeysWith: { first, _ in first })
+			rebindings[index].passedArguments = (rebindings[index].passedArguments + mateParameters.filter { !passedNames.contains($0.parameterName) }).sorted { positions[$0.parameterName, default: .max] < positions[$1.parameterName, default: .max] }
+		}
 		let reboundLabels = Set(rebindings.map(\.property.label))
 		// The function makes the mates again before its returned call, which passes each such label what the function binds
 		// rather than what the body held at the call, `nil` before a mate placed after it.

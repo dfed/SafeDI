@@ -3202,10 +3202,35 @@ struct NodeRecords: Sendable {
 				// function (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:in:)`):
 				// the variant's own function hands its rebinding of the variant what it was itself handed, after what its loop
 				// rebinding hands the member (`loopRebindings`).
-				for rebinding in receivedFunctionRebindingsByBody[parent]?[member] ?? [] where !rebinding.passedArguments.isEmpty {
-					guard rebinding.property.label == world.property(of: declaration)?.label else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
-					call.passedArguments += rebinding.passedArguments.map { argument in
-						PassedArgument(parameterName: Self.receivedFunctionParameterName(of: argument, rebinding: rebinding.property.label), type: argument.type, value: .passedArgument(argument.parameterName), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+				// A rebinding of the member itself hands the member's function the same values at each level of the loop
+				// (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:bindsNothing:in:)`),
+				// which the variant's function hands it as the parent's body does: a value read of what the body holds under another
+				// name the variant's function takes reads the variant's parameter instead. The arguments follow the function's
+				// parameters, in the order of its rebindings.
+				let rebindings = receivedFunctionRebindingsByBody[parent]?[member] ?? []
+				let variantArguments = rebindings.filter { $0.property.label == world.property(of: declaration)?.label }.flatMap(\.passedArguments)
+				let variantTakes = Set(variantArguments.map(\.parameterName))
+				for rebinding in rebindings where !rebinding.passedArguments.isEmpty {
+					if rebinding.property.label == property.label {
+						let namesApart = Set(rebinding.passedArguments.map { Self.receivedFunctionParameterName(of: $0, rebinding: property.label) })
+						let handedByParent = Self.mockOverridesOfChildren(of: world.declaration(of: parent), in: world, slots: enteredSlots)
+						let readAsVariantTakes = variantArguments.compactMap { argument -> (name: String, replacement: String)? in
+							guard case let .passedArgument(name) = argument.value.resolvingHandedToChildrenByPlacingBody(to: handedByParent) else { return nil }
+							return (name, argument.parameterName)
+						}
+						for argument in rebinding.passedArguments where !namesApart.contains(argument.parameterName) {
+							var value = argument.value
+							for (name, replacement) in readAsVariantTakes {
+								value = value.readingPassedArgument(name, as: replacement)
+							}
+							guard value.passedArgumentNames.allSatisfy(variantTakes.contains) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+							call.passedArguments.append(PassedArgument(parameterName: Self.receivedFunctionParameterName(of: argument, rebinding: property.label), type: argument.type, value: value, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions))
+						}
+					} else {
+						guard rebinding.property.label == world.property(of: declaration)?.label else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+						call.passedArguments += rebinding.passedArguments.map { argument in
+							PassedArgument(parameterName: Self.receivedFunctionParameterName(of: argument, rebinding: rebinding.property.label), type: argument.type, value: .passedArgument(argument.parameterName), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+						}
 					}
 				}
 				calls[member] = call
