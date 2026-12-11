@@ -556,8 +556,9 @@ extension NodeRecords {
 	/// (`SeamSignature.Hole.pathBeforePropertyInItsFill`): the seam that holds the hole, where the called seam passes it up,
 	/// and the properties from that seam's root to the hole's owner. A call's fills are its edges after its properties'.
 	/// - Parameter isEdge: Whether the edge to `declaration` at the offset given is the one the path takes. A path that
-	///   reaches the fill along its one parent takes its first edge to it; a fill shared by two holes of the call, one built
-	///   in a `@Sendable` function and one not, is two variants, each its own edge's (`NodeRecords+SeamHolePaths`).
+	///   reaches the fill along its one parent takes its first edge to it; a walk of the paths to holes reached along several
+	///   takes the edge of the body's entry it walks, or its case's first fill's, since two fills of one call can be one
+	///   variant (`NodeRecords.pathEdgeOffsets(ofEntriesFollowing:from:in:)`).
 	static func sitePathSegment(to declaration: DeclarationID, building property: Property, from parent: DeclarationID, in world: some NodeRecordVariantFacts, isEdge: (_ edgeOffset: Int) -> Bool) -> [Property] {
 		let scope = world.scope(of: parent)
 		let edges = world.edges(from: parent)
@@ -728,7 +729,10 @@ extension NodeRecords {
 	/// `T` closes on the `T` above it. Both are values of the one scope type of `T`'s level, so the function takes one
 	/// closure from what it holds to that type, and each call makes the closure from what it holds: from the payload its
 	/// edge binds, or from the payload it holds itself. A call that holds neither takes the closure from its own callers
-	/// (`edgeBindingParametersByVariant`'s fold).
+	/// (`edgeBindingParametersByVariant`'s fold). A function that holds `T`'s payload, which a call from a function that
+	/// takes the closure binds, takes the closure too and hands it on, so that each lap makes `T`'s payload from its own
+	/// values where the one function is also called apart from the loop, whose call makes the closure from the payload it
+	/// binds for `T`, unless that call's body also makes the closure from `C`'s payload, which would declare it twice.
 	struct SeamPayloadMaker {
 		/// The binding of the payload the function makes, as its tree binds it on the edge to the call.
 		let binding: SeamHoles.ValuesBinding
