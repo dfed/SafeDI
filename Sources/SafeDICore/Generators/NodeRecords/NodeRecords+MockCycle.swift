@@ -199,11 +199,28 @@ extension NodeRecords {
 			let firstParent = world.parents(of: declaration).first?.parent ?? world.rootDeclaration
 			let firstParentsRead = mockIsLeftOutRead(of: declaration, builtBy: firstParent, in: world, slots: slots)
 			let read = mockIsLeftOutRead(of: declaration, builtBy: parent, in: world, slots: slots)
-			guard read != firstParentsRead else { return code }
+			// A parent whose own place may be entered left out hands a new configuration there, as a call that takes the places
+			// does (`mockArgumentsHanded(to:labeled:by:in:slots:)`): its own configuration would be made, and every default
+			// it holds evaluated, for a place whose construction reads none of it. A deliberate gap: a node built in a
+			// `@Sendable` function of its own reads a local its parent's body binds, outside the function, to the field of the
+			// configuration (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`), which the
+			// choice cannot read inside that function, so it keeps the field.
+			let parentMayBeEnteredLeftOut = slots.mayBeEnteredLeftOutByDeclaration[Int(parent)] && !built.isSendable
+			guard read != firstParentsRead || parentMayBeEnteredLeftOut else { return code }
+			let configurationType = mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)
 			built.passedArguments = built.passedArguments.map { argument in
-				argument.parameterName == ReservedName.mockIsLeftOutParameterName
-					? PassedArgument(parameterName: argument.parameterName, type: argument.type, value: read, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
-					: argument
+				if argument.parameterName == ReservedName.mockIsLeftOutParameterName {
+					PassedArgument(parameterName: argument.parameterName, type: argument.type, value: read, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+				} else if parentMayBeEnteredLeftOut, argument.parameterName == ReservedName.mockOverridesParameterName {
+					PassedArgument(
+						parameterName: argument.parameterName,
+						type: argument.type,
+						value: .choice(byMember: ReservedName.mockEnteredIsLeftOutMemberName, of: .passedArgument(ReservedName.mockEnteredPlacesParameterName), whenSet: .emptyInitialization(configurationType), otherwise: argument.value),
+						staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions,
+					)
+				} else {
+					argument
+				}
 			}
 			return .place(plan.with(record: .built(built)))
 		}

@@ -257,7 +257,9 @@ struct MockEnteredSlots: Sendable {
 		// configuration (`readsLeftOutAsParameterByDeclaration`), and builds with its initializer's defaults where it was, as
 		// 2.4.6 builds it. Whether a subtree is quiet is found once per declaration, each edge followed once.
 		var readsLeftOutAsParameter = [Bool](repeating: false, count: world.declarationCount)
-		if !isInsideSendableFunction.isEmpty {
+		// A public mock's node reads the local its configuration is read into before a `@Sendable` function
+		// (`publicMockSendableBindingPlaces(of:record:in:slots:)`), which the flag is not laid out beside: it takes the places.
+		if !isInsideSendableFunction.isEmpty, world.mockRootNames.publicMock == nil {
 			var isQuiet = [Bool?](repeating: nil, count: world.declarationCount)
 			func isQuietSubtree(_ top: DeclarationID) -> Bool {
 				var pending = [(declaration: top, isExpanded: false)]
