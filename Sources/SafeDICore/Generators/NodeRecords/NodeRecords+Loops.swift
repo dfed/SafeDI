@@ -1000,9 +1000,10 @@ extension NodeRecords {
 				let fieldName = levelFieldLabel(of: member, property: property, in: world, levels: levels).spelledAsMemberDeclarationName
 				let readsFieldOfOptionalHome = optionalHome && !fieldIsNilWhereLeftOut
 				let entered = mockEnteredPlacesArgument(to: member, handing: .spliced([.text(readsFieldOfOptionalHome ? "$0.\(fieldName)" : "$0")]), ownFieldLeftOut: false, from: held, in: world, slots: slots)
+				// A member a closure overrides has no configuration (`mockEnteredPlacesArgument`): left out, it is handed none.
 				let enteredLeftOut = mockEnteredPlacesArgument(
 					to: member,
-					handing: .emptyInitialization(configurationType),
+					handing: isConfigured(member, in: world) ? .emptyInitialization(configurationType) : .spliced([.text("nil")]),
 					ownFieldLeftOut: true,
 					from: slots.mayBeEnteredLeftOutByDeclaration[Int(member)] ? .member(ReservedName.mockEnteredLeavingOutMemberName, of: held) : held,
 					in: world,

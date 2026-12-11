@@ -901,6 +901,209 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		""")
 	}
 
+	/// The mock root `Root` homes the loop of `A` and `B` that `L` and `X` enter, and builds `A`, `B` and `L` itself. `A` and
+	/// `B` take none of the places the world's cycles enter, so they read the struct the root hands them as it is, never
+	/// through its optional: the root is no optional home of that struct, where it was one before and its members read an
+	/// optional they cannot read, which does not compile.
+	@Test
+	mutating func mock_readsLoopStructOfMockRootAsIs_whenRootHomesLoopMembersTakingNoEnteredPlaces() async throws {
+		let fixture = """
+		public final class Stamp {
+		    public init() {}
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(t0Builder: Instantiator<T0>, aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, xBuilder: Instantiator<X>, lBuilder: Instantiator<L>, stamp: Stamp = Stamp()) {
+		        self.lBuilder = lBuilder
+		        self.t0Builder = t0Builder
+		        self.aBuilder = aBuilder
+		        self.bBuilder = bBuilder
+		        self.xBuilder = xBuilder
+		        self.stamp = stamp
+		    }
+		    @Instantiated let t0Builder: Instantiator<T0>
+		    @Instantiated let aBuilder: Instantiator<A>
+		    @Instantiated let bBuilder: Instantiator<B>
+		    @Instantiated let xBuilder: Instantiator<X>
+		    @Instantiated let lBuilder: Instantiator<L>
+		    let stamp: Stamp
+		}
+
+		@Instantiable
+		public final class T0: Instantiable {
+		    public init(stamp: Stamp = Stamp()) {
+		        self.stamp = stamp
+		    }
+		    let stamp: Stamp
+		}
+
+		@Instantiable
+		public final class A: Instantiable {
+		    public init(bBuilder: Instantiator<B>) {
+		        self.bBuilder = bBuilder
+		    }
+		    @Received let bBuilder: Instantiator<B>
+		}
+
+		@Instantiable
+		public final class B: Instantiable {
+		    public init(aBuilder: Instantiator<A>) {
+		        self.aBuilder = aBuilder
+		    }
+		    @Received let aBuilder: Instantiator<A>
+		}
+
+		@Instantiable
+		public final class L: Instantiable {
+		    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, xBuilder: Instantiator<X>, stamp: Stamp = Stamp()) {
+		        self.aBuilder = aBuilder
+		        self.bBuilder = bBuilder
+		        self.xBuilder = xBuilder
+		        self.stamp = stamp
+		    }
+		    @Instantiated let aBuilder: Instantiator<A>
+		    @Instantiated let bBuilder: Instantiator<B>
+		    @Instantiated let xBuilder: Instantiator<X>
+		    let stamp: Stamp
+		}
+
+		@Instantiable
+		public final class X: Instantiable {
+		    public init(lBuilder: Instantiator<L>) {
+		        self.lBuilder = lBuilder
+		    }
+		    @Instantiated let lBuilder: Instantiator<L>
+		}
+		"""
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.isLaidOutFromNodeRecords)" }.sorted() == ["Root true"])
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Fixture.swift": fixture], generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "L takes its override's Stamp", expression: "{ let stamp = Stamp(); return Root.mock(safeDIOverrides: .init(lBuilder: .init(stamp: stamp))).lBuilder.instantiate().stamp === stamp }()"),
+				DifferentialValueProbe(name: "the L an X beneath L builds takes the same override's Stamp", expression: "{ let stamp = Stamp(); return Root.mock(safeDIOverrides: .init(lBuilder: .init(stamp: stamp))).lBuilder.instantiate().xBuilder.instantiate().lBuilder.instantiate().stamp === stamp }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe L takes its override's Stamp
+		Bool true
+		probe the L an X beneath L builds takes the same override's Stamp
+		Bool true
+
+		""")
+	}
+
+	/// As above, where `A` also takes a default `Stamp`, so it has a configuration and `B` has none. Left out, `B`, which a
+	/// closure overrides, is handed no configuration (`nil`), where it was handed an empty configuration of a type it does
+	/// not have, which does not compile.
+	@Test
+	mutating func mock_handsLeftOutMemberNoConfiguration_whenLoopMemberOfMockRootHasNone() async throws {
+		let fixture = """
+		public final class Stamp {
+		    public init() {}
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(t0Builder: Instantiator<T0>, aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, xBuilder: Instantiator<X>, lBuilder: Instantiator<L>, stamp: Stamp = Stamp()) {
+		        self.lBuilder = lBuilder
+		        self.t0Builder = t0Builder
+		        self.aBuilder = aBuilder
+		        self.bBuilder = bBuilder
+		        self.xBuilder = xBuilder
+		        self.stamp = stamp
+		    }
+		    @Instantiated let t0Builder: Instantiator<T0>
+		    @Instantiated let aBuilder: Instantiator<A>
+		    @Instantiated let bBuilder: Instantiator<B>
+		    @Instantiated let xBuilder: Instantiator<X>
+		    @Instantiated let lBuilder: Instantiator<L>
+		    let stamp: Stamp
+		}
+
+		@Instantiable
+		public final class T0: Instantiable {
+		    public init(stamp: Stamp = Stamp()) {
+		        self.stamp = stamp
+		    }
+		    let stamp: Stamp
+		}
+
+		@Instantiable
+		public final class A: Instantiable {
+		    public init(bBuilder: Instantiator<B>, stamp: Stamp = Stamp()) {
+		        self.bBuilder = bBuilder
+		        self.stamp = stamp
+		    }
+		    @Received let bBuilder: Instantiator<B>
+		    let stamp: Stamp
+		}
+
+		@Instantiable
+		public final class B: Instantiable {
+		    public init(aBuilder: Instantiator<A>) {
+		        self.aBuilder = aBuilder
+		    }
+		    @Received let aBuilder: Instantiator<A>
+		}
+
+		@Instantiable
+		public final class L: Instantiable {
+		    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, xBuilder: Instantiator<X>, stamp: Stamp = Stamp()) {
+		        self.aBuilder = aBuilder
+		        self.bBuilder = bBuilder
+		        self.xBuilder = xBuilder
+		        self.stamp = stamp
+		    }
+		    @Instantiated let aBuilder: Instantiator<A>
+		    @Instantiated let bBuilder: Instantiator<B>
+		    @Instantiated let xBuilder: Instantiator<X>
+		    let stamp: Stamp
+		}
+
+		@Instantiable
+		public final class X: Instantiable {
+		    public init(lBuilder: Instantiator<L>) {
+		        self.lBuilder = lBuilder
+		    }
+		    @Instantiated let lBuilder: Instantiator<L>
+		}
+		"""
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.isLaidOutFromNodeRecords)" }.sorted() == ["Root true"])
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Fixture.swift": fixture], generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "L takes its override's Stamp", expression: "{ let stamp = Stamp(); return Root.mock(safeDIOverrides: .init(lBuilder: .init(stamp: stamp))).lBuilder.instantiate().stamp === stamp }()"),
+				DifferentialValueProbe(name: "the L an X beneath L builds takes the same override's Stamp", expression: "{ let stamp = Stamp(); return Root.mock(safeDIOverrides: .init(lBuilder: .init(stamp: stamp))).lBuilder.instantiate().xBuilder.instantiate().lBuilder.instantiate().stamp === stamp }()"),
+				DifferentialValueProbe(name: "A built by L takes its override's Stamp", expression: "{ let stamp = Stamp(); return Root.mock(safeDIOverrides: .init(lBuilder: .init(aBuilder: .init(stamp: stamp)))).lBuilder.instantiate().aBuilder.instantiate().stamp === stamp }()"),
+				DifferentialValueProbe(name: "A built by L's B takes the same override's Stamp", expression: "{ let stamp = Stamp(); return Root.mock(safeDIOverrides: .init(lBuilder: .init(aBuilder: .init(stamp: stamp)))).lBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().stamp === stamp }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe L takes its override's Stamp
+		Bool true
+		probe the L an X beneath L builds takes the same override's Stamp
+		Bool true
+		probe A built by L takes its override's Stamp
+		Bool true
+		probe A built by L's B takes the same override's Stamp
+		Bool true
+
+		""")
+	}
+
 	/// A loop of plain builders whose home is the mock root `T7`, where `T9`, built by the root itself, leaves out its edge
 	/// back to `T7`, and every member takes a default with a side effect. No place of `t7Builder` is above `T9`, since `T7`
 	/// is the root's own type, so `T8`, which `T9` builds beside that edge, makes `T7` again from the field `T9` hands, as
