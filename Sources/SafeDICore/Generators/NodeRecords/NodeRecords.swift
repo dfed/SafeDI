@@ -1580,6 +1580,9 @@ struct NodeRecords: Sendable {
 		var records = [PlaceRecord?](repeating: nil, count: world.variantCount)
 		var typesDeclaredEscaping = [Set<TypeDescription>](repeating: [], count: world.variantCount)
 		var closedOnFromSendableFunction = [Set<VariantID>](repeating: [], count: world.variantCount)
+		// The variants a `@Sendable` function's closer closes on. Variants built alike share one function, so a closer can
+		// close on one that is not above it, which `closedOnFromSendableFunction` (handed only down the walk) never reaches:
+		// that variant's function is `@Sendable` too.
 		var closedOnBySendableCloser = Set<VariantID>()
 		for bodyEntries in entries {
 			for case let .closer(closingOn: callee, building: builtDeclaration) in bodyEntries where Self.buildsInSendableFunction(builtDeclaration, in: world) {
