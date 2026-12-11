@@ -168,9 +168,10 @@ extension NodeRecords {
 			   declaredFillKeys.insert(fill.facts.key).inserted
 			{
 				let typesEscaping = typesDeclaredEscapingOf(fill.facts.declaration)
-				// A call built in a `@Sendable` function cannot call a plain function the root declares around it: its fill builds
-				// a call its tree closes on again in its place (`reenteredCalls`), naming this call's own functions.
-				let outside = construction.isSendable ? [] : functionsClosedOnOutsideOf(variant)
+				// A place laid out inside a `@Sendable` function cannot call a plain function the root declares around the call: where
+				// the call is built in one, or its fill is one (a `@Sendable` function in the fill's tree refers to it), the fill
+				// builds a call its tree closes on again in its place (`reenteredCalls`), naming this call's own functions.
+				let outside = construction.isSendable || fill.signature.isSendable ? [] : functionsClosedOnOutsideOf(variant)
 				// A fill whose tree builds a call enclosing this one again declares that call in its place too, naming that call's
 				// dispatchers, declared around this call: the call's own record wins where the two share a function's name.
 				let fillReenteredCalls = try reenteredCallsClosedOnBy(variant).get().merging(reenteredCalls) { _, own in own }
