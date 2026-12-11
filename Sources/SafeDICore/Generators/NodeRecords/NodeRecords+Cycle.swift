@@ -58,14 +58,47 @@ extension NodeRecords {
 		}
 	}
 
-	/// Whether `fill`, a fill of the seam call `call`, and `closedOnFill`, a fill of the seam call `closedOnCall` above it,
-	/// fill the same place of the same seam: only there does the call's dispatcher re-enter the closed-on fill's function
-	/// by name. A fill of another seam's place, or of another place of the seam, is built afresh beneath the call, as
-	/// 2.4.5 builds each call's fill from its own function.
-	static func fillsSamePlace(_ closedOnFill: DeclarationID, ofCall closedOnCall: DeclarationID, as fill: DeclarationID, ofCall call: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
-		world.scope(of: closedOnCall).seamCall != nil
-			&& world.scope(of: closedOnCall).instantiable.concreteInstantiable == world.scope(of: call).instantiable.concreteInstantiable
-			&& world.property(of: closedOnFill)?.label == world.property(of: fill)?.label
+	/// Whether `fill`, a fill of the seam call `call`, closes on `closedOnFill`, a fill of the seam call `closedOnCall` above
+	/// it, whose function the call's dispatcher then re-enters by name. A fill of the same place of the same seam does: the
+	/// dispatcher names the closed-on fill's function. So does a fill of another place where `call`'s seam is among
+	/// `seamsCalledOutsideFills` and both fills read nothing from above but the label each fills: the dispatcher names the
+	/// call's own fill function, which a call of the seam outside every fill declares, and the fill's tree builds what that
+	/// function builds, as 2.4.5 declares each call's fill once at the root's top. Any other fill is built afresh beneath
+	/// the call, as 2.4.5 builds each call's fill from its own function: a fill of another seam's place, or of another place
+	/// of the seam, built only inside fills, whose function no call declares, or one that reads a label its place answers.
+	static func closesOnFill(_ closedOnFill: DeclarationID, ofCall closedOnCall: DeclarationID, as fill: DeclarationID, ofCall call: DeclarationID, seamsCalledOutsideFills: Set<TypeDescription>, in world: some NodeRecordVariantFacts) -> Bool {
+		guard world.scope(of: closedOnCall).seamCall != nil else { return false }
+		let seam = world.scope(of: call).instantiable.concreteInstantiable
+		if world.scope(of: closedOnCall).instantiable.concreteInstantiable == seam, world.property(of: closedOnFill)?.label == world.property(of: fill)?.label {
+			return true
+		} else {
+			return seamsCalledOutsideFills.contains(seam) && readsOnlyItsOwnLabel(fill, in: world) && readsOnlyItsOwnLabel(closedOnFill, in: world)
+		}
+	}
+
+	/// Whether the tree of `fill` reads nothing from above it but the label it fills, which a cycle through the fill reads.
+	static func readsOnlyItsOwnLabel(_ fill: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
+		let ownLabel = world.property(of: fill)?.label
+		return world.reads(of: fill).allSatisfy { read in
+			let label = world.read(read).label
+			return label >= 0 && world.text(ofLabel: label) == ownLabel
+		}
+	}
+
+	/// The seams a call reached from the root along a route that enters no fill calls: each such call declares its fills'
+	/// functions, which a call of the seam inside a fill may name (`closesOnFill`).
+	static func seamsCalledOutsideFills(in world: some NodeRecordVariantFacts) -> Set<TypeDescription> {
+		var seams = Set<TypeDescription>()
+		var isReached = Set<DeclarationID>()
+		var pending = [world.rootDeclaration]
+		while let declaration = pending.popLast() {
+			guard isReached.insert(declaration).inserted else { continue }
+			if world.scope(of: declaration).seamCall != nil {
+				seams.insert(world.scope(of: declaration).instantiable.concreteInstantiable)
+			}
+			pending.append(contentsOf: world.edges(from: declaration).filter { world.construction(of: $0) != .fill })
+		}
+		return seams
 	}
 
 	/// The labels `declaration`'s body declares: what it instantiates, what it is forwarded and the names it gives aliases.

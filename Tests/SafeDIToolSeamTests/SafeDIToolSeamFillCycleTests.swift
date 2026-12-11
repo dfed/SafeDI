@@ -515,6 +515,65 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 		#expect(messages == ["SafeDI cannot yet generate code for `Root`: seam-world root tree (kind fill). Please file an issue with this graph."])
 	}
 
+	// MARK: A seam call inside another seam's fill, of a seam a route outside the fills calls too
+
+	// `Live` fills both `Home`'s and `Other`'s `api` and builds `Other`, which `Root` builds too: `Other`'s call inside
+	// `Home`'s fill names the fill function `Root`'s call of `Other` declares at the root's top, as 2.4.5 declares each
+	// call's fill once there, rather than declaring carriers of its own that the fill's shared body cannot reach.
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsSeamCallInsideAnotherSeamsFill_whenRootBuildsBuilderOfThatSeamUnderFillsLabel() async throws {
+		try await expectFillBuildsVisibleBuildsValues(
+			feature: Self.homeAndOtherFeature,
+			fulfillers: [Self.fulfilling("Live", "Api", ["@Instantiated public let otherBuilder: Instantiator<Other>"])],
+			root: seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let home: Home", "@Instantiated public let otherBuilder: Instantiator<Other>"]),
+			probe: "{ () -> Any in\n\tlet root = Root()\n\tlet other = root.otherBuilder.instantiate()\n\treturn (root, other, (root.home.api as! Live).otherBuilder.instantiate(), (other.api as! Live).otherBuilder.instantiate())\n}()",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsSeamCallInsideAnotherSeamsFill_whenRootBuildsThatSeamUnderAnotherLabel() async throws {
+		// As above, where `Live` builds `Other` through `B`, under a label `Root` does not build it under.
+		try await expectFillBuildsVisibleBuildsValues(
+			feature: Self.homeAndOtherFeature,
+			fulfillers: [
+				Self.fulfilling("Live", "Api", ["@Instantiated public let bBuilder: Instantiator<B>"]),
+				seamFixtureType(named: "B", declarations: ["@Instantiated public let otherBuilder: Instantiator<Other>"]),
+			],
+			root: seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let home: Home", "@Instantiated public let other: Other"]),
+			probe: "{ () -> Any in\n\tlet root = Root()\n\tlet other = (root.home.api as! Live).bBuilder.instantiate().otherBuilder.instantiate()\n\treturn (root, other, (other.api as! Live).bBuilder.instantiate(), (root.other.api as! Live).bBuilder.instantiate())\n}()",
+		)
+	}
+
+	// MARK: A fill's shared body holding a call that re-enters its own call's levels
+
+	// `Impl` fills both of `HoleSeam`'s holes and builds `HoleSeam`, which `Root` calls and `HoleBoth`'s tree calls again,
+	// naming its fills apart there: the root keeps `HoleSeam`'s dispatcher where each call declares it, so the fills' shared
+	// bodies, whose call of `HoleSeam` names that dispatcher, are kept beside it, as 2.4.5 writes them.
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsFillsSharedBodyBesideItsCallsDispatcher_whenFillBuildsTheSeamAgainAndAnotherSeamCallsIt() async throws {
+		try await expectFillBuildsVisibleBuildsValues(
+			feature: [
+				"public protocol Service {}",
+				seamFixtureType(named: "HoleSeam", isSeam: true, declarations: ["@Instantiated public let service: any Service", "@Instantiated public let other: any Service"]),
+				seamFixtureType(named: "HoleBoth", isSeam: true, declarations: ["@Instantiated public let holeSeam: HoleSeam"]),
+			],
+			fulfillers: [Self.fulfilling("Impl", "Service", ["@Instantiated public let holeSeamBuilder: Instantiator<HoleSeam>"])],
+			root: seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let holeSeam: HoleSeam", "@Instantiated public let holeBoth: HoleBoth"]),
+			probe: "{ () -> Any in\n\tlet root = Root()\n\treturn (root, (root.holeSeam.service as! Impl).holeSeamBuilder.instantiate(), (root.holeBoth.holeSeam.other as! Impl).holeSeamBuilder.instantiate())\n}()",
+		)
+	}
+
+	private static let homeAndOtherFeature = [
+		"public protocol Api {}",
+		seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated public let api: any Api"]),
+		seamFixtureType(named: "Other", isSeam: true, declarations: ["@Instantiated public let api: any Api"]),
+	]
+
 	private static let signedInFeature = [
 		"public protocol Router {}",
 		seamFixtureType(named: "AScreen", declarations: ["@Received public let signedIn: SignedIn"]),
