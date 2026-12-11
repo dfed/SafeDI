@@ -1321,6 +1321,183 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 		)
 	}
 
+	/// `D`'s public mock promotes the `Instantiator` of `D` its child `Leaf` receives, and the adopter's code in `App` passes
+	/// `mock()` one: `D`'s function, which makes `D` again, reads the passed `Instantiator` before building one, as `mock()`'s
+	/// own binding of it does.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsThePassedInstantiatorWhereDIsMadeAgain_whenAdopterPassesPublicMockAnInstantiatorOfItself() async throws {
+		try await expectOutput(
+			of: [
+				ModuleFixture(name: "Feat", packageName: "feat", swiftFileContent: [Self.promotingInstantiatorOfItself]),
+				ModuleFixture(name: "App", packageName: "app", swiftFileContent: [Self.adopterCallPassingInstantiatorOfItself], dependencies: ["Feat"]),
+			],
+			probes: [],
+			expected: [
+				"Feat": """
+				#if canImport(SafeDI)
+				import SafeDI
+				#endif
+
+				#if DEBUG
+				extension D {
+				    nonisolated public enum SafeDIMockScope_Api {
+				        nonisolated public struct leaf_Values {
+				            public let d: Instantiator<D>
+				        }
+
+				        nonisolated public struct d_Values {}
+
+				        nonisolated public enum Leaf_Scope {
+				            nonisolated public struct api_Values {}
+
+				            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+				                public let api: (api_Values) -> __safeDI_Built
+
+				                public init(api: @escaping (api_Values) -> __safeDI_Built) {
+				                    self.api = api
+				                }
+
+				                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+				                    self.init(api: { _ in __safeDI_builder() })
+				                }
+				            }
+				        }
+
+				        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+				            public let leaf: (leaf_Values) -> SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<__safeDI_Built>
+				            public let d: (d_Values) -> SafeDIMockScope_Api.__safeDI_Builder<__safeDI_Built>
+
+				            public init(leaf: @escaping (leaf_Values) -> SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<__safeDI_Built>, d: @escaping (d_Values) -> SafeDIMockScope_Api.__safeDI_Builder<__safeDI_Built>) {
+				                self.leaf = leaf
+				                self.d = d
+				            }
+
+				            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+				                self.init(leaf: { _ in .init(__safeDI_noScope: __safeDI_builder) }, d: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+				            }
+				        }
+				    }
+
+				    /// Overrides for the mock dependency tree.
+				    nonisolated public struct SafeDIOverrides {
+				        public init(
+				            d: __safeDI_Feat_D_MockConfiguration = .init(),
+				            leaf: ((any Api, Instantiator<D>) -> Leaf)? = nil
+				        ) {
+				            __safeDI_storage = __safeDI_Storage(
+				                d: d,
+				                leaf: leaf
+				            )
+				        }
+
+				        public var d: __safeDI_Feat_D_MockConfiguration { __safeDI_storage.d }
+				        public var leaf: ((any Api, Instantiator<D>) -> Leaf)? { __safeDI_storage.leaf }
+
+				        private let __safeDI_storage: __safeDI_Storage
+
+				        private final class __safeDI_Storage {
+				            init(
+				                d: __safeDI_Feat_D_MockConfiguration,
+				                leaf: ((any Api, Instantiator<D>) -> Leaf)?
+				            ) {
+				                self.d = d
+				                self.leaf = leaf
+				            }
+
+				            let d: __safeDI_Feat_D_MockConfiguration
+				            let leaf: ((any Api, Instantiator<D>) -> Leaf)?
+				        }
+				    }
+
+				    public static func mock(
+				        apiBuilder: @escaping () -> any Api,
+				        d: Instantiator<D>? = nil,
+				        safeDIOverrides: SafeDIOverrides = .init()
+				    ) -> D {
+				        D.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: apiBuilder), d: d, safeDIOverrides: safeDIOverrides)
+				    }
+
+				    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+				    public static func __safeDI_mock(
+				        apiBuilder __safeDI_apiBuilder: D.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
+				        d: Instantiator<D>? = nil,
+				        safeDIOverrides: SafeDIOverrides = .init()
+				    ) -> D {
+				        let __safeDI_apiBuilder_d = __safeDI_apiBuilder.d(SafeDIMockScope_Api.d_Values())
+				        func __safeDI_d(safeDIOverrides: __safeDI_Feat_D_MockConfiguration) -> D {
+				            let d = if let d { d } else { Instantiator<D> {
+				                __safeDI_d(safeDIOverrides: safeDIOverrides)
+				            } }
+				            let __safeDI_apiBuilder_leaf = __safeDI_apiBuilder_d.leaf(SafeDIMockScope_Api.leaf_Values(d: d))
+				            let leaf: Leaf = __safeDI_leaf(d: d, __safeDI_apiBuilder_leaf: __safeDI_apiBuilder_leaf, safeDIOverrides: safeDIOverrides.leaf)
+				            return D.__safeDI_init(leaf: leaf, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+				        }
+				        func __safeDI_leaf(d: Instantiator<D>, __safeDI_apiBuilder_leaf: SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<any Api>, safeDIOverrides: ((any Api, Instantiator<D>) -> Leaf)?) -> Leaf {
+				            let api: any Api = __safeDI_apiBuilder_leaf.api(SafeDIMockScope_Api.Leaf_Scope.api_Values())
+				            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api, d) } else { Leaf(api: api, d: d) }
+				        }
+				        let d = if let d { d } else { Instantiator<D> {
+				            __safeDI_d(safeDIOverrides: safeDIOverrides.d)
+				        } }
+				        let __safeDI_apiBuilder_leaf = __safeDI_apiBuilder.leaf(SafeDIMockScope_Api.leaf_Values(d: d))
+				        let leaf: Leaf = __safeDI_leaf(d: d, __safeDI_apiBuilder_leaf: __safeDI_apiBuilder_leaf, safeDIOverrides: safeDIOverrides.leaf)
+				        return D(leaf: leaf)
+				    }
+				}
+
+				extension D {
+				    public enum __safeDI_D_mock_410ED56A65A0ECCB {}
+				}
+				#endif
+
+				#if DEBUG
+				/// Configuration for how `D` is constructed within the public mock trees of module `Feat`.
+				nonisolated public struct __safeDI_Feat_D_MockConfiguration {
+				    public init(
+				        leaf: ((any Api, Instantiator<D>) -> Leaf)? = nil,
+				        _ safeDIBuilder: ((Leaf) -> D)? = nil
+				    ) {
+				        __safeDI_storage = __safeDI_Storage(
+				            leaf: leaf,
+				            safeDIBuilder: safeDIBuilder
+				        )
+				    }
+
+				    public var leaf: ((any Api, Instantiator<D>) -> Leaf)? { __safeDI_storage.leaf }
+				    /// Overrides how `D` is constructed. Parameters match the type’s initializer or custom mock method.
+				    public var safeDIBuilder: ((Leaf) -> D)? { __safeDI_storage.safeDIBuilder }
+
+				    private let __safeDI_storage: __safeDI_Storage
+
+				    private final class __safeDI_Storage {
+				        init(
+				            leaf: ((any Api, Instantiator<D>) -> Leaf)?,
+				            safeDIBuilder: ((Leaf) -> D)?
+				        ) {
+				            self.leaf = leaf
+				            self.safeDIBuilder = safeDIBuilder
+				        }
+
+				        let leaf: ((any Api, Instantiator<D>) -> Leaf)?
+				        let safeDIBuilder: ((Leaf) -> D)?
+				    }
+				}
+
+				extension D {
+				    static func __safeDI_init(leaf: Leaf, safeDIBuilder: ((Leaf) -> D)?) -> D {
+				        if let safeDIBuilder { safeDIBuilder(leaf) } else { D(leaf: leaf) }
+				    }
+				}
+				#endif
+
+				""",
+			],
+		)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_takesAPlainBuilder_whenPublicMockPromotesAnInstantiatorOfItself() async throws {
@@ -5368,6 +5545,21 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 
 	func makeD() -> D {
 	    D.mock(apiBuilder: { StubApi() }, apiSendableBuilder: { StubApi() })
+	}
+	#endif
+	"""
+
+	/// The adopter's call of the public mock of `promotingInstantiatorOfItself`'s `D`, in another module, passing it an
+	/// `Instantiator` of `D`.
+	private static let adopterCallPassingInstantiatorOfItself = """
+	import Feat
+	import SafeDI
+
+	#if DEBUG
+	struct StubApi: Api {}
+
+	func makeD() -> D {
+	    D.mock(apiBuilder: { StubApi() }, d: Instantiator<D> { D.mock(apiBuilder: { StubApi() }) })
 	}
 	#endif
 	"""

@@ -1261,10 +1261,11 @@ extension NodeRecords {
 			closer.rebindsRenameAs = rebound.label == property.label || nameApart != nil ? nil : namesApartSeen[rebound.label]?[rebound.typeDescription].map { Property(label: $0, typeDescription: rebound.typeDescription) } ?? rebound
 			// A member a public mock's root promotes reads first the wrapper `mock()` takes, wherever it is made again, as the
 			// root's own binding of it does (`BuiltPlaceRecord.wrapperValueTriedFirst`).
-			// A member that makes only itself again, in a variant that takes no level of the loop, is a copy the root does not
-			// place: the root's copy takes the root's level, and the walk's copy nested in another level closes on that level's
-			// binding, never on the wrapper `mock()` takes.
-			let isRootsCopy = member != declaration || level != nil
+			// A member of a loop that makes only itself again, in a variant that takes no level of the loop, is a copy the root
+			// does not place: the root's copy takes the root's level, and the walk's copy nested in another level closes on that
+			// level's binding, never on the wrapper `mock()` takes. A member no level builds as a member of a loop, such as a
+			// public mock's type whose child receives a builder of it, has one copy, which reads the wrapper.
+			let isRootsCopy = member != declaration || level != nil || mockLoopLevels.loopLevelsByMember[member]?.isEmpty != false
 			if let publicMock = world.mockRootNames.publicMock, publicMock.promotedProperties.contains(declaredProperty), world.edges(from: world.rootDeclaration).contains(member), isRootsCopy {
 				closer.wrapperValueTriedFirst = publicMock.promotedParameterNames[declaredProperty] ?? property.label
 			}
