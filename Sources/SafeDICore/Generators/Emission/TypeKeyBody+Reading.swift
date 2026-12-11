@@ -96,6 +96,7 @@ extension TypeKeyLayout {
 						cycleArguments: built.callCycleArguments.map { keyed(pathValue(of: $0, inBody: body, before: position), label: $0.label, byKind: keysByKind) },
 						closedOnStatements: closed.statementKeys,
 						closedOnResolutions: closed.resolutions,
+						wrapperValueTriedFirst: built.wrapperValueTriedFirst,
 					)
 					passedArgumentsByCall[[body, position]] = built.passedArguments
 					if let view = viewsByKey[key] {

@@ -452,6 +452,135 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		""")
 	}
 
+	/// `Root` and `Holder` each build `Middle`, which builds `Inner`, which builds `Reader`, which receives `value` only if
+	/// available; `Holder` declares `value` as a `LazilyInstantiated`, and the root sees `mock()`'s override, so one function
+	/// per type serves both routes. `Middle`'s and `Inner`'s functions take `value` in the form `Reader` receives, the
+	/// wrapper: the root's call passes the wrapper `mock()` makes and `Holder`'s call its own `value`, unforced, as 2.4.5
+	/// hands `Reader` beneath `Holder` the `Holder`'s value (the value harness's `mock-holder-reader-gets-root-lazy-value`).
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesHolderItsOwnLazyValueThroughSharedFunctions_whenReaderBeneathTypeBuiltOnTwoRoutesReceivesValueOnlyIfAvailable() async throws {
+		let fixture = ["F0.swift": """
+			public protocol Value {}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+				public init(middleBuilder: Instantiator<Middle>, holder: Holder) { self.middleBuilder = middleBuilder; self.holder = holder }
+				@Instantiated let middleBuilder: Instantiator<Middle>
+				@Instantiated let holder: Holder
+			}
+
+			@Instantiable
+			public final class Holder: Instantiable {
+				public init(value: LazilyInstantiated<Value>, middleBuilder: Instantiator<Middle>) { self.value = value; self.middleBuilder = middleBuilder }
+				@Instantiated(fulfilledByType: "DefaultValue") let value: LazilyInstantiated<Value>
+				@Instantiated let middleBuilder: Instantiator<Middle>
+			}
+
+			@Instantiable
+			public final class Middle: Instantiable {
+				public init(innerBuilder: Instantiator<Inner>) { self.innerBuilder = innerBuilder }
+				@Instantiated let innerBuilder: Instantiator<Inner>
+			}
+
+			@Instantiable
+			public final class Inner: Instantiable {
+				public init(readerBuilder: Instantiator<Reader>) { self.readerBuilder = readerBuilder }
+				@Instantiated let readerBuilder: Instantiator<Reader>
+			}
+
+			@Instantiable
+			public final class Reader: Instantiable {
+				public init(value: LazilyInstantiated<Value>?) { self.value = value }
+				@Received(onlyIfAvailable: true) let value: LazilyInstantiated<Value>?
+			}
+
+			@Instantiable
+			public final class DefaultValue: Instantiable, Value {
+				public init() {}
+			}
+		"""]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["F0+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            middleBuilder: Middle.SafeDIMockConfiguration = .init(),
+		            holder: Holder.SafeDIMockConfiguration = .init(),
+		            value: Value? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                middleBuilder: middleBuilder,
+		                holder: holder
+		            )
+		            self.value = value
+		        }
+
+		        var middleBuilder: Middle.SafeDIMockConfiguration { __safeDI_storage.middleBuilder }
+		        var holder: Holder.SafeDIMockConfiguration { __safeDI_storage.holder }
+		        let value: Value?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                middleBuilder: Middle.SafeDIMockConfiguration,
+		                holder: Holder.SafeDIMockConfiguration
+		            ) {
+		                self.middleBuilder = middleBuilder
+		                self.holder = holder
+		            }
+
+		            let middleBuilder: Middle.SafeDIMockConfiguration
+		            let holder: Holder.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let value: Value? = safeDIOverrides.value
+		        let value_lazilyInstantiated = value.map { instance in LazilyInstantiated<Value> { instance } }
+		        func __safeDI_middleBuilder(value: LazilyInstantiated<Value>?, safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let innerBuilder = Instantiator<Inner> {
+		                __safeDI_innerBuilder(value: value, safeDIOverrides: safeDIOverrides.innerBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(innerBuilder) } else { Middle(innerBuilder: innerBuilder) }
+		        }
+		        func __safeDI_innerBuilder(value: LazilyInstantiated<Value>?, safeDIOverrides: Inner.SafeDIMockConfiguration) -> Inner {
+		            let readerBuilder = Instantiator<Reader> {
+		                __safeDI_readerBuilder(value: value, safeDIOverrides: safeDIOverrides.readerBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(readerBuilder) } else { Inner(readerBuilder: readerBuilder) }
+		        }
+		        func __safeDI_readerBuilder(value: LazilyInstantiated<Value>?, safeDIOverrides: ((LazilyInstantiated<Value>?) -> Reader)?) -> Reader {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(value) } else { Reader(value: value) }
+		        }
+		        let middleBuilder = Instantiator<Middle> {
+		            __safeDI_middleBuilder(value: value_lazilyInstantiated, safeDIOverrides: safeDIOverrides.middleBuilder)
+		        }
+		        func __safeDI_value(safeDIOverrides: (() -> Value)?) -> Value {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { DefaultValue() }
+		        }
+		        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+		            let value = LazilyInstantiated<Value> {
+		                __safeDI_value(safeDIOverrides: safeDIOverrides.value)
+		            }
+		            let middleBuilder = Instantiator<Middle> {
+		                __safeDI_middleBuilder(value: value, safeDIOverrides: safeDIOverrides.middleBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(value, middleBuilder) } else { Holder(value: value, middleBuilder: middleBuilder) }
+		        }
+		        let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
+		        return Root(middleBuilder: middleBuilder, holder: holder)
+		    }
+		}
+		#endif
+		""")
+	}
+
 	/// `Root` builds `T5` and `T3`'s erased builder, a loop of `@Sendable` builders that make each other again, and `T1`,
 	/// which receives `T3`'s builder only if available; `T5`'s and `T3`'s functions take the places the mock's cycles
 	/// entered, and each makes the other again with no level's overrides to hand. Each rebinding hands the other's
