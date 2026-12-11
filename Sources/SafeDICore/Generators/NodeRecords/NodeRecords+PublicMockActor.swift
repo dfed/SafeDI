@@ -57,7 +57,8 @@ extension NodeRecords {
 
 	/// The node that starts the extraction `declaration`'s overrides are read in, `declaration` itself included, or `nil`
 	/// where it is read in none: the topmost node above it built for an actor's argument whose parent is not, where that
-	/// node has a function of its own.
+	/// node has a function of its own; but the start of the `@Sendable` function's extraction it is built in, where it is
+	/// built in one (`publicMockSendableExtractionStart(of:in:)`).
 	static func publicMockActorExtractionStart(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> DeclarationID? {
 		guard world.mockRootNames.publicMock != nil, declaration != world.rootDeclaration else { return nil }
 		guard isBuiltForPublicMockActorArgument(declaration, in: world) else {
@@ -66,6 +67,11 @@ extension NodeRecords {
 		var start = declaration
 		while let parent = world.parents(of: start).first?.parent, parent != world.rootDeclaration, isBuiltForPublicMockActorArgument(parent, in: world) {
 			start = parent
+		}
+		// An actor a `@Sendable` function builds is inside that function's extraction, which binds the locals of every node
+		// beneath it, so its argument's nodes read those rather than start one of their own in a body with no overrides.
+		if let sendableStart = publicMockSendableExtractionStart(of: declaration, in: world) {
+			return sendableStart
 		}
 		return publicMockActorNodeHasFunction(start, in: world) ? start : nil
 	}
