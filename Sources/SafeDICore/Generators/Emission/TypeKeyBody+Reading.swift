@@ -65,6 +65,7 @@ extension TypeKeyLayout {
 				if built.hasFunction {
 					guard case let (domain, statementsOfBuilt)? = domainAndStatements(of: built) else { return false }
 					let isInSendableFamily = built.isSendable || bodies[body].isInSendableFamily
+					let isInsideDecoratedFunction = isInSendableFamily || bodies[body].isInsideDecoratedFunction
 					// A closer passes the function it calls what that function reads, which the closer's body looks up outside
 					// itself: the labels of the target's domain are this view's too.
 					guard let closed = closedOnFunctions(of: domain, from: body) else { return false }
@@ -90,6 +91,7 @@ extension TypeKeyLayout {
 					let key = ViewKey(
 						node: shapeNumber(of: built),
 						isInSendableFamily: isInSendableFamily,
+						isInsideDecoratedFunction: isInsideDecoratedFunction,
 						outerView: outerView,
 						cycleArguments: built.callCycleArguments.map { keyed(pathValue(of: $0, inBody: body, before: position), label: $0.label, byKind: keysByKind) },
 						closedOnStatements: closed.statementKeys,
@@ -111,6 +113,7 @@ extension TypeKeyLayout {
 							forwardedLabels: Set(built.parameterProperties.map(\.label)),
 							cycleParameters: built.cycleParameters,
 						))
+						bodies[newBody].isInsideDecoratedFunction = isInsideDecoratedFunction
 						viewsByKey[key] = newBody
 						statement = .built(body: newBody)
 						if let row = built.row, let skeleton = prelaidRows?.skeletons[row] {
@@ -166,6 +169,7 @@ extension TypeKeyLayout {
 							forwardedLabels: Set(variant.record.parameterProperties.map(\.label)),
 							cycleParameters: variant.parameters,
 						))
+						bodies[target].isInsideDecoratedFunction = variant.isInSendableFamily || decoratedVariants?[index] == true
 						variantBodiesByIndex[index] = target
 						variantBodies.insert(target)
 						guard let children = Self.readChildStatements(of: variant.record) else { return false }
@@ -259,6 +263,7 @@ extension TypeKeyLayout {
 						cycleParameters: [],
 					))
 					bodies[functionBody].callingFunction = function
+					bodies[functionBody].isInsideDecoratedFunction = function.isSendable || bodies[body].isInsideDecoratedFunction
 					let functionRecords = (function.rebindings + [function.returnedCall]).map(PlaceRecord.closer)
 					declareChildren(functionRecords.lazy.map(Optional.some), ofBody: functionBody)
 					frames.append((body: functionBody, children: functionRecords.map { .place(PlacePlan(code: .empty, record: $0)) }, records: nil, next: 0))
