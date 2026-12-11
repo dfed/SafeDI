@@ -879,20 +879,22 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder = safeDIOverrides.pageBuilder.first.safeDIBuilder
-		        let __safeDI_pageBuilder__pageBuilder_first_detail = safeDIOverrides.pageBuilder.first.detail
+		        let __safeDI_pageBuilder__pageBuilder_first_detail_safeDIBuilder = safeDIOverrides.pageBuilder.first.detail.safeDIBuilder
+		        let __safeDI_pageBuilder__pageBuilder_first_detail_leaf_safeDIBuilder = safeDIOverrides.pageBuilder.first.detail.leaf
 		        let __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder = safeDIOverrides.pageBuilder.second.safeDIBuilder
-		        let __safeDI_pageBuilder__pageBuilder_second_detail = safeDIOverrides.pageBuilder.second.detail
+		        let __safeDI_pageBuilder__pageBuilder_second_detail_safeDIBuilder = safeDIOverrides.pageBuilder.second.detail.safeDIBuilder
+		        let __safeDI_pageBuilder__pageBuilder_second_detail_leaf_safeDIBuilder = safeDIOverrides.pageBuilder.second.detail.leaf
 		        let __safeDI_pageBuilder__safeDIBuilder = safeDIOverrides.pageBuilder.safeDIBuilder
 		        @Sendable nonisolated func __safeDI_first() -> Panel {
-		            let detail: Detail = __safeDI_detail(safeDIOverrides: __safeDI_pageBuilder__pageBuilder_first_detail)
+		            let detail: Detail = __safeDI_detail(safeDIBuilder: __safeDI_pageBuilder__pageBuilder_first_detail_safeDIBuilder, leaf_safeDIBuilder: __safeDI_pageBuilder__pageBuilder_first_detail_leaf_safeDIBuilder)
 		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_detail(safeDIOverrides: __safeDI_Detail_MockConfiguration) -> Detail {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
-		            return Detail.__safeDI_init(leaf: leaf, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        @Sendable nonisolated func __safeDI_detail(safeDIBuilder: (@Sendable (Leaf) -> Detail)?, leaf_safeDIBuilder: (@Sendable () -> Leaf)?) -> Detail {
+		            let leaf = if let safeDIBuilder = leaf_safeDIBuilder { safeDIBuilder() } else { Leaf() }
+		            return Detail.__safeDI_init(leaf: leaf, safeDIBuilder: safeDIBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_second() -> Panel {
-		            let detail: Detail = __safeDI_detail(safeDIOverrides: __safeDI_pageBuilder__pageBuilder_second_detail)
+		            let detail: Detail = __safeDI_detail(safeDIBuilder: __safeDI_pageBuilder__pageBuilder_second_detail_safeDIBuilder, leaf_safeDIBuilder: __safeDI_pageBuilder__pageBuilder_second_detail_leaf_safeDIBuilder)
 		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
@@ -1250,23 +1252,25 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder = safeDIOverrides.pageBuilder.first.safeDIBuilder
-		        let __safeDI_pageBuilder__pageBuilder_first_detail = safeDIOverrides.pageBuilder.first.detail
+		        let __safeDI_pageBuilder__pageBuilder_first_detail_safeDIBuilder = safeDIOverrides.pageBuilder.first.detail.safeDIBuilder
+		        let __safeDI_pageBuilder__pageBuilder_first_detail_leaf_safeDIBuilder = safeDIOverrides.pageBuilder.first.detail.leaf
 		        let __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder = safeDIOverrides.pageBuilder.second.safeDIBuilder
-		        let __safeDI_pageBuilder__pageBuilder_second_detail = safeDIOverrides.pageBuilder.second.detail
+		        let __safeDI_pageBuilder__pageBuilder_second_detail_safeDIBuilder = safeDIOverrides.pageBuilder.second.detail.safeDIBuilder
+		        let __safeDI_pageBuilder__pageBuilder_second_detail_leaf_safeDIBuilder = safeDIOverrides.pageBuilder.second.detail.leaf
 		        let __safeDI_pageBuilder__safeDIBuilder = safeDIOverrides.pageBuilder.safeDIBuilder
 		        @Sendable nonisolated func __safeDI_first() -> Panel {
 		            let detail = LazilyInstantiated<Detail> {
-		                __safeDI_detail(safeDIOverrides: __safeDI_pageBuilder__pageBuilder_first_detail)
+		                __safeDI_detail(safeDIBuilder: __safeDI_pageBuilder__pageBuilder_first_detail_safeDIBuilder, leaf_safeDIBuilder: __safeDI_pageBuilder__pageBuilder_first_detail_leaf_safeDIBuilder)
 		            }
 		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_detail(safeDIOverrides: __safeDI_Detail_MockConfiguration) -> Detail {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
-		            return Detail.__safeDI_init(leaf: leaf, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        @Sendable nonisolated func __safeDI_detail(safeDIBuilder: (@Sendable (Leaf) -> Detail)?, leaf_safeDIBuilder: (@Sendable () -> Leaf)?) -> Detail {
+		            let leaf = if let safeDIBuilder = leaf_safeDIBuilder { safeDIBuilder() } else { Leaf() }
+		            return Detail.__safeDI_init(leaf: leaf, safeDIBuilder: safeDIBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_second() -> Panel {
 		            let detail = LazilyInstantiated<Detail> {
-		                __safeDI_detail(safeDIOverrides: __safeDI_pageBuilder__pageBuilder_second_detail)
+		                __safeDI_detail(safeDIBuilder: __safeDI_pageBuilder__pageBuilder_second_detail_safeDIBuilder, leaf_safeDIBuilder: __safeDI_pageBuilder__pageBuilder_second_detail_leaf_safeDIBuilder)
 		            }
 		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder)
 		        }
@@ -1665,10 +1669,9 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesSendable_whenSendableFunctionBuildsTypeTwiceThatHoldsConfiguredTypeSendablyLazily() async throws {
-		// Each `Panel` holds `detail`, which builds `leaf`, as a `SendableLazilyInstantiated`. `detail`’s one function reads
-		// its configuration from a local of its own, which no body inside the extraction binds, so the records refuse the
-		// root.
+	mutating func mock_handsEachParentsFieldsToSendablyLazilyBuiltNode_whenSendableFunctionBuildsTypeTwiceThatHoldsConfiguredTypeSendablyLazily() async throws {
+		// Each `Panel` holds `detail`, which builds `leaf`, as a `SendableLazilyInstantiated`. `detail`’s one function is
+		// handed the fields of the configuration of each `Panel`’s path, which the extraction binds before the function.
 		let fixture = Self.pageBuildingPanelTwice(
 			detailInitializer: """
 			public init(leaf: Leaf) {
@@ -1687,17 +1690,87 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 				""",
 			],
 		)
-		var messages = [String]()
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		do {
-			_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
-		} catch {
-			messages = "\(error)".split(separator: "\n").map { line in
-				line.components(separatedBy: ": error: ").last ?? String(line)
-			}
+		let (generated, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (sendable). Please file an issue with this graph."])
+		let output = generated.mockFiles["Root+SafeDIMock.swift"]
+		#expect(output == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            pageBuilder: __safeDI_Page_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                pageBuilder: pageBuilder
+		            )
+		        }
+
+		        public var pageBuilder: __safeDI_Page_MockConfiguration { __safeDI_storage.pageBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                pageBuilder: __safeDI_Page_MockConfiguration
+		            ) {
+		                self.pageBuilder = pageBuilder
+		            }
+
+		            let pageBuilder: __safeDI_Page_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder = safeDIOverrides.pageBuilder.first.safeDIBuilder
+		        let __safeDI_pageBuilder__pageBuilder_first_detail_safeDIBuilder = safeDIOverrides.pageBuilder.first.detail.safeDIBuilder
+		        let __safeDI_pageBuilder__pageBuilder_first_detail_leaf_safeDIBuilder = safeDIOverrides.pageBuilder.first.detail.leaf
+		        let __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder = safeDIOverrides.pageBuilder.second.safeDIBuilder
+		        let __safeDI_pageBuilder__pageBuilder_second_detail_safeDIBuilder = safeDIOverrides.pageBuilder.second.detail.safeDIBuilder
+		        let __safeDI_pageBuilder__pageBuilder_second_detail_leaf_safeDIBuilder = safeDIOverrides.pageBuilder.second.detail.leaf
+		        let __safeDI_pageBuilder__safeDIBuilder = safeDIOverrides.pageBuilder.safeDIBuilder
+		        @Sendable nonisolated func __safeDI_first() -> Panel {
+		            let detail = SendableLazilyInstantiated<Detail> {
+		                __safeDI_detail(safeDIBuilder: __safeDI_pageBuilder__pageBuilder_first_detail_safeDIBuilder, leaf_safeDIBuilder: __safeDI_pageBuilder__pageBuilder_first_detail_leaf_safeDIBuilder)
+		            }
+		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_detail(safeDIBuilder: (@Sendable (Leaf) -> Detail)?, leaf_safeDIBuilder: (@Sendable () -> Leaf)?) -> Detail {
+		            let leaf = if let safeDIBuilder = leaf_safeDIBuilder { safeDIBuilder() } else { Leaf() }
+		            return Detail.__safeDI_init(leaf: leaf, safeDIBuilder: safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_second() -> Panel {
+		            let detail = SendableLazilyInstantiated<Detail> {
+		                __safeDI_detail(safeDIBuilder: __safeDI_pageBuilder__pageBuilder_second_detail_safeDIBuilder, leaf_safeDIBuilder: __safeDI_pageBuilder__pageBuilder_second_detail_leaf_safeDIBuilder)
+		            }
+		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
+		            let first: Panel = __safeDI_first()
+		            let second: Panel = __safeDI_second()
+		            return Page.__safeDI_init(first: first, second: second, safeDIBuilder: __safeDI_pageBuilder__safeDIBuilder)
+		        }
+		        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+		        return Root(pageBuilder: pageBuilder)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_51799E6AA5E7B634 {}
+		}
+		#endif
+		""")
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
