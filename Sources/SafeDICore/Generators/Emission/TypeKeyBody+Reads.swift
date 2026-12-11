@@ -205,6 +205,15 @@ extension TypeKeyLayout {
 		return true
 	}
 
+	/// The reads the call of `child`'s function from the statement at `index` of `body` makes there: what it passes the
+	/// cycle parameters, which the view's key holds alike at each of its places, then the reads of what this call hands
+	/// its passed arguments (`passedArguments(ofStatementAt:inBody:)`), which the key does not hold, so that a view standing
+	/// for places of several parents, as a cycle's function entered from each parent's own route to a hole is, reads at
+	/// each what that place's own call hands.
+	func callSiteReads(ofCallOf child: Int, at index: Int, inBody body: Int) -> [PlaceRead] {
+		(bodies[child].record?.callCycleArguments ?? []) + passedArguments(ofStatementAt: index, inBody: body).flatMap(\.value.reads)
+	}
+
 	/// The labels of `body`'s reads that some read inside it requires a value of, as a non-optional receive does.
 	func requiredReadsOfBody(_ body: Int) -> Set<String> {
 		if let skeleton = skeletonsByBody[body] {
@@ -217,11 +226,11 @@ extension TypeKeyLayout {
 			}
 		}
 		bodies[body].record?.constructionReads.forEach(note)
-		for statement in bodies[body].statements {
+		for (index, statement) in bodies[body].statements.enumerated() {
 			switch statement {
 			case let .built(child):
 				required.formUnion(bodies[child].record?.declaresOnlyItsFunction == true ? requiredReads[child].subtracting(bodies[child].cycleParameterLabels) : requiredReads[child])
-				bodies[child].record?.callSiteReads.forEach(note)
+				callSiteReads(ofCallOf: child, at: index, inBody: body).forEach(note)
 			case let .inline(record):
 				record.constructionReads.forEach(note)
 			case let .closer(record, target):
@@ -273,7 +282,7 @@ extension TypeKeyLayout {
 				for label in reads[child] where bodies[child].record?.declaresOnlyItsFunction != true || !bodies[child].cycleParameterLabels.contains(label) {
 					add(label)
 				}
-				for argument in bodies[child].record?.callSiteReads ?? [] {
+				for argument in callSiteReads(ofCallOf: child, at: index, inBody: body) {
 					add(argument.label)
 				}
 			case let .inline(record):
@@ -347,7 +356,7 @@ extension TypeKeyLayout {
 				for (label, value) in escapingReads[child].sorted(by: { $0.key < $1.key }) where !passedNil.contains(label) {
 					note(label, value)
 				}
-				for argument in bodies[child].record?.callSiteReads ?? [] {
+				for argument in callSiteReads(ofCallOf: child, at: index, inBody: body) {
 					note(argument.label, pathValue(of: argument, inBody: body, before: index))
 				}
 			case let .inline(record):
