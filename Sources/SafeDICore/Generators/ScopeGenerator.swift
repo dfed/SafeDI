@@ -1473,7 +1473,9 @@ actor ScopeGenerator: Sendable {
 		let treePropertyLabels = Set(treeProperties.map(\.label))
 		let forwardedPropertySet = instantiable.forwardedReceivableProperties
 		/// Whether a property the mocked type forwards fulfills a receive of `property`. A forwarded
-		/// `x: X` fulfills an `x: X?` too.
+		/// `x: X` fulfills an `x: X?` too. A forwarded `x: X?` does not fulfill an alias's read of `x: X` only if available, which
+		/// takes an override named apart, as 2.4.5's mock did: a deliberate gap, since production passes the alias the
+		/// forwarded value (`rootInputs(ofWorld:spelledAs:at:declaring:surfacedByPublicMockCalls:leavesOutReceivesBoundNowhere:)`).
 		func isFulfilledByForwardedProperty(_ property: Property) -> Bool {
 			forwardedPropertySet.contains(property) || forwardedPropertySet.contains(property.asUnwrappedProperty)
 		}

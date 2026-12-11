@@ -1658,8 +1658,23 @@ struct MockReceivesPassedNil: Sendable {
 	/// the required receives above it.
 	var labelsPinnedFromAbove = Set<String>()
 	/// Where `labelsPinnedFromAbove` holds any label, the properties of the children the mock root promotes, whose trees
-	/// production builds above the mocked type, so that the mocked type's own required receives pin nothing in them.
+	/// production builds above the mocked type, so that the mocked type's own required receives pin nothing in them, and
+	/// of the mocked type's own children a promoted child's tree requires (`addOwnChildren(of:requiredFromAbove:)`).
 	var promotedProperties = Set<Property>()
+
+	/// Adds to `promotedProperties` each child of the mocked type `instantiable` that a promoted child's tree requires: the
+	/// mock builds one value for the mocked type and for that tree, which production builds above the mocked type, so the
+	/// mocked type's own required receives pin nothing in its tree either, as in 2.4.5's mock, which offered an override
+	/// of a receive only if available there and read it (`TypeFactsMockRootPins.mockedTypePinsNothing(beneath:)`).
+	/// `requiredFromAbove` is what the mock's trees require from above the mocked type (`MockRootPromotionPlan.allRequired`),
+	/// which holds a child of the mocked type's own only where a promoted child's tree requires it, since every receive of
+	/// its label in the mocked type's own tree reads the mocked type's declaration.
+	mutating func addOwnChildren(of instantiable: Instantiable, requiredFromAbove: Set<Property>) {
+		guard !labelsPinnedFromAbove.isEmpty else { return }
+		for dependency in instantiable.dependencies where dependency.source.isInstantiated && requiredFromAbove.contains(dependency.property) {
+			promotedProperties.insert(dependency.property)
+		}
+	}
 }
 
 /// The nearest declaration of a label above a public mock's call, in its caller's scope, as

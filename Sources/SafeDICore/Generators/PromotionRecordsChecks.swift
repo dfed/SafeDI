@@ -257,14 +257,15 @@ extension DependencyTreeGenerator {
 			formsByLabel[dependency.property.label, default: []].insert(dependency.property.asUnwrappedProperty)
 		}
 		let labelsBoundInSeveralForms = Set(formsByLabel.lazy.filter { $0.value.count > 1 }.map(\.key))
-		return labelsBoundInSeveralForms.isEmpty
-			? MockReceivesPassedNil()
-			: try receivesPassedNilInMockTree(
-				labels: labelsBoundInSeveralForms,
-				of: instantiable,
-				mockedTypeNode: PromotionTreeNode(record: plan.rootRecord, rows: rows),
-				promotedChildren: promotedNodes,
-			)
+		guard !labelsBoundInSeveralForms.isEmpty else { return MockReceivesPassedNil() }
+		var receivesPassedNil = try receivesPassedNilInMockTree(
+			labels: labelsBoundInSeveralForms,
+			of: instantiable,
+			mockedTypeNode: PromotionTreeNode(record: plan.rootRecord, rows: rows),
+			promotedChildren: promotedNodes,
+		)
+		receivesPassedNil.addOwnChildren(of: instantiable, requiredFromAbove: plan.allRequired)
+		return receivesPassedNil
 	}
 
 	/// `forwardedPropertyHiddenInPromotedTree(forwardedDependencies:of:promotedChildren:isReceivedUnderItsLabel:)` over

@@ -107,6 +107,10 @@ extension MockLowering {
 		/// from.
 		var unavailableDependencyOverrideNames = [Property: String]()
 
+		/// The names of the overrides no place of the tree reads (`MockRootParameterInputs.onlyIfAvailableReadByNoPlace`): a
+		/// field of the overrides, which `mock()` binds nothing from, as a binding no code read would draw a warning.
+		var overrideNamesReadByNoPlace = Set<String>()
+
 		/// The values whose wrapper a public mock's `mock()` takes in their place, which every read of them by value or by a
 		/// rename in its tree reads as the wrapper's instance (`ScopeGenerator.MockRootParameters.publicMockWrapperParameterByInstance`).
 		var instancesReadThroughWrapperParameters = Set<Property>()
@@ -584,6 +588,9 @@ extension ScopeGenerator {
 		for override in onlyIfAvailableOverrides where parameters.unavailableDependencyOverrideProperties.contains(override.receivedProperty) {
 			signature.unavailableDependencyOverrideNames[override.receivedProperty] = override.name
 		}
+		for override in onlyIfAvailableOverrides where inputs.onlyIfAvailableReadByNoPlace.contains(override.receivedProperty) {
+			signature.overrideNamesReadByNoPlace.insert(override.name)
+		}
 		// The overrides' bindings, and the receives of parameters and overrides named apart, are
 		// `mock()`'s and the walk's (`lowerMockRootWithTree(of:context:)`).
 		return signature
@@ -623,4 +630,9 @@ struct MockRootParameterInputs {
 	/// The builders a public mock's tree takes, or `nil`: a world's inputs hold none, which a public mock's plan read from its
 	/// world sets to the builders its facts shape (`DependencyTreeGenerator.publicMockOfWorld`).
 	var mockBuilders: DependencyTreeGenerator.ShapedBuilders?
+	/// Of `receivedProperties`, what the tree receives only if available that no place of it reads: what a copy of the
+	/// mocked type that a child the root promotes builds receives, which the copy's own required receives pin, as the mocked
+	/// type's pin it in its own children's trees (`TypeFactsReceives.receivedOnlyIfAvailableReadByNoPlace`). `mock()` takes
+	/// an override of each, as 2.4.5's did, and binds nothing from it.
+	let onlyIfAvailableReadByNoPlace: Set<Property>
 }

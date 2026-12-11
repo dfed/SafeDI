@@ -114,6 +114,28 @@ struct TypeFactsMockRootPins: Sendable {
 				promotedChildren.insert(Int(target))
 			}
 		}
+		// The mocked type's own children a promoted child's tree requires, at any depth back to a type that declares the
+		// label: the mock builds one value for the mocked type and for that tree, which production builds above the mocked
+		// type, so the mocked type's own required receives pin nothing in its tree, as in a promoted child's (2.4.5's mock
+		// offers an override for a receive only if available there and reads it).
+		var childrenPromotedTreesRequire = Set<Int>()
+		for (index, target) in graph.edges(from: root).enumerated() where !promotedEdges.contains(index) && !edgeIsFill[graph.edgeOffset(of: root) + index] && nodes[Int(target)].key.leaf == .none {
+			guard let property = nodes[Int(target)].property else { continue }
+			var visited = Set<Int>()
+			var pending = Array(promotedChildren)
+			while let node = pending.popLast() {
+				guard visited.insert(node).inserted else { continue }
+				let requiredSets = (requiredByNode[node] + requiredBeneathByNode[node]).filter { $0.label == property.label }.map(\.set)
+				if requiredSets.contains(where: { pinSets.values[Int($0)].contains(property) }) {
+					childrenPromotedTreesRequire.insert(Int(target))
+					break
+				}
+				guard !declaredLabelsByNode[node].contains(property.label) else { continue }
+				for (childIndex, child) in graph.edges(from: node).enumerated() where !edgeIsFill[graph.edgeOffset(of: node) + childIndex] && nodes[Int(child)].key.leaf == .none {
+					pending.append(Int(child))
+				}
+			}
+		}
 		/// The children of `node` a tree of the walk enters: no fill, no leaf, and at the root only the mocked type's own.
 		func children(of node: Int) -> [Int] {
 			let offset = graph.edgeOffset(of: node)
@@ -189,6 +211,7 @@ struct TypeFactsMockRootPins: Sendable {
 		self.pinnedWhereverBuilt = pinnedWhereverBuilt
 		self.requiredSetsByNodeAndLabel = requiredSetsByNodeAndLabel
 		self.promotedChildren = promotedChildren
+		self.childrenPromotedTreesRequire = childrenPromotedTreesRequire
 		self.onlyIfAvailableByNode = onlyIfAvailableByNode
 		self.declaredLabelsByNode = declaredLabelsByNode
 		var dependenciesByReceive = [Property: [Dependency]]()
@@ -244,6 +267,13 @@ struct TypeFactsMockRootPins: Sendable {
 		promotedChildren.contains(node)
 	}
 
+	/// Whether the mocked type's own required receives pin nothing in the tree of `node`, a child of the root: one it
+	/// promotes, or one of its own that a promoted child's tree requires, which stands for a value production builds above
+	/// the mocked type too.
+	func mockedTypePinsNothing(beneath node: Int) -> Bool {
+		promotedChildren.contains(node) || childrenPromotedTreesRequire.contains(node)
+	}
+
 	/// Whether `node`'s type declares `label`, so that no receive of it beneath reads the mock root's declaration.
 	func declares(_ label: String, node: Int) -> Bool {
 		declaredLabelsByNode[node].contains(label)
@@ -257,6 +287,8 @@ struct TypeFactsMockRootPins: Sendable {
 	private let requiredSetsByNodeAndLabel: [[String: [Int32]]]
 	/// The root's children it promotes, whose trees production builds above the mocked type.
 	private let promotedChildren: Set<Int>
+	/// The mocked type's own children a promoted child's tree requires (`mockedTypePinsNothing(beneath:)`).
+	private let childrenPromotedTreesRequire: Set<Int>
 	private let onlyIfAvailableByNode: [[(property: Property, dependency: Dependency)]]
 	private let declaredLabelsByNode: [Set<String>]
 	/// Each receive only if available of a pinnable label by its property, with every dependency that makes it.

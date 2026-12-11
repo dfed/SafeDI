@@ -167,7 +167,7 @@ extension TypeFactsGraph {
 			} else {
 				for column in unpinned.columns(inRow: child) {
 					let label = properties[Int(columns[Int(column)].property)].label
-					if pins.isPromotedChild(child) || !pins.declares(label, node: 0) && !pinnedByRoot.contains(column) {
+					if pins.isPromotedChild(child) || !pins.declares(label, node: 0) && (!pinnedByRoot.contains(column) || pins.mockedTypePinsNothing(beneath: child)) {
 						row.insert(columnProperty(column))
 					}
 				}
@@ -182,20 +182,38 @@ extension TypeFactsGraph {
 			exactRows[child] = rootLevelRow(of: child, base: onlyIfAvailable, unpinned: unpinnedExactly) { columns[Int($0)].property }
 			unwrappedRows[child] = rootLevelRow(of: child, base: onlyIfAvailableUnwrappedIncludingRequired, unpinned: unpinnedUnwrapped) { unwrapped[Int(columns[Int($0)].property)] }
 		}
-		func rootRow(base: BitRows, rows: [Int: Set<Int32>], hidden: (_ node: Int, _ insert: (Int32) -> Void) -> Void, columnProperty: (Int32) -> Int32) -> Set<Int32> {
+		// A child the root promotes that builds the mocked type again (a lazy wrapper of it the mocked type receives) builds
+		// the mocked type's own children in its tree, which production builds above the mocked type, so the root receives
+		// what its own required receives pin in them, as 2.4.5's mock offered it: `mock()` takes an override of each, which
+		// no place reads, since the copy of the mocked type in that tree pins them too.
+		let mockedType = nodes[0].scope.instantiable.concreteInstantiable
+		let promotedChildBuildsMockedType = children.contains { child in
+			pins.isPromotedChild(child) && nodes[child].key.leaf == .none && nodes[child].scope.instantiable.concreteInstantiable == mockedType
+		}
+		// The root's row, and of it what only such a promoted child's copy of the mocked type receives, which no place reads.
+		func rootRow(base: BitRows, rows: [Int: Set<Int32>], unpinned: BitRows, hidden: (_ node: Int, _ insert: (Int32) -> Void) -> Void, columnProperty: (Int32) -> Int32) -> (row: Set<Int32>, readByNoPlace: Set<Int32>) {
 			var row = Set(base.columns(inRow: 0).filter { !isPinnable($0) })
 			for column in ownColumns[0] {
 				row.insert(columnProperty(column))
 			}
 			var hiddenByRoot = Set<Int32>()
 			hidden(0) { hiddenByRoot.insert($0) }
+			var receivedByMockedTypesCopy = Set<Int32>()
 			for child in children {
 				row.formUnion(rows[child, default: []].subtracting(hiddenByRoot))
+				if promotedChildBuildsMockedType, !pins.isPromotedChild(child), nodes[child].key.leaf == .none {
+					for column in unpinned.columns(inRow: child) where pinnedByRoot.contains(column) && !pins.declares(properties[Int(columns[Int(column)].property)].label, node: 0) {
+						receivedByMockedTypesCopy.insert(columnProperty(column))
+					}
+				}
 			}
-			return row
+			let readByNoPlace = receivedByMockedTypesCopy.subtracting(hiddenByRoot).subtracting(row)
+			return (row.union(readByNoPlace), readByNoPlace)
 		}
-		exactRows[0] = rootRow(base: onlyIfAvailable, rows: exactRows, hidden: hiddenExactly) { columns[Int($0)].property }
-		unwrappedRows[0] = rootRow(base: onlyIfAvailableUnwrappedIncludingRequired, rows: unwrappedRows, hidden: hiddenUnwrapped) { unwrapped[Int(columns[Int($0)].property)] }
+		let exactRootRow = rootRow(base: onlyIfAvailable, rows: exactRows, unpinned: unpinnedExactly, hidden: hiddenExactly) { columns[Int($0)].property }
+		exactRows[0] = exactRootRow.row
+		unwrappedRows[0] = rootRow(base: onlyIfAvailableUnwrappedIncludingRequired, rows: unwrappedRows, unpinned: unpinnedUnwrapped, hidden: hiddenUnwrapped) { unwrapped[Int(columns[Int($0)].property)] }.row
+		let receivedReadByNoPlace = exactRootRow.readByNoPlace.sorted()
 
 		return TypeFactsReceives(
 			received: BitRows(rowCount: nodes.count, columnsOf: receives.received) { node, insert in
@@ -215,6 +233,7 @@ extension TypeFactsGraph {
 			},
 			requiredAliasFulfilling: receives.requiredAliasFulfilling,
 			publicMockCallRows: receives.publicMockCallRows,
+			receivedOnlyIfAvailableReadByNoPlace: receivedReadByNoPlace,
 		)
 	}
 }

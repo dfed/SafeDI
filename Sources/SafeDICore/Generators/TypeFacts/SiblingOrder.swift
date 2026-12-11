@@ -186,6 +186,11 @@ struct TypeFactsReceives: Sendable {
 	/// What only the calls of other modules' public mocks in each node's subtree receive, and what they pass; `nil` in a
 	/// world that calls no public mock.
 	var publicMockCallRows: PublicMockCallReceiveRows?
+	/// Of what the root of a mock root's world receives only if available (`received`, at the root's row), what no place
+	/// reads, by property ID: what a child the root promotes that builds the mocked type again receives, which that copy of
+	/// the mocked type pins as the mocked type's own required receives pin it in its own children's trees
+	/// (`TypeFactsGraph.rootLevelReceives(of:…)`). Empty in every other world and row.
+	var receivedOnlyIfAvailableReadByNoPlace = [Int32]()
 
 	/// What the subtree of `node` receives from above it with the receives inside fills counted, as the generator's
 	/// `receivedProperties` holds them, where a seam call's fills are among its children: `received`, in a world without

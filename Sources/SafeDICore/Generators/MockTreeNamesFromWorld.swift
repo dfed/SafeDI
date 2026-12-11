@@ -1414,12 +1414,16 @@ extension MockTreeNamesFromWorld {
 		// pass `nil` (`FillFacts.labelsOmittedByEveryPublicMockCall(atOrBeneath:in:)`).
 		let labelsOmittedInFills = leavesOutReceivesBoundNowhere && !readByFills.isEmpty && receives.publicMockCallRows != nil ? FillFacts.labelsOmittedByEveryPublicMockCall(atOrBeneath: declaration, in: world) : []
 		var omittedByEveryPublicMockCall = Set<Property>()
+		// A receive a property the mocked type forwards fulfills (the property, its optional form, or the optional it unwraps) is
+		// no receive only the calls make. The classification (`isFulfilledByForwardedProperty`) offers an override named apart
+		// to an alias that reads `x: X` only if available beside a forwarded `x: X?`, as 2.4.5's mock did: a deliberate gap,
+		// since production passes the alias the forwarded value (`mock-root-promotion.md`).
 		for property in properties(receives.received).union(readByFills) {
 			if let index = bound.firstIndex(of: property) {
 				receivedProperties.insert(bound[index])
 			} else {
 				receivedProperties.insert(property)
-				if leavesOutReceivesBoundNowhere, !readByFills.contains(property) || labelsOmittedInFills.contains(property.label), !forwardedProperties.contains(property), !forwardedProperties.contains(property.asUnwrappedProperty) {
+				if leavesOutReceivesBoundNowhere, !readByFills.contains(property) || labelsOmittedInFills.contains(property.label), !forwardedProperties.contains(property), !forwardedProperties.contains(property.asUnwrappedProperty), !forwardedProperties.contains(property.asOptionalProperty) {
 					omittedByEveryPublicMockCall.insert(property)
 				}
 			}
@@ -1453,6 +1457,7 @@ extension MockTreeNamesFromWorld {
 			passedByPublicMockCalls: surfacedByPublicMockCalls ?? Set(passedByCalls.map { world.propertyTable[Int($0)] }),
 			passedByPublicMockCallLabelsReadInsideSendableFunctions: Set(passedInsideSendableFunctions.map { world.propertyTable[Int($0)].label }),
 			mockBuilders: nil,
+			onlyIfAvailableReadByNoPlace: Set(receives.receivedOnlyIfAvailableReadByNoPlace.map { world.propertyTable[Int($0)] }),
 		)
 		return (inputs, childrenInBuildOrder)
 	}

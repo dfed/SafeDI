@@ -108,6 +108,7 @@ extension DependencyTreeGenerator {
 						scope: scope,
 						mockRootScope: mockRootScope,
 						allReceived: allReceived,
+						allRequired: plan.allRequired,
 						promotedProperties: promotedProperties,
 					))
 				} catch {
@@ -1986,6 +1987,7 @@ extension DependencyTreeGenerator {
 		scope: Scope,
 		mockRootScope: Scope,
 		allReceived: Set<Property>,
+		allRequired: Set<Property>,
 		promotedProperties: Set<Property>,
 	) throws -> MockReceivesPassedNil {
 		let forwardedProperties = instantiable.forwardedReceivableProperties
@@ -2029,14 +2031,15 @@ extension DependencyTreeGenerator {
 			formsByLabel[dependency.property.label, default: []].insert(dependency.property.asUnwrappedProperty)
 		}
 		let labelsBoundInSeveralForms = Set(formsByLabel.lazy.filter { $0.value.count > 1 }.map(\.key))
-		return labelsBoundInSeveralForms.isEmpty
-			? MockReceivesPassedNil()
-			: try Self.receivesPassedNilInMockTree(
-				labels: labelsBoundInSeveralForms,
-				of: instantiable,
-				scope: scope,
-				promotedChildren: mockRootScope.propertiesToGenerate[scope.propertiesToGenerate.count...],
-			)
+		guard !labelsBoundInSeveralForms.isEmpty else { return MockReceivesPassedNil() }
+		var receivesPassedNil = try Self.receivesPassedNilInMockTree(
+			labels: labelsBoundInSeveralForms,
+			of: instantiable,
+			scope: scope,
+			promotedChildren: mockRootScope.propertiesToGenerate[scope.propertiesToGenerate.count...],
+		)
+		receivesPassedNil.addOwnChildren(of: instantiable, requiredFromAbove: allRequired)
+		return receivesPassedNil
 	}
 
 	/// The access of every construction the mock of `instantiable`, whose tree is `mockRootScope`'s, makes, as the records

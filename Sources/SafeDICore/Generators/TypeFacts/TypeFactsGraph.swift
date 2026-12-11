@@ -1690,7 +1690,7 @@ struct TypeFactsGraph: Sendable {
 			let reads = readRows.readRow(ofNode: target)
 			let read = readTable[Int(reads[reads.startIndex + position])]
 			guard read.channel == .optional || read.channel == .optionalValue, pins.isPinnable(labels[Int(read.label)]) else { return .unpinnable }
-			guard !edgeIsFill[edge], node != 0 || !pins.isPromotedChild(target),
+			guard !edgeIsFill[edge], node != 0 || !pins.mockedTypePinsNothing(beneath: target),
 			      let receives = onlyIfAvailableReceivesByLabel[target][read.label],
 			      !receives.isEmpty,
 			      receives.allSatisfy({ pins.requiredReceive(of: node, pinsEveryReceiveOf: properties[Int($0)]) })
