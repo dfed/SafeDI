@@ -344,10 +344,27 @@ extension NodeRecords {
 		// it holds (`handsMembersOfOwnConfiguration(_:in:)`).
 		if handsMembersOfOwnConfiguration(parent, in: world), let values = publicMockRootHandedFields(to: declaration, in: world, overrides: overrides) {
 			var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
-			built.passedArguments = zip(built.passedArguments, values).map { argument, value in
-				PassedArgument(parameterName: argument.parameterName, type: argument.type, value: value, staysOutsideSendableFunctions: false)
+			// A node built in a `@Sendable` function of its own is called inside that function, which cannot capture the
+			// configuration, so the body binds each member it hands to a local just before it, as 2.4.5's body binds the
+			// locals the node's function reads (`publicMockSendableLocals(of:labeled:in:)`).
+			guard isBuiltInSendableFunction(declaration, in: world), let label = world.property(of: declaration)?.label else {
+				built.passedArguments = zip(built.passedArguments, values).map { argument, value in
+					PassedArgument(parameterName: argument.parameterName, type: argument.type, value: value, staysOutsideSendableFunctions: false)
+				}
+				return .place(PlacePlan(code: .empty, record: .built(built)))
 			}
-			return .place(PlacePlan(code: .empty, record: .built(built)))
+			let ownLocals = publicMockSendableLocals(of: declaration, labeled: label, in: world)
+			let functionName = ScopeGenerator.functionName(toBuildPropertyNamed: label)
+			var bindings = [GeneratedCode]()
+			built.passedArguments = zip(built.passedArguments, values).map { argument, value in
+				let local = ownLocals.first { $0.member == argument.parameterName }?.local ?? {
+					let name = "\(functionName)__\(argument.parameterName)".spelledAsJoinedIdentifier
+					return PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: argument.type.strippingEscaping), source: .binding(label: name))
+				}()
+				bindings.append(.place(PlacePlan(code: .empty, record: .built(mockOverridesBinding(of: local, to: value)))))
+				return PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .read(local), staysOutsideSendableFunctions: false)
+			}
+			return .sequence(bindings + [.place(PlacePlan(code: .empty, record: .built(built)))])
 		}
 		// A node built in a `@Sendable` function of its own whose one function takes its override closure is handed, by a
 		// parent in a public mock's extraction, which holds no overrides, the extraction's local for its path.
