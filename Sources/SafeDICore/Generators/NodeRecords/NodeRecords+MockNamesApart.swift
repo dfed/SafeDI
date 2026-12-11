@@ -145,13 +145,7 @@ extension NodeRecords {
 			var namesBoundToNil = [Int: Set<Property>]()
 			for variant in receivesBoundAgain.indices {
 				for (property, pinningVariants) in answers.variantsPinningReceives(of: VariantID(variant)) {
-					guard let index = receivesBoundAgain[variant].firstIndex(where: { $0.property == property }),
-					      let nameApart = receivesBoundAgain[variant][index].nameApart,
-					      nameApart.typeDescription.unwrapped == property.asUnwrappedProperty.typeDescription,
-					      world.scope(of: world.declaration(of: VariantID(variant))).publicMockCall == nil
-					else { throw .onlyIfAvailableAnsweredApart }
-					receivesBoundAgain[variant].remove(at: index)
-					wrapperArgumentNames[variant][property] = nameApart.label
+					let nameApart = try takeNameRead(of: property, by: variant, in: world)
 					for pinningVariant in pinningVariants where pinningVariant != world.rootVariant {
 						namesBoundToNil[Int(pinningVariant), default: []].insert(Property(label: nameApart.label, typeDescription: .optional(nameApart.typeDescription.unwrapped)))
 					}
@@ -159,13 +153,7 @@ extension NodeRecords {
 			}
 			for variant in receivesBoundAgain.indices {
 				for (property, calledVariants) in answers.rootCallsPinningReceives(of: VariantID(variant)) {
-					guard let index = receivesBoundAgain[variant].firstIndex(where: { $0.property == property }),
-					      let nameApart = receivesBoundAgain[variant][index].nameApart,
-					      nameApart.typeDescription.unwrapped == property.asUnwrappedProperty.typeDescription,
-					      world.scope(of: world.declaration(of: VariantID(variant))).publicMockCall == nil
-					else { throw .onlyIfAvailableAnsweredApart }
-					receivesBoundAgain[variant].remove(at: index)
-					wrapperArgumentNames[variant][property] = nameApart.label
+					let nameApart = try takeNameRead(of: property, by: variant, in: world)
 					for calledVariant in calledVariants {
 						namesPassedNilByRootCall[calledVariant, default: []].insert(nameApart.label)
 					}
@@ -186,6 +174,30 @@ extension NodeRecords {
 			for (variant, names) in namesBoundToNil {
 				receivesBoundAgain[variant].insert(contentsOf: names.sorted().map { MockReceiveBoundAgain(property: $0, nameApart: nil) }, at: 0)
 			}
+		}
+
+		/// The name `variant`'s one function takes `property`, a receive only if available pinned at only some of its calls,
+		/// as a parameter under, which it then no longer binds again: the name apart it binds the receive again from, or,
+		/// where it binds the receive nowhere again and no wrapper `mock()` makes answers it, the receive's own label, which
+		/// the mock root binds in the receive's form, as 2.4.5 reads it at every call the pin is not above.
+		/// - Throws: `onlyIfAvailableAnsweredApart` where the receive reads no name of its own unwrapped form or its
+		///   optional, such as a lazy wrapper's, or its variant is a call of another module's public mock, whose record
+		///   passes no name.
+		private mutating func takeNameRead(of property: Property, by variant: Int, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRootBody) throws(NodeRecordRefusal) -> Property {
+			guard world.scope(of: world.declaration(of: VariantID(variant))).publicMockCall == nil else { throw .onlyIfAvailableAnsweredApart }
+			let nameApart: Property
+			if let index = receivesBoundAgain[variant].firstIndex(where: { $0.property == property }) {
+				guard let boundFrom = receivesBoundAgain[variant][index].nameApart,
+				      boundFrom.typeDescription.unwrapped == property.asUnwrappedProperty.typeDescription
+				else { throw .onlyIfAvailableAnsweredApart }
+				receivesBoundAgain[variant].remove(at: index)
+				nameApart = boundFrom
+			} else {
+				guard wrapperArgumentNames[variant][property] == nil else { throw .onlyIfAvailableAnsweredApart }
+				nameApart = property.asUnwrappedProperty
+			}
+			wrapperArgumentNames[variant][property] = nameApart.label
+			return nameApart
 		}
 	}
 
