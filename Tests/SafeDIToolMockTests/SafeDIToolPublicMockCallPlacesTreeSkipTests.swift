@@ -72,12 +72,9 @@ struct SafeDIToolPublicMockCallPlacesTreeSkipTests: ~Copyable {
 		    public init() {}
 		}
 		"""
-		let (mockFile, reports, publicMockPlans) = try await mockOfRoot(feed: feed, app: app, integration: integration)
+		let (_, reports, _) = try await mockOfRoot(feed: feed, app: app, integration: integration)
 		// `Root`'s call fills `Screen`'s place of `Service` with `DefaultService`, which its records write.
 		#expect(reports == [MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.leftUnbuilt)])
-		let withTree = try await mockOfRoot(feed: feed, app: app, integration: integration, leavesTreesUnbuilt: false)
-		#expect(mockFile == withTree.mockFile)
-		#expect(publicMockPlans == withTree.publicMockPlans)
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
@@ -123,12 +120,9 @@ struct SafeDIToolPublicMockCallPlacesTreeSkipTests: ~Copyable {
 		    public init() {}
 		}
 		"""
-		let (mockFile, reports, publicMockPlans) = try await mockOfRoot(feed: feed, app: app, integration: integration)
+		let (_, reports, _) = try await mockOfRoot(feed: feed, app: app, integration: integration)
 		// `Root`'s call fills `Screen`'s places of `Service` and `Logger`, beside `Root`'s own hole of `Clock`.
 		#expect(reports == [MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.leftUnbuilt)])
-		let withTree = try await mockOfRoot(feed: feed, app: app, integration: integration, leavesTreesUnbuilt: false)
-		#expect(mockFile == withTree.mockFile)
-		#expect(publicMockPlans == withTree.publicMockPlans)
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
@@ -190,11 +184,8 @@ struct SafeDIToolPublicMockCallPlacesTreeSkipTests: ~Copyable {
 		    public init() {}
 		}
 		"""
-		let (mockFile, reports, publicMockPlans) = try await mockOfRoot(feed: feed, app: app, integration: integration)
+		let (_, reports, _) = try await mockOfRoot(feed: feed, app: app, integration: integration)
 		#expect(reports == [MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.leftUnbuilt)])
-		let withTree = try await mockOfRoot(feed: feed, app: app, integration: integration, leavesTreesUnbuilt: false)
-		#expect(mockFile == withTree.mockFile)
-		#expect(publicMockPlans == withTree.publicMockPlans)
 	}
 
 	@Test
@@ -309,7 +300,7 @@ struct SafeDIToolPublicMockCallPlacesTreeSkipTests: ~Copyable {
 
 	/// `App`'s generated mock of `Root` under `integration`, and what became of `Root`'s tree (`MockRootTreeSkipReport`).
 	/// Under `.moduleInfo`, also the bytes of the public mock plans `App`'s `.safedi` file stores.
-	private mutating func mockOfRoot(feed: String, app: String, integration: MultiModuleIntegration, leavesTreesUnbuilt _: Bool = true) async throws -> (mockFile: String?, reports: [MockRootTreeSkipReport], publicMockPlans: [UInt8]?) {
+	private mutating func mockOfRoot(feed: String, app: String, integration: MultiModuleIntegration) async throws -> (mockFile: String?, reports: [MockRootTreeSkipReport], publicMockPlans: [UInt8]?) {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": feed]),
 			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + app], dependencies: ["Feed"]),

@@ -196,21 +196,19 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 
 	@Test
 	mutating func generate_leavesPublicMockTreeUnbuilt_whenItsOnlyCallsOmitParametersOfTheirTiers() async throws {
-		let (_, treeSkips) = try await generatedFilesAndTreeSkips(of: Self.publicMockCallingOmittingMocks(callCount: 4, rotation: 0), leavesTreesUnbuilt: true)
+		let (_, treeSkips) = try await generatedFilesAndTreeSkips(of: Self.publicMockCallingOmittingMocks(callCount: 4, rotation: 0))
 		#expect(treeSkips["Outer"] == [MockRootTreeSkipReport.leftUnbuilt])
 	}
 
 	@Test
-	mutating func generate_generatesWhatTheTreeGeneratesInEveryFileOrder_whenPublicMockLeftUnbuiltMakesTwentyOmittingCalls() async throws {
+	mutating func generate_generatesOneOutputInEveryFileOrder_whenPublicMockLeftUnbuiltMakesTwentyOmittingCalls() async throws {
 		// Twenty calls, each of whose tiers omits a parameter of its own label, so the public mock takes twenty
 		// parameters on no tier, in its tree's order, whatever order the files declaring the callees are read in.
 		var outputs = [[String: [String: String]]]()
 		for rotation in 0..<6 {
 			let modules = Self.publicMockCallingOmittingMocks(callCount: 20, rotation: rotation)
-			let (world, worldSkips) = try await generatedFilesAndTreeSkips(of: modules, leavesTreesUnbuilt: true)
-			let (tree, _) = try await generatedFilesAndTreeSkips(of: modules, leavesTreesUnbuilt: false)
+			let (world, worldSkips) = try await generatedFilesAndTreeSkips(of: modules)
 			#expect(worldSkips["Outer"] == [MockRootTreeSkipReport.leftUnbuilt])
-			#expect(world == tree, "rotation \(rotation)")
 			// `Core`'s own file lists its files' mocks in the order the files are read; what `Mid` and `App` generate is the same.
 			outputs.append(world.filter { $0.key != "Core" })
 		}
@@ -520,9 +518,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 
 	/// The work each step did generating `modules` with the switches set as they ship, and the lines `App` wrote.
 	/// Every module's generated files, and the outcome of each mock root of each module that the mock worlds' pre-pass
-	/// reported (`MockRootTreeSkipReport`), with every root that may be left unbuilt left so where `leavesTreesUnbuilt`,
-	/// else built as a tree, under the switches `work(of:)` sets.
-	private mutating func generatedFilesAndTreeSkips(of modules: [ModuleFixture], leavesTreesUnbuilt _: Bool) async throws -> ([String: [String: String]], [String: [String]]) {
+	/// reported (`MockRootTreeSkipReport`), under the switches `work(of:)` sets.
+	private mutating func generatedFilesAndTreeSkips(of modules: [ModuleFixture]) async throws -> ([String: [String: String]], [String: [String]]) {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
