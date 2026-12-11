@@ -385,6 +385,9 @@ protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, N
 	/// - Parameter publicMockCalls: What the records of the world's calls of public mocks made before found, which the
 	///   call's records read and add to (`PublicMockFilledCallsMemo`).
 	func publicMockFilledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, mockRootHoles: SeamHoles?, callPath: [Property]?, callerSources: inout FillCallerSources?, publicMockCalls: inout PublicMockFilledCallsMemo) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal>
+	/// The levels `call`, a call of another module's public mock, hands its fills placed at `callPath`, or along the shortest
+	/// path where `callPath` is `nil` (`FillInnerScopes.ofPublicMockCall(_:in:mockRootHoles:callPath:)`); `nil` where none can be made.
+	func publicMockCallLevels(of call: DeclarationID, mockRootHoles: SeamHoles, callPath: [Property]?) -> FillInnerScopes?
 	/// The records of `call`, reached as `variant`, as a call inside `reenteringFill`, a fill of another call, re-enters its
 	/// root level functions (`PublicMockFilledCallRecords.of(call:variant:in:mockRootHoles:callerSources:publicMockCalls:reenteredFrom:)`).
 	func publicMockFilledCallRecords(of call: DeclarationID, variant: VariantID, reenteredFrom reenteringFill: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, mockRootHoles: SeamHoles?, callerSources: inout FillCallerSources?, publicMockCalls: inout PublicMockFilledCallsMemo) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal>
@@ -486,6 +489,10 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 		// A call in a seam's own tree claims its names apart from the names the seam binds for its builders, as the tree's
 		// call does (`SeamHoles.namesBoundForBuilders`).
 		return Result { () throws(NodeRecordRefusal) -> FilledCallRecords in try FilledCallRecords.of(call: call, variant: variant, in: self, seamTree: seamTree, reservedNames: seamTree?.namesBoundForBuilders ?? [], enclosing: enclosing, callerSources: sources, seamCallRoutes: &seamCallRoutes, findingRoutes: &findingRoutes, fillReferences: &fillReferences) }
+	}
+
+	func publicMockCallLevels(of call: DeclarationID, mockRootHoles: SeamHoles, callPath: [Property]?) -> FillInnerScopes? {
+		try? FillInnerScopes.ofPublicMockCall(call, in: self, mockRootHoles: mockRootHoles, callPath: callPath)
 	}
 
 	func publicMockFilledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, mockRootHoles: SeamHoles?, callPath: [Property]?, callerSources: inout FillCallerSources?, publicMockCalls: inout PublicMockFilledCallsMemo) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
@@ -3156,7 +3163,7 @@ struct NodeRecords: Sendable {
 						}
 					}
 					var placeOnPath = placesOnPath[callee]?.place ?? places[Int(callee)]
-					var record = records[Int(callee)]
+					var record = placesOnPath[callee]?.record ?? records[Int(callee)]
 					// The mock root's call beneath its own type's pin passes the names apart it pins `nil`, which another call
 					// of the callee's one function passes the mock root's binding (`MockNamesReadApart.namesPassedNilByRootCall`).
 					// A production call passes `nil` for each read only if available it answers `nil` where another call of the
@@ -3495,7 +3502,7 @@ struct NodeRecords: Sendable {
 					} else {
 						{ _ in [] }
 					}
-					return (PlaceOnPath(place: made.place, payloadsBefore: payloadsBefore), made.record, made.escaping)
+					return (PlaceOnPath(place: made.place, record: made.record, payloadsBefore: payloadsBefore), made.record, made.escaping)
 				},
 				placed: { variant, record, escaping in
 					records[Int(variant)] = record

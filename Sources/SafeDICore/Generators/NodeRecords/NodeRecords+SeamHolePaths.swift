@@ -32,6 +32,9 @@ struct SeamHolePathPlace: Hashable {
 /// where `place` holds them. The body writing them hands the names apart it passes the constructions of its own node.
 struct PlaceOnPath {
 	let place: GeneratedCode
+	/// The record `place` is made of, before it is resolved for its first parent's body, which a body that hands other
+	/// overrides resolves to its own (`NodeRecords.mockPlace`).
+	let record: PlaceRecord?
 	let payloadsBefore: (_ namesReadApart: [Property: String]) -> [GeneratedCode]
 }
 

@@ -41,6 +41,24 @@ struct FillInnerScopes: Sendable {
 		callingSeam
 	}
 
+	/// Whether the call's fills read the same structs of the calling tree's levels under the same names here as in `other`:
+	/// the same fills and enums, and for each enum whose case returns the called seam's struct, the same bindings of the
+	/// structs it carries (`SeamHoles.carriedStruct(at:innerKey:innerScopeName:)`), which the fills' records name.
+	func readsSameStructs(as other: FillInnerScopes) -> Bool {
+		guard fills == other.fills, enums == other.enums else { return false }
+		for scopeEnum in enums {
+			for carriedInnerScope in scopeEnum.carriedInnerScopes ?? [] where carriedStruct(of: scopeEnum.key, named: carriedInnerScope.label) != other.carriedStruct(of: scopeEnum.key, named: carriedInnerScope.label) {
+				return false
+			}
+		}
+		return true
+	}
+
+	/// The name the calling tree binds the struct the call's case for `key` returns under, for the inner scope `name`.
+	private func carriedStruct(of key: SeamSignature.ScopeEnum.Key, named name: String) -> String? {
+		callingSeam.flatMap { $0.seamHoles.carriedStruct(at: $0.callPath, innerKey: key, innerScopeName: name) }
+	}
+
 	struct Fill: Equatable, Sendable {
 		let caseKey: String
 		/// The key of the fill of the case's first place (`ScopeGenerator.fillKey(of:)`), which the dispatchers' cases name.
