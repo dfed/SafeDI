@@ -324,7 +324,7 @@ extension TypeKeyLayout {
 		// The closure reads the bodies alone: one that reads `self` copies the layout.
 		let layoutBodies = bodies
 		guard var representative = representative(of: owner),
-		      let body = spelledStatements(ofClass: owner, indentation: ScopeGenerator.standardIndent, functionCode: functionCode),
+		      var body = spelledStatements(ofClass: owner, indentation: ScopeGenerator.standardIndent, functionCode: functionCode),
 		      let argumentValues = spelledArgumentValues(representative.arguments, replacedAt: representative.argumentValues, inClass: owner, before: statements(ofClass: owner).count, sourceAtMember: { member, position in layoutBodies[member].record?.arguments[position].source })
 		else { return nil }
 		let arguments = Self.labeled(argumentValues, of: representative.arguments)
@@ -353,6 +353,12 @@ extension TypeKeyLayout {
 		// A constant whose call reads a promoted value first (`BuiltPlaceRecord.wrapperValueTriedFirst`) leaves that alternative,
 		// its first, to the call: the function is called only where the value is absent.
 		if representative.property.propertyType.isConstant, representative.wrapperValueTriedFirst != nil {
+			representative.alternatives.removeFirst()
+		}
+		// A builder that replaces the place whole is tried before the body builds the place's children
+		// (`ConstructionAlternative.isTriedBeforeChildren`).
+		if !body.isEmpty, let returnBeforeChildren = spelledReturnBeforeChildren(of: representative, argumentValues: argumentValues, erasingKeptCallTo: functionReturnType, inClass: owner) {
+			body.insert(.text("\(ScopeGenerator.standardIndent)\(returnBeforeChildren)"), at: 0)
 			representative.alternatives.removeFirst()
 		}
 		if !representative.alternatives.isEmpty || representative.constructionValue != nil {
@@ -815,7 +821,7 @@ extension TypeKeyLayout {
 	/// call that builds its place.
 	func namesRead(byCloserAt site: CallSite) -> [String: String] {
 		var namesRead = [String: String]()
-		for (label, argument) in cycleArgumentsByCloser[site] ?? [:] where argument.label != label {
+		for (label, argument) in cycleArgumentsByCloser[site] ?? [:] where argument.label != label && nameSeen(by: argument, atEdge: (parent: site.owner, position: site.index)) != label {
 			namesRead[label] = argument.label
 		}
 		return namesRead
