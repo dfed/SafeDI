@@ -117,6 +117,211 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsCallsOverrideClosureOnEachPath_whenPublicMockBuildsCallOfTypeWithDefaultValuedInitializerBesideSendableFunction() async throws {
+		// `Badge`’s initializer takes a default-valued parameter, which its public mock leaves to its default. `Board`’s public
+		// mock calls that mock at its root and again in `Tile`, which a `@Sendable` function beneath `Panel` builds. Each call
+		// reads the override closure of its own path, as it does where the initializer takes no such parameter: the
+		// initializer’s default is no argument of the call, so the call’s node has no configuration field.
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Badge.swift": """
+			import SafeDI
+
+			@Instantiable(generateMock: .public)
+			public final class Badge: Instantiable {
+			    init(isShown: Bool = true) {}
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Board.swift": """
+			import Feed
+			import SafeDI
+
+			@Instantiable(generateMock: .public)
+			public final class Board: Instantiable {
+			    public init(panel: Panel, badge: Badge) {
+			        self.panel = panel
+			        self.badge = badge
+			    }
+
+			    @Instantiated let panel: Panel
+			    @Instantiated let badge: Badge
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(tileBuilder: SendableInstantiator<Tile>) { self.tileBuilder = tileBuilder }
+			    @Instantiated let tileBuilder: SendableInstantiator<Tile>
+			}
+
+			@Instantiable
+			public final class Tile: Instantiable {
+			    public init(badge: Badge) { self.badge = badge }
+			    @Instantiated let badge: Badge
+			}
+			"""], dependencies: ["Feed"]),
+		]
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let generated = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+		let output = generated.modules["App"]?.generatedFiles.values.first
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Board {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            panel: __safeDI_App_Panel_MockConfiguration = .init(),
+		            badge: (() -> Badge)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                panel: panel,
+		                badge: badge
+		            )
+		        }
+
+		        public var panel: __safeDI_App_Panel_MockConfiguration { __safeDI_storage.panel }
+		        public var badge: (() -> Badge)? { __safeDI_storage.badge }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                panel: __safeDI_App_Panel_MockConfiguration,
+		                badge: (() -> Badge)?
+		            ) {
+		                self.panel = panel
+		                self.badge = badge
+		            }
+
+		            let panel: __safeDI_App_Panel_MockConfiguration
+		            let badge: (() -> Badge)?
+		        }
+		    }
+
+		    public static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Board {
+		        Board.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Board {
+		        @Sendable nonisolated func __safeDI_tileBuilder(__safeDI_tileBuilder__safeDIBuilder: (@Sendable (Badge) -> Tile)?, __safeDI_tileBuilder__panel_tileBuilder_badge_safeDIBuilder: (() -> Badge)?) -> Tile {
+		            _ = Badge.__safeDI_Badge_mock_0EC44EAEC2C898B9.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            let badge = if let safeDIBuilder = __safeDI_tileBuilder__panel_tileBuilder_badge_safeDIBuilder { safeDIBuilder() } else { Badge.__safeDI_mock() }
+		            return Tile.__safeDI_init(badge: badge, safeDIBuilder: __safeDI_tileBuilder__safeDIBuilder)
+		        }
+		        func __safeDI_panel(safeDIOverrides: __safeDI_App_Panel_MockConfiguration) -> Panel {
+		            let __safeDI_tileBuilder__panel_tileBuilder_badge_safeDIBuilder = safeDIOverrides.tileBuilder.badge
+		            let __safeDI_tileBuilder__safeDIBuilder = safeDIOverrides.tileBuilder.safeDIBuilder
+		            let tileBuilder = SendableInstantiator<Tile> {
+		                __safeDI_tileBuilder(__safeDI_tileBuilder__safeDIBuilder: __safeDI_tileBuilder__safeDIBuilder, __safeDI_tileBuilder__panel_tileBuilder_badge_safeDIBuilder: __safeDI_tileBuilder__panel_tileBuilder_badge_safeDIBuilder)
+		            }
+		            return Panel.__safeDI_init(tileBuilder: tileBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+		        _ = Badge.__safeDI_Badge_mock_0EC44EAEC2C898B9.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        let badge = if let safeDIBuilder = safeDIOverrides.badge { safeDIBuilder() } else { Badge.__safeDI_mock() }
+		        return Board(panel: panel, badge: badge)
+		    }
+		}
+
+		extension Board {
+		    public enum __safeDI_Board_mock_51799E6AA5E7B634 {}
+		}
+		#endif
+
+		#if DEBUG
+		/// Configuration for how `Tile` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Tile_MockConfiguration: Sendable {
+		    public init(
+		        badge: (@Sendable () -> Badge)? = nil,
+		        _ safeDIBuilder: (@Sendable (Badge) -> Tile)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            badge: badge,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var badge: (@Sendable () -> Badge)? { __safeDI_storage.badge }
+		    /// Overrides how `Tile` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (Badge) -> Tile)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            badge: (@Sendable () -> Badge)?,
+		            safeDIBuilder: (@Sendable (Badge) -> Tile)?
+		        ) {
+		            self.badge = badge
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let badge: (@Sendable () -> Badge)?
+		        let safeDIBuilder: (@Sendable (Badge) -> Tile)?
+		    }
+		}
+
+		extension Tile {
+		    static func __safeDI_init(badge: Badge, safeDIBuilder: (@Sendable (Badge) -> Tile)?) -> Tile {
+		        if let safeDIBuilder { safeDIBuilder(badge) } else { Tile(badge: badge) }
+		    }
+		}
+
+		/// Configuration for how `Panel` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Panel_MockConfiguration {
+		    public init(
+		        tileBuilder: __safeDI_App_Tile_MockConfiguration = .init(),
+		        _ safeDIBuilder: ((SendableInstantiator<Tile>) -> Panel)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            tileBuilder: tileBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var tileBuilder: __safeDI_App_Tile_MockConfiguration { __safeDI_storage.tileBuilder }
+		    /// Overrides how `Panel` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((SendableInstantiator<Tile>) -> Panel)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            tileBuilder: __safeDI_App_Tile_MockConfiguration,
+		            safeDIBuilder: ((SendableInstantiator<Tile>) -> Panel)?
+		        ) {
+		            self.tileBuilder = tileBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let tileBuilder: __safeDI_App_Tile_MockConfiguration
+		        let safeDIBuilder: ((SendableInstantiator<Tile>) -> Panel)?
+		    }
+		}
+
+		extension Panel {
+		    static func __safeDI_init(tileBuilder: SendableInstantiator<Tile>, safeDIBuilder: ((SendableInstantiator<Tile>) -> Panel)?) -> Panel {
+		        if let safeDIBuilder { safeDIBuilder(tileBuilder) } else { Panel(tileBuilder: tileBuilder) }
+		    }
+		}
+		#endif
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsLeafInsideFillWithDefaultsOfConfigurationMadeAfresh_whenRootBuildsLeafWithDefaultValuedParameterToo() async throws {
 		// `Root` builds a `Token`, which takes a default-valued parameter, and so does `Middle`, in the fill of `Page`’s place.
 		// No override reaches the fill, so the fill’s `Token` is handed a configuration made afresh, whose field holds

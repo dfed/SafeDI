@@ -150,6 +150,10 @@ extension NodeRecords {
 	/// `mockConfigurationFieldArguments(of:in:)` reads them, from no world: what the module's actor fold reads of a
 	/// declaration (`TypeFactsActorFold`).
 	static func mockConfigurationFieldArguments(of instantiable: Instantiable, builtBy construction: TypeFactsConstruction) -> [(position: Int, argument: Initializer.Argument)] {
+		// A call of another module's public mock is overridden by the call's closure, and its type's initializer's defaults
+		// are no arguments of the call: its `mock()` leaves each to the default the declaring module gave it
+		// (`PublicMockCall.passedParameters`), so the call's node has no field.
+		guard construction != .publicMockCall else { return [] }
 		// Each argument is asked only of the dependencies of its label: asked of every dependency, a type that takes many
 		// compared every argument with every dependency, on every ask of each of its nodes.
 		let dependenciesByLabel = Dictionary(grouping: instantiable.dependencies, by: \.property.label)
