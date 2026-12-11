@@ -179,11 +179,29 @@ struct FillInnerScopes: Sendable {
 		return false
 	}
 
-	/// Whether no call above `call`, along every path from the root, but `call` itself reaches a level of a seam `call`
-	/// reaches: its cycle re-enters its own levels alone, though the fill of another call it builds may hold it, which
-	/// names none of that call's functions.
+	/// Whether no call above `call`, along every path from the root that enters no fill, but `call` itself reaches a level
+	/// of a seam `call` reaches: its cycle re-enters its own levels alone, though the fill of another call it builds may
+	/// hold it, which names none of that call's functions. A call whose fill holds `call` (a root's plain and `Sendable`
+	/// instantiators of one seam, whose fill builds the seam again) hands `call` its functions only where `call` is laid
+	/// out inside that fill, which names them as the call declares them.
 	static func reentersOnlyItself(_ call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Bool {
-		!reentersEnclosingCall(call, ancestors: ancestors(of: call, in: world).lazy.filter { $0 != call }, in: world)
+		!reentersEnclosingCall(call, ancestors: ancestorsThroughNoFill(of: call, in: world).lazy.filter { $0 != call }, in: world)
+	}
+
+	/// The nodes above `declaration` along every path from the root that enters no fill, read from the world's parents: a
+	/// call laid out outside every fill declares its own fills, so only a call such a path holds can hand it the functions
+	/// of a level it reaches; a call whose fill holds `declaration` hands them only where `declaration` is laid out inside
+	/// that fill.
+	private static func ancestorsThroughNoFill(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> [DeclarationID] {
+		var visited = Set<DeclarationID>()
+		var ancestors = [DeclarationID]()
+		var stack = world.parents(of: declaration).map(\.parent).filter { world.construction(of: $0) != .fill }
+		while let ancestor = stack.popLast() {
+			guard visited.insert(ancestor).inserted else { continue }
+			ancestors.append(ancestor)
+			stack.append(contentsOf: world.parents(of: ancestor).map(\.parent).filter { world.construction(of: $0) != .fill })
+		}
+		return ancestors
 	}
 
 	/// The nodes above `declaration` along every path from the root, read from the world's parents

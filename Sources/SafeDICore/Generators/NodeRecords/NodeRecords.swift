@@ -1334,8 +1334,12 @@ struct NodeRecords: Sendable {
 					// entered slots (`MockEnteredSlot.nearestOfTypeSlotName`), as the walk does. A member built two ways, in either
 					// world, is laid out from the per-type plan of its cycles, a mock's twins (one identity built lazily and by value)
 					// included: each call of the twins' one function binds its own declaration's form.
+					// A seam call's fill that a second call holds closes its cycle on its own call in each: the call its tree builds
+					// again is laid out in its place, naming the functions of the call that declares that fill (`reenteredCalls`),
+					// so a seam call it closes on off this path builds it no second way.
+					let calleeIsFill = world.construction(of: world.declaration(of: callee)) == .fill
 					let calleesCycleVariantsBuilt = cycleVariantsBuilt.variants(builtBy: callee, isOnCycle: isOnCycle)
-					if !variantsClosedOn[Int(callee)].allSatisfy({ isOnPath[Int($0)] }) || calleesCycleVariantsBuilt.contains(where: { isOnPath[Int($0)] }) {
+					if !variantsClosedOn[Int(callee)].allSatisfy({ isOnPath[Int($0)] || calleeIsFill && Self.callsSeam(world.declaration(of: $0), in: world) }) || calleesCycleVariantsBuilt.contains(where: { isOnPath[Int($0)] }) {
 						isBuiltTwoWays = true
 					}
 					// The shared place's closers close on places above on this path too, so what this path's places between
