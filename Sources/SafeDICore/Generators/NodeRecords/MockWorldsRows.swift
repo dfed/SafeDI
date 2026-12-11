@@ -297,7 +297,7 @@ struct MockWorldsRows: Sendable {
 						walkVisits += 1
 						let calleeRows = top.callees.compactMap { rowOfVariant.row(of: $0) }
 						let log = MockRootNamesLog()
-						let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log), publicMockCallParts: graph.publicMockCallParts, parents: parents, reachedInsideSendableFunctionAnswers: reachedInside.sendableFunction, reachedBeneathActorArgumentAnswers: reachedInside.actorArgument)
+						let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log), publicMockCallParts: graph.publicMockCallParts, parents: parents, reachedInsideSendableFunctionAnswers: reachedInside.sendableFunction, reachedBeneathActorArgumentOrCycleAnswers: reachedInside.actorArgumentOrCycle)
 						let childrensEscaping = Set(calleeRows.flatMap { rows[Int($0)].escaping })
 						let escaping = NodeRecords.typesDeclaredEscaping(by: graph.declaration(of: top.variant), in: graph, besideChildrens: childrensEscaping)
 						let (content, reads) = MockWorldsRows.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: childrensEscaping, mockLoopLevels: mockLoopLevels, noNamesReadApart: noNamesReadApart, arrivals: arrivals, isBuiltBeneathFill: isBuiltBeneathFill)
@@ -369,7 +369,7 @@ struct MockWorldsRows: Sendable {
 		/// one, and whether one is built for an actor's argument or beneath one (`NodeRecords.reachedInsideAnswers(in:)`),
 		/// which a row's world answers from the shared graph's own parents: folded once a round, beside the loop levels,
 		/// rather than walked for each row that asks.
-		private var reachedInside: (sendableFunction: [Bool], actorArgument: [Bool])
+		private var reachedInside: (sendableFunction: [Bool], actorArgumentOrCycle: [Bool])
 		private var noNamesReadApart: NodeRecords.MockNamesReadApart
 		private var arrivals: TypeFactsReadArrivals
 		/// Whether a fill's tree builds each declaration of the shared graph, found once for every row
@@ -670,7 +670,7 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	/// The shared graph's answers of `NodeRecords.reachedInsideAnswers(in:)`, which read only its parents, folded once a
 	/// round (`MockWorldsRows.Builder`); empty where the world makes no record.
 	var reachedInsideSendableFunctionAnswers = [Bool]()
-	var reachedBeneathActorArgumentAnswers = [Bool]()
+	var reachedBeneathActorArgumentOrCycleAnswers = [Bool]()
 
 	var takesRows: Bool {
 		true

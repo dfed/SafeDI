@@ -65,15 +65,17 @@ extension NodeRecords {
 
 	/// Whether some body that builds each declaration of `world`, a mock root's world, is built in a `@Sendable` function or
 	/// beneath one (`sendableFunction`): a parent, or a parent's parent up to the root, other than the declaration itself, is
-	/// a `Sendable` wrapper's node (`isBuiltInSendableFunction(_:in:)`); and whether one is built for an actor's argument or
-	/// beneath one (`actorArgument`): a parent, or a parent's parent up to the root, is an actor the mock builds with its
-	/// initializer (`isActorBuiltWithInitializer(_:in:)`), whose arguments are built to be sent to it. Both reach through
-	/// every parent, those on a cycle too. Linear in its declarations and parent edges: each node built in a `@Sendable`
-	/// function hands itself, as a source, down its child edges, and a declaration keeps at most two distinct sources, so it
-	/// is handed on at most twice; each actor's argument marks its tree once, a declaration marked handing on nothing again.
-	/// A declaration is reached inside a `@Sendable` function when a source other than itself reaches it; a node that
-	/// reaches itself only around a cycle is not, as the walk, which never asks a declaration of itself, answers.
-	static func reachedInsideAnswers(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> (sendableFunction: [Bool], actorArgument: [Bool]) {
+	/// a `Sendable` wrapper's node (`isBuiltInSendableFunction(_:in:)`); and whether one is built beneath an actor's
+	/// argument or a cycle (`actorArgumentOrCycle`): a parent, or a parent's parent up to the root, is an actor the mock
+	/// builds with its initializer (`isActorBuiltWithInitializer(_:in:)`), whose arguments are built to be sent to it, or a
+	/// node on a cycle, whose functions are shared by every place the cycle is entered from. Both reach through every
+	/// parent, those on a cycle too. Linear in its declarations and parent edges: each node built in a `@Sendable` function
+	/// hands itself, as a source, down its child edges, and a declaration keeps at most two distinct sources, so it is
+	/// handed on at most twice; each child of an actor or of a node on a cycle marks its tree once, a declaration marked
+	/// handing on nothing again. A declaration is reached inside a `@Sendable` function when a source other than itself
+	/// reaches it; a node that reaches itself only around a cycle is not, as the walk, which never asks a declaration of
+	/// itself, answers.
+	static func reachedInsideAnswers(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> (sendableFunction: [Bool], actorArgumentOrCycle: [Bool]) {
 		let declarationCount = world.declarationCount
 		// Each declaration read, each child edge appended, each source popped, and each declaration marked or met marked.
 		var work = declarationCount
@@ -88,16 +90,16 @@ extension NodeRecords {
 		// The first two distinct sources that reach each declaration.
 		var sources = [[DeclarationID]](repeating: [], count: declarationCount)
 		var pending = [(declaration: DeclarationID, source: DeclarationID)]()
-		var actorArgument = [Bool](repeating: false, count: declarationCount)
-		var pendingActorArguments = [DeclarationID]()
+		var actorArgumentOrCycle = [Bool](repeating: false, count: declarationCount)
+		var pendingBeneathActorOrCycle = [DeclarationID]()
 		for source in 0..<Int32(declarationCount) {
 			if isBuiltInSendableFunction(source, in: world) {
 				for child in children[Int(source)] {
 					pending.append((child, source))
 				}
 			}
-			if isActorBuiltWithInitializer(source, in: world) {
-				pendingActorArguments += children[Int(source)]
+			if isActorBuiltWithInitializer(source, in: world) || world.isOnCycle(source) {
+				pendingBeneathActorOrCycle += children[Int(source)]
 			}
 		}
 		while let (declaration, source) = pending.popLast() {
@@ -108,16 +110,16 @@ extension NodeRecords {
 				pending.append((child, source))
 			}
 		}
-		while let declaration = pendingActorArguments.popLast() {
+		while let declaration = pendingBeneathActorOrCycle.popLast() {
 			work += 1
-			guard !actorArgument[Int(declaration)] else { continue }
-			actorArgument[Int(declaration)] = true
-			pendingActorArguments += children[Int(declaration)]
+			guard !actorArgumentOrCycle[Int(declaration)] else { continue }
+			actorArgumentOrCycle[Int(declaration)] = true
+			pendingBeneathActorOrCycle += children[Int(declaration)]
 		}
 		let sendableFunction = (0..<Int32(declarationCount)).map { declaration in
 			sources[Int(declaration)].contains { $0 != declaration }
 		}
-		return (sendableFunction, actorArgument)
+		return (sendableFunction, actorArgumentOrCycle)
 	}
 
 	/// Whether `declaration`, a node of a mock root's world, is a property nothing fulfills whose override `mock()` binds

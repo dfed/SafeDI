@@ -239,10 +239,9 @@ protocol NodeRecordParentFacts {
 	/// its walk (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`), or of the shared graph a row's world reads
 	/// (`MockWorldsRowWorld`); empty for any other world, whose nodes nothing fulfills keep the walk.
 	var reachedInsideSendableFunctionAnswers: [Bool] { get }
-	/// Whether some body that builds each declaration is built for an actor's argument or beneath one
-	/// (`NodeRecords.reachedInsideAnswers(in:)`), folded with `reachedInsideSendableFunctionAnswers` for a whole world;
-	/// empty for any other world, which no public mock is.
-	var reachedBeneathActorArgumentAnswers: [Bool] { get }
+	/// Whether some body that builds each declaration is built beneath an actor's argument or a cycle
+	/// (`NodeRecords.reachedInsideAnswers(in:)`), folded with `reachedInsideSendableFunctionAnswers` wherever it is.
+	var reachedBeneathActorArgumentOrCycleAnswers: [Bool] { get }
 }
 
 extension NodeRecordParentFacts {
@@ -567,12 +566,13 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 		if NodeRecords.readsOverridesIntoLocal(in: self) {
 			takenNodeNames = NodeRecords.takenNames(in: self)
 			builtInsideSendableFunctionAnswers = NodeRecords.builtInsideSendableFunctionAnswers(in: self)
-			(reachedInsideSendableFunctionAnswers, reachedBeneathActorArgumentAnswers) = NodeRecords.reachedInsideAnswers(in: self)
+			(reachedInsideSendableFunctionAnswers, reachedBeneathActorArgumentOrCycleAnswers) = NodeRecords.reachedInsideAnswers(in: self)
 		} else {
-			// No node is built in a `@Sendable` function, or for an actor's argument, so no body runs inside one.
+			// No node is built in a `@Sendable` function, or for an actor's argument, so no body runs inside one, and no
+			// extraction's parent asks what a body beneath a cycle hands.
 			builtInsideSendableFunctionAnswers = [Bool](repeating: false, count: declarationCount)
 			reachedInsideSendableFunctionAnswers = builtInsideSendableFunctionAnswers
-			reachedBeneathActorArgumentAnswers = builtInsideSendableFunctionAnswers
+			reachedBeneathActorArgumentOrCycleAnswers = builtInsideSendableFunctionAnswers
 		}
 	}
 

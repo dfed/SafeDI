@@ -4514,6 +4514,128 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutPublicMockWithReleasedValues_whenConfiguredChildSharedWithPlainParentBeneathCycleAnotherMockSendsActor() async throws {
+		// `Link` is built by `M`, inside `aBuilder`’s `@Sendable` function, and by `B`, a plain configured node beneath the
+		// cycle of `C` and `D` in `R2`’s mock. `Root`’s mock sends the same cycle to `Act`’s initializer, so the cycle’s
+		// functions are entered with a configuration: `B`’s body holds no configuration whose members it could hand `Link`,
+		// and each body hands `Link` its own path’s configuration whole, as 2.4.5 does.
+		let fixture = [
+			"R2.swift": """
+			@Instantiable(generateMock: .public)
+			public final class R2: Instantiable, @unchecked Sendable {
+			    public init(n: N, aBuilder: SendableInstantiator<A>) {
+			        self.n = n
+			        self.aBuilder = aBuilder
+			    }
+			    @Instantiated public let n: N
+			    @Instantiated public let aBuilder: SendableInstantiator<A>
+			}
+			""",
+			"A.swift": """
+			@Instantiable
+			public final class A: Instantiable, @unchecked Sendable {
+			    public init(m: M) {
+			        self.m = m
+			    }
+			    @Instantiated public let m: M
+			}
+			""",
+			"M.swift": """
+			@Instantiable
+			public final class M: Instantiable, @unchecked Sendable {
+			    public init(link: Link) {
+			        self.link = link
+			    }
+			    @Instantiated public let link: Link
+			}
+			""",
+			"N.swift": """
+			@Instantiable
+			public final class N: Instantiable, @unchecked Sendable {
+			    public init(c: C) {
+			        self.c = c
+			    }
+			    @Instantiated public let c: C
+			}
+			""",
+			"C.swift": """
+			@Instantiable
+			public final class C: Instantiable, @unchecked Sendable {
+			    public init(dBuilder: Instantiator<D>) {
+			        self.dBuilder = dBuilder
+			    }
+			    @Instantiated public let dBuilder: Instantiator<D>
+			}
+			""",
+			"D.swift": """
+			@Instantiable
+			public final class D: Instantiable, @unchecked Sendable {
+			    public init(cBuilder: Instantiator<C>, b: B) {
+			        self.cBuilder = cBuilder
+			        self.b = b
+			    }
+			    @Instantiated public let cBuilder: Instantiator<C>
+			    @Instantiated public let b: B
+			}
+			""",
+			"B.swift": """
+			@Instantiable
+			public final class B: Instantiable, @unchecked Sendable {
+			    public init(link: Link) {
+			        self.link = link
+			    }
+			    @Instantiated public let link: Link
+			}
+			""",
+			"Link.swift": """
+			@Instantiable
+			public final class Link: Instantiable, @unchecked Sendable {
+			    public init(timeout: Int = 30) {
+			        self.timeout = timeout
+			    }
+			    public let timeout: Int
+			}
+			""",
+			"Root.swift": """
+			@Instantiable(generateMock: .public)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(act: Act) {
+			        self.act = act
+			    }
+			    @Instantiated public let act: Act
+			}
+			""",
+			"Act.swift": """
+			@Instantiable
+			public actor Act: Instantiable {
+			    public init(c: C) {
+			        self.c = c
+			    }
+			    @Instantiated public let c: C
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true", "- true"])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: ["SafeDI.swift": Self.twoFourFiveSharedChildOfPlainParentBeneathCycleAnotherMockSendsActorOutput]),
+			probes: [
+				DifferentialValueProbe("R2.mock()"),
+				DifferentialValueProbe(name: "own link", expression: "R2.mock().aBuilder.instantiate().m.link.timeout"),
+				DifferentialValueProbe(name: "cycle link", expression: "R2.mock().n.c.dBuilder.instantiate().b.link.timeout"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutPublicMockWithReleasedValues_whenConfiguredChildSharedWithPlainParentBuiltBeneathSendableFunction() async throws {
 		// `Root`'s public mock builds `Screen` beneath `screen`, and again beneath `childBuilder`'s `@Sendable` function, in
 		// `Child`'s `screenBuilder`: two nodes of one type, which share `tag`. `screenBuilder`'s `Screen` is a plain configured
@@ -6641,6 +6763,493 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	extension A {
 	    static func __safeDI_init(m: M, safeDIBuilder: (@Sendable (M) -> A)?) -> A {
 	        if let safeDIBuilder { safeDIBuilder(m) } else { A(m: m) }
+	    }
+	}
+	#endif
+	"""
+
+	private static let twoFourFiveSharedChildOfPlainParentBeneathCycleAnotherMockSendsActorOutput = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
+	#if canImport(SafeDI)
+	import SafeDI
+	#endif
+
+	#if DEBUG
+	extension R2 {
+	    /// Overrides for the mock dependency tree.
+	    nonisolated public struct SafeDIOverrides {
+	        public init(
+	            n: __safeDI_Module_N_MockConfiguration = .init(),
+	            aBuilder: __safeDI_Module_A_MockConfiguration = .init()
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                n: n,
+	                aBuilder: aBuilder
+	            )
+	        }
+
+	        public var n: __safeDI_Module_N_MockConfiguration { __safeDI_storage.n }
+	        public var aBuilder: __safeDI_Module_A_MockConfiguration { __safeDI_storage.aBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                n: __safeDI_Module_N_MockConfiguration,
+	                aBuilder: __safeDI_Module_A_MockConfiguration
+	            ) {
+	                self.n = n
+	                self.aBuilder = aBuilder
+	            }
+
+	            let n: __safeDI_Module_N_MockConfiguration
+	            let aBuilder: __safeDI_Module_A_MockConfiguration
+	        }
+	    }
+
+	    public static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> R2 {
+	        R2.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+	    }
+
+	    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+	    public static func __safeDI_mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> R2 {
+	        func __safeDI_n() -> N {
+	            func __safeDI_c() -> C {
+	                func __safeDI_dBuilder() -> D {
+	                    func __safeDI_cBuilder() -> C {
+	                        let dBuilder = Instantiator<D>(__safeDI_dBuilder)
+	                        return C.__safeDI_init(dBuilder: dBuilder, safeDIBuilder: safeDIOverrides.n.c.safeDIBuilder)
+	                    }
+	                    let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+	                    func __safeDI_b() -> B {
+	                        func __safeDI_link() -> Link {
+	                            return Link.__safeDI_init(timeout: safeDIOverrides.n.c.dBuilder.b.link.timeout(), safeDIBuilder: safeDIOverrides.n.c.dBuilder.b.link.safeDIBuilder)
+	                        }
+	                        let link: Link = __safeDI_link()
+	                        return B.__safeDI_init(link: link, safeDIBuilder: safeDIOverrides.n.c.dBuilder.b.safeDIBuilder)
+	                    }
+	                    let b: B = __safeDI_b()
+	                    return D.__safeDI_init(cBuilder: cBuilder, b: b, safeDIBuilder: safeDIOverrides.n.c.dBuilder.safeDIBuilder)
+	                }
+	                let dBuilder = Instantiator<D>(__safeDI_dBuilder)
+	                return C.__safeDI_init(dBuilder: dBuilder, safeDIBuilder: safeDIOverrides.n.c.safeDIBuilder)
+	            }
+	            let c: C = __safeDI_c()
+	            return N.__safeDI_init(c: c, safeDIBuilder: safeDIOverrides.n.safeDIBuilder)
+	        }
+	        let n: N = __safeDI_n()
+	        let __safeDI_aBuilder__aBuilder_m_safeDIBuilder = safeDIOverrides.aBuilder.m.safeDIBuilder
+	        let __safeDI_aBuilder__aBuilder_m_link_safeDIBuilder = safeDIOverrides.aBuilder.m.link.safeDIBuilder
+	        let __safeDI_aBuilder__aBuilder_m_link_timeout = safeDIOverrides.aBuilder.m.link.timeout
+	        let __safeDI_aBuilder__safeDIBuilder = safeDIOverrides.aBuilder.safeDIBuilder
+	        @Sendable nonisolated func __safeDI_aBuilder() -> A {
+	            func __safeDI_m() -> M {
+	                func __safeDI_link() -> Link {
+	                    return Link.__safeDI_init(timeout: __safeDI_aBuilder__aBuilder_m_link_timeout(), safeDIBuilder: __safeDI_aBuilder__aBuilder_m_link_safeDIBuilder)
+	                }
+	                let link: Link = __safeDI_link()
+	                return M.__safeDI_init(link: link, safeDIBuilder: __safeDI_aBuilder__aBuilder_m_safeDIBuilder)
+	            }
+	            let m: M = __safeDI_m()
+	            return A.__safeDI_init(m: m, safeDIBuilder: __safeDI_aBuilder__safeDIBuilder)
+	        }
+	        let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)
+	        return R2(n: n, aBuilder: aBuilder)
+	    }
+	}
+
+	extension R2 {
+	    public enum __safeDI_R2_mock_51799E6AA5E7B634 {}
+	}
+	#endif
+
+	#if DEBUG
+	extension Root {
+	    /// Overrides for the mock dependency tree.
+	    nonisolated public struct SafeDIOverrides {
+	        public init(
+	            act: __safeDI_Module_Act_MockConfiguration = .init()
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                act: act
+	            )
+	        }
+
+	        public var act: __safeDI_Module_Act_MockConfiguration { __safeDI_storage.act }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                act: __safeDI_Module_Act_MockConfiguration
+	            ) {
+	                self.act = act
+	            }
+
+	            let act: __safeDI_Module_Act_MockConfiguration
+	        }
+	    }
+
+	    public static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Root {
+	        Root.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+	    }
+
+	    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+	    public static func __safeDI_mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Root {
+	        func __safeDI_act() -> Act {
+	            let __safeDI_c__act_c_dBuilder_safeDIBuilder = safeDIOverrides.act.c.dBuilder.safeDIBuilder
+	            let __safeDI_c__act_c_safeDIBuilder = safeDIOverrides.act.c.safeDIBuilder
+	            let __safeDI_c__act_c_dBuilder_b_safeDIBuilder = safeDIOverrides.act.c.dBuilder.b.safeDIBuilder
+	            let __safeDI_c__act_c_dBuilder_b_link_safeDIBuilder = safeDIOverrides.act.c.dBuilder.b.link.safeDIBuilder
+	            let __safeDI_c__act_c_dBuilder_b_link_timeout = safeDIOverrides.act.c.dBuilder.b.link.timeout
+	            func __safeDI_c() -> C {
+	                func __safeDI_dBuilder() -> D {
+	                    func __safeDI_cBuilder() -> C {
+	                        let dBuilder = Instantiator<D>(__safeDI_dBuilder)
+	                        return C.__safeDI_init(dBuilder: dBuilder, safeDIBuilder: __safeDI_c__act_c_safeDIBuilder)
+	                    }
+	                    let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+	                    func __safeDI_b() -> B {
+	                        func __safeDI_link() -> Link {
+	                            return Link.__safeDI_init(timeout: __safeDI_c__act_c_dBuilder_b_link_timeout(), safeDIBuilder: __safeDI_c__act_c_dBuilder_b_link_safeDIBuilder)
+	                        }
+	                        let link: Link = __safeDI_link()
+	                        return B.__safeDI_init(link: link, safeDIBuilder: __safeDI_c__act_c_dBuilder_b_safeDIBuilder)
+	                    }
+	                    let b: B = __safeDI_b()
+	                    return D.__safeDI_init(cBuilder: cBuilder, b: b, safeDIBuilder: __safeDI_c__act_c_dBuilder_safeDIBuilder)
+	                }
+	                let dBuilder = Instantiator<D>(__safeDI_dBuilder)
+	                return C.__safeDI_init(dBuilder: dBuilder, safeDIBuilder: __safeDI_c__act_c_safeDIBuilder)
+	            }
+	            let c: C = __safeDI_c()
+	            return Act.__safeDI_init(c: c, safeDIBuilder: safeDIOverrides.act.safeDIBuilder)
+	        }
+	        let act: Act = __safeDI_act()
+	        return Root(act: act)
+	    }
+	}
+
+	extension Root {
+	    public enum __safeDI_Root_mock_51799E6AA5E7B634 {}
+	}
+	#endif
+
+	#if DEBUG
+	/// Configuration for how `Link` is constructed within the public mock trees of module `Module`.
+	nonisolated public struct __safeDI_Module_Link_MockConfiguration {
+	    public init(
+	        timeout: @autoclosure @escaping @Sendable () -> Int? = nil,
+	        _ safeDIBuilder: (@Sendable (Int) -> Link)? = nil
+	    ) {
+	        __safeDI_storage = __safeDI_Storage(
+	            timeout: timeout,
+	            safeDIBuilder: safeDIBuilder
+	        )
+	    }
+
+	    /// `nil` keeps the default of `Link`’s `timeout`.
+	    public var timeout: @Sendable () -> Int? { __safeDI_storage.timeout }
+	    /// Overrides how `Link` is constructed. Parameters match the type’s initializer or custom mock method.
+	    public var safeDIBuilder: (@Sendable (Int) -> Link)? { __safeDI_storage.safeDIBuilder }
+
+	    private let __safeDI_storage: __safeDI_Storage
+
+	    private final class __safeDI_Storage {
+	        init(
+	            timeout: @escaping @Sendable () -> Int?,
+	            safeDIBuilder: (@Sendable (Int) -> Link)?
+	        ) {
+	            self.timeout = timeout
+	            self.safeDIBuilder = safeDIBuilder
+	        }
+
+	        let timeout: @Sendable () -> Int?
+	        let safeDIBuilder: (@Sendable (Int) -> Link)?
+	    }
+	}
+
+	extension Link {
+	    static func __safeDI_init(timeout: Int?, safeDIBuilder: (@Sendable (Int) -> Link)?) -> Link {
+	        let timeout = timeout ?? (30)
+	        return if let safeDIBuilder { safeDIBuilder(timeout) } else { Link(timeout: timeout) }
+	    }
+	}
+
+	/// Configuration for how `B` is constructed within the public mock trees of module `Module`.
+	nonisolated public struct __safeDI_Module_B_MockConfiguration {
+	    public init(
+	        link: __safeDI_Module_Link_MockConfiguration = .init(),
+	        _ safeDIBuilder: (@Sendable (Link) -> B)? = nil
+	    ) {
+	        __safeDI_storage = __safeDI_Storage(
+	            link: link,
+	            safeDIBuilder: safeDIBuilder
+	        )
+	    }
+
+	    public var link: __safeDI_Module_Link_MockConfiguration { __safeDI_storage.link }
+	    /// Overrides how `B` is constructed. Parameters match the type’s initializer or custom mock method.
+	    public var safeDIBuilder: (@Sendable (Link) -> B)? { __safeDI_storage.safeDIBuilder }
+
+	    private let __safeDI_storage: __safeDI_Storage
+
+	    private final class __safeDI_Storage {
+	        init(
+	            link: __safeDI_Module_Link_MockConfiguration,
+	            safeDIBuilder: (@Sendable (Link) -> B)?
+	        ) {
+	            self.link = link
+	            self.safeDIBuilder = safeDIBuilder
+	        }
+
+	        let link: __safeDI_Module_Link_MockConfiguration
+	        let safeDIBuilder: (@Sendable (Link) -> B)?
+	    }
+	}
+
+	extension B {
+	    static func __safeDI_init(link: Link, safeDIBuilder: (@Sendable (Link) -> B)?) -> B {
+	        if let safeDIBuilder { safeDIBuilder(link) } else { B(link: link) }
+	    }
+	}
+
+	/// Configuration for how `D` is constructed within the public mock trees of module `Module`.
+	nonisolated public struct __safeDI_Module_D_MockConfiguration {
+	    public init(
+	        b: __safeDI_Module_B_MockConfiguration = .init(),
+	        _ safeDIBuilder: (@Sendable (Instantiator<C>, B) -> D)? = nil
+	    ) {
+	        __safeDI_storage = __safeDI_Storage(
+	            b: b,
+	            safeDIBuilder: safeDIBuilder
+	        )
+	    }
+
+	    public var b: __safeDI_Module_B_MockConfiguration { __safeDI_storage.b }
+	    /// Overrides how `D` is constructed. Parameters match the type’s initializer or custom mock method.
+	    public var safeDIBuilder: (@Sendable (Instantiator<C>, B) -> D)? { __safeDI_storage.safeDIBuilder }
+
+	    private let __safeDI_storage: __safeDI_Storage
+
+	    private final class __safeDI_Storage {
+	        init(
+	            b: __safeDI_Module_B_MockConfiguration,
+	            safeDIBuilder: (@Sendable (Instantiator<C>, B) -> D)?
+	        ) {
+	            self.b = b
+	            self.safeDIBuilder = safeDIBuilder
+	        }
+
+	        let b: __safeDI_Module_B_MockConfiguration
+	        let safeDIBuilder: (@Sendable (Instantiator<C>, B) -> D)?
+	    }
+	}
+
+	extension D {
+	    static func __safeDI_init(cBuilder: Instantiator<C>, b: B, safeDIBuilder: (@Sendable (Instantiator<C>, B) -> D)?) -> D {
+	        if let safeDIBuilder { safeDIBuilder(cBuilder, b) } else { D(cBuilder: cBuilder, b: b) }
+	    }
+	}
+
+	/// Configuration for how `C` is constructed within the public mock trees of module `Module`.
+	nonisolated public struct __safeDI_Module_C_MockConfiguration {
+	    public init(
+	        dBuilder: __safeDI_Module_D_MockConfiguration = .init(),
+	        _ safeDIBuilder: (@Sendable (Instantiator<D>) -> C)? = nil
+	    ) {
+	        __safeDI_storage = __safeDI_Storage(
+	            dBuilder: dBuilder,
+	            safeDIBuilder: safeDIBuilder
+	        )
+	    }
+
+	    public var dBuilder: __safeDI_Module_D_MockConfiguration { __safeDI_storage.dBuilder }
+	    /// Overrides how `C` is constructed. Parameters match the type’s initializer or custom mock method.
+	    public var safeDIBuilder: (@Sendable (Instantiator<D>) -> C)? { __safeDI_storage.safeDIBuilder }
+
+	    private let __safeDI_storage: __safeDI_Storage
+
+	    private final class __safeDI_Storage {
+	        init(
+	            dBuilder: __safeDI_Module_D_MockConfiguration,
+	            safeDIBuilder: (@Sendable (Instantiator<D>) -> C)?
+	        ) {
+	            self.dBuilder = dBuilder
+	            self.safeDIBuilder = safeDIBuilder
+	        }
+
+	        let dBuilder: __safeDI_Module_D_MockConfiguration
+	        let safeDIBuilder: (@Sendable (Instantiator<D>) -> C)?
+	    }
+	}
+
+	extension C {
+	    static func __safeDI_init(dBuilder: Instantiator<D>, safeDIBuilder: (@Sendable (Instantiator<D>) -> C)?) -> C {
+	        if let safeDIBuilder { safeDIBuilder(dBuilder) } else { C(dBuilder: dBuilder) }
+	    }
+	}
+
+	/// Configuration for how `N` is constructed within the public mock trees of module `Module`.
+	nonisolated public struct __safeDI_Module_N_MockConfiguration {
+	    public init(
+	        c: __safeDI_Module_C_MockConfiguration = .init(),
+	        _ safeDIBuilder: ((C) -> N)? = nil
+	    ) {
+	        __safeDI_storage = __safeDI_Storage(
+	            c: c,
+	            safeDIBuilder: safeDIBuilder
+	        )
+	    }
+
+	    public var c: __safeDI_Module_C_MockConfiguration { __safeDI_storage.c }
+	    /// Overrides how `N` is constructed. Parameters match the type’s initializer or custom mock method.
+	    public var safeDIBuilder: ((C) -> N)? { __safeDI_storage.safeDIBuilder }
+
+	    private let __safeDI_storage: __safeDI_Storage
+
+	    private final class __safeDI_Storage {
+	        init(
+	            c: __safeDI_Module_C_MockConfiguration,
+	            safeDIBuilder: ((C) -> N)?
+	        ) {
+	            self.c = c
+	            self.safeDIBuilder = safeDIBuilder
+	        }
+
+	        let c: __safeDI_Module_C_MockConfiguration
+	        let safeDIBuilder: ((C) -> N)?
+	    }
+	}
+
+	extension N {
+	    static func __safeDI_init(c: C, safeDIBuilder: ((C) -> N)?) -> N {
+	        if let safeDIBuilder { safeDIBuilder(c) } else { N(c: c) }
+	    }
+	}
+
+	/// Configuration for how `M` is constructed within the public mock trees of module `Module`.
+	nonisolated public struct __safeDI_Module_M_MockConfiguration {
+	    public init(
+	        link: __safeDI_Module_Link_MockConfiguration = .init(),
+	        _ safeDIBuilder: (@Sendable (Link) -> M)? = nil
+	    ) {
+	        __safeDI_storage = __safeDI_Storage(
+	            link: link,
+	            safeDIBuilder: safeDIBuilder
+	        )
+	    }
+
+	    public var link: __safeDI_Module_Link_MockConfiguration { __safeDI_storage.link }
+	    /// Overrides how `M` is constructed. Parameters match the type’s initializer or custom mock method.
+	    public var safeDIBuilder: (@Sendable (Link) -> M)? { __safeDI_storage.safeDIBuilder }
+
+	    private let __safeDI_storage: __safeDI_Storage
+
+	    private final class __safeDI_Storage {
+	        init(
+	            link: __safeDI_Module_Link_MockConfiguration,
+	            safeDIBuilder: (@Sendable (Link) -> M)?
+	        ) {
+	            self.link = link
+	            self.safeDIBuilder = safeDIBuilder
+	        }
+
+	        let link: __safeDI_Module_Link_MockConfiguration
+	        let safeDIBuilder: (@Sendable (Link) -> M)?
+	    }
+	}
+
+	extension M {
+	    static func __safeDI_init(link: Link, safeDIBuilder: (@Sendable (Link) -> M)?) -> M {
+	        if let safeDIBuilder { safeDIBuilder(link) } else { M(link: link) }
+	    }
+	}
+
+	/// Configuration for how `A` is constructed within the public mock trees of module `Module`.
+	nonisolated public struct __safeDI_Module_A_MockConfiguration {
+	    public init(
+	        m: __safeDI_Module_M_MockConfiguration = .init(),
+	        _ safeDIBuilder: (@Sendable (M) -> A)? = nil
+	    ) {
+	        __safeDI_storage = __safeDI_Storage(
+	            m: m,
+	            safeDIBuilder: safeDIBuilder
+	        )
+	    }
+
+	    public var m: __safeDI_Module_M_MockConfiguration { __safeDI_storage.m }
+	    /// Overrides how `A` is constructed. Parameters match the type’s initializer or custom mock method.
+	    public var safeDIBuilder: (@Sendable (M) -> A)? { __safeDI_storage.safeDIBuilder }
+
+	    private let __safeDI_storage: __safeDI_Storage
+
+	    private final class __safeDI_Storage {
+	        init(
+	            m: __safeDI_Module_M_MockConfiguration,
+	            safeDIBuilder: (@Sendable (M) -> A)?
+	        ) {
+	            self.m = m
+	            self.safeDIBuilder = safeDIBuilder
+	        }
+
+	        let m: __safeDI_Module_M_MockConfiguration
+	        let safeDIBuilder: (@Sendable (M) -> A)?
+	    }
+	}
+
+	extension A {
+	    static func __safeDI_init(m: M, safeDIBuilder: (@Sendable (M) -> A)?) -> A {
+	        if let safeDIBuilder { safeDIBuilder(m) } else { A(m: m) }
+	    }
+	}
+
+	/// Configuration for how `Act` is constructed within the public mock trees of module `Module`.
+	nonisolated public struct __safeDI_Module_Act_MockConfiguration {
+	    public init(
+	        c: __safeDI_Module_C_MockConfiguration = .init(),
+	        _ safeDIBuilder: ((sending C) -> Act)? = nil
+	    ) {
+	        __safeDI_storage = __safeDI_Storage(
+	            c: c,
+	            safeDIBuilder: safeDIBuilder
+	        )
+	    }
+
+	    public var c: __safeDI_Module_C_MockConfiguration { __safeDI_storage.c }
+	    /// Overrides how `Act` is constructed. Parameters match the type’s initializer or custom mock method.
+	    public var safeDIBuilder: ((sending C) -> Act)? { __safeDI_storage.safeDIBuilder }
+
+	    private let __safeDI_storage: __safeDI_Storage
+
+	    private final class __safeDI_Storage {
+	        init(
+	            c: __safeDI_Module_C_MockConfiguration,
+	            safeDIBuilder: ((sending C) -> Act)?
+	        ) {
+	            self.c = c
+	            self.safeDIBuilder = safeDIBuilder
+	        }
+
+	        let c: __safeDI_Module_C_MockConfiguration
+	        let safeDIBuilder: ((sending C) -> Act)?
+	    }
+	}
+
+	extension Act {
+	    static func __safeDI_init(c: sending C, safeDIBuilder: ((sending C) -> Act)?) -> Act {
+	        if let safeDIBuilder { safeDIBuilder(c) } else { Act(c: c) }
 	    }
 	}
 	#endif

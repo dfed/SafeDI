@@ -588,13 +588,15 @@ extension NodeRecords {
 	/// holds its configuration as a value it reads members of, as the walk's copy of the child in that body reads them. No
 	/// body of such a node runs inside a `@Sendable` function, through any of its parents, those on a cycle above it too
 	/// (`isBuiltInsideSendableFunction(_:in:)`, `NodeRecordParentFacts.reachedInsideSendableFunctionAnswers`), or is built
-	/// for an actor's argument through any of them (`NodeRecordParentFacts.reachedBeneathActorArgumentAnswers`): that body
-	/// holds no configuration it could hand, only the locals of its own path. A world that folded no answers hands none.
+	/// beneath an actor's argument or a cycle through any of them
+	/// (`NodeRecordParentFacts.reachedBeneathActorArgumentOrCycleAnswers`): such a body holds no configuration it could
+	/// hand, only the locals of its own path, or the configuration a cycle's shared functions are entered with, which
+	/// another parent, in an extraction, cannot hand the child's function in members. A world that folded no answers hands none.
 	static func handsMembersOfOwnConfiguration(_ parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		guard parent != world.rootDeclaration else { return true }
 		let reachedInsideSendableFunction = world.reachedInsideSendableFunctionAnswers
-		let reachedBeneathActorArgument = world.reachedBeneathActorArgumentAnswers
-		return !world.isOnCycle(parent) && !isBuiltInsideSendableFunction(parent, in: world) && !(reachedInsideSendableFunction.isEmpty || reachedInsideSendableFunction[Int(parent)] || reachedBeneathActorArgument[Int(parent)]) && publicMockActorExtractionStart(of: parent, in: world) == nil && isOverriddenByConfiguration(parent, in: world)
+		let reachedBeneathActorArgumentOrCycle = world.reachedBeneathActorArgumentOrCycleAnswers
+		return !world.isOnCycle(parent) && !isBuiltInsideSendableFunction(parent, in: world) && !(reachedInsideSendableFunction.isEmpty || reachedInsideSendableFunction[Int(parent)] || reachedBeneathActorArgumentOrCycle[Int(parent)]) && publicMockActorExtractionStart(of: parent, in: world) == nil && isOverriddenByConfiguration(parent, in: world)
 	}
 
 	/// The values the body of a parent that hands members of its own configuration (`handsMembersOfOwnConfiguration(_:in:)`),
