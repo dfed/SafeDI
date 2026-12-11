@@ -190,14 +190,13 @@ extension NodeRecords {
 		let held: ValuePath = takesPlaces ? .passedArgument(ReservedName.mockEnteredPlacesParameterName) : .rootDeclaration(ReservedName.mockEnteredPlacesParameterName)
 		let configurationType: TypeDescription
 		let value: ValuePath
-		switch captured.count {
-		case 0:
+		if captured.isEmpty {
 			configurationType = .simple(name: "Void")
 			value = .spliced([.text("()")])
-		case 1:
-			configurationType = captured[0].property.typeDescription
+		} else if let only = captured.first, captured.count == 1 {
+			configurationType = only.property.typeDescription
 			value = handed.first ?? .spliced([.text("nil")])
-		default:
+		} else {
 			configurationType = .tuple(captured.map { TypeDescription.TupleElement(label: nil, $0.property.typeDescription) })
 			var segments = [ValueSegment.text("(")]
 			for (position, value) in handed.enumerated() {
