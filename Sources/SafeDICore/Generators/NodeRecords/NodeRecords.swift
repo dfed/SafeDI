@@ -2570,16 +2570,6 @@ struct NodeRecords: Sendable {
 					parameters.append(TypeFactsParameter(property: Property(label: label, typeDescription: .optional(type)), readsInstanceOfWrapper: false))
 				}
 			}
-			// In a mock, a label the variant's calls answer apart, `nil` at some and the mock root's value at others, is taken as a
-			// parameter, as a world built one way takes it (`cycleParameters(of:)`): each call passes its own answer, where a
-			// capture would read one answer for every call. Only a mock answers a call with the mock root's value; a production
-			// world's calls answer apart through the twin rule (`labelsPassedNil(byCallOf:from:in:amongLabelsTakenForTwins:labelsCallerTakes:)`).
-			let labelsAnsweredApart = labelsCallsAnswerApart(of: variant)
-			if !labelsAnsweredApart.isEmpty {
-				for parameter in cycleParameters(of: variant) where labelsAnsweredApart.contains(parameter.property.label) && !parameters.contains(where: { $0.property.label == parameter.property.label }) {
-					parameters.append(parameter)
-				}
-			}
 			if !edgeBindingParametersByVariant.isEmpty {
 				parameters.append(contentsOf: edgeBindingParametersByVariant[Int(variant)])
 			}
