@@ -2198,6 +2198,24 @@ struct NodeRecords: Sendable {
 			callingVariantsByVariant = gathered
 			return gathered[Int(variant)]
 		}
+		// The labels of the members of every loop of the world, gathered once where a production world first asks: a builder
+		// a loop makes again, whose function reads the same values whichever declaration of its label a chain reaches.
+		var loopMemberLabelsMemo: Set<String>?
+		func loopMemberLabels() -> Set<String> {
+			if let loopMemberLabelsMemo {
+				return loopMemberLabelsMemo
+			}
+			var labels = Set<String>()
+			for variant in 0..<VariantID(world.variantCount) {
+				for fact in world.edgeFacts(from: world.declaration(of: variant)) where fact.loop >= 0 {
+					if let property = world.property(of: fact.child) {
+						labels.insert(property.label)
+					}
+				}
+			}
+			loopMemberLabelsMemo = labels
+			return labels
+		}
 		// The declarations other than the root's that declare each label, gathered once, from every variant, where a production
 		// world first asks (`labelDeclaredOutsideRoot(_:apartFrom:)`).
 		var declarationsOutsideRootByLabel: [String: Set<DeclarationID>]?
@@ -2821,11 +2839,12 @@ struct NodeRecords: Sendable {
 					for mate in madeAgain where mate.member != declaration && !builtByBody.contains(mate.member) && labelDeclaredOutsideRoot(mate.rebound.label, apartFrom: parentDeclaration) {
 						// What the mate's function reads from above and takes no parameter for, which it reads where it is declared.
 						let taken = Set((cycleVariantsByConcreteType[world.scope(of: mate.member).instantiable.concreteInstantiable]?.first.map { twoWaysParameters(of: $0) } ?? []).map(\.property.label))
-						// A mate's own label and its mates' are the loop's, which the function makes again or is handed.
+						// A mate's own label and its mates' are the loop's, which the function makes again or is handed; so is a member of
+						// any loop's (`loopMemberLabels()`).
 						let declaredByMate = Set(Self.labelsDeclared(by: mate.member, in: world)).union(madeAgain.map(\.rebound.label))
 						for read in world.reads(of: mate.member).lazy.map({ world.read($0) }) where read.channel.readsValueOfLabel {
 							let label = world.text(ofLabel: read.label)
-							guard !taken.contains(label), !declaredByMate.contains(label), labelDeclaredOutsideRoot(label, apartFrom: parentDeclaration) else { continue }
+							guard !taken.contains(label), !declaredByMate.contains(label), !loopMemberLabels().contains(label), labelDeclaredOutsideRoot(label, apartFrom: parentDeclaration) else { continue }
 							throw NodeRecordRefusal.cycleMemberBuiltTwoWays
 						}
 					}
