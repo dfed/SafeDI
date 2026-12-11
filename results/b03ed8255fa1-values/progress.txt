@@ -1,7 +1,0 @@
-2026-12-11T22:35:32Z values job started: candidate b03ed8255fa1, line b72089c09d31, cache on
-2026-12-11T22:35:34Z inputs, kit and cache ready
-2026-12-11T22:35:37Z building the release tools (candidate and, unless its result is kept, line)
-2026-12-11T22:43:19Z release tools ready
-2026-12-11T22:43:19Z running the regression list on the candidate
-2026-12-11T22:51:53Z candidate's run ended with status 1
-2026-12-11T22:51:53Z running the regression list on the line
