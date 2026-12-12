@@ -3404,7 +3404,11 @@ struct NodeRecords: Sendable {
 				answer = table.answer(ofCall: edgeIndex, of: callingVariant, at: position, in: world)
 			}
 			guard let source = source(answering: answer, ofLabel: label, readAs: argument.property.typeDescription, inBodyOf: callingVariant, table: table) else { return nil }
-			let name = if case let .binding(label: name) = source { name } else { argument.label }
+			let name = if case let .binding(label: name) = source {
+				name
+			} else {
+				argument.label
+			}
 			return PlaceRead(argumentLabel: argument.argumentLabel, label: name, property: Property(label: name, typeDescription: argument.property.typeDescription), source: source, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 		}
 
