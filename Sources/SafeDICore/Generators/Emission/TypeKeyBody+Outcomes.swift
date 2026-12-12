@@ -486,9 +486,15 @@ extension TypeKeyLayout {
 		let passesNone = values.count < types.count
 		let wrappers = values.filter { $0.unwrapped.lazilyInstantiatedInstanceType != nil }
 		if let wrapper = wrappers.first?.unwrapped {
-			guard wrappers.allSatisfy({ $0.unwrapped == wrapper }),
-			      let instanceType = wrapper.lazilyInstantiatedInstanceType
-			else { return nil }
+			guard let instanceType = wrapper.lazilyInstantiatedInstanceType else { return nil }
+			guard wrappers.allSatisfy({ $0.unwrapped == wrapper }) else {
+				// Calls that hold both lazy wrappers of one instance, as a seam's hole bound as a `LazilyInstantiated` beside a
+				// `SendableLazilyInstantiated` a cycle member declares, hold no one wrapper the function could take: it takes
+				// the instance, as a variant's function does where calls hold two (`wrappersHeld`), and each call passes its
+				// wrapper's `instance` (`spelledArgument(_:passing:to:)`), as 2.4.5 does.
+				guard !passesNone, values.allSatisfy({ !$0.isOptional && ($0.lazilyInstantiatedInstanceType ?? $0) == instanceType }) else { return nil }
+				return instanceType
+			}
 			let instances = values.filter { $0.unwrapped.lazilyInstantiatedInstanceType == nil }
 			if instanceType.isOptional, !instances.isEmpty, !wrappers.contains(where: \.isOptional),
 			   instances.allSatisfy({ $0.unwrapped == instanceType.unwrapped })
