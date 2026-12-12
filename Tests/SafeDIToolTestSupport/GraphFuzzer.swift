@@ -2757,6 +2757,38 @@ enum GraphFuzzerGenerator {
 		GraphFuzzerFixture(seed: seed, swiftFileContent: GraphFuzzerPublicMockDraw(seed: seed).swiftFileContent(storingEveryParameter: storingEveryParameter, isKnownRight: true))
 	}
 
+	/// Whether `fixture` is the graph this generator draws for its seed and the features it shows: a corpus graph, whose
+	/// variants the oracles draw again from its seed. A graph of another draw (`GraphFuzzerSmallCrowdedDraw`) shares a
+	/// corpus graph's seed and names, so the oracles judge it through itself instead (`storingFixture(of:)`,
+	/// `knownRightPublicMockFixture(of:storingEveryParameter:)`, `narrowerTypeAccess(of:)`).
+	static func isCorpusDraw(_ fixture: GraphFuzzerFixture) -> Bool {
+		self.fixture(forSeed: fixture.seed, features: GraphFuzzerGeneratorFeature.features(drawnIn: fixture)).swiftFileContent == fixture.swiftFileContent
+	}
+
+	/// The graph the value comparator compiles for `fixture`: the corpus graph of its seed drawn storing every parameter,
+	/// or, for a graph of another draw, `fixture` itself, which declares no default-valued parameter to store.
+	static func storingFixture(of fixture: GraphFuzzerFixture) -> GraphFuzzerFixture {
+		guard isCorpusDraw(fixture) else { return fixture }
+		return self.fixture(forSeed: fixture.seed, features: GraphFuzzerGeneratorFeature.features(drawnIn: fixture), storingEveryParameter: true)
+	}
+
+	/// The known-right path of a `generateMockPublic` graph: the corpus's for its seed
+	/// (`knownRightPublicMockFixture(forSeed:storingEveryParameter:)`), or, for a graph of another draw, which declares every
+	/// type `public`, `fixture` with every `generateMock: .public` turned into `true`.
+	static func knownRightPublicMockFixture(of fixture: GraphFuzzerFixture, storingEveryParameter: Bool = false) -> GraphFuzzerFixture {
+		guard isCorpusDraw(fixture) else {
+			return GraphFuzzerFixture(seed: fixture.seed, swiftFileContent: fixture.swiftFileContent.map { $0.replacingOccurrences(of: "generateMock: .public", with: "generateMock: true") })
+		}
+		return knownRightPublicMockFixture(forSeed: fixture.seed, storingEveryParameter: storingEveryParameter)
+	}
+
+	/// The access narrower than `public` of each type `fixture` declares (`narrowerTypeAccess(forSeed:features:)`), or none
+	/// for a graph of another draw, which declares every type `public`.
+	static func narrowerTypeAccess(of fixture: GraphFuzzerFixture) -> [String: AccessLevel] {
+		guard isCorpusDraw(fixture) else { return [:] }
+		return narrowerTypeAccess(forSeed: fixture.seed, features: GraphFuzzerGeneratorFeature.features(drawnIn: fixture))
+	}
+
 	/// The access the generator gave each type of the graph it draws for `seed` and `features` that is narrower than
 	/// `public` – its spelled level capped by the type its extension extends – by the name the fixture spells it with
 	/// (`S1_ProofSpace.S1_ProofShelf` for a nested type): the ground truth a seam's generated tiers are checked
@@ -17711,7 +17743,7 @@ struct GraphFuzzerToolRuns {
 		guard knownRightOutcome == nil, case let .accepted(seamFiles, _) = firstOutcome else { return nil }
 		let findings = GraphFuzzerOracle.tiersWiderThanParameterTypes(
 			in: seamFiles,
-			typeAccess: GraphFuzzerGenerator.narrowerTypeAccess(forSeed: fixture.seed, features: GraphFuzzerGeneratorFeature.features(drawnIn: fixture)),
+			typeAccess: GraphFuzzerGenerator.narrowerTypeAccess(of: fixture),
 		)
 		guard !findings.isEmpty else { return nil }
 		return GraphFuzzerFailure(seed: fixture.seed, kind: .seamTierWiderThanParameterType, details: "\(findings.joined(separator: "\n"))\nThis graph:\n\(firstOutcome.description)")
@@ -18356,7 +18388,7 @@ enum GraphFuzzerOracle {
 		}
 		let visibleGraphs = visibleRuns.compactMap { runs -> (runs: GraphFuzzerToolRuns, graph: DifferentialValueGraph)? in
 			guard case let .accepted(holeFiles, _) = runs.firstOutcome, case let .accepted(visibleFiles, _) = runs.visibleOutcome else { return nil }
-			let storingFixture = GraphFuzzerGenerator.fixture(forSeed: runs.fixture.seed, features: GraphFuzzerGeneratorFeature.features(drawnIn: runs.fixture), storingEveryParameter: true)
+			let storingFixture = GraphFuzzerGenerator.storingFixture(of: runs.fixture)
 			return (runs, DifferentialValueGraph(
 				name: "seed \(runs.fixture.seed), visible build",
 				feature: DifferentialValuePath(fixture: storingFixture, generatedFiles: holeFiles),
@@ -18555,7 +18587,7 @@ enum GraphFuzzerOracle {
 
 	static func seamValueGraph(of runs: GraphFuzzerToolRuns) -> DifferentialValueGraph? {
 		guard case let .accepted(seamFiles, _) = runs.firstOutcome, case let .accepted(inlineFiles, _) = runs.inlineOutcome else { return nil }
-		let storingFixture = GraphFuzzerGenerator.fixture(forSeed: runs.fixture.seed, features: GraphFuzzerGeneratorFeature.features(drawnIn: runs.fixture), storingEveryParameter: true)
+		let storingFixture = GraphFuzzerGenerator.storingFixture(of: runs.fixture)
 		return DifferentialValueGraph(
 			name: "seed \(runs.fixture.seed)",
 			feature: DifferentialValuePath(fixture: storingFixture, generatedFiles: seamFiles),
@@ -18574,7 +18606,7 @@ enum GraphFuzzerOracle {
 	static func listOrderGraphs(of runs: GraphFuzzerToolRuns, beside graph: DifferentialValueGraph) -> [(renamedIndex: Int, graph: DifferentialValueGraph)] {
 		let renamedGraphs = runs.renamedOutcomesDifferingInListOrder
 		guard !renamedGraphs.isEmpty else { return [] }
-		let storingFixture = GraphFuzzerGenerator.fixture(forSeed: runs.fixture.seed, features: GraphFuzzerGeneratorFeature.features(drawnIn: runs.fixture), storingEveryParameter: true)
+		let storingFixture = GraphFuzzerGenerator.storingFixture(of: runs.fixture)
 		return renamedGraphs.map { renamedIndex, generatedFiles in
 			(renamedIndex, DifferentialValueGraph(
 				name: "seed \(runs.fixture.seed), \(runs.renamedOutcomes[renamedIndex].renaming.description)",
@@ -19136,7 +19168,7 @@ enum GraphFuzzerOracle {
 		// mock `true`: the two must accept the same graphs but for a public mock's own errors
 		// (`publicMockAcceptanceFailure`), and build the same values (`valueFailures`).
 		let knownRightOutcome: GraphFuzzerToolOutcome? = GraphFuzzerGeneratorFeature.features(drawnIn: fixture).contains(.generateMockPublic)
-			? try await toolOutcome(of: GraphFuzzerGenerator.knownRightPublicMockFixture(forSeed: fixture.seed), listsTransitiveDependencies: true)
+			? try await toolOutcome(of: GraphFuzzerGenerator.knownRightPublicMockFixture(of: fixture), listsTransitiveDependencies: true)
 			: nil
 		// A graph split across modules is run again as the SwiftPM plugin runs the tool, which computes every seam
 		// signature, tier and public mock from source: the two must agree (`integrationsDisagreeFailure`). A graph with a
