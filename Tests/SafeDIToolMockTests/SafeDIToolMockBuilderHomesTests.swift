@@ -4641,6 +4641,7 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 	/// The names the module's mock roots claim beneath the homes they call (`GenerationWork.Step.claimingNamesBeneathHomes`),
 	/// for `rootCount` mock roots that each build a `Screen`, which builds a homed `Feature` over a chain of `linkCount`
 	/// types that each build the next, the last receiving the root's `token`.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func namesClaimedBeneathHomes(rootCount: Int, linkCount: Int) async throws -> Int {
 		var fixture = (0..<rootCount).map { index in
 			"""

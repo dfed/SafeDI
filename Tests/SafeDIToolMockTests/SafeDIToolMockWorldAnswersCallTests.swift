@@ -47,6 +47,7 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 	// MARK: Tests
 
 	@Test(arguments: MockLayout.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_worldAnswersNoToCycleLabelAndFindsNoCapture_whenRootCallsPublicMockWhoseFillHoldsNoWrapper(layout: MockLayout) async throws {
 		// `Root` calls `F`'s public mock, filling its hole with `Live`: no `@Sendable` function and no cycle anywhere. `Root`
 		// asks its world only for cycle labels, so it hands the fold no wrapper parameters and the fold is held to no capture
@@ -70,6 +71,7 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 	}
 
 	@Test(arguments: MockLayout.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_worldHoldsNoUnpassableCycleLabel_whenFillClosesLazyCycleRedeclaringLabelItsFunctionReceivesInFormsOneParameterPasses(layout: MockLayout) async throws {
 		// The fill `A` requires `x: X`, and `B` beneath it receives `x: X?`; `S` declares `x` again on the cycle that closes
 		// on `A`: one parameter `x: X` passes both forms, whichever of them the function's body receives or requires, so the
@@ -135,6 +137,7 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 	/// What the fold clears of the mock of `App`'s `Root`, and what its world finds, in a run over module `Base`,
 	/// which declares `Api`, `Feat`, holding `feat`, and `App`, holding `app`, which reports an error exactly where
 	/// `expectsError`.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func answersOfRoot(layout: MockLayout = .laidOut, feat: String, app: String, expectsError: Bool = false) async throws -> Answers? {
 		let modules = [
 			ModuleFixture(name: "Base", packageName: "Base", swiftFileContentByFilePath: [

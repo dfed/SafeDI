@@ -1275,6 +1275,7 @@ struct SafeDIToolMockRootPromotionRecordsTests: ~Copyable {
 	/// The work each counted step of promotion's records path did over `swiftFileContent`, in the order the steps ran.
 	@inline(never)
 	@_optimize(none)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func promotionWork(of swiftFileContent: [String]) async throws -> [GenerationWork.Step: [Int]] {
 		let workLog = GenerationWorkLog(of: [.orderingPromotedChildren, .foldingPromotionRecordFacts])
 		_ = try await GenerationWork.$observer.withValue(workLog.observer) {
