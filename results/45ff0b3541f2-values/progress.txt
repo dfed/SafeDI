@@ -3,3 +3,5 @@
 2026-12-12T12:58:32Z building the release tools (candidate and, unless its result is kept, line)
 2026-12-12T13:06:34Z release tools ready
 2026-12-12T13:06:34Z running the regression list on the candidate
+2026-12-12T13:15:02Z candidate's run ended with status 1
+2026-12-12T13:15:02Z running the regression list on the line
