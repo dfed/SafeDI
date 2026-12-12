@@ -860,6 +860,10 @@ struct GraphFuzzerPublicMockDraw {
 			var sharedCallRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockSharedCallCallerFormsRandomSeedMask)
 			drawCallerValueFormsOfSharedCall(random: &sharedCallRandom)
 		}
+		if Self.drawsReenteredFillDeclaredInCycle {
+			var reenteredFillDeclaredInCycleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockReenteredFillDeclaredInCycleRandomSeedMask)
+			drawReenteredFillReadingLabelDeclaredInCycle(random: &reenteredFillDeclaredInCycleRandom)
+		}
 	}
 
 	/// The files of the graph, each beginning with its module's marker: as drawn, or, for the known-right path of the
@@ -1057,6 +1061,12 @@ struct GraphFuzzerPublicMockDraw {
 	/// Whether the draw adds `drawCallerValueFormsOfSharedCall`'s types. The corpus draws none, so that its pins stand;
 	/// `SafeDIToolGraphFuzzerSharedCallCallerFormsTests` switches it on for the seeds it names.
 	@TaskLocal static var drawsCallerValueFormsOfSharedCall = false
+	/// Draws only a public mock's fill that builds the called mock again from a cycle whose members declare the label the fill
+	/// reads (`drawReenteredFillReadingLabelDeclaredInCycle`), where `drawsReenteredFillDeclaredInCycle` is on.
+	static let publicMockReenteredFillDeclaredInCycleRandomSeedMask: UInt64 = 0x7075626D6B666C64
+	/// Whether the draw adds `drawReenteredFillReadingLabelDeclaredInCycle`'s types. The corpus draws none, so that its pins
+	/// stand; `SafeDIToolGraphFuzzerReenteredFillFoldTests` switches it on for the seeds it names.
+	@TaskLocal static var drawsReenteredFillDeclaredInCycle = false
 	/// What begins the comment in `T6`'s file that holds its hand-written caller's call, after the caller's module:
 	/// `// publicMockCaller in FuzzOther: S1_T6.mock(s1_HoleBuilder: …)`. `GraphFuzzerOracle.addingPublicMockCallers` reads it.
 	static let publicMockCallerMarker = "// publicMockCaller in "
@@ -2481,6 +2491,90 @@ struct GraphFuzzerPublicMockDraw {
 		let roots = valueRootFirst ? [valueRoot, lazyRoot] : [lazyRoot, valueRoot]
 		files.append(File(module: .seamModule, declarations: [protocolDeclaration(apiName), Self.renderer(of: call)]))
 		files.append(File(module: consumerModule, declarations: roots.map(Self.renderer(of:)) + [Self.renderer(of: live), Self.renderer(of: InstantiableClass(name: tokenName, conformances: conformances))]))
+	}
+
+	/// A public mock's fill that builds the called mock again from a cycle whose members declare the label the fill reads, in
+	/// three graphs in five: `FoldScreen`, a `.public` type of the declaring module with an `internal` initializer, holds a
+	/// place of `FoldService`, which `FoldLive`, beside the consumer, fills. `FoldLive` builds `FoldA` and, through an
+	/// instantiator, `FoldC` or, half the time, `FoldB`, and receives `foldTag` only if available; `FoldA` builds `FoldC`,
+	/// half the time `FoldB`, and `FoldScreen` again through instantiators, so the fill is re-entered from the cycle `FoldA`
+	/// makes with `FoldB` and `FoldC`, each of which declares `foldTag` before or after building `FoldA` again: a set of
+	/// cycles entered at more than one member, whose members declare the label the re-entered fill reads. `FoldRoot`, a
+	/// mocked consumer, builds `FoldScreen` and declares `foldTag` above it seven draws in ten, so the calls the cycle makes
+	/// before any member declares it read the root's. Three draws in ten the members also declare `foldMark`, a second label
+	/// of the same type the fill reads, and three in ten `FoldA` builds `FoldK`, which reads `foldTag` only if available
+	/// through a rename. Every roll is made before any is read.
+	private mutating func drawReenteredFillReadingLabelDeclaredInCycle(random: inout GraphFuzzerRandomNumberGenerator) {
+		let drawsShape = random.percentChance(60)
+		let consumerModuleRoll = random.integer(in: 0...1)
+		let holdsB = random.percentChance(50)
+		let rootDeclaresTag = random.percentChance(70)
+		let rootDeclaresTagFirst = random.percentChance(50)
+		let declaresMark = random.percentChance(30)
+		let renamesBeneathMember = random.percentChance(30)
+		let bDeclaresTagFirst = random.percentChance(50)
+		let cDeclaresTagFirst = random.percentChance(50)
+		var memberOrderRolls = [Int]()
+		for index in 0..<4 {
+			memberOrderRolls.append(random.integer(in: 0...index))
+		}
+		let consumerModules = consumerModules
+		guard drawsShape, !consumerModules.isEmpty, !hasDifferingMockCondition else { return }
+		let consumerModule = consumerModules[consumerModuleRoll % consumerModules.count]
+		let conformances = isSendableGraph ? ["@unchecked Sendable"] : []
+		let serviceName = name("FoldService")
+		let tagName = name("FoldTag")
+		var screen = InstantiableClass(name: name("FoldScreen"), conformances: conformances)
+		screen.mockGeneration = ".public"
+		screen.initializerAccess = .internal
+		screen.properties = [Property(attribute: "@Instantiated", label: "foldService", type: "any \(serviceName)")]
+		func builder(of suffix: String) -> Property {
+			Property(attribute: "@Instantiated", label: "fold\(suffix)Builder", type: "Instantiator<\(name("Fold\(suffix)"))>")
+		}
+		let tag = Property(attribute: "@Instantiated", label: "foldTag", type: tagName)
+		let mark = Property(attribute: "@Instantiated", label: "foldMark", type: tagName)
+		let a = Property(attribute: "@Instantiated", label: "foldA", type: name("FoldA"))
+		var live = InstantiableClass(name: name("FoldLive"), conformances: [serviceName] + conformances)
+		live.arguments = ["fulfillingAdditionalTypes: [\(serviceName).self]"]
+		live.properties = [a, builder(of: holdsB ? "B" : "C"), Property(attribute: "@Received(onlyIfAvailable: true)", label: "foldTag", type: "\(tagName)?")]
+		if declaresMark {
+			live.properties.append(Property(attribute: "@Received(onlyIfAvailable: true)", label: "foldMark", type: "\(tagName)?"))
+		}
+		var memberA = InstantiableClass(name: name("FoldA"), conformances: conformances)
+		var aProperties = (holdsB ? [builder(of: "B")] : []) + [builder(of: "C"), builder(of: "Screen")]
+		if renamesBeneathMember {
+			aProperties.insert(Property(attribute: "@Instantiated", label: "foldK", type: name("FoldK")), at: 0)
+		}
+		for index in aProperties.indices.reversed() {
+			aProperties.swapAt(index, memberOrderRolls[index] % (index + 1))
+		}
+		memberA.properties = aProperties
+		func declarer(_ suffix: String, declaresTagFirst: Bool) -> InstantiableClass {
+			var declarer = InstantiableClass(name: name("Fold\(suffix)"), conformances: conformances)
+			let labels = declaresMark ? [tag, mark] : [tag]
+			declarer.properties = declaresTagFirst ? labels + [a] : [a] + labels
+			return declarer
+		}
+		var consumerDeclarations = [(Rendering) -> String]()
+		var root = InstantiableClass(name: name("FoldRoot"), conformances: conformances)
+		root.mockGeneration = "true"
+		let screenProperty = Property(attribute: "@Instantiated", label: "foldScreen", type: screen.name)
+		root.properties = rootDeclaresTag ? (rootDeclaresTagFirst ? [tag, screenProperty] : [screenProperty, tag]) : [screenProperty]
+		consumerDeclarations.append(Self.renderer(of: root))
+		consumerDeclarations.append(Self.renderer(of: InstantiableClass(name: tagName, conformances: conformances)))
+		consumerDeclarations.append(Self.renderer(of: live))
+		consumerDeclarations.append(Self.renderer(of: memberA))
+		if holdsB {
+			consumerDeclarations.append(Self.renderer(of: declarer("B", declaresTagFirst: bDeclaresTagFirst)))
+		}
+		consumerDeclarations.append(Self.renderer(of: declarer("C", declaresTagFirst: cDeclaresTagFirst)))
+		if renamesBeneathMember {
+			var reader = InstantiableClass(name: name("FoldK"), conformances: conformances)
+			reader.properties = [Property(attribute: "@Received(fulfilledByDependencyNamed: \"foldTag\", ofType: \(tagName).self, onlyIfAvailable: true)", label: "foldLabel", type: "\(tagName)?")]
+			consumerDeclarations.append(Self.renderer(of: reader))
+		}
+		files.append(File(module: .seamModule, declarations: [protocolDeclaration(serviceName), Self.renderer(of: screen)]))
+		files.append(File(module: consumerModule, declarations: consumerDeclarations))
 	}
 
 	/// A place inside a public mock's fill, in two graphs in five: `PlaceInFillInner`, a `.public` type of the module
