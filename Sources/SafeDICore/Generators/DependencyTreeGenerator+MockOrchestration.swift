@@ -719,6 +719,10 @@ extension DependencyTreeGenerator {
 			spellingLowerings[index].records.spelledFills = []
 		}
 		var otherLowerings = try await lowerings(rootsToLower.filter { !spellingMockedTypes.contains($0.instantiable.concreteInstantiable) }, lowerContext, sharing, prelaidRows, cleanLoweringOracle)
+		// What the other roots spelled is read by no one: dropped here rather than held until the module's code is written.
+		for index in otherLowerings.indices {
+			otherLowerings[index].records.spelledFills = []
+		}
 		var spellingLoweringsLeft = spellingLowerings[...]
 		var otherLoweringsLeft = otherLowerings[...]
 		let handedOutLowerings = rootsToLower.compactMap { root in
