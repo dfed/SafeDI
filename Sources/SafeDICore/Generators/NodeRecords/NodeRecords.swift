@@ -3479,6 +3479,11 @@ struct NodeRecords: Sendable {
 						in: world,
 					), by: indentation))
 				} else {
+					// A closer that hands a member the struct of its loop’s `@Sendable` members follows the struct, as a place
+					// that reads it does.
+					if Self.readsSendableStructLocal(closer, levels: mockLoopLevels) {
+						loopBindingsIndex = loopBindingsIndex ?? children.count
+					}
 					children.append(.indented(.place(PlacePlan(code: .empty, record: sharedAcrossFamilies?.callingSharedVariant(closer, closingOn: callee) ?? closer)), by: indentation))
 				}
 				closedOn.insert(callee)
