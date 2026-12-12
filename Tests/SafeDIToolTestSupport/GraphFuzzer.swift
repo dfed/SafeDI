@@ -2693,6 +2693,11 @@ enum GraphFuzzerGenerator {
 	/// rolls, which generate and compile `LazyAliasRoot`'s code.
 	@TaskLocal static var drawsLazyCycleAliasInSendableBuilder = false
 
+	/// Whether a graph may gain `CloseRoot`'s tree (`addingCloserLeavingLabelNilAboveReader`). Off in the corpora, whose
+	/// graphs drew no `CloseRoot` until a loop's closer handed its target's function a label only a type beneath that
+	/// function reads; on in the draw's own rolls, which generate and compile `CloseRoot`'s tree.
+	@TaskLocal static var drawsCloserLeavingLabelNilAboveReader = false
+
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
 	///   default-valued parameters of a type's initializer, and the parameters of an extension's `instantiate(…)`,
@@ -3171,6 +3176,7 @@ enum GraphFuzzerGenerator {
 			lazyRenameRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.lazyRenameRandomSeedMask)
 			holeRenameRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.holeRenameRandomSeedMask)
 			lazyCycleSendableAliasRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.lazyCycleSendableAliasRandomSeedMask)
+			closerNilLabelRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.closerNilLabelRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3303,6 +3309,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingLazyRenameReadBeforeAndAfterItsValue(to: finalDeclarations)
 			finalDeclarations = addingOnlyIfAvailableRenameInsideHoleFill(to: finalDeclarations)
 			finalDeclarations = addingLazyCycleAliasInSendableBuilder(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingCloserLeavingLabelNilAboveReader(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3904,6 +3912,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingLazyCycleAliasInSendableBuilder`'s choices: whether a graph gains `LazyAliasRoot`'s tree, and
 		/// every shape of it.
 		private var lazyCycleSendableAliasRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingCloserLeavingLabelNilAboveReader`'s choices: whether a graph gains `CloseRoot`'s tree, and every
+		/// shape of it.
+		private var closerNilLabelRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -10582,6 +10593,85 @@ enum GraphFuzzerGenerator {
 
 		/// "LzAlias" in ASCII.
 		private static let lazyCycleSendableAliasRandomSeedMask: UInt64 = 0x4C7A416C696173
+
+		// MARK: A loop's closer that leaves a label `nil` above the type that reads it
+
+		/// The base corpus's roll of the two production graphs in which a loop's closer must hand its target's function a
+		/// label that the function's own body reads only if available as another type, so reads `nil`, while a type the
+		/// loop builds again beneath the function reads the label's value (rows 34 and 45). Each is a builder loop through
+		/// an erased builder; a label is forwarded by one type of the loop and received only if available, as another type,
+		/// by another. 2.4.5 generates both; a layout that hands the target's function nothing refuses the root. Half the
+		/// graphs draw row 34's shape, rooted at `CloseRoot`, which builds `CloseT2`; half draw row 45's, rooted at
+		/// `CloseRoot`, which builds `CloseT2` through an `Instantiator`. Only graphs whose types are not `Sendable` draw it,
+		/// as the rows' graphs are. `closerNilLabelRandom` draws only for this pass, after every other, and only in the base
+		/// corpus.
+		private mutating func addingCloserLeavingLabelNilAboveReader(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability == .nonSendable, closerNilLabelRandom.percentChance(10), GraphFuzzerGenerator.drawsCloserLeavingLabelNilAboveReader else { return declarations }
+			var declarations = declarations
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			func property(_ attribute: String, _ label: String, _ type: String) -> PropertyDeclaration {
+				PropertyDeclaration(attribute: attribute, label: label, type: type)
+			}
+			func append(_ suffix: String, arguments: [String] = [], erased: Bool = false, _ properties: [PropertyDeclaration]) {
+				var declaration = TypeDeclaration(
+					name: name(suffix),
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+				)
+				if erased {
+					// The type an erased builder of it returns, which wraps it.
+					let erasedName = name(suffix.replacingOccurrences(of: "CloseT", with: "CloseAnyT"))
+					declaration.additionalDeclarations.append("public final class \(erasedName) {\n\tpublic init(_ value: \(name(suffix))) {\n\t\tself.value = value\n\t}\n\n\tpublic let value: \(name(suffix))\n}")
+				}
+				declarations.append(declaration)
+			}
+			if closerNilLabelRandom.percentChance(50) {
+				// Row 34: Root -> T2 -erased-> T1 -> T3 -> T2 (loop), T1 -> T4 (forwards closeT2) -> T2, T2 -> T5 -> T1. T3
+				// receives `closeT2` only if available as `CloseT4`, beneath T4, which forwards it as `CloseT2`.
+				append("CloseRoot", arguments: ["isRoot: true"], [property("@Instantiated", "closeT2", name("CloseT2"))])
+				append("CloseT2", [
+					property("@Instantiated", "closeT5Builder", "Instantiator<\(name("CloseT5"))>"),
+					property("@Instantiated(fulfilledByType: \"\(name("CloseT1"))\", erasedToConcreteExistential: true)", "anyCloseT1Builder", "ErasedInstantiator<(), \(name("CloseAnyT1"))>"),
+				])
+				append("CloseT1", erased: true, [
+					property("@Instantiated", "closeT4Builder", "Instantiator<\(name("CloseT4"))>"),
+					property("@Instantiated", "closeT3Builder", "Instantiator<\(name("CloseT3"))>"),
+				])
+				append("CloseT3", [
+					property("@Instantiated", "closeT2Builder", "Instantiator<\(name("CloseT2"))>"),
+					property("@Received(onlyIfAvailable: true)", "closeT2", "\(name("CloseT4"))?"),
+				])
+				append("CloseT4", [
+					property("@Forwarded", "closeT2", name("CloseT2")),
+					property("@Instantiated", "closeT2Builder", "Instantiator<\(name("CloseT2"))>"),
+				])
+				append("CloseT5", [property("@Instantiated", "closeT1Builder", "Instantiator<\(name("CloseT1"))>")])
+			} else {
+				// Row 45: Root -> T2 (forwards closeT0) -> T3 -> T0 -erased(closeT0)-> T2, T3 -> T1, which builds itself and
+				// receives `closeT0` only if available as `CloseT1`.
+				append("CloseRoot", arguments: ["isRoot: true"], [property("@Instantiated", "closeT2Builder", "Instantiator<\(name("CloseT2"))>")])
+				append("CloseT0", [property("@Instantiated(fulfilledByType: \"\(name("CloseT2"))\", erasedToConcreteExistential: true)", "anyCloseT2Builder", "ErasedInstantiator<\(name("CloseT0")), \(name("CloseAnyT2"))>")])
+				append("CloseT1", [
+					property("@Instantiated", "closeT2Builder", "Instantiator<\(name("CloseT1"))>"),
+					property("@Received(onlyIfAvailable: true)", "closeT0", "\(name("CloseT1"))?"),
+				])
+				append("CloseT2", erased: true, [
+					property("@Forwarded", "closeT0", name("CloseT0")),
+					property("@Instantiated", "closeT3Builder", "Instantiator<\(name("CloseT3"))>"),
+				])
+				append("CloseT3", [
+					property("@Instantiated", "closeT0Builder", "Instantiator<\(name("CloseT0"))>"),
+					property("@Instantiated", "closeT1Builder", "Instantiator<\(name("CloseT1"))>"),
+				])
+			}
+			return declarations
+		}
+
+		/// "CloseNil" in ASCII.
+		private static let closerNilLabelRandomSeedMask: UInt64 = 0x436C6F73654E696C
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
