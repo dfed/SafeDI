@@ -600,6 +600,13 @@ extension NodeRecords {
 				}
 			} else {
 				built.alternatives = []
+				// No parent hands the node an override, though another node of its type has one, which gives it a configuration
+				// (`MockEnteredSlots.hasConfigurationByDeclaration`): where no parent takes the places either, its function
+				// takes none, as the walk builds it, so no body hands on overrides it was not handed. A node a closure
+				// overrides reads its override in its alternative alone.
+				if !world.parents(of: declaration).contains(where: { takesMockEnteredPlaces($0.parent, in: slots) }) {
+					built.passedArguments.removeAll { $0.parameterName == ReservedName.mockOverridesParameterName }
+				}
 			}
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		} else if parent != world.rootDeclaration, !slots.hasConfigurationByDeclaration[Int(parent)], slots.hasConfigurationByDeclaration[Int(declaration)], !built.target.isPublicMockCall, world.mockRootNames.publicMock == nil, !takesMockEnteredPlaces(parent, in: slots) {

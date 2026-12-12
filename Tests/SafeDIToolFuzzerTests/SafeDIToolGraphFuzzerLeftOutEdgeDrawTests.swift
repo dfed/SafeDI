@@ -1,0 +1,71 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolTestSupport
+
+/// The base corpus's draw of a node built only beneath an edge the mock configurations leave out, whose type a node the
+/// mock's overrides reach is built as too (`addingNodeBeneathEdgeConfigurationsLeaveOut`): `OutHolder`'s `OutLeaf`, beneath
+/// the edge from `OutMid` to `OutLoop`, beside `OutMid`'s own. The corpora draw no `OutTop`
+/// (`drawsNodeBeneathEdgeConfigurationsLeaveOut`), so these tests switch the draw on.
+struct SafeDIToolGraphFuzzerLeftOutEdgeDrawTests {
+	@Test
+	func baseCorpus_drawsNodeBeneathEdgeConfigurationsLeaveOut_inPinnedNumberOfGraphs() {
+		// The draw is deterministic, so a change in its share is a reviewed diff.
+		var drawn = 0
+		var holderBuildsLeafWithBuilder = 0
+		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
+			let source = GraphFuzzerGenerator.$drawsNodeBeneathEdgeConfigurationsLeaveOut.withValueInItsOwnFrame(true) {
+				GraphFuzzerGenerator.fixture(forSeed: seed).swiftFileContent.joined(separator: "\n")
+			}
+			guard source.contains("_OutTop") else { continue }
+			drawn += 1
+			if source.contains("let innerOutLeafBuilder: Instantiator<S\(seed)_OutLeaf>") {
+				holderBuildsLeafWithBuilder += 1
+			}
+		}
+		#expect(drawn == 306)
+		#expect(holderBuildsLeafWithBuilder == 240)
+	}
+
+	@Test(arguments: [UInt64(7), 62, 91])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func mock_laysOutTopFromNodeRecordsWithWalksValues_whenNodeBeneathEdgeConfigurationsLeaveOutHasTypeAnotherNodeConfigures(seed: UInt64) async throws {
+		// The first three seeds of the draw whose graphs the tool accepts. Each mock is laid out from node records and builds
+		// the walk's values. Seed 62 builds `OutHolder`'s `OutLeaf` through a builder whose record, without the fix, hands
+		// it the overrides `OutHolder`'s body was never handed, which refuses the mock (`valuePathResolvesOtherwise`), and
+		// the generation throws.
+		let fixture = GraphFuzzerGenerator.$drawsNodeBeneathEdgeConfigurationsLeaveOut.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
+		var files = [String: String]()
+		for (index, content) in fixture.swiftFileContent.enumerated() {
+			files[String(format: "F%03d.swift", index)] = content
+		}
+		var filesToDelete = [URL]()
+		defer { for file in filesToDelete {
+			try? FileManager.default.removeItem(at: file)
+		} }
+		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: files, probes: [DifferentialValueProbe("S\(seed)_OutTop.mock()")], filesToDelete: &filesToDelete)
+		let topReports = reports.filter { $0.isMockRoot && $0.root.hasSuffix("_OutTop") }
+		#expect(topReports.count == 1)
+		#expect(topReports.filter { !$0.isLaidOutFromNodeRecords }.map(\.everyRefusal).isEmpty)
+	}
+}
