@@ -126,8 +126,8 @@ struct SafeDIToolGraphFuzzerHoleOnTwoCyclesDrawTests {
 	// MARK: Known issues
 
 	/// The seeds whose graphs fail today, each with its outcome: every one below 200, the seeds the long run last checked.
-	/// The oracle batch runs every one (`oracleBatchSeeds`), so a fix that clears one, or a change in how it fails, fails
-	/// `outcome_failsOnlyAsKnownIssues_forTheOracleBatch`, and the entry goes with the fix.
+	/// A fix that clears one, or a change in how it fails, fails the long run over them, and the entry goes with the fix.
+	/// The oracle batch runs only a few (`oracleBatchSeeds`), so a stale entry outside it fails the long run alone.
 	static let knownIssues: [UInt64: GraphFuzzerHoleOnTwoCyclesOracle.Outcome] = [
 		// Cycle B closes on `Entry` through a `SendableInstantiator` and cycle A through an `Instantiator`, and `Root` and
 		// cycle A's member hold `Host`: `Root`'s mock reads a `@Sendable` builder of the hole that is not in scope.
@@ -198,8 +198,10 @@ struct SafeDIToolGraphFuzzerHoleOnTwoCyclesDrawTests {
 	private static let holeBuiltOnTwoCyclesThroughOneTypeSeed: UInt64 = 323
 	/// Half of the 158 of the 200 the tool accepts today.
 	private static let acceptedSeedFloor = 79
-	/// The seeds the oracle batch judges: the first 16, every known issue, and the fixture's seed.
-	private static let oracleBatchSeeds = Set(Array(UInt64(0)..<16) + Array(knownIssues.keys) + [holeBuiltOnTwoCyclesThroughOneTypeSeed]).sorted()
+	/// The seeds the oracle batch judges: the first 16, the fixture's seed, and a seed of each way a known issue fails –
+	/// 3, refused as not laid out, 6, whose mock reads cycle B's `@Sendable` builder of the hole, and 28, whose mock reads
+	/// `Entry`'s – so that each kind of outcome is judged exactly in every run. The other known issues run in the long run.
+	private static let oracleBatchSeeds = Set(Array(UInt64(0)..<16) + [3, 6, 28, holeBuiltOnTwoCyclesThroughOneTypeSeed]).sorted()
 
 	/// The outcome `seed` is due in this run: its known issue, or `passed`, as a run without compiles can see it.
 	private static func expectedOutcome(ofSeed seed: UInt64) -> GraphFuzzerHoleOnTwoCyclesOracle.Outcome {
