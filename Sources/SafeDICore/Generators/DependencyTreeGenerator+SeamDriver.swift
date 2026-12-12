@@ -1217,7 +1217,7 @@ extension DependencyTreeGenerator {
 			var next: Node? = .component(start)
 			var visitedCount = 0
 			defer { GenerationWork.record(visitedCount, by: .findingFillsBeneathCalledSeams) }
-			while true {
+			repeat {
 				if let node = next {
 					next = nil
 					visitedCount += 1
@@ -1247,17 +1247,17 @@ extension DependencyTreeGenerator {
 						return true
 					}
 				}
-				guard var top = path.popLast() else {
-					return known[.component(start)] ?? false
+				if var top = path.popLast() {
+					if let call = top.calls.popLast() {
+						path.append(top)
+						next = call
+					} else {
+						// Nothing beneath the component reaches the type.
+						known[top.node] = false
+					}
 				}
-				if let call = top.calls.popLast() {
-					path.append(top)
-					next = call
-				} else {
-					// Nothing beneath the component reaches the type.
-					known[top.node] = false
-				}
-			}
+			} while next != nil || !path.isEmpty
+			return known[.component(start)] ?? false
 		}
 	}
 
