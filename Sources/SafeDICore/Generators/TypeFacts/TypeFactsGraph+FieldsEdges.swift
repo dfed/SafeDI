@@ -73,48 +73,78 @@ extension TypeFactsGraph {
 		return SendableFunctionColumns(opensByEdge: opensByEdge, buildsInsideSendableFunction: buildsInsideSendableFunction)
 	}
 
-	/// Whether some route builds each node of `graph` inside a `@Sendable` function that opens beneath a seam call's fill on
-	/// that route: the fill's own, where it is `@Sendable` (its hole's or its wrapper's, or made so by a `@Sendable` function
-	/// that refers to it, `fillBuildsInSendableFunction`), or one between the fill and the node, the node's own included
-	/// (a `Sendable` wrapper's, or one a cycle makes `@Sendable`, `nodeBuildsInSendableFunction`). Along every edge, a
-	/// cycle's included: a call inside a fill that builds its seam again reaches the declarations the fill's tree builds
-	/// again, of one component with the call, and the call's fills are spelled there too. Each node is entered at most
-	/// twice, once beneath a fill and once inside such a function, so the work grows with the graph's edges.
+	/// Whether some route builds each node of `graph` inside a `@Sendable` function that opens beneath the outermost seam
+	/// call's fill on that route, whose own function holds what the root keeps after its body: a nested fill's own, where
+	/// it is `@Sendable` (its hole's or its wrapper's, or made so by a `@Sendable` function that refers to it,
+	/// `fillBuildsInSendableFunction`), or a node's own builder function between the outermost fill and the node, the
+	/// node's included (a `Sendable` wrapper's, or one a cycle makes `@Sendable`, `nodeBuildsInSendableFunction`). The
+	/// outermost fill's own function counts for nothing: a function kept after its body is inside it. Along every edge but
+	/// a re-entered fill (`OrderedGraph.isReentered(_:)`), which a call passes by name and builds nothing of, a cycle's
+	/// included: a call inside a fill that builds its seam again reaches the declarations the fill's tree builds again, of
+	/// one component with the call, and the call's fills are spelled there too. A second fold also counts the
+	/// outermost fill's own function, for the functions the root declares at its top, outside every fill. Each fold
+	/// enters each node at most twice, once beneath a fill and once inside such a function, so the work grows with the
+	/// graph's edges.
 	static func buildsInsideSendableFunctionBeneathFill(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		fillHoles: [(edge: Int32, hole: SeamSignature.Hole)],
 		sendableFunctions: SendableFunctionColumns,
 		fillBuildsInSendableFunction: [Bool],
 		nodeBuildsInSendableFunction: [Bool],
-	) -> [Bool] {
-		var isBeneathFill = [Bool](repeating: false, count: graph.nodes.count)
-		var isInsideSendableFunction = [Bool](repeating: false, count: graph.nodes.count)
-		var toVisit = [Int]()
+	) -> SendableFunctionsBeneathFills {
 		var work = 0
-		func enter(_ node: Int, insideSendableFunction: Bool) {
-			let insideSendableFunction = insideSendableFunction || nodeBuildsInSendableFunction[node]
-			if insideSendableFunction, !isInsideSendableFunction[node] {
-				isInsideSendableFunction[node] = true
-				isBeneathFill[node] = true
-				toVisit.append(node)
-			} else if !isBeneathFill[node] {
-				isBeneathFill[node] = true
-				toVisit.append(node)
-			}
-		}
+		var isFillEdge = [Bool](repeating: false, count: graph.edgeCount)
 		for (edge, _) in fillHoles {
-			let edge = Int(edge)
-			work += 1
-			enter(Int(graph.edgeTargets[edge]), insideSendableFunction: sendableFunctions.opensByEdge[edge].isSendable || fillBuildsInSendableFunction[edge])
+			isFillEdge[Int(edge)] = true
 		}
-		while let node = toVisit.popLast() {
-			for edge in graph.edgeIndices(from: node) {
-				work += 1
-				enter(Int(graph.edgeTargets[edge]), insideSendableFunction: isInsideSendableFunction[node] || sendableFunctions.opensByEdge[edge].isSendable)
+		/// One fold from every fill, its own function counted as `countsOutermostFillsOwnFunction` says.
+		func fold(countsOutermostFillsOwnFunction: Bool) -> [Bool] {
+			var isBeneathFill = [Bool](repeating: false, count: graph.nodes.count)
+			var isInsideSendableFunction = [Bool](repeating: false, count: graph.nodes.count)
+			var toVisit = [Int]()
+			func enter(_ node: Int, insideSendableFunction: Bool) {
+				let insideSendableFunction = insideSendableFunction || nodeBuildsInSendableFunction[node]
+				if insideSendableFunction, !isInsideSendableFunction[node] {
+					isInsideSendableFunction[node] = true
+					isBeneathFill[node] = true
+					toVisit.append(node)
+				} else if !isBeneathFill[node] {
+					isBeneathFill[node] = true
+					toVisit.append(node)
+				}
 			}
+			func opensSendableFunction(_ edge: Int) -> Bool {
+				sendableFunctions.opensByEdge[edge].isSendable || (isFillEdge[edge] && fillBuildsInSendableFunction[edge])
+			}
+			// Each fill as the outermost on some route.
+			for (edge, _) in fillHoles {
+				let edge = Int(edge)
+				work += 1
+				enter(Int(graph.edgeTargets[edge]), insideSendableFunction: countsOutermostFillsOwnFunction && opensSendableFunction(edge))
+			}
+			// Beneath a fill, a fill's own `@Sendable` function opens between the outermost fill and what it builds.
+			while let node = toVisit.popLast() {
+				for edge in graph.edgeIndices(from: node) where !graph.isReentered(edge) {
+					work += 1
+					enter(Int(graph.edgeTargets[edge]), insideSendableFunction: isInsideSendableFunction[node] || opensSendableFunction(edge))
+				}
+			}
+			return isInsideSendableFunction
 		}
+		let columns = SendableFunctionsBeneathFills(
+			beneathOutermostFill: fold(countsOutermostFillsOwnFunction: false),
+			includingOutermostFillsOwn: fold(countsOutermostFillsOwnFunction: true),
+		)
 		GenerationWork.record(work, by: .foldingSendableFunctionsBeneathFills)
-		return isInsideSendableFunction
+		return columns
+	}
+
+	/// What `buildsInsideSendableFunctionBeneathFill(of:…)` finds of each node.
+	struct SendableFunctionsBeneathFills {
+		/// Whether some route builds the node inside a `@Sendable` function that opens beneath the outermost fill on it.
+		let beneathOutermostFill: [Bool]
+		/// Whether some route builds the node inside a `@Sendable` function that is a fill's own or opens beneath a fill.
+		let includingOutermostFillsOwn: [Bool]
 	}
 
 	/// What `edgeColumns(of:…)` finds of a world’s edges and parents.

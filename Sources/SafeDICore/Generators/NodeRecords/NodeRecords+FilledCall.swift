@@ -318,8 +318,10 @@ struct FilledCallRecords: Sendable {
 		// other local function, and so is each such dispatcher their cases lead to. A fill the root declares once calls its
 		// shared body, which is `@Sendable` as the fill's own place makes it, as the tree's is: the root marks the fill
 		// `@Sendable` where a `@Sendable` function calls it, and keeps both in place where the body cannot be declared once.
-		// A dispatcher or fill the call declares where it is spelled is inside that function, and stays plain.
-		let keysInsideSendableFunction = world.isBuiltInsideSendableFunction(call)
+		// A dispatcher or fill the call declares where it is spelled is inside that function, and stays plain. A fill's own
+		// function is such a function where it is `@Sendable` only by a reference or a cycle, which the node column does
+		// not see (`TypeFactsGraph.isBuiltInsideSendableFunctionOfFill(_:)`).
+		let keysInsideSendableFunction = world.isBuiltInsideSendableFunction(call) || world.isBuiltInsideSendableFunctionOfFill(call)
 			? FillEmissionDecisions.keysReached(from: levels.dispatchers)
 			.subtracting(decisions.inlinedFillKeys)
 			.intersection(decisions.rootFunctionDispatcherKeys)

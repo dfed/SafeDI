@@ -141,8 +141,9 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 			}
 			work.append(count)
 		}
-		// Each call adds its fill edge and the two edges beneath it, but the deepest: the fold grows with the calls.
-		#expect(work == [22, 94])
+		// Each of the two folds counts each call's fill edge and the two edges beneath it, but the deepest's: the work grows
+		// with the calls.
+		#expect(work == [44, 188])
 	}
 
 	@Test
