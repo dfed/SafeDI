@@ -1220,6 +1220,10 @@ struct NodeRecords: Sendable {
 			}
 		}
 		var entries = [[BodyEntry]](repeating: [], count: world.variantCount)
+		// The variants a `@Sendable` closer closes on with no `@Sendable` function between them. Variants built alike share
+		// one function, so such a closer can call it where `closedOnFromSendableFunction` (handed only down the walk) never
+		// reaches: that variant's function is `@Sendable` too.
+		var closedOnBySendableCloser = Set<VariantID>()
 		var postOrder = [VariantID]()
 		var isWalked = [Bool](repeating: false, count: world.variantCount)
 		var variantsClosedOn = [Set<VariantID>](repeating: [], count: world.variantCount)
@@ -1440,6 +1444,12 @@ struct NodeRecords: Sendable {
 								stack[stack.count - 1].nearestFollowedDeclarations[property.label] = NearestDeclaration(depth: stack.count - 1, property: property)
 							}
 						}
+						// A `@Sendable` closer that no `@Sendable` function between it and the place it closes on holds refers to
+						// that place's function from outside every `@Sendable` function the layout decorates: its function is
+						// made `@Sendable` itself.
+						if Self.buildsInSendableFunction(calleeDeclaration, in: world), let closedOn = stack.lastIndex(where: { $0.variant == callee }), !stack[(closedOn + 1)...].contains(where: { Self.buildsInSendableFunction(world.declaration(of: $0.variant), in: world) }) {
+							closedOnBySendableCloser.insert(callee)
+						}
 						stack[stack.count - 1].entries.append(.closer(closingOn: callee, building: calleeDeclaration))
 						stack[stack.count - 1].variantsClosedOn.insert(callee)
 					} else if isWalked[Int(callee)] {
@@ -1615,15 +1625,6 @@ struct NodeRecords: Sendable {
 		var records = [PlaceRecord?](repeating: nil, count: world.variantCount)
 		var typesDeclaredEscaping = [Set<TypeDescription>](repeating: [], count: world.variantCount)
 		var closedOnFromSendableFunction = [Set<VariantID>](repeating: [], count: world.variantCount)
-		// The variants a `@Sendable` function's closer closes on. Variants built alike share one function, so a closer can
-		// close on one that is not above it, which `closedOnFromSendableFunction` (handed only down the walk) never reaches:
-		// that variant's function is `@Sendable` too.
-		var closedOnBySendableCloser = Set<VariantID>()
-		for bodyEntries in entries {
-			for case let .closer(closingOn: callee, building: builtDeclaration) in bodyEntries where Self.buildsInSendableFunction(builtDeclaration, in: world) {
-				closedOnBySendableCloser.insert(callee)
-			}
-		}
 		// The parameters each variant's function takes, as its record declares them (`functionParametersByVariant`).
 		var functionParametersByVariant = [[Property]](repeating: [], count: world.variantCount)
 		// The structs each variant's place on the path being walked reads that a place above it binds
