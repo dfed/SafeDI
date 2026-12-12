@@ -1162,10 +1162,16 @@ extension NodeRecords {
 			// body binds one (`mockLoopEnteredConfigurationBinding(of:variant:atLevel:record:in:levels:slots:)`): a `@Sendable`
 			// member's has no field of the level's struct (`mockLoopOverridesType(of:in:)`), and the function that rebinds it
 			// captures the local, as the root's own place of the member hands it and as the walk reads it.
-			let levelField: ValuePath = .member(levelFieldLabel(of: member, property: property, in: world, levels: levels), of: levelRead)
-			let field: ValuePath = mockLoopMemberTakesNothing(member, in: world)
-				? mockEnteredConfigurationLocal(of: member, labeled: levelFieldLabel(of: member, property: property, in: world, levels: levels), handedBy: world.rootDeclaration, in: world, slots: slots).map { .read($0) } ?? levelField
-				: levelField
+			// Such a member has that local wherever it takes nothing: it takes the places entered, so it is on a cycle or above
+			// a place, builds a child other than a rename and is configured (`isConfiguredMockNode(_:in:)`), so it takes nothing
+			// only where it is `@Sendable`, built in a `@Sendable` function of its own; and the root takes no places, leaves
+			// nothing out and starts no public mock's extraction (`mockEnteredConfigurationLocal(of:labeled:handedBy:in:slots:)`).
+			let fieldLabel = levelFieldLabel(of: member, property: property, in: world, levels: levels)
+			let field: ValuePath = if mockLoopMemberTakesNothing(member, in: world), let local = mockEnteredConfigurationLocal(of: member, labeled: fieldLabel, handedBy: world.rootDeclaration, in: world, slots: slots) {
+				.read(local)
+			} else {
+				.member(fieldLabel, of: levelRead)
+			}
 			// The level's overrides are optional where its home may be entered left out, but never the struct a loop of
 			// `@Sendable` members is handed, which a level binds of its own locals.
 			let levelIsOptional = if case .optional = level.type {
