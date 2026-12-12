@@ -104,7 +104,7 @@ public final class GenerationWorkTotals: Sendable {
 /// slots, so a test never reads a list cut short.
 @available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 public final class GenerationWorkLog: Sendable {
-	public init(of steps: Set<GenerationWork.Step>, capacity: Int = 1024) {
+	public init(of steps: Set<GenerationWork.Step>, capacity: Int = 1_024) {
 		var positions = [GenerationWork.Step: Int]()
 		for (position, step) in GenerationWork.Step.allCases.enumerated() where steps.contains(step) {
 			positions[step] = position
