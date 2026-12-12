@@ -1313,6 +1313,14 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	@Test
+	func corpusAcceptedFeatureCounts_holdAtLeastTenGraphs_forLoopOwnerBuiltAgainWithValueOfItsOwn() {
+		// A loop of builders whose owner a member builds again beside a value of its own
+		// (`addingLoopOwnerBuiltAgainWithValueOfItsOwn`) stands in for unit tests of where the member's function is declared
+		// only while it lands in at least ten graphs the tool accepts, which the corpus runs pin exactly.
+		#expect(Self.corpusAcceptedFeatureCounts[.loopOwnerBuiltAgainWithValueOfItsOwn, default: 0] >= Self.gatingDrawJudgedGraphFloor)
+	}
+
+	@Test
 	func corpusAcceptedFeatureCounts_holdAtLeastTenGraphs_forReceiveThroughCycleWalkedEarlier() {
 		// A mock whose walk of what its tree receives reaches a screen again before the walk that first reached it has
 		// finished (`addingReceiveThroughCycleWalkedEarlier`) stands in for unit tests of what such a mock binds only while

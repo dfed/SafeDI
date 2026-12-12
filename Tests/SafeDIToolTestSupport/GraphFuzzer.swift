@@ -13601,6 +13601,9 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 	/// receives reaches a screen again before the walk that first reached it has finished
 	/// (`addingReceiveThroughCycleWalkedEarlier`).
 	case receiveThroughCycleWalkedEarlier
+	/// A loop of builders whose owner a member builds again beside a value of its own, so the loop is built twice and each
+	/// build's mate reads the value that build binds (`addingLoopOwnerBuiltAgainWithValueOfItsOwn`).
+	case loopOwnerBuiltAgainWithValueOfItsOwn
 	/// An alias with `erasedToConcreteExistential: true` whose `ofType:` is not optional.
 	case erasedAlias
 	/// An alias with `erasedToConcreteExistential: true` whose `ofType:` is optional (`ofType: X?.self`), which wraps the
@@ -14326,6 +14329,10 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 		// The draw's screens name nothing else of the graph, so its mocked screen names the shape.
 		if mockedTypeNames.contains(where: { $0.hasSuffix("CycleWalkScreen0") }) {
 			features.insert(.receiveThroughCycleWalkedEarlier)
+		}
+		// The draw's types name nothing else of the graph, so its root names the shape.
+		if fixture.swiftFileContent.contains(where: { $0.contains("_AgainRoot") }) {
+			features.insert(.loopOwnerBuiltAgainWithValueOfItsOwn)
 		}
 		if unbuildablePropertiesInstantiatedByTypeName.contains(where: { ownerName, instantiatedProperties in
 			unbuildablePropertiesReceivedByTypeName.contains { receiverName, receivedProperties in
