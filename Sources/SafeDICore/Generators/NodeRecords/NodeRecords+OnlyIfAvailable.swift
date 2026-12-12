@@ -241,14 +241,15 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// (`MockRootNames.pinsFromAbove(label:)`), what the required receives above each call of the variant read while the
 		// mock root's binding is the label's nearest declaration, one entry per set of calls that read alike: each pins that
 		// binding to its form for the receives only if available beneath it
-		// (`NearestDeclarations.recordRequiredReceives(of:reading:)`). A label a node between declares on the way to every
-		// call has no entry. Each label is kept on its own, so a variant holds as many entries as its calls read one label
+		// (`NearestDeclarations.recordRequiredReceives(of:reading:)`). A call beneath a node that declares the label again,
+		// by a forward or otherwise, holds an entry of none. Each label is kept on its own, so a variant holds as many entries as its calls read one label
 		// in different ways, never one per combination of labels, and an entry keeps only the nearest variant whose
 		// receive reads each set of properties.
 		var pinsByVariant = [[String: Set<Set<Pin>>]](repeating: [:], count: world.variantCount)
 		// By variant and pinned label, the entries each of its callers hands it, and the callers whose node declares the
-		// label again, other than by a forward, so that their calls hand an entry no pin holds: what decides which calls
-		// of the variant's one function are beneath a pin (`callersBeneathPins(of:label:in:)`).
+		// label again, other than by a forward, whose calls hand an entry of none: what decides which calls of the
+		// variant's one function are beneath a pin (`callersBeneathPins(of:label:in:)`). A caller that forwards the label
+		// hands an entry of none too, and is remembered in `labelsDeclaredAboveSomeCallByVariant` instead.
 		var pinsHandedByCallerByVariant = [[String: [VariantID: Set<Set<Pin>>]]](repeating: [:], count: world.variantCount)
 		var callersDeclaringPinnedLabelByVariant = [[String: Set<VariantID>]](repeating: [:], count: world.variantCount)
 		// By variant, the labels its one function takes from its calls that each caller beneath a pin of them passes `nil`,
@@ -289,8 +290,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var pinsOfReceiveByVariant = [[Property: Set<Pin>]](repeating: [:], count: world.variantCount)
 		// By rename variant, the pins its fulfilling property is beneath at only some calls (`variantsPinningRename(of:)`).
 		var pinsOfRenameByVariant = [Set<Pin>](repeating: [], count: world.variantCount)
-		// By variant, the labels a pin holds above some call of it that a node between declares on the way to another call:
-		// that other call reads the node's declaration, which no pin holds.
+		// By variant, the labels a pin holds above some call of it that a node between forwards on the way to another call:
+		// that other call reads the node's forward, which no pin holds.
 		var labelsDeclaredAboveSomeCallByVariant = [Set<String>](repeating: [], count: world.variantCount)
 		let pinnedLabels = world.isMockWorld ? labels.filter { world.rootLevelNames.pinsFromAbove(label: $0) } : []
 		for label in pinnedLabels {
@@ -441,45 +442,45 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// (`NodeRecords.mockNamesReadApart(in:)`), which the call reads; a child or a rename it declares binds no such
 					// name, so those calls keep the pin's answer.
 					let forwardedLabels = bindsLevelBesideParameters ? [] : Set(scope.instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property.label))
-					for label in pinsByVariant[Int(variant)].keys where forwardedLabels.contains(label) {
-						if labelsDeclaredAboveSomeCallByVariant[Int(callee)].insert(label).inserted {
-							calleeIsReadAgain = true
-						}
-					}
-					// A node that declares a pinned label again, other than by a forward, is the nearest declaration for every call
-					// it makes, which no pin holds: those calls hand an entry no pin holds (graph fuzzer area seed A-34).
-					for label in pinsByVariant[Int(variant)].keys where declaredLabels.contains(label) && !forwardedLabels.contains(label) {
-						if callersDeclaringPinnedLabelByVariant[Int(callee)][label, default: []].insert(variant).inserted {
-							pinsByVariant[Int(callee)][label, default: []].insert([])
-							calleeIsReadAgain = true
-						}
-					}
-					for (label, pinsOfCalls) in pinsByVariant[Int(variant)] where !declaredLabels.contains(label) {
-						for var pinsAbove in pinsOfCalls {
-							for requiredReceive in requiredReceives where requiredReceive.label == label {
-								pinsAbove = pinsAbove.filter { $0.propertiesRead != requiredReceive.propertiesRead }
-								// A pin the mock root's own receive makes through a call it makes after it binds the label is bound to
-								// `nil` by the callee's function, for everything that call builds (`Pin.isMadeAfterMockRootsBinding`).
-								let isMadeAfterMockRootsBinding = variant == world.rootVariant && (calleeContext[label] ?? []).contains { $0.state == .available }
-								pinsAbove.insert(Pin(
-									propertiesRead: requiredReceive.propertiesRead,
-									variant: isMadeAfterMockRootsBinding ? callee : variant,
-									isMadeAfterMockRootsBinding: isMadeAfterMockRootsBinding,
-								))
-							}
-							if pinsByVariant[Int(callee)][label, default: []].insert(pinsAbove).inserted {
+					// One pass over the labels pinned at the variant, once per call edge each time the variant is read: its work grows
+					// with those labels times the variant's call edges. It only inserts, so the order of the labels reaches nothing.
+					for (label, pinsOfCalls) in pinsByVariant[Int(variant)] {
+						if declaredLabels.contains(label) {
+							// A node that declares a pinned label again, by a forward or otherwise, is the nearest declaration for every
+							// call it makes, which no pin holds: those calls hand an entry of none (graph fuzzer area seed A-34), and a
+							// variant other calls reach beneath a pin is then pinned only at those calls (`pins(of:among:)`), not at every
+							// call. A forward is remembered as a declaration above some call, which the forward's own binding answers
+							// (above); any other as a caller that declares the label.
+							if forwardedLabels.contains(label) {
+								if labelsDeclaredAboveSomeCallByVariant[Int(callee)].insert(label).inserted {
+									calleeIsReadAgain = true
+								}
+							} else if callersDeclaringPinnedLabelByVariant[Int(callee)][label, default: []].insert(variant).inserted {
 								calleeIsReadAgain = true
 							}
-							if pinsHandedByCallerByVariant[Int(callee)][label, default: [:]][variant, default: []].insert(pinsAbove).inserted {
+							if pinsByVariant[Int(callee)][label, default: []].insert([]).inserted {
 								calleeIsReadAgain = true
 							}
-						}
-					}
-					// A call beneath a node that declares the label again sees no pin of it, so it holds an entry of none: a variant
-					// other calls reach beneath a pin is then pinned only at those calls (`pins(of:among:)`), not at every call.
-					for label in pinsByVariant[Int(variant)].keys where declaredLabels.contains(label) {
-						if pinsByVariant[Int(callee)][label, default: []].insert([]).inserted {
-							calleeIsReadAgain = true
+						} else {
+							for var pinsAbove in pinsOfCalls {
+								for requiredReceive in requiredReceives where requiredReceive.label == label {
+									pinsAbove = pinsAbove.filter { $0.propertiesRead != requiredReceive.propertiesRead }
+									// A pin the mock root's own receive makes through a call it makes after it binds the label is bound to
+									// `nil` by the callee's function, for everything that call builds (`Pin.isMadeAfterMockRootsBinding`).
+									let isMadeAfterMockRootsBinding = variant == world.rootVariant && (calleeContext[label] ?? []).contains { $0.state == .available }
+									pinsAbove.insert(Pin(
+										propertiesRead: requiredReceive.propertiesRead,
+										variant: isMadeAfterMockRootsBinding ? callee : variant,
+										isMadeAfterMockRootsBinding: isMadeAfterMockRootsBinding,
+									))
+								}
+								if pinsByVariant[Int(callee)][label, default: []].insert(pinsAbove).inserted {
+									calleeIsReadAgain = true
+								}
+								if pinsHandedByCallerByVariant[Int(callee)][label, default: [:]][variant, default: []].insert(pinsAbove).inserted {
+									calleeIsReadAgain = true
+								}
+							}
 						}
 					}
 				}
