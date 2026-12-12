@@ -74,15 +74,14 @@ extension TypeFactsGraph {
 	}
 
 	/// Whether some route builds each node of `graph` inside a `@Sendable` function that opens beneath the outermost seam
-	/// call's fill on that route, whose own function holds what the root keeps after its body: a nested fill's own, where
-	/// it is `@Sendable` (its hole's or its wrapper's, or made so by a `@Sendable` function that refers to it,
-	/// `fillBuildsInSendableFunction`), or a node's own builder function between the outermost fill and the node, the
-	/// node's included (a `Sendable` wrapper's, or one a cycle makes `@Sendable`, `nodeBuildsInSendableFunction`). The
-	/// outermost fill's own function counts for nothing: a function kept after its body is inside it. Along every edge but
+	/// call's fill on that route, whose own function holds what the root keeps after its body: a node's own builder
+	/// function between the outermost fill and the node, the node's included (a `Sendable` wrapper's, or one a cycle makes
+	/// `@Sendable`, `nodeBuildsInSendableFunction`). A fill's own function counts for nothing, outermost or nested: the root
+	/// declares each fill once, and a function kept after a fill's body is inside that fill's function. Along every edge but
 	/// a re-entered fill (`OrderedGraph.isReentered(_:)`), which a call passes by name and builds nothing of, a cycle's
 	/// included: a call inside a fill that builds its seam again reaches the declarations the fill's tree builds again, of
-	/// one component with the call, and the call's fills are spelled there too. A second fold also counts the
-	/// outermost fill's own function, for the functions the root declares at its top, outside every fill. Each fold
+	/// one component with the call, and the call's fills are spelled there too. A second fold also counts each fill's
+	/// own `@Sendable` function, for the functions the root declares at its top, outside every fill. Each fold
 	/// enters each node at most twice, once beneath a fill and once inside such a function, so the work grows with the
 	/// graph's edges.
 	static func buildsInsideSendableFunctionBeneathFill(
@@ -114,15 +113,22 @@ extension TypeFactsGraph {
 				}
 			}
 			func opensSendableFunction(_ edge: Int) -> Bool {
-				sendableFunctions.opensByEdge[edge].isSendable || (isFillEdge[edge] && fillBuildsInSendableFunction[edge])
+				if isFillEdge[edge] {
+					// A fill's own `@Sendable` function (its hole's or its wrapper's, or made so by a `@Sendable` function
+					// that refers to it, `fillBuildsInSendableFunction`) is declared once, and what is kept after its body
+					// is inside it, so only the second fold counts it.
+					countsOutermostFillsOwnFunction && (sendableFunctions.opensByEdge[edge].isSendable || fillBuildsInSendableFunction[edge])
+				} else {
+					sendableFunctions.opensByEdge[edge].isSendable
+				}
 			}
 			// Each fill as the outermost on some route.
 			for (edge, _) in fillHoles {
 				let edge = Int(edge)
 				work += 1
-				enter(Int(graph.edgeTargets[edge]), insideSendableFunction: countsOutermostFillsOwnFunction && opensSendableFunction(edge))
+				enter(Int(graph.edgeTargets[edge]), insideSendableFunction: opensSendableFunction(edge))
 			}
-			// Beneath a fill, a fill's own `@Sendable` function opens between the outermost fill and what it builds.
+			// Beneath a fill, a `@Sendable` function that opens between the outermost fill and what it builds.
 			while let node = toVisit.popLast() {
 				for edge in graph.edgeIndices(from: node) where !graph.isReentered(edge) {
 					work += 1
