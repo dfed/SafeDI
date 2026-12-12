@@ -114,6 +114,9 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	case readAnsweredTwoWays
 	/// The engine could not lay the root out from the records.
 	case notLaidOut
+	/// The engine placed a function of the root's layout where no spelling writes it, or at two sites
+	/// (`TypeKeyRefusal.functionNotWrittenOnce`): its code would call a function it does not declare.
+	case functionNotWrittenOnce
 	/// A public mock's root whose world holds a form its records do not lay out yet
 	/// (`NodeRecords.checkPublicMockSharedChildrenOfSendableFunctions(in:slots:)`): the root keeps the walk's body.
 	case publicMockForm
