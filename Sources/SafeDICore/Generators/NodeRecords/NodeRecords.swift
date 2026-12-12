@@ -4970,13 +4970,11 @@ extension NodeRecords {
 	/// Of `labels`, which `callee`'s function takes for the twins a call closes on it from (`twinsLabelsTakenBetween(of:)`),
 	/// those `variant`'s call passes `nil`: each read only if available that every call of the callee's own place answers
 	/// `nil`, and that this call answers `nil` outright, or hands on from its caller where every call of the caller answers
-	/// it `nil` and the caller's function takes no parameter of it (`labelsCallerTakes`). A label is passed `nil` only where
-	/// every such read of it is. A required read, which the call answers `nil` wherever it hands it on, is passed as the
-	/// body holds it.
+	/// it `nil` and the caller's function takes no parameter of it (`labelsCallerTakes`). A required read, which the call
+	/// answers `nil` wherever it hands it on, is passed as the body holds it.
 	static func labelsPassedNil(byCallOf callee: VariantID, from variant: VariantID, atEdge edgeIndex: Int?, in world: some TypeFactsWorld & NodeRecordVariantFacts, amongLabelsTakenForTwins labels: Set<String>, labelsCallerTakes: Set<String>) -> Set<String> {
 		guard !labels.isEmpty, let edgeIndex else { return [] }
 		var labelsPassedNil = Set<String>()
-		var labelsPassedOtherwise = Set<String>()
 		for (position, read) in world.reads(of: world.declaration(of: callee)).enumerated() {
 			let label = world.text(ofLabel: world.read(read).label)
 			guard labels.contains(label), world.callAnswers(of: callee, at: position) == .nilValue else { continue }
@@ -4988,11 +4986,9 @@ extension NodeRecords {
 			}
 			if passesNil {
 				labelsPassedNil.insert(label)
-			} else {
-				labelsPassedOtherwise.insert(label)
 			}
 		}
-		return labelsPassedNil.subtracting(labelsPassedOtherwise)
+		return labelsPassedNil
 	}
 
 	/// `place`, whose record reads no value `mock()` takes for it (`withoutPromotedValue(_:)` of its record).
