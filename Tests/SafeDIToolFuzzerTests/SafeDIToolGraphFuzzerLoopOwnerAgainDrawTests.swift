@@ -83,7 +83,7 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 	/// How many of them have `AgainOwner` receive `againValue` too.
 	private static let pinnedOwnerReceivingValueCount = 65
 
-	/// Whether the tool generates code for the fixture, without compiling it.
+	/// Whether the tool generates code for the fixture the way the compile test runs it, without compiling the output.
 	private static func toolAccepts(_ fixture: GraphFuzzerFixture) async throws -> Bool {
 		var files = [String: String]()
 		for (index, content) in fixture.swiftFileContent.enumerated() {
@@ -94,7 +94,7 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 			try? FileManager.default.removeItem(at: file)
 		} }
 		do {
-			_ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			_ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			return true
 		} catch {
 			return false
