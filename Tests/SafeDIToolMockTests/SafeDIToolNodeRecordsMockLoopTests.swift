@@ -12883,6 +12883,115 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
+	/// A member that takes no places entered reads its field of a loop's struct that a level which may be entered left
+	/// out hands `nil`, falling back to an empty configuration, as 2.4.5 makes the member of the empty configuration that
+	/// level was entered with.
+	@Test
+	mutating func mock_readsOptionalStructFieldWithEmptyFallback_whenMemberTakingNoPlacesIsBesideLevelEnteredLeftOut() async throws {
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					public final class Stamp {
+					    public init() {}
+					}
+
+					@Instantiable(generateMock: true)
+					public final class Root: Instantiable {
+					    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, dBuilder: Instantiator<D>, xBuilder: Instantiator<X>, lBuilder: Instantiator<L>, stamp: Stamp = Stamp()) {
+					        self.lBuilder = lBuilder
+					        self.cBuilder = cBuilder
+					        self.dBuilder = dBuilder
+					        self.aBuilder = aBuilder
+					        self.bBuilder = bBuilder
+					        self.xBuilder = xBuilder
+					        self.stamp = stamp
+					    }
+					    @Instantiated let aBuilder: Instantiator<A>
+					    @Instantiated let bBuilder: Instantiator<B>
+					    @Instantiated let cBuilder: Instantiator<C>
+					    @Instantiated let dBuilder: Instantiator<D>
+					    @Instantiated let xBuilder: Instantiator<X>
+					    @Instantiated let lBuilder: Instantiator<L>
+					    let stamp: Stamp
+					}
+
+					@Instantiable
+					public final class A: Instantiable {
+					    public init(bBuilder: Instantiator<B>, stamp: Stamp = Stamp()) {
+					        self.bBuilder = bBuilder
+					        self.stamp = stamp
+					    }
+					    @Received let bBuilder: Instantiator<B>
+					    let stamp: Stamp
+					}
+
+					@Instantiable
+					public final class B: Instantiable {
+					    public init(aBuilder: Instantiator<A>) {
+					        self.aBuilder = aBuilder
+					    }
+					    @Received let aBuilder: Instantiator<A>
+					}
+
+					@Instantiable
+					public final class L: Instantiable {
+					    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, dBuilder: Instantiator<D>, xBuilder: Instantiator<X>, stamp: Stamp = Stamp()) {
+					        self.cBuilder = cBuilder
+					        self.dBuilder = dBuilder
+					        self.aBuilder = aBuilder
+					        self.bBuilder = bBuilder
+					        self.xBuilder = xBuilder
+					        self.stamp = stamp
+					    }
+					    @Instantiated let aBuilder: Instantiator<A>
+					    @Instantiated let bBuilder: Instantiator<B>
+					    @Instantiated let cBuilder: Instantiator<C>
+					    @Instantiated let dBuilder: Instantiator<D>
+					    @Instantiated let xBuilder: Instantiator<X>
+					    let stamp: Stamp
+					}
+
+					@Instantiable
+					public final class X: Instantiable {
+					    public init(lBuilder: Instantiator<L>) {
+					        self.lBuilder = lBuilder
+					    }
+					    @Instantiated let lBuilder: Instantiator<L>
+					}
+
+					@Instantiable
+					public final class C: Instantiable {
+					    public init(dBuilder: Instantiator<D>?, q: Q) {
+					        self.dBuilder = dBuilder
+					        self.q = q
+					    }
+					    @Instantiated let q: Q
+					    @Received(onlyIfAvailable: true) let dBuilder: Instantiator<D>?
+					}
+
+					@Instantiable
+					public final class D: Instantiable {
+					    public init(cBuilder: Instantiator<C>) {
+					        self.cBuilder = cBuilder
+					    }
+					    @Received let cBuilder: Instantiator<C>
+					}
+					@Instantiable
+					public final class Q: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
+		""")
+	}
+
 	/// `T3` places `T4`, a member of the loop that takes a level, in a body that is neither a level of the loop nor one of
 	/// `T4`'s type, so that body carries the level it was handed on to `T4`.
 	@Test

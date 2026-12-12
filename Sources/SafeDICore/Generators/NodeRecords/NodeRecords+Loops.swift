@@ -1334,16 +1334,16 @@ extension NodeRecords {
 		      // A member that reads the locals of an extraction its parent's body binds takes no overrides either.
 		      !levels.declarationsReadingExtractionLocals.contains(member)
 		else { return [] }
-		// A member read here takes no places entered, and its struct field is `nil` where left out
-		// (`SendableLoopStruct.Field.isNilWhereLeftOut`) only beside a member that takes them: no test or fuzzer corpus graph
-		// draws a loop of plain members whose field is optional for a member taking none, so such a field is read as it was
-		// before it could be optional. A field optional only because a level of another loop of a home other than the mock
-		// root hands `nil` (`SendableLoopStruct.Field.isNilAtLevelsOfOtherLoops`) is read with `?? .init()`, whose fallback
-		// never runs: nothing beneath that level reads the field (`mockLoopPlainStructValue(_:placedBy:component:in:levels:)`).
-		// That `nil` is a deliberate difference from 2.4.5, which hands the home's existing configuration there; the values
-		// are the same, since nothing reads it.
+		// A member read here takes no places entered. Its struct field is optional where a level of its loop hands `nil` for
+		// it, and is read with `?? .init()`. A field optional only because a level of another loop of a home other than the
+		// mock root hands `nil` (`SendableLoopStruct.Field.isNilAtLevelsOfOtherLoops`) has a fallback that never runs: nothing
+		// beneath that level reads the field (`mockLoopPlainStructValue(_:placedBy:component:in:levels:)`). That `nil` is a
+		// deliberate difference from 2.4.5, which hands the home's existing configuration there; the values are the same,
+		// since nothing reads it. A field `nil` where a level that may be entered left out was
+		// (`SendableLoopStruct.Field.isNilWhereLeftOut`, `MockLoopLevels.plainStructLevelsMayBeEnteredLeftOut`) makes the
+		// member of an empty configuration there, as 2.4.5 makes it of the empty configuration that level was entered with.
 		let label = levelFieldLabel(of: member, property: property, in: world, levels: levels)
-		let fieldIsNilOnlyAtLevelsOfOtherLoops = levels.homeLevelByMember[member].flatMap { levels.plainStructByLevel[$0] }?.fields.contains { $0.member == member && $0.isNilAtLevelsOfOtherLoops && !$0.isNilWhereLeftOut } == true
+		let fieldIsOptional = levels.homeLevelByMember[member].flatMap { levels.plainStructByLevel[$0] }?.fields.contains { $0.member == member && $0.isOptional } == true
 		// The level's overrides are optional where its home may be entered left out (`MockLoopLevels.optionalHomes`). A
 		// member only the root builds, whose every rebinding the walk closes on the root's function, then reads `mock()`'s
 		// own field. Only such a member reads an optional level here in any test or fuzzer corpus graph: a member others
@@ -1353,7 +1353,7 @@ extension NodeRecords {
 				.value(levelValue),
 				.text("?.\(label.spelledAsMemberDeclarationName) ?? \(levels.rootOverridesName).\((world.rootLevelNames.nameApart(of: property) ?? property.label).spelledAsMemberDeclarationName)"),
 			])
-		} else if fieldIsNilOnlyAtLevelsOfOtherLoops {
+		} else if fieldIsOptional {
 			.spliced([.value(.member(label, of: levelValue)), .text(" ?? .init()")])
 		} else {
 			.member(label, of: levelValue)
@@ -1363,7 +1363,7 @@ extension NodeRecords {
 		// (`sendableAutoclosureFieldArguments(of:readOf:hasConfiguration:staysOutsideSendableFunctions:in:)`), parenthesised
 		// where the overrides fall back.
 		return [PassedArgument(parameterName: ReservedName.mockOverridesParameterName, type: type, value: overrides, staysOutsideSendableFunctions: level.staysOutsideSendableFunctions)]
-			+ sendableAutoclosureFieldArguments(of: member, readOf: fieldIsNilOnlyAtLevelsOfOtherLoops ? .spliced([.text("("), .value(overrides), .text(")")]) : overrides, hasConfiguration: slots?.hasConfigurationByDeclaration[Int(member)] ?? true, staysOutsideSendableFunctions: level.staysOutsideSendableFunctions, in: world).map(\.argument)
+			+ sendableAutoclosureFieldArguments(of: member, readOf: fieldIsOptional ? .spliced([.text("("), .value(overrides), .text(")")]) : overrides, hasConfiguration: slots?.hasConfigurationByDeclaration[Int(member)] ?? true, staysOutsideSendableFunctions: level.staysOutsideSendableFunctions, in: world).map(\.argument)
 	}
 
 	/// Whether `member`, a member of a loop of builders, is bound only where no place is entered: the mock root is its only
