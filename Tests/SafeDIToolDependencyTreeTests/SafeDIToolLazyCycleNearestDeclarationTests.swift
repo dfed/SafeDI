@@ -3114,6 +3114,42 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		    }
 		}
 		#endif
+
+		#if DEBUG
+		extension T4 {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            t3: T3.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((LazilyInstantiated<T3>) -> T4)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                t3: t3,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var t3: T3.SafeDIMockConfiguration { __safeDI_storage.t3 }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((LazilyInstantiated<T3>) -> T4)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                t3: T3.SafeDIMockConfiguration,
+		                safeDIBuilder: ((LazilyInstantiated<T3>) -> T4)?
+		            ) {
+		                self.t3 = t3
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let t3: T3.SafeDIMockConfiguration
+		            let safeDIBuilder: ((LazilyInstantiated<T3>) -> T4)?
+		        }
+		    }
+		}
+		#endif
 		""")
 	}
 
