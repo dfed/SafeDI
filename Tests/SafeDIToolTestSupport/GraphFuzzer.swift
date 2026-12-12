@@ -9987,7 +9987,7 @@ enum GraphFuzzerGenerator {
 
 		// MARK: A receive only if available that no type answers, beside a rename of its label
 
-		/// The base corpus's draw of a receive only if available that no type of a production root's world answers, of a
+		/// The base corpus's draw of a receive only if available that no type of the module answers, of a
 		/// label a cycle member forwards and another type renames only if available. `UaRoot` (`isRoot: true`) builds
 		/// `UaHolder` and `UaEntry` through `Instantiator`s; `UaEntry` builds `UaForward` through one, which forwards
 		/// `uaValue: UaHolder` and builds `UaRename`, which declares `uaLazyHolder: LazilyInstantiated<UaHolder>` and renames
