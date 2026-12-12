@@ -360,10 +360,10 @@ struct TypeKeyLayout {
 		/// The statement each name of that walk resolves to, by its position in `closedOnStatements`, in the walk's order, so
 		/// two views share only where their closers' names resolve alike.
 		let closedOnResolutions: [Int]
-		/// The value `mock()` takes that the place's binding tries first (`BuiltPlaceRecord.wrapperValueTriedFirst`): a
-		/// public mock's root tries it where it builds a promoted child, and another parent of that one node builds its own,
-		/// so the two places are no view of one.
-		let wrapperValueTriedFirst: String?
+		/// The value the place's call reads before calling the view's function (`BuiltPlaceRecord.wrapperValueTriedFirst`), a
+		/// fact of the call, not of the node: a mock root's own call of a child it promotes reads `mock()`'s value first, while
+		/// another parent's call of the same node builds its own, so the two are no view of one, whose record spells each call.
+		let triedFirst: String?
 	}
 
 	/// What a view's key holds of a declaration outside it. Nothing inside a view depends on which body declares a value it

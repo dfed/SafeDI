@@ -466,6 +466,9 @@ extension TypeKeyLayout {
 			guard !record.returnsInsteadOfBindingItsWrapper else {
 				return spelledReturnInsteadOfWrapper(calling: classByBody[child], record: record, inClass: owner, at: index)
 			}
+			// A deliberate gap, value-neutral: a built place and a closer hand `triedFirst`, while a loop member's rebinding
+			// (`spelledRebinding(_:inClass:at:)`, `spelledRebinding(_:callingInPlace:)`) hands none, since it makes again the
+			// wrapper of a function that already tried the wrapper's value first, so both read one value.
 			return spelledCall(of: classByBody[child], binding: record.property, triedFirst: record.wrapperValueTriedFirst, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .closer(record, target):
 			return spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: record.rebindsRenameAs, triedFirst: record.wrapperValueTriedFirst, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index)
@@ -666,6 +669,9 @@ extension TypeKeyLayout {
 	/// is, at `index` of `owner`'s body: a wrapper of the function its name resolves to from there, as Swift resolves it,
 	/// spelled alike from every member of the class. `nil` where a member resolves it to no place's function, or members
 	/// spell it apart.
+	///
+	/// A deliberate gap, value-neutral: a rebinding hands no `triedFirst`, unlike the `.built` and `.closer` statements of
+	/// `spelledStatement(_:inClass:at:)`, since the function it wraps again already tried the wrapper's value first, so both read one value.
 	func spelledRebinding(_ closer: ClosingPlaceRecord, inClass owner: Int, at index: Int) -> String? {
 		guard closer.rebindsLoopMember, closer.cycleArguments.isEmpty, closer.passedArguments.isEmpty else { return nil }
 		var spelled: String?
@@ -694,7 +700,7 @@ extension TypeKeyLayout {
 	/// The rebinding `closer` makes of a member of a loop of builders around the function of `call`, a call written where its
 	/// place is, which the call names as its record does: the wrapper hands it what the wrapper forwards, and erases its
 	/// value unless the function returns the property's type (`bindingOfInPlaceCall(of:)`). `nil` for a member that is no
-	/// builder.
+	/// builder. Hands no `triedFirst`, a deliberate value-neutral gap stated at `spelledRebinding(_:inClass:at:)`.
 	static func spelledRebinding(_ closer: ClosingPlaceRecord, callingInPlace call: InPlaceCall) -> String? {
 		guard closer.property.propertyType.isAnyInstantiator else { return nil }
 		let record = call.record
@@ -718,10 +724,12 @@ extension TypeKeyLayout {
 		     .sendableInstantiator,
 		     .sendableErasedInstantiator:
 			// The wrapper hands the function the values it is forwarded, as a built place's call does (`spelledCall`).
-			.text(ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: record.isExtension, isErased: record.isErased && !record.returnsPropertyType, handing: record.functionName, forwardedArguments: spreadForwardedArguments(of: record.forwardedProperties).joined(separator: ", ")))
+			// A wrapper a public mock's root promotes tries the one `mock()` takes first (`BuiltPlaceRecord.wrapperValueTriedFirst`),
+			// as a built place's call does (`spelledCall`).
+			.text(ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: record.isExtension, isErased: record.isErased && !record.returnsPropertyType, handing: record.functionName, forwardedArguments: spreadForwardedArguments(of: record.forwardedProperties).joined(separator: ", "), triedFirst: record.wrapperValueTriedFirst))
 		case .lazilyInstantiated,
 		     .sendableLazilyInstantiated:
-			.text("\(BindingDeclaration(property: record.property, rule: .lazilyInstantiated).spelled) = \(ScopeGenerator.lazilyInstantiatedInstantiation(of: record.property, callingFunctionNamed: record.functionName, cycleArguments: "", erasedToConcreteExistential: record.isErased && !record.returnsPropertyType))")
+			.text("\(BindingDeclaration(property: record.property, rule: .lazilyInstantiated).spelled) = \(tryingFirst(record.wrapperValueTriedFirst, orBuilding: ScopeGenerator.lazilyInstantiatedInstantiation(of: record.property, callingFunctionNamed: record.functionName, cycleArguments: "", erasedToConcreteExistential: record.isErased && !record.returnsPropertyType)))")
 		case .constant:
 			SafeDICore.Statement.binding(
 				BindingDeclaration(
@@ -737,6 +745,12 @@ extension TypeKeyLayout {
 				lineEnd: "",
 			).spelled
 		}
+	}
+
+	/// `instantiation`, or, where `triedFirst` names a value `mock()` takes, that value when it is passed.
+	private static func tryingFirst(_ triedFirst: String?, orBuilding instantiation: String) -> String {
+		guard let triedFirst else { return instantiation }
+		return ScopeGenerator.passing(triedFirst, orBuilding: instantiation)
 	}
 
 	/// The return of a fill's node built as a call where its place is, whose fill returns what the node's wrapper would wrap
