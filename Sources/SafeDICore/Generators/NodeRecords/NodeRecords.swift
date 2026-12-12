@@ -1344,29 +1344,11 @@ struct NodeRecords: Sendable {
 			}
 			return nearest
 		}
-		// The receives of each type of a label under that same label, found in one pass over the type's properties the first
-		// time an alias of the type with a followed label is asked about.
-		var receivesOfOwnLabelByType = [TypeID: Set<Property>]()
 		// A receive of a label under that same label (`fulfilledByDependencyNamed:` its own label) declares nothing new: a
 		// cycle that builds its type again hands the function what that receive reads from above, as 2.4.5 does, so it is
-		// no nearest declaration of the label.
+		// no nearest declaration of the label. Its scope's record holds such receives, found once for the module.
 		func followedProperty(of declaration: DeclarationID) -> Property? {
-			guard let property = world.property(of: declaration), followedLabels.contains(property.label) else { return nil }
-			guard world.kind(of: declaration) == .alias else { return property }
-			let scope = world.scope(of: declaration)
-			let receivesOfOwnLabel: Set<Property>
-			if let found = receivesOfOwnLabelByType[scope.concreteTypeID] {
-				receivesOfOwnLabel = found
-			} else {
-				var found = Set<Property>()
-				for case let .aliased(aliasProperty, fulfillingProperty, _, _, _) in scope.propertiesToGenerate where fulfillingProperty.label == aliasProperty.label {
-					found.insert(aliasProperty)
-				}
-				GenerationWork.record(scope.propertiesToGenerate.count + 1, by: .findingReceivesOfOwnLabel)
-				receivesOfOwnLabelByType[scope.concreteTypeID] = found
-				receivesOfOwnLabel = found
-			}
-			guard !receivesOfOwnLabel.contains(property) else { return nil }
+			guard let property = world.property(of: declaration), followedLabels.contains(property.label), world.kind(of: declaration) != .alias || !world.scope(of: declaration).receivesOfOwnLabel.contains(property) else { return nil }
 			return property
 		}
 		func walkFromTheRoot() throws {
@@ -3125,9 +3107,14 @@ struct NodeRecords: Sendable {
 				// A production rename among the mates made again (a receive `fulfilledByDependencyNamed:` a member's label) is
 				// left out: a rename makes no `.built` record, so no `_received` function of its own (`makesBuiltRecord(_:of:in:)`),
 				// and the function of the member it renames binds it at its own top. So is a member's own entry under a label
-				// other than its own, the rename of it that its function binds the same way.
+				// other than its own, the rename of it that its function binds the same way. A mock's lists keep them: a mock's
+				// rename is entered through its level's configuration like its member, so it is no production rename. The mock of
+				// such a loop does not compile yet (it hands the rename's function where a builder is read), a known defect of
+				// the mock path, not a deliberate difference.
 				func leavingRenamesOut(_ madeAgain: [(member: DeclarationID, rebound: Property)], of declaration: DeclarationID) -> [(member: DeclarationID, rebound: Property)] {
-					guard !world.isMockWorld else { return madeAgain }
+					world.isMockWorld ? madeAgain : leavingProductionRenamesOut(madeAgain, of: declaration)
+				}
+				func leavingProductionRenamesOut(_ madeAgain: [(member: DeclarationID, rebound: Property)], of declaration: DeclarationID) -> [(member: DeclarationID, rebound: Property)] {
 					GenerationWork.record(madeAgain.count + 1, by: .leavingRenamesOutOfMatesMadeAgain)
 					return madeAgain.filter { kinds[Int($0.member)] != .rename && !($0.member == declaration && $0.rebound.label != world.property(of: declaration)?.label) }
 				}

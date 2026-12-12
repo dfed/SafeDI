@@ -3296,8 +3296,8 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			laidOutByFamilyCount.append(reports.map(\.isLaidOutFromNodeRecords))
 		}
 		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
-		// Linear in the families: each `Screen`'s two properties are read once, however many bodies ask about its receive.
-		#expect(workByFamilyCount == [150, 300, 600, 1_200])
+		// Linear in the families: each record's properties are read once, when the record is made, however many bodies ask about its receive.
+		#expect(workByFamilyCount == [552, 1_102, 2_202, 4_402])
 	}
 
 	@Test
