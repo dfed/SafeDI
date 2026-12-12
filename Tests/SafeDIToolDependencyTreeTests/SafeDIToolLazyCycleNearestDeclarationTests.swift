@@ -375,6 +375,83 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToReceiveOnlyIfAvailable_whenLoopMemberIsBuiltInsideStatementStillBuildingTheLabel() async throws {
+		// `Hub` builds `tray` by value, and that `Tray` builds a `Shelf` whose `Gadget` receives `tray` only if available. The
+		// statement building `tray` is still being built there, so it hides every declaration of the label above it: that
+		// `Gadget` reads `nil`, as 2.4.5 does, while the `Shelf` `Hub` builds after `tray` hands its `Gadget` that `tray`.
+		let fixture = [
+			seamFixtureType(named: "App", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let hubBuilder2: Instantiator<Hub>"]),
+			seamFixtureType(named: "Hub", isFinalClass: true, declarations: ["@Instantiated let tray: Tray", "@Instantiated let shelfBuilder2: Instantiator<Shelf>", "@Instantiated let shelfBuilder3: Instantiator<Shelf>", "@Instantiated let widget: Widget"]),
+			seamFixtureType(named: "Tray", isFinalClass: true, declarations: ["@Instantiated let shelfBuilder: Instantiator<Shelf>", "@Received let widget: Widget"]),
+			seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated let hubBuilder: Instantiator<Hub>", "@Instantiated let gadgetBuilder: Instantiator<Gadget>"]),
+			seamFixtureType(named: "Widget", isFinalClass: true, declarations: ["@Received let shelfBuilder3: Instantiator<Shelf>"]),
+			seamFixtureType(named: "Gadget", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let tray: Tray?"]),
+		]
+		try await expectGeneratedTree(of: fixture, root: "App", equals: { _ in """
+		extension App {
+		    public convenience init() {
+		        func __safeDI_hubBuilder2() -> Hub {
+		            let shelfBuilder3 = Instantiator<Shelf> {
+		                __safeDI_shelfBuilder3(tray: nil)
+		            }
+		            let widget = Widget(shelfBuilder3: shelfBuilder3)
+		            let tray: Tray = __safeDI_tray(widget: widget)
+		            let shelfBuilder2 = Instantiator<Shelf> {
+		                __safeDI_shelfBuilder3(tray: tray)
+		            }
+		            return Hub(tray: tray, shelfBuilder2: shelfBuilder2, shelfBuilder3: shelfBuilder3, widget: widget)
+		        }
+		        func __safeDI_shelfBuilder3(tray: Tray?) -> Shelf {
+		            let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder2)
+		            let gadgetBuilder = Instantiator<Gadget> {
+		                __safeDI_gadgetBuilder(tray: tray)
+		            }
+		            return Shelf(hubBuilder: hubBuilder, gadgetBuilder: gadgetBuilder)
+		        }
+		        func __safeDI_tray(widget: Widget) -> Tray {
+		            let shelfBuilder = Instantiator<Shelf>(__safeDI_shelfBuilder)
+		            return Tray(shelfBuilder: shelfBuilder, widget: widget)
+		        }
+		        func __safeDI_shelfBuilder() -> Shelf {
+		            let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder2)
+		            let gadgetBuilder = Instantiator<Gadget> {
+		                __safeDI_gadgetBuilder(tray: nil)
+		            }
+		            return Shelf(hubBuilder: hubBuilder, gadgetBuilder: gadgetBuilder)
+		        }
+		        func __safeDI_gadgetBuilder(tray: Tray?) -> Gadget {
+		            Gadget(tray: tray)
+		        }
+		        let hubBuilder2 = Instantiator<Hub>(__safeDI_hubBuilder2)
+		        self.init(hubBuilder2: hubBuilder2)
+		    }
+		}
+		""" }, buildsTheSameValuesAs: """
+		extension App {
+		    public convenience init() {
+		        func hub() -> Hub {
+		            func shelf(_ tray: Tray?) -> Shelf {
+		                Shelf(hubBuilder: Instantiator<Hub> { hub() }, gadgetBuilder: Instantiator<Gadget> { Gadget(tray: tray) })
+		            }
+		            let shelfBuilder3 = Instantiator<Shelf> { shelf(nil) }
+		            let widget = Widget(shelfBuilder3: shelfBuilder3)
+		            let tray = Tray(shelfBuilder: Instantiator<Shelf> { shelf(nil) }, widget: widget)
+		            return Hub(tray: tray, shelfBuilder2: Instantiator<Shelf> { shelf(tray) }, shelfBuilder3: shelfBuilder3, widget: widget)
+		        }
+		        self.init(hubBuilder2: Instantiator<Hub> { hub() })
+		    }
+		}
+		""", probes: [
+			DifferentialValueProbe("App().hubBuilder2.instantiate().tray.shelfBuilder.instantiate().gadgetBuilder.instantiate().tray"),
+			DifferentialValueProbe("App().hubBuilder2.instantiate().shelfBuilder2.instantiate().gadgetBuilder.instantiate().tray"),
+			DifferentialValueProbe("App().hubBuilder2.instantiate().shelfBuilder3.instantiate().gadgetBuilder.instantiate().tray"),
+			DifferentialValueProbe("App().hubBuilder2.instantiate().widget.shelfBuilder3.instantiate().gadgetBuilder.instantiate().tray"),
+			DifferentialValueProbe("App().hubBuilder2.instantiate().shelfBuilder2.instantiate().hubBuilder.instantiate().shelfBuilder2.instantiate().gadgetBuilder.instantiate().tray"),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesNearestInstantiator_whenScopeBetweenCycleClosingScopeAndClosedOnScopeDeclaresIt() async throws {
 		try await expectGeneratedTree(of: Self.instantiatorCycleFixture(t0Declares: "@Instantiated let t1Builder: Instantiator<T1>"), root: "Root", equals: """
 		extension Root {
