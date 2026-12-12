@@ -95,7 +95,9 @@ extension ScopeGenerator {
 		}) {
 		case let .success(made):
 			nodeRecords = made
-			records.spelledFills += made.spelledFills
+			if records.recordsSpelledFills {
+				records.spelledFills += made.spelledFills
+			}
 			if cleanWorld == nil, records.recordsWorldsBuiltWhole {
 				records.worldsBuiltWhole.append((mockedType: instantiable.concreteInstantiable, builtWhole: MockWorldBuiltWhole(mockedType: instantiable.concreteInstantiable.asSource, world: world, records: made, outerDeclarations: outerDeclarations), isOracles: records.isOracles))
 			}
