@@ -48,12 +48,20 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 
 	@Test
 	func generate_writesEveryFunctionTheRootCallsAndCompiles_whenCorpusGraphsDrawLoopOwnerBuiltAgain() async throws {
-		// The first four corpus graphs that draw `AgainRoot` generate its code, as 2.4.5 does, and every generated file
-		// compiles. With the member's function placed where the root's `_received` function returns its call, `AgainRoot`'s
-		// code called a function it never declared, and the compile failed.
-		let seeds = Array((0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount)).lazy.filter { seed in
+		// The first four corpus graphs that draw `AgainRoot` and that the tool accepts generate its code, as 2.4.5 does, and
+		// every generated file compiles. A corpus graph can be refused for another of its types (a type it leaves missing on
+		// purpose), so the seeds are the first four the tool accepts. With the member's function placed where the root's
+		// `_received` function returns its call, `AgainRoot`'s code called a function it never declared: the tool accepted
+		// the graph, and the compile failed.
+		let drawingSeeds = (0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount)).lazy.filter { seed in
 			GraphFuzzerGenerator.fixture(forSeed: seed).swiftFileContent.joined(separator: "\n").contains("S\(seed)_AgainRoot")
-		}.prefix(4))
+		}
+		var seeds = [UInt64]()
+		for seed in drawingSeeds where seeds.count < 4 {
+			if try await Self.toolAccepts(GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true)) {
+				seeds.append(seed)
+			}
+		}
 		#expect(seeds.count == 4)
 		for seed in seeds {
 			let fixture = GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true)
@@ -70,11 +78,28 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 		}
 	}
 
-	/// How many graphs of the base corpus draw `AgainRoot`'s tree, as CI's corpus run counts them: owed until the first
-	/// run of the draw reports it, so this test fails until the count is copied in.
-	private static let pinnedDrawnCount = -1
-	/// How many of them have `AgainOwner` receive `againValue` too: owed with `pinnedDrawnCount`.
-	private static let pinnedOwnerReceivingValueCount = -1
+	/// How many graphs of the base corpus draw `AgainRoot`'s tree, as the corpus run counts them.
+	private static let pinnedDrawnCount = 126
+	/// How many of them have `AgainOwner` receive `againValue` too.
+	private static let pinnedOwnerReceivingValueCount = 65
+
+	/// Whether the tool generates code for the fixture, without compiling it.
+	private static func toolAccepts(_ fixture: GraphFuzzerFixture) async throws -> Bool {
+		var files = [String: String]()
+		for (index, content) in fixture.swiftFileContent.enumerated() {
+			files[String(format: "F%03d.swift", index)] = content
+		}
+		var filesToDelete = [URL]()
+		defer { for file in filesToDelete {
+			try? FileManager.default.removeItem(at: file)
+		} }
+		do {
+			_ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			return true
+		} catch {
+			return false
+		}
+	}
 
 	/// How many graphs of the base corpus draw `AgainRoot`'s tree, and how many of them have `AgainOwner` receive
 	/// `againValue` beside `AgainMate`.
