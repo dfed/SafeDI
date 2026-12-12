@@ -3326,9 +3326,85 @@ struct NodeRecords: Sendable {
 			let arguments = Self.cycleArguments(
 				of: cycleParameters(of: variant),
 				lazilyInstantiatedInstanceProperties: instanceProperties,
-			).map { argumentReadingNameSeen($0, byCallOf: variant, inBodyOf: callingVariant) }.map { world.isMockWorld && callingVariant >= 0 ? argumentReadingNameApart($0, inBodyOf: callingVariant) : $0 }
-			return arguments.map { argumentPassingNilWhereNothingIsAvailable($0, at: call, inBodyOf: callingVariant, parameters: cycleParameters(of:)) }
+			).map { argument in
+				// A parameter the per-caller table gives the function is passed what the table's answer for this call names
+				// (`argumentReadingTableAnswer(_:byCallOf:at:inBodyOf:)`), which no look-up of the label overrides.
+				if let answered = argumentReadingTableAnswer(argument, byCallOf: variant, at: call, inBodyOf: callingVariant) {
+					return (argument: answered, isAnswered: true)
+				} else {
+					let seen = argumentReadingNameSeen(argument, byCallOf: variant, inBodyOf: callingVariant)
+					return (argument: world.isMockWorld && callingVariant >= 0 ? argumentReadingNameApart(seen, inBodyOf: callingVariant) : seen, isAnswered: false)
+				}
+			}
+			return arguments.map { $0.isAnswered ? $0.argument : argumentPassingNilWhereNothingIsAvailable($0.argument, at: call, inBodyOf: callingVariant, parameters: cycleParameters(of:)) }
 		}
+		// The label a parameter the per-caller table gives `variant`'s function reads (`tableParameters(of:)`), which it takes
+		// under `name`, its label or the name apart a receive beneath reads; `nil` for any other parameter.
+		func labelOfTableParameter(named name: String, of variant: VariantID) -> String? {
+			guard tableParameters(of: variant).contains(where: { $0.property.label == name }) else { return nil }
+			return labelsOfTableParametersNamedApart[name] ?? name
+		}
+		// What `answer`, the per-caller table's answer for a call made in the body of `callingVariant`, passes a read of
+		// `label` in the form `typeDescription`: the binding of the declaration it names, under the name `mock()` or that
+		// declaration binds it apart, else its label; the caller's own parameter of the label; the mock root's binding; or
+		// `nil`. A caller that passes on its own one answer, which every call of it passes alike, passes what its first call
+		// passes it. `nil` where the answer names no binding the call can read.
+		func source(answering answer: TypeFactsCallerAnswer, ofLabel label: String, readAs typeDescription: TypeDescription, inBodyOf callingVariant: VariantID, table: TypeFactsCallerTable) -> ArgumentSource? {
+			let rootNamesApart = mockNamesReadApart.namesApartSeenInBodies[world.rootVariant]?[label] ?? [:]
+			let rootName = [typeDescription, typeDescription.unwrapped].lazy.compactMap { rootNamesApart[$0] }.first ?? label
+			if answer.kind == .nilValue {
+				return .nil
+			} else if answer.kind == .mockRootValue {
+				return .binding(label: rootName)
+			} else if answer.kind == .declaration {
+				guard answer.declaration != world.rootDeclaration else { return .binding(label: rootName) }
+				let read = Property(label: label, typeDescription: typeDescription)
+				let name = Self.uncoveredArgumentNames(of: answer.declaration, in: world).filter { $0.key.label == label && ScopeGenerator.provides($0.key, aFormReadBy: read) }.map(\.value).min()
+				return .binding(label: name ?? label)
+			} else if answer.kind == .callersParameter {
+				return tableParameters(of: callingVariant).first { (labelsOfTableParametersNamedApart[$0.property.label] ?? $0.property.label) == label }.map { .binding(label: $0.property.label) }
+			} else {
+				// The caller's own one answer (`TypeFactsCallerAnswer.kind` empty).
+				guard let (callersCaller, edgeIndex) = (0..<Int32(world.variantCount)).lazy.compactMap({ caller in world.calls(of: caller).firstIndex(of: callingVariant).map { (caller, $0 - world.calls(of: caller).startIndex) } }).first else {
+					return .binding(label: rootName)
+				}
+				return source(answering: table.answer(ofCall: edgeIndex, of: callersCaller, at: Int(answer.callersPosition), in: world), ofLabel: label, readAs: typeDescription, inBodyOf: callersCaller, table: table)
+			}
+		}
+		// What a call of `variant` made in the body of `callingVariant` passes a parameter the per-caller table gives
+		// `variant`'s function, looked up through the table's answer for that call (`TypeFactsCallerTable.answer(ofCall:of:at:in:)`),
+		// never through the label's nearest declaration up the tree: the binding of the declaration the answer names, the
+		// caller's own parameter, the mock root's binding, or `nil`. `nil` where the parameter is not the table's, or the call is
+		// none of `callingVariant`'s calls, such as a call that closes a cycle.
+		func argumentReadingTableAnswer(_ argument: PlaceRead, byCallOf variant: VariantID, at call: CallIntoCycle, inBodyOf callingBody: VariantID) -> PlaceRead? {
+			// A call made in the root's body, which the walk records as no variant's, is the root variant's call.
+			let callingVariant = callingBody >= 0 ? callingBody : world.rootVariant
+			guard world.isMockWorld, let label = labelOfTableParameter(named: argument.argumentLabel, of: variant) else { return nil }
+			let table = solvedCallerTable()
+			// The position of the read of `label` that `reader`'s function takes as the table's parameter.
+			func parameterPosition(of reader: VariantID) -> Int? {
+				let reads = world.reads(of: world.declaration(of: reader))
+				return reads.indices.first { world.text(ofLabel: world.read(reads[$0]).label) == label && table.cell(of: reader, at: $0 - reads.startIndex).map(table.takesParameter) == true }.map { $0 - reads.startIndex }
+			}
+			let answer: TypeFactsCallerAnswer
+			switch call {
+			case .closer:
+				// A call that closes a cycle passes the closer's own answer to its read of the label
+				// (`TypeFactsCallerTable.answer(ofClosingCallBy:at:)`).
+				let reads = world.reads(of: world.declaration(of: callingVariant))
+				guard let position = reads.indices.first(where: { world.text(ofLabel: world.read(reads[$0]).label) == label && table.cell(of: callingVariant, at: $0 - reads.startIndex) != nil }).map({ $0 - reads.startIndex }) else { return nil }
+				answer = table.answer(ofClosingCallBy: callingVariant, at: position)
+			case .firstCall, .laterPlace:
+				guard let edgeIndex = world.calls(of: callingVariant).firstIndex(of: variant).map({ $0 - world.calls(of: callingVariant).startIndex }),
+				      let position = parameterPosition(of: variant)
+				else { return nil }
+				answer = table.answer(ofCall: edgeIndex, of: callingVariant, at: position, in: world)
+			}
+			guard let source = source(answering: answer, ofLabel: label, readAs: argument.property.typeDescription, inBodyOf: callingVariant, table: table) else { return nil }
+			let name = if case let .binding(label: name) = source { name } else { argument.label }
+			return PlaceRead(argumentLabel: argument.argumentLabel, label: name, property: Property(label: name, typeDescription: argument.property.typeDescription), source: source, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+		}
+
 		// Today's tree passes `nil` for a parameter whose label a receive only if available reads where the nearest
 		// declaration at the call is still being built or provides no form the receive reads, unless a function between
 		// holds the label as its parameter (`Scope.cycleArgumentBinding`): `parameters` are the parameters each function
