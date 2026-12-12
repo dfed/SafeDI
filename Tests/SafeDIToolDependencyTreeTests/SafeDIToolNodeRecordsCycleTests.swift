@@ -2650,10 +2650,13 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		            return C(zMark: zMark, b: b)
 		        }
 		        let b: B = __safeDI_b(zMark: zMark)
+		        @Sendable nonisolated func __safeDI_b_() -> B {
+		            let zMarkReader = ZMarkReader(zMark: zMark.instance)
+		            let cBuilder = SendableInstantiator<C>(__safeDI_cBuilder)
+		            return B(zMarkReader: zMarkReader, cBuilder: cBuilder)
+		        }
 		        func __safeDI_x() -> X {
-		            let b = SendableLazilyInstantiated<B> {
-		                __safeDI_b(zMark: zMark)
-		            }
+		            let b = SendableLazilyInstantiated<B>(__safeDI_b_)
 		            return X(b: b)
 		        }
 		        let x: X = __safeDI_x()
@@ -2761,10 +2764,13 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		            return C(zMark: zMark, b: b)
 		        }
 		        let b: B = __safeDI_b(zMark: zMark)
+		        @Sendable nonisolated func __safeDI_b_() -> B {
+		            let zMarkReader = ZMarkReader(zMark: zMark)
+		            let cBuilder = SendableInstantiator<C>(__safeDI_cBuilder)
+		            return B(zMarkReader: zMarkReader, cBuilder: cBuilder)
+		        }
 		        func __safeDI_x() -> X {
-		            let b = SendableLazilyInstantiated<B> {
-		                __safeDI_b(zMark: zMark)
-		            }
+		            let b = SendableLazilyInstantiated<B>(__safeDI_b_)
 		            return X(b: b)
 		        }
 		        let x: X = __safeDI_x()
