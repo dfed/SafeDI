@@ -2688,11 +2688,6 @@ enum GraphFuzzerGenerator {
 	/// draw them so that they compare each reader with 2.4.5's from now on.
 	@TaskLocal static var drawsReadReviewFinds = false
 
-	/// Whether a graph may gain `SameLabelRoot`'s tree (`addingVariantSharingLabelWithClosedOnPlace`). Off in the corpora,
-	/// whose graphs drew no `SameLabelRoot` when the type key resolved a closer in a cycle variant's body to the variant's
-	/// own function of the same label; on in the draw's own rolls, which generate and compile `SameLabelRoot`'s code.
-	@TaskLocal static var drawsVariantSharingLabelWithClosedOnPlace = false
-
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
 	///   default-valued parameters of a type's initializer, and the parameters of an extension's `instantiate(…)`,
@@ -2719,6 +2714,27 @@ enum GraphFuzzerGenerator {
 		var builder = Builder(seed: seed, features: features, storesEveryParameter: true, drawsLargeGraphs: drawsLargeGraphs)
 		builder.omitsDrawsLastReleaseRejects = true
 		return GraphFuzzerFixture.seamCorpusFixture(seed: seed, swiftFileContent: builder.build())
+	}
+
+	/// The same-label variant draw's graph for `seed`: the base corpus's graph for the seed with `SameLabelRoot`'s tree
+	/// added after every other draw (`Builder.addingVariantSharingLabelWithClosedOnPlace`), from a stream of its own, so
+	/// that the rest of the graph is the corpus's; `nil` where the corpus's graph is `Sendable`, which the tree is not. No
+	/// corpus draws it, so no corpus pin moves; `SafeDIToolGraphFuzzerSameLabelVariantDrawTests` judges its graphs with the
+	/// corpus's oracles.
+	static func sameLabelVariantFixture(forSeed seed: UInt64, storingEveryParameter: Bool = false) -> GraphFuzzerFixture? {
+		var builder = Builder(seed: seed, features: [], storesEveryParameter: storingEveryParameter)
+		builder.addsVariantSharingLabelWithClosedOnPlace = true
+		let swiftFileContent = builder.build()
+		return builder.drewVariantSharingLabelWithClosedOnPlace ? GraphFuzzerFixture.seamCorpusFixture(seed: seed, swiftFileContent: swiftFileContent) : nil
+	}
+
+	/// The graph of `fixture`, a base corpus graph or a same-label variant draw's, drawn storing every parameter: the
+	/// same-label variant draw's where `fixture` declares `SameLabelRoot`, which no corpus graph does, and the corpus's
+	/// otherwise.
+	static func storingEveryParameterFixture(of fixture: GraphFuzzerFixture) -> GraphFuzzerFixture {
+		let declaresSameLabelRoot = fixture.swiftFileContent.contains { $0.contains("class \(fixture.typeNamePrefix)SameLabelRoot") }
+		return (declaresSameLabelRoot ? sameLabelVariantFixture(forSeed: fixture.seed, storingEveryParameter: true) : nil)
+			?? Self.fixture(forSeed: fixture.seed, storingEveryParameter: true)
 	}
 
 	/// The graph for `seed` and `features` without its second place of a hole – the property a hole draw adds that gives a
@@ -3302,8 +3318,11 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingOnlyIfAvailableReaderBeneathDeclarerAndReceiver(to: finalDeclarations)
 			finalDeclarations = addingLazyRenameReadBeforeAndAfterItsValue(to: finalDeclarations)
 			finalDeclarations = addingOnlyIfAvailableRenameInsideHoleFill(to: finalDeclarations)
-			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
-			finalDeclarations = addingVariantSharingLabelWithClosedOnPlace(to: finalDeclarations)
+			// Drawn only for the same-label variant draw (`GraphFuzzerGenerator.sameLabelVariantFixture`), after every other
+			// draw of the graph's types, from a stream of its own, so that the rest of its graph is the corpus's.
+			if addsVariantSharingLabelWithClosedOnPlace {
+				finalDeclarations = addingVariantSharingLabelWithClosedOnPlace(to: finalDeclarations)
+			}
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3707,6 +3726,11 @@ enum GraphFuzzerGenerator {
 		/// (`addingPlaceStoodForShapes`) and the seam rings 2.4.6 rejects (`addingSeamRingShapes`) – for release acceptance
 		/// (`GraphFuzzerGenerator.releaseAcceptanceFixture`).
 		var omitsDrawsLastReleaseRejects = false
+		/// Whether `build()` adds `SameLabelRoot`'s tree, for the same-label variant draw
+		/// (`GraphFuzzerGenerator.sameLabelVariantFixture`), which no corpus draws.
+		var addsVariantSharingLabelWithClosedOnPlace = false
+		/// Whether `build()` added `SameLabelRoot`'s tree: the graph is not `Sendable`.
+		private(set) var drewVariantSharingLabelWithClosedOnPlace = false
 		/// Whether the graph draws six or seven types rather than three to seven, as the refusal hunts that found what the
 		/// corpora missed drew them, for release acceptance's `base-large` corpus, whose draws come from streams of their own
 		/// (`largeGraphRandomSeedMask`), so that it never repeats a base graph; no corpus graph changes.
@@ -10530,17 +10554,18 @@ enum GraphFuzzerGenerator {
 
 		// MARK: A cycle variant sharing its label with a place a call in it closes on
 
-		/// The base corpus's draw of a variant on a cycle whose property shares its label with a place outside the cycle
-		/// that a call in the variant's body closes on. `SameLabelRoot` (`isRoot: true`, now and then `generateMock: true`)
+		/// The same-label variant draw: a variant on a cycle whose property shares its label with a place outside the cycle
+		/// that a call in the variant's body closes on, added to a base corpus graph that is not `Sendable`. `SameLabelRoot` (`isRoot: true`, now and then `generateMock: true`)
 		/// declares `sameLabelProfile: LazilyInstantiated<SameLabelProfile>` and builds `SameLabelAccount`, in either order.
 		/// `SameLabelAccount` declares `sameLabelProfile` again, as `SameLabelSettings` or as `SameLabelPage`, which builds
 		/// `SameLabelSettings`. `SameLabelSettings` builds `SameLabelProfile` under the same label, closing on the root's, and
 		/// `SameLabelAccount` through an instantiator, in either order; `SameLabelProfile` builds `SameLabelSettings` through
 		/// an instantiator. The call of `SameLabelSettings`' `sameLabelProfile` must call the root's lazy function, never the
 		/// function of the variant of `SameLabelSettings` or `SameLabelPage` that `SameLabelAccount` builds under that label,
-		/// which does not compile. `sameLabelRandom` draws only for this pass, after every other, and only in the base corpus.
+		/// which does not compile. `sameLabelRandom` draws only for this pass, after every other, and only for this draw.
 		private mutating func addingVariantSharingLabelWithClosedOnPlace(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
-			guard features.isEmpty, sendability == .nonSendable, sameLabelRandom.percentChance(10), GraphFuzzerGenerator.drawsVariantSharingLabelWithClosedOnPlace else { return declarations }
+			guard sendability == .nonSendable else { return declarations }
+			drewVariantSharingLabelWithClosedOnPlace = true
 			var declarations = declarations
 			func name(_ suffix: String) -> String {
 				"\(prefix)\(suffix)"
