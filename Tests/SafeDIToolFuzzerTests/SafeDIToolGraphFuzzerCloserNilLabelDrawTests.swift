@@ -44,7 +44,7 @@ struct SafeDIToolGraphFuzzerCloserNilLabelDrawTests {
 	}
 
 	@Test
-	func baseCorpus_generatesCloseRootInAtLeastTenDrawnGraphs_whenCloserLeavesLabelNilAboveReader() async throws {
+	func baseCorpus_generatesCloseRootInAtLeastTenDrawnGraphs_whenCloserLeavesLabelNilAboveReader() async {
 		// The floor beside the pin: the tool generates `CloseRoot`'s tree in at least ten of the graphs that draw it, so
 		// the draw keeps standing in for its unit tests.
 		var accepted = 0

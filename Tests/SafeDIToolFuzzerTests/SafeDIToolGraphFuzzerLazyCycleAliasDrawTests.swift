@@ -45,7 +45,7 @@ struct SafeDIToolGraphFuzzerLazyCycleAliasDrawTests {
 	}
 
 	@Test
-	func baseCorpus_generatesLazyAliasRootInAtLeastTenDrawnGraphs_whenLazyCycleAliasIsReadInSendableBuilder() async throws {
+	func baseCorpus_generatesLazyAliasRootInAtLeastTenDrawnGraphs_whenLazyCycleAliasIsReadInSendableBuilder() async {
 		// The floor beside the pin: the tool generates `LazyAliasRoot`'s tree in at least ten of the graphs that draw it, so
 		// the draw keeps standing in for its unit tests.
 		var accepted = 0
