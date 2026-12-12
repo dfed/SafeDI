@@ -198,12 +198,7 @@ extension TypeKeyLayout {
 	/// Whether a member of `owner` takes `label` as a cycle parameter by value where `declaration` binds a lazy wrapper.
 	func takesInstance(ofWrapperDeclaredAt declaration: TypeDeclaration, as label: String, inClass owner: Int) -> Bool {
 		guard case let .statement(declaringOwner, index) = declaration else { return false }
-		let declared: Property? = switch statements(ofClass: declaringOwner)[index] {
-		case let .built(body): bodies[body].record?.property
-		case let .inline(record): record.property
-		case let .closer(record, _): record.property
-		case let .alias(record), let .function(record, _): record.property
-		}
+		let declared = property(of: statements(ofClass: declaringOwner)[index], label: label)
 		guard declared?.propertyType.isLazilyInstantiated == true, declared?.propertyType.isSendable == false else { return false }
 		return membersByClass[owner].contains { member in
 			bodies[member].cycleParameters.contains { $0.label == label && !$0.asUnwrappedProperty.propertyType.isLazilyInstantiated }

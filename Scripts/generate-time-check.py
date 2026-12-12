@@ -1762,6 +1762,46 @@ ONE_ARENA_ONLY_SHAPES = frozenset(["E24-public-mock", "ORD400-ordinary", "APP100
 # figure shows a tool the other hides ("Peak memory" in the header).
 ONE_ARENA_SHAPES = frozenset(SHAPES)
 
+
+def shape_lazy_alias_cycle_of_actors(rows):
+    """One module: `Root` (with a generated mock) builds `Screen` and `store`, a `LazilyInstantiated<Store>` that is not
+    `Sendable`; `Store`, an actor, builds `Screen` again lazily, so the lazy cycle is built two ways. `Screen` builds
+    `Row000` through a `SendableInstantiator`; each `RowI` is an actor that receives `store` under the name `alias`, only
+    if available, and builds the next row through a `SendableInstantiator`; the last row builds `Cell`, which builds the
+    store lazily. Every row's builder is `@Sendable` and the wrapper is not, so each function takes the store's instance.
+    `rows` is the cycle's length: the walks over a cycle's variants, the calls built in `@Sendable` functions and their
+    parameters, and a class's members follow it."""
+    alias = ('@Received(fulfilledByDependencyNamed: "store", ofType: Store.self, onlyIfAvailable: true)', "alias", "Store?")
+    source = "import SafeDI\n\n" + declaration("@Instantiable(isRoot: true, generateMock: true)", "Root", [("@Instantiated", "screen", "Screen"), ("@Instantiated", "store", "LazilyInstantiated<Store>")])
+    source += declaration("@Instantiable", "Store", [("@Instantiated", "screen", "LazilyInstantiated<Screen>")]).replace("public final class Store:", "public actor Store:")
+    source += declaration("@Instantiable", "Screen", [("@Instantiated", "rowBuilder", "SendableInstantiator<Row000>")])
+    source += declaration("@Instantiable", "Cell", [("@Instantiated", "store", "LazilyInstantiated<Store>")])
+    for row in range(rows):
+        following = ("@Instantiated", "next", f"SendableInstantiator<Row{row + 1:03d}>") if row + 1 < rows else ("@Instantiated", "cell", "Cell")
+        source += declaration("@Instantiable", f"Row{row:03d}", [alias, following]).replace(f"public final class Row{row:03d}:", f"public actor Row{row:03d}:")
+    return [("Feature", [], source)]
+
+
+def shape_mock_roots_over_lazy_alias_cycle(roots, rows=8):
+    """One module: `roots` mock roots over one lazy alias cycle of actors (`shape_lazy_alias_cycle_of_actors`, with `rows`
+    rows). `Root` builds each `MockI`; each `MockI`, with a generated mock, builds `Screen` and `store`, as LAC's `Root`
+    does, so each mock root's world holds the cycle and the module's types grow with the mock roots. `roots` is the
+    number of mock roots: a pass over the module's types in each mock root's world grows with its square, while what each
+    world folds over its calls built in `@Sendable` functions follows that world's own walk."""
+    alias = ('@Received(fulfilledByDependencyNamed: "store", ofType: Store.self, onlyIfAvailable: true)', "alias", "Store?")
+    source = "import SafeDI\n\n" + declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", f"mock{root:03d}", f"Mock{root:03d}") for root in range(roots)])
+    for root in range(roots):
+        source += declaration("@Instantiable(generateMock: true)", f"Mock{root:03d}", [("@Instantiated", "screen", "Screen"), ("@Instantiated", "store", "LazilyInstantiated<Store>")])
+    source += declaration("@Instantiable", "Store", [("@Instantiated", "screen", "LazilyInstantiated<Screen>")]).replace("public final class Store:", "public actor Store:")
+    source += declaration("@Instantiable", "Screen", [("@Instantiated", "rowBuilder", "SendableInstantiator<Row000>")])
+    source += declaration("@Instantiable", "Cell", [("@Instantiated", "store", "LazilyInstantiated<Store>")])
+    for row in range(rows):
+        following = ("@Instantiated", "next", f"SendableInstantiator<Row{row + 1:03d}>") if row + 1 < rows else ("@Instantiated", "cell", "Cell")
+        source += declaration("@Instantiable", f"Row{row:03d}", [alias, following]).replace(f"public final class Row{row:03d}:", f"public actor Row{row:03d}:")
+    return [("Feature", [], source)]
+
+
+
 # The growth rows ("Growth" in the header): name -> (the shape at a number of layers, the smaller number of layers,
 # the limits that differ from `--growth-limit`, by measure: "time", "memory", "size" or "code"). A row with limits of
 # its own is a shape whose growth is known and not yet removed: each is what the shape measured, with room for noise,
@@ -1779,6 +1819,13 @@ ONE_ARENA_SHAPES = frozenset(SHAPES)
 # The tool alone, on the smallest graph, peaks at about 33 MB. K (36.6 MB and 67.4 MB, 1.84) and W (52.4 MB and
 # 94.9 MB, 1.74 to 1.82 in five runs) stay under the default limit without room to spare.
 GROWTH_ROWS = {
+    # LAC: a lazy cycle built two ways through a chain of actors, each receiving the lazily built store, whose wrapper is
+    # not `Sendable`, under another name only if available. The cycle's length doubles; the walks over its variants, its calls built in `@Sendable` functions and
+    # their parameters, and a class's members grow with it and no faster.
+    "LAC-lazy-alias-cycle-of-actors": (lambda rows: shape_lazy_alias_cycle_of_actors(rows), (40, 80), {}),
+    # LMR: mock roots over LAC's cycle, each mock root's world holding the cycle. The mock roots double; each world's fold
+    # over its calls built in `@Sendable` functions reads its own walk, so the work grows with them and no faster.
+    "LMR-mock-roots-over-lazy-alias-cycle": (lambda roots: shape_mock_roots_over_lazy_alias_cycle(roots), (40, 80), {}),
     "P-seam-hole-at-every-screen": (lambda layers: shape_p(layers), 6, {"time": 13.0, "memory": 5.5, "size": 12.5}),
     "L-label-declared-again": (lambda layers: shape_l(layers), 9, {}),
     "K-mock-at-every-screen": (lambda layers: shape_k(layers), 6, {"time": 6.5, "code": 10.5}),
