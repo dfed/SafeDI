@@ -1615,15 +1615,6 @@ struct NodeRecords: Sendable {
 		var records = [PlaceRecord?](repeating: nil, count: world.variantCount)
 		var typesDeclaredEscaping = [Set<TypeDescription>](repeating: [], count: world.variantCount)
 		var closedOnFromSendableFunction = [Set<VariantID>](repeating: [], count: world.variantCount)
-		// The variants a `@Sendable` function's closer closes on. Variants built alike share one function, so a closer can
-		// close on one that is not above it, which `closedOnFromSendableFunction` (handed only down the walk) never reaches:
-		// that variant's function is `@Sendable` too.
-		var closedOnBySendableCloser = Set<VariantID>()
-		for bodyEntries in entries {
-			for case let .closer(closingOn: callee, building: builtDeclaration) in bodyEntries where Self.buildsInSendableFunction(builtDeclaration, in: world) {
-				closedOnBySendableCloser.insert(callee)
-			}
-		}
 		// The parameters each variant's function takes, as its record declares them (`functionParametersByVariant`).
 		var functionParametersByVariant = [[Property]](repeating: [], count: world.variantCount)
 		// The structs each variant's place on the path being walked reads that a place above it binds
@@ -3956,7 +3947,7 @@ struct NodeRecords: Sendable {
 			// refers to it from a `@Sendable` function; such a function holds every reference its tree makes to the
 			// functions enclosing it, which must then be `@Sendable` too.
 			var fromSendableFunction = body.closedOnFromSendableFunction
-			let isMadeSendable = fromSendableFunction.contains(variant) || closedOnBySendableCloser.contains(variant)
+			let isMadeSendable = fromSendableFunction.contains(variant)
 			if isMadeSendable || Self.buildsInSendableFunction(declaration, in: world) {
 				fromSendableFunction.formUnion(body.closedOn)
 			}
