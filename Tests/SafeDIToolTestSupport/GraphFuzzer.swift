@@ -10627,10 +10627,18 @@ enum GraphFuzzerGenerator {
 				// plain functions only, while `WrapT2`'s builder of `WrapT3` makes `WrapT3`'s one function `@Sendable` already.
 				if sendableWrapCloserRandom.percentChance(50) {
 					append("WrapT1", isActor: true, [property("@Received(onlyIfAvailable: true)", "wrapV1", "\(name("WrapT3"))?"), property("@Instantiated", "wrapT2Builder", "SendableInstantiator<\(name("WrapT2"))>")])
+					append("WrapT2", [property("@Instantiated", "wrapV1", "SendableLazilyInstantiated<\(name("WrapT3"))>"), property("@Instantiated", "wrapV1Builder", "SendableInstantiator<\(name("WrapT3"))>")])
 				} else {
 					append("WrapT1", [property("@Received(onlyIfAvailable: true)", "wrapV1", "\(name("WrapT3"))?"), property("@Instantiated", "wrapT2Builder", "Instantiator<\(name("WrapT2"))>")])
+					// Half of those build `WrapT3`'s second place by value in a plain function beneath `WrapK`'s `@Sendable` one,
+					// rather than in a `@Sendable` function of its own.
+					if sendableWrapCloserRandom.percentChance(50) {
+						append("WrapT2", [property("@Instantiated", "wrapV1", "SendableLazilyInstantiated<\(name("WrapT3"))>"), property("@Instantiated", "wrapKBuilder", "SendableInstantiator<\(name("WrapK"))>")])
+						append("WrapK", [property("@Instantiated", "wrapX", name("WrapT3"))])
+					} else {
+						append("WrapT2", [property("@Instantiated", "wrapV1", "SendableLazilyInstantiated<\(name("WrapT3"))>"), property("@Instantiated", "wrapV1Builder", "SendableInstantiator<\(name("WrapT3"))>")])
+					}
 				}
-				append("WrapT2", [property("@Instantiated", "wrapV1", "SendableLazilyInstantiated<\(name("WrapT3"))>"), property("@Instantiated", "wrapV1Builder", "SendableInstantiator<\(name("WrapT3"))>")])
 				append("WrapT3", [property("@Instantiated", "wrapV2Builder", "Instantiator<\(name("WrapT1"))>")])
 			default:
 				// Row 173: the root builds `WrapDetail` and a builder of it; `WrapDetail` builds `WrapRow`, whose `Sendable`
