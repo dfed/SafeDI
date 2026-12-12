@@ -3976,9 +3976,6 @@ struct NodeRecords: Sendable {
 				if let captured = capturedParameters(of: variant) {
 					built.passedArguments = [Self.capturedPlacesArgument(slot: cycleVariantIndex[Int(variant)] ?? 0, captured: captured, handed: [], takesPlaces: true)]
 				}
-				if let carriers {
-					built.passedArguments = carriers.carryingParameters(built.passedArguments, of: variant, in: world)
-				}
 				cycleVariantRecordsMade.append(CycleVariantRecord(record: built, isInSendableFamily: isInSendableFamily, parameters: twoWaysParameters(of: variant).map(\.property)))
 			}
 			return cycleVariantRecordsMade
