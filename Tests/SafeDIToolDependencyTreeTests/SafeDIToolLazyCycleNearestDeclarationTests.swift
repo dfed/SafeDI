@@ -245,6 +245,63 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesWhatReceiveOfOwnLabelReads_whenCycleBuildsTypeAgainBeneathItsErasedReceiveOfThatLabel() async throws {
+		// `Screen` receives `screen` only if available under its own label, erased to `(any Displayable)?`. The `Screen` its
+		// `Detail` builds again reads what the first `Screen` read from above it, as 2.4.5 passes it: the app's `screen`
+		// beneath `Flow`, and `nil` beneath the app's own `screen`, still being built. The erased receive declares nothing
+		// new, so it hides nothing from the cycle.
+		let fixture = [
+			"public protocol Displayable {}",
+			seamFixtureType(named: "App", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let flow: Flow", "@Instantiated let screen: Screen"]),
+			seamFixtureType(named: "Flow", isFinalClass: true, declarations: ["@Instantiated let screenBuilder: Instantiator<Screen>"]),
+			seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Instantiated let detailBuilder: Instantiator<Detail>", #"@Received(fulfilledByDependencyNamed: "screen", ofType: Screen.self, onlyIfAvailable: true) let screen: (any Displayable)?"#], conformances: ", Displayable"),
+			seamFixtureType(named: "Detail", isFinalClass: true, declarations: ["@Instantiated let screenBuilder: Instantiator<Screen>"]),
+		]
+		try await expectGeneratedTree(of: fixture, root: "App", equals: { _ in """
+		extension App {
+		    public convenience init() {
+		        func __safeDI_screen(screen: Screen?) -> Screen {
+		            let detailBuilder = Instantiator<Detail> {
+		                __safeDI_detailBuilder(screen: screen)
+		            }
+		            let screen: (any Displayable)? = screen // Declared as Screen.screen
+		            return Screen(detailBuilder: detailBuilder, screen: screen)
+		        }
+		        func __safeDI_detailBuilder(screen: Screen?) -> Detail {
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screen(screen: screen)
+		            }
+		            return Detail(screenBuilder: screenBuilder)
+		        }
+		        let screen: Screen = __safeDI_screen(screen: nil)
+		        func __safeDI_flow() -> Flow {
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screen(screen: screen)
+		            }
+		            return Flow(screenBuilder: screenBuilder)
+		        }
+		        let flow: Flow = __safeDI_flow()
+		        self.init(flow: flow, screen: screen)
+		    }
+		}
+		""" }, buildsTheSameValuesAs: """
+		extension App {
+		    public convenience init() {
+		        func screen(_ above: Screen?) -> Screen {
+		            Screen(detailBuilder: Instantiator<Detail> { Detail(screenBuilder: Instantiator<Screen> { screen(above) }) }, screen: above)
+		        }
+		        let appScreen = screen(nil)
+		        self.init(flow: Flow(screenBuilder: Instantiator<Screen> { screen(appScreen) }), screen: appScreen)
+		    }
+		}
+		""", probes: [
+			DifferentialValueProbe("App().flow.screenBuilder.instantiate().detailBuilder.instantiate().screenBuilder.instantiate().screen"),
+			DifferentialValueProbe("App().screen.detailBuilder.instantiate().screenBuilder.instantiate().screen"),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesNearestInstantiator_whenScopeBetweenCycleClosingScopeAndClosedOnScopeDeclaresIt() async throws {
 		try await expectGeneratedTree(of: Self.instantiatorCycleFixture(t0Declares: "@Instantiated let t1Builder: Instantiator<T1>"), root: "Root", equals: """
 		extension Root {
