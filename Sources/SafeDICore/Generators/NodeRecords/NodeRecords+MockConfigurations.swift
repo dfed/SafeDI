@@ -98,12 +98,25 @@ extension NodeRecords {
 		let typesOfTwoVariants = Set(variantCountByType.compactMap { $0.value > 1 ? $0.key : nil })
 		// The places entered, which `GenerationWork` counts.
 		var enteredCount = 0
+		// The places the walk enters only beneath a call of another module's public mock, which it does not descend into: a
+		// fill's tree, which this module builds. A closer outside the calls that closes on one of them enters that place, so
+		// its type's configuration, which the closer's configuration field names, is recorded wherever the loop's place lands.
+		// Each such place is entered from the first closer the walk meets that closes on it.
+		var placesOnlyInsideCalls = placesEnteredOnlyInsidePublicMockCalls(beneath: world.rootVariant)
 		var stack = [MockConfigurationFrame(variant: world.rootVariant, parentConcreteType: nil, requiresSendable: false, childrenAreBuiltForActorArgument: Self.childrenAreBuiltForActorArgument(of: world.rootDeclaration, isBuiltForActorArgument: false, in: world), isReachable: true, insertedType: nil, wasBeneathRepeatedAncestor: false, recordsConfiguration: false, walkOrder: -1)]
 		while let top = stack.last {
 			let entries = bodyEntries[Int(top.variant)]
 			if top.next < entries.count {
 				stack[stack.count - 1].next += 1
-				guard case let .place(child) = entries[top.next] else { continue }
+				let child: VariantID
+				switch entries[top.next] {
+				case let .place(placed):
+					child = placed
+				case let .closer(closingOn: closedOn, building: _):
+					// Entered once: the place's own subtree closes on it again.
+					guard placesOnlyInsideCalls.remove(closedOn) != nil else { continue }
+					child = closedOn
+				}
 				// A call of another module's public mock builds its tree in the called mock, which records its configurations.
 				guard let record = mockBuiltRecord(of: child), !record.target.isPublicMockCall else { continue }
 				let childDeclaration = declarationByVariant[Int(child)]
@@ -247,6 +260,23 @@ extension NodeRecords {
 		}
 		GenerationWork.record(enteredCount, by: .walkingMockConfigurations)
 		return (items: items, pairsByFrontierVariant: pairsByFrontierVariant)
+	}
+
+	/// The places of the root's tree reached only through a place `mockConfigurationItems(in:frontier:handWrittenMockDefaultParameters:)`
+	/// does not descend into, one with no built record or a call of another module's public mock, as its walk skips them:
+	/// each place is visited once.
+	private func placesEnteredOnlyInsidePublicMockCalls(beneath rootVariant: VariantID) -> Set<VariantID> {
+		var outside = Set<VariantID>()
+		var inside = Set<VariantID>()
+		var pending: [(variant: VariantID, isInsideCall: Bool)] = [(rootVariant, false)]
+		while let (variant, isInsideCall) = pending.popLast() {
+			for case let .place(child) in bodyEntries[Int(variant)] {
+				let childIsInsideCall = isInsideCall || mockBuiltRecord(of: child)?.target.isPublicMockCall ?? true
+				guard childIsInsideCall ? inside.insert(child).inserted : outside.insert(child).inserted else { continue }
+				pending.append((child, childIsInsideCall))
+			}
+		}
+		return inside.subtracting(outside)
 	}
 
 	/// The concrete types among `keptTypes` of the places the walk of `mockConfigurationItems(in:frontier:handWrittenMockDefaultParameters:)`
