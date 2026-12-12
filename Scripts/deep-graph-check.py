@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generates deep dependency graphs with a built SafeDITool whose every thread has a stack of half a megabyte.
 
-Usage: deep-graph-check.py TOOL DIRECTORY [--depth N] [--stack-kilobytes N] [--only NAME]…
-       deep-graph-check.py TOOL DIRECTORY --headroom [--depth N] [--only NAME]…
+Usage: deep-graph-check.py TOOL DIRECTORY [--depth N] [--stack-kilobytes N] [--seconds N] [--only NAME]…
+       deep-graph-check.py TOOL DIRECTORY --headroom [--depth N] [--seconds N] [--only NAME]…
        deep-graph-check.py --list
 
 `generate` runs on concurrency threads, whose stack is half a megabyte on Apple platforms and eight megabytes on Linux,
@@ -37,6 +37,10 @@ import time
 # graph before its walk kept its own stack. All of them together take about ten seconds on a 4-core Linux machine.
 DEFAULT_DEPTH = 1_000
 DEFAULT_STACK_KILOBYTES = 512
+# A module's `generate` still running after this long is stopped and counts as a graph that does not generate: on a
+# stack too small the tool is meant to crash, and one that hangs instead once held this script until its job's six hours.
+# All the graphs together take about ten seconds, so this is no measure of speed.
+DEFAULT_SECONDS = 300
 
 
 def load_shapes():
@@ -218,6 +222,7 @@ def main(arguments):
     parser.add_argument("--stack-kilobytes", type=int, default=DEFAULT_STACK_KILOBYTES)
     parser.add_argument("--only", action="append", default=[])
     parser.add_argument("--headroom", action="store_true")
+    parser.add_argument("--seconds", type=float, default=DEFAULT_SECONDS)
     parser.add_argument("--list", action="store_true")
     options = parser.parse_args(arguments)
     if options.list:
@@ -256,7 +261,7 @@ def main(arguments):
             SHAPES.write(f"{sources}/{module}/Types.swift", source)
         started = time.monotonic()
         try:
-            SHAPES.generate(tool, modules, sources, os.path.join(folder, "output"))
+            SHAPES.generate(tool, modules, sources, os.path.join(folder, "output"), time_limit=options.seconds)
             return time.monotonic() - started, None
         except SHAPES.Failure as failure:
             return None, failure
@@ -265,8 +270,9 @@ def main(arguments):
     if options.headroom:
         limit, step, largest = options.stack_kilobytes, 16, 0
         for name, graph in chosen:
-            if generated(name, graph, limit)[0] is None:
-                print(f"headroom  {name}: {options.depth} levels do not generate on {limit} KB", flush=True)
+            failure = generated(name, graph, limit)[1]
+            if failure is not None:
+                print(f"headroom  {name}: {options.depth} levels do not generate on {limit} KB: {failure}", flush=True)
                 largest = None
                 continue
             # The smallest passing multiple of the step: stacks below it overflow and stacks from it on do not.
