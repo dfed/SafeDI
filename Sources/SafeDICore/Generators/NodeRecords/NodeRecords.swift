@@ -3507,8 +3507,8 @@ struct NodeRecords: Sendable {
 					bindsLoopOverridesLocalAhead = true
 					let overrides = Self.mockOverridesOfChildren(of: world.declaration(of: variant), in: world, slots: enteredSlots)
 					var resolved = binding.resolvingHandedToChildrenByPlacingBody(to: overrides)
-					// A body that may be entered along an edge the configurations leave out reads `nil` for a `@Sendable` member a
-					// closure overrides, as `mockPlace` hands any other such member, in the local its function reads.
+					// A body that may be entered along an edge the configurations leave out reads `nil` for a member a closure
+					// overrides, as `mockPlace` hands any other such member, in the local its function reads.
 					let level = world.declaration(of: variant)
 					if let enteredSlots, Self.takesMockEnteredPlaces(level, in: enteredSlots), enteredSlots.mayBeEnteredLeftOutByDeclaration[Int(level)], !Self.isConfigured(world.declaration(of: callee), in: world), let value = resolved.constructionValue {
 						resolved.constructionValue = ConstructionValue(value: .choice(byMember: ReservedName.mockEnteredIsLeftOutMemberName, of: .passedArgument(ReservedName.mockEnteredPlacesParameterName), whenSet: .spliced([.text("nil")]), otherwise: value.value), resultWrapper: value.resultWrapper)

@@ -1896,8 +1896,8 @@ struct SafeDIToolMockSendableBoundaryConfigurationTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsOverridesClosureWithEnteredPlaces_whenSendableBuilderOfPublicMockIsBeneathLoopOfBuilders() async throws {
-		// Each type takes a defaulted argument, so `Root`’s configuration is handed with the places entered along the loop through `Detail`: `Card`’s `@Sendable` function is handed the field’s `@Sendable` closure with them, as the places are `Sendable` and `Card`’s overrides are not.
+	mutating func mock_bindsOverridesLocalReadingNilWhenLeftOutAheadOfLoop_whenSendableBuilderOfPublicMockIsBeneathLoopOfBuilders() async throws {
+		// Each type takes a defaulted argument, so the places are entered along the loop through `Detail`: `Card`’s `@Sendable` function reads its overrides from a local the loop’s level binds before it, `nil` where the level is entered along an edge the configurations leave out, as the function cannot capture the places.
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [
 				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
