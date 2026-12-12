@@ -703,13 +703,13 @@ extension TypeFactsGraph: TypeFactsWorld {
 			Dependency.sendableLazilyInstantiatedType
 		}
 		var forms = Set<Property>()
-		// A receive of a label no type of a production root's world declares, forwards or aliases in a form it answers reads
-		// `nil` wherever it is built, so it types no parameter (`TypeFactsGraph.providersByLabel(of:forMockGeneration:)`):
+		// A receive of a label no type of the module declares, forwards or aliases in a form it answers reads `nil` wherever
+		// a production root's world builds it, so it types no parameter (`TypeFactsLabelProviders`):
 		// counted, it would leave no one form that passes every receive, and the function would take no parameter for the
 		// receives a declaration does answer.
 		for received in receives.received.columns(inRow: Int(declaration)) where propertyFacts.labels[Int(received)] == label {
 			let property = propertyTable[Int(received)]
-			guard providersByLabel.map({ ($0[property.label] ?? []).contains { ScopeGenerator.provides($0, aFormReadBy: property) } }) ?? true else { continue }
+			guard labelProviders?.answers(property) ?? true else { continue }
 			forms.insert(property)
 		}
 		var requiredForms = Set<Property>()

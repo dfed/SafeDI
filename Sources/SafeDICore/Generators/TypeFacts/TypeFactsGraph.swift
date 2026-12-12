@@ -361,9 +361,9 @@ struct TypeFactsGraph: Sendable {
 		let passUps: [TypeFactsPassUp]
 		let fillHandedMemos: [TypeFactsHandedMemo]
 		var propertyFacts: TypeFactsPropertyFacts
-		/// In a production root's world, what each label is declared, forwarded or aliased as by the types the world builds
-		/// (`TypeFactsGraph.providersByLabel(of:forMockGeneration:)`); `nil` in a seam's or a mock root's world.
-		var providersByLabel: [String: Set<Property>]?
+		/// In a production root's world, the forms some type of the module declares, forwards or aliases
+		/// (`TypeFactsLabelProviders`); `nil` in a seam's or a mock root's world, and in a world built with none.
+		var labelProviders: TypeFactsLabelProviders?
 		var readTable: TypeFactsSharedValues<Read>
 		let readIDs: [Int32]
 		var labelTexts: TypeFactsSharedValues<String>
@@ -618,7 +618,9 @@ struct TypeFactsGraph: Sendable {
 			let rootDeclarationIDs = rootDeclarations.map { (property: $0, id: ids.id(of: $0)) }
 			let answeredPropertyFacts = ids.hasPropertiesWithoutFacts ? ids.propertyFacts(comparesForms: comparesForms) : propertyFacts
 			self.propertyFacts = answeredPropertyFacts
-			providersByLabel = TypeFactsGraph.providersByLabel(of: nodes, forMockGeneration: forMockGeneration)
+			// Only a production root's world takes nothing from outside: a seam's or a mock root's root takes every label its
+			// tree receives from its caller.
+			labelProviders = !forMockGeneration && nodes.first.map { $0.key.leaf == .none && $0.scope.instantiable.isRoot } == true ? recordFactsByRecord.labelProviders : nil
 			let published = PublishedIDs(&ids)
 			propertyTable = published.propertyTable
 			typeIDs = published.typeIDs
@@ -3018,33 +3020,8 @@ struct TypeFactsGraph: Sendable {
 		storage.fields.propertyFacts
 	}
 
-	var providersByLabel: [String: Set<Property>]? {
-		storage.fields.providersByLabel
-	}
-
-	/// In a production root's world, each property a type the world builds declares (`@Instantiated`), forwards
-	/// (`@Forwarded`) or aliases (`@Received(fulfilledByDependencyNamed:)`), by label: the only values a receive in the
-	/// world can read, since a cycle's forwarded argument is always a member's `@Forwarded`, and a production root takes
-	/// nothing from outside. A receive of a label in no form any of them answers reads `nil` wherever it is built. `nil` in
-	/// a seam's or a mock root's world, whose root takes every label its tree receives from its caller. One pass over the
-	/// dependencies of the world's nodes (`GenerationWork.Step.collectingProvidersOfLabels`).
-	static func providersByLabel(of nodes: [TypeFactsDeclaration], forMockGeneration: Bool) -> [String: Set<Property>]? {
-		guard !forMockGeneration, let root = nodes.first, root.key.leaf == .none, root.scope.instantiable.isRoot else { return nil }
-		var providers = [String: Set<Property>]()
-		var dependenciesRead = 0
-		for node in nodes where node.key.leaf == .none {
-			for dependency in node.scope.instantiable.dependencies {
-				dependenciesRead += 1
-				switch dependency.source {
-				case .instantiated, .forwarded, .aliased:
-					providers[dependency.property.label, default: []].insert(dependency.property)
-				case .received:
-					break
-				}
-			}
-		}
-		GenerationWork.record(dependenciesRead, by: .collectingProvidersOfLabels)
-		return providers
+	var labelProviders: TypeFactsLabelProviders? {
+		storage.fields.labelProviders
 	}
 
 	/// Each read ID's read.

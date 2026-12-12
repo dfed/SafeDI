@@ -74,6 +74,12 @@ actor TypeFactsModuleSet {
 
 	/// The driver's builder of the set, used only in its serial phase.
 	struct Builder {
+		/// A builder whose production roots' worlds read `labelProviders`, the forms the module's types declare, forward or
+		/// alias, made once for the module.
+		init(labelProviders: TypeFactsLabelProviders? = nil) {
+			recordFacts.labelProviders = labelProviders
+		}
+
 		/// The view of the world `scope` roots, built now. No root's world is built here twice: the step that makes a
 		/// root's records builds it and hands it to the root's later steps (`DependencyTreeGenerator.nodeRecordsLayout`), and
 		/// the tier omission check, which builds one too, runs only in a module with seams, whose roots the seam driver

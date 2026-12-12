@@ -595,8 +595,8 @@ struct SafeDIToolUnanswerableReceiveParameterTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_collectsProvidersOfLabelsLinearlyInWhatTheWorldDeclares_whenARingOfScreensDoubles() async throws {
-		// Collecting what each label is declared, forwarded or aliased as reads each dependency of each type a production
-		// root's world builds once. A ring of screens that each forward an `id`, receive the root's `Service` and open the
+		// Collecting the forms the module's types declare, forward or alias reads each dependency of each type the module
+		// reaches once. A ring of screens that each forward an `id`, receive the root's `Service` and open the
 		// next screen reads three dependencies a screen and the root’s two (26 and 50): the work grows with the screens (8 and 16
 		// screens), never with the paths through the ring.
 		var totals = [Int]()
@@ -621,6 +621,182 @@ struct SafeDIToolUnanswerableReceiveParameterTests: ~Copyable {
 			totals.append(workLog.recorded.filter { $0.step == .collectingProvidersOfLabels }.map(\.elementCount).reduce(0, +))
 		}
 		#expect(totals == [26, 50])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesTheSeamsFieldToAReceiveOnlyIfAvailableInsideItsFill_whenOnlyTheSeamDeclaresTheLabel() async throws {
+		// `Y` receives `reader` only if available, and no type of `App` declares it: `Hub`'s fill binds it from the seam's
+		// field, a declaration of `Hub` the module reaches, so the receive is answerable. `Y` built beneath the fill reads
+		// the field, and `Y` built beneath `Root`'s own `X` reads `nil`.
+		let feature = [
+			"public protocol Api {}",
+			seamFixtureType(named: "TagReader", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Hub", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let reader: TagReader", "@Instantiated let api: any Api"]),
+		]
+		let app = [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let hub: Hub", "@Instantiated let x: X"]),
+			seamFixtureType(named: "LiveApi", isFinalClass: true, declarations: ["@Instantiated let x: X"], conformances: ", Api")
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Api.self])\n"),
+			seamFixtureType(named: "X", isFinalClass: true, declarations: ["@Instantiated let yBuilder: Instantiator<Y>"]),
+			seamFixtureType(named: "Y", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let reader: TagReader?", "@Instantiated let xBuilder: Instantiator<X>"]),
+		]
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: app.map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == [
+			"App.swift": generatedFileHeader + """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_apiBuilder_Hub_api(_ scope_reader: TagReader) -> any Api {
+			            let reader = scope_reader
+			            func __safeDI_api() -> LiveApi {
+			                func __safeDI_x() -> X {
+			                    func __safeDI_yBuilder() -> Y {
+			                        let xBuilder = Instantiator<X>(__safeDI_x)
+			                        return Y(reader: reader, xBuilder: xBuilder)
+			                    }
+			                    let yBuilder = Instantiator<Y>(__safeDI_yBuilder)
+			                    return X(yBuilder: yBuilder)
+			                }
+			                let x: X = __safeDI_x()
+			                return LiveApi(x: x)
+			            }
+			            let api: any Api = __safeDI_api()
+			            return api
+			        }
+			        func __safeDI_apiBuilder_Hub() -> Hub.__safeDI_ApiCarrier<any Api> {
+			            .init(api: { scope_reader in __safeDI_apiBuilder_Hub_api(scope_reader) })
+			        }
+			        func __safeDI_hub() -> Hub {
+			            _ = Hub.__safeDI_Hub_E6CBCF9E4C3B8861.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Hub(__safeDI_apiBuilder: __safeDI_apiBuilder_Hub())
+			        }
+			        let hub: Hub = __safeDI_hub()
+			        func __safeDI_x() -> X {
+			            let yBuilder = Instantiator<Y>(__safeDI_yBuilder)
+			            return X(yBuilder: yBuilder)
+			        }
+			        func __safeDI_yBuilder() -> Y {
+			            let xBuilder = Instantiator<X>(__safeDI_x)
+			            return Y(reader: nil, xBuilder: xBuilder)
+			        }
+			        let x: X = __safeDI_x()
+			        self.init(hub: hub, x: x)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesTheSeamsFieldToAReceiveOnlyIfAvailableInsideItsFill_whenTheReaderDeclaresItsBuilderFirst() async throws {
+		// The graph above with `Y` declaring `xBuilder` before `reader`.
+		let feature = [
+			"public protocol Api {}",
+			seamFixtureType(named: "TagReader", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Hub", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let reader: TagReader", "@Instantiated let api: any Api"]),
+		]
+		let app = [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let hub: Hub", "@Instantiated let x: X"]),
+			seamFixtureType(named: "LiveApi", isFinalClass: true, declarations: ["@Instantiated let x: X"], conformances: ", Api")
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Api.self])\n"),
+			seamFixtureType(named: "X", isFinalClass: true, declarations: ["@Instantiated let yBuilder: Instantiator<Y>"]),
+			seamFixtureType(named: "Y", isFinalClass: true, declarations: ["@Instantiated let xBuilder: Instantiator<X>", "@Received(onlyIfAvailable: true) let reader: TagReader?"]),
+		]
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: app.map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == [
+			"App.swift": generatedFileHeader + """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_apiBuilder_Hub_api(_ scope_reader: TagReader) -> any Api {
+			            let reader = scope_reader
+			            func __safeDI_api() -> LiveApi {
+			                func __safeDI_x() -> X {
+			                    func __safeDI_yBuilder() -> Y {
+			                        let xBuilder = Instantiator<X>(__safeDI_x)
+			                        return Y(xBuilder: xBuilder, reader: reader)
+			                    }
+			                    let yBuilder = Instantiator<Y>(__safeDI_yBuilder)
+			                    return X(yBuilder: yBuilder)
+			                }
+			                let x: X = __safeDI_x()
+			                return LiveApi(x: x)
+			            }
+			            let api: any Api = __safeDI_api()
+			            return api
+			        }
+			        func __safeDI_apiBuilder_Hub() -> Hub.__safeDI_ApiCarrier<any Api> {
+			            .init(api: { scope_reader in __safeDI_apiBuilder_Hub_api(scope_reader) })
+			        }
+			        func __safeDI_hub() -> Hub {
+			            _ = Hub.__safeDI_Hub_E6CBCF9E4C3B8861.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Hub(__safeDI_apiBuilder: __safeDI_apiBuilder_Hub())
+			        }
+			        let hub: Hub = __safeDI_hub()
+			        func __safeDI_x() -> X {
+			            let yBuilder = Instantiator<Y>(__safeDI_yBuilder)
+			            return X(yBuilder: yBuilder)
+			        }
+			        func __safeDI_yBuilder() -> Y {
+			            let xBuilder = Instantiator<X>(__safeDI_x)
+			            return Y(xBuilder: xBuilder, reader: nil)
+			        }
+			        let x: X = __safeDI_x()
+			        self.init(hub: hub, x: x)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_collectsProvidersOfLabelsOncePerModule_whenRootsSharingTheSameTypesDouble() async throws {
+		// Every root builds the same chain of ten types, each forwarding nothing, declaring the next and receiving the
+		// first's `Service`. The forms the module's types provide are collected once per module: each root adds its own two
+		// dependencies, and the shared types' 19 are read once however many roots build them (27 and 35 at 4 and 8 roots).
+		var totals = [Int]()
+		for rootCount in [4, 8] {
+			var fixture = [seamFixtureType(named: "Service", isFinalClass: true, declarations: [])]
+			for root in 0..<rootCount {
+				fixture.append(seamFixtureType(named: "Root\(root)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let service: Service", "@Instantiated let link0: Link0"]))
+			}
+			for link in 0..<10 {
+				var declarations = ["@Received let service: Service"]
+				if link < 9 {
+					declarations.append("@Instantiated let link\(link + 1): Link\(link + 1)")
+				}
+				fixture.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
+			}
+			let workLog = GenerationWorkLog(of: [.collectingProvidersOfLabels])
+			_ = try await GenerationWork.$observer.withValue(workLog.observer) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: fixture,
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					// This test counts the work; the others compare the code.
+					skipCompileVerification: true,
+				)
+			}
+			totals.append(workLog.recorded.filter { $0.step == .collectingProvidersOfLabels }.map(\.elementCount).reduce(0, +))
+		}
+		#expect(totals == [27, 35])
 	}
 
 	// MARK: Private

@@ -273,6 +273,11 @@ struct TypeFactsRecordFacts {
 		/// label in each of them.
 		var tables = TypeFactsModuleTables.empty
 
+		/// The forms the module's types declare, forward or alias, made once by the module's driver for the production roots'
+		/// worlds it builds (`TypeFactsModuleSet.Builder`); `nil` in every other store, whose worlds judge no receive
+		/// unanswerable.
+		var labelProviders: TypeFactsLabelProviders?
+
 		/// Empties the store of everything it made, as a store made anew would be, keeping the module it reads: a seam
 		/// signature pass's store, emptied at each pass, whose records are the pass's own freeze.
 		mutating func removeAll() {
