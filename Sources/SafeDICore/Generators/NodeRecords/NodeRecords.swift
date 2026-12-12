@@ -1433,7 +1433,12 @@ struct NodeRecords: Sendable {
 						let callee = closedOnVariant
 						// The places between the place the call closes on and the call: what they declare, and the parameters of
 						// their own functions, are what the closed-on function takes as parameters rather than capturing.
+						// Whether the place closed on is on the stack, and whether a place between builds in a `@Sendable` function, read in
+						// the same pass over the frames between.
+						var closesOnPlaceOnStack = false
+						var buildsInSendableFunctionBetween = false
 						if let closedOn = stack.lastIndex(where: { $0.variant == callee }) {
+							closesOnPlaceOnStack = true
 							for frame in stack[(closedOn + 1)...] {
 								let declared = Self.labelsDeclared(by: world.declaration(of: frame.variant), in: world)
 								labelsDeclaredBetween[Int(callee)].formUnion(declared)
@@ -1441,6 +1446,7 @@ struct NodeRecords: Sendable {
 									followedFormsDeclaredBetween[Int(callee)].formUnion(followedFormsDeclared(by: world.declaration(of: frame.variant)))
 								}
 								variantsBetween[Int(callee)].insert(frame.variant)
+								buildsInSendableFunctionBetween = buildsInSendableFunctionBetween || Self.buildsInSendableFunction(world.declaration(of: frame.variant), in: world)
 							}
 						}
 						if !followedLabels.isEmpty {
@@ -1454,7 +1460,7 @@ struct NodeRecords: Sendable {
 						// A `@Sendable` closer that no `@Sendable` function between it and the place it closes on holds refers to
 						// that place's function from outside every `@Sendable` function the layout decorates: its function is
 						// made `@Sendable` itself.
-						if Self.buildsInSendableFunction(calleeDeclaration, in: world), let closedOn = stack.lastIndex(where: { $0.variant == callee }), !stack[(closedOn + 1)...].contains(where: { Self.buildsInSendableFunction(world.declaration(of: $0.variant), in: world) }) {
+						if Self.buildsInSendableFunction(calleeDeclaration, in: world), closesOnPlaceOnStack, !buildsInSendableFunctionBetween {
 							closedOnBySendableCloser.insert(callee)
 						}
 						stack[stack.count - 1].entries.append(.closer(closingOn: callee, building: calleeDeclaration))
