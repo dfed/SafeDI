@@ -115,22 +115,16 @@ struct SafeDIToolGraphFuzzerHoleOnTwoCyclesDrawTests {
 	/// The seeds whose graphs fail today, each with its outcome. A fix that clears one fails
 	/// `outcome_failsOnlyAsKnownIssues_forTheOracleBatch`, so the entry goes with the fix.
 	static let knownIssues: [UInt64: GraphFuzzerHoleOnTwoCyclesOracle.Outcome] = [
-		// Cycle B closes on `Entry` through a `SendableInstantiator` and cycle A through an `Instantiator`, and `Root` and
-		// cycle A's member hold `Host`: `Root`'s mock reads a `@Sendable` builder of the hole that is not in scope.
-		6: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:321:80: error: cannot find '__safeDI_holeProtocolSendableBuilder_cycleB1Builder_Sendable' in scope"),
-		// Both cycles close on `Entry` through a `SendableInstantiator`, and cycle A's member holds `Host`: `Root`'s mock
-		// reads a `@Sendable` builder of the hole that is not in scope.
-		28: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:309:71: error: cannot find '__safeDI_holeProtocolSendableBuilder_entryBuilder' in scope"),
-		// Two cycles through `Entry` whose places of the hole the node records cannot lay out, mostly where only cycle A's
-		// members hold `Host`: SafeDI refuses `Root`'s mock.
+		// Two cycles through `Entry` whose places of the hole the node records cannot lay out: both closed by a plain
+		// `Instantiator` with cycle A's member holding `Host` (3, 30, 33), or both by a `SendableInstantiator` with the first
+		// member of a two-member cycle B holding it (25): SafeDI refuses `Root`'s mock.
 		3: notLaidOut,
-		4: notLaidOut,
-		5: notLaidOut,
-		13: notLaidOut,
-		19: notLaidOut,
 		25: notLaidOut,
+		// Both cycles close on `Entry` through a `SendableInstantiator` and members of both hold `Host`: no closure of a
+		// hole's route carries cycle B's struct, whose member call takes a value, so SafeDI refuses `Root`'s mock rather
+		// than build its laps of cycle B with cycle A's route (`MockRoutes.routesAMemberCallTakingValues`).
+		5: notLaidOut,
 		30: notLaidOut,
-		32: notLaidOut,
 		33: notLaidOut,
 	]
 
