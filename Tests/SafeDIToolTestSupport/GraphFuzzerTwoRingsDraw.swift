@@ -29,7 +29,9 @@ import Testing
 /// and now and then by `Root` too; one graph in six draws cycle A alone. `App`'s `Root`, `generateMock: .public`, builds
 /// `Entry`, so its mock takes a builder of the hole for each family its places are built in. Three graphs in ten add
 /// `Shell`, a module in another package that fills the hole (`HoleFill`) and whose `Consumer` mock calls `Root`'s public
-/// mock with the fill.
+/// mock with the fill. Each declared type's name starts with its seed's prefix (`Draw.prefix`, `H6_Root`), so that the
+/// graphs of many seeds compile into one executable when the oracle compares their values in a batch; the draw names the
+/// types without it.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerHoleOnTwoCyclesOracle`): the corpus oracles that draw a public mock graph's known-right path again from its
@@ -40,6 +42,8 @@ enum GraphFuzzerHoleOnTwoCyclesDraw {
 	/// How a property holds the type it builds.
 	enum Form: CaseIterable, Equatable {
 		case value
+		/// By value, through an existential of the protocol `type` names: only `Host`'s hole.
+		case existential
 		case instantiator
 		case sendableInstantiator
 
@@ -47,6 +51,8 @@ enum GraphFuzzerHoleOnTwoCyclesDraw {
 			switch self {
 			case .value:
 				type
+			case .existential:
+				"any \(type)"
 			case .instantiator:
 				"Instantiator<\(type)>"
 			case .sendableInstantiator:
@@ -60,13 +66,14 @@ enum GraphFuzzerHoleOnTwoCyclesDraw {
 		case plain
 		case sendable
 
-		/// The label `Root`'s mock takes this family's builder under.
-		var builderLabel: String {
-			switch self {
+		/// The label `Root`'s mock takes this family's builder under, in the graph whose type names start with `prefix`.
+		func builderLabel(prefix: String) -> String {
+			let holeLabel = prefix.prefix(1).lowercased() + prefix.dropFirst() + "HoleProtocol"
+			return switch self {
 			case .plain:
-				"holeProtocolBuilder"
+				"\(holeLabel)Builder"
 			case .sendable:
-				"holeProtocolSendableBuilder"
+				"\(holeLabel)SendableBuilder"
 			}
 		}
 
@@ -104,6 +111,27 @@ enum GraphFuzzerHoleOnTwoCyclesDraw {
 		/// The types that hold `host: Host`, `Root` among them where it does.
 		let hostHolders: [String]
 		let fillsHoleInConsumer: Bool
+
+		/// The prefix of every type name the graph declares, which keeps the declarations of two seeds' graphs apart.
+		var prefix: String {
+			"H\(seed)_"
+		}
+
+		/// The expression that calls `Root`'s mock: `Consumer`'s, which fills the hole, where the graph draws `Shell`, and
+		/// otherwise `Root`'s own, handed a builder of each family that returns that family's marker.
+		var mockCall: String {
+			if fillsHoleInConsumer {
+				"\(prefix)Consumer.mock().root"
+			} else {
+				"\(prefix)Root.mock(" + builderFamilies.map { "\($0.builderLabel(prefix: prefix)): { \(prefix)HoleMarker(\"\($0.markerName)\") }" }.joined(separator: ", ") + ")"
+			}
+		}
+
+		/// The expression of the hole a place of `family` is due: `HoleFill` where `Shell` fills the hole, and otherwise the
+		/// marker of the builder of `family`.
+		func expectedHole(of family: Family) -> String {
+			fillsHoleInConsumer ? "\(prefix)HoleFill()" : "\(prefix)HoleMarker(\"\(family.markerName)\")"
+		}
 
 		/// Each type's properties, in declaration order, `Root` and `Host` included.
 		var edgesByType: [String: [Edge]] {
@@ -201,14 +229,15 @@ enum GraphFuzzerHoleOnTwoCyclesDraw {
 
 	/// The modules of `draw`, in dependency order.
 	static func modules(of draw: Draw) -> [ModuleFixture] {
+		let prefix = draw.prefix
 		let edgesByType = draw.edgesByType
 		let feedTypes = ["Entry"] + draw.cycleA + draw.cycleB + ["Host"]
 		var feed = """
 		import SafeDI
 
-		public protocol HoleProtocol: Sendable {}
+		public protocol \(prefix)HoleProtocol: Sendable {}
 
-		public struct HoleMarker: HoleProtocol {
+		public struct \(prefix)HoleMarker: \(prefix)HoleProtocol {
 		    public init(_ name: String) {
 		        self.name = name
 		    }
@@ -218,15 +247,15 @@ enum GraphFuzzerHoleOnTwoCyclesDraw {
 
 		"""
 		for type in feedTypes {
-			let edges = type == "Host" ? [Edge(label: "hole", type: "any HoleProtocol", form: .value, closesCycle: false)] : edgesByType[type] ?? []
-			feed += "\n" + declaration(of: type, edges: edges, macro: "@Instantiable")
+			let edges = type == "Host" ? [Edge(label: "hole", type: "HoleProtocol", form: .existential, closesCycle: false)] : edgesByType[type] ?? []
+			feed += "\n" + declaration(of: type, edges: edges, macro: "@Instantiable", prefix: prefix)
 		}
 		var modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": feed]),
 			ModuleFixture(
 				name: "App",
 				packageName: "apppkg",
-				swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + declaration(of: "Root", edges: edgesByType["Root"] ?? [], macro: "@Instantiable(generateMock: .public)")],
+				swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + declaration(of: "Root", edges: edgesByType["Root"] ?? [], macro: "@Instantiable(generateMock: .public)", prefix: prefix)],
 				dependencies: ["Feed"],
 			),
 		]
@@ -235,15 +264,15 @@ enum GraphFuzzerHoleOnTwoCyclesDraw {
 			import Feed
 			import SafeDI
 
-			@Instantiable(fulfillingAdditionalTypes: [HoleProtocol.self])
-			public struct HoleFill: HoleProtocol, Instantiable {
+			@Instantiable(fulfillingAdditionalTypes: [\(prefix)HoleProtocol.self])
+			public struct \(prefix)HoleFill: \(prefix)HoleProtocol, Instantiable {
 			    public init() {}
 
 			    public let name = "fill"
 			}
 
 			"""
-			let consumer = "import App\nimport Feed\nimport SafeDI\n\n" + declaration(of: "Consumer", edges: [Edge(label: "root", type: "Root", form: .value, closesCycle: false)], macro: "@Instantiable(generateMock: true)")
+			let consumer = "import App\nimport Feed\nimport SafeDI\n\n" + declaration(of: "Consumer", edges: [Edge(label: "root", type: "Root", form: .value, closesCycle: false)], macro: "@Instantiable(generateMock: true)", prefix: prefix)
 			modules.append(ModuleFixture(
 				name: "Shell",
 				packageName: "shellpkg",
@@ -262,7 +291,7 @@ enum GraphFuzzerHoleOnTwoCyclesDraw {
 		func visit(_ type: String, expression: String, typePath: [String], lapCount: Int) {
 			for edge in edgesByType[type] ?? [] {
 				let step = switch edge.form {
-				case .value:
+				case .value, .existential:
 					".\(edge.label)"
 				case .instantiator, .sendableInstantiator:
 					".\(edge.label).instantiate()"
@@ -283,12 +312,12 @@ enum GraphFuzzerHoleOnTwoCyclesDraw {
 		return Array(paths.indices.sorted { (lengths[$0], $0) < (lengths[$1], $1) }.prefix(limit).sorted().map { paths[$0] })
 	}
 
-	private static func declaration(of type: String, edges: [Edge], macro: String) -> String {
-		let parameters = edges.map { "\($0.label): \($0.form.spelling(of: $0.type))" }.joined(separator: ", ")
-		var lines = [macro, "public final class \(type): Instantiable {", "    public init(\(parameters)) {"]
+	private static func declaration(of type: String, edges: [Edge], macro: String, prefix: String) -> String {
+		let parameters = edges.map { "\($0.label): \($0.form.spelling(of: prefix + $0.type))" }.joined(separator: ", ")
+		var lines = [macro, "public final class \(prefix)\(type): Instantiable {", "    public init(\(parameters)) {"]
 		lines += edges.map { "        self.\($0.label) = \($0.label)" }
 		lines += ["    }", ""]
-		lines += edges.map { "    @Instantiated public let \($0.label): \($0.form.spelling(of: $0.type))" }
+		lines += edges.map { "    @Instantiated public let \($0.label): \($0.form.spelling(of: prefix + $0.type))" }
 		lines += ["}", ""]
 		return lines.joined(separator: "\n")
 	}
@@ -297,12 +326,16 @@ enum GraphFuzzerHoleOnTwoCyclesDraw {
 /// The judge of a graph of `GraphFuzzerHoleOnTwoCyclesDraw`: the tool generates every module as Bazel does
 /// (`.moduleInfo`), each module compiles with its generated code, `Root`'s mock takes a builder for exactly the families
 /// its places are built in, and every hole a probe reads is the one the builder of its place's family returns – or, where
-/// `Shell` fills the hole, `HoleFill`.
+/// `Shell` fills the hole, `HoleFill`. The values of every graph that gets that far are compared in batches
+/// (`DifferentialValueOracle.compare(graphs:filesToDelete:)`), each probe against the hole its place is due.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum GraphFuzzerHoleOnTwoCyclesOracle {
 	/// How a graph fared: accepted and judged sound, or the first way it failed.
 	enum Outcome: Equatable {
 		case passed
+		/// Accepted, with a mock that takes the builders its places are due, where compile verification is disabled, so
+		/// that nothing after generation is judged.
+		case passedWithoutCompiling
 		case rejected(causeLine: String)
 		case generatedCodeDoesNotCompile(causeLine: String)
 		case mockTakesOtherBuilders(causeLine: String)
@@ -313,8 +346,20 @@ enum GraphFuzzerHoleOnTwoCyclesOracle {
 			switch self {
 			case .rejected:
 				false
-			case .passed, .generatedCodeDoesNotCompile, .mockTakesOtherBuilders, .probesDoNotRun, .mockBuildsOtherValues:
+			case .passed, .passedWithoutCompiling, .generatedCodeDoesNotCompile, .mockTakesOtherBuilders, .probesDoNotRun, .mockBuildsOtherValues:
 				true
+			}
+		}
+
+		/// The outcome a run shows for a graph whose outcome is `self` where compile verification is disabled: a failure
+		/// found by compiling or running code is not seen, so such a graph shows `passedWithoutCompiling`, as a sound one
+		/// does.
+		var withoutCompiling: Outcome {
+			switch self {
+			case .passed, .generatedCodeDoesNotCompile, .probesDoNotRun, .mockBuildsOtherValues:
+				.passedWithoutCompiling
+			case .passedWithoutCompiling, .rejected, .mockTakesOtherBuilders:
+				self
 			}
 		}
 	}
@@ -331,8 +376,50 @@ enum GraphFuzzerHoleOnTwoCyclesOracle {
 		}
 	}
 
-	/// Judges `draw`'s graph. Where compile verification is disabled, only acceptance is judged.
-	static func outcome(of draw: GraphFuzzerHoleOnTwoCyclesDraw.Draw) async throws -> Outcome {
+	/// Judges each of `draws`' graphs, in the order of `draws`. Generation and the check of the mock's builders run graph
+	/// by graph; the values of the graphs that pass them are compared `valueBatchSize` graphs at a time. Where compile
+	/// verification is disabled, only acceptance and the mock's builders are judged.
+	static func outcomes(of draws: [GraphFuzzerHoleOnTwoCyclesDraw.Draw]) async throws -> [Outcome] {
+		var outcomes = [Outcome]()
+		for batchStart in stride(from: 0, to: draws.count, by: valueBatchSize) {
+			let batch = Array(draws[batchStart..<min(batchStart + valueBatchSize, draws.count)])
+			let judgments = try await GraphFuzzerOracle.valuesInOrder(of: batch, concurrent: ProcessInfo.processInfo.activeProcessorCount) { draw in
+				try await judgmentBeforeValues(of: draw)
+			}
+			var valueGraphs = [DifferentialValueGraph]()
+			for judgment in judgments {
+				if case let .comparesValues(graph) = judgment {
+					valueGraphs.append(graph)
+				}
+			}
+			var filesToDelete = [URL]()
+			defer { deleting(filesToDelete) }
+			let comparisons = try await DifferentialValueOracle.compare(graphs: valueGraphs, filesToDelete: &filesToDelete)
+			var comparisonIndex = 0
+			for judgment in judgments {
+				switch judgment {
+				case let .decided(outcome):
+					outcomes.append(outcome)
+				case .comparesValues:
+					outcomes.append(comparisons.map { outcome(of: $0[comparisonIndex]) } ?? .passedWithoutCompiling)
+					comparisonIndex += 1
+				}
+			}
+		}
+		return outcomes
+	}
+
+	/// How many graphs' values one comparison compiles into one executable per module layout.
+	static let valueBatchSize = 64
+
+	/// What judging a graph up to its values found: an outcome, or the graph of the values still to compare.
+	private enum Judgment: Sendable {
+		case decided(Outcome)
+		case comparesValues(DifferentialValueGraph)
+	}
+
+	/// Generates `draw`'s modules, compiles them, and checks the builders `Root`'s mock takes.
+	private static func judgmentBeforeValues(of draw: GraphFuzzerHoleOnTwoCyclesDraw.Draw) async throws -> Judgment {
 		let modules = GraphFuzzerHoleOnTwoCyclesDraw.modules(of: draw)
 		var filesToDelete = [URL]()
 		defer { deleting(filesToDelete) }
@@ -340,42 +427,36 @@ enum GraphFuzzerHoleOnTwoCyclesOracle {
 		do {
 			output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: compileVerificationIsEnabled ? .returningOutcomeOnly : .skipped, filesToDelete: &filesToDelete)
 		} catch let error as SafeDIToolMultiModuleTestError {
-			return .rejected(causeLine: causeLine(of: error.description))
+			return .decided(.rejected(causeLine: causeLine(of: error.description)))
 		}
 		if let failure = output.compilation?.failure {
-			return .generatedCodeDoesNotCompile(causeLine: "\(failure.moduleName): " + causeLine(of: firstErrorLine(of: failure.result.stdout + "\n" + failure.result.stderr)))
+			return .decided(.generatedCodeDoesNotCompile(causeLine: "\(failure.moduleName): " + causeLine(of: firstErrorLine(of: failure.result.stdout + "\n" + failure.result.stderr))))
 		}
 		let rootMock = output.modules["App"]?.generatedFiles.values.joined(separator: "\n") ?? ""
-		let takenFamilies = GraphFuzzerHoleOnTwoCyclesDraw.Family.allCases.filter { rootMock.contains("\($0.builderLabel): @escaping") }
+		let takenFamilies = GraphFuzzerHoleOnTwoCyclesDraw.Family.allCases.filter { rootMock.contains("\($0.builderLabel(prefix: draw.prefix)): @escaping") }
 		guard takenFamilies == draw.builderFamilies else {
-			return .mockTakesOtherBuilders(causeLine: "Root.mock takes the builders of \(takenFamilies), where its places are built in \(draw.builderFamilies)")
+			return .decided(.mockTakesOtherBuilders(causeLine: "Root.mock takes the builders of \(takenFamilies), where its places are built in \(draw.builderFamilies)"))
 		}
-		let probePaths = GraphFuzzerHoleOnTwoCyclesDraw.probePaths(of: draw)
-		let mockCall = if draw.fillsHoleInConsumer {
-			"Consumer.mock().root"
-		} else {
-			"Root.mock(" + takenFamilies.map { "\($0.builderLabel): { HoleMarker(\"\($0.markerName)\") }" }.joined(separator: ", ") + ")"
+		// The path's files are read here, before the files of this run are deleted.
+		return try .comparesValues(DifferentialValueGraph(
+			name: "seed \(draw.seed)",
+			path: DifferentialValuePath(output: output, modules: modules),
+			probePairs: GraphFuzzerHoleOnTwoCyclesDraw.probePaths(of: draw).map { path in
+				DifferentialValueProbePair(name: path.name, featureExpression: draw.mockCall + path.expressionAfterMock, knownRightExpression: draw.expectedHole(of: path.family))
+			},
+		))
+	}
+
+	/// The outcome of a graph whose values `comparison` compared.
+	private static func outcome(of comparison: DifferentialValueGraphComparison) -> Outcome {
+		switch comparison.result {
+		case let .success(result):
+			result.differences.isEmpty
+				? .passed
+				: .mockBuildsOtherValues(causeLine: result.differences.map(\.description).joined(separator: "; ") + "\n" + result.report)
+		case let .failure(error):
+			.probesDoNotRun(causeLine: causeLine(of: firstErrorLine(of: error.description)))
 		}
-		let description: String?
-		do {
-			description = try await DifferentialValueOracle.describe(
-				DifferentialValuePath(output: output, modules: modules),
-				probes: probePaths.map { DifferentialValueProbe(name: $0.name, expression: mockCall + $0.expressionAfterMock) },
-				filesToDelete: &filesToDelete,
-			)
-		} catch let error as DifferentialValueOracleError {
-			return .probesDoNotRun(causeLine: causeLine(of: firstErrorLine(of: error.description)))
-		}
-		// Nothing is described where compile verification is off.
-		guard let description else { return .passed }
-		let expectedDescription = probePaths.map { path in
-			let value = draw.fillsHoleInConsumer ? "HoleFill\n  name: String \"fill\"" : "HoleMarker\n  name: String \"\(path.family.markerName)\""
-			return "probe \(path.name)\n\(value)\n"
-		}.joined()
-		guard description == expectedDescription else {
-			return .mockBuildsOtherValues(causeLine: "Expected:\n\(expectedDescription)Described:\n\(description)")
-		}
-		return .passed
 	}
 
 	/// The first line of `details`, with every path cut to its file name, so that it names no directory of one run.

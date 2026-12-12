@@ -88,53 +88,70 @@ struct SafeDIToolGraphFuzzerHoleOnTwoCyclesDrawTests {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcome_failsOnlyAsKnownIssues_forTheOracleBatch() async throws {
-		let seeds = Array(UInt64(0)..<Self.oracleBatchSize) + [Self.holeBuiltOnTwoCyclesThroughOneTypeSeed]
-		let outcomes = try await GraphFuzzerOracle.valuesInOrder(of: seeds, concurrent: ProcessInfo.processInfo.activeProcessorCount) { seed in
-			try await GraphFuzzerHoleOnTwoCyclesOracle.outcome(of: GraphFuzzerHoleOnTwoCyclesDraw.draw(seed: seed))
-		}
+		let seeds = Self.oracleBatchSeeds
+		let outcomes = try await GraphFuzzerHoleOnTwoCyclesOracle.outcomes(of: seeds.map(GraphFuzzerHoleOnTwoCyclesDraw.draw(seed:)))
 		Self.expectOnlyKnownIssues(Dictionary(uniqueKeysWithValues: zip(seeds, outcomes)))
 	}
 
-	@Test(.enabled(if: HoleOnTwoCyclesLongRun.current != nil, "Set SAFEDI_HOLE_ON_TWO_CYCLES_FROM and SAFEDI_HOLE_ON_TWO_CYCLES_COUNT to run"))
+	@Test(.enabled(if: HoleOnTwoCyclesLongRun.isRequested, "Set SAFEDI_HOLE_ON_TWO_CYCLES_FROM and SAFEDI_HOLE_ON_TWO_CYCLES_COUNT to run"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func longRun_findsNoUnknownFailures_whenEnabledByEnvironment() async throws {
-		let configuration = try #require(HoleOnTwoCyclesLongRun.current)
-		let seeds = Array(configuration.from..<(configuration.from + configuration.count))
-		let outcomes = try await GraphFuzzerOracle.valuesInOrder(of: seeds, concurrent: ProcessInfo.processInfo.activeProcessorCount) { seed in
-			try await GraphFuzzerHoleOnTwoCyclesOracle.outcome(of: GraphFuzzerHoleOnTwoCyclesDraw.draw(seed: seed))
-		}
-		for (seed, outcome) in zip(seeds, outcomes) where outcome != .passed {
+		let configuration = try HoleOnTwoCyclesLongRun.requested()
+		let seeds = configuration.seeds
+		let outcomes = try await GraphFuzzerHoleOnTwoCyclesOracle.outcomes(of: seeds.map(GraphFuzzerHoleOnTwoCyclesDraw.draw(seed:)))
+		for (seed, outcome) in zip(seeds, outcomes) where outcome != Self.expectedOutcome(ofSeed: seed) {
 			print("hole-on-two-cycles seed \(seed): \(outcome)\n\(GraphFuzzerHoleOnTwoCyclesDraw.draw(seed: seed))")
 		}
 		print("hole-on-two-cycles seeds \(configuration.from)..<\(configuration.from + configuration.count): accepted \(outcomes.count(where: \.isAccepted)), passed \(outcomes.count { $0 == .passed })")
 		Self.expectOnlyKnownIssues(Dictionary(uniqueKeysWithValues: zip(seeds, outcomes)))
 	}
 
+	@Test
+	func longRunRequested_throwsNoSeeds_whenTheSeedCountIsZero() {
+		#expect(throws: HoleOnTwoCyclesLongRun.ConfigurationError.noSeeds) {
+			try HoleOnTwoCyclesLongRun.requested(environment: ["SAFEDI_HOLE_ON_TWO_CYCLES_FROM": "0", "SAFEDI_HOLE_ON_TWO_CYCLES_COUNT": "0"])
+		}
+	}
+
+	@Test
+	func longRunRequested_throwsUnreadable_whenAVariableIsMissingOrNotACount() {
+		#expect(throws: HoleOnTwoCyclesLongRun.ConfigurationError.unreadable) {
+			try HoleOnTwoCyclesLongRun.requested(environment: ["SAFEDI_HOLE_ON_TWO_CYCLES_FROM": "0", "SAFEDI_HOLE_ON_TWO_CYCLES_COUNT": "many"])
+		}
+		#expect(throws: HoleOnTwoCyclesLongRun.ConfigurationError.unreadable) {
+			try HoleOnTwoCyclesLongRun.requested(environment: ["SAFEDI_HOLE_ON_TWO_CYCLES_COUNT": "10"])
+		}
+	}
+
 	// MARK: Known issues
 
-	/// The seeds whose graphs fail today, each with its outcome. A fix that clears one fails
-	/// `outcome_failsOnlyAsKnownIssues_forTheOracleBatch`, so the entry goes with the fix.
+	/// The seeds whose graphs fail today, each with its outcome. The oracle batch runs every one (`oracleBatchSeeds`), so a
+	/// fix that clears one, or a change in how it fails, fails `outcome_failsOnlyAsKnownIssues_forTheOracleBatch`, and the
+	/// entry goes with the fix.
 	static let knownIssues: [UInt64: GraphFuzzerHoleOnTwoCyclesOracle.Outcome] = [
 		// Cycle B closes on `Entry` through a `SendableInstantiator` and cycle A through an `Instantiator`, and `Root` and
 		// cycle A's member hold `Host`: `Root`'s mock reads a `@Sendable` builder of the hole that is not in scope.
-		6: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:321:80: error: cannot find '__safeDI_holeProtocolSendableBuilder_cycleB1Builder_Sendable' in scope"),
+		6: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:321:83: error: cannot find '__safeDI_h6_HoleProtocolSendableBuilder_cycleB1Builder_Sendable' in scope"),
 		// Both cycles close on `Entry` through a `SendableInstantiator`, and cycle A's member holds `Host`: `Root`'s mock
 		// reads a `@Sendable` builder of the hole that is not in scope.
-		28: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:309:71: error: cannot find '__safeDI_holeProtocolSendableBuilder_entryBuilder' in scope"),
+		28: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:309:75: error: cannot find '__safeDI_h28_HoleProtocolSendableBuilder_entryBuilder' in scope"),
 		// Two cycles through `Entry` whose places of the hole the node records cannot lay out, mostly where only cycle A's
 		// members hold `Host`: SafeDI refuses `Root`'s mock.
-		3: notLaidOut,
-		4: notLaidOut,
-		5: notLaidOut,
-		13: notLaidOut,
-		19: notLaidOut,
-		25: notLaidOut,
-		30: notLaidOut,
-		32: notLaidOut,
-		33: notLaidOut,
+		3: notLaidOut(3),
+		4: notLaidOut(4),
+		5: notLaidOut(5),
+		13: notLaidOut(13),
+		19: notLaidOut(19),
+		25: notLaidOut(25),
+		30: notLaidOut(30),
+		32: notLaidOut(32),
+		33: notLaidOut(33),
 	]
 
-	private static let notLaidOut = GraphFuzzerHoleOnTwoCyclesOracle.Outcome.rejected(causeLine: "Root.swift:4:1: error: SafeDI cannot yet generate code for `Root`: mock built after records refused (notLaidOut). Please file an issue with this graph.")
+	/// The refusal of `seed`'s `Root` mock that node records cannot lay out.
+	private static func notLaidOut(_ seed: UInt64) -> GraphFuzzerHoleOnTwoCyclesOracle.Outcome {
+		.rejected(causeLine: "Root.swift:4:1: error: SafeDI cannot yet generate code for `\(GraphFuzzerHoleOnTwoCyclesDraw.draw(seed: seed).prefix)Root`: mock built after records refused (notLaidOut). Please file an issue with this graph.")
+	}
 
 	// MARK: Private
 
@@ -143,30 +160,64 @@ struct SafeDIToolGraphFuzzerHoleOnTwoCyclesDrawTests {
 	private static let holeBuiltOnTwoCyclesThroughOneTypeSeed: UInt64 = 323
 	/// Half of the 158 of the 200 the tool accepts today.
 	private static let acceptedSeedFloor = 79
-	private static let oracleBatchSize: UInt64 = 16
+	/// The seeds the oracle batch judges: the first 16, every known issue, and the fixture's seed.
+	private static let oracleBatchSeeds = Set(Array(UInt64(0)..<16) + Array(knownIssues.keys) + [holeBuiltOnTwoCyclesThroughOneTypeSeed]).sorted()
 
-	/// Records an issue for every seed whose outcome is not its known issue, and for every known issue among the seeds
-	/// that no longer fails. A known failure is expected only while compiles are checked.
+	/// The outcome `seed` is due in this run: its known issue, or `passed`, as a run without compiles can see it.
+	private static func expectedOutcome(ofSeed seed: UInt64) -> GraphFuzzerHoleOnTwoCyclesOracle.Outcome {
+		let outcome = knownIssues[seed] ?? .passed
+		return compileVerificationIsEnabled ? outcome : outcome.withoutCompiling
+	}
+
+	/// Records an issue for every seed whose outcome is not exactly the one it is due: a seed outside the known issues
+	/// that fails, and a known issue that no longer fails, or fails otherwise than its entry says.
 	private static func expectOnlyKnownIssues(_ outcomes: [UInt64: GraphFuzzerHoleOnTwoCyclesOracle.Outcome]) {
 		for (seed, outcome) in outcomes.sorted(by: { $0.key < $1.key }) {
-			if let knownIssue = knownIssues[seed] {
-				#expect(outcome == knownIssue || !compileVerificationIsEnabled, "Seed \(seed) no longer fails as its known issue says; it shows \(outcome)")
+			let expectedOutcome = expectedOutcome(ofSeed: seed)
+			if knownIssues[seed] == nil {
+				#expect(outcome == expectedOutcome, "Seed \(seed) fails: \(outcome)")
 			} else {
-				#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+				#expect(outcome == expectedOutcome, "Seed \(seed) no longer fails as its known issue says (\(expectedOutcome)); it shows \(outcome)")
 			}
 		}
 	}
 }
 
 /// The seeds `SafeDIToolGraphFuzzerHoleOnTwoCyclesDrawTests`' long run draws, read from `SAFEDI_HOLE_ON_TWO_CYCLES_FROM` and
-/// `SAFEDI_HOLE_ON_TWO_CYCLES_COUNT`.
+/// `SAFEDI_HOLE_ON_TWO_CYCLES_COUNT`. Setting either requests the run, which fails unless both are counts and it draws at
+/// least one seed, so that a mistyped request never passes having judged nothing.
 struct HoleOnTwoCyclesLongRun {
+	enum ConfigurationError: Error, Equatable {
+		/// A variable is unset, or is not a count.
+		case unreadable
+		/// `SAFEDI_HOLE_ON_TWO_CYCLES_COUNT` is zero.
+		case noSeeds
+	}
+
 	let from: UInt64
 	let count: UInt64
 
-	static var current: HoleOnTwoCyclesLongRun? {
+	var seeds: [UInt64] {
+		Array(from..<(from + count))
+	}
+
+	/// Whether the environment requests the long run.
+	static var isRequested: Bool {
 		let environment = ProcessInfo.processInfo.environment
-		guard let from = environment["SAFEDI_HOLE_ON_TWO_CYCLES_FROM"].flatMap(UInt64.init), let count = environment["SAFEDI_HOLE_ON_TWO_CYCLES_COUNT"].flatMap(UInt64.init) else { return nil }
+		return environment[fromVariable] != nil || environment[countVariable] != nil
+	}
+
+	/// The long run `environment` requests.
+	static func requested(environment: [String: String] = ProcessInfo.processInfo.environment) throws(ConfigurationError) -> HoleOnTwoCyclesLongRun {
+		guard let from = environment[fromVariable].flatMap(UInt64.init), let count = environment[countVariable].flatMap(UInt64.init) else {
+			throw .unreadable
+		}
+		guard count > 0 else {
+			throw .noSeeds
+		}
 		return HoleOnTwoCyclesLongRun(from: from, count: count)
 	}
+
+	private static let fromVariable = "SAFEDI_HOLE_ON_TWO_CYCLES_FROM"
+	private static let countVariable = "SAFEDI_HOLE_ON_TWO_CYCLES_COUNT"
 }
