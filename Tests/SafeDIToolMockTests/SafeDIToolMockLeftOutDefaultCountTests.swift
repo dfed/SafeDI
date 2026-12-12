@@ -1122,7 +1122,7 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 		                        place = next
 		                    }
 		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(made: place.isLeftOut && isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
+		                        return .init(made: place.isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
 		                    }
 		                }
 		                if nearestOfType, let nearest = nearest(Handed.self) {
@@ -1335,7 +1335,7 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 		                        place = next
 		                    }
 		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(made: place.isLeftOut && isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
+		                        return .init(made: place.isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
 		                    }
 		                }
 		                if nearestOfType, let nearest = nearest(Handed.self) {
@@ -1609,7 +1609,7 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 		                        place = next
 		                    }
 		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(made: place.isLeftOut && isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
+		                        return .init(made: place.isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
 		                    }
 		                }
 		                if nearestOfType, let nearest = nearest(Handed.self) {
@@ -1919,7 +1919,7 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 		                place = next
 		            }
 		            if let found = place.configured as? __safeDI_Configured<Handed> {
-		                return .init(made: place.isLeftOut && isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
+		                return .init(made: place.isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
 		            }
 		        }
 		        if nearestOfType, let nearest = nearest(Handed.self) {
@@ -2385,7 +2385,7 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 	                        place = next
 	                    }
 	                    if let found = place.configured as? __safeDI_Configured<Handed> {
-	                        return .init(made: place.isLeftOut && isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
+	                        return .init(made: place.isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
 	                    }
 	                }
 	                if nearestOfType, let nearest = nearest(Handed.self) {
@@ -2537,7 +2537,7 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 	                        place = next
 	                    }
 	                    if let found = place.configured as? __safeDI_Configured<Handed> {
-	                        return .init(made: place.isLeftOut && isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
+	                        return .init(made: place.isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
 	                    }
 	                }
 	                if nearestOfType, let nearest = nearest(Handed.self) {
@@ -2694,7 +2694,7 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 	                        place = next
 	                    }
 	                    if let found = place.configured as? __safeDI_Configured<Handed> {
-	                        return .init(made: place.isLeftOut && isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
+	                        return .init(made: place.isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
 	                    }
 	                }
 	                if nearestOfType, let nearest = nearest(Handed.self) {

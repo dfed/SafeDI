@@ -1560,8 +1560,8 @@ struct NodeRecords: Sendable {
 				}
 				// A mock's world whose cycles build one concrete type as two types reads a node's own field before the nearest of
 				// its type (`MockEnteredSlots.readsFieldBeforeNearest`), where a call finds the node of its property and type around
-				// it by its slot, keyed as cycle validation keys a cycle: each cycle answers for one key of the walk's
-				// (`MockLowering.cycleNodeKey(of:builtAs:)`), or the world keeps the walk.
+				// it by its slot, keyed as the walk keys a node (`MockLowering.cycleNodeKey(of:builtAs:)`), which joins the cycles
+				// that share a key: each cycle then answers for one key of the walk's, or the world keeps the walk.
 				if world.isMockWorld, MockEnteredSlots.buildsTypeOnCycleAsTwoTypes(world: world, declarationsBuiltAsProperties: cycleVariants.lazy.compactMap { variant in
 					let declaration = world.declaration(of: variant)
 					return world.property(of: declaration).map { (declaration, $0) }
@@ -4023,7 +4023,7 @@ struct NodeRecords: Sendable {
 		mockLoopSendableStructDeclarations = mockLoopLevels.sendableStructByLevel.sorted(by: { $0.key < $1.key }).flatMap(\.value.declaration)
 			+ mockLoopLevels.plainStructByLevel.sorted(by: { $0.key < $1.key }).flatMap(\.value.declaration)
 		mockEnteredPlacesUse = enteredSlots.flatMap { $0.slots.isEmpty ? nil : $0.use }
-			?? (capturedLabelsByVariant.isEmpty ? nil : MockEnteredPlacesUse(entersNearest: false, passes: false, leavesOut: false, readsFieldBeforeNearest: false, sharesWalkKeys: false, slotCount: cycleVariants.count))
+			?? (capturedLabelsByVariant.isEmpty ? nil : MockEnteredPlacesUse(entersNearest: false, passes: false, leavesOut: false, readsFieldBeforeNearest: false, slotCount: cycleVariants.count))
 		mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable = enteredSlots.flatMap { Self.mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in: world, slots: $0) }
 		self.kinds = kinds
 		bodyEntries = world.isMockWorld ? entries : []
