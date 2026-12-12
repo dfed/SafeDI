@@ -123,18 +123,13 @@ extension AccessLevel {
 	/// nothing, for such a declaration, and its `instantiate()` and mock methods have the levels they have by
 	/// themselves.
 	public static func effective(ofTypeDeclaredBy instantiable: Instantiable) -> AccessLevel {
-		if instantiable.declarationType.isExtension {
-			.open
-		} else {
-			(instantiable.enclosingTypeAccess + [instantiable.access])
-				.enumerated()
-				.reduce(AccessLevel.open) { effectiveLevel, enclosingDeclaration in
-					effectiveLevel.capped(by: ownLevel(
-						of: enclosingDeclaration.element,
-						directlyInside: enclosingDeclaration.offset == 0 ? instantiable.enclosingExtensionAccess : nil,
-					))
-				}
+		guard !instantiable.declarationType.isExtension else { return .open }
+		// Each enclosing declaration, then the type's own, read in place: the first is the one directly inside any extension.
+		var effectiveLevel = AccessLevel.open
+		for (offset, enclosingDeclaration) in instantiable.enclosingTypeAccess.enumerated() {
+			effectiveLevel = effectiveLevel.capped(by: ownLevel(of: enclosingDeclaration, directlyInside: offset == 0 ? instantiable.enclosingExtensionAccess : nil))
 		}
+		return effectiveLevel.capped(by: ownLevel(of: instantiable.access, directlyInside: instantiable.enclosingTypeAccess.isEmpty ? instantiable.enclosingExtensionAccess : nil))
 	}
 
 	/// The access with which code outside the declaration can use `member` – a construction initializer, an
