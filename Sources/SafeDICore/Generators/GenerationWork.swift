@@ -86,6 +86,10 @@ public struct GenerationWork: Sendable {
 		/// Spelling the statements a call of another module's public mock declares before its guard, its fills' functions
 		/// and its level functions' declarations (`NodeRecords.publicMockFilledCallRecord`): one element each time.
 		case spellingFilledCallStatements
+		/// Reading which names a seam call's fills read from outside them, of the labels the fills capture only if available
+		/// (`NodeRecords.namesReadFromOutside(_:among:)`): one element for each line that holds one of the names, which the
+		/// scan reads word by word; a line that holds none is passed over.
+		case scanningFillTextForReads
 		/// Making the record of the place of a call of another module's public mock that fills a builder of the mock it calls
 		/// (`NodeRecords.publicMockFilledCallRecord`): one element each time. Where the module's roots share the call, the
 		/// first root that makes it with given inputs stores the record (`MockWorldsCallParts.placeRecord(of:)`), and every

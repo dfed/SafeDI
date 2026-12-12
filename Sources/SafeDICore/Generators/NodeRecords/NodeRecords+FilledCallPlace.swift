@@ -142,71 +142,95 @@ extension NodeRecords {
 		// A loop of builders inside a fill is laid out from the per-type plan of the world's cycles, whose variants under the
 		// call are made before it (`NodeRecords.cycleVariants`): the fill's closing places call them by index.
 		let variants = try cycleVariantsMadeBefore?() ?? []
-		var statements = [GeneratedCode]()
-		var inlinedFills = [String: ScopeGenerator.FillDispatcher.InlinedFill]()
-		// A seam call is a leaf of its caller's tree, so its only children are its fills; a child that is none keeps the tree.
-		for child in childPlaces where !fillDeclarations.contains(child.declaration) {
-			throw NodeRecordRefusal.fill
-		}
-		// A fill node reached on several routes is the place of one fill per case that reaches it, and a node the call reaches
-		// on more than one of its variants is among its children once per variant. Each case's fill is laid out from the place
-		// of the variant its case reaches the node as, whose tree reads the label in the form the fill takes it, at the first
-		// such child.
-		var placeByVariantByDeclaration = [DeclarationID: [VariantID: GeneratedCode]]()
-		for child in childPlaces where placeByVariantByDeclaration[child.declaration]?[child.variant] == nil {
-			placeByVariantByDeclaration[child.declaration, default: [:]][child.variant] = child.place
-		}
-		// The fills are declared in the call's order of its fills, as the tree declares them, one per case: two cases whose
-		// fills share a node are declared where each case's fill falls in that order, not side by side at the node.
-		var declaredFillKeys = Set<String>()
-		// The root functions of calls inside the fills' trees held after an earlier fill, by name: a later fill's tree that
-		// holds one of the same key leaves it to that earlier fill, whose declaration the call's body shares, since where the
-		// root keeps it in place (`RootFunctionHoisting`) the body would otherwise declare it once per fill.
-		var keyByRootFunctionHeldAfterFills = [String: RootFunctionKey]()
-		for fill in records.fills {
-			if let variant = fill.variant,
-			   let place = placeByVariantByDeclaration[fill.facts.declaration]?[variant],
-			   declaredFillKeys.insert(fill.facts.key).inserted
-			{
-				let typesEscaping = typesDeclaredEscapingOf(fill.facts.declaration)
-				let outside = functionsClosedOnOutsideOf(variant)
-				// A fill whose tree builds a call enclosing this one again declares that call in its place too, naming that call's
-				// dispatchers, declared around this call: the call's own record wins where the two share a function's name.
-				let fillReenteredCalls = try reenteredCallsClosedOnBy(variant).get().merging(reenteredCalls) { _, own in own }
-				let variants = Self.variants(variants, readingOptionalWrappersOf: fill.outerDeclarations)
-				if records.decisions.inlinedFillKeys.contains(fill.facts.key),
-				   let inlinedFill = try ScopeGenerator.FillDispatcher.InlinedFill(hole: fill.facts.hole, carrierUse: fill.facts.carrierUse, builtProperty: world.property(of: fill.facts.declaration), code: fill.functionLines(place: place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, functionsDeclaredOutside: outside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: fillReenteredCalls, variants: variants).map { indent + $0 }.joined(separator: "\n"), leadingMemberWhitespace: indent)
+		// The call's statements, its fills laid out from `fills`.
+		func statementsLayingOut(_ fills: [FilledCallRecords.Fill]) throws(NodeRecordRefusal) -> [GeneratedCode] {
+			var statements = [GeneratedCode]()
+			var inlinedFills = [String: ScopeGenerator.FillDispatcher.InlinedFill]()
+			// A seam call is a leaf of its caller's tree, so its only children are its fills; a child that is none keeps the tree.
+			for child in childPlaces where !fillDeclarations.contains(child.declaration) {
+				throw NodeRecordRefusal.fill
+			}
+			// A fill node reached on several routes is the place of one fill per case that reaches it, and a node the call reaches
+			// on more than one of its variants is among its children once per variant. Each case's fill is laid out from the place
+			// of the variant its case reaches the node as, whose tree reads the label in the form the fill takes it, at the first
+			// such child.
+			var placeByVariantByDeclaration = [DeclarationID: [VariantID: GeneratedCode]]()
+			for child in childPlaces where placeByVariantByDeclaration[child.declaration]?[child.variant] == nil {
+				placeByVariantByDeclaration[child.declaration, default: [:]][child.variant] = child.place
+			}
+			// The fills are declared in the call's order of its fills, as the tree declares them, one per case: two cases whose
+			// fills share a node are declared where each case's fill falls in that order, not side by side at the node.
+			var declaredFillKeys = Set<String>()
+			// The root functions of calls inside the fills' trees held after an earlier fill, by name: a later fill's tree that
+			// holds one of the same key leaves it to that earlier fill, whose declaration the call's body shares, since where the
+			// root keeps it in place (`RootFunctionHoisting`) the body would otherwise declare it once per fill.
+			var keyByRootFunctionHeldAfterFills = [String: RootFunctionKey]()
+			for fill in fills {
+				if let variant = fill.variant,
+				   let place = placeByVariantByDeclaration[fill.facts.declaration]?[variant],
+				   declaredFillKeys.insert(fill.facts.key).inserted
 				{
-					inlinedFills[fill.facts.key] = inlinedFill
-				} else if records.decisions.rootFunctionFillKeys.contains(fill.facts.key) {
-					// A fill that is a function of what it is handed alone, which the root declares once for every call, as the tree's
-					// `fillRootFunction(of:code:in:leadingMemberWhitespace:)` records it: the call leaves it out where it is spelled
-					// where the root declares it (`TypeKeyLayout.spelledInPlace(_:inClass:at:)`), and writes it there otherwise.
-					let record = try fill.rootFunctionRecord(place: place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, indent: indent, functionsDeclaredOutside: outside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: fillReenteredCalls, variants: variants)
-					statements.append(.rootFunction(record))
-				} else {
-					// A fill kept in its call holds the root functions of a call inside its tree after its function, as the call's own
-					// dispatchers are: the root finds and declares them at its top, as the tree does, rather than the fill's function
-					// declaring them at its own top.
-					let (code, rootFunctions) = try fill.functionCodeAndRootFunctions(place: place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, functionsDeclaredOutside: outside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: fillReenteredCalls, variants: variants)
-					statements.append(.indented(code, by: indent))
-					let rootFunctionsNotHeldYet = rootFunctions.filter { rootFunction in
-						guard case let .rootFunction(record, _) = rootFunction.node else { return true }
-						guard let heldKey = keyByRootFunctionHeldAfterFills[record.name] else {
-							keyByRootFunctionHeldAfterFills[record.name] = record.key
-							return true
+					let typesEscaping = typesDeclaredEscapingOf(fill.facts.declaration)
+					let outside = functionsClosedOnOutsideOf(variant)
+					// A fill whose tree builds a call enclosing this one again declares that call in its place too, naming that call's
+					// dispatchers, declared around this call: the call's own record wins where the two share a function's name.
+					let fillReenteredCalls = try reenteredCallsClosedOnBy(variant).get().merging(reenteredCalls) { _, own in own }
+					let variants = Self.variants(variants, readingOptionalWrappersOf: fill.outerDeclarations)
+					if records.decisions.inlinedFillKeys.contains(fill.facts.key),
+					   let inlinedFill = try ScopeGenerator.FillDispatcher.InlinedFill(hole: fill.facts.hole, carrierUse: fill.facts.carrierUse, builtProperty: world.property(of: fill.facts.declaration), code: fill.functionLines(place: place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, functionsDeclaredOutside: outside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: fillReenteredCalls, variants: variants).map { indent + $0 }.joined(separator: "\n"), leadingMemberWhitespace: indent)
+					{
+						inlinedFills[fill.facts.key] = inlinedFill
+					} else if records.decisions.rootFunctionFillKeys.contains(fill.facts.key) {
+						// A fill that is a function of what it is handed alone, which the root declares once for every call, as the tree's
+						// `fillRootFunction(of:code:in:leadingMemberWhitespace:)` records it: the call leaves it out where it is spelled
+						// where the root declares it (`TypeKeyLayout.spelledInPlace(_:inClass:at:)`), and writes it there otherwise.
+						let record = try fill.rootFunctionRecord(place: place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, indent: indent, functionsDeclaredOutside: outside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: fillReenteredCalls, variants: variants)
+						statements.append(.rootFunction(record))
+					} else {
+						// A fill kept in its call holds the root functions of a call inside its tree after its function, as the call's own
+						// dispatchers are: the root finds and declares them at its top, as the tree does, rather than the fill's function
+						// declaring them at its own top.
+						let (code, rootFunctions) = try fill.functionCodeAndRootFunctions(place: place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, functionsDeclaredOutside: outside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: fillReenteredCalls, variants: variants)
+						statements.append(.indented(code, by: indent))
+						let rootFunctionsNotHeldYet = rootFunctions.filter { rootFunction in
+							guard case let .rootFunction(record, _) = rootFunction.node else { return true }
+							guard let heldKey = keyByRootFunctionHeldAfterFills[record.name] else {
+								keyByRootFunctionHeldAfterFills[record.name] = record.key
+								return true
+							}
+							return heldKey != record.key
 						}
-						return heldKey != record.key
-					}
-					if !rootFunctionsNotHeldYet.isEmpty {
-						statements.append(.lines(rootFunctionsNotHeldYet))
+						if !rootFunctionsNotHeldYet.isEmpty {
+							statements.append(.lines(rootFunctionsNotHeldYet))
+						}
 					}
 				}
 			}
+			// A dispatcher the root declares once is left out where the call is spelled, and found there by the root
+			// (`RootFunctionHoisting`); one the root cannot declare once is written where the call is, as the tree writes it.
+			statements.append(.lines(records.dispatcherDeclarations(inlinedFills: inlinedFills, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping)))
+			return statements
 		}
-		// A dispatcher the root declares once is left out where the call is spelled, and found there by the root
-		// (`RootFunctionHoisting`); one the root cannot declare once is written where the call is, as the tree writes it.
-		statements.append(.lines(records.dispatcherDeclarations(inlinedFills: inlinedFills, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping)))
+		// A fill that captures a caller's declaration its tree receives only if available reads `nil` at a place built before
+		// that declaration, as the tree does: the fill is laid out once with each such declaration optional, which its function
+		// binds the label to from a name of its own where its body reads the label from outside it
+		// (`NodeRecords.namesReadFromOutside(_:among:)`), and the call's function binds that name at its top, where a fill reads it,
+		// to the declaration its place sees, or to `nil` where its place sees none (`TypeKeyBody.spelledInPlace(_:inClass:at:)`),
+		// as a function takes an optional parameter each call passes. Only a fill that captures the label binds it, so a fill
+		// or a tree of the call that needs the label's value reads the caller's declaration. A caller's `LazilyInstantiated` declaration,
+		// which the fill reads through its `instance`, is captured as it is, as the tree captures it.
+		var declarationsCapturedOnlyIfAvailable = [Property]()
+		var namesCapturedOnlyIfAvailable = [String: String]()
+		for fill in records.fills {
+			for declaration in fill.capturedCallerDeclarations where fill.labelsCapturedOnlyIfAvailable.contains(declaration.label) && declaration.typeDescription.lazilyInstantiatedInstanceType == nil && namesCapturedOnlyIfAvailable[declaration.label] == nil {
+				declarationsCapturedOnlyIfAvailable.append(Property(label: declaration.label, typeDescription: declaration.typeDescription.isOptional ? declaration.typeDescription : .optional(declaration.typeDescription)))
+				namesCapturedOnlyIfAvailable[declaration.label] = fill.callerDeclarationNamesApart[declaration.label] ?? declaration.label
+			}
+		}
+		declarationsCapturedOnlyIfAvailable.sort { $0.label < $1.label }
+		let statements = try statementsLayingOut(declarationsCapturedOnlyIfAvailable.isEmpty ? records.fills : records.fills.map { $0.declaringOptionally(declarationsCapturedOnlyIfAvailable) })
+		let namesRead = NodeRecords.namesReadFromOutside(statements, among: Set(declarationsCapturedOnlyIfAvailable.map { FilledCallRecords.Fill.nameBoundOnlyIfAvailable(of: $0.label).spelledWithoutBackticks }))
+		let boundDeclarations = declarationsCapturedOnlyIfAvailable.filter { namesRead.contains(FilledCallRecords.Fill.nameBoundOnlyIfAvailable(of: $0.label).spelledWithoutBackticks) }
 		// What the root dispatcher hands of the caller's scope, which the call's function captures. A value the call is
 		// forwarded is its function's parameter, and a label the function binds again before its guard (`loopRebindings`) is
 		// that binding, as an unfilled call's (`seamCallRecord`): no declaration outside the function answers either.
@@ -219,7 +243,7 @@ extension NodeRecords {
 		alias.listsEveryRootFunctionOfPlan = true
 		// A call that makes a member of a loop of builders again rebinds it before its guard, as an unfilled call does
 		// (`seamCallRecord`), so its fills read the rebinding.
-		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: loopRebindings, statementsAfterLeadingStatement: statements)
+		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: loopRebindings, statementsAfterLeadingStatement: statements, declarationsCapturedOnlyIfAvailable: boundDeclarations.map { (name: FilledCallRecords.Fill.nameBoundOnlyIfAvailable(of: $0.label), value: namesCapturedOnlyIfAvailable[$0.label] ?? $0.label, property: $0) })
 		return alias
 	}
 
@@ -300,6 +324,26 @@ extension NodeRecords {
 }
 
 extension FilledCallRecords.Fill {
+	/// The fill with each of `declarations` it captures only if available declared as given, optional, in place of its
+	/// caller's declaration, named apart under `nameBoundOnlyIfAvailable(of:)`, which its function binds the label to where
+	/// its body reads it.
+	func declaringOptionally(_ declarations: [Property]) -> FilledCallRecords.Fill {
+		let optional = declarations.filter { declaration in labelsCapturedOnlyIfAvailable.contains(declaration.label) && callerDeclarations.contains { $0.label == declaration.label } }
+		var namesApart = callerDeclarationNamesApart
+		for declaration in optional {
+			namesApart[declaration.label] = Self.nameBoundOnlyIfAvailable(of: declaration.label)
+		}
+		return FilledCallRecords.Fill(facts: facts, signature: signature, functionName: functionName, scopeParameterName: scopeParameterName, callerDeclarations: callerDeclarations.map { declaration in optional.first { $0.label == declaration.label } ?? declaration }, callerDeclarationNamesApart: namesApart, variant: variant, labelsCapturedOnlyIfAvailable: labelsCapturedOnlyIfAvailable, labelsBoundApartWhereRead: Set(optional.map(\.label)))
+	}
+
+	/// The name the function of a seam call binds `label` under at its top where a fill of the call captures it only if
+	/// available, which that fill binds the label to (`declaringOptionally(_:)`).
+	static func nameBoundOnlyIfAvailable(of label: String) -> String {
+		ReservedName.onlyIfAvailableBindingName(of: label)
+	}
+}
+
+extension FilledCallRecords.Fill {
 	/// The declarations around the fill's body: what the fill binds of its case and takes as a function's parameters, and
 	/// what it reads of the caller's scope and takes no parameter of, which it captures as the caller declares it. A field
 	/// bound or taken as a deferred parameter's memo is declared as the memo, whose instance the body reads.
@@ -360,7 +404,7 @@ extension FilledCallRecords.Fill {
 	private func functionCode(body: [GeneratedCode], typesDeclaredEscaping: Set<TypeDescription>) -> GeneratedCode {
 		let indent = ScopeGenerator.standardIndent
 		var lines = [GeneratedCode]()
-		for line in signature.spelledSignature(functionName: functionName, scopeParameterName: scopeParameterName, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping) + linesBindingNamesApart(indentedBy: indent) {
+		for line in signature.spelledSignature(functionName: functionName, scopeParameterName: scopeParameterName, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping) + linesBindingNamesApart(indentedBy: indent, body: body) {
 			lines.append(.text(line))
 		}
 		lines.append(.indented(.lines(body), by: indent))
@@ -377,7 +421,7 @@ extension FilledCallRecords.Fill {
 		guard let statements = bodyStatements(place: place, namesInScope: namesInScope, functionsDeclaredOutside: functionsDeclaredOutside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: reenteredCalls, variants: variants) else { throw .notLaidOut }
 		let body = TypeKeyBody.lines(of: statements)
 		let indent = ScopeGenerator.standardIndent
-		var lines = signature.spelledSignature(functionName: functionName, scopeParameterName: scopeParameterName, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping) + linesBindingNamesApart(indentedBy: indent)
+		var lines = signature.spelledSignature(functionName: functionName, scopeParameterName: scopeParameterName, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping) + linesBindingNamesApart(indentedBy: indent, body: statements)
 		lines += body.map { indent + $0 }
 		if signature.returnsBoundValue {
 			lines.append(indent + "return \(facts.hole.property.label)")
@@ -410,10 +454,13 @@ extension FilledCallRecords.Fill {
 
 	/// The lines that bind each declaration the fill captures that a mock root binds apart from its label under the label, to
 	/// the name the root binds it under, in the order the fill captures them, indented by `indent`: the fill's tree reads the
-	/// label, as the walk's fill bound it.
-	private func linesBindingNamesApart(indentedBy indent: String) -> [String] {
-		capturedCallerDeclarations.compactMap { declaration in
-			callerDeclarationNamesApart[declaration.label].map { "\(indent)let \(declaration.label) = \($0)" }
+	/// label, as the walk's fill bound it. A label of `labelsBoundApartWhereRead` is bound only where `body` reads it from
+	/// outside (`NodeRecords.namesReadFromOutside(_:among:)`).
+	private func linesBindingNamesApart(indentedBy indent: String, body: [GeneratedCode]) -> [String] {
+		let namesRead = NodeRecords.namesReadFromOutside(body, among: Set(labelsBoundApartWhereRead.map(\.spelledWithoutBackticks)))
+		return capturedCallerDeclarations.compactMap { declaration in
+			guard !labelsBoundApartWhereRead.contains(declaration.label) || namesRead.contains(declaration.label.spelledWithoutBackticks) else { return nil }
+			return callerDeclarationNamesApart[declaration.label].map { "\(indent)let \(declaration.label) = \($0)" }
 		}
 	}
 }
@@ -516,5 +563,126 @@ extension FilledCallRecords {
 			}
 		}
 		return readsByLabel.sorted { $0.key < $1.key }.map(\.value)
+	}
+}
+
+extension NodeRecords {
+	/// The names of `candidates` (each without backticks) that `code`, as spelled, reads from outside it: an identifier
+	/// outside a comment that is not a keyword (a reserved word written without backticks, as the literal `nil`), a member
+	/// (after `.`), an argument's label or a parameter's or property's name (before `:`), a declaration's name (after `let`,
+	/// `var` or `func`), nor a keyword before a type (before another identifier, as `any` is), and that neither a `let` or
+	/// `var` of an enclosing block before it nor a parameter of a function around it declares. Generated code is indented by
+	/// block, so a line less indented than a declaration leaves its scope. The scan reads bytes, and reads word by word only
+	/// a line that holds a candidate, so it costs one pass over the bytes of the text, as spelling it does.
+	static func namesReadFromOutside(_ code: [GeneratedCode], among candidates: Set<String>) -> Set<String> {
+		var names = Set<String>()
+		guard !candidates.isEmpty else { return names }
+		let candidateBytes = candidates.sorted().map { Array($0.utf8) }
+		// Each candidate the code declares, with the least indentation of the lines it is declared on, in the order declared,
+		// which is in order of indentation, since a line leaves every scope more indented than itself; and how many hold each.
+		var declared = [(name: String, indentation: Int)]()
+		var declaredCountByName = [String: Int]()
+		var linesRead = 0
+		for statement in code {
+			let bytes = Array(statement.spelled().utf8)
+			var lineStart = 0
+			while lineStart < bytes.count {
+				let lineEnd = bytes[lineStart...].firstIndex(of: .lineFeed) ?? bytes.count
+				defer { lineStart = lineEnd + 1 }
+				let line = bytes[lineStart..<lineEnd]
+				let indentation = line.prefix { $0 == .space || $0 == .tab }.count
+				guard indentation < line.count else { continue }
+				while let last = declared.last, last.indentation > indentation {
+					declared.removeLast()
+					declaredCountByName[last.name, default: 1] -= 1
+				}
+				guard candidateBytes.contains(where: { line.holds($0) }) else { continue }
+				linesRead += 1
+				var declaredOnLine = [String]()
+				var parametersOnLine = [String]()
+				var isFunctionDeclaration = false
+				var previousToken = ""
+				var index = line.startIndex + indentation
+				while index < line.endIndex {
+					let byte = line[index]
+					if byte == .slash, index + 1 < line.endIndex, line[index + 1] == .slash {
+						break
+					} else if byte == .backtick || byte.isIdentifierByte {
+						let start = index
+						if byte == .backtick {
+							index = (line[(index + 1)...].firstIndex(of: .backtick) ?? line.endIndex - 1) + 1
+						} else {
+							index = line[index...].firstIndex { !$0.isIdentifierByte } ?? line.endIndex
+						}
+						let token = String(decoding: line[start..<index], as: UTF8.self)
+						let word = token.spelledWithoutBackticks
+						let before = line[..<start].last { $0 != .space }
+						let after = line[index...].first { $0 != .space }
+						if token == "func" {
+							isFunctionDeclaration = true
+						} else if keywordsVariableNamesCannotSpell.contains(token) || !candidates.contains(word) {
+							// A keyword, or a name the caller does not ask about.
+						} else if previousToken == "let" || previousToken == "var" {
+							declaredOnLine.append(word)
+						} else if after == .colon {
+							if isFunctionDeclaration {
+								parametersOnLine.append(word)
+							}
+						} else if previousToken != "func", before != .period, !(after.map { $0 == .backtick || $0.isIdentifierByte } ?? false), declaredCountByName[word, default: 0] == 0 {
+							names.insert(word)
+						}
+						previousToken = token
+					} else {
+						index += 1
+						if byte != .space {
+							previousToken = ""
+						}
+					}
+				}
+				// A line's declarations are pushed after it, the function's parameters (scoped to its body, one level in)
+				// after its own, so the list stays in order of indentation.
+				for name in declaredOnLine {
+					declared.append((name: name, indentation: indentation))
+					declaredCountByName[name, default: 0] += 1
+				}
+				for name in parametersOnLine {
+					declared.append((name: name, indentation: indentation + 1))
+					declaredCountByName[name, default: 0] += 1
+				}
+			}
+		}
+		GenerationWork.record(linesRead, by: .scanningFillTextForReads)
+		return names
+	}
+}
+
+extension ArraySlice<UInt8> {
+	/// Whether these bytes hold `bytes` one after another.
+	fileprivate func holds(_ bytes: [UInt8]) -> Bool {
+		guard let first = bytes.first, bytes.count <= count else { return false }
+		var index = startIndex
+		while index <= endIndex - bytes.count {
+			if self[index] == first, self[index..<(index + bytes.count)].elementsEqual(bytes) {
+				return true
+			}
+			index += 1
+		}
+		return false
+	}
+}
+
+extension UInt8 {
+	fileprivate static let lineFeed = UInt8(ascii: "\n")
+	fileprivate static let space = UInt8(ascii: " ")
+	fileprivate static let tab = UInt8(ascii: "\t")
+	fileprivate static let slash = UInt8(ascii: "/")
+	fileprivate static let backtick: UInt8 = 0x60
+	fileprivate static let colon = UInt8(ascii: ":")
+	fileprivate static let period = UInt8(ascii: ".")
+
+	/// Whether the byte can be part of a Swift identifier after its first character: an ASCII letter or digit, `_`, `$`,
+	/// or a byte of a character beyond ASCII, which generated code holds only in names.
+	fileprivate var isIdentifierByte: Bool {
+		self >= 0x80 || self == UInt8(ascii: "_") || self == UInt8(ascii: "$") || (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(self) || (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(self) || (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(self)
 	}
 }

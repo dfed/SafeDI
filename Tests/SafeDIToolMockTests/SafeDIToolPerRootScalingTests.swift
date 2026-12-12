@@ -281,6 +281,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.makingRecordsOfAFilledCall: Unit(of: .world, asserting: .noInteraction),
 		.spellingFillFunction: Unit(of: .world, asserting: .noInteraction),
 		.spellingFilledCallStatements: Unit(of: .world, asserting: .noInteraction),
+		.scanningFillTextForReads: Unit(of: .seam, asserting: .boundedByOutput),
 		.listingFilledFamiliesOfCalls: Unit(of: .world, asserting: .noInteraction),
 		.makingBuildersOfFilledFamilies: Unit(of: .world, asserting: .noInteraction),
 		.joiningNamesBoundBySeam: Unit(of: .seam, asserting: .noInteraction),

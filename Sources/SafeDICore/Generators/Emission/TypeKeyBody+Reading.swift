@@ -242,6 +242,7 @@ extension TypeKeyLayout {
 				// no read tells apart. The labels it binds besides its own are declarations of its position, as its own is
 				// (`declareChildren`).
 				guard alias.listsItsReads, alias.calledFunctionNames.isEmpty else { return false }
+				labelsHidingDeclarationsAboveLaterOnes.formUnion(alias.call?.declarationsCapturedOnlyIfAvailable.map(\.property.label) ?? [])
 				namesInScope.formUnion(alias.declaredFunctionNames)
 				for name in alias.declaredFunctionNames {
 					bodies[body].positionsByDeclaredFunction[name, default: []].append(position)
@@ -749,10 +750,10 @@ extension TypeKeyLayout {
 			// In a mock's layout, a body that declares the label after the statement answers a read of it inside the body,
 			// as the tree does (`bodyAnswers`): the declaration is not built yet, and hides every one above it, so the read
 			// finds none. Production keeps climbing (`hidesDeclarationsAboveLaterOnes`).
-			guard !hidesDeclarationsAboveLaterOnes || (bodies[body].positionsByLabel[label]?.last ?? index) <= index else { return .none }
+			guard !hidesDeclarationsAboveLaterOnes(of: label) || (bodies[body].positionsByLabel[label]?.last ?? index) <= index else { return .none }
 			// The statement of the parent that builds the body declares the label, and hides every declaration above it while
 			// it is being built: the walk passes `nil` to a read beneath it.
-			guard !hidesDeclarationsAboveLaterOnes || !(bodies[bodies[body].parent].positionsByLabel[label]?.contains(bodies[body].position) ?? false) else { return .none }
+			guard !hidesDeclarationsAboveLaterOnes(of: label) || !(bodies[bodies[body].parent].positionsByLabel[label]?.contains(bodies[body].position) ?? false) else { return .none }
 			// The body's view resolved its domain's labels outside it when the walk reached it.
 			if let resolved = bodies[body].outerView[label] {
 				return resolved

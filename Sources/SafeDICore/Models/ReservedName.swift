@@ -191,6 +191,12 @@ public enum ReservedName: Hashable, Sendable {
 		"\(fillBodyFunctionNamePrefix)\(hash)"
 	}
 
+	/// The name a seam call's function binds a label under at its top where a fill of the call captures the label only if
+	/// available, for `label` in `spelledAsIdentifier` spelling: `` `my filter` `` gives `` `__safeDI_onlyIfAvailable_my filter` ``.
+	static func onlyIfAvailableBindingName(of label: String) -> String {
+		"\(builderFunctionNamePrefix)onlyIfAvailable_\(label)".spelledAsJoinedIdentifier
+	}
+
 	/// What every `fillBodyFunctionName(hash:)` starts with.
 	static let fillBodyFunctionNamePrefix = "\(builderFunctionNamePrefix)fillBody_"
 
