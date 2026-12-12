@@ -270,6 +270,164 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reachesEachSeamComponentsTypesInWorkLinearInDepth_whenEverySeamInstantiatesTheNext() async throws {
+		// Seams `Seam0` to `Seam{depth - 1}` of one module each receive `Service` and instantiate the next, under a root that
+		// builds `Service` and `Seam0`. Each seam is a component of its own, whose reach is walked once to place it in a level
+		// and once as it is settled. A reach through every seam beneath walked the whole chain below each seam, work that grew
+		// with the square of the depth, 72, 272 and 1,056 at depths 8, 16 and 32; stopping at the seam each one calls walks
+		// its own tree alone: the seam and the next seam (`Service` is received), twice, but for the last seam, which calls
+		// none.
+		var work = [Int]()
+		for depth in [8, 16, 32] {
+			var files = [
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let service: Service", "@Instantiated let seam0: Seam0"]),
+				seamFixtureType(named: "Service", declarations: []),
+			]
+			for index in 0..<depth {
+				let next = index + 1 < depth ? ["@Instantiated let seam\(index + 1): Seam\(index + 1)"] : []
+				files.append(seamFixtureType(named: "Seam\(index)", isSeam: true, declarations: ["@Received let service: Service"] + next))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: files,
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: depth != 8,
+				)
+			}
+			continuation.finish()
+			var count = 0
+			for await generationWork in stream where generationWork.step == .reachingTypesOfSeamComponent {
+				count += generationWork.elementCount
+			}
+			work.append(count)
+		}
+		#expect(work == [30, 62, 126])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsFillsBeneathCalledSeamsInWorkLinearInDepth_whenEverySeamCallsAnotherModulesSeamWhosePlaceFillBuildsSeam() async throws {
+		// `App`'s seams `Home0` to `Home{depth - 1}` each call `Feature`'s seam `Hole` and the next, and `App`'s `Fill` fills
+		// `Hole`'s place `held` with a tree that calls `App`'s seam `Leaf`. Every home reaches `Fill` only beneath `Hole`, so
+		// each asks whether it does: the walk answers at `Hole`, or at the next home, answered before, and so visits two nodes
+		// per home. Each home's reach also takes `Fill`'s tree, and `Leaf` is placed in a level before every home.
+		var work = [[Int]]()
+		for depth in [4, 8, 16] {
+			let feature = [
+				"public protocol Held {}",
+				seamFixtureType(named: "Hole", isSeam: true, declarations: ["@Instantiated let held: any Held"]),
+			]
+			var app = [
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home0: Home0"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Fill", fulfilling: "Held", declarations: ["@Instantiated let leaf: Leaf"]),
+				seamFixtureType(named: "Leaf", isSeam: true, declarations: ["@Instantiated let part: Part"]),
+				seamFixtureType(named: "Part", declarations: []),
+			]
+			for index in 0..<depth {
+				let next = index + 1 < depth ? ["@Instantiated let home\(index + 1): Home\(index + 1)"] : []
+				app.append(seamFixtureType(named: "Home\(index)", isSeam: true, declarations: ["@Instantiated let hole: Hole"] + next))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolMultiModuleTest(
+					modules: SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app),
+					integration: .moduleInfo,
+					compileVerification: depth == 4 ? .recordingIssues : .skipped,
+					filesToDelete: &filesToDelete,
+				)
+			}
+			continuation.finish()
+			var reached = 0
+			var visited = 0
+			for await generationWork in stream {
+				switch generationWork.step {
+				case .reachingTypesOfSeamComponent:
+					reached += generationWork.elementCount
+				case .findingFillsBeneathCalledSeams:
+					visited += generationWork.elementCount
+				default:
+					break
+				}
+			}
+			work.append([reached, visited])
+		}
+		#expect(work == [[38, 8], [70, 16], [134, 32]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_settlesSeam_whenTypeFillingPlaceOfAnotherModulesSeamItCallsBuildsItAgain() async throws {
+		// `App`'s seam `Home` calls `Feature`'s seam `Hole`, whose place `held` `App`'s `Fill` fills with a tree that builds
+		// `Home` again through an instantiator: the seams beneath `Hole` lead back into `Home`'s own component, which is placed
+		// in a level after none of its own.
+		let feature = [
+			"public protocol Held {}",
+			seamFixtureType(named: "Hole", isSeam: true, declarations: ["@Instantiated let held: any Held"]),
+		]
+		let app = [
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home: Home"]),
+			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Fill", fulfilling: "Held", declarations: ["@Instantiated let homeBuilder: Instantiator<Home>"]),
+			seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let hole: Hole"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app),
+			integration: .moduleInfo,
+			compileVerification: .recordingIssues,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Home {
+		    /// Code you write and code SafeDI generates can both call this initializer.
+		    public init() {
+		        @inline(never) func __safeDI_heldBuilder_Hole_held() -> any Held {
+		            @inline(never) func __safeDI_held() -> Fill {
+		                @inline(never) func __safeDI_homeBuilder() -> Home {
+		                    _ = Home.__safeDI_Home_CBF29CE484222325.self
+		                    return Home()
+		                }
+		                let homeBuilder = Instantiator<Home>(__safeDI_homeBuilder)
+		                return Fill(homeBuilder: homeBuilder)
+		            }
+		            let held: any Held = __safeDI_held()
+		            return held
+		        }
+		        @inline(never) func __safeDI_heldBuilder_Hole() -> Hole.__safeDI_HeldCarrier<any Held> {
+		            .init(held: { __safeDI_heldBuilder_Hole_held() })
+		        }
+		        @inline(never) func __safeDI_hole() -> Hole {
+		            _ = Hole.__safeDI_Hole_DAB8659B2A2B8195.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Hole(__safeDI_heldBuilder: __safeDI_heldBuilder_Hole())
+		        }
+		        let hole: Hole = __safeDI_hole()
+		        self.init(hole: hole)
+		    }
+		}
+
+		extension Home {
+		    public enum __safeDI_Home_CBF29CE484222325 {}
+		}
+
+		extension Root {
+		    public init() {
+		        func __safeDI_home() -> Home {
+		            _ = Home.__safeDI_Home_CBF29CE484222325.self
+		            return Home()
+		        }
+		        let home: Home = __safeDI_home()
+		        self.init(home: home)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_findsRootFunctionsInWorkLinearInDepth_whenFillsNestDeep() async throws {
 		// Seams `Home0` to `Home{depth - 1}` each hold a place `App`'s `Fill{index}` fills, and each fill but the last calls
 		// the next seam, so the call to each seam is nested in every fill before it. Each call's place lists the root
