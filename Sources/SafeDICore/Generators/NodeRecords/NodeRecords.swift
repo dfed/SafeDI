@@ -4637,13 +4637,34 @@ extension NodeRecords {
 			// The filled calls enclosing this one that a fill of it builds again, each as the fill declares it in its place
 			// (`inPlaceCallRecords(of:variant:in:records:answers:lazilyInstantiatedInstanceProperties:typesDeclaredEscaping:)`), by
 			// its function's name.
-			func reenteredCallsClosedOnBy(_ fillVariant: VariantID) -> Result<[String: AliasPlaceRecord], NodeRecordRefusal> {
+			// Each is the call's function declared again (`NodeRecords.reenteredCall`): it begins with the rebindings the call's
+			// own function begins with, and reads by name a label the fill, or a fill of the enclosing call whose tree holds this
+			// call, declares around the place.
+			func reenteredCallsClosedOnBy(_ fillVariant: VariantID, declaredAroundFill: [Property]) -> Result<[String: AliasPlaceRecord], NodeRecordRefusal> {
 				var calls = [String: AliasPlaceRecord]()
 				for closedOn in filledCallsClosedOnBy(fillVariant) where closedOn.declaration != declaration && world.scope(of: closedOn.declaration).publicMockCall == nil {
 					guard let wholeWorld = world.wholeWorld, case let .success(records) = filledCalls.records(of: closedOn.declaration, variant: closedOn.variant, in: wholeWorld) else { return .failure(.fill) }
-					let reentered = Result { () throws(NodeRecordRefusal) in try NodeRecords.inPlaceCallRecords(of: closedOn.declaration, variant: closedOn.variant, in: world, records: records, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: closedOn.instanceProperties, typesDeclaredEscaping: NodeRecords.typesDeclaredEscaping(by: closedOn.declaration, in: world, besideChildrens: []), labelsReadByName: labelsReadByNameWhereCallsCloseOn[closedOn.variant] ?? []) }
-					guard case let .success(made) = reentered else { return reentered.map { _ in [:] } }
-					calls[made.construction.functionName] = made.reentered
+					let labelsReadByName = labelsReadByNameWhereCallsCloseOn[closedOn.variant] ?? []
+					let typesDeclaredEscaping = NodeRecords.typesDeclaredEscaping(by: closedOn.declaration, in: world, besideChildrens: [])
+					let reentered = Result { () throws(NodeRecordRefusal) in
+						let made = try NodeRecords.inPlaceCallRecords(of: closedOn.declaration, variant: closedOn.variant, in: world, records: records, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: closedOn.instanceProperties, typesDeclaredEscaping: typesDeclaredEscaping, labelsReadByName: labelsReadByName)
+						// The enclosing call's record is made after this one, so of the rebindings its function begins with only the one of
+						// its own builder is known here, which needs nothing of its walk: a mate it makes again is read where the fill
+						// declares it, as before (a deliberate gap beside the call's own fills, `filledSeamCallRecord`, which hand every
+						// rebinding; `seam-hole-fills.md`).
+						var loopRebindings = [GeneratedCode]()
+						for rebinding in NodeRecords.loopRebindings(of: closedOn.variant, functionName: nil, cycleParameters: [], in: world, mockLoopLevels: mockLoopLevels, ownFunctionArguments: [], enteredSlots: enteredSlots) {
+							if case let .closer(closer)? = rebinding.placeRecord, closer.closedOnFunctionName == made.construction.functionName {
+								loopRebindings.append(rebinding)
+							}
+						}
+						// Only a call made again that is passed `nil` for a label it receives only if available reads one by name.
+						let isPassedNil = onlyIfAvailableAnswers.unavailableProperties(of: closedOn.variant).contains { !labelsReadByName.contains($0.label) }
+						let declaredAround = declaredAroundFill + (isPassedNil ? NodeRecords.declarationsAroundEveryFill(of: records, holding: declaration, in: world) : [])
+						return try (made.construction.functionName, NodeRecords.reenteredCall(made.reentered, of: closedOn.declaration, variant: closedOn.variant, in: world, records: records, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: closedOn.instanceProperties, typesDeclaredEscaping: typesDeclaredEscaping, labelsReadByName: labelsReadByName, loopRebindings: loopRebindings, declaredAround: declaredAround))
+					}
+					guard case let .success((functionName, call)) = reentered else { return reentered.map { _ in [:] } }
+					calls[functionName] = call
 				}
 				return .success(calls)
 			}

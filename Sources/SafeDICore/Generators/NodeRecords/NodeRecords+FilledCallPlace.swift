@@ -123,7 +123,7 @@ extension NodeRecords {
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 		functionsClosedOnOutsideOf: (VariantID) -> Set<String>,
 		cycleVariantsMadeBefore: (() throws(NodeRecordRefusal) -> [CycleVariantRecord])? = nil,
-		reenteredCallsClosedOnBy: (VariantID) -> Result<[String: AliasPlaceRecord], NodeRecordRefusal>,
+		reenteredCallsClosedOnBy: (VariantID, [Property]) -> Result<[String: AliasPlaceRecord], NodeRecordRefusal>,
 		loopRebindings: [GeneratedCode],
 		labelsReadByNameWhereCallsCloseOn: Set<String> = [],
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
@@ -138,7 +138,15 @@ extension NodeRecords {
 		// A call inside a fill passes the call's fills and level functions on by name, which a function the fill's body declares
 		// under one's name would hide there.
 		let functionNamesCallsReferTo = Set(records.dispatcherNames.values + records.fills.map(\.functionName))
-		let reenteredCalls = [construction.functionName: reentered]
+		// What the root dispatcher hands of the caller's scope, which the call's function captures. A value the call is
+		// forwarded is its function's parameter, and a label the function binds again before its guard (`loopRebindings`) is
+		// that binding, as an unfilled call's (`seamCallRecord`): no declaration outside the function answers either.
+		let labelsBoundAgain = Set(loopRebindings.compactMap { $0.placeRecord?.boundProperty.label })
+		// The call a fill builds again begins with every rebinding the call's function begins with (`reenteredCall`), where an
+		// enclosing call a fill builds again begins only with its own builder's (a deliberate gap, `reenteredCallsClosedOnBy`).
+		func reenteredCallsInside(_ fill: FilledCallRecords.Fill) throws(NodeRecordRefusal) -> [String: AliasPlaceRecord] {
+			try [construction.functionName: reenteredCall(reentered, of: declaration, variant: variant, in: world, records: records, answers: answers, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties, typesDeclaredEscaping: typesDeclaredEscaping, labelsReadByName: labelsReadByNameWhereCallsCloseOn, loopRebindings: loopRebindings, declaredAround: fill.outerDeclarations)]
+		}
 		// A loop of builders inside a fill is laid out from the per-type plan of the world's cycles, whose variants under the
 		// call are made before it (`NodeRecords.cycleVariants`): the fill's closing places call them by index.
 		let variants = try cycleVariantsMadeBefore?() ?? []
@@ -172,7 +180,7 @@ extension NodeRecords {
 				let outside = functionsClosedOnOutsideOf(variant)
 				// A fill whose tree builds a call enclosing this one again declares that call in its place too, naming that call's
 				// dispatchers, declared around this call: the call's own record wins where the two share a function's name.
-				let fillReenteredCalls = try reenteredCallsClosedOnBy(variant).get().merging(reenteredCalls) { _, own in own }
+				let fillReenteredCalls = try reenteredCallsClosedOnBy(variant, fill.outerDeclarations).get().merging(reenteredCallsInside(fill)) { _, own in own }
 				let variants = Self.variants(variants, readingOptionalWrappersOf: fill.outerDeclarations)
 				if records.decisions.inlinedFillKeys.contains(fill.facts.key),
 				   let inlinedFill = try ScopeGenerator.FillDispatcher.InlinedFill(hole: fill.facts.hole, carrierUse: fill.facts.carrierUse, builtProperty: world.property(of: fill.facts.declaration), code: fill.functionLines(place: place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, functionsDeclaredOutside: outside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: fillReenteredCalls, variants: variants).map { indent + $0 }.joined(separator: "\n"), leadingMemberWhitespace: indent)
@@ -207,10 +215,6 @@ extension NodeRecords {
 		// A dispatcher the root declares once is left out where the call is spelled, and found there by the root
 		// (`RootFunctionHoisting`); one the root cannot declare once is written where the call is, as the tree writes it.
 		statements.append(.lines(records.dispatcherDeclarations(inlinedFills: inlinedFills, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping)))
-		// What the root dispatcher hands of the caller's scope, which the call's function captures. A value the call is
-		// forwarded is its function's parameter, and a label the function binds again before its guard (`loopRebindings`) is
-		// that binding, as an unfilled call's (`seamCallRecord`): no declaration outside the function answers either.
-		let labelsBoundAgain = Set(loopRebindings.compactMap { $0.placeRecord?.boundProperty.label })
 		var alias = AliasPlaceRecord(property: construction.property, fulfillingProperty: nil, text: "", reads: reads.filter { !labelsBoundAgain.contains($0.label) })
 		alias.declaredFunctionNames = [construction.functionName]
 		// The root functions the call's statements hold, as the tree's record of a seam call lists them: a fill around the
@@ -281,6 +285,56 @@ extension NodeRecords {
 		// name in that place, which a place between declares.
 		let reenteredReadingByName = unavailableProperties.contains { labelsReadByName.contains($0.label) } ? try placeRecords(unavailableProperties: unavailableProperties.filter { !labelsReadByName.contains($0.label) }).reentered : reentered
 		return (construction, record, reads, reenteredReadingByName)
+	}
+}
+
+extension NodeRecords {
+	/// `reentered`, the call of `declaration` a fill whose tree builds it again declares in its place
+	/// (`inPlaceCallRecords(of:variant:in:records:answers:lazilyInstantiatedInstanceProperties:typesDeclaredEscaping:labelsReadByName:)`),
+	/// as the call's own function: it begins with `loopRebindings`, the rebindings the call's function begins with, so a
+	/// call that passes its own builder reads the builder its function binds, never the fill's binding of that label, which
+	/// is declared after the function and is the function's own builder. It reads by its name each label it receives only if
+	/// available and is passed `nil` for that `declaredAround`, the declarations around the fill's body, declare in a form
+	/// that answers it, as the tree reads the nearest declaration of the label: the seam's tree, which declares the value a
+	/// fill's case carries, is no place of the caller's world, so no place between the call and the fill declares it there
+	/// (`labelsReadByName`).
+	static func reenteredCall(
+		_ reentered: AliasPlaceRecord,
+		of declaration: DeclarationID,
+		variant: VariantID,
+		in world: some NodeRecordVariantFacts,
+		records: FilledCallRecords,
+		answers: OnlyIfAvailableAnswers,
+		lazilyInstantiatedInstanceProperties: Set<Property>,
+		typesDeclaredEscaping: Set<TypeDescription>,
+		labelsReadByName: Set<String>,
+		loopRebindings: [GeneratedCode],
+		declaredAround: [Property],
+	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
+		let labelsDeclaredAround = Set(answers.unavailableProperties(of: variant).lazy.filter { received in
+			!labelsReadByName.contains(received.label) && declaredAround.contains { $0.label == received.label && $0.typeDescription.unwrapped == received.typeDescription.unwrapped }
+		}.map(\.label))
+		var call = try labelsDeclaredAround.isEmpty ? reentered : inPlaceCallRecords(of: declaration, variant: variant, in: world, records: records, answers: answers, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties, typesDeclaredEscaping: typesDeclaredEscaping, labelsReadByName: labelsReadByName.union(labelsDeclaredAround)).reentered
+		let labelsBoundAgain = Set(loopRebindings.compactMap { $0.placeRecord?.boundProperty.label })
+		call.reads = call.reads?.filter { !labelsBoundAgain.contains($0.label) }
+		call.call = call.call.map { InPlaceCall(record: $0.record, statementsBeforeLeadingStatement: loopRebindings, statementsAfterLeadingStatement: $0.statementsAfterLeadingStatement) }
+		return call
+	}
+
+	/// The declarations every fill of `records` whose tree holds `declaration` declares around its body, in the first such
+	/// fill's order: a call that fill's tree builds is laid out inside that body, which declares them wherever the tree
+	/// reaches the call. It walks every node above `declaration`, which a caller asks only of a call made again that is
+	/// passed `nil` for a label it receives only if available.
+	static func declarationsAroundEveryFill(of records: FilledCallRecords, holding declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> [Property] {
+		var ancestors = Set<DeclarationID>()
+		var unvisited = [declaration]
+		while let next = unvisited.popLast() {
+			for parent in world.parents(of: next) where ancestors.insert(parent.parent).inserted {
+				unvisited.append(parent.parent)
+			}
+		}
+		let enclosing = records.fills.filter { ancestors.contains($0.facts.declaration) }.map(\.outerDeclarations)
+		return enclosing.first?.filter { declared in enclosing.allSatisfy { $0.contains(declared) } } ?? []
 	}
 }
 

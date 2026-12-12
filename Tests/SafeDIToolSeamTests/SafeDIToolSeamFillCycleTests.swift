@@ -58,8 +58,16 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func expectFillBuildsVisibleBuildsValues(feature: [String], fulfillers: [String], root: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		let modules = Self.modules(feature: feature, app: fulfillers + [root])
-		let visibleModules = Self.modules(feature: feature + fulfillers, app: [root])
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+		try await expectCompiledFillBuildsVisibleBuildsValues(output, feature: feature, fulfillers: fulfillers, root: root, sourceLocation: sourceLocation)
+	}
+
+	/// Expects `output`, generated for `app`'s fill of `feature`'s holes with its compilation's outcome returned, to have
+	/// compiled and to build the values of the graph with every fulfiller in `Feature`.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectCompiledFillBuildsVisibleBuildsValues(_ output: MultiModuleTestOutput, feature: [String], fulfillers: [String], root: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+		let modules = Self.modules(feature: feature, app: fulfillers + [root])
+		let visibleModules = Self.modules(feature: feature + fulfillers, app: [root])
 		guard compileVerificationIsEnabled else { return }
 		let compilation = try #require(output.compilation, sourceLocation: sourceLocation)
 		#expect(compilation.modules.map(\.exitCode) == output.moduleNames.map { _ in 0 }, sourceLocation: sourceLocation)
@@ -440,6 +448,179 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 		seamFixtureType(named: "SignedIn", isSeam: true, declarations: ["@Instantiated public let aBuilder: Instantiator<AScreen>", "@Instantiated public let router: any Router"]),
 	]
 	private static let rootOfSignedIn = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let signedIn: SignedIn"])
+
+	// MARK: A fill that builds the seam it fills again
+
+	// `Seam` instantiates `relay`, whose `Relay` instantiates the hole `widget` and receives `seamBuilder`, so `Seam`
+	// passes its own builder up to `Relay`; `App` fills `widget` with `DefaultWidget`, which instantiates `seamBuilder`.
+	// The fill builds `Seam` again inside its own body.
+	private static let feature = protocols + [
+		seamFixtureType(named: "Value", declarations: []),
+		seamFixtureType(named: "Relay", declarations: ["@Instantiated public let value: Value", "@Instantiated public let widget: any Widget", "@Received let seamBuilder: Instantiator<Seam>"]),
+		seamFixtureType(named: "Seam", isSeam: true, declarations: ["@Instantiated public let relay: Relay", "@Received(onlyIfAvailable: true) public let value: Value?"]),
+	]
+	private static let fillBuildingSeam = fulfilling("DefaultWidget", "Widget", ["@Instantiated public let seamBuilder: Instantiator<Seam>"])
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_rebindsSeamsOwnBuilderInsideCallMadeAgain_whenFillBuildsTheSeamItFills() async throws {
+		// `Root` declares `value` too, so the call outside the fill and the one inside it pass a value, each its nearest.
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let value: Value", "@Instantiated public let seamBuilder: Instantiator<Seam>"])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.modules(feature: Self.feature, app: [Self.fillBuildingSeam, root]), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_widgetBuilder_Seam_Relay_Scope_widget(_ scope_value: Value) -> any Widget {
+		            let value = scope_value
+		            func __safeDI_widget() -> DefaultWidget {
+		                func __safeDI_seamBuilder() -> Seam {
+		                    let seamBuilder = Instantiator<Seam>(__safeDI_seamBuilder)
+		                    _ = Seam.__safeDI_Seam_79745D7138ACEF07.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Seam(__safeDI_value: value, __safeDI_seamBuilder: seamBuilder, __safeDI_widgetBuilder: __safeDI_widgetBuilder_Seam())
+		                }
+		                let seamBuilder = Instantiator<Seam>(__safeDI_seamBuilder)
+		                return DefaultWidget(seamBuilder: seamBuilder)
+		            }
+		            let widget: any Widget = __safeDI_widget()
+		            return widget
+		        }
+		        func __safeDI_widgetBuilder_Seam() -> Seam.__safeDI_WidgetCarrier<any Widget> {
+		            .init(relay: { values_value, values_seamBuilder in __safeDI_widgetBuilder_Seam_Relay_Scope() })
+		        }
+		        func __safeDI_widgetBuilder_Seam_Relay_Scope() -> Seam.__safeDI_WidgetCarrier_Relay<any Widget> {
+		            .init(widget: { scope_value in __safeDI_widgetBuilder_Seam_Relay_Scope_widget(scope_value) })
+		        }
+		        let value = Value()
+		        func __safeDI_seamBuilder() -> Seam {
+		            let seamBuilder = Instantiator<Seam>(__safeDI_seamBuilder)
+		            _ = Seam.__safeDI_Seam_79745D7138ACEF07.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Seam(__safeDI_value: value, __safeDI_seamBuilder: seamBuilder, __safeDI_widgetBuilder: __safeDI_widgetBuilder_Seam())
+		        }
+		        let seamBuilder = Instantiator<Seam>(__safeDI_seamBuilder)
+		        self.init(value: value, seamBuilder: seamBuilder)
+		    }
+		}
+		"""])
+		try await expectCompiledFillBuildsVisibleBuildsValues(output, feature: Self.feature, fulfillers: [Self.fillBuildingSeam], root: root)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesValueFillBinds_whenFillBuildsTheSeamItFillsAndSeamReceivesValueOnlyIfAvailable() async throws {
+		// Only `Relay` declares `value`, which the fill binds of its case: the call outside the fill passes `nil`, the one
+		// inside it the fill's `value`.
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let seamBuilder: Instantiator<Seam>"])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.modules(feature: Self.feature, app: [Self.fillBuildingSeam, root]), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_widgetBuilder_Seam_Relay_Scope_widget(_ scope_value: Value) -> any Widget {
+		            let value = scope_value
+		            func __safeDI_widget() -> DefaultWidget {
+		                func __safeDI_seamBuilder() -> Seam {
+		                    let seamBuilder = Instantiator<Seam>(__safeDI_seamBuilder)
+		                    _ = Seam.__safeDI_Seam_79745D7138ACEF07.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Seam(__safeDI_value: value, __safeDI_seamBuilder: seamBuilder, __safeDI_widgetBuilder: __safeDI_widgetBuilder_Seam())
+		                }
+		                let seamBuilder = Instantiator<Seam>(__safeDI_seamBuilder)
+		                return DefaultWidget(seamBuilder: seamBuilder)
+		            }
+		            let widget: any Widget = __safeDI_widget()
+		            return widget
+		        }
+		        func __safeDI_widgetBuilder_Seam() -> Seam.__safeDI_WidgetCarrier<any Widget> {
+		            .init(relay: { values_value, values_seamBuilder in __safeDI_widgetBuilder_Seam_Relay_Scope() })
+		        }
+		        func __safeDI_widgetBuilder_Seam_Relay_Scope() -> Seam.__safeDI_WidgetCarrier_Relay<any Widget> {
+		            .init(widget: { scope_value in __safeDI_widgetBuilder_Seam_Relay_Scope_widget(scope_value) })
+		        }
+		        func __safeDI_seamBuilder() -> Seam {
+		            let seamBuilder = Instantiator<Seam>(__safeDI_seamBuilder)
+		            _ = Seam.__safeDI_Seam_79745D7138ACEF07.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Seam(__safeDI_value: nil, __safeDI_seamBuilder: seamBuilder, __safeDI_widgetBuilder: __safeDI_widgetBuilder_Seam())
+		        }
+		        let seamBuilder = Instantiator<Seam>(__safeDI_seamBuilder)
+		        self.init(seamBuilder: seamBuilder)
+		    }
+		}
+		"""])
+		try await expectCompiledFillBuildsVisibleBuildsValues(output, feature: Self.feature, fulfillers: [Self.fillBuildingSeam], root: root)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_rebindsSeamsOwnBuilderAndPassesValueEnclosingFillBinds_whenNestedFillBuildsTheEnclosingSeamAgain() async throws {
+		// `DefaultWidget` builds `Inner`, whose hole `gadget` `DefaultGadget` fills by building `Seam` again: the call made
+		// again inside the nested fill reads the `value` the enclosing fill binds.
+		let feature = Self.feature + [seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated public let gadget: any Gadget"])]
+		let fulfillers = [
+			Self.fulfilling("DefaultWidget", "Widget", ["@Instantiated public let inner: Inner"]),
+			Self.fulfilling("DefaultGadget", "Gadget", ["@Instantiated public let seamBuilder: Instantiator<Seam>"]),
+		]
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let seamBuilder: Instantiator<Seam>"])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.modules(feature: feature, app: fulfillers + [root]), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_widgetBuilder_Seam_Relay_Scope_widget(_ scope_value: Value) -> any Widget {
+		            let value = scope_value
+		            func __safeDI_widget() -> DefaultWidget {
+		                func __safeDI_inner() -> Inner {
+		                    _ = Inner.__safeDI_Inner_972C5D0DA685DBB1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    func __safeDI_gadgetBuilder_Inner_gadget() -> any Gadget {
+		                        func __safeDI_gadget() -> DefaultGadget {
+		                            func __safeDI_seamBuilder() -> Seam {
+		                                let seamBuilder = Instantiator<Seam>(__safeDI_seamBuilder)
+		                                _ = Seam.__safeDI_Seam_79745D7138ACEF07.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                                return Seam(__safeDI_value: value, __safeDI_seamBuilder: seamBuilder, __safeDI_widgetBuilder: __safeDI_widgetBuilder_Seam())
+		                            }
+		                            let seamBuilder = Instantiator<Seam>(__safeDI_seamBuilder)
+		                            return DefaultGadget(seamBuilder: seamBuilder)
+		                        }
+		                        let gadget: any Gadget = __safeDI_gadget()
+		                        return gadget
+		                    }
+		                    func __safeDI_gadgetBuilder_Inner() -> Inner.__safeDI_GadgetCarrier<any Gadget> {
+		                        .init(gadget: { __safeDI_gadgetBuilder_Inner_gadget() })
+		                    }
+		                    return Inner(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder_Inner())
+		                }
+		                let inner: Inner = __safeDI_inner()
+		                return DefaultWidget(inner: inner)
+		            }
+		            let widget: any Widget = __safeDI_widget()
+		            return widget
+		        }
+		        func __safeDI_widgetBuilder_Seam() -> Seam.__safeDI_WidgetCarrier<any Widget> {
+		            .init(relay: { values_value, values_seamBuilder in __safeDI_widgetBuilder_Seam_Relay_Scope() })
+		        }
+		        func __safeDI_widgetBuilder_Seam_Relay_Scope() -> Seam.__safeDI_WidgetCarrier_Relay<any Widget> {
+		            .init(widget: { scope_value in __safeDI_widgetBuilder_Seam_Relay_Scope_widget(scope_value) })
+		        }
+		        func __safeDI_seamBuilder() -> Seam {
+		            let seamBuilder = Instantiator<Seam>(__safeDI_seamBuilder)
+		            _ = Seam.__safeDI_Seam_79745D7138ACEF07.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Seam(__safeDI_value: nil, __safeDI_seamBuilder: seamBuilder, __safeDI_widgetBuilder: __safeDI_widgetBuilder_Seam())
+		        }
+		        let seamBuilder = Instantiator<Seam>(__safeDI_seamBuilder)
+		        self.init(seamBuilder: seamBuilder)
+		    }
+		}
+		"""])
+		try await expectCompiledFillBuildsVisibleBuildsValues(output, feature: feature, fulfillers: fulfillers, root: root)
+	}
 
 	private var filesToDelete: [URL]
 }
