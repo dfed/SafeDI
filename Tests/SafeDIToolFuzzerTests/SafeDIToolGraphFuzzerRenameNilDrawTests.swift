@@ -43,8 +43,33 @@ struct SafeDIToolGraphFuzzerRenameNilDrawTests {
 		#expect(drawn == 128)
 	}
 
+	@Test
+	func baseCorpus_acceptsRenameNilRootInAtLeastTenDrawnGraphs_whenAnotherVariantFindsLazyWrapper() async {
+		// The floor beside the pin: the tool generates `RenameNilRoot`'s tree in at least ten of the graphs that draw it, so
+		// the draw keeps standing in for its unit tests.
+		var accepted = 0
+		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
+			let fixture = GraphFuzzerGenerator.$drawsRenameFindingWrapperBesideSendableFunctionFindingNone.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
+			guard fixture.swiftFileContent.joined(separator: "\n").contains("_RenameNilRoot") else { continue }
+			var files = [String: String]()
+			for (index, content) in fixture.swiftFileContent.enumerated() {
+				files[String(format: "F%03d.swift", index)] = content
+			}
+			var filesToDelete = [URL]()
+			defer { for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			} }
+			guard let output = try? await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true),
+			      output.generatedFiles?.values.contains(where: { $0.contains("extension S\(seed)_RenameNilRoot") }) == true
+			else { continue }
+			accepted += 1
+			guard accepted < 10 else { break }
+		}
+		#expect(accepted >= 10)
+	}
+
 	@Test(arguments: [UInt64(8), 172, 290, 767, 1_052, 2_186, 3_194, 4_021])
-	func generate_readsNilForRenameInSendableFunctionAndCompiles_whenAnotherVariantFindsLazyWrapper(seed: UInt64) async throws {
+	func generate_acceptsRenameNilRootAndCompiles_whenAnotherVariantFindsLazyWrapper(seed: UInt64) async throws {
 		// The tool lays `RenameNilRoot`'s mock out and every generated file compiles. A mock whose `@Sendable` function takes
 		// the wrapper another variant of the rename found refused the root (lazy), which 2.4.5 lays out: these are seeds of
 		// the 28 the line refused before the fix, among graphs the tool otherwise accepts.
