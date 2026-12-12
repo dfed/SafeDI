@@ -1,1 +1,1 @@
-running 3: 3 parts, 0 macbuilds, 0 values; load 35/17/18 on 18 cores
+running 3: 3 parts, 0 macbuilds, 0 values; load 44/25/20 on 18 cores
