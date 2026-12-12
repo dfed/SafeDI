@@ -294,6 +294,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.resolvingWhatAPublicMocksModuleSees,
 			.scanningMockWorldForErased,
 			.searchingMockTreeNamesHiddenOnCycle,
+			.settlingValueReadsOfViews,
 			.sharingFillFieldsAsPrefixes,
 			.sizingWorldFoldColumns,
 			.spellingEarlyReturns,

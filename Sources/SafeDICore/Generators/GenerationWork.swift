@@ -151,6 +151,12 @@ public struct GenerationWork: Sendable {
 		/// once per class and reads each member once; asked for every member, it read the members of a class of n members
 		/// n² times.
 		case checkingReadsAtEveryMember
+		/// Settling which labels of each type key view's reads some read inside the view reads a value of
+		/// (`TypeKeyLayout.valueReads`), in the pass that settles the view's reads (`TypeKeyLayout.computeReads()`): each
+		/// label a recompute that changes the view stores. A view's value reads are a subset of its reads, so each pass stores
+		/// at most the view's reads, and a view is recomputed only when a view it calls or closes on changed: the work grows
+		/// with the reads the views settle on, as settling the reads does, never with the places the views stand for.
+		case settlingValueReadsOfViews
 		/// Joining, for each type key class, what the functions its function calls capture
 		/// (`TypeKeyLayout.latestCapturesInReach()`): each class, each call between classes of different components, and
 		/// each entry the call joins. Walked from each class that reaches a function a place written as text declares, a
