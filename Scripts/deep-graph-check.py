@@ -21,8 +21,8 @@ builds SafeDITool from source runs in an Xcode build and whose frames are severa
 tool cannot generate on the whole limit is reported as such. It fails nothing.
 
 Exit 0 when the tool generates every graph, 1 when it crashes or fails on one, 2 on a usage error or when the stack
-limit could not be shown to apply. Written for Linux; on macOS the limit reaches only the main thread, and the other
-threads have half a megabyte already.
+limit could not be shown to apply. On macOS it sets no limit, since every thread but the main one has half a megabyte
+already, so there it checks only that stack and `--headroom` cannot search below it.
 """
 import argparse
 import importlib.util
@@ -171,6 +171,26 @@ def graph_nested_types(depth):
     return [("App", [], source)]
 
 
+def graph_cycles_nested_in_seam(depth):
+    """A root that instantiates a seam, which builds `A`, which builds `X`, which forwards `count` and builds the first
+    of `depth` types: each builds the next and builds the one before it again, the first builds `A` again, and each
+    reads `count` only if available, so `count` is a parameter of `depth` cycles nested one inside the next. The last
+    builds `D`, which forwards `count` and builds the last again."""
+    def instantiator(name):
+        return ("@Instantiated", f"{name[0].lower()}{name[1:]}Builder", f"Instantiator<{name}>")
+    count = ("@Received(onlyIfAvailable: true)", "count", "Int?")
+    source = "import SafeDI\n\n" + declaration("@Instantiable", "A", [instantiator("X")])
+    source += declaration("@Instantiable", "X", [("@Forwarded", "count", "Int"), instantiator("B1")])
+    for level in range(1, depth + 1):
+        following = instantiator(f"B{level + 1}") if level < depth else instantiator("D")
+        again = instantiator("A") if level == 1 else instantiator(f"B{level - 1}")
+        source += declaration("@Instantiable", f"B{level}", [count, following, again])
+    source += declaration("@Instantiable", "D", [("@Forwarded", "count", "Int"), instantiator(f"B{depth}")])
+    source += declaration("@Instantiable(generateDependencyTree: true)", "Hub", [instantiator("A")])
+    source += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "hub", "Hub")])
+    return [("App", [], source)]
+
+
 GRAPHS = {
     "chain of callers": graph_chain_of_callers,
     "received chain": graph_received_chain,
@@ -180,6 +200,7 @@ GRAPHS = {
     "mock of a mock": graph_mock_of_mock,
     "chain beneath a Sendable builder": graph_chain_beneath_sendable_builder,
     "nested types": graph_nested_types,
+    "cycles nested in a seam": graph_cycles_nested_in_seam,
 }
 
 
@@ -217,8 +238,14 @@ def main(arguments):
     def generated(name, graph, kilobytes):
         """Generates `graph` with every thread of the tool on `kilobytes`: the seconds it took, or the failure."""
         # The soft limit only, which every process started from here inherits; this process's own stack is already mapped.
-        resource.setrlimit(resource.RLIMIT_STACK, (kilobytes * 1024, hard))
-        if not stack_limit_applies(kilobytes):
+        if sys.platform == "darwin":
+            # macOS refuses a stack limit this small, and needs none: every thread but the main one has half a megabyte.
+            if kilobytes != DEFAULT_STACK_KILOBYTES:
+                print(f"deep-graph-check.py: on macOS a thread's stack is {DEFAULT_STACK_KILOBYTES} KB whatever the limit, so {kilobytes} KB cannot be checked here", file=sys.stderr)
+                sys.exit(2)
+        else:
+            resource.setrlimit(resource.RLIMIT_STACK, (kilobytes * 1024, hard))
+        if sys.platform != "darwin" and not stack_limit_applies(kilobytes):
             print(f"deep-graph-check.py: a process started here does not report a stack limit of {kilobytes} KB, so the check would prove nothing", file=sys.stderr)
             sys.exit(2)
         modules = graph(options.depth)
