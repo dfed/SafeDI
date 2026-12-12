@@ -392,7 +392,10 @@ protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, N
 	/// another outside one, where the builders `mock()` takes for its places are of other families.
 	/// - Parameter publicMockCalls: What the records of the world's calls of public mocks made before found, which the
 	///   call's records read and add to (`PublicMockFilledCallsMemo`).
-	func publicMockFilledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, mockRootHoles: SeamHoles?, callerSources: inout FillCallerSources?, publicMockCalls: inout PublicMockFilledCallsMemo) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal>
+	func publicMockFilledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, mockRootHoles: SeamHoles?, callPath: [Property]?, callerSources: inout FillCallerSources?, publicMockCalls: inout PublicMockFilledCallsMemo) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal>
+	/// The levels `call`, a call of another module's public mock, hands its fills placed at `callPath`, or along the shortest
+	/// path where `callPath` is `nil` (`FillInnerScopes.ofPublicMockCall(_:in:mockRootHoles:callPath:)`); `nil` where none can be made.
+	func publicMockCallLevels(of call: DeclarationID, mockRootHoles: SeamHoles, callPath: [Property]?) -> FillInnerScopes?
 	/// The records of `call`, reached as `variant`, as a call inside `reenteringFill`, a fill of another call, re-enters its
 	/// root level functions (`PublicMockFilledCallRecords.of(call:variant:in:mockRootHoles:callerSources:publicMockCalls:reenteredFrom:)`).
 	func publicMockFilledCallRecords(of call: DeclarationID, variant: VariantID, reenteredFrom reenteringFill: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, mockRootHoles: SeamHoles?, callerSources: inout FillCallerSources?, publicMockCalls: inout PublicMockFilledCallsMemo) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal>
@@ -496,7 +499,11 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 		return Result { () throws(NodeRecordRefusal) -> FilledCallRecords in try FilledCallRecords.of(call: call, variant: variant, in: self, seamTree: seamTree, reservedNames: seamTree?.namesBoundForBuilders ?? [], enclosing: enclosing, callerSources: sources, seamCallRoutes: &seamCallRoutes, findingRoutes: &findingRoutes, fillReferences: &fillReferences) }
 	}
 
-	func publicMockFilledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, mockRootHoles: SeamHoles?, callerSources: inout FillCallerSources?, publicMockCalls: inout PublicMockFilledCallsMemo) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
+	func publicMockCallLevels(of call: DeclarationID, mockRootHoles: SeamHoles, callPath: [Property]?) -> FillInnerScopes? {
+		FillInnerScopes.ofPublicMockCall(call, in: self, holdingHoles: mockRootHoles, callPath: callPath)
+	}
+
+	func publicMockFilledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, mockRootHoles: SeamHoles?, callPath: [Property]?, callerSources: inout FillCallerSources?, publicMockCalls: inout PublicMockFilledCallsMemo) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
 		let sources = fillCallerSources(seamTree: seamTree, callerSources: &callerSources)
 		// A call of a key the module's store holds is made of its part (`MockWorldsCallParts`), once for the module, which
 		// takes no builders of the mock root's own places: a public mock whose tree holds places hands the call its holes, whose
@@ -504,7 +511,7 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 		if mockRootHoles == nil, let records = PublicMockFilledCallRecords.ofStoredCallPart(call: call, variant: variant, in: self, callerSources: sources) {
 			return .success(records)
 		} else {
-			return Result { () throws(NodeRecordRefusal) -> PublicMockFilledCallRecords in try PublicMockFilledCallRecords.of(call: call, variant: variant, in: self, mockRootHoles: mockRootHoles, callerSources: sources, publicMockCalls: &publicMockCalls) }
+			return Result { () throws(NodeRecordRefusal) -> PublicMockFilledCallRecords in try PublicMockFilledCallRecords.of(call: call, variant: variant, in: self, mockRootHoles: mockRootHoles, callPath: callPath, callerSources: sources, publicMockCalls: &publicMockCalls) }
 		}
 	}
 
@@ -1117,7 +1124,8 @@ struct NodeRecords: Sendable {
 			// a public mock's among them.
 			let readsNoOverride = world.construction(of: declaration) == .fill || filledCalls.readsNoOverrideBeneathFill(declaration, in: world)
 			let publicMockBindings = readsNoOverride ? nil : Self.publicMockSendableBindingPlaces(of: declaration, record: record, in: world, slots: enteredSlots, sendableAutoclosureExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration, callsNothingConfigures: callsNothingConfigures)
-			var bindingRecord = publicMockBindings == nil && !readsNoOverride ? Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration) : nil
+			// A call that nothing configures has no member of the configuration to bind (`isCallNothingConfigures(_:in:)`).
+			var bindingRecord = publicMockBindings == nil && !readsNoOverride && !callsNothingConfigures.contains(declaration) ? Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration) : nil
 			// A member of a loop of builders calls the functions of the others, which capture their locals, so its level
 			// binds every member's local before the first member (`mockLoopOverridesBindings`).
 			let isMockLoopMember = world.wholeWorld.map { Self.isMockLoopMember(declaration, in: $0) } == true
@@ -3735,7 +3743,7 @@ struct NodeRecords: Sendable {
 					}
 				}
 				var placeOnPath = placesOnPath[callee]?.place ?? places[Int(callee)]
-				var record = records[Int(callee)]
+				var record = placesOnPath[callee]?.record ?? records[Int(callee)]
 				// The mock root's call beneath its own type's pin passes the names apart it pins `nil`, which another call
 				// of the callee's one function passes the mock root's binding (`MockNamesReadApart.namesPassedNilByRootCall`).
 				// A production call passes `nil` for each read only if available it answers `nil` where another call of the
@@ -3780,9 +3788,10 @@ struct NodeRecords: Sendable {
 				}
 				// A child a public mock's root promotes reads the value `mock()` takes only where the root builds it: another
 				// parent builds its own, as the walk does.
-				if world.declaration(of: variant) != world.rootDeclaration, case let .built(built) = record, built.wrapperValueTriedFirst != nil {
+				// So does a call of another module's public mock written in place there (`InPlaceCall`).
+				if world.declaration(of: variant) != world.rootDeclaration, let triedRecord = record, Self.triesPromotedValueFirst(triedRecord) {
 					placeOnPath = Self.withoutPromotedValue(placeOnPath)
-					record = Self.withoutPromotedValue(.built(built))
+					record = Self.withoutPromotedValue(triedRecord)
 				}
 				// A level that leaves out a member of a loop its home holds hands the member's function its own level argument,
 				// which the place its first parent's body holds may not (`mockLoopLevelValue(of:placedBy:in:levels:)`).
@@ -4137,7 +4146,7 @@ struct NodeRecords: Sendable {
 					} else {
 						{ _ in [] }
 					}
-					return (PlaceOnPath(place: made.place, payloadsBefore: payloadsBefore), made.record, made.escaping)
+					return (PlaceOnPath(place: made.place, record: made.record, payloadsBefore: payloadsBefore), made.record, made.escaping)
 				},
 				placed: { variant, record, escaping in
 					records[Int(variant)] = record
@@ -4873,7 +4882,7 @@ extension NodeRecords {
 				guard NodeRecords.fillsAPlace(declaration, in: wholeWorld) else {
 					return try .built(NodeRecords.publicMockCallRecord(of: declaration, variant: variant, in: wholeWorld, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, ownStructRoute: ownStructRoute, loopRebindings: Array(children.dropLast(builtChildren.count)), isInsideFillTree: FillInnerScopes.isInsideFill(declaration, in: wholeWorld)))
 				}
-				let records = filledCalls.publicMockRecords(of: declaration, variant: variant, in: wholeWorld)
+				let records = filledCalls.publicMockRecords(of: declaration, variant: variant, placedAt: publicMockRootHoles == nil ? nil : sitePath, in: wholeWorld)
 				// The enclosing calls of other modules' public mocks that this call's fills close cycles on, each as a fill declares
 				// it in its place (`publicMockFilledCallRecord`), by its function's name.
 				var enclosingCallsReenteredByFills = [String: AliasPlaceRecord]()
@@ -5055,12 +5064,33 @@ extension NodeRecords {
 	/// (`BuiltPlaceRecord.wrapperValueTriedFirst`), and a constant's construction drops the alternative that reads it, its
 	/// first (`mockConstructionRecord`).
 	static func withoutPromotedValue(_ record: PlaceRecord) -> PlaceRecord {
-		guard case var .built(built) = record else { return record }
+		if case let .built(built) = record {
+			return .built(withoutPromotedValue(built))
+		}
+		// A call written in place builds its node in its own function, whose construction is the call's record.
+		guard case let .alias(alias) = record, let call = alias.call, call.record.wrapperValueTriedFirst != nil else { return record }
+		var withoutValue = alias
+		withoutValue.call = InPlaceCall(record: withoutPromotedValue(call.record), statementsBeforeLeadingStatement: call.statementsBeforeLeadingStatement, statementsAfterLeadingStatement: call.statementsAfterLeadingStatement)
+		return .alias(withoutValue)
+	}
+
+	/// Whether `record` reads the value `mock()` takes for its node first: its binding, or that of the call it writes in
+	/// place (`BuiltPlaceRecord.wrapperValueTriedFirst`).
+	static func triesPromotedValueFirst(_ record: PlaceRecord) -> Bool {
+		if case let .alias(alias) = record {
+			return alias.call?.record.wrapperValueTriedFirst != nil
+		}
+		guard case let .built(built) = record else { return false }
+		return built.wrapperValueTriedFirst != nil
+	}
+
+	private static func withoutPromotedValue(_ built: BuiltPlaceRecord) -> BuiltPlaceRecord {
+		var built = built
 		if built.property.propertyType.isConstant {
 			built.alternatives.removeFirst()
 		}
 		built.wrapperValueTriedFirst = nil
-		return .built(built)
+		return built
 	}
 
 	/// `place`, whose call passes `nil` for each of `labels` (`passingNil(toLabels:in:)` of its record).
