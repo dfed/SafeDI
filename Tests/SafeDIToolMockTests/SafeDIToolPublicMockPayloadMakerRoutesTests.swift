@@ -267,7 +267,8 @@ struct SafeDIToolPublicMockPayloadMakerRoutesTests: ~Copyable {
 			            return Two.__safeDI_init(x: x, z: z, safeDIBuilder: nil)
 			        }
 			        func __safeDI_z(__safeDI_engineBuilder_two_make: (() -> SafeDIMockScope_Engine.__safeDI_Builder<Engine>)?, __safeDI_engineBuilder_x_make: @escaping () -> SafeDIMockScope_Engine.X_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_Z_MockConfiguration>) -> Z {
-			            let __safeDI_engineBuilder_x_make: () -> SafeDIMockScope_Engine.X_Scope.__safeDI_Builder<Engine> = __safeDI_engineBuilder_two_make.map { make in let __safeDI_engineBuilder_two = make(); return { () in __safeDI_engineBuilder_two.x(SafeDIMockScope_Engine.x_Values()) } } ?? __safeDI_engineBuilder_x_make
+			            let __safeDI_engineBuilder_two = __safeDI_engineBuilder_two_make.map { make in make() }
+			            let __safeDI_engineBuilder_x_make: () -> SafeDIMockScope_Engine.X_Scope.__safeDI_Builder<Engine> = __safeDI_engineBuilder_two.map { __safeDI_engineBuilder_two in { () in __safeDI_engineBuilder_two.x(SafeDIMockScope_Engine.x_Values()) } } ?? __safeDI_engineBuilder_x_make
 			            let two = Instantiator<Two> { __safeDI_two(__safeDI_engineBuilder_x_make: __safeDI_engineBuilder_x_make, __safeDI_engineBuilder_two_make: __safeDI_engineBuilder_two_make, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_Two_MockConfiguration())) }
 			            return Z.__safeDI_init(two: two, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 			        }
@@ -618,7 +619,8 @@ struct SafeDIToolPublicMockPayloadMakerRoutesTests: ~Copyable {
 			            return Two.__safeDI_init(x: x, z: z, safeDIBuilder: nil)
 			        }
 			        func __safeDI_z(__safeDI_engineBuilder_two_make: (() -> SafeDIMockScope_Engine.__safeDI_Builder<Engine>)?, __safeDI_engineBuilder_x_make: @escaping () -> SafeDIMockScope_Engine.X_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_Z_MockConfiguration>) -> Z {
-			            let __safeDI_engineBuilder_x_make: () -> SafeDIMockScope_Engine.X_Scope.__safeDI_Builder<Engine> = __safeDI_engineBuilder_two_make.map { make in let __safeDI_engineBuilder_two = make(); return { () in __safeDI_engineBuilder_two.x(SafeDIMockScope_Engine.x_Values()) } } ?? __safeDI_engineBuilder_x_make
+			            let __safeDI_engineBuilder_two = __safeDI_engineBuilder_two_make.map { make in make() }
+			            let __safeDI_engineBuilder_x_make: () -> SafeDIMockScope_Engine.X_Scope.__safeDI_Builder<Engine> = __safeDI_engineBuilder_two.map { __safeDI_engineBuilder_two in { () in __safeDI_engineBuilder_two.x(SafeDIMockScope_Engine.x_Values()) } } ?? __safeDI_engineBuilder_x_make
 			            let two = Instantiator<Two> { __safeDI_two(__safeDI_engineBuilder_x_make: __safeDI_engineBuilder_x_make, __safeDI_engineBuilder_two_make: __safeDI_engineBuilder_two_make, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_Two_MockConfiguration())) }
 			            return Z.__safeDI_init(two: two, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 			        }
@@ -959,7 +961,8 @@ struct SafeDIToolPublicMockPayloadMakerRoutesTests: ~Copyable {
 			        let __safeDI_engineBuilder_two_make: () -> SafeDIMockScope_Engine.__safeDI_Builder<Engine> = { () in __safeDI_engineBuilder_z.two(SafeDIMockScope_Engine.Z_Scope.two_Values()) }
 			        let __safeDI_engineBuilder_x_makeThrough: (Instantiator<Z>) -> SafeDIMockScope_Engine.X_Scope.__safeDI_Builder<Engine> = { (z: Instantiator<Z>) in let __safeDI_engineBuilder_two = __safeDI_engineBuilder_two_make(); return __safeDI_engineBuilder_two.x(SafeDIMockScope_Engine.x_Values(z: z)) }
 			        func __safeDI_z(__safeDI_engineBuilder_two_make: (() -> SafeDIMockScope_Engine.__safeDI_Builder<Engine>)?, __safeDI_engineBuilder_x_make: @escaping (Instantiator<Z>) -> SafeDIMockScope_Engine.X_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_Z_MockConfiguration>) -> Z {
-			            let __safeDI_engineBuilder_x_make: (Instantiator<Z>) -> SafeDIMockScope_Engine.X_Scope.__safeDI_Builder<Engine> = __safeDI_engineBuilder_two_make.map { make in let __safeDI_engineBuilder_two = make(); return { (z: Instantiator<Z>) in __safeDI_engineBuilder_two.x(SafeDIMockScope_Engine.x_Values(z: z)) } } ?? __safeDI_engineBuilder_x_make
+			            let __safeDI_engineBuilder_two = __safeDI_engineBuilder_two_make.map { make in make() }
+			            let __safeDI_engineBuilder_x_make: (Instantiator<Z>) -> SafeDIMockScope_Engine.X_Scope.__safeDI_Builder<Engine> = __safeDI_engineBuilder_two.map { __safeDI_engineBuilder_two in { (z: Instantiator<Z>) in __safeDI_engineBuilder_two.x(SafeDIMockScope_Engine.x_Values(z: z)) } } ?? __safeDI_engineBuilder_x_make
 			            let two = Instantiator<Two> { __safeDI_two(__safeDI_engineBuilder_two_make: __safeDI_engineBuilder_two_make, __safeDI_engineBuilder_x_make: __safeDI_engineBuilder_x_make, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_Two_MockConfiguration())) }
 			            return Z.__safeDI_init(two: two, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 			        }
@@ -1310,7 +1313,8 @@ struct SafeDIToolPublicMockPayloadMakerRoutesTests: ~Copyable {
 			        let __safeDI_engineBuilder_two_make: () -> SafeDIMockScope_Engine.__safeDI_Builder<Engine> = { () in __safeDI_engineBuilder_z.two(SafeDIMockScope_Engine.Z_Scope.two_Values()) }
 			        let __safeDI_engineBuilder_x_makeThrough: (Instantiator<Z>) -> SafeDIMockScope_Engine.X_Scope.__safeDI_Builder<Engine> = { (z: Instantiator<Z>) in let __safeDI_engineBuilder_two = __safeDI_engineBuilder_two_make(); return __safeDI_engineBuilder_two.x(SafeDIMockScope_Engine.x_Values(z: z)) }
 			        func __safeDI_z(__safeDI_engineBuilder_two_make: (() -> SafeDIMockScope_Engine.__safeDI_Builder<Engine>)?, __safeDI_engineBuilder_x_make: @escaping (Instantiator<Z>) -> SafeDIMockScope_Engine.X_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_Z_MockConfiguration>) -> Z {
-			            let __safeDI_engineBuilder_x_make: (Instantiator<Z>) -> SafeDIMockScope_Engine.X_Scope.__safeDI_Builder<Engine> = __safeDI_engineBuilder_two_make.map { make in let __safeDI_engineBuilder_two = make(); return { (z: Instantiator<Z>) in __safeDI_engineBuilder_two.x(SafeDIMockScope_Engine.x_Values(z: z)) } } ?? __safeDI_engineBuilder_x_make
+			            let __safeDI_engineBuilder_two = __safeDI_engineBuilder_two_make.map { make in make() }
+			            let __safeDI_engineBuilder_x_make: (Instantiator<Z>) -> SafeDIMockScope_Engine.X_Scope.__safeDI_Builder<Engine> = __safeDI_engineBuilder_two.map { __safeDI_engineBuilder_two in { (z: Instantiator<Z>) in __safeDI_engineBuilder_two.x(SafeDIMockScope_Engine.x_Values(z: z)) } } ?? __safeDI_engineBuilder_x_make
 			            let two = Instantiator<Two> { __safeDI_two(__safeDI_engineBuilder_two_make: __safeDI_engineBuilder_two_make, __safeDI_engineBuilder_x_make: __safeDI_engineBuilder_x_make, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_Two_MockConfiguration())) }
 			            return Z.__safeDI_init(two: two, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 			        }
@@ -1472,7 +1476,7 @@ struct SafeDIToolPublicMockPayloadMakerRoutesTests: ~Copyable {
 			let output = try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await executeSafeDIToolTest(swiftFileContent: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 			}
-			#expect(output.generatedFiles?["Hub+SafeDIMock.swift"]?.components(separatedBy: "_make.map { make in").count == tangleCount + 1, "\(tangleCount) tangles")
+			#expect(output.generatedFiles?["Hub+SafeDIMock.swift"]?.components(separatedBy: "_make.map { make in make() }").count == tangleCount + 1, "\(tangleCount) tangles")
 			for recorded in workTotals.recorded where recorded.step == .foldingEdgeBindingParameters {
 				work[tangleCount, default: 0] += recorded.elementCount
 			}

@@ -2532,6 +2532,8 @@ struct NodeRecords: Sendable {
 				var payloadsBound = Set<String>()
 				for entry in entries[Int(body)] {
 					guard let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) else { continue }
+					// Each maker the callee takes is looked for among the call's bindings and the caller's parameters.
+					GenerationWork.record(edgeBindingParametersByVariant[Int(cycleVariants[index])].count * (edgeBindings(of: entry, inBodyOf: body).count + edgeBindingParametersByVariant[Int(body)].count), by: .foldingEdgeBindingParameters)
 					for maker in payloadMakersTaken(by: cycleVariants[index]) where makesFromBinding(maker, at: entry, inBodyOf: body) == nil && !takesParameter(body, labeled: maker.name) && !payloadsBound.contains(maker.binding.bindingName) {
 						optionalPayloadMakerNames.insert(maker.name)
 					}
@@ -3487,6 +3489,9 @@ struct NodeRecords: Sendable {
 			// (`SeamPayloadMaker.closurePlaceHandingOnPayloadThrough()`), each once.
 			var payloadsBoundInBody = Set<String>()
 			var makersBoundThroughName = Set<String>()
+			// The makers whose payload, made from a closure some routes pass `nil`, the body bound
+			// (`SeamPayloadMaker.optionalPayloadPlace(readingInstancesOf:)`), once for the body.
+			var optionalPayloadsBoundInBody = Set<String>()
 			// The first edge of each callee among `variant`'s calls, which a call below that may pass `nil` reads, gathered
 			// in one pass over the calls the first time one asks, so a body of many calls is not searched once for each of
 			// them, and a body whose calls pass nothing is not indexed.
@@ -3524,7 +3529,10 @@ struct NodeRecords: Sendable {
 				for maker in makersTakenByCallee {
 					if let makesFromBinding = makesFromBinding(maker, at: entry, inBodyOf: variant) {
 						if makesFromBinding, let source = makers.first(where: { $0.binding.bindingName == maker.madeFromName && optionalPayloadMakerNames.contains($0.name) }) {
-							children.append(.indented(maker.closurePlace(makingFromOptional: source, readingInstancesOf: instancePropertiesInBody(of: variant)), by: indentation))
+							if optionalPayloadsBoundInBody.insert(source.name).inserted {
+								children.append(.indented(source.optionalPayloadPlace(readingInstancesOf: instancePropertiesInBody(of: variant)), by: indentation))
+							}
+							children.append(.indented(maker.closurePlaceMakingFromOptionalPayload(), by: indentation))
 						} else {
 							children.append(.indented(maker.closurePlace(makesFromBinding: makesFromBinding), by: indentation))
 						}

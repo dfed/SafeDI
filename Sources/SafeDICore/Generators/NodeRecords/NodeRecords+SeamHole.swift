@@ -781,16 +781,26 @@ extension NodeRecords {
 			return .place(PlacePlan(code: .text("\(line)\n"), record: .alias(AliasPlaceRecord(property: parameter.property, fulfillingProperty: nil, text: line, reads: reads))))
 		}
 
-		/// The place in the body of the function that makes `source`'s payload, whose closure some routes pass `nil`, that
-		/// binds this maker's closure before a call: made from `source`'s payload where the function was given `source`'s
-		/// closure, and otherwise the closure of this maker the function was given, which a route that binds no payload of
-		/// `source` hands on, as 2.4.5's lap closes on the function above it.
-		func closurePlace(makingFromOptional source: SeamPayloadMaker, readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>) -> GeneratedCode {
+		/// The place in the body of the function that makes this maker's payload, whose closure some routes pass `nil`, that
+		/// binds the payload once for the body, before the calls whose makers are made from it: `nil` where the function was
+		/// given no closure, as 2.4.5's lap, which closes on the function above it, binds no payload of its own.
+		func optionalPayloadPlace(readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>) -> GeneratedCode {
+			let arguments = SeamHoles.valuesArguments(of: binding.fields, readingInstancesOf: lazilyInstantiatedInstanceProperties, labeled: false)
+			let line = "let \(binding.bindingName) = \(name).map { make in make(\(arguments)) }"
+			let reads = [PlaceRead(argumentLabel: name, label: name, property: parameter.property, source: .binding(label: name))]
+				+ binding.reads(readingInstancesOf: lazilyInstantiatedInstanceProperties).filter { $0.label != madeFromName }
+			return .place(PlacePlan(code: .text("\(line)\n"), record: .alias(AliasPlaceRecord(property: Property(label: binding.bindingName, typeDescription: .optional(binding.boundType)), fulfillingProperty: nil, text: line, reads: reads))))
+		}
+
+		/// The place in the body of the function that makes this maker's source payload, whose closure some routes pass
+		/// `nil`, that binds this maker's closure before a call: made from the payload the body bound where the function was
+		/// given the source's closure (`optionalPayloadPlace(readingInstancesOf:)`), and otherwise the closure of this maker
+		/// the function was given, which a route that binds no payload of the source hands on, as 2.4.5's lap closes on the
+		/// function above it.
+		func closurePlaceMakingFromOptionalPayload() -> GeneratedCode {
 			let parameters = binding.fields.map(\.property.asSource)
-			let sourceArguments = SeamHoles.valuesArguments(of: source.binding.fields, readingInstancesOf: lazilyInstantiatedInstanceProperties, labeled: false)
-			let line = "let \(name): \(parameter.property.typeDescription.asSource) = \(source.name).map { make in let \(madeFromName) = make(\(sourceArguments)); return { (\(parameters.joined(separator: ", "))) in \(binding.expression(readingInstancesOf: [])) } } ?? \(name)"
-			let reads = [source.name, name].map { label in PlaceRead(argumentLabel: label, label: label, property: Property(label: label, typeDescription: .simple(name: label)), source: .binding(label: label)) }
-				+ source.binding.reads(readingInstancesOf: lazilyInstantiatedInstanceProperties).filter { $0.label != source.madeFromName }
+			let line = "let \(name): \(parameter.property.typeDescription.asSource) = \(madeFromName).map { \(madeFromName) in { (\(parameters.joined(separator: ", "))) in \(binding.expression(readingInstancesOf: [])) } } ?? \(name)"
+			let reads = [madeFromName, name].map { label in PlaceRead(argumentLabel: label, label: label, property: Property(label: label, typeDescription: .simple(name: label)), source: .binding(label: label)) }
 			return .place(PlacePlan(code: .text("\(line)\n"), record: .alias(AliasPlaceRecord(property: parameter.property, fulfillingProperty: nil, text: line, reads: reads))))
 		}
 
