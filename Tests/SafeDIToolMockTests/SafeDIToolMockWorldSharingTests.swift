@@ -3259,8 +3259,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	/// `A` builds `token` spelled `any TokenProtocol` and `B` spelled `TokenProtocol`, and each builds `Panel`, which
-	/// receives it: the pass lays `panel`, one row, out in two classes, each world meets both, and each lays out as the
-	/// world built whole.
+	/// receives it: the pass lays `panel`, one row, out in two classes, each world meets both, and each reads the pass's
+	/// rows, laying out as the world built whole does.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutWorldsBuiltWhole_whenOneReceiveIsFulfilledThroughTwoSpellingsOfItsType() async throws {
@@ -3352,7 +3352,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		differences:
 		""")
 		#expect(report.worldsReadingRowsAsLeavesCount == 0)
-		#expect(report.worldsLaidOutAgainWholeCount == 2)
+		#expect(report.worldsLaidOutAgainWholeCount == 0)
 		#expect(report.differences == [])
 	}
 

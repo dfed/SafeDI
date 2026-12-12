@@ -231,6 +231,10 @@ public enum ReservedName: Hashable, Sendable {
 	static let mockEnteringFieldFirstFunctionName = "enteringFieldFirst"
 	/// The label under which that function is told that the configuration it is handed is not its node's own field.
 	static let mockEnteringOwnFieldLeftOutArgumentLabel = "ownFieldLeftOut"
+	/// The label under which that function is handed the other slots whose nodes the walk keys as the call's node
+	/// (`MockLowering.cycleNodeKey(of:builtAs:)`): a place of one of them entered above makes the node one that repeats a
+	/// node around it, which reads the nearest configuration of its type.
+	static let mockEnteringSharingWalkKeyArgumentLabel = "sharingWalkKeyWith"
 	/// The function a call of a function on no cycle hands the function its value with, where its configuration is the
 	/// nearest of its type for a place entered beneath it.
 	static let mockEnteringNearestFunctionName = "enteringNearest"
@@ -239,6 +243,9 @@ public enum ReservedName: Hashable, Sendable {
 	/// The member of that struct that says whether its place was entered along an edge the configurations leave out, or
 	/// from a place entered so, which `mock()` declares where some place may be.
 	static let mockEnteredIsLeftOutMemberName = "isLeftOut"
+	/// The name of the argument through which the function of a node that takes no places, though its place may be entered
+	/// left out, takes whether it was (`MockEnteredSlots.readsLeftOutAsParameterByDeclaration`).
+	static let mockIsLeftOutParameterName = "__safeDI_isLeftOut"
 	/// The member of that struct a call along an edge the configurations leave out reads the value it enters a place
 	/// with from: the same configuration and places, entered left out.
 	static let mockEnteredLeavingOutMemberName = "leavingOut"
