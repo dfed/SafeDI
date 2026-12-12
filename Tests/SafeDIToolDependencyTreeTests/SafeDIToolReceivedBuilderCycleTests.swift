@@ -3317,6 +3317,74 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 		type("T4", "@Received(onlyIfAvailable: true) let t4Builder: Instantiator<T4>?", "@Received(onlyIfAvailable: true) let t2Builder: Instantiator<T2>?"),
 	]
 
+	// MARK: Tests – A rename of a loop member
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_bindsRenameOfLoopMemberToMembersOwnFunction_whenRootAndLoopBothBuildMemberThatReceivesItsRenameOnlyIfAvailable() async throws {
+		// `Child` receives `loopBuilder` again as `loopBuilderAlias`, which `Loop` receives only if available: the root's
+		// `Loop` is handed `nil`, and a `Loop` the child's builder makes is handed a builder of `Loop` again, as 2.4.5's tree
+		// hands it. The rename makes no function of its own: the child binds it to its `loopBuilder`, and `Loop`'s function
+		// binds it to itself at its top.
+		let fixtureFiles = [
+			"Root.swift": Self.type("Root", attributes: "(isRoot: true)", "@Instantiated let child: Child", "@Instantiated let loopBuilder: Instantiator<Loop>"),
+			"Child.swift": Self.type("Child", "@Instantiated let loopBuilder: Instantiator<Loop>", #"@Received(fulfilledByDependencyNamed: "loopBuilder", ofType: Instantiator<Loop>.self) let loopBuilderAlias: Instantiator<Loop>"#),
+			"Loop.swift": Self.type("Loop", "@Instantiated let childBuilder: Instantiator<Child>", "@Received(onlyIfAvailable: true) let loopBuilderAlias: Instantiator<Loop>?"),
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_child() -> Child {
+			            func __safeDI_loopBuilder_received() -> Loop {
+			                __safeDI_loopBuilder()
+			            }
+			            let loopBuilder = Instantiator<Loop>(__safeDI_loopBuilder_received)
+			            let loopBuilderAlias: Instantiator<Loop> = loopBuilder // Declared as Child.loopBuilderAlias
+			            return Child(loopBuilder: loopBuilder, loopBuilderAlias: loopBuilderAlias)
+			        }
+			        func __safeDI_loopBuilder() -> Loop {
+			            let loopBuilderAlias: Instantiator<Loop> = Instantiator<Loop>(__safeDI_loopBuilder)
+			            let childBuilder = Instantiator<Child>(__safeDI_child)
+			            return Loop(childBuilder: childBuilder, loopBuilderAlias: loopBuilderAlias)
+			        }
+			        let child: Child = __safeDI_child()
+			        func __safeDI_loopBuilder_() -> Loop {
+			            let childBuilder = Instantiator<Child>(__safeDI_child)
+			            return Loop(childBuilder: childBuilder, loopBuilderAlias: nil)
+			        }
+			        let loopBuilder = Instantiator<Loop>(__safeDI_loopBuilder_)
+			        self.init(child: child, loopBuilder: loopBuilder)
+			    }
+			}
+			""",
+		])
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "root's loop is handed no rename", expression: "Root().loopBuilder.instantiate().loopBuilderAlias == nil"),
+				DifferentialValueProbe(name: "child's loop is handed the rename", expression: "Root().child.loopBuilder.instantiate().loopBuilderAlias != nil"),
+				DifferentialValueProbe(name: "rename's loop is handed the rename", expression: "Root().child.loopBuilderAlias.instantiate().loopBuilderAlias?.instantiate().loopBuilderAlias != nil"),
+				DifferentialValueProbe(name: "root's loop's child's loop is handed the rename", expression: "Root().loopBuilder.instantiate().childBuilder.instantiate().loopBuilder.instantiate().loopBuilderAlias != nil"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off. The values are those 2.4.5's tree builds.
+		guard let description else { return }
+		#expect(description == """
+		probe root's loop is handed no rename
+		Bool true
+		probe child's loop is handed the rename
+		Bool true
+		probe rename's loop is handed the rename
+		Bool true
+		probe root's loop's child's loop is handed the rename
+		Bool true
+
+		""")
+	}
+
 	/// A root that builds `Panel` as `panelBuilder`, whose function makes `screenBuilder` again since `Screen` and `Panel`
 	/// receive each other's builders, and again as `otherPanelBuilder`, which holds the root's; `Panel`'s `Row` builds a
 	/// `Panel` of its own. Where `panelHoldsLazyBadge` is set, each `Panel` builds a lazy `Badge` its `Row` receives.

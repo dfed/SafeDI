@@ -3109,14 +3109,22 @@ struct NodeRecords: Sendable {
 				// where the body places it.
 				var callsByDeclaration = [DeclarationID: (madeAgain: [(member: DeclarationID, rebound: Property)], placed: VariantID?)]()
 				var members = [DeclarationID]()
+				// A production rename among the mates made again (a receive `fulfilledByDependencyNamed:` a member's label) is
+				// left out: a rename makes no `.built` record, so no `_received` function of its own (`makesBuiltRecord(_:of:in:)`),
+				// and the function of the member it renames binds it at its own top. So is a member's own entry under a label
+				// other than its own, the rename of it that its function binds the same way.
+				func leavingRenamesOut(_ madeAgain: [(member: DeclarationID, rebound: Property)], of declaration: DeclarationID) -> [(member: DeclarationID, rebound: Property)] {
+					world.isMockWorld ? madeAgain : madeAgain.filter { kinds[Int($0.member)] != .rename && !($0.member == declaration && $0.rebound.label != world.property(of: declaration)?.label) }
+				}
 				for entry in entries[Int(parent)] {
 					switch entry {
 					case let .place(placed):
 						let declaration = world.declaration(of: placed)
-						guard loopMembers.contains(declaration) else { continue }
+						// A production rename is bound to the member it renames, never wrapped itself.
+						guard loopMembers.contains(declaration), world.isMockWorld || kinds[Int(declaration)] != .rename else { continue }
 						let labels = Set(parametersOfCall(of: placed).map(\.property.label))
 						let madeAgain = zip(world.madeAgain(of: placed), world.madeAgainProperties(of: placed)).filter { labels.contains($0.1.label) }.map { (member: $0.0, rebound: $0.1) }
-						callsByDeclaration[declaration] = (madeAgain, placed)
+						callsByDeclaration[declaration] = (leavingRenamesOut(madeAgain, of: declaration), placed)
 						if !madeAgain.isEmpty {
 							members.append(declaration)
 						}
@@ -3140,7 +3148,7 @@ struct NodeRecords: Sendable {
 						if madeAgain.isEmpty {
 							madeAgain = zip(world.madeAgain(of: callee), world.madeAgainProperties(of: callee)).filter { labels.contains($0.1.label) }.map { (member: $0.0, rebound: $0.1) }
 						}
-						callsByDeclaration[declaration] = (madeAgain, nil)
+						callsByDeclaration[declaration] = (leavingRenamesOut(madeAgain, of: declaration), nil)
 						if !madeAgain.isEmpty {
 							members.append(declaration)
 						}
