@@ -45,6 +45,7 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 	// MARK: Tests
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_walksEachRecordOfLinkedLayersOncePerMockRoot_whenScreensOpenEachOtherThroughInstantiators() async throws {
 		let oneLayer = try await work(of: Self.linkedLayers(layerCount: 1))
 		let twoLayers = try await work(of: Self.linkedLayers(layerCount: 2))
@@ -118,6 +119,7 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_walksNoSubtreeOfBackLinkedLayers_whenNoMockRootReachesThem() async throws {
 		let work = try await work(
 			of: Self.backLinkedLayers(layerCount: 3) + [
@@ -163,6 +165,7 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_walksNoRecordOfBackLinkedLayers_whenMockedRootReachesThemAndNoErrorCanArise() async throws {
 		let steps: [GenerationWork.Step] = [.promotingMockRoot, .walkingMockRootCycleSubtrees, .findingMockRootCycleErrorSites]
 		let fourLayers = try await work(of: Self.backLinkedLayers(layerCount: 4, topAttribute: "@Instantiable(isRoot: true, generateMock: true)"), steps: steps)
@@ -183,6 +186,7 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_reportsCycleAfterBackLinkedLayers_whenOnlyPromotedDependencyDeclaredAfterThemClosesIt() async {
 		// `Root`'s mock promotes `layer0`, whose layers link back up through builders, then `tail`, whose `Tail` and
 		// `TailPeer` build each other: the walk meets the cycle only after the layers, which reach no record at which it can
@@ -279,6 +283,7 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 
 	/// The order `Screen` declares its hubs in: a permutation of twenty, whose first is not the first by name.
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_entersEachPlaceOfAMockWorldOncePerState_whenLevelsOfCyclesNestThroughSendableBuilders() async throws {
 		// Each `Outer` of a level builds its `Inner`, the next level's `Outer` and the level above's, and each `Inner` builds
 		// its `Outer` and, in a `@Sendable` function, the next level's `Inner`: each level nests a cycle in the one above,
@@ -293,6 +298,7 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_foldsPlacesBeneathSendableBuilderByKey_whenLevelsOfCyclesNestThroughSendableBuilders() async throws {
 		// The shape above: every type is one key of one component, whose declarations build alike, and each `Inner` beneath
 		// another is built for a `Sendable` wrapper, so every place beneath it is inside a `Sendable` scope. Laid out per
@@ -306,6 +312,7 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_foldsPlacesBeneathSendableBuilderByKey_whenOnlyRootOfNestedCyclesGeneratesMock() async throws {
 		// The shape above with only `Root` generating a mock: the mock root's own fold of its tree's `Sendable` names lays out
 		// the same component. Laid out per path beneath each `Inner` built for a `Sendable` wrapper, its places grew 2.8
@@ -341,6 +348,7 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 	private static let layerWidth = 5
 
 	/// The work of `steps`, by default the two steps the cycle check counts in, generating `fixtures`.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func work(of fixtures: [String], steps: [GenerationWork.Step] = [.promotingMockRoot, .foldingMockRootCycleErrorReach]) async throws -> [GenerationWork.Step: Int] {
 		let workTotals = GenerationWorkTotals()
 		try await GenerationWork.$observer.withValue(workTotals.observer) {

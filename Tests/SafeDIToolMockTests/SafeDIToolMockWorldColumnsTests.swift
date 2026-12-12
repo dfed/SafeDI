@@ -637,6 +637,7 @@ struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 
 	/// The one report the module's mock generation hands the columns' observer under node records and the worlds'
 	/// sharing, and the work of the columns' fold.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private static func columnsReport(
 		filesToDelete: inout [URL],
 		_ body: (inout [URL]) async throws -> some Any,

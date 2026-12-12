@@ -3129,7 +3129,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	/// as well, in the layout that walks `section` rather than one after it (`closingRowsToWalk`), and each world lays out
 	/// as the world built whole.
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_walksLeafInLayoutThatWalksChain_whenLeafReachesRowWalkingChainMakesLeaf() async throws {
 		var layoutCounts = [Int]()
 		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
@@ -5001,6 +5001,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	/// The work the mock worlds' pre-pass counts folding the pin columns and finding each world's pins, generating the
 	/// mocks of `pinFixture(rootCount:chainLength:)` with mock roots laid out from their records and sharing on, where a test
 	/// observes the sharing: only its report finds the pins (`MockWorldsSharing.pinsByWorld()`).
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func pinWork(rootCount: Int, chainLength: Int, observesSharing: Bool = true) async throws -> (foldingColumns: Int, findingPins: Int) {
 		let workTotals = GenerationWorkTotals()
 		var filesMade = [URL]()
@@ -5241,6 +5242,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 
 	/// What `body` returns, and how many times the type key laid a body out while it ran
 	/// (`GenerationWork.Step.layingOutTypeKeyViews`).
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private static func countingTypeKeyLayouts<Output>(_ body: () async throws -> Output) async throws -> (Output, Int) {
 		let workTotals = GenerationWorkTotals()
 		let output = try await GenerationWork.$observer.withValue(workTotals.observer) {

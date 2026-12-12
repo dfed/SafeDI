@@ -926,6 +926,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_spellsFillOnceForTwentyRootsLeftUnbuilt_whenEachRootsCallFillsBuilderWithConstant() async throws {
 		// Twenty roots, each left unbuilt, call `Screen`'s public mock and fill its builder of `Service` with `DefaultService`:
 		// the first root's lowering spells the fill's function, and every other root reads it from the module's call part.
@@ -992,6 +993,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_spellsCallsStatementsOnceForTwentyRootsLeftUnbuilt_whenEachRootMakesTheCall() async throws {
 		// Twenty roots, each left unbuilt, call `Screen`'s public mock and fill its builders of `Service` and `Logger`: the
 		// first root's lowering spells what the call declares before its guard, its fills' functions and its level
@@ -1132,6 +1134,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_makesCallsKeyOnceForTheModule_whenTwentyRootsMakeTheCall() async throws {
 		// Twenty roots, each left unbuilt, call `Screen`'s public mock and fill its two builders. Each root's lowering asks
 		// for the call's key where it claims the call, reads its stored part, spells the call in place and answers its
@@ -1243,6 +1246,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_judgesFillsOfOneCallOnceForTheModule_whenManyRootsMakeTheCall() async throws {
 		// Every root calls `Screen`'s mock with the same fill, whose tree holds a chain of constants. The module judges the
 		// call's fills once, beside its call part, so each root added answers for its filled call with the declarations of
@@ -1339,6 +1343,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_makesRecordFactsOnceForTheModule_whenManyRootsMakeOneCall() async throws {
 		// Every root calls `Screen`'s mock with the same fill, so the call and the fill's tree are records every root's world
 		// reaches. The module's mock graphs (the shared graph, each world's top graph, each world built whole to name a root)
@@ -1357,6 +1362,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_makesNoTopGraphBeforeNamesForWorldItsRootDoesNotRead_whenRootMakingNoCallIsMockedBesideRootsReadingTheirs() async throws {
 		// `Cache`'s mock makes no call, so its root reads no join while it is named: the batch before the naming makes the
 		// top graphs of the worlds whose roots read theirs and no other, so none is held through the naming for nothing.
@@ -1367,6 +1373,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_sharesFillFieldsAsPrefixesOncePerModule_whenRootsCallMockOfManyPlaces() async throws {
 		// Each root calls `Screen`'s mock, whose places are its `@Instantiated` services, each bound after the ones before
 		// it: the fill of place i binds the i places before it, so the fills' own lists hold the places squared. The module
@@ -1382,6 +1389,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_handsEachWorldsTopGraphToItsRootOnce_whenManyRootsLowerFromTheirWorlds() async throws {
 		// Each world's top graph is handed to its own root's lowering, once per module, so that no world's top graph is held
 		// once its root is lowered; no reader after the hand-out stands in for a world handed out.
@@ -1394,6 +1402,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_buildsOnlyTheWorldsAskedForInOneBatchEachInATaskOfItsOwn_whenManyRootsMakeOneCall() async throws {
 		// A world's top graph is made only where a reader before the rounds or a round asks for it: here each root, named
 		// answering its filled call from its world's join, asks for its own world, which the round that lays it out takes.
@@ -6654,6 +6663,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_foldsCapturesOfFilledCallsOncePerDeclaration_whenRootsHoldingSendableWrapperCallMockWhoseFillBuildsChain() async throws {
 		// Each of `roots` mock roots calls `Screen`'s public mock, whose hole `DefaultService` fills with a chain of `links`
 		// links, and holds a `SendableInstantiator`: each root asks its `Sendable` captures, which the module's fold answers
@@ -8305,6 +8315,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_buildsOneWorld_whenPublicMockHoldingHoleSitesIsLeftUnbuilt() async throws {
 		let modules = [
 			ModuleFixture(name: "Base", packageName: "basepkg", swiftFileContentByFilePath: ["Api.swift": """
@@ -8353,6 +8364,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test(arguments: [4, 8])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_buildsOneWorldPerPublicMock_whenEachPublicMockHoldsHoleSiteOfItsOwn(screenCount: Int) async throws {
 		// Each `Screen` holds a hole site of its own, which it binds from the builder its facts shape: each is left unbuilt,
 		// and the run builds one world per public mock, which its facts and its lowering both read, and no tree.
@@ -8392,6 +8404,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_laysOutRootFromRecords_whenPublicMocksFillReadsCallersOwnValue() async throws {
 		let modules = [
 			ModuleFixture(name: "Feat", packageName: "featpkg", swiftFileContentByFilePath: ["Home.swift": """
@@ -8793,6 +8806,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	/// The work by step of generating an app module of `rootCount` mock roots, each of which calls another module's public mock
 	/// `Screen`, whose `placeCount` places, one service each, the app fills.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func workOfRootsFillingPlaces(rootCount: Int, placeCount: Int) async throws -> [GenerationWork.Step: Int] {
 		let roots = (0..<rootCount).map { index in
 			"""
@@ -8860,6 +8874,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	/// What generating a module of `rootCount` mock roots, each calling `Screen`'s public mock with one fill, works: the record
 	/// facts made for the module, those a lowering made that the module's store lacked, the call dispatchers made, the top
 	/// graphs built in tasks of their own, and each root's skip report.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func workOfRootsMakingOneCall(rootCount: Int, mocksCache: Bool = false) async throws -> (made: Int, missing: Int, dispatchersMade: Int, topGraphsMade: Int, topGraphsBuiltInTasks: Int, topGraphBatches: Int, topGraphsMadeBeforeNames: Int, topGraphsMadeBeforeNamesRead: Int, rebuiltTopGraphInputs: Int, standingInForWorldsNotAdded: Int, topGraphsHandedOut: Int, reports: [MockRootTreeSkipReport]) {
 		let roots = (0..<rootCount).map { index in
 			"""
@@ -8966,6 +8981,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_makesCallsPlaceRecordOnceForTheModule_whenTwentyRootsMakeTheCall() async throws {
 		// Twenty roots, each left unbuilt, call `Screen`'s public mock and fill its two builders with equal inputs: the first
 		// root makes the record of the call's place, and every other root reads it from the module's call parts.
@@ -8978,6 +8994,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_readsCallsPlaceRecordOfAnotherRoot_whenRootMakesTheCallBeneathAChild() async throws {
 		// `Root1` makes the call beneath a child of its own, whose configuration its override is read from: the record
 		// reads its override from the configuration the body that places it hands, so both roots read one record.
@@ -8989,6 +9006,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_makesCallsPlaceRecordOfItsOwn_whenRootBuildsCallUnderAnotherLabel() async throws {
 		// The record's property and the names in scope where the call declares its fills follow the label the call is
 		// built as (`PublicMockCallInputs.Key.propertyLabel`, `ClosedCallKey`).
@@ -9000,6 +9018,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_makesCallsPlaceRecordOfItsOwn_whenRootNamesFilledBuilderApart() async throws {
 		// `Root1` forwards a value under the label of the builder `mock()` takes for `Service`'s places, so it names the
 		// builder apart, and the call hands the called builder that name (`FilledCallPlaceKey.FilledBuilder.builderName`).
@@ -9012,6 +9031,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_makesCallsPlaceRecordOfItsOwn_whenRootBuildsCallAsAnotherType() async throws {
 		// `Root1` builds the call as an instantiator of the called type: the record's property spells another type
 		// (`PublicMockCallInputs.Key.propertyType`).
@@ -9060,6 +9080,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	/// The files `roots`, each a mock root of the module `App` that calls `Screen`'s public mock, of module `Feed`, and fills
 	/// its builders of `Service` and `Logger`, generate, and how many records of a call's place they make
 	/// (`GenerationWork.Step.makingFilledCallPlaceRecord`). Every root is left unbuilt.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func placeRecordsMade(roots: [String], sharesMockWorlds: Bool) async throws -> (files: [String: String], recordsMade: Int) {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """

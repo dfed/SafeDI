@@ -2188,6 +2188,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 
 	/// Runs `generate` over `modules` under `integration`, where every module computes the plan of each public mock its mocks
 	/// call: module info's stored plans are dropped, and the SwiftPM plugin's flow stores none.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func planReads(of modules: [ModuleFixture], integration: MultiModuleIntegration) async throws -> PlanReads {
 		// One atomic count per module a run can name, known before the run; a run naming another module counts under
 		// `unlistedModule`, which then shows in the list the test compares.

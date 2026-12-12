@@ -38,9 +38,6 @@ struct PrelaidClass: Sendable {
 	/// The labels the class's function takes as parameters of what it reads from above, in its reads' order: the pass
 	/// decides this over every call of the class, so a label a row's own reads say it captures can be one of them.
 	let passedReadLabels: [String]
-	/// The labels the class's function captures of what it reads from above where the declaration is one the root's body
-	/// (class 0) makes, in its reads' order.
-	let rootCapturedReadLabels: [String]
 	/// The class each statement of the class's body calls, by statement, `nil` for a statement that calls none.
 	let calleeClasses: [Int?]
 	/// What the class's structural key starts with: a body a world reads itself that starts alike may share its class.
@@ -73,14 +70,6 @@ extension TypeKeyLayout {
 				isSendableOfItself: owner != 0 && membersByClass[owner].contains { bodies[$0].record?.isSendable == true },
 				parameters: owner == 0 ? [] : parameterSignature(ofClass: owner),
 				passedReadLabels: owner == 0 ? [] : reads[membersByClass[owner][0]].filter { outcomes[owner][$0] == .passed },
-				rootCapturedReadLabels: owner == 0 ? [] : reads[membersByClass[owner][0]].filter { label in
-					switch outcomes[owner][label] {
-					case let .captured(.statement(declaringOwner, _))?, let .captured(.forwarded(declaringOwner, _))?, let .captured(.read(declaringOwner, _))?:
-						declaringOwner == 0
-					case .captured(.none)?, .none?, .passed?, nil:
-						false
-					}
-				},
 				calleeClasses: statements(ofClass: owner).map(calleeClass(of:)),
 				header: owner == 0 ? nil : structuralHeader(of: firstMember),
 			)
