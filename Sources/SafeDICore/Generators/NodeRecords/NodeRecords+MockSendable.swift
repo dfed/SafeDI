@@ -464,8 +464,9 @@ extension NodeRecords {
 		}
 		guard world.isMockWorld, let built = builtRecord, built.isSendable || isWrapperSentToActor(declaration, in: world), hasConfigurationByDeclaration?[Int(declaration)] ?? true, !(slots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false) else { return nil }
 		// A node beneath a `@Sendable` function that captures its local reads its field of that local, and binds none of its own.
-		// A deliberate gap: a wrapper an actor is sent that a parent outside the function builds too is refused
-		// (`mockSendableRefusals(of:in:filledCalls:)`), since that parent's body binds no such local.
+		// A wrapper an actor is sent binds a local of its own in every parent's body, inside the function or outside it
+		// (`mockPlaceReadingFirstParentsIsLeftOut`); only a world that takes rows refuses one with several parents
+		// (`mockSendableRefusals(of:in:filledCalls:)`).
 		guard isWrapperSentToActor(declaration, in: world) || !readsCapturedLocalAsSendableNode(declaration, in: world, slots: slots) else { return nil }
 		// A call through which a public mock root passes a place up has no override (`publicMockCallInputs`).
 		guard !publicMockRootPassesPlaceUp(through: declaration, in: world) else { return nil }
