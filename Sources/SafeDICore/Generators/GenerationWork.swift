@@ -314,6 +314,10 @@ public struct GenerationWork: Sendable {
 		/// edge the one walk of the world's graph visits, each key a call adds or resolves, and each key a summary hands its
 		/// parent. A node stands for every place of its declaration, so the declarations and the keys count, not the paths.
 		case foldingFillSendability
+		/// Finding which declarations some route builds inside a `@Sendable` function beneath a seam call's fill
+		/// (`TypeFactsGraph.buildsInsideSendableFunctionBeneathFill`): each fill edge it starts from and each edge it follows.
+		/// Each node is entered at most twice, so the edges count, not the paths.
+		case foldingSendableFunctionsBeneathFills
 		/// Finding which fills of a world's calls generate code and lead to a place (`TypeFactsDrawnFills`): each node and
 		/// edge the one walk of the world's graph visits, each fill a call passes, each fill the worklist marks, and each
 		/// re-entry of a key it hands on. Each fill is marked at most once, so the fills and the re-entries count, not the
@@ -454,12 +458,11 @@ public struct GenerationWork: Sendable {
 		/// A mock root none of whose children reaches one walks nothing, so layers of builders that link back up cost their
 		/// records and edges, not their paths.
 		case findingMockRootCycleErrorSites
-		/// Solving the parameters of the functions lazy cycles close on (`TypeFactsGraph.cycleFunctionParameters(in:)`): each
-		/// declaration and edge the dominator tree, the edges' kinds, the walk from the root and the loops visit, each time
-		/// the worklist works out what a declaration receives, each function each pass reads, and each declaration a closing
-		/// call's pass reads. Each fact is one per declaration, so layers of builders that each build both builders of the
-		/// next layer inside one cycle count their declarations and edges; keyed by the members of a cycle above each place,
-		/// the places were one per route through the layers.
+		/// Walking the declarations and the bodies of the functions lazy cycles close on (`TypeFactsGraph.cycleFunctionParameters(in:)`):
+		/// each place the walk from the root meets, and each state each pass's walk of a function's body visits. A place
+		/// keeps only the members above it that a call beneath can close on, and a body visits each state once, so layers
+		/// of builders that each build both builders of the next layer inside one cycle count their declarations; keyed by
+		/// every member above and by the labels declared above, places and states were one per path.
 		case walkingCycleFunctionBodies
 		/// Solving a world's per-caller table (`TypeFactsGraph.callerTable(over:closingEdges:)`): each read of each variant
 		/// given its cell, each source of each call and loop re-entry offered, each closing call's read joined to the cell of
@@ -681,7 +684,7 @@ public struct GenerationWork: Sendable {
 		/// each node once, as a whole mock world answers its nodes ahead of its walk.
 		case climbingToSendableNodeHandedItsConfiguration
 		/// Finding whether a mock root's node is built in a `@Sendable` function or beneath one
-		/// (`NodeRecords.reachedInsideSendableFunctionAnswers(in:)`), folded for every declaration at once: each declaration,
+		/// (`NodeRecords.reachedInsideAnswers(in:)`), folded for every declaration at once: each declaration,
 		/// each of its parent edges, and each source handed down an edge, at most two per declaration.
 		case findingAncestorsBuiltInSendableFunction
 		/// Finding the locals of a mock root's children that capture their own overrides local
