@@ -13019,4 +13019,161 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#endif
 		""")
 	}
+
+	/// `T0`, the mock root, builds `T3` lazily as `t3` and through `t3Builder`. `T3`, `T2` and `T8` make each other's builders
+	/// again in a loop, and `T4`, beneath `T2` and `T8`, receives `t3` only if available: beneath the lazy `t3`, still being
+	/// built, it receives `nil`, and beneath `t3Builder` the lazy `t3`, as 2.4.5's mock hands it, though the loop's functions
+	/// serve both.
+	@Test
+	mutating func mock_passesNilBeneathLazyInstanceAndThatInstanceBeneathBuilder_whenMockRootBuildsLoopMemberLazilyAndThroughBuilder() async throws {
+		let fixture = [
+			"All.swift": """
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class T0: Instantiable {
+			    public init(t3: LazilyInstantiated<T3>, t3Builder: Instantiator<T3>) { self.t3 = t3; self.t3Builder = t3Builder }
+			    @Instantiated let t3: LazilyInstantiated<T3>
+			    @Instantiated let t3Builder: Instantiator<T3>
+			}
+
+			@Instantiable(generateMock: true)
+			public final class T2: Instantiable {
+			    public init(t4Builder: Instantiator<T4>, t3Builder: Instantiator<T3>) { self.t4Builder = t4Builder; self.t3Builder = t3Builder }
+			    @Instantiated let t4Builder: Instantiator<T4>
+			    @Instantiated let t3Builder: Instantiator<T3>
+			}
+
+			@Instantiable(generateMock: true)
+			public final class T3: Instantiable {
+			    public init(t2Builder: Instantiator<T2>, t8Builder: Instantiator<T8>) { self.t2Builder = t2Builder; self.t8Builder = t8Builder }
+			    @Instantiated let t2Builder: Instantiator<T2>
+			    @Instantiated let t8Builder: Instantiator<T8>
+			}
+
+			@Instantiable(generateMock: true)
+			public final class T8: Instantiable {
+			    public init(t3Builder: Instantiator<T3>, t4Builder: Instantiator<T4>) { self.t3Builder = t3Builder; self.t4Builder = t4Builder }
+			    @Instantiated let t3Builder: Instantiator<T3>
+			    @Instantiated let t4Builder: Instantiator<T4>
+			}
+
+			@Instantiable(generateMock: true)
+			public final class T4: Instantiable {
+			    public init(t3: T3?, t2Builder: Instantiator<T2>, t8Builder: Instantiator<T8>) { self.t3 = t3; self.t2Builder = t2Builder; self.t8Builder = t8Builder }
+			    @Received(onlyIfAvailable: true) let t3: T3?
+			    @Received let t2Builder: Instantiator<T2>
+			    @Received let t8Builder: Instantiator<T8>
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true, true, true, true])
+		#expect(output.mockFiles["T0+SafeDIMock.swift"] == """
+		PENDING
+		""")
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "T4 beneath the lazy t3’s T2 receives nothing", expression: "T0.mock().t3.instance.t2Builder.instantiate().t4Builder.instantiate().t3 == nil"),
+				DifferentialValueProbe(name: "T4 beneath the lazy t3’s T8 receives nothing", expression: "T0.mock().t3.instance.t8Builder.instantiate().t4Builder.instantiate().t3 == nil"),
+				DifferentialValueProbe(name: "T4 beneath a T3 the lazy t3’s T8 builds receives nothing", expression: "T0.mock().t3.instance.t8Builder.instantiate().t3Builder.instantiate().t2Builder.instantiate().t4Builder.instantiate().t3 == nil"),
+				DifferentialValueProbe(name: "T4 beneath the builder’s T2 receives the lazy t3", expression: "{ let t0 = T0.mock(); return t0.t3Builder.instantiate().t2Builder.instantiate().t4Builder.instantiate().t3 === t0.t3.instance }()"),
+				DifferentialValueProbe(name: "T4 beneath the builder’s T8 receives the lazy t3", expression: "{ let t0 = T0.mock(); return t0.t3Builder.instantiate().t8Builder.instantiate().t4Builder.instantiate().t3 === t0.t3.instance }()"),
+				DifferentialValueProbe(name: "T4 beneath a T3 the builder’s T8 builds receives the lazy t3", expression: "{ let t0 = T0.mock(); return t0.t3Builder.instantiate().t8Builder.instantiate().t3Builder.instantiate().t2Builder.instantiate().t4Builder.instantiate().t3 === t0.t3.instance }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe T4 beneath the lazy t3’s T2 receives nothing
+		Bool true
+		probe T4 beneath the lazy t3’s T8 receives nothing
+		Bool true
+		probe T4 beneath a T3 the lazy t3’s T8 builds receives nothing
+		Bool true
+		probe T4 beneath the builder’s T2 receives the lazy t3
+		Bool true
+		probe T4 beneath the builder’s T8 receives the lazy t3
+		Bool true
+		probe T4 beneath a T3 the builder’s T8 builds receives the lazy t3
+		Bool true
+
+		""")
+	}
+
+	/// `Hub`, the home of a loop of `@Sendable` builders through `Panel`, builds the `gadget` `Panel` receives, and `Badge`
+	/// receives `Panel`'s builder only if available, so its function makes `Panel` again through `Panel`'s `_received` function.
+	/// `Panel`'s function serves `Hub` built by `App` and `Hub` made again beneath `Panel`, which build `gadget` apart, so the
+	/// `_received` function takes `gadget` from each call, and `Badge`'s rebinding hands it the `gadget` its own body sees, as
+	/// 2.4.5's nested functions read it.
+	@Test
+	mutating func mock_handsEachLevelsValueToMemberThroughMatesRebinding_whenMateRebindsMemberWhoseFunctionTakesValueItsHomeBuilds() async throws {
+		let fixture = [
+			"All.swift": """
+			@Instantiable(generateMock: true)
+			public final class Hub: Instantiable, Sendable {
+			    public init(gadget: Gadget, panelBuilder: SendableInstantiator<Panel>, badgeBuilder: SendableInstantiator<Badge>) { self.gadget = gadget; self.panelBuilder = panelBuilder; self.badgeBuilder = badgeBuilder }
+			    @Instantiated let gadget: Gadget
+			    @Instantiated let panelBuilder: SendableInstantiator<Panel>
+			    @Instantiated let badgeBuilder: SendableInstantiator<Badge>
+			}
+			@Instantiable
+			public final class Panel: Instantiable, Sendable {
+			    public init(hubBuilder: SendableInstantiator<Hub>, badgeBuilder: SendableInstantiator<Badge>, gadget: Gadget) { self.hubBuilder = hubBuilder; self.badgeBuilder = badgeBuilder; self.gadget = gadget }
+			    @Instantiated let hubBuilder: SendableInstantiator<Hub>
+			    @Received let badgeBuilder: SendableInstantiator<Badge>
+			    @Received let gadget: Gadget
+			}
+			@Instantiable
+			public final class Badge: Instantiable, Sendable {
+			    public init(panelBuilder: SendableInstantiator<Panel>?) { self.panelBuilder = panelBuilder }
+			    @Received(onlyIfAvailable: true) let panelBuilder: SendableInstantiator<Panel>?
+			}
+			@Instantiable
+			public final class Gadget: Instantiable, Sendable {
+			    public init() {  }
+			}
+			@Instantiable(generateMock: true)
+			public final class App: Instantiable, Sendable {
+			    public init(hub: Hub) { self.hub = hub }
+			    @Instantiated let hub: Hub
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true])
+		#expect(output.mockFiles["App+SafeDIMock.swift"] == """
+		PENDING
+		""")
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "Panel beneath App’s Hub receives that Hub’s gadget", expression: "{ let hub = App.mock().hub; return hub.panelBuilder.instantiate().gadget === hub.gadget }()"),
+				DifferentialValueProbe(name: "Panel beneath a Hub made again receives that Hub’s gadget", expression: "{ let again = App.mock().hub.panelBuilder.instantiate().hubBuilder.instantiate(); return again.panelBuilder.instantiate().gadget === again.gadget }()"),
+				DifferentialValueProbe(name: "Panel Badge makes again receives its Hub’s gadget", expression: "{ let hub = App.mock().hub; return hub.badgeBuilder.instantiate().panelBuilder?.instantiate().gadget === hub.gadget }()"),
+				DifferentialValueProbe(name: "Panel Badge makes again beneath a Hub made again receives that Hub’s gadget", expression: "{ let again = App.mock().hub.panelBuilder.instantiate().hubBuilder.instantiate(); return again.badgeBuilder.instantiate().panelBuilder?.instantiate().gadget === again.gadget }()"),
+				DifferentialValueProbe(name: "Panel beneath Hub’s own mock receives its gadget", expression: "{ let hub = Hub.mock(); return hub.badgeBuilder.instantiate().panelBuilder?.instantiate().gadget === hub.gadget }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe Panel beneath App’s Hub receives that Hub’s gadget
+		Bool true
+		probe Panel beneath a Hub made again receives that Hub’s gadget
+		Bool true
+		probe Panel Badge makes again receives its Hub’s gadget
+		Bool true
+		probe Panel Badge makes again beneath a Hub made again receives that Hub’s gadget
+		Bool true
+		probe Panel beneath Hub’s own mock receives its gadget
+		Bool true
+
+		""")
+	}
 }

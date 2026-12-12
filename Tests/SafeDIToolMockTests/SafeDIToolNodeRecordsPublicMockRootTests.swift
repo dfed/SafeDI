@@ -9410,4 +9410,224 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		""")
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
+
+	/// `Library`'s public mock takes the builders of `Page` and `Note` that `Reader`'s `Page` receives, and `Writer` builds its
+	/// own of both. `Page` and `Note` make each other's builder again, so the functions of both serve `Writer`'s builders and
+	/// the mock root's: beneath `Writer`, each makes `Writer`'s own builder again, never the one `mock()` is passed, as 2.4.5's
+	/// mock builds them.
+	@Test
+	mutating func mock_handsEachParentsOwnBuilderToPromotedLoopMember_whenAnotherParentBuildsTheMembersAndTheMockRootTakesTheirBuilders() async throws {
+		let fixture = [
+			"Library.swift": """
+			@Instantiable(generateMock: .public)
+			public final class Library: Instantiable {
+			    public init(writer: Writer, reader: Reader) {
+			        self.writer = writer
+			        self.reader = reader
+			    }
+
+			    @Instantiated let writer: Writer
+			    @Instantiated let reader: Reader
+			}
+			""",
+			"Reader.swift": """
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(page: Page) {
+			        self.page = page
+			    }
+
+			    @Instantiated let page: Page
+			}
+			""",
+			"Writer.swift": """
+			@Instantiable
+			public final class Writer: Instantiable {
+			    public init(pageBuilder: Instantiator<Page>, noteBuilder: Instantiator<Note>) {
+			        self.pageBuilder = pageBuilder
+			        self.noteBuilder = noteBuilder
+			    }
+
+			    @Instantiated let pageBuilder: Instantiator<Page>
+			    @Instantiated let noteBuilder: Instantiator<Note>
+			}
+			""",
+			"Page.swift": """
+			@Instantiable
+			public final class Page: Instantiable {
+			    public init(pageBuilder: Instantiator<Page>, noteBuilder: Instantiator<Note>) {
+			        self.pageBuilder = pageBuilder
+			        self.noteBuilder = noteBuilder
+			    }
+
+			    @Received let pageBuilder: Instantiator<Page>
+			    @Received let noteBuilder: Instantiator<Note>
+			}
+			""",
+			"Note.swift": """
+			@Instantiable
+			public final class Note: Instantiable {
+			    public init(pageBuilder: Instantiator<Page>) {
+			        self.pageBuilder = pageBuilder
+			    }
+
+			    @Received let pageBuilder: Instantiator<Page>
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Library+SafeDIMock.swift"] == """
+		PENDING
+		""")
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "Reader’s page reads the passed builder", expression: "{ () -> Bool in let made = Library.mock().reader.page; let page = Instantiator<Page> { made }; let library = Library.mock(pageBuilder: page); return library.reader.page.pageBuilder === page }()"),
+				DifferentialValueProbe(name: "Writer’s page makes Writer’s builder again", expression: "{ () -> Bool in let made = Library.mock().reader.page; let page = Instantiator<Page> { made }; let library = Library.mock(pageBuilder: page); let writer = library.writer; return writer.pageBuilder.instantiate().pageBuilder.instantiate() !== made }()"),
+				DifferentialValueProbe(name: "Writer’s note makes Writer’s builder again", expression: "{ () -> Bool in let made = Library.mock().reader.page; let page = Instantiator<Page> { made }; let library = Library.mock(pageBuilder: page); return library.writer.noteBuilder.instantiate().pageBuilder.instantiate() !== made }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe Reader’s page reads the passed builder
+		Bool true
+		probe Writer’s page makes Writer’s builder again
+		Bool true
+		probe Writer’s note makes Writer’s builder again
+		Bool true
+
+		""")
+	}
+
+	/// `Two`'s public mock takes a scoped builder of the `Engine` that `One` instantiates beneath `X`, which `Two` reaches through
+	/// `Y` and through `Z`, and both build `Two` again. Each `One` asks the builder through the scope its own caller reached it
+	/// by, as 2.4.5's mock asks it: a `Two` built again beneath `Y` hands on the scope it was reached through, and one built
+	/// through `Z`'s `two` asks that scope.
+	@Test
+	mutating func mock_asksEachScopeItsCallerReached_whenTypeBuildsPublicMockRootAgainThroughTwoPathsOfALoop() async throws {
+		let fixture = [
+			"All.swift": """
+			public final class Engine {}
+
+			@Instantiable
+			public final class Toolbox: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(x: Instantiator<X>, z: Instantiator<Z>) {
+			        self.x = x
+			        self.z = z
+			    }
+
+			    @Instantiated let x: Instantiator<X>
+			    @Instantiated let z: Instantiator<Z>
+			}
+
+			@Instantiable
+			public final class X: Instantiable {
+			    public init(two: Instantiator<Two>, one: Instantiator<One>) {
+			        self.two = two
+			        self.one = one
+			    }
+
+			    @Instantiated let two: Instantiator<Two>
+			    @Instantiated let one: Instantiator<One>
+			}
+
+			@Instantiable
+			public final class Z: Instantiable {
+			    public init(two: Instantiator<Two>, x: Instantiator<X>) {
+			        self.two = two
+			        self.x = x
+			    }
+
+			    @Instantiated let two: Instantiator<Two>
+			    @Instantiated let x: Instantiator<X>
+			}
+
+			@Instantiable
+			public final class Y: Instantiable {
+			    public init(x: Instantiator<X>) {
+			        self.x = x
+			    }
+
+			    @Instantiated let x: Instantiator<X>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Two: Instantiable {
+			    public init(y: Instantiator<Y>, z: Instantiator<Z>, engine: Toolbox) {
+			        self.y = y
+			        self.z = z
+			        self.engine = engine
+			    }
+
+			    @Instantiated let y: Instantiator<Y>
+			    @Instantiated let z: Instantiator<Z>
+			    @Instantiated let engine: Toolbox
+			}
+
+			@Instantiable
+			public final class One: Instantiable {
+			    public init(engine: Engine) {
+			        self.engine = engine
+			    }
+
+			    @Instantiated let engine: Engine
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true])
+		#expect(output.mockFiles["Two+SafeDIMock.swift"] == """
+		PENDING
+		""")
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "the scope One’s engine is asked through beneath y.x.one", expression: "{ () -> String in final class Paths { var paths = [String]() }; let paths = Paths(); func make(_ path: String) -> Two.SafeDIMockScope_Engine.__safeDI_Builder<Engine> { .init(y: { _ in .init(x: { _ in .init(two: { _ in make(path + \".y.x.two\") }, one: { _ in .init(engine: { _ in paths.paths.append(path + \".y.x.one\"); return Engine() }) }) }) }, z: { _ in .init(two: { _ in make(path + \".z.two\") }, x: { _ in .init(two: { _ in make(path + \".z.x.two\") }, one: { _ in .init(engine: { _ in paths.paths.append(path + \".z.x.one\"); return Engine() }) }) }) }) }; let two = Two.__safeDI_mock(engineBuilder: make(\"\")); _ = two.y.instantiate().x.instantiate().one.instantiate(); return paths.paths.joined(separator: \" \") }()"),
+				DifferentialValueProbe(name: "the scope One’s engine is asked through beneath z.x.one", expression: "{ () -> String in final class Paths { var paths = [String]() }; let paths = Paths(); func make(_ path: String) -> Two.SafeDIMockScope_Engine.__safeDI_Builder<Engine> { .init(y: { _ in .init(x: { _ in .init(two: { _ in make(path + \".y.x.two\") }, one: { _ in .init(engine: { _ in paths.paths.append(path + \".y.x.one\"); return Engine() }) }) }) }, z: { _ in .init(two: { _ in make(path + \".z.two\") }, x: { _ in .init(two: { _ in make(path + \".z.x.two\") }, one: { _ in .init(engine: { _ in paths.paths.append(path + \".z.x.one\"); return Engine() }) }) }) }) }; let two = Two.__safeDI_mock(engineBuilder: make(\"\")); _ = two.z.instantiate().x.instantiate().one.instantiate(); return paths.paths.joined(separator: \" \") }()"),
+				DifferentialValueProbe(name: "the scope One’s engine is asked through beneath z.two.y.x.one", expression: "{ () -> String in final class Paths { var paths = [String]() }; let paths = Paths(); func make(_ path: String) -> Two.SafeDIMockScope_Engine.__safeDI_Builder<Engine> { .init(y: { _ in .init(x: { _ in .init(two: { _ in make(path + \".y.x.two\") }, one: { _ in .init(engine: { _ in paths.paths.append(path + \".y.x.one\"); return Engine() }) }) }) }, z: { _ in .init(two: { _ in make(path + \".z.two\") }, x: { _ in .init(two: { _ in make(path + \".z.x.two\") }, one: { _ in .init(engine: { _ in paths.paths.append(path + \".z.x.one\"); return Engine() }) }) }) }) }; let two = Two.__safeDI_mock(engineBuilder: make(\"\")); _ = two.z.instantiate().two.instantiate().y.instantiate().x.instantiate().one.instantiate(); return paths.paths.joined(separator: \" \") }()"),
+				DifferentialValueProbe(name: "the scope One’s engine is asked through beneath y.x.two.y.x.one", expression: "{ () -> String in final class Paths { var paths = [String]() }; let paths = Paths(); func make(_ path: String) -> Two.SafeDIMockScope_Engine.__safeDI_Builder<Engine> { .init(y: { _ in .init(x: { _ in .init(two: { _ in make(path + \".y.x.two\") }, one: { _ in .init(engine: { _ in paths.paths.append(path + \".y.x.one\"); return Engine() }) }) }) }, z: { _ in .init(two: { _ in make(path + \".z.two\") }, x: { _ in .init(two: { _ in make(path + \".z.x.two\") }, one: { _ in .init(engine: { _ in paths.paths.append(path + \".z.x.one\"); return Engine() }) }) }) }) }; let two = Two.__safeDI_mock(engineBuilder: make(\"\")); _ = two.y.instantiate().x.instantiate().two.instantiate().y.instantiate().x.instantiate().one.instantiate(); return paths.paths.joined(separator: \" \") }()"),
+				DifferentialValueProbe(name: "the scope One’s engine is asked through beneath y.x.two.z.x.one", expression: "{ () -> String in final class Paths { var paths = [String]() }; let paths = Paths(); func make(_ path: String) -> Two.SafeDIMockScope_Engine.__safeDI_Builder<Engine> { .init(y: { _ in .init(x: { _ in .init(two: { _ in make(path + \".y.x.two\") }, one: { _ in .init(engine: { _ in paths.paths.append(path + \".y.x.one\"); return Engine() }) }) }) }, z: { _ in .init(two: { _ in make(path + \".z.two\") }, x: { _ in .init(two: { _ in make(path + \".z.x.two\") }, one: { _ in .init(engine: { _ in paths.paths.append(path + \".z.x.one\"); return Engine() }) }) }) }) }; let two = Two.__safeDI_mock(engineBuilder: make(\"\")); _ = two.y.instantiate().x.instantiate().two.instantiate().z.instantiate().x.instantiate().one.instantiate(); return paths.paths.joined(separator: \" \") }()"),
+				DifferentialValueProbe(name: "the scope One’s engine is asked through beneath y.x.two.z.two.y.x.one", expression: "{ () -> String in final class Paths { var paths = [String]() }; let paths = Paths(); func make(_ path: String) -> Two.SafeDIMockScope_Engine.__safeDI_Builder<Engine> { .init(y: { _ in .init(x: { _ in .init(two: { _ in make(path + \".y.x.two\") }, one: { _ in .init(engine: { _ in paths.paths.append(path + \".y.x.one\"); return Engine() }) }) }) }, z: { _ in .init(two: { _ in make(path + \".z.two\") }, x: { _ in .init(two: { _ in make(path + \".z.x.two\") }, one: { _ in .init(engine: { _ in paths.paths.append(path + \".z.x.one\"); return Engine() }) }) }) }) }; let two = Two.__safeDI_mock(engineBuilder: make(\"\")); _ = two.y.instantiate().x.instantiate().two.instantiate().z.instantiate().two.instantiate().y.instantiate().x.instantiate().one.instantiate(); return paths.paths.joined(separator: \" \") }()"),
+				DifferentialValueProbe(name: "the scope One’s engine is asked through beneath z.x.two.z.x.one", expression: "{ () -> String in final class Paths { var paths = [String]() }; let paths = Paths(); func make(_ path: String) -> Two.SafeDIMockScope_Engine.__safeDI_Builder<Engine> { .init(y: { _ in .init(x: { _ in .init(two: { _ in make(path + \".y.x.two\") }, one: { _ in .init(engine: { _ in paths.paths.append(path + \".y.x.one\"); return Engine() }) }) }) }, z: { _ in .init(two: { _ in make(path + \".z.two\") }, x: { _ in .init(two: { _ in make(path + \".z.x.two\") }, one: { _ in .init(engine: { _ in paths.paths.append(path + \".z.x.one\"); return Engine() }) }) }) }) }; let two = Two.__safeDI_mock(engineBuilder: make(\"\")); _ = two.z.instantiate().x.instantiate().two.instantiate().z.instantiate().x.instantiate().one.instantiate(); return paths.paths.joined(separator: \" \") }()"),
+				DifferentialValueProbe(name: "the scope One’s engine is asked through beneath z.two.y.x.two.y.x.one", expression: "{ () -> String in final class Paths { var paths = [String]() }; let paths = Paths(); func make(_ path: String) -> Two.SafeDIMockScope_Engine.__safeDI_Builder<Engine> { .init(y: { _ in .init(x: { _ in .init(two: { _ in make(path + \".y.x.two\") }, one: { _ in .init(engine: { _ in paths.paths.append(path + \".y.x.one\"); return Engine() }) }) }) }, z: { _ in .init(two: { _ in make(path + \".z.two\") }, x: { _ in .init(two: { _ in make(path + \".z.x.two\") }, one: { _ in .init(engine: { _ in paths.paths.append(path + \".z.x.one\"); return Engine() }) }) }) }) }; let two = Two.__safeDI_mock(engineBuilder: make(\"\")); _ = two.z.instantiate().two.instantiate().y.instantiate().x.instantiate().two.instantiate().y.instantiate().x.instantiate().one.instantiate(); return paths.paths.joined(separator: \" \") }()"),
+				DifferentialValueProbe(name: "the scope One’s engine is asked through beneath z.two.z.x.one", expression: "{ () -> String in final class Paths { var paths = [String]() }; let paths = Paths(); func make(_ path: String) -> Two.SafeDIMockScope_Engine.__safeDI_Builder<Engine> { .init(y: { _ in .init(x: { _ in .init(two: { _ in make(path + \".y.x.two\") }, one: { _ in .init(engine: { _ in paths.paths.append(path + \".y.x.one\"); return Engine() }) }) }) }, z: { _ in .init(two: { _ in make(path + \".z.two\") }, x: { _ in .init(two: { _ in make(path + \".z.x.two\") }, one: { _ in .init(engine: { _ in paths.paths.append(path + \".z.x.one\"); return Engine() }) }) }) }) }; let two = Two.__safeDI_mock(engineBuilder: make(\"\")); _ = two.z.instantiate().two.instantiate().z.instantiate().x.instantiate().one.instantiate(); return paths.paths.joined(separator: \" \") }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe the scope One’s engine is asked through beneath y.x.one
+		String ".y.x.one"
+		probe the scope One’s engine is asked through beneath z.x.one
+		String ".z.x.one"
+		probe the scope One’s engine is asked through beneath z.two.y.x.one
+		String ".z.two.y.x.one"
+		probe the scope One’s engine is asked through beneath y.x.two.y.x.one
+		String ".y.x.one"
+		probe the scope One’s engine is asked through beneath y.x.two.z.x.one
+		String ".y.x.one"
+		probe the scope One’s engine is asked through beneath y.x.two.z.two.y.x.one
+		String ".y.x.one"
+		probe the scope One’s engine is asked through beneath z.x.two.z.x.one
+		String ".z.x.one"
+		probe the scope One’s engine is asked through beneath z.two.y.x.two.y.x.one
+		String ".z.two.y.x.one"
+		probe the scope One’s engine is asked through beneath z.two.z.x.one
+		String ".z.x.one"
+
+		""")
+	}
 }
