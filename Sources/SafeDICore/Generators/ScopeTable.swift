@@ -106,6 +106,9 @@ final class ScopeRecord: Sendable {
 	/// `propertiesToGenerate`. Interned once, when the record is made, so that a world reads the type an alias or a hole
 	/// builds by its ID and hashes no value for it.
 	let instantiatedTypeIDs: [TypeID]
+	/// The aliases of `propertiesToGenerate` that receive a label under that same label (`fulfilledByDependencyNamed:` its
+	/// own label), which declare nothing new. Found once, when the record is made, for every world that reads the record.
+	let receivesOfOwnLabel: Set<Property>
 	/// See `Scope.holeArguments`.
 	let holeArguments: [HoleArgument]
 	/// The labels a fill of each place the call fills reads of the caller's scope on some route of an inner seam's enum
@@ -182,6 +185,15 @@ final class ScopeRecord: Sendable {
 		return nil
 	}
 
+	/// The aliases among `propertiesToGenerate` that receive a label under that same label.
+	private static func receivesOfOwnLabel(among propertiesToGenerate: [PropertyToGenerate]) -> Set<Property> {
+		var receivesOfOwnLabel = Set<Property>()
+		for case let .aliased(property, fulfillingProperty, _, _, _) in propertiesToGenerate where fulfillingProperty.label == property.label {
+			receivesOfOwnLabel.insert(property)
+		}
+		return receivesOfOwnLabel
+	}
+
 	/// The record of a mock root made from its promotion plan, as `init(freezing:concreteTypeID:propertiesToGenerate:instantiatedTypeIDs:holeArguments:)`
 	/// makes it from the mock root's `Scope`: a mock root calls no other tree and is built, so
 	/// every field a call or a production tree sets is empty, and every field `Scope` computes on first read is computed
@@ -195,6 +207,7 @@ final class ScopeRecord: Sendable {
 		publicMockCall = nil
 		self.propertiesToGenerate = propertiesToGenerate
 		self.instantiatedTypeIDs = instantiatedTypeIDs
+		receivesOfOwnLabel = Self.receivesOfOwnLabel(among: propertiesToGenerate)
 		holeArguments = []
 		labelsSomeInnerRouteLacksBySite = [:]
 		caseFieldsByCaseKey = [:]
@@ -260,6 +273,7 @@ final class ScopeRecord: Sendable {
 		publicMockCall = scope.publicMockCall
 		self.propertiesToGenerate = propertiesToGenerate
 		self.instantiatedTypeIDs = instantiatedTypeIDs
+		receivesOfOwnLabel = Self.receivesOfOwnLabel(among: propertiesToGenerate)
 		self.holeArguments = holeArguments
 		// Only a call that passes a fill reads either column, so only its record finds them: every other record makes neither
 		// the inner seams' readers nor the called seam's place query.
