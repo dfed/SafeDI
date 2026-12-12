@@ -58,7 +58,7 @@ extension TypeKeyLayout {
 	/// and take what they read of the body from their callers (`labelsTakenFromCallers(byCallingFunctionOf:)`), which
 	/// their binding hands them. A fixed point over `callSitesByClass`: each class joins at most once.
 	func callingFunctionClassesCalledFromFunctionsDeclaredWhereEveryFunctionIs() -> Set<Int> {
-		var declared = Set<Int>()
+		var declared = callingFunctionClassesOutOfSightOfCallers
 		var changed = true
 		while changed {
 			changed = false
@@ -127,6 +127,9 @@ extension TypeKeyLayout {
 			}
 		}
 		callingFunctionClassesDeclaredForTheirCallers = callingFunctionClassesCalledFromFunctionsDeclaredWhereEveryFunctionIs()
+		hoistedFunctions = [:]
+		attachedFunction = [:]
+		loopMembersDeclaredAsThePathKeyDoes = []
 		let componentByClass = ScopeGenerator.stronglyConnectedComponents(of: calleesByClass)
 		var classesByComponent = [Int: [Int]]()
 		for owner in 1..<max(classCount, 1) {
@@ -255,7 +258,32 @@ extension TypeKeyLayout {
 				return lhsFirst == rhsFirst ? lhs < rhs : lhsFirst < rhsFirst
 			}
 		}
+		// A function a statement of a body declares is seen only inside that body. A call of it made in a function the
+		// placement declares outside that body, such as a cycle's function declared in the root's body, would find another
+		// function of its name, or none: such a function is declared where every function is too, and takes from its
+		// callers what it reads of the body (`labelsTakenFromCallers(byCallingFunctionOf:)`), as one a function declared
+		// there calls is. Each pass declares at least one more so, so the passes end within one per class.
+		let outOfSight = callingFunctionClassesOutOfSight(among: callingFunctionClasses)
+		guard outOfSight.isEmpty else {
+			callingFunctionClassesOutOfSightOfCallers.formUnion(outOfSight)
+			return computePlacement()
+		}
 		return true
+	}
+
+	/// The classes among `callingFunctionClasses`, each placed at its members' statements, that a call made in a function
+	/// placed outside every body that holds such a statement calls.
+	func callingFunctionClassesOutOfSight(among callingFunctionClasses: [Int]) -> [Int] {
+		callingFunctionClasses.filter { owner in
+			let declaringClasses = Set(membersByClass[owner].map { classByBody[bodies[$0].parent] })
+			return callSitesByClass[owner].contains { site in
+				var current = site.owner
+				while !declaringClasses.contains(current), current != 0 {
+					current = placementOwner[current]
+				}
+				return !declaringClasses.contains(current)
+			}
+		}
 	}
 
 	/// The member of `members`, a component of the calls between classes, that a body outside it calls, and each other

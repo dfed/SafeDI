@@ -139,8 +139,20 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			            return Holder(tag: tag, pingBuilder: pingBuilder, flow: flow)
 			        }
 			        @Sendable nonisolated func __safeDI_flow(tag: Tag) -> Flow {
+			            func __safeDI_aBuilder_received(tag: Tag) -> A {
+			                let bBuilder = Instantiator<B> {
+			                    __safeDI_bBuilder_received(tag: tag)
+			                }
+			                return __safeDI_aBuilder(bBuilder: bBuilder)
+			            }
 			            let aBuilder = Instantiator<A> {
 			                __safeDI_aBuilder_received(tag: tag)
+			            }
+			            func __safeDI_bBuilder_received(tag: Tag) -> B {
+			                let aBuilder = Instantiator<A> {
+			                    __safeDI_aBuilder_received(tag: tag)
+			                }
+			                return __safeDI_bBuilder(aBuilder: aBuilder, tag: tag)
 			            }
 			            let bBuilder = Instantiator<B> {
 			                __safeDI_bBuilder_received(tag: tag)
@@ -150,44 +162,32 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			        @Sendable nonisolated func __safeDI_aBuilder(bBuilder: Instantiator<B>) -> A {
 			            A(bBuilder: bBuilder)
 			        }
-			        @Sendable nonisolated func __safeDI_aBuilder_received(tag: Tag) -> A {
-			            let bBuilder = Instantiator<B> {
-			                __safeDI_bBuilder_received(tag: tag)
-			            }
-			            return __safeDI_aBuilder(bBuilder: bBuilder)
-			        }
-			        @Sendable nonisolated func __safeDI_bBuilder_received(tag: Tag) -> B {
-			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder_received(tag: tag)
-			            }
-			            return __safeDI_bBuilder(aBuilder: aBuilder, tag: tag)
-			        }
 			        @Sendable nonisolated func __safeDI_bBuilder(aBuilder: Instantiator<A>, tag: Tag) -> B {
 			            B(aBuilder: aBuilder, tag: tag)
 			        }
 			        func __safeDI_flow_(tag: Tag) -> Flow {
+			            func __safeDI_aBuilder_received(tag: Tag) -> A {
+			                let bBuilder = Instantiator<B> {
+			                    __safeDI_bBuilder_received(tag: tag)
+			                }
+			                return __safeDI_aBuilder_(bBuilder: bBuilder)
+			            }
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder_received_(tag: tag)
+			                __safeDI_aBuilder_received(tag: tag)
+			            }
+			            func __safeDI_bBuilder_received(tag: Tag) -> B {
+			                let aBuilder = Instantiator<A> {
+			                    __safeDI_aBuilder_received(tag: tag)
+			                }
+			                return __safeDI_bBuilder_(aBuilder: aBuilder, tag: tag)
 			            }
 			            let bBuilder = Instantiator<B> {
-			                __safeDI_bBuilder_received_(tag: tag)
+			                __safeDI_bBuilder_received(tag: tag)
 			            }
 			            return Flow(aBuilder: aBuilder, bBuilder: bBuilder)
 			        }
 			        func __safeDI_aBuilder_(bBuilder: Instantiator<B>) -> A {
 			            A(bBuilder: bBuilder)
-			        }
-			        func __safeDI_aBuilder_received_(tag: Tag) -> A {
-			            let bBuilder = Instantiator<B> {
-			                __safeDI_bBuilder_received_(tag: tag)
-			            }
-			            return __safeDI_aBuilder_(bBuilder: bBuilder)
-			        }
-			        func __safeDI_bBuilder_received_(tag: Tag) -> B {
-			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder_received_(tag: tag)
-			            }
-			            return __safeDI_bBuilder_(aBuilder: aBuilder, tag: tag)
 			        }
 			        func __safeDI_bBuilder_(aBuilder: Instantiator<A>, tag: Tag) -> B {
 			            B(aBuilder: aBuilder, tag: tag)
