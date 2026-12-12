@@ -77,7 +77,6 @@ struct SafeDIToolGraphFuzzerSendableWrapCloserDrawTests {
 		// build `WrapT3`'s second place in a plain function beneath `WrapK`'s `@Sendable` one: the line compiles those, and the
 		// tool refuses them when the closer marks a place of a type it builds in a `@Sendable` function or beneath one.
 		let fixture = GraphFuzzerGenerator.$drawsSendableLazyWrapperClosingOnSharedFunction.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
-		#expect(fixture.swiftFileContent.joined(separator: "\n").contains("S\(seed)_WrapRoot"))
 		var files = [String: String]()
 		for (index, content) in fixture.swiftFileContent.enumerated() {
 			files[String(format: "F%03d.swift", index)] = content
@@ -86,7 +85,16 @@ struct SafeDIToolGraphFuzzerSendableWrapCloserDrawTests {
 		defer { for file in filesToDelete {
 			try? FileManager.default.removeItem(at: file)
 		} }
-		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		#expect(output.generatedFiles?.values.contains { $0.contains("extension S\(seed)_WrapRoot") } == true)
+		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		reportContinuation.finish()
+		// The graph draws `WrapRoot` once, as a production root, and the tool lays its tree out from node records.
+		var wrapRootLaidOut = [Bool]()
+		for await report in reportStream where !report.isMockRoot && report.root == "S\(seed)_WrapRoot" {
+			wrapRootLaidOut.append(report.isLaidOutFromNodeRecords)
+		}
+		#expect(wrapRootLaidOut == [true])
 	}
 }
