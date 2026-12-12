@@ -372,15 +372,9 @@ extension TypeKeyLayout {
 					if let parameter = variantParameter(labeled: label, inClass: owner) {
 						// A parameter the class's text reads, as a seam's fill or a text place does, keeps the value's type, which the
 						// text spells (`cycleParameterTypesReadAsText`).
-						var taken = cycleParameterTypesReadAsText[owner][label] == nil && !labelsTypedAsDeclared[owner].contains(label) && wrappersHeld[label, default: []].count == 1
+						let taken = cycleParameterTypesReadAsText[owner][label] == nil && !labelsTypedAsDeclared[owner].contains(label) && wrappersHeld[label, default: []].count == 1
 							? wrapperPassed(label, inClass: owner, ofValue: parameter.typeDescription) ?? parameter.typeDescription
 							: parameter.typeDescription
-						// A call of another variant built alike, which the one function serves too, passes `nil` where it answers the
-						// read `nil` (`NodeRecords.labelsPassedNil(byCallOf:from:in:labelsAnsweredByVariantsBuiltAlike:)`): the
-						// function then takes the value optionally, as 2.4.5 types it.
-						if !taken.isOptional, callSitesByClass[owner].contains(where: { everyMemberPassesNil(label, inClass: $0.owner, at: $0.index) }) {
-							taken = .optional(taken)
-						}
 						changed = changed || parameterTypes[owner][label]?.asSource != taken.asSource
 						parameterTypes[owner][label] = taken
 					} else if let cycleParameterType = cycleParameterTypesReadAsText[owner][label] {
