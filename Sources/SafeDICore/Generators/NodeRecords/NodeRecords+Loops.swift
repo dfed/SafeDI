@@ -376,7 +376,7 @@ extension NodeRecords {
 		/// level, holding each member's override, made of each level's own fields, so that no other field of the home's
 		/// configuration is made again with its default on every call, which the walk evaluates once.
 		var plainStructByLevel = [DeclarationID: SendableLoopStruct]()
-		/// The levels of a loop of plain members whose home is the mock root that leave each member of it out and are built
+		/// The levels of a loop whose home is the mock root that leave each member of it out and are built
 		/// beneath a place of the member on every path (`mockLoopDeclarationsReached(avoidingPlacesOf:component:in:)`):
 		/// each hands `mock()`'s own field for the member (`mockLoopLeftOutFieldValue(of:level:in:levels:)`).
 		var levelsHandingRootFieldByMember = [DeclarationID: Set<DeclarationID>]()
@@ -495,7 +495,7 @@ extension NodeRecords {
 				if mockLoopHandsMembersStruct(component: Set(component), levelsByMember: loopLevels, home: home, in: world) {
 					plainStructHomes.insert(home)
 				}
-				if home == world.rootDeclaration, !component.contains(where: { world.property(of: $0)?.propertyType.isSendable == true }) {
+				if home == world.rootDeclaration {
 					let allLevels = loopLevels.values.reduce(into: Set<DeclarationID>()) { $0.formUnion($1) }
 					for field in world.edges(from: home) where component.contains(field) {
 						let leavingOut = allLevels.filter { mockConfigurationLeavesOut(field, builtBy: $0, in: world) }
@@ -674,9 +674,7 @@ extension NodeRecords {
 			// A member only the mock root builds is read of `mock()`'s own overrides at every level, which a level that
 			// receives it has no field of (`mockLoopMemberIsBuiltOnlyByRoot(_:component:in:)`), and so is a member read only
 			// by mates the root alone builds (`mockLoopMemberIsReadOnlyByMatesTheRootBuilds(_:component:in:)`).
-			let rootField: ValueSegment? = mockLoopMemberIsBuiltOnlyByRoot(field, component: component, in: world)
-				|| (mockLoopLevelsPlacing(component, placedBy: level, levels: levels).contains { !mockLoopLevel($0, buildsMemberLabeled: property.label, in: world) } && mockLoopMemberIsReadOfRootOverrides(field, component: component, in: world))
-				|| mockLoopMemberIsReadOnlyByMatesTheRootBuilds(field, component: component, in: world)
+			let rootField: ValueSegment? = mockLoopFieldReadsRootOverrides(field, labeled: property.label, component: component, placedBy: level, in: world, levels: levels)
 				? .text("\(ReservedName.mockOverridesParameterName).\((world.rootLevelNames.nameApart(of: property) ?? property.label).spelledAsMemberDeclarationName)")
 				: nil
 			segments.append(leftOutValue ?? rootField ?? .value(.member(property.label.spelledAsMemberDeclarationName, of: .handedToChildrenByPlacingBody)))
@@ -684,6 +682,18 @@ extension NodeRecords {
 		}
 		segments.append(.text(")"))
 		return .spliced(segments)
+	}
+
+	/// Whether the field for `member`, a member of a loop, `component`, that a level of the loop hands its members' functions,
+	/// `level` where given, reads `mock()`'s own override of the member rather than the level's: a member only the mock root
+	/// builds (`mockLoopMemberIsBuiltOnlyByRoot(_:component:in:)`), one a level placing the loop builds none of under its
+	/// label where every function reads it of `mock()`'s overrides (`mockLoopMemberIsReadOfRootOverrides(_:component:in:)`),
+	/// or one read only by mates the root alone builds (`mockLoopMemberIsReadOnlyByMatesTheRootBuilds(_:component:in:)`).
+	/// The value of the home's type and the struct of a loop of `@Sendable` members ask it alike.
+	private static func mockLoopFieldReadsRootOverrides(_ member: DeclarationID, labeled label: String, component: Set<DeclarationID>, placedBy level: DeclarationID?, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> Bool {
+		mockLoopMemberIsBuiltOnlyByRoot(member, component: component, in: world)
+			|| (mockLoopLevelsPlacing(component, placedBy: level, levels: levels).contains { !mockLoopLevel($0, buildsMemberLabeled: label, in: world) } && mockLoopMemberIsReadOfRootOverrides(member, component: component, in: world))
+			|| mockLoopMemberIsReadOnlyByMatesTheRootBuilds(member, component: component, in: world)
 	}
 
 	/// The value of the field for `member`, a member of a loop of builders, that `level`, which leaves the member out, hands
@@ -882,7 +892,13 @@ extension NodeRecords {
 		var segments: [ValueSegment] = [.text("\(sendableStruct.typeName)(")]
 		for (index, field) in sendableStruct.fields.enumerated() {
 			segments.append(.text("\(index == 0 ? "" : ", ")\(field.label.spelledAsArgumentLabel): "))
-			if mockConfigurationLeavesOut(field.member, builtBy: home, in: world) || mockConfigurationLeavesOut(field.member, builtBy: level, in: world) {
+			if Set(component).contains(field.member), mockLoopFieldReadsRootOverrides(field.member, labeled: field.label, component: Set(component), placedBy: level, in: world, levels: levels)
+				|| (!mockConfigurationLeavesOut(field.member, builtBy: home, in: world) && mockConfigurationLeavesOut(field.member, builtBy: level, in: world) && levels.levelsHandingRootFieldByMember[field.member]?.contains(level) == true)
+			{
+				// A field every function reading it reads of `mock()`'s own overrides takes the local the mock root binds them to,
+				// as the value of the home's type does (`mockLoopFieldReadsRootOverrides(_:labeled:component:placedBy:in:levels:)`).
+				segments.append(.value(.read(mockOverridesLocal(of: field.member, labeled: field.label, typed: field.type, isConfigured: isConfigured(field.member, in: world), in: world))))
+			} else if mockConfigurationLeavesOut(field.member, builtBy: home, in: world) || mockConfigurationLeavesOut(field.member, builtBy: level, in: world) {
 				segments.append(.text(isConfigured(field.member, in: world) ? ".init()" : "nil"))
 			} else {
 				segments.append(.value(.member(field.label.spelledAsMemberDeclarationName, of: .handedToChildrenByPlacingBody)))
