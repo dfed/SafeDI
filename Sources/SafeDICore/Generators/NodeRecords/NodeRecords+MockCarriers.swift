@@ -165,6 +165,9 @@ extension NodeRecords {
 		// A place entered as the nearest of its type is entered by a function outside the cycle's, whose places carry nothing,
 		// so a lap that looks for it by type would miss it.
 		guard !use.passes, !use.leavesOut, !use.readsFieldBeforeNearest, !use.sharesWalkKeys, !use.entersNearest else { return nil }
+		// A call of another module's seam or public mock may fill a place whose loop of builders calls the cycle's functions
+		// (`cycleVariantsMadeBefore`), which would then have to hand carriers too: such a world keeps the payloads its calls pass.
+		guard !kinds.contains(where: { $0 == .seamCall || $0 == .publicMockCall }) else { return nil }
 		var owners = Set<TypeDescription>()
 		for declaration in kinds.indices where kinds[declaration] == .seamHole {
 			for parent in world.parents(of: DeclarationID(declaration)) {
