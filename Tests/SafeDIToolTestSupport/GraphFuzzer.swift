@@ -2200,6 +2200,9 @@ enum GraphFuzzerSeamDrawFeature: String, CaseIterable, Comparable {
 	case twinsOverSharedScreenThemeInSameForm
 	case twinsOverSharedScreenThemeInMixedForms
 	case twinsOverSharedScreenThemeInMixedFormsInsideSendableBuilder
+	/// `OwnSeam`'s tree (`addingSeamParameterReadBeneathItsOwnDeclarationInCycle`): a seam whose cycle reads a label only if
+	/// available beneath the label's own declaration, in either of the draw's shapes.
+	case ownSeamReadBeneathItsOwnDeclarationInCycle
 
 	/// The feature of the seam corpus that `shape` is.
 	static func twinsOverSharedScreen(_ shape: TwinShape) -> GraphFuzzerSeamDrawFeature {
@@ -2253,6 +2256,12 @@ enum GraphFuzzerSeamDrawFeature: String, CaseIterable, Comparable {
 	/// in accepted graphs the seam corpus pins (`acceptedDrawFeatureCounts`), at least ten.
 	var isSharedFillBodyShape: Bool {
 		[.holeFillBodySharedByCallsAtTwoDepths, .holeFillBodySharedByPlacesAtTwoLevels, .holeFillBodySharedReadsValueLevelBindsAgain].contains(self)
+	}
+
+	/// Whether `addingSeamParameterReadBeneathItsOwnDeclarationInCycle` draws this shape, whose count in accepted graphs the
+	/// seam corpus pins (`acceptedDrawFeatureCounts`), at least ten.
+	var isOwnDeclarationReadShape: Bool {
+		self == .ownSeamReadBeneathItsOwnDeclarationInCycle
 	}
 
 	static func < (lhs: GraphFuzzerSeamDrawFeature, rhs: GraphFuzzerSeamDrawFeature) -> Bool {
@@ -13660,6 +13669,9 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 	/// receives reaches a screen again before the walk that first reached it has finished
 	/// (`addingReceiveThroughCycleWalkedEarlier`).
 	case receiveThroughCycleWalkedEarlier
+	/// `OwnRoot`'s tree (`addingReceiveBeneathItsOwnDeclarationInCycle`): a receive only if available inside a cycle whose
+	/// types are built both beneath the label's own declaration, while it is being built, and elsewhere.
+	case receiveBeneathItsOwnDeclarationInCycle
 	/// An alias with `erasedToConcreteExistential: true` whose `ofType:` is not optional.
 	case erasedAlias
 	/// An alias with `erasedToConcreteExistential: true` whose `ofType:` is optional (`ofType: X?.self`), which wraps the
@@ -14223,6 +14235,10 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 					if nextTypeIsMocked {
 						mockedTypeNames.insert(name)
 					}
+					// The draw's types name nothing else of the graph, so its root names the shape.
+					if name.hasSuffix("OwnRoot") {
+						features.insert(.receiveBeneathItsOwnDeclarationInCycle)
+					}
 				case let .instantiateMethod(parameters):
 					if parameters.contains(" = ") {
 						features.insert(.defaultValuedInstantiateParameter)
@@ -14508,6 +14524,10 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 			}
 		}
 		var features = Set<GraphFuzzerSeamDrawFeature>()
+		// The draw's types name nothing else of the graph, so its seam names the shape.
+		if propertiesByType.keys.contains(where: { $0.hasSuffix("OwnSeam") }) {
+			features.insert(.ownSeamReadBeneathItsOwnDeclarationInCycle)
+		}
 		let allProperties = propertiesByType.values.flatMap(\.self)
 		func isWrapper(_ type: String) -> Bool {
 			type.hasPrefix("LazilyInstantiated<") || type.hasPrefix("SendableLazilyInstantiated<")
