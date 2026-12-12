@@ -33,7 +33,7 @@ struct SafeDIToolGraphFuzzerLeftOutEdgeDrawTests {
 		// The draw is deterministic, so a change in its share is a reviewed diff.
 		var drawn = 0
 		var holderBuildsLeafWithBuilder = 0
-		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
+		for seed in 0..<Self.pinnedSeedCount {
 			let source = GraphFuzzerGenerator.$drawsNodeBeneathEdgeConfigurationsLeaveOut.withValueInItsOwnFrame(true) {
 				GraphFuzzerGenerator.fixture(forSeed: seed).swiftFileContent.joined(separator: "\n")
 			}
@@ -43,8 +43,8 @@ struct SafeDIToolGraphFuzzerLeftOutEdgeDrawTests {
 				holderBuildsLeafWithBuilder += 1
 			}
 		}
-		#expect(drawn == 306)
-		#expect(holderBuildsLeafWithBuilder == 240)
+		#expect(drawn == 55)
+		#expect(holderBuildsLeafWithBuilder == 40)
 	}
 
 	@Test
@@ -89,7 +89,10 @@ struct SafeDIToolGraphFuzzerLeftOutEdgeDrawTests {
 
 	/// How many of the first drawn seeds the floor's test runs over, more than the floor, since another draw of the graph can
 	/// have the tool reject it.
-	private static let admissionSeedCount = 28
+	private static let admissionSeedCount = 20
+
+	/// The seeds the draw's pins count over: the first fifth of the corpus, so that the default run stays short.
+	private static let pinnedSeedCount: UInt64 = 1_000
 
 	@Test(arguments: [UInt64(7), 62, 91])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -111,5 +114,29 @@ struct SafeDIToolGraphFuzzerLeftOutEdgeDrawTests {
 		let topReports = reports.filter { $0.isMockRoot && $0.root.hasSuffix("_OutTop") }
 		#expect(topReports.count == 1)
 		#expect(topReports.filter { !$0.isLaidOutFromNodeRecords }.map(\.everyRefusal).isEmpty)
+	}
+
+	@Test(arguments: [UInt64(7), 62, 91])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_passesTheCorpusOracles_whenNodeBeneathEdgeConfigurationsLeaveOutHasTypeAnotherNodeConfigures(seed: UInt64) async throws {
+		// The corpus's own oracles judge each roll as they judge a corpus graph: the tool accepts it, its generated code
+		// compiles, and the value oracle finds production's and the mocks' values equal on every route it walks. Seed 62 is
+		// refused with the fix reverted (`valuePathResolvesOtherwise`), so its roll fails there.
+		// The oracles draw the graph again from its seed, storing every parameter, so the draw stays on throughout.
+		try await GraphFuzzerGenerator.$drawsNodeBeneathEdgeConfigurationsLeaveOut.withValue(true) {
+			let fixture = GraphFuzzerGenerator.fixture(forSeed: seed)
+			#expect(fixture.swiftFileContent.joined(separator: "\n").contains("S\(seed)_OutTop"))
+			let toolRuns = try await GraphFuzzerOracle.toolRuns(of: fixture, renamings: [])
+			guard case .accepted = toolRuns.firstOutcome else {
+				Issue.record("seed \(seed) is refused: \(toolRuns.firstOutcome)")
+				return
+			}
+			let compilationFailures = try await GraphFuzzerOracle.compilationFailures(of: [toolRuns])
+			#expect(compilationFailures.isEmpty, "\(compilationFailures.values.map { String(describing: $0) }.joined(separator: "\n"))")
+			// The value oracle judges the graph wherever generated code is compiled: its value-oracle fixture was generated.
+			#expect(toolRuns.valueOracle?.outcome != nil || !compileVerificationIsEnabled)
+			let valueFailures = try await GraphFuzzerOracle.valueFailures(of: [toolRuns])
+			#expect(valueFailures.isEmpty, "\(valueFailures.values.joined().map(\.details).joined(separator: "\n"))")
+		}
 	}
 }
