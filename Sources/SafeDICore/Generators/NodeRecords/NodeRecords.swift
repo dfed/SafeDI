@@ -776,12 +776,15 @@ struct NodeRecords: Sendable {
 			// configuration made optional, a closure override optional already.
 			if let whole = world.wholeWorld {
 				let lackedByLevel = Self.mockLoopPlainStructFieldsLackedByLevel(in: whole, levels: madeMockLoopLevels)
-				for level in lackedByLevel.keys where enteredSlots.mayBeEnteredLeftOutByDeclaration[Int(level)] {
-					madeMockLoopLevels.plainStructLevelsMayBeEnteredLeftOut.insert(level)
-				}
-				let homesLacked = Set(lackedByLevel.keys.flatMap { level in
+				var homesLacked = Set(lackedByLevel.keys.flatMap { level in
 					madeMockLoopLevels.loopLevelsByMember.compactMap { member, memberLevels in memberLevels.contains(level) ? madeMockLoopLevels.homeLevelByMember[member] : nil }
 				})
+				// So does every level handing a struct made of its own fields that may be entered left out, each of which
+				// `lackedByLevel`'s levels are (`mockLoopPlainStructHomesByLevel(in:levels:)`).
+				for (level, homes) in Self.mockLoopPlainStructHomesByLevel(in: whole, levels: madeMockLoopLevels) where enteredSlots.mayBeEnteredLeftOutByDeclaration[Int(level)] {
+					madeMockLoopLevels.plainStructLevelsMayBeEnteredLeftOut.insert(level)
+					homesLacked.formUnion(homes)
+				}
 				for home in homesLacked {
 					guard var plainStruct = madeMockLoopLevels.plainStructByLevel[home] else { continue }
 					plainStruct.fields = plainStruct.fields.map { field in

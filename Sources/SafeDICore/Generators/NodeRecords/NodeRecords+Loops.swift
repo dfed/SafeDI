@@ -171,6 +171,21 @@ extension NodeRecords {
 		return !members.contains { buildsUnavailableDependency(beneath: $0, in: world) }
 	}
 
+	/// The homes of each loop of plain members' struct (`MockLoopLevels.plainStructByLevel`) by each level other than the mock
+	/// root that hands the struct made of its own fields (`mockLoopLevelValue(of:placedBy:in:levels:)` answers none): where
+	/// such a level may be entered left out, it hands `nil` for every field (`MockLoopLevels.plainStructLevelsMayBeEnteredLeftOut`),
+	/// so the members it places are made with no override, as 2.4.5's walk makes them beneath the edge left out, rather than
+	/// from the empty configuration the level was entered with, whose defaults the walk does not make.
+	static func mockLoopPlainStructHomesByLevel(in world: some NodeRecordMockLoopFacts, levels: MockLoopLevels) -> [DeclarationID: Set<DeclarationID>] {
+		var homesByLevel = [DeclarationID: Set<DeclarationID>]()
+		for (member, home) in levels.homeLevelByMember where levels.takingLevel.contains(member) && levels.plainStructByLevel[home] != nil {
+			for level in levels.loopLevelsByMember[member] ?? [] where level != world.rootDeclaration && mockLoopLevelValue(of: member, placedBy: level, in: world, levels: levels) == nil {
+				homesByLevel[level, default: []].insert(home)
+			}
+		}
+		return homesByLevel
+	}
+
 	/// The labels of the fields of each loop of plain members' struct (`MockLoopLevels.plainStructByLevel`) that a level other
 	/// than the mock root places a member with and has no field of in its configuration, where the place would otherwise hand
 	/// the value that serves every level (`mockLoopLevelArgument(of:variant:in:loopsOfBuilders:levels:)`), which reads each
@@ -444,7 +459,8 @@ extension NodeRecords {
 		/// places the members of another loop the root is home to, which neither receives nor is a field of its own
 		/// configuration. Each such level hands the struct made of its own fields, `nil` for each field it lacks.
 		var plainStructFieldsLackedByLevel = [DeclarationID: Set<String>]()
-		/// The levels of `plainStructFieldsLackedByLevel` that may be entered left out
+		/// The levels other than the mock root handing a loop's struct made of their own fields, among them those of
+		/// `plainStructFieldsLackedByLevel` (`mockLoopPlainStructHomesByLevel(in:levels:)`), that may be entered left out
 		/// (`MockEnteredSlots.mayBeEnteredLeftOutByDeclaration`): each hands `nil` for every field where it was, so that the
 		/// members it places are made with no override, as 2.4.5's walk makes them beneath the edge left out, rather than
 		/// from the empty configuration it was entered with, whose defaults the walk does not make.
@@ -831,9 +847,9 @@ extension NodeRecords {
 		guard let home = levels.homeLevelByMember[member],
 		      let component = levels.componentByMember[member]
 		else { return nil }
-		// A level that lacks a field of its loop's struct hands the struct made of its own fields
-		// (`MockLoopLevels.plainStructFieldsLackedByLevel`).
-		if levels.plainStructFieldsLackedByLevel[level] != nil, let plainStruct = levels.plainStructByLevel[home] {
+		// A level that lacks a field of its loop's struct, or may be entered left out, hands the struct made of its own fields
+		// (`MockLoopLevels.plainStructFieldsLackedByLevel`, `MockLoopLevels.plainStructLevelsMayBeEnteredLeftOut`).
+		if levels.plainStructFieldsLackedByLevel[level] != nil || levels.plainStructLevelsMayBeEnteredLeftOut.contains(level), let plainStruct = levels.plainStructByLevel[home] {
 			return mockLoopPlainStructValue(plainStruct, placedBy: level, component: Set(component), in: world, levels: levels)
 		}
 		guard component.contains(where: { mockConfigurationLeavesOut($0, builtBy: level, in: world) && !mockConfigurationLeavesOut($0, builtBy: home, in: world) })
@@ -957,15 +973,31 @@ extension NodeRecords {
 	}
 
 	/// `record`, the record of `member`, handing `value` as its level argument (`mockLoopPlaceLevelValue(of:placedBy:in:levels:)`):
-	/// in place of any value, or only of the overrides the placing body hands its children.
+	/// in place of any value, or only of the overrides the placing body hands its children, which a home that may be entered
+	/// left out hands where it was not (`mockLoopValue(_:replacingHandedOverridesWith:)`).
 	static func mockLoopRecord(_ record: PlaceRecord?, handingPlaceLevelValue value: ValuePath, replacingOnlyHandedOverrides: Bool, of member: DeclarationID, levels: MockLoopLevels) -> PlaceRecord? {
 		guard case var .built(built) = record,
 		      let parameterName = levels.homeLevelByMember[member].flatMap({ levels.parameterNameByLevel[$0] }),
-		      let index = built.passedArguments.firstIndex(where: { $0.parameterName == parameterName && (!replacingOnlyHandedOverrides || $0.value == .handedToChildrenByPlacingBody) })
+		      let index = built.passedArguments.firstIndex(where: { $0.parameterName == parameterName && (!replacingOnlyHandedOverrides || mockLoopValue($0.value, replacingHandedOverridesWith: value) != nil) })
 		else { return record }
 		let argument = built.passedArguments[index]
-		built.passedArguments[index] = PassedArgument(parameterName: parameterName, type: argument.type, value: value, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+		let handed = replacingOnlyHandedOverrides ? mockLoopValue(argument.value, replacingHandedOverridesWith: value) ?? value : value
+		built.passedArguments[index] = PassedArgument(parameterName: parameterName, type: argument.type, value: handed, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 		return .built(built)
+	}
+
+	/// `value`, a level argument, with `replacement` in place of the overrides the placing body hands its children: the
+	/// whole value, or the value a home that may be entered left out hands where it was not
+	/// (`mockLoopLevelArgument(of:variant:in:loopsOfBuilders:levels:)`). `nil` where `value` hands no such overrides.
+	private static func mockLoopValue(_ value: ValuePath, replacingHandedOverridesWith replacement: ValuePath) -> ValuePath? {
+		let optionalPrefix = ValueSegment.text("\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredIsLeftOutMemberName) ? nil : ")
+		if value == .handedToChildrenByPlacingBody {
+			return replacement
+		} else if value == .spliced([optionalPrefix, .value(.handedToChildrenByPlacingBody)]) {
+			return .spliced([optionalPrefix, .value(replacement)])
+		} else {
+			return nil
+		}
 	}
 
 	/// The local a level binds the struct it hands a loop's `@Sendable` members to, named as their functions take it.
