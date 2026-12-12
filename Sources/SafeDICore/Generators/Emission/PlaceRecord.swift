@@ -542,7 +542,8 @@ struct AliasPlaceRecord: Sendable {
 	/// Every read the text makes, as the path key resolves it; `nil` where the emitter cannot list them, which keeps the
 	/// place and the bodies enclosing it one per path, unless the place is a rename, whose one read is `fulfillingProperty`.
 	var reads: [PlaceRead]? {
-		fields.reads
+		get { fields.reads }
+		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: newValue, otherBindings: fields.otherBindings, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: fields.textReadingValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: fields.calledRootFunctionNames, call: fields.call, function: fields.function) }
 	}
 
 	/// The labels the text binds besides `property`, which code after it may read.
