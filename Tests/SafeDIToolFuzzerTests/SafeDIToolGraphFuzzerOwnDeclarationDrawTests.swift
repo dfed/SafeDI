@@ -37,10 +37,10 @@ struct SafeDIToolGraphFuzzerOwnDeclarationDrawTests {
 		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
 			let source = GraphFuzzerGenerator.fixture(forSeed: seed).swiftFileContent.joined(separator: "\n")
 			guard source.contains("_OwnRoot") else { continue }
-			let shape = source.contains("_OwnWorker") ? "worker" : source.contains("_OwnCache") ? "cache" : "panel"
+			let shape = source.contains("_OwnWorker") ? "worker" : source.contains("_OwnArchive") ? "archive" : source.contains("_OwnCache") ? "cache" : "panel"
 			drawnByShape[shape, default: 0] += 1
 		}
-		#expect(drawnByShape == ["cache": 42, "panel": 45, "worker": 46])
+		#expect(drawnByShape == ["archive": -1, "cache": -1, "panel": 45, "worker": 46])
 	}
 
 	@Test(arguments: [UInt64(0), 114, 346, 565, 587, 598])

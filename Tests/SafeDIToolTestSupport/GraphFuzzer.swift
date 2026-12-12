@@ -3180,6 +3180,7 @@ enum GraphFuzzerGenerator {
 			holeRenameRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.holeRenameRandomSeedMask)
 			renameNilRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.renameNilRandomSeedMask)
 			ownDeclarationRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.ownDeclarationRandomSeedMask)
+			ownArchiveRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.ownArchiveRandomSeedMask)
 			ownSeamDeclarationRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.ownSeamDeclarationRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
@@ -3921,6 +3922,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingReceiveBeneathItsOwnDeclarationInCycle`'s choices: whether a graph gains `OwnRoot`'s tree, and
 		/// every shape of it.
 		private var ownDeclarationRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only whether `addingReceiveBeneathItsOwnDeclarationInCycle`'s `OwnCache` shape gains `OwnArchive`, and where
+		/// `OwnRoot` builds it.
+		private var ownArchiveRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingSeamParameterReadBeneathItsOwnDeclarationInCycle`'s choices: whether a graph gains `OwnSeam`'s
 		/// tree, and every shape of it.
 		private var ownSeamDeclarationRandom: GraphFuzzerRandomNumberGenerator
@@ -10598,7 +10602,10 @@ enum GraphFuzzerGenerator {
 		/// `ownReaderBuilder` (the root's call passes the root's `ownStore`); `OwnStore` built again by the lazy `ownStore`
 		/// and by `ownStoreBuilder` of `OwnCache` beneath the actor `OwnReader` (the lazy wrapper's call passes `nil`); or
 		/// `OwnReader`'s rename of `ownStore` built beneath `OwnStore`, in the `@Sendable` copy `OwnPanel`'s lazy `ownStore`
-		/// builds, and by `OwnFlow`'s `ownReaderBuilder`. `OwnRoot`'s properties come in either order.
+		/// builds, and by `OwnFlow`'s `ownReaderBuilder`. `OwnRoot`'s properties come in either order. In three `OwnCache`
+		/// graphs in four, `OwnRoot` also builds `OwnArchive` through a `SendableInstantiator`, in either order, whose lazy
+		/// `ownStore` builds `OwnStore` again: a later call of the cycle's one function, beneath which `OwnReader` reads `nil`
+		/// while that `ownStore` is being built, not the root's (`ownArchiveRandom`).
 		/// `ownDeclarationRandom` draws only for this pass, after every other, and only in the base corpus.
 		private mutating func addingReceiveBeneathItsOwnDeclarationInCycle(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
 			guard features.isEmpty, sendability == .mixed, ownDeclarationRandom.percentChance(10) else { return declarations }
@@ -10632,10 +10639,19 @@ enum GraphFuzzerGenerator {
 				append("OwnStep", [property("ownWorkerBuilder", "SendableInstantiator<\(name("OwnWorker"))>"), property("ownStore", name("OwnStore"), "@Forwarded")])
 				append("OwnWorker", isActor: true, [property("ownReaderBuilder", "Instantiator<\(name("OwnReader"))>")])
 			case 1:
-				append("OwnRoot", arguments: ["isRoot: true"], [property("ownStore", name("OwnStore"))])
+				// On a stream of its own, so that a graph without `OwnArchive` is drawn as before: `OwnArchive`'s lazy `ownStore`
+				// builds `OwnStore` again, a later call of the cycle's one function, beneath which `OwnReader` reads `nil` while
+				// that `ownStore` is being built, where a look-up from the root's body would find the root's `ownStore`.
+				let drawsArchive = ownArchiveRandom.percentChance(75)
+				let archive = property("ownArchiveBuilder", "SendableInstantiator<\(name("OwnArchive"))>")
+				let store = property("ownStore", name("OwnStore"))
+				append("OwnRoot", arguments: ["isRoot: true"], !drawsArchive ? [store] : ownArchiveRandom.percentChance(50) ? [store, archive] : [archive, store])
 				append("OwnStore", [property("ownReaderBuilder", "Instantiator<\(name("OwnReader"))>")])
 				append("OwnReader", isActor: true, [receive, property("ownCacheBuilder", "SendableInstantiator<\(name("OwnCache"))>")])
 				append("OwnCache", rootProperties(property("ownStore", "SendableLazilyInstantiated<\(name("OwnStore"))>"), property("ownStoreBuilder", "SendableInstantiator<\(name("OwnStore"))>")))
+				if drawsArchive {
+					append("OwnArchive", [property("ownStore", "SendableLazilyInstantiated<\(name("OwnStore"))>")])
+				}
 			default:
 				append("OwnRoot", arguments: ["isRoot: true"], rootProperties(property("ownFlow", "LazilyInstantiated<\(name("OwnFlow"))>"), property("ownStore", name("OwnStore"))))
 				append("OwnPanel", [property("ownStore", "SendableLazilyInstantiated<\(name("OwnStore"))>")])
@@ -10648,6 +10664,9 @@ enum GraphFuzzerGenerator {
 
 		/// "OwnDecl." in ASCII.
 		private static let ownDeclarationRandomSeedMask: UInt64 = 0x4F776E4465636C2E
+
+		/// "OwnArch." in ASCII.
+		private static let ownArchiveRandomSeedMask: UInt64 = 0x4F776E417263682E
 
 		/// The seam corpus's draw of a seam's deferred parameter read only if available inside a cycle that a type with the
 		/// parameter's label builds again while it is being built: `OwnSeam` (`generateDependencyTree: true`) builds `ownAuth`
@@ -13723,6 +13742,9 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 	/// `OwnRoot`'s tree (`addingReceiveBeneathItsOwnDeclarationInCycle`): a receive only if available inside a cycle whose
 	/// types are built both beneath the label's own declaration, while it is being built, and elsewhere.
 	case receiveBeneathItsOwnDeclarationInCycle
+	/// `OwnArchive` in `OwnRoot`'s tree (`addingReceiveBeneathItsOwnDeclarationInCycle`): a type whose lazy declaration of the
+	/// label, built after the root's own, builds the cycle again, beneath which the receive reads `nil`.
+	case receiveBeneathLazyRedeclarationInCycle
 	/// An alias with `erasedToConcreteExistential: true` whose `ofType:` is not optional.
 	case erasedAlias
 	/// An alias with `erasedToConcreteExistential: true` whose `ofType:` is optional (`ofType: X?.self`), which wraps the
@@ -14289,6 +14311,9 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 					// The draw's types name nothing else of the graph, so its root names the shape.
 					if name.hasSuffix("OwnRoot") {
 						features.insert(.receiveBeneathItsOwnDeclarationInCycle)
+					}
+					if name.hasSuffix("OwnArchive") {
+						features.insert(.receiveBeneathLazyRedeclarationInCycle)
 					}
 				case let .instantiateMethod(parameters):
 					if parameters.contains(" = ") {

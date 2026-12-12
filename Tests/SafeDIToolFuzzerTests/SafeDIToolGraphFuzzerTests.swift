@@ -1329,6 +1329,15 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	@Test
+	func corpusAcceptedFeatureCounts_holdAtLeastTenGraphs_forReceiveBeneathLazyRedeclarationInCycle() {
+		// A receive only if available inside a cycle built again beneath a type's lazy declaration of its label, after the
+		// root's own (`OwnArchive` in `addingReceiveBeneathItsOwnDeclarationInCycle`), stands in for unit tests of what a
+		// later call of the cycle's shared function passes only while it lands in at least ten graphs the tool accepts,
+		// which the corpus runs pin exactly.
+		#expect(Self.corpusAcceptedFeatureCounts[.receiveBeneathLazyRedeclarationInCycle, default: 0] >= Self.gatingDrawJudgedGraphFloor)
+	}
+
+	@Test
 	func seamCorpusAcceptedDrawFeatureCounts_holdAtLeastTenGraphs_forOwnSeamReadBeneathItsOwnDeclarationInCycle() {
 		// A seam whose cycle reads a label only if available beneath the label's own declaration
 		// (`addingSeamParameterReadBeneathItsOwnDeclarationInCycle`) stands in for unit tests of the seam's own root only while
@@ -7595,6 +7604,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.onlyIfAvailableAliasBeneathLabelAMockIsPassed: 104,
 		.receiveThroughCycleWalkedEarlier: 142,
 		.receiveBeneathItsOwnDeclarationInCycle: 52,
+		.receiveBeneathLazyRedeclarationInCycle: -1,
 		.erasedAlias: 228,
 		.erasedRenameOfOptionalDependency: 37,
 		.forwardedTupleOptionalElement: 82,
