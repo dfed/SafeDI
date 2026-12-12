@@ -413,6 +413,209 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callerTable_answersPeerBeneathLeftOutLevel_whenRootAndMidEachDeclareTheLabelItReceives() async throws {
+		// read162-v11: `Peer` receives `screenBuilder`, which the mock root and `Mid` each declare; beneath a level the mock
+		// leaves out, 2.4.5 calls `Peer` with the declaration above it rather than the root's entry.
+		let table = try await callerTable(ofMockRoot: "Root", in: [
+			"""
+			public final class Stamp {
+				public init() {}
+			}
+
+			@Instantiable
+			public final class Flow: Instantiable {
+				public init(screenBuilder: Instantiator<Screen>, peerBuilder: Instantiator<Peer>, midBuilder: Instantiator<Mid>, stamp: Stamp = Stamp()) {
+					self.screenBuilder = screenBuilder
+					self.peerBuilder = peerBuilder
+					self.midBuilder = midBuilder
+					self.stamp = stamp
+				}
+				@Instantiated let screenBuilder: Instantiator<Screen>
+				@Instantiated let peerBuilder: Instantiator<Peer>
+				@Instantiated let midBuilder: Instantiator<Mid>
+				let stamp: Stamp
+			}
+
+			@Instantiable
+			public final class Mid: Instantiable {
+				public init(screenBuilder: Instantiator<Screen>, stamp: Stamp = Stamp()) {
+					self.screenBuilder = screenBuilder
+					self.stamp = stamp
+				}
+				@Instantiated let screenBuilder: Instantiator<Screen>
+				let stamp: Stamp
+			}
+
+			@Instantiable
+			public final class Peer: Instantiable {
+				public init(screenBuilder: Instantiator<Screen>, stamp: Stamp = Stamp()) {
+					self.screenBuilder = screenBuilder
+					self.stamp = stamp
+				}
+				@Received let screenBuilder: Instantiator<Screen>
+				let stamp: Stamp
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+				public init(screenBuilder: Instantiator<Screen>, peerBuilder: Instantiator<Peer>, flowBuilder: Instantiator<Flow>, stamp: Stamp = Stamp()) {
+					self.screenBuilder = screenBuilder
+					self.peerBuilder = peerBuilder
+					self.flowBuilder = flowBuilder
+					self.stamp = stamp
+				}
+				@Instantiated let screenBuilder: Instantiator<Screen>
+				@Instantiated let peerBuilder: Instantiator<Peer>
+				@Instantiated let flowBuilder: Instantiator<Flow>
+				let stamp: Stamp
+			}
+
+			@Instantiable
+			public final class Screen: Instantiable {
+				public init(peerBuilder: Instantiator<Peer>?, flowBuilder: Instantiator<Flow>, stamp: Stamp = Stamp()) {
+					self.peerBuilder = peerBuilder
+					self.flowBuilder = flowBuilder
+					self.stamp = stamp
+				}
+				@Received(onlyIfAvailable: true) let peerBuilder: Instantiator<Peer>?
+				@Instantiated let flowBuilder: Instantiator<Flow>
+				let stamp: Stamp
+			}
+			""",
+		])
+		#expect(table == [
+			"Screen peerBuilder: [declarations, caller’s parameter, entered place] parameter\n  from Root: Screen as screenBuilder: Instantiator<Screen>\n  from Flow: Screen as screenBuilder: Instantiator<Screen>\n  from Mid: caller’s own peerBuilder",
+			"Peer screenBuilder: [Peer as peerBuilder: Instantiator<Peer>] no parameter",
+			"Mid peerBuilder: [Flow as flowBuilder: Instantiator<Flow>] no parameter",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callerTable_givesReceivedFunctionTheLabelEveryCallPasses_whenLoopCloserCallsPanelBeneathHub() async throws {
+		// Row 214 cause A (plain): `Panel` receives `gadget`, which its home level `Hub` builds; a closer in `Badge`'s loop
+		// calls `Panel`'s received function, whose signature takes `gadget`. The table gives the function and each call one answer.
+		let table = try await callerTable(ofMockRoot: "App", in: [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Hub: Instantiable {
+				public init(gadget: Gadget, panelBuilder: Instantiator<Panel>, badgeBuilder: Instantiator<Badge>) { self.gadget = gadget; self.panelBuilder = panelBuilder; self.badgeBuilder = badgeBuilder }
+				@Instantiated let gadget: Gadget
+				@Instantiated let panelBuilder: Instantiator<Panel>
+				@Instantiated let badgeBuilder: Instantiator<Badge>
+			}
+			@Instantiable(generateMock: true)
+			public final class Panel: Instantiable {
+				public init(hubBuilder: Instantiator<Hub>, badgeBuilder: Instantiator<Badge>, gadget: Gadget) { self.hubBuilder = hubBuilder; self.badgeBuilder = badgeBuilder; self.gadget = gadget }
+				@Instantiated let hubBuilder: Instantiator<Hub>
+				@Received let badgeBuilder: Instantiator<Badge>
+				@Received let gadget: Gadget
+			}
+			@Instantiable(generateMock: true)
+			public final class Badge: Instantiable {
+				public init(panelBuilder: Instantiator<Panel>?) { self.panelBuilder = panelBuilder }
+				@Received(onlyIfAvailable: true) let panelBuilder: Instantiator<Panel>?
+			}
+			@Instantiable(generateMock: true)
+			public final class Gadget: Instantiable {
+				public init() {  }
+			}
+			@Instantiable(generateMock: true)
+			public final class App: Instantiable {
+				public init(hub: Hub) { self.hub = hub }
+				@Instantiated let hub: Hub
+			}
+			""",
+		])
+		#expect(table == [
+			"Panel gadget: [declarations, caller’s parameter] parameter\n  from Hub: Hub as hub: Hub\n  from Hub: Hub as hubBuilder: Instantiator<Hub>",
+			"Panel badgeBuilder: [Panel as panelBuilder: Instantiator<Panel>] no parameter",
+			"Badge gadget: [declarations] parameter\n  from Hub: Hub as hub: Hub\n  from Hub: Hub as hubBuilder: Instantiator<Hub>",
+			"Badge panelBuilder: [Badge as badgeBuilder: Instantiator<Badge>] no parameter",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callerTable_givesReceivedFunctionTheLabelEveryCallPasses_whenSendableLoopCloserCallsPanelBeneathHub() async throws {
+		// Row 214 cause A (`Sendable`): as the plain graph, through `SendableInstantiator`s.
+		let table = try await callerTable(ofMockRoot: "App", in: [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Hub: Instantiable, Sendable {
+				public init(gadget: Gadget, panelBuilder: SendableInstantiator<Panel>, badgeBuilder: SendableInstantiator<Badge>) { self.gadget = gadget; self.panelBuilder = panelBuilder; self.badgeBuilder = badgeBuilder }
+				@Instantiated let gadget: Gadget
+				@Instantiated let panelBuilder: SendableInstantiator<Panel>
+				@Instantiated let badgeBuilder: SendableInstantiator<Badge>
+			}
+			@Instantiable
+			public final class Panel: Instantiable, Sendable {
+				public init(hubBuilder: SendableInstantiator<Hub>, badgeBuilder: SendableInstantiator<Badge>, gadget: Gadget) { self.hubBuilder = hubBuilder; self.badgeBuilder = badgeBuilder; self.gadget = gadget }
+				@Instantiated let hubBuilder: SendableInstantiator<Hub>
+				@Received let badgeBuilder: SendableInstantiator<Badge>
+				@Received let gadget: Gadget
+			}
+			@Instantiable
+			public final class Badge: Instantiable, Sendable {
+				public init(panelBuilder: SendableInstantiator<Panel>?) { self.panelBuilder = panelBuilder }
+				@Received(onlyIfAvailable: true) let panelBuilder: SendableInstantiator<Panel>?
+			}
+			@Instantiable
+			public final class Gadget: Instantiable, Sendable {
+				public init() {  }
+			}
+			@Instantiable(generateMock: true)
+			public final class App: Instantiable, Sendable {
+				public init(hub: Hub) { self.hub = hub }
+				@Instantiated let hub: Hub
+			}
+			""",
+		])
+		#expect(table == [
+			"Panel @Sendable gadget: [declarations, caller’s parameter] parameter\n  from Hub: Hub as hub: Hub\n  from Hub: Hub as hubBuilder: SendableInstantiator<Hub>",
+			"Panel @Sendable badgeBuilder: [Panel as panelBuilder: SendableInstantiator<Panel>] no parameter",
+			"Badge @Sendable gadget: [declarations] parameter\n  from Hub: Hub as hub: Hub\n  from Hub: Hub as hubBuilder: SendableInstantiator<Hub>",
+			"Badge @Sendable panelBuilder: [Badge as badgeBuilder: SendableInstantiator<Badge>] no parameter",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callerTable_passesNilBeneathThePin_whenMockedTypeRequiresLabelInAnotherForm() async throws {
+		// `Root`'s own required `token: Instantiator<Token>` pins the receive only if available beneath it: the call passes
+		// `nil` whatever `Root` holds (`TypeFactsOutcomes.Input.SourcePin.pinned`).
+		let table = try await callerTable(ofMockRoot: "Root", in: [
+			type("Root", root: true, mock: true, ["@Received let token: Instantiator<Token>", "@Instantiated let leaf: Leaf"]),
+			type("Leaf", ["@Received(onlyIfAvailable: true) let token: Token?"]),
+			type("Token", []),
+		])
+		#expect(table == [
+			"Root token: [mock root] no parameter",
+			"Leaf token: [nil] no parameter",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callerTable_joinsEveryClosingCall_whenTwoTypesBeneathCycleMemberCloseOnIt() async throws {
+		// `B` and `C`, each beneath `A`, build `A` again lazily; `C` declares `tag`, which `A` receives only if available, so the
+		// closing calls pass `A` two answers.
+		let table = try await callerTable(ofMockRoot: "Root", in: [
+			type("Root", root: true, mock: true, ["@Instantiated let a: A"]),
+			type("A", ["@Received(onlyIfAvailable: true) let tag: Tag?", "@Instantiated let b: B", "@Instantiated let c: C"]),
+			type("B", ["@Instantiated let aBuilder: Instantiator<A>"]),
+			type("C", ["@Instantiated let tag: Tag", "@Instantiated let aBuilder: Instantiator<A>"]),
+			type("Tag", []),
+		])
+		#expect(table == [
+			"Root tag: [mock root] no parameter",
+			"A tag: [mock root, C as c: C, caller’s parameter] parameter\n  from Root: caller’s own tag\n  from B: caller’s parameter\n  from C: C as c: C",
+			"B tag: [mock root, C as c: C, caller’s parameter] parameter\n  from A: caller’s parameter",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func callerTable_takesParameterOnlyAtVariantsThatDiffer_whenSolvedOverOneFunctionPerVariant() async throws {
 		// Today's split: over one function per variant, the `T5` beneath `H` and the `T5` beneath `Mid` are variants of their
 		// own, each passed one answer, and only the closing calls join them.

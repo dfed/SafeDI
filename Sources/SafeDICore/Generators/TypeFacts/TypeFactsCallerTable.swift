@@ -77,14 +77,15 @@ struct TypeFactsCallerAnswerKinds: OptionSet, Hashable, Sendable {
 }
 
 /// What one call of a generated function passes one of its reads (`TypeFactsCallerTable.answer(ofCall:of:at:in:)`).
-enum TypeFactsCallerAnswer: Hashable, Sendable {
-	case nilValue
-	case mockRootValue
-	case declaration(DeclarationID)
-	/// The caller's own parameter of the read at `position` of the caller's reads.
-	case callersParameter(position: Int32)
-	/// The caller's own value of the read at `position`, which is one answer every call of the caller passes alike.
-	case callersOwn(position: Int32)
+struct TypeFactsCallerAnswer: Hashable, Sendable {
+	/// The one kind of answer the call passes: `nilValue`, `mockRootValue`, `declaration` or `callersParameter`; empty where
+	/// the call passes the caller's own one answer to its read at `callersPosition`, which every call of the caller passes
+	/// alike.
+	let kind: TypeFactsCallerAnswerKinds
+	/// The declaration a `declaration` answer passes, -1 for any other.
+	let declaration: DeclarationID
+	/// For the caller's parameter or its own answer, the position of the caller's read the call passes on, -1 for any other.
+	let callersPosition: Int32
 }
 
 /// One table per world of what each call of each generated function passes each read the function makes from outside,
@@ -150,16 +151,14 @@ struct TypeFactsCallerTable: Sendable {
 		let pinned = world.sourceIsPinned(ofCall: edgeIndex, of: variant, at: position)
 		switch source[source.startIndex + position].kind {
 		case .none:
-			return variant == world.rootVariant(0) && rootTakesMockValues && !pinned ? .mockRootValue : .nilValue
+			return TypeFactsCallerAnswer(kind: variant == world.rootVariant(0) && rootTakesMockValues && !pinned ? .mockRootValue : .nilValue, declaration: -1, callersPosition: -1)
 		case .bound:
-			return .declaration(source[source.startIndex + position].payload)
+			return TypeFactsCallerAnswer(kind: .declaration, declaration: source[source.startIndex + position].payload, callersPosition: -1)
 		case .passedThrough:
-			guard !pinned else { return .nilValue }
 			let callersPosition = source[source.startIndex + position].payload
-			guard let callerCell = cell(of: variant, at: Int(callersPosition)), takesParameter(callerCell) else {
-				return .callersOwn(position: callersPosition)
-			}
-			return .callersParameter(position: callersPosition)
+			guard !pinned else { return TypeFactsCallerAnswer(kind: .nilValue, declaration: -1, callersPosition: -1) }
+			let callerTakesParameter = cell(of: variant, at: Int(callersPosition)).map { takesParameter($0) } ?? false
+			return TypeFactsCallerAnswer(kind: callerTakesParameter ? .callersParameter : [], declaration: -1, callersPosition: callersPosition)
 		}
 	}
 
@@ -295,16 +294,14 @@ extension TypeFactsGraph {
 			}
 		}
 		if root >= 0 {
-			// The root's own reads hold what its body binds: a seam root's parameter, or the mock root's value.
-			let rootSources = variants.rootSources
+			// The root's own reads hold the mock root's value, or `nil` in production. A world built with declarations above
+			// its root (a seam root's, `TypeFactsGraph.init(root:forMockGeneration:mockRootNames:rootDeclarations:)`) binds
+			// some of them (`TypeFactsVariants.rootSources`); no world the table is solved for yet is built so, and the reader
+			// that solves one seeds those reads with their declarations, with a test of its own.
 			for position in 0..<Int(readOffsets[root + 1] - readOffsets[root]) {
 				let rootCell = cell(of: root, at: position)
 				guard rootCell >= 0 else { continue }
-				if position < rootSources.count, rootSources[position].kind == .bound {
-					offer(.declaration, declaration: rootSources[position].payload, to: rootCell)
-				} else {
-					offer(rootTakesMockValues ? .mockRootValue : .nilValue, declaration: -1, to: rootCell)
-				}
+				offer(rootTakesMockValues ? .mockRootValue : .nilValue, declaration: -1, to: rootCell)
 			}
 		}
 		let membersSharedApart = Set(loopMembersSharedApart)
@@ -424,6 +421,26 @@ extension TypeFactsReport {
 			let read = graph.read(readID)
 			return read.label >= 0 ? graph.labelTexts[Int(read.label)] : read.channel.name
 		}
+		/// The kinds of answer `kinds` holds as the table spells them, with `declaration` for a declaration's.
+		func names(of cellKinds: TypeFactsCallerAnswerKinds, declaration: Int32) -> String {
+			var kinds = [String]()
+			if cellKinds.contains(.nilValue) {
+				kinds.append("nil")
+			}
+			if cellKinds.contains(.mockRootValue) {
+				kinds.append("mock root")
+			}
+			if cellKinds.contains(.declaration) {
+				kinds.append(declaration == -2 ? "declarations" : name(of: declaration))
+			}
+			if cellKinds.contains(.callersParameter) {
+				kinds.append("caller’s parameter")
+			}
+			if cellKinds.contains(.enteredPlace) {
+				kinds.append("entered place")
+			}
+			return kinds.joined(separator: ", ")
+		}
 		// What each call passes a read whose function takes it as a parameter, each answer once per cell, in call order.
 		var callAnswersByCell = [Int: [String]]()
 		for index in 0..<graph.variantCount {
@@ -433,19 +450,11 @@ extension TypeFactsReport {
 			for (edgeIndex, callee) in graph.calls(of: caller).enumerated() {
 				for position in 0..<graph.reads(of: graph.declaration(of: callee)).count {
 					guard let cell = table.cell(of: callee, at: position), table.takesParameter(cell) else { continue }
-					let answer = switch table.answer(ofCall: edgeIndex, of: caller, at: position, in: graph) {
-					case .nilValue:
-						"nil"
-					case .mockRootValue:
-						"mock root"
-					case let .declaration(declaration):
-						name(of: declaration)
-					case .callersParameter:
-						"caller’s parameter"
-					case let .callersOwn(callersPosition):
-						"caller’s own \(name(ofRead: callerReads[callerReads.startIndex + Int(callersPosition)]))"
-					}
-					let line = "  from \(callerType): \(answer)"
+					let answer = table.answer(ofCall: edgeIndex, of: caller, at: position, in: graph)
+					let description = answer.kind.isEmpty
+						? "caller’s own \(name(ofRead: callerReads[callerReads.startIndex + Int(answer.callersPosition)]))"
+						: names(of: answer.kind, declaration: answer.declaration)
+					let line = "  from \(callerType): \(description)"
 					if !callAnswersByCell[cell, default: []].contains(line) {
 						callAnswersByCell[cell, default: []].append(line)
 					}
@@ -456,23 +465,7 @@ extension TypeFactsReport {
 		for cell in table.kinds.indices where !table.kinds[cell].isEmpty {
 			let function = table.cellFunctions[cell]
 			let variant = VariantID(firstVariantOfFunction[Int(function)])
-			var kinds = [String]()
-			let cellKinds = table.kinds[cell]
-			if cellKinds.contains(.nilValue) {
-				kinds.append("nil")
-			}
-			if cellKinds.contains(.mockRootValue) {
-				kinds.append("mock root")
-			}
-			if cellKinds.contains(.declaration) {
-				kinds.append(table.declarations[cell] == -2 ? "declarations" : name(of: table.declarations[cell]))
-			}
-			if cellKinds.contains(.callersParameter) {
-				kinds.append("caller’s parameter")
-			}
-			if cellKinds.contains(.enteredPlace) {
-				kinds.append("entered place")
-			}
+			let kinds = [names(of: table.kinds[cell], declaration: table.declarations[cell])]
 			let parameter = table.takesOptionalParameter(cell) ? "optional parameter" : table.takesParameter(cell) ? "parameter" : "no parameter"
 			let family = graph.family(of: variant) == .sendable ? " @Sendable" : ""
 			let type = graph.graph.nodes[Int(graph.declaration(of: variant))].scope.instantiable.concreteInstantiable.asSource
