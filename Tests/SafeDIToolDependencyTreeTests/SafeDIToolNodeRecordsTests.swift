@@ -5154,6 +5154,112 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	}
 
 	@Test
+	mutating func generate_laysOutRootFromNodeRecords_whenSendableLazyWrapperClosesThroughPlainFunctionsOnPlaceWhoseTypeIsBuiltBeneathSendableFunction() async throws {
+		// As above, but `K`’s `@Sendable` function builds `T3`’s second place by value in a plain function of its own, beneath
+		// it: `T3`’s one function is `@Sendable` already there too, so the closer marks nothing, and the root generates as in
+		// 2.4.5.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [
+				"""
+				@Instantiable(isRoot: true)
+				public final class T0: Instantiable, @unchecked Sendable {
+				    public init(v1: T3, v2Builder: Instantiator<T1>) {
+				        self.v1 = v1
+				        self.v2Builder = v2Builder
+				    }
+
+				    @Instantiated public let v1: T3
+				    @Instantiated public let v2Builder: Instantiator<T1>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class T1: Instantiable, @unchecked Sendable {
+				    public init(v1: T3?, t2Builder: Instantiator<T2>) {
+				        self.v1 = v1
+				        self.t2Builder = t2Builder
+				    }
+
+				    @Received(onlyIfAvailable: true) public let v1: T3?
+				    @Instantiated public let t2Builder: Instantiator<T2>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class T2: Instantiable, @unchecked Sendable {
+				    public init(v1: SendableLazilyInstantiated<T3>, k: SendableInstantiator<K>) {
+				        self.v1 = v1
+				        self.k = k
+				    }
+
+				    @Instantiated public let v1: SendableLazilyInstantiated<T3>
+				    @Instantiated public let k: SendableInstantiator<K>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class K: Instantiable, @unchecked Sendable {
+				    public init(x: T3) {
+				        self.x = x
+				    }
+
+				    @Instantiated public let x: T3
+				}
+				""",
+				"""
+				@Instantiable
+				public final class T3: Instantiable, @unchecked Sendable {
+				    public init(v2Builder: Instantiator<T1>) {
+				        self.v2Builder = v2Builder
+				    }
+
+				    @Instantiated public let v2Builder: Instantiator<T1>
+				}
+				""",
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(try #require(output.generatedFiles?["T0+SafeDI.swift"]) == generatedFileHeader + """
+		extension T0 {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_v1() -> T3 {
+		            let v2Builder = Instantiator<T1> {
+		                __safeDI_v2Builder(v1: nil)
+		            }
+		            return T3(v2Builder: v2Builder)
+		        }
+		        @Sendable nonisolated func __safeDI_v2Builder(v1: T3?) -> T1 {
+		            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+		            return T1(v1: v1, t2Builder: t2Builder)
+		        }
+		        @Sendable nonisolated func __safeDI_t2Builder() -> T2 {
+		            let v1 = SendableLazilyInstantiated<T3>(__safeDI_v1)
+		            let k = SendableInstantiator<K> {
+		                __safeDI_k(v1: v1)
+		            }
+		            return T2(v1: v1, k: k)
+		        }
+		        @Sendable nonisolated func __safeDI_k(v1: SendableLazilyInstantiated<T3>) -> K {
+		            let x: T3 = __safeDI_x(v1: v1)
+		            return K(x: x)
+		        }
+		        @Sendable nonisolated func __safeDI_x(v1: SendableLazilyInstantiated<T3>) -> T3 {
+		            let v2Builder = Instantiator<T1> {
+		                __safeDI_v2Builder(v1: v1.instance)
+		            }
+		            return T3(v2Builder: v2Builder)
+		        }
+		        let v1: T3 = __safeDI_v1()
+		        let v2Builder = Instantiator<T1> {
+		            __safeDI_v2Builder(v1: v1)
+		        }
+		        self.init(v1: v1, v2Builder: v2Builder)
+		    }
+		}
+		""")
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
 	mutating func generate_makesFunctionSendable_whenSendableLazyWrapperOfTypeInItsOwnLoopClosesOnFunctionNotAboveIt() async throws {
 		// `T1`’s `SendableLazilyInstantiated<T2>` closes on the root’s `v1`, whose function `T1`’s does not call from above it:
 		// the two are built alike, so share one function, which the closer refers to from a `@Sendable` closure. That function

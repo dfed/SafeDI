@@ -1224,9 +1224,9 @@ struct NodeRecords: Sendable {
 		// one function, so such a closer can call it where `closedOnFromSendableFunction` (handed only down the walk) never
 		// reaches: that variant's function is `@Sendable` too.
 		var closedOnBySendableCloser = Set<VariantID>()
-		// The types the walk builds a place of in a `@Sendable` function. Such a type's one function is `@Sendable` already, so a
-		// `@Sendable` closer that closes on another place of the type marks nothing: marking that place would put it in a class
-		// apart from the place built in the `@Sendable` function, whose reads it shares.
+		// The types the walk builds a place of in a `@Sendable` function, its own or one above it. Such a type's one function is
+		// `@Sendable` already, so a `@Sendable` closer that closes on another place of the type marks nothing: marking that place
+		// would put it in a class apart from the place built in the `@Sendable` function, whose reads it shares.
 		var typesBuiltInSendableFunction = Set<TypeDescription>()
 		var postOrder = [VariantID]()
 		var isWalked = [Bool](repeating: false, count: world.variantCount)
@@ -1527,6 +1527,7 @@ struct NodeRecords: Sendable {
 						}
 						var frame = PlaceFrame(variant: callee, edgeIndices: edgeIndices(of: world.declaration(of: callee)), nearestFollowedDeclarations: nearestInBody, followedLabelsReceived: labelsReceived, innermostSeamCall: world.scope(of: world.declaration(of: callee)).seamCall != nil || world.wholeWorld?.holdsFillCopies == true && world.construction(of: world.declaration(of: callee)) == .publicMockCall ? stack.count : top.innermostSeamCall)
 						frame.matesMadeAgainAbove = matesAbove
+						frame.isInsideSendableFunction = top.isInsideSendableFunction || Self.buildsInSendableFunction(world.declaration(of: callee), in: world)
 						stack.append(frame)
 					}
 					continue
@@ -1538,7 +1539,7 @@ struct NodeRecords: Sendable {
 				guard let parent = stack.indices.last else { continue }
 				isWalked[Int(top.variant)] = true
 				postOrder.append(top.variant)
-				if Self.buildsInSendableFunction(world.declaration(of: top.variant), in: world) {
+				if top.isInsideSendableFunction {
 					typesBuiltInSendableFunction.insert(world.scope(of: world.declaration(of: top.variant)).instantiable.concreteInstantiable)
 				}
 				var closedOn = top.variantsClosedOn
@@ -4343,6 +4344,8 @@ struct NodeRecords: Sendable {
 		var matesMadeAgainAbove = [String: Property]()
 		/// The position on the walk's path of the nearest seam call at or above the place, or -1 where none is.
 		var innermostSeamCall = -1
+		/// Whether the place, or a place above it on the walk's path, is built in a `@Sendable` function.
+		var isInsideSendableFunction = false
 	}
 
 	/// Whether a producer of the facts still owes `declaration`'s answers (`TypeFactsWorld.owedFacts(of:)`), which refuses
