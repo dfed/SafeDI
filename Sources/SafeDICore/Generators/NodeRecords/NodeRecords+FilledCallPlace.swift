@@ -214,22 +214,23 @@ extension NodeRecords {
 		// A fill that captures a caller's declaration its tree receives only if available reads `nil` at a place built before
 		// that declaration, as the tree does: the fill is laid out once with each such declaration optional, which its function
 		// binds the label to from a name of its own where its body reads the label from outside it
-		// (`NodeRecords.namesReadFromOutside(_:)`), and the call's function binds that name at its top, where a fill reads it,
+		// (`NodeRecords.namesReadFromOutside(_:among:)`), and the call's function binds that name at its top, where a fill reads it,
 		// to the declaration its place sees, or to `nil` where its place sees none (`TypeKeyBody.spelledInPlace(_:inClass:at:)`),
 		// as a function takes an optional parameter each call passes. Only a fill that captures the label binds it, so a fill
-		// or a tree of the call that needs the label's value reads the caller's declaration.
+		// or a tree of the call that needs the label's value reads the caller's declaration. A caller's `LazilyInstantiated` declaration,
+		// which the fill reads through its `instance`, is captured as it is, as the tree captures it.
 		var declarationsCapturedOnlyIfAvailable = [Property]()
 		var namesCapturedOnlyIfAvailable = [String: String]()
 		for fill in records.fills {
-			for declaration in fill.capturedCallerDeclarations where fill.labelsCapturedOnlyIfAvailable.contains(declaration.label) && namesCapturedOnlyIfAvailable[declaration.label] == nil {
+			for declaration in fill.capturedCallerDeclarations where fill.labelsCapturedOnlyIfAvailable.contains(declaration.label) && declaration.typeDescription.lazilyInstantiatedInstanceType == nil && namesCapturedOnlyIfAvailable[declaration.label] == nil {
 				declarationsCapturedOnlyIfAvailable.append(Property(label: declaration.label, typeDescription: declaration.typeDescription.isOptional ? declaration.typeDescription : .optional(declaration.typeDescription)))
 				namesCapturedOnlyIfAvailable[declaration.label] = fill.callerDeclarationNamesApart[declaration.label] ?? declaration.label
 			}
 		}
 		declarationsCapturedOnlyIfAvailable.sort { $0.label < $1.label }
 		let statements = try statementsLayingOut(declarationsCapturedOnlyIfAvailable.isEmpty ? records.fills : records.fills.map { $0.declaringOptionally(declarationsCapturedOnlyIfAvailable) })
-		let namesRead = declarationsCapturedOnlyIfAvailable.isEmpty ? [] : NodeRecords.namesReadFromOutside(statements)
-		let boundDeclarations = declarationsCapturedOnlyIfAvailable.filter { namesRead.contains(FilledCallRecords.Fill.nameBoundOnlyIfAvailable(of: $0.label).replacingOccurrences(of: "`", with: "")) }
+		let namesRead = NodeRecords.namesReadFromOutside(statements, among: Set(declarationsCapturedOnlyIfAvailable.map { FilledCallRecords.Fill.nameBoundOnlyIfAvailable(of: $0.label).spelledWithoutBackticks }))
+		let boundDeclarations = declarationsCapturedOnlyIfAvailable.filter { namesRead.contains(FilledCallRecords.Fill.nameBoundOnlyIfAvailable(of: $0.label).spelledWithoutBackticks) }
 		// What the root dispatcher hands of the caller's scope, which the call's function captures. A value the call is
 		// forwarded is its function's parameter, and a label the function binds again before its guard (`loopRebindings`) is
 		// that binding, as an unfilled call's (`seamCallRecord`): no declaration outside the function answers either.
@@ -338,9 +339,7 @@ extension FilledCallRecords.Fill {
 	/// The name the function of a seam call binds `label` under at its top where a fill of the call captures it only if
 	/// available, which that fill binds the label to (`declaringOptionally(_:)`).
 	static func nameBoundOnlyIfAvailable(of label: String) -> String {
-		// A label spelled in backticks, a keyword or a raw identifier, keeps them where what is inside is no plain identifier.
-		let name = "__safeDI_onlyIfAvailable_\(label.replacingOccurrences(of: "`", with: ""))"
-		return name.allSatisfy(\.isIdentifierCharacter) ? name : "`\(name)`"
+		ReservedName.onlyIfAvailableBindingName(of: label)
 	}
 }
 
@@ -456,11 +455,11 @@ extension FilledCallRecords.Fill {
 	/// The lines that bind each declaration the fill captures that a mock root binds apart from its label under the label, to
 	/// the name the root binds it under, in the order the fill captures them, indented by `indent`: the fill's tree reads the
 	/// label, as the walk's fill bound it. A label of `labelsBoundApartWhereRead` is bound only where `body` reads it from
-	/// outside (`NodeRecords.namesReadFromOutside(_:)`).
+	/// outside (`NodeRecords.namesReadFromOutside(_:among:)`).
 	private func linesBindingNamesApart(indentedBy indent: String, body: [GeneratedCode]) -> [String] {
-		let namesRead = labelsBoundApartWhereRead.isEmpty ? [] : NodeRecords.namesReadFromOutside(body)
+		let namesRead = NodeRecords.namesReadFromOutside(body, among: Set(labelsBoundApartWhereRead.map(\.spelledWithoutBackticks)))
 		return capturedCallerDeclarations.compactMap { declaration in
-			guard !labelsBoundApartWhereRead.contains(declaration.label) || namesRead.contains(declaration.label.replacingOccurrences(of: "`", with: "")) else { return nil }
+			guard !labelsBoundApartWhereRead.contains(declaration.label) || namesRead.contains(declaration.label.spelledWithoutBackticks) else { return nil }
 			return callerDeclarationNamesApart[declaration.label].map { "\(indent)let \(declaration.label) = \($0)" }
 		}
 	}
@@ -562,80 +561,122 @@ extension FilledCallRecords {
 }
 
 extension NodeRecords {
-	/// The names `code`, as spelled, reads from outside it, each without backticks: an identifier outside a comment that is not a member (after `.`), an argument's label or a parameter's or property's name (before `:`), a
-	/// declaration's name (after `let`, `var` or `func`), nor a keyword before a type (before another identifier, as `any`
-	/// is), and that neither a `let` or `var` of an enclosing block before it nor a parameter of a function around it
-	/// declares. Generated code is indented by block, so a line less indented than a declaration leaves its scope.
-	static func namesReadFromOutside(_ code: [GeneratedCode]) -> Set<String> {
+	/// The names of `candidates` (each without backticks) that `code`, as spelled, reads from outside it: an identifier
+	/// outside a comment that is not a keyword (a reserved word written without backticks, as the literal `nil`), a member
+	/// (after `.`), an argument's label or a parameter's or property's name (before `:`), a declaration's name (after `let`,
+	/// `var` or `func`), nor a keyword before a type (before another identifier, as `any` is), and that neither a `let` or
+	/// `var` of an enclosing block before it nor a parameter of a function around it declares. Generated code is indented by
+	/// block, so a line less indented than a declaration leaves its scope. The scan reads bytes, and reads word by word only
+	/// a line that holds a candidate, so it costs one pass over the bytes of the text, as spelling it does.
+	static func namesReadFromOutside(_ code: [GeneratedCode], among candidates: Set<String>) -> Set<String> {
 		var names = Set<String>()
-		// Each name the code declares, with the least indentation of the lines it is declared on, in the order declared,
+		guard !candidates.isEmpty else { return names }
+		let candidateBytes = candidates.sorted().map { Array($0.utf8) }
+		// Each candidate the code declares, with the least indentation of the lines it is declared on, in the order declared,
 		// which is in order of indentation, since a line leaves every scope more indented than itself; and how many hold each.
 		var declared = [(name: String, indentation: Int)]()
 		var declaredCountByName = [String: Int]()
+		var linesRead = 0
 		for statement in code {
-			for line in GeneratedCodeText.lines(of: statement.spelled()) {
-				let characters = Array(line)
-				let indentation = characters.prefix { $0 == " " || $0 == "\t" }.count
-				guard indentation < characters.count else { continue }
+			let bytes = Array(statement.spelled().utf8)
+			var lineStart = 0
+			while lineStart < bytes.count {
+				let lineEnd = bytes[lineStart...].firstIndex(of: .lineFeed) ?? bytes.count
+				defer { lineStart = lineEnd + 1 }
+				let line = bytes[lineStart..<lineEnd]
+				let indentation = line.prefix { $0 == .space || $0 == .tab }.count
+				guard indentation < line.count else { continue }
 				while let last = declared.last, last.indentation > indentation {
 					declared.removeLast()
 					declaredCountByName[last.name, default: 1] -= 1
 				}
-				let isFunctionDeclaration = line.contains("func ")
+				guard candidateBytes.contains(where: { line.holds($0) }) else { continue }
+				linesRead += 1
 				var declaredOnLine = [String]()
-				var previousWord = ""
-				var index = indentation
-				while index < characters.count {
-					let character = characters[index]
-					if character == "/", index + 1 < characters.count, characters[index + 1] == "/" {
+				var parametersOnLine = [String]()
+				var isFunctionDeclaration = false
+				var previousToken = ""
+				var index = line.startIndex + indentation
+				while index < line.endIndex {
+					let byte = line[index]
+					if byte == .slash, index + 1 < line.endIndex, line[index + 1] == .slash {
 						break
-					} else if character == "`" || character.isIdentifierCharacter {
+					} else if byte == .backtick || byte.isIdentifierByte {
 						let start = index
-						if character == "`" {
-							index += 1
-							while index < characters.count, characters[index] != "`" {
-								index += 1
-							}
-							index = min(index + 1, characters.count)
+						if byte == .backtick {
+							index = (line[(index + 1)...].firstIndex(of: .backtick) ?? line.endIndex - 1) + 1
 						} else {
-							while index < characters.count, characters[index].isIdentifierCharacter {
-								index += 1
-							}
+							index = line[index...].firstIndex { !$0.isIdentifierByte } ?? line.endIndex
 						}
-						let word = String(characters[start..<index]).replacingOccurrences(of: "`", with: "")
-						let before = characters[..<start].last { $0 != " " }
-						let after = characters[index...].first { $0 != " " }
-						if previousWord == "let" || previousWord == "var" {
+						let token = String(decoding: line[start..<index], as: UTF8.self)
+						let word = token.spelledWithoutBackticks
+						let before = line[..<start].last { $0 != .space }
+						let after = line[index...].first { $0 != .space }
+						if token == "func" {
+							isFunctionDeclaration = true
+						} else if keywordsVariableNamesCannotSpell.contains(token) || !candidates.contains(word) {
+							// A keyword, or a name the caller does not ask about.
+						} else if previousToken == "let" || previousToken == "var" {
 							declaredOnLine.append(word)
-						} else if after == ":" {
+						} else if after == .colon {
 							if isFunctionDeclaration {
-								declared.append((name: word, indentation: indentation + 1))
-								declaredCountByName[word, default: 0] += 1
+								parametersOnLine.append(word)
 							}
-						} else if previousWord != "func", before != ".", !(after.map { $0 == "`" || $0.isIdentifierCharacter } ?? false), declaredCountByName[word, default: 0] == 0 {
+						} else if previousToken != "func", before != .period, !(after.map { $0 == .backtick || $0.isIdentifierByte } ?? false), declaredCountByName[word, default: 0] == 0 {
 							names.insert(word)
 						}
-						previousWord = word
+						previousToken = token
 					} else {
 						index += 1
-						if character != " " {
-							previousWord = ""
+						if byte != .space {
+							previousToken = ""
 						}
 					}
 				}
+				// A line's declarations are pushed after it, the function's parameters (scoped to its body, one level in)
+				// after its own, so the list stays in order of indentation.
 				for name in declaredOnLine {
 					declared.append((name: name, indentation: indentation))
 					declaredCountByName[name, default: 0] += 1
 				}
+				for name in parametersOnLine {
+					declared.append((name: name, indentation: indentation + 1))
+					declaredCountByName[name, default: 0] += 1
+				}
 			}
 		}
+		GenerationWork.record(linesRead, by: .scanningFillTextForReads)
 		return names
 	}
 }
 
-extension Character {
-	/// Whether the character can be part of a Swift identifier after its first character: a letter, a digit, `_` or `$`.
-	fileprivate var isIdentifierCharacter: Bool {
-		isLetter || isNumber || self == "_" || self == "$"
+extension ArraySlice<UInt8> {
+	/// Whether these bytes hold `bytes` one after another.
+	fileprivate func holds(_ bytes: [UInt8]) -> Bool {
+		guard let first = bytes.first, bytes.count <= count else { return false }
+		var index = startIndex
+		while index <= endIndex - bytes.count {
+			if self[index] == first, self[index..<(index + bytes.count)].elementsEqual(bytes) {
+				return true
+			}
+			index += 1
+		}
+		return false
+	}
+}
+
+extension UInt8 {
+	fileprivate static let lineFeed = UInt8(ascii: "\n")
+	fileprivate static let space = UInt8(ascii: " ")
+	fileprivate static let tab = UInt8(ascii: "\t")
+	fileprivate static let slash = UInt8(ascii: "/")
+	fileprivate static let backtick: UInt8 = 0x60
+	fileprivate static let colon = UInt8(ascii: ":")
+	fileprivate static let period = UInt8(ascii: ".")
+
+	/// Whether the byte can be part of a Swift identifier after its first character: an ASCII letter or digit, `_`, `$`,
+	/// or a byte of a character beyond ASCII, which generated code holds only in names.
+	fileprivate var isIdentifierByte: Bool {
+		self >= 0x80 || self == UInt8(ascii: "_") || self == UInt8(ascii: "$") || (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(self) || (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(self) || (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(self)
 	}
 }
