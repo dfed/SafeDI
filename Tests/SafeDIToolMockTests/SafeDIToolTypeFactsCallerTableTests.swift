@@ -737,6 +737,31 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 		#expect(Double(sixteen) <= 2.2 * Double(eight))
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func probeC13One() async throws {
+		let table = try await callerTable(ofMockRoot: "Top", in: [
+			type("Logger", []),
+			type("X", ["@Received(onlyIfAvailable: true) let logger: Logger?"]),
+			type("H", ["@Instantiated let xBuilder: SendableInstantiator<X>"]),
+			type("Top", mock: true, ["@Received let holder: H", "@Instantiated let xBuilder: SendableInstantiator<X>", "@Received let logger: String"]),
+		])
+		#expect(table == ["C13-1"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func probeC13Base() async throws {
+		let table = try await callerTable(ofMockRoot: "Top", in: [
+			type("Logger", []),
+			type("X", ["@Received(onlyIfAvailable: true) let logger: Logger?"]),
+			type("B", ["@Instantiated let logger: Logger", "@Instantiated let x: X"]),
+			type("N", ["@Instantiated let x: X"]),
+			type("Top", mock: true, ["@Received let logger: String", "@Instantiated let b: B", "@Instantiated let n: N", "@Instantiated let x: X"]),
+		])
+		#expect(table == ["C13"])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
