@@ -46,6 +46,7 @@ Answer each question with yes, no, or does not apply, and one sentence of eviden
    2. Start one `rule-checker` agent for each listed file, all at once, each with only the base, the head and that one file's path. Do not read the rules files yourself and do not give a checker more than one.
    3. Check every `BREAKS:` and `unsure:` line a checker returns against the diff yourself: open the line it names and the rule it quotes. Drop a finding whose line the diff did not add or change, whose rule does not say what the checker claims, or which a question above already answered. Settle each `unsure` to a finding or to nothing.
    4. Merge findings that name the same line or the same defect into one, keeping every rule it breaks.
+   5. Give each kept finding its kind, checking the checker's label as you check the finding: `wrong value`, `new refusal` (input the last release accepted is rejected), `crash or trap`, `does not compile` (generated code, or the package itself), `unstable output` (it can differ between runs), `growth` (work that grows faster than the rules allow), or `other`. Merged findings take the most serious kind among them.
    A finding that survives is a "no". A listed file whose checker did not return is named as unchecked, and so is the whole question when you cannot start agents (you were started as a subagent yourself: say that the review must be started as the session's own agent, `claude --agent offer-reviewer`).
 
 A "no" on any question is a FAIL. Do not weigh a failure against the change's value, and do not pass a change on a promise of a later one.
@@ -71,7 +72,7 @@ lines under Sources and Plugins: <added> added, <removed> removed
 10 recursion depth: ...
 11 a skipped step cannot pass: ...
 12 rules that apply: yes | no - <count> files checked, <count> findings kept, <count> dropped, <count> merged; unchecked: <files or none>
-   <one line for each kept finding: rule file and heading | path:line | why>
+   finding: <kind> | <rule file and heading> | <path>:<line> | <why>   (one such line for each kept finding)
 to pass: <for a FAIL, what the author must add or change, one line for each failed question>
 ```
 
