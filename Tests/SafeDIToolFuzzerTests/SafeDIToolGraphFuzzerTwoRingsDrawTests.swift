@@ -125,18 +125,23 @@ struct SafeDIToolGraphFuzzerHoleOnTwoCyclesDrawTests {
 
 	// MARK: Known issues
 
-	/// The seeds whose graphs fail today, each with its outcome. The oracle batch runs every one (`oracleBatchSeeds`), so a
-	/// fix that clears one, or a change in how it fails, fails `outcome_failsOnlyAsKnownIssues_forTheOracleBatch`, and the
-	/// entry goes with the fix.
+	/// The seeds whose graphs fail today, each with its outcome: every one below 200, the seeds the long run last checked.
+	/// The oracle batch runs every one (`oracleBatchSeeds`), so a fix that clears one, or a change in how it fails, fails
+	/// `outcome_failsOnlyAsKnownIssues_forTheOracleBatch`, and the entry goes with the fix.
 	static let knownIssues: [UInt64: GraphFuzzerHoleOnTwoCyclesOracle.Outcome] = [
 		// Cycle B closes on `Entry` through a `SendableInstantiator` and cycle A through an `Instantiator`, and `Root` and
 		// cycle A's member hold `Host`: `Root`'s mock reads a `@Sendable` builder of the hole that is not in scope.
 		6: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:321:83: error: cannot find '__safeDI_h6_HoleProtocolSendableBuilder_cycleB1Builder_Sendable' in scope"),
 		// Both cycles close on `Entry` through a `SendableInstantiator`, and cycle A's member holds `Host`: `Root`'s mock
-		// reads a `@Sendable` builder of the hole that is not in scope.
+		// reads a `@Sendable` builder of the hole that is not in scope. Seed 6 and these are open, tracked with the C-75
+		// sendable hole builder cause.
 		28: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:309:75: error: cannot find '__safeDI_h28_HoleProtocolSendableBuilder_entryBuilder' in scope"),
-		// Two cycles through `Entry` whose places of the hole the node records cannot lay out, mostly where only cycle A's
-		// members hold `Host`: SafeDI refuses `Root`'s mock.
+		85: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:309:75: error: cannot find '__safeDI_h85_HoleProtocolSendableBuilder_entryBuilder' in scope"),
+		162: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:309:76: error: cannot find '__safeDI_h162_HoleProtocolSendableBuilder_entryBuilder' in scope"),
+		183: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:309:76: error: cannot find '__safeDI_h183_HoleProtocolSendableBuilder_entryBuilder' in scope"),
+		192: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:309:76: error: cannot find '__safeDI_h192_HoleProtocolSendableBuilder_entryBuilder' in scope"),
+		// Two cycles through `Entry` whose places of the hole, held by a member of either cycle, the node records cannot lay
+		// out: SafeDI refuses `Root`'s mock. Open, tracked with the C-75 notLaidOut cause.
 		3: notLaidOut(3),
 		4: notLaidOut(4),
 		5: notLaidOut(5),
@@ -146,6 +151,39 @@ struct SafeDIToolGraphFuzzerHoleOnTwoCyclesDrawTests {
 		30: notLaidOut(30),
 		32: notLaidOut(32),
 		33: notLaidOut(33),
+		44: notLaidOut(44),
+		51: notLaidOut(51),
+		55: notLaidOut(55),
+		60: notLaidOut(60),
+		66: notLaidOut(66),
+		68: notLaidOut(68),
+		70: notLaidOut(70),
+		72: notLaidOut(72),
+		86: notLaidOut(86),
+		95: notLaidOut(95),
+		103: notLaidOut(103),
+		104: notLaidOut(104),
+		105: notLaidOut(105),
+		107: notLaidOut(107),
+		117: notLaidOut(117),
+		121: notLaidOut(121),
+		122: notLaidOut(122),
+		126: notLaidOut(126),
+		140: notLaidOut(140),
+		142: notLaidOut(142),
+		143: notLaidOut(143),
+		145: notLaidOut(145),
+		147: notLaidOut(147),
+		153: notLaidOut(153),
+		154: notLaidOut(154),
+		157: notLaidOut(157),
+		159: notLaidOut(159),
+		165: notLaidOut(165),
+		170: notLaidOut(170),
+		173: notLaidOut(173),
+		178: notLaidOut(178),
+		181: notLaidOut(181),
+		195: notLaidOut(195),
 	]
 
 	/// The refusal of `seed`'s `Root` mock that node records cannot lay out.
