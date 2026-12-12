@@ -2401,7 +2401,7 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 	            return Middle.__safeDI_init(memberBuilder: memberBuilder, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 	        }
 	        func __safeDI_memberBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_Member_MockConfiguration>) -> Member {
-	            let memberBuilder = if let memberBuilder { memberBuilder } else { Instantiator<Member> { __safeDI_memberBuilder(__safeDI_entered: __safeDI_entered) } }
+	            let memberBuilder = Instantiator<Member> { __safeDI_memberBuilder(__safeDI_entered: __safeDI_entered) }
 	            let middle: Middle = __safeDI_middle(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? __safeDI_Middle_MockConfiguration() : __safeDI_entered.configuration.middle))
 	            return Member.__safeDI_init(middle: middle, memberBuilder: memberBuilder, state: __safeDI_entered.isLeftOut ? Member.__safeDI_mockDefault_state() : __safeDI_entered.configuration.state, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 	        }
