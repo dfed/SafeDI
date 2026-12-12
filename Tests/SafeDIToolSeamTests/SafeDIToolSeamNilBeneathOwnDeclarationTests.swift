@@ -76,7 +76,7 @@ struct SafeDIToolSeamNilBeneathOwnDeclarationTests: ~Copyable {
 				    @Received(onlyIfAvailable: true) let token: Value?
 				    public init(token: Value?) { self.token = token }
 				}
-				"""
+				""",
 			],
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
@@ -163,7 +163,7 @@ struct SafeDIToolSeamNilBeneathOwnDeclarationTests: ~Copyable {
 				    @Instantiated let mid: Mid
 				    public init(currentToken: Value?, mid: Mid) { self.currentToken = currentToken; self.mid = mid }
 				}
-				"""
+				""",
 			],
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
