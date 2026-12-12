@@ -2115,10 +2115,14 @@ struct NodeRecords: Sendable {
 			for index in 0..<world.variantCount {
 				let variant = VariantID(index)
 				let reads = world.reads(of: world.declaration(of: variant))
+				// A label the variant's own function binds again, making a member of its loop again, is answered there, not by a
+				// caller.
+				let labelsMadeAgain = Set(world.madeAgainProperties(of: variant).map(\.label))
 				for position in 0..<reads.count {
 					let read = world.read(reads[reads.startIndex + position])
 					guard read.label >= 0, let cell = table.cell(of: variant, at: position), let property = propertyOfCell[cell] else { continue }
 					let label = world.text(ofLabel: read.label)
+					guard !labelsMadeAgain.contains(label) else { continue }
 					let typeDescription = table.takesOptionalParameter(cell) && !property.typeDescription.isOptional ? TypeDescription.optional(property.typeDescription) : property.typeDescription
 					// A label a receive beneath reads under a name apart the mock root binds (`takingAutoclosureBindingsNamedApart`)
 					// is passed on under that name, so the parameter takes it.
