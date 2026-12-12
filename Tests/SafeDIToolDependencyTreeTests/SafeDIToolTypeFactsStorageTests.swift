@@ -361,7 +361,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsOwedFactsOncePerDeclaration_whenChainOfDeclarationsGrows() async throws {
 		// Each declaration of a chain instantiates the next, so the last has every other one above it. The owed facts are
 		// found once for the world: a visit per declaration, n + 1 for n links beneath the root (no fill is built here), where
@@ -373,8 +373,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 				let declarations = link + 1 < length ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
 				types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
 			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+			let workLog = GenerationWorkLog(of: [.findingOwedFacts])
+			_ = try await GenerationWork.$observer.withValue(workLog.observer) { [types] in
 				var filesToDelete = [URL]()
 				defer {
 					for file in filesToDelete {
@@ -383,9 +383,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 				}
 				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
-			continuation.finish()
 			var visits = [Int]()
-			for await work in stream where work.step == .findingOwedFacts {
+			for work in workLog.recorded where work.step == .findingOwedFacts {
 				visits.append(work.elementCount)
 			}
 			visitsByLength.append(visits)
@@ -394,7 +393,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_hidesOneColumnPerBindingOfLabel_whenTypesSharingLabelGrow() async throws {
 		// Each `Screen<i>` binds `model` and builds a `Panel` that receives it only if available, and a `Holder<i>` that binds
 		// `model` to a type of its own. The fold of receives only if available has one column, `Panel`'s receive, and each
@@ -410,8 +409,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			}
 			types.append(seamFixtureType(named: "Model", isFinalClass: true, declarations: []))
 			types.append(seamFixtureType(named: "Panel", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let model: Model?"]))
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) { [types] in
 				var filesToDelete = [URL]()
 				defer {
 					for file in filesToDelete {
@@ -420,9 +419,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 				}
 				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: length != 8)
 			}
-			continuation.finish()
 			var hiddenColumns = 0
-			for await work in stream where work.step == .hidingOnlyIfAvailableReceives {
+			for work in workTotals.recorded where work.step == .hidingOnlyIfAvailableReceives {
 				hiddenColumns += work.elementCount
 			}
 			hiddenColumnsByLength.append(hiddenColumns)
@@ -431,7 +429,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_hidesOneRangePerBindingOfLabel_whenReceivesSharingLabelGrow() async throws {
 		// As above, and `Panel` also builds n `Slot<j>`, each receiving `model` only if available as a type of its own, so
 		// the label's folded receives grow with n beside its 2n bindings. The fold's columns hold each label's receives in
@@ -448,8 +446,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			}
 			types.append(seamFixtureType(named: "Model", isFinalClass: true, declarations: []))
 			types.append(seamFixtureType(named: "Panel", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let model: Model?"] + (0..<length).map { "@Instantiated let slot\($0): Slot\($0)" }))
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) { [types] in
 				var filesToDelete = [URL]()
 				defer {
 					for file in filesToDelete {
@@ -458,9 +456,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 				}
 				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: length != 8)
 			}
-			continuation.finish()
 			var hiddenWords = 0
-			for await work in stream where work.step == .hidingOnlyIfAvailableReceives {
+			for work in workTotals.recorded where work.step == .hidingOnlyIfAvailableReceives {
 				hiddenWords += work.elementCount
 			}
 			hiddenWordsByLength.append(hiddenWords)
@@ -469,7 +466,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_holdsWorldFactsInFixedElementsPerDeclaration_whenChainOfDeclarationsGrows() async throws {
 		// Each declaration of a chain instantiates the next, so the first has every other one beneath it. The world's
 		// columns hold a fixed number of elements per declaration at 64 links and at 1,024, where a column of the types
@@ -481,8 +478,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 				let declarations = link + 1 < length ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
 				types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
 			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+			let workLog = GenerationWorkLog(of: [.holdingWorldFacts])
+			_ = try await GenerationWork.$observer.withValue(workLog.observer) { [types] in
 				var filesToDelete = [URL]()
 				defer {
 					for file in filesToDelete {
@@ -491,9 +488,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 				}
 				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
-			continuation.finish()
 			var elements = [Int]()
-			for await work in stream where work.step == .holdingWorldFacts {
+			for work in workLog.recorded where work.step == .holdingWorldFacts {
 				elements.append(work.elementCount)
 			}
 			#expect(elements.count == 1)
@@ -723,7 +719,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_holdsReadColumnsOncePerDeclaration_whenRootsSharingChainOfDeclarationsGrow() async throws {
 		// Every root instantiates the first link of one chain of 256, so each root's world reaches every link. What the
 		// links read and receive from above is the same in every world, so the module holds it once per link: four times
@@ -739,8 +735,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 				let declarations = link + 1 < length ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
 				types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
 			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) { [types] in
 				var filesToDelete = [URL]()
 				defer {
 					for file in filesToDelete {
@@ -749,9 +745,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 				}
 				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
-			continuation.finish()
 			var elements = 0
-			for await work in stream where work.step == .holdingReadColumns {
+			for work in workTotals.recorded where work.step == .holdingReadColumns {
 				elements += work.elementCount
 			}
 			#expect(elements > 0)
@@ -808,7 +803,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_holdsDeclaredEdgesOncePerDeclaration_whenRootsSharingChainOfDeclarationsGrow() async throws {
 		// Every root instantiates the first link of one chain of 256, so each root's world reaches every link: the module
 		// holds each link's declared edges once, so four times the roots add only their own declarations.
@@ -823,8 +818,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 				let declarations = link + 1 < length ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
 				types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
 			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) { [types] in
 				var filesToDelete = [URL]()
 				defer {
 					for file in filesToDelete {
@@ -833,9 +828,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 				}
 				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
-			continuation.finish()
 			var elements = 0
-			for await work in stream where work.step == .holdingModuleGraphColumns {
+			for work in workTotals.recorded where work.step == .holdingModuleGraphColumns {
 				elements += work.elementCount
 			}
 			elementsPerDeclaration.append(Double(elements) / Double(length + rootCount))
@@ -845,7 +839,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_holdsEdgeColumnsOncePerCleanDeclaration_whenRootsSharingChainOfDeclarationsGrow() async throws {
 		// Every root instantiates the first link of one chain of 256, so each root's world reaches every link, and every link
 		// is clean: the kinds, constructions and declared edges' build order of the links are held once, by the module, so
@@ -861,8 +855,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 				let declarations = link + 1 < length ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
 				types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
 			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) { [types] in
 				var filesToDelete = [URL]()
 				defer {
 					for file in filesToDelete {
@@ -871,9 +865,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 				}
 				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
-			continuation.finish()
 			var elements = 0
-			for await work in stream where work.step == .holdingEdgeColumns {
+			for work in workTotals.recorded where work.step == .holdingEdgeColumns {
 				elements += work.elementCount
 			}
 			elementsPerDeclaration.append(Double(elements) / Double(length + rootCount))
@@ -987,7 +980,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_sizesEachWorldsFoldsByWhatItReads_whenUnrelatedRootDoublesModulesLabels() async throws {
 		// Every root instantiates the first link of one chain of 64, and `AUnrelated`, built first, instantiates 128 labels no
 		// other root reads, twice the labels and reads the chain's worlds share. A world numbers its reads and labels with the
@@ -1011,8 +1004,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 					let declarations = link + 1 < length ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
 					types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
 				}
-				let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-				_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+				let workTotals = GenerationWorkTotals()
+				_ = try await GenerationWork.$observer.withValue(workTotals.observer) { [types] in
 					var filesToDelete = [URL]()
 					defer {
 						for file in filesToDelete {
@@ -1021,9 +1014,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 					}
 					return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 				}
-				continuation.finish()
 				var columns = 0
-				for await work in stream where work.step == .sizingWorldFoldColumns {
+				for work in workTotals.recorded where work.step == .sizingWorldFoldColumns {
 					columns += work.elementCount
 				}
 				columnsByShape.append(columns)
@@ -1061,7 +1053,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_hashesWorldValuesInFixedWorkPerDeclaration_whenChainOfDeclarationsGrows() async throws {
 		// A world gives each value its records hold their own ID, by value, where it reads it, since no record is given IDs
 		// for the facts when its table is frozen: a table no world is built from interns nothing for them. Each declaration
@@ -1085,8 +1077,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 				}
 				types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
 			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) { [types] in
 				var filesToDelete = [URL]()
 				defer {
 					for file in filesToDelete {
@@ -1095,11 +1087,10 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 				}
 				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
-			continuation.finish()
 			var worlds = 0
 			var valuesHashed = 0
-			for await work in stream where work.step == .hashingWorldValues {
-				worlds += 1
+			for work in workTotals.recorded where work.step == .hashingWorldValues {
+				worlds += work.timesRecorded
 				valuesHashed += work.elementCount
 			}
 			#expect(worlds > 0)
@@ -1109,7 +1100,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_hashesNoValueForTypeRenameBuilds_whenRootRenamesItsValueAgain() async throws {
 		// Each rename is a leaf of the world, and the type it builds is its property's instantiated type, which the root's
 		// record holds by ID (`ScopeRecord.instantiatedTypeIDs`): the world hashes no value for it. The 13 values each rename
@@ -1125,8 +1116,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: declarations),
 				seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
 			]
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) { [types] in
 				var filesToDelete = [URL]()
 				defer {
 					for file in filesToDelete {
@@ -1135,9 +1126,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 				}
 				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
-			continuation.finish()
 			var valuesHashed = 0
-			for await work in stream where work.step == .hashingWorldValues {
+			for work in workTotals.recorded where work.step == .hashingWorldValues {
 				valuesHashed += work.elementCount
 			}
 			valuesHashedByRenames[renameCount] = valuesHashed
@@ -1146,7 +1136,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_ordersCycleParametersInWorkThatGrowsWithChain_whenChainInsideLazyCycleGrows() async throws {
 		// `Cycle` instantiates the first of a chain of features and holds an instantiator of `Reopener`, which declares
 		// `service` again and instantiates `Cycle` again, so every feature is built inside the function the lazy cycle closes
@@ -1166,8 +1156,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 				let declarations = feature + 1 < length ? ["@Instantiated let feature\(feature + 1): Feature\(feature + 1)"] : ["@Received let service: Service"]
 				types.append(seamFixtureType(named: "Feature\(feature)", isFinalClass: true, declarations: declarations))
 			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) { [types] in
 				var filesToDelete = [URL]()
 				defer {
 					for file in filesToDelete {
@@ -1176,9 +1166,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 				}
 				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
-			continuation.finish()
 			var work = 0
-			for await counted in stream where counted.step == .orderingCycleParameters {
+			for counted in workTotals.recorded where counted.step == .orderingCycleParameters {
 				work += counted.elementCount
 			}
 			workByLength.append(work)
@@ -1192,13 +1181,13 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_ordersNoCycleParametersAndHasNoCycleFacts_whenTreeHoldsNoCycle() async throws {
 		// A hub whose paths double at each layer holds no cycle, so its world has no cycle facts, and nothing can ask it the
 		// order of a function's parameters: the step counts no work, however many paths the tree has. The lifelike root,
 		// whose screens open each other, has them, so the check is not of a world that never makes them.
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		let workTotals = GenerationWorkTotals()
+		_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
 			var filesToDelete = [URL]()
 			defer {
 				for file in filesToDelete {
@@ -1207,10 +1196,9 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			}
 			return try await executeSafeDIToolTest(swiftFileContent: Self.hubFixture(layerCount: 8), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 		}
-		continuation.finish()
 		var orderingSteps = 0
-		for await counted in stream where counted.step == .orderingCycleParameters {
-			orderingSteps += 1
+		for counted in workTotals.recorded where counted.step == .orderingCycleParameters {
+			orderingSteps += counted.timesRecorded
 		}
 		#expect(orderingSteps == 0)
 		#expect(try await report(ofRoot: "Root", in: Self.hubFixture(layerCount: 8)).graph.cycleFacts == nil)

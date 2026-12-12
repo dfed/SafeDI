@@ -152,9 +152,9 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 			], dependencies: ["Base", "Feat"]),
 		]
 		let (foldComparisons, foldContinuation) = AsyncStream.makeStream(of: MockRootWorldAnswersFoldComparison.self)
-		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		await MockRootTreeChecksObservation.$comparesFold.withValue(TaskLocalFunction { foldContinuation.yield($0) }) {
-			await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+			await GenerationWork.$observer.withValue(workTotals.observer) {
 				await layout.generating {
 					do {
 						_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
@@ -167,12 +167,11 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 			}
 		}
 		foldContinuation.finish()
-		workContinuation.finish()
 		// `App`'s `Root` asks each time it is generated. `F`'s public mock, left unbuilt in `Feat`'s run with the builders its
 		// facts shape for its hole, asks its world for its fills and its wrapper captures, and the step counts those two too:
 		// the count per ask of `Root` is its own questions and `F`'s two, divided by its asks, rounded down.
 		var questionsAskedOfWorld = 0
-		for await work in workStream where work.step == .askingMockRootWorld {
+		for work in workTotals.recorded where work.step == .askingMockRootWorld {
 			questionsAskedOfWorld += work.elementCount
 		}
 		var foldsByRoot = [String: MockRootWorldAnswersFoldComparison]()

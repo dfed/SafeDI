@@ -100,7 +100,7 @@ struct SafeDIToolSeamOnlyIfAvailableCycleMergeTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsEachCycleMemberAgainOnlyWhileWhatItSeesGrows_whenSeamHoldsManySuchCycles() async throws {
 		// Each cycle's members are read a fixed number of times, however many cycles the seam holds: the walk reads the
 		// variants of each cycle nine times and the seam's twice, so its work grows with the cycles and no faster. Before the merge only grew what a member sees, two calls that saw the declarations
@@ -108,8 +108,8 @@ struct SafeDIToolSeamOnlyIfAvailableCycleMergeTests: ~Copyable {
 		var work = [Int]()
 		for cycleCount in [1, 2, 4] {
 			let fixture = Self.fixture(cycleCount: cycleCount)
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) { [fixture] in
 				_ = try await executeSafeDIToolTest(
 					swiftFileContent: fixture,
 					buildSwiftOutputDirectory: true,
@@ -118,9 +118,8 @@ struct SafeDIToolSeamOnlyIfAvailableCycleMergeTests: ~Copyable {
 					generatesAsRunNoTestObserves: true,
 				)
 			}
-			continuation.finish()
 			var trips = 0
-			for await step in stream where step.step == .foldingOnlyIfAvailableCallContexts {
+			for step in workTotals.recorded where step.step == .foldingOnlyIfAvailableCallContexts {
 				trips += step.elementCount
 			}
 			work.append(trips)
