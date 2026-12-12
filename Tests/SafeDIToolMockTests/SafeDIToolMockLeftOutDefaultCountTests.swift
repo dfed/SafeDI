@@ -202,6 +202,203 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesWalksDefaults_whenSendableAutoclosureExtractionStartsBeneathAnother() async throws {
+		// `Parent` and its child `Child` each take a `@Sendable` `@autoclosure` default, so each would start an extraction.
+		// `Parent`'s extraction binds a local for `Child` too, in the root's body, and `Child` reads those: `Parent`'s body
+		// is handed no overrides to bind locals of its own from.
+		let fixture = [
+			"Counter.swift": Self.counter,
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(parent: Parent) {
+			        self.parent = parent
+			    }
+
+			    @Instantiated public let parent: Parent
+			}
+			""",
+			"Parent.swift": """
+			@Instantiable
+			public final class Parent: Instantiable {
+			    public init(child: Child, countedDefault: @autoclosure @escaping @Sendable () -> Int = DefaultCount.next()) {
+			        self.child = child
+			        polled = countedDefault()
+			    }
+
+			    @Instantiated public let child: Child
+			    public let polled: Int
+			}
+			""",
+			"Child.swift": """
+			public final class Child {
+			    init(polled: Int) {
+			        self.polled = polled
+			    }
+
+			    public let polled: Int
+			}
+
+			@Instantiable
+			extension Child: Instantiable {
+			    public static func instantiate(countedDefault: @autoclosure @escaping @Sendable () -> Int = DefaultCount.next()) -> Child {
+			        Child(polled: countedDefault())
+			    }
+			}
+			""",
+		]
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixture, probes: [
+			Self.countProbe("Root.mock()"),
+			Self.countProbe("Root.mock(safeDIOverrides: .init(parent: .init(child: .init(countedDefault: 7))))"),
+			DifferentialValueProbe(name: "child's value", expression: "Root.mock(safeDIOverrides: .init(parent: .init(child: .init(countedDefault: 7)))).parent.child.polled"),
+		], filesToDelete: &filesToDelete)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesWalksDefaults_whenSendableAutoclosureExtractionStartsAtWrapperTheRootNamesApart() async throws {
+		// `Token` is built at the root's level twice, as a `LazilyInstantiated` and a `SendableLazilyInstantiated`, so the
+		// root names each apart and its overrides hold each under that name. The `LazilyInstantiated` one starts an
+		// extraction of its `@Sendable` `@autoclosure` default beside `Source`'s, which starts one beneath another, and reads
+		// its field under the name apart.
+		let fixture = [
+			"Counter.swift": Self.counter,
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(source: Source, pinner: Pinner, other: Other) {
+			        self.source = source
+			        self.pinner = pinner
+			        self.other = other
+			    }
+
+			    @Instantiated public let source: Source
+			    @Instantiated public let pinner: Pinner
+			    @Instantiated public let other: Other
+			}
+			""",
+			"Source.swift": """
+			@Instantiable
+			public final class Source: Instantiable {
+			    public init(leaf: Leaf, countedDefault: @autoclosure @escaping @Sendable () -> Int = DefaultCount.next()) {
+			        self.leaf = leaf
+			        polled = countedDefault()
+			    }
+
+			    @Instantiated public let leaf: Leaf
+			    public let polled: Int
+			}
+
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(countedDefault: @autoclosure @escaping @Sendable () -> Int = DefaultCount.next()) {
+			        polled = countedDefault()
+			    }
+
+			    public let polled: Int
+			}
+			""",
+			"Pinner.swift": """
+			@Instantiable
+			public final class Pinner: Instantiable {
+			    public init(token: LazilyInstantiated<Token>) {
+			        self.token = token
+			    }
+
+			    @Received public let token: LazilyInstantiated<Token>
+			}
+
+			@Instantiable
+			public final class Other: Instantiable {
+			    public init(token: SendableLazilyInstantiated<Token>) {
+			        self.token = token
+			    }
+
+			    @Received public let token: SendableLazilyInstantiated<Token>
+			}
+			""",
+			"Token.swift": """
+			@Instantiable
+			public final class Token: Instantiable, Sendable {
+			    public init(countedDefault: @autoclosure @escaping @Sendable () -> Int = DefaultCount.next()) {
+			        polled = countedDefault()
+			    }
+
+			    public let polled: Int
+			}
+			""",
+		]
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixture, probes: [
+			Self.countProbe("Root.mock()"),
+			DifferentialValueProbe(name: "pinner's token", expression: "Root.mock(safeDIOverrides: .init(token_LazilyInstantiated__Token: .init(countedDefault: 7))).pinner.token.instance.polled"),
+			DifferentialValueProbe(name: "other's token", expression: "Root.mock(safeDIOverrides: .init(token_SendableLazilyInstantiated__Token: .init(countedDefault: 8))).other.token.instance.polled"),
+		], filesToDelete: &filesToDelete)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesWalksDefaults_whenLoopMemberTakesSendableAutoclosureFieldsAsArguments() async throws {
+		// `T7`, built by the root and by `LoopLevel`, and on the loop `T7 -> T8 -> T7`, is handed its `@Sendable` `@autoclosure`
+		// field as an argument of its function. The loop's call of that function, from `T8`'s builder, hands it too, read of
+		// the loop's configuration.
+		let fixture = [
+			"Counter.swift": Self.counter,
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(loopLevel: LoopLevel, t7Builder: Instantiator<T7>, t8Builder: Instantiator<T8>) {
+			        self.loopLevel = loopLevel
+			        self.t7Builder = t7Builder
+			        self.t8Builder = t8Builder
+			    }
+
+			    @Instantiated public let loopLevel: LoopLevel
+			    @Instantiated public let t7Builder: Instantiator<T7>
+			    @Instantiated public let t8Builder: Instantiator<T8>
+			}
+
+			@Instantiable
+			public final class LoopLevel: Instantiable {
+			    public init(t7Builder: Instantiator<T7>, t8Builder: Instantiator<T8>) {
+			        self.t7Builder = t7Builder
+			        self.t8Builder = t8Builder
+			    }
+
+			    @Instantiated public let t7Builder: Instantiator<T7>
+			    @Instantiated public let t8Builder: Instantiator<T8>
+			}
+			""",
+			"T7.swift": """
+			@Instantiable
+			public final class T7: Instantiable {
+			    public init(t8Builder: Instantiator<T8>, countedDefault: @autoclosure @escaping @Sendable () -> Int = DefaultCount.next()) {
+			        self.t8Builder = t8Builder
+			        polled = countedDefault()
+			    }
+
+			    @Received public let t8Builder: Instantiator<T8>
+			    public let polled: Int
+			}
+
+			@Instantiable
+			public final class T8: Instantiable {
+			    public init(t7Builder: Instantiator<T7>) {
+			        self.t7Builder = t7Builder
+			    }
+
+			    @Received public let t7Builder: Instantiator<T7>
+			}
+			""",
+		]
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixture, probes: [
+			Self.countProbe("Root.mock().t7Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate()"),
+			Self.countProbe("Root.mock().loopLevel.t8Builder.instantiate().t7Builder.instantiate()"),
+			DifferentialValueProbe(name: "loop's value", expression: "Root.mock(safeDIOverrides: .init(t7Builder: .init(countedDefault: 7))).t8Builder.instantiate().t7Builder.instantiate().polled"),
+		], filesToDelete: &filesToDelete)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_evaluatesWalksDefaults_whenCycleIsReenteredBeneathSiblingWithDefault() async throws {
 		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
 			fixtureFiles: Self.reenteredCycle(followers: "followersBuilder: Instantiator<Followers>", followersRead: "followersBuilder.instantiate()"),
