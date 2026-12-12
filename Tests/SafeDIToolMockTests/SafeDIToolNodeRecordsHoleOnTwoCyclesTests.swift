@@ -1138,43 +1138,14 @@ struct SafeDIToolNodeRecordsHoleOnTwoCyclesTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsEachPathsHoleWithItsOwnRoutesBuilder_whenBothSendableCyclesHoldHost() async throws {
-		let root = """
-		Root.__safeDI_mock(holeProtocolSendableBuilder: .init(entry_Sendable: { _ in .init(\
-		cycleA1Builder: { _ in .init(entryBuilder: { _ in .init(__safeDI_noScope: { HoleMarker("unread") }) }, host: { _ in .init(hole: { _ in HoleMarker("A") }) }) }, \
-		cycleA1Builder_Sendable: { _ in .init(entryBuilder: { _ in .init(cycleA1Builder: { _ in .init(__safeDI_noScope: { HoleMarker("unread") }) }, cycleB1Builder: { _ in .init(entryBuilder: { _ in .init(__safeDI_noScope: { HoleMarker("unread") }) }, host: { _ in .init(hole: { _ in HoleMarker("A then B") }) }) }) }, entryBuilder_Sendable: { _ in .init(__safeDI_noScope: { HoleMarker("unread") }) }) }, \
-		cycleB1Builder: { _ in .init(entryBuilder: { _ in .init(__safeDI_noScope: { HoleMarker("unread") }) }, host: { _ in .init(hole: { _ in HoleMarker("B") }) }) }, \
-		cycleB1Builder_Sendable: { _ in .init(entryBuilder: { _ in .init(cycleA1Builder: { _ in .init(entryBuilder: { _ in .init(__safeDI_noScope: { HoleMarker("unread") }) }, host: { _ in .init(hole: { _ in HoleMarker("B then A") }) }) }, cycleB1Builder: { _ in .init(__safeDI_noScope: { HoleMarker("unread") }) }) }, entryBuilder_Sendable: { _ in .init(__safeDI_noScope: { HoleMarker("unread") }) }) }\
-		) }))
-		"""
-		let description = try await describe(feed: Self.bothCyclesHoldHostFeed, app: Self.rootBuildingEntryApp, probes: [
-			DifferentialValueProbe(name: "A", expression: "\(root).entry.cycleA1Builder.instantiate().host.hole"),
-			DifferentialValueProbe(name: "B", expression: "\(root).entry.cycleB1Builder.instantiate().host.hole"),
-			DifferentialValueProbe(name: "A then B", expression: "\(root).entry.cycleA1Builder.instantiate().entryBuilder.instantiate().cycleB1Builder.instantiate().host.hole"),
-			DifferentialValueProbe(name: "B then A", expression: "\(root).entry.cycleB1Builder.instantiate().entryBuilder.instantiate().cycleA1Builder.instantiate().host.hole"),
-			DifferentialValueProbe(name: "A then B then A", expression: "\(root).entry.cycleA1Builder.instantiate().entryBuilder.instantiate().cycleB1Builder.instantiate().entryBuilder.instantiate().cycleA1Builder.instantiate().host.hole"),
-		])
-		// Nothing is described where compile verification is off.
-		guard let description else { return }
-		#expect(description == """
-		probe A
-		HoleMarker
-		  name: String "A"
-		probe B
-		HoleMarker
-		  name: String "B"
-		probe A then B
-		HoleMarker
-		  name: String "A then B"
-		probe B then A
-		HoleMarker
-		  name: String "B then A"
-		probe A then B then A
-		HoleMarker
-		  name: String "A"
-
-		""")
+	mutating func mock_refusesRootUntilEdgeBoundHoleStructsAreRouted_whenBothSendableCyclesHoldHost() async {
+		// A deliberate refusal until the closures of holes' routes carry a struct bound on an edge. `CycleB1` is `Entry`'s
+		// second property, so its member call takes `cycleA1Builder` as a value and `entryBuilder`'s body makes it on the
+		// edge into `cycleB1Builder`'s one function, which no route's closure can spell. A lap of path B that comes back to
+		// `CycleB1` (B then B, B then A then B) would read that struct, path A's way to `CycleB1`, where 2.4.5 reads path B's
+		// own (`entry_Sendable.cycleB1Builder`), so `Root`'s mock is refused rather than built with those values.
+		let messages = await errorMessagesOfMockOfRoot(feed: Self.bothCyclesHoldHostFeed, app: Self.rootBuildingEntryApp)
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."])
 	}
 
 	@Test(arguments: [
@@ -1237,6 +1208,20 @@ struct SafeDIToolNodeRecordsHoleOnTwoCyclesTests: ~Copyable {
 		return (output.modules["App"]?.generatedFiles.values.first, reports)
 	}
 
+	/// The message of each error generating `feed` and `app` reports, after its location.
+	private mutating func errorMessagesOfMockOfRoot(feed: String, app: String) async -> [String] {
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: Self.modules(feed: feed, app: app), integration: .moduleInfo, filesToDelete: &filesMade)
+			return []
+		} catch {
+			return "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+	}
+
 	/// The values `probes` describe in the code generated for `feed` and `app`.
 	private mutating func describe(feed: String, app: String, probes: [DifferentialValueProbe]) async throws -> String? {
 		let modules = Self.modules(feed: feed, app: app)
@@ -1294,7 +1279,7 @@ struct SafeDIToolNodeRecordsHoleOnTwoCyclesTests: ~Copyable {
 	/// `twoCyclesFeed`, its types declared in reverse.
 	private static let twoCyclesDeclaredInReverseFeed = holeDeclarations + host + cycleB1 + cycleA1 + entry
 
-	/// `twoCyclesFeed`, whose `CycleB1` holds a `Host` too.
+	/// `twoCyclesFeed`, whose `CycleB1` holds a `Host` too: refused until routes carry structs bound on edges.
 	private static let bothCyclesHoldHostFeed = holeDeclarations + entry + cycleA1 + instantiable("CycleB1", [("entryBuilder", "SendableInstantiator<Entry>"), ("host", "Host")]) + host
 
 	/// Cycle A closes through a plain `Instantiator<Entry>`, and cycle B, of two members, through a `SendableInstantiator<Entry>`.

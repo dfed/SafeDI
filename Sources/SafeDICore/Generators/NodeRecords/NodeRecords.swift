@@ -784,19 +784,19 @@ struct NodeRecords: Sendable {
 		// (`reenteredCallCycleDischarges(of:in:)`).
 		var madeEnteredSlots = holdsCycle && world.isMockWorld && !filledCalls.closesCyclesOutsideFillsOnlyAtReenteredCalls(in: world) ? MockEnteredSlots(world: world) : nil
 		// A public mock's function that more than one parent enters by its own route to a hole is handed each route's struct.
-		func handRoutesToEnteredSlots() {
+		func handRoutesToEnteredSlots() throws(NodeRecordRefusal) {
 			if let seamHoles, let slots = madeEnteredSlots {
 				// A node whose route struct only a struct now made of a closure read takes a closure of its own once that struct
 				// is left unbound, so the closures and the structs left unbound are found again until neither changes: each
 				// round leaves more structs unbound, so the rounds are at most the world's declarations.
 				var namesLeftUnread = Set<String>()
-				var routeParametersByDeclaration = [DeclarationID: [MockRouteParameter]]()
+				var routes = MockRoutes()
 				for _ in 0..<world.declarationCount {
-					routeParametersByDeclaration = Self.mockRouteParameters(in: world, slots: slots, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties, leavingOut: namesLeftUnread)
+					routes = Self.mockRouteParameters(in: world, slots: slots, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties, leavingOut: namesLeftUnread)
 					// The structs a closure makes now, which nothing else reads, are bound nowhere.
 					var boundNamesByReplacingProperty = [Property: Set<String>]()
 					var namesReadByRoutes = Set<String>()
-					for (declaration, parameters) in routeParametersByDeclaration {
+					for (declaration, parameters) in routes.parametersByDeclaration {
 						for parameter in parameters where parameter.readBy == declaration {
 							if let property = world.property(of: declaration) {
 								boundNamesByReplacingProperty[property, default: []].insert(parameter.boundName)
@@ -808,11 +808,15 @@ struct NodeRecords: Sendable {
 					guard foundUnread != namesLeftUnread else { break }
 					namesLeftUnread = foundUnread
 				}
-				madeEnteredSlots?.routeParametersByDeclaration = routeParametersByDeclaration
+				// A struct of each route's own that a member call taking values makes, which no closure carries yet, would be
+				// read on every route as the first route's: refused until a closure carries it, rather than built with another
+				// route's values.
+				guard !routes.routesAMemberCallTakingValues else { throw .notLaidOut }
+				madeEnteredSlots?.routeParametersByDeclaration = routes.parametersByDeclaration
 				madeEnteredSlots?.namesLeftUnreadByRoutes = namesLeftUnread
 			}
 		}
-		handRoutesToEnteredSlots()
+		try handRoutesToEnteredSlots()
 		let enteredSlots = madeEnteredSlots
 		// A loop's home other than the mock root that may be entered left out hands its overrides optionally, and so does
 		// the mock root where a level of the loop of another type may be entered left out, which then hands `nil` rather

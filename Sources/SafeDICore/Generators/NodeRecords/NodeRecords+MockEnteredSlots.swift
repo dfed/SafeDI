@@ -700,6 +700,16 @@ struct MockRouteParameter: Hashable, Sendable {
 	let namesRead: Set<String>
 }
 
+/// The closures of holes' routes a public mock's `@Sendable` cycle functions are handed
+/// (`NodeRecords.mockRouteParameters(in:slots:seamHoles:heldInstanceProperties:leavingOut:)`).
+struct MockRoutes: Sendable {
+	/// The closures each function takes, keyed by its declaration.
+	var parametersByDeclaration = [DeclarationID: [MockRouteParameter]]()
+	/// Whether a function entered by more than one route reads a struct of each route's own that a member call taking
+	/// values makes, which no closure carries yet: the world is refused (`NodeRecordRefusal.notLaidOut`).
+	var routesAMemberCallTakingValues = false
+}
+
 /// A call that enters the route of a `MockRouteParameter`: the parent and the function it calls, one of those that take
 /// the closure. A parent may enter two of them, each by a route of its own.
 struct MockRouteEntry: Hashable, Sendable {
