@@ -486,8 +486,11 @@ indirect enum ValuePath: Hashable, Sendable {
 	case read(PlaceRead)
 	/// A passed argument of the enclosing function, by its parameter's name, which the function is handed on every call.
 	case passedArgument(String)
-	/// The member `name` of a value (`member(_:of:)`).
-	case memberRead(String, of: ValuePathBase)
+	/// The members `names` of a value read one after another, the member read of the value first (`member(_:of:)`). The
+	/// value is never itself a member read and `names` is never empty: a mock's override of a node reads a member of its
+	/// parent's, so a chain of member reads is as deep as the mock's tree, and held flat it is compared, hashed, walked and
+	/// released in a loop, where a member read of a member read recursed once per member.
+	case memberRead([String], of: ValuePath)
 	/// A call of the member `name` of a value, spelled `<value>.<name>(<argumentsWrapper>(<label>: <source>, …))`, or
 	/// `<value>.<name>(<label>: <source>, …)` where `argumentsWrapper` is `nil`: each argument a read the engine checks.
 	case call(String, of: ValuePath, arguments: [PlaceRead], argumentsWrapper: TypeDescription?)
@@ -506,7 +509,15 @@ indirect enum ValuePath: Hashable, Sendable {
 extension ValuePath {
 	/// The member `name` of `base`.
 	static func member(_ name: String, of base: ValuePath) -> ValuePath {
-		.memberRead(name, of: ValuePathBase(base))
+		members([name], of: base)
+	}
+
+	/// The members `names` of `base` read one after another, the member read of `base` first: `base` itself where `names`
+	/// is empty, and the one chain of a member read of `base`'s members where `base` is a member read.
+	static func members(_ names: [String], of base: ValuePath) -> ValuePath {
+		guard !names.isEmpty else { return base }
+		guard case let .memberRead(baseNames, value) = base else { return .memberRead(names, of: base) }
+		return .memberRead(baseNames + names, of: value)
 	}
 
 	/// The overrides the body that builds a record's node hands its children, before the body is known: a record reads
@@ -539,32 +550,6 @@ extension ValuePath {
 	static func choice(byMember flag: String, of value: ValuePath, whenSet: ValuePath, otherwise: ValuePath) -> ValuePath {
 		.spliced([.value(.member(flag, of: value)), .text(" ? "), .value(whenSet), .text(" : "), .value(otherwise)])
 	}
-}
-
-/// The value a member of a value path is read from. A mock's override of a node reads a member of its parent's, so a
-/// path is as deep as the mock's tree, and an indirect case would release each level from within the release of the one
-/// above it, which a concurrency thread's stack cannot hold for a tree thousands of types deep: the base holds its value in
-/// a `DeferredReleaseSlot`, which releases one level at a time.
-final class ValuePathBase: Hashable, Sendable {
-	init(_ value: ValuePath) {
-		slot = DeferredReleaseSlot([value])
-	}
-
-	/// The value the member is read from.
-	var value: ValuePath {
-		// The slot holds the one value `init` stores until the base is released.
-		slot.value[0]
-	}
-
-	static func == (lhs: ValuePathBase, rhs: ValuePathBase) -> Bool {
-		lhs === rhs || lhs.value == rhs.value
-	}
-
-	func hash(into hasher: inout Hasher) {
-		hasher.combine(value)
-	}
-
-	private let slot: DeferredReleaseSlot<[ValuePath]>
 }
 
 /// A segment of a spliced value (`ValuePath.spliced`).
