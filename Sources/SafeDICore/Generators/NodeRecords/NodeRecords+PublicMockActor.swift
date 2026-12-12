@@ -345,6 +345,21 @@ extension NodeRecords {
 	/// The path that names the locals the extraction `start` starts binds for `declaration`, the configuration of
 	/// `declaration` those locals read members of, and a function that makes a local of the extraction named after a
 	/// suffix, apart from every node's label and function. `labelsBeneathStart` as `publicMockActorLocals(of:startedBy:labelsBeneathStart:in:)` takes it.
+	/// `component`, a label or field name, as a local's name joins it with `_` (`publicMockExtractionPath(of:startedBy:labelsBeneathStart:in:)`):
+	/// each `_` it holds is written `_0`, which no join writes, since no label starts with a digit, so two paths that join
+	/// to one text, such as `t4` then `t4_t4` and `t4`, `t4`, `t4`, name two locals.
+	static func localNameComponent(_ component: String) -> String {
+		var bytes = [UInt8]()
+		bytes.reserveCapacity(component.utf8.count)
+		for byte in component.utf8 {
+			bytes.append(byte)
+			if byte == UInt8(ascii: "_") {
+				bytes.append(UInt8(ascii: "0"))
+			}
+		}
+		return String(decoding: bytes, as: UTF8.self)
+	}
+
 	private static func publicMockExtractionPath(of declaration: DeclarationID, startedBy start: DeclarationID, labelsBeneathStart givenLabelsBeneathStart: [String]?, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> (path: String, configurationValue: ValuePath, local: (_ suffix: String, _ type: TypeDescription, _ value: ValuePath) -> PublicMockActorLocal)? {
 		// A child of the mock root's level the mock names apart is built in a function named after that name, and the root's
 		// overrides hold its field under it (`mockBoundLabel(of:property:in:)`), so the path names it so too.
@@ -364,7 +379,7 @@ extension NodeRecords {
 			node = world.parents(of: node).first?.parent ?? world.rootDeclaration
 		}
 		let configuration = labels.prefix(labelsBeneathStart)
-		let path = labels.reversed().joined(separator: "_")
+		let path = labels.reversed().map(localNameComponent).joined(separator: "_")
 		var configurationValue = mockConfigurationField(named: startLabel)
 		for label in configuration.reversed() {
 			configurationValue = .member(label, of: configurationValue)
@@ -489,7 +504,7 @@ extension NodeRecords {
 			} else {
 				declared
 			}
-			return local("\(path)_\(argument.label)", type, .member(argument.label, of: configurationValue))
+			return local("\(path)_\(localNameComponent(argument.label))", type, .member(argument.label, of: configurationValue))
 		}
 		return (builder, fields)
 	}

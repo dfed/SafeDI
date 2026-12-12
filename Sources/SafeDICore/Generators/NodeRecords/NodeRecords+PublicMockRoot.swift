@@ -125,7 +125,7 @@ extension NodeRecords {
 		// Each local is typed as the `Sendable` form of the configuration holds its member, which a function that reads it
 		// declares where the layout hands it the local as a parameter (`publicMockActorLocals(of:startedBy:in:)`).
 		var locals = mockConfigurationFieldArguments(of: declaration, in: world).map { _, argument in
-			let name = "\(functionName)__\(label)_\(argument.label)".spelledAsJoinedIdentifier
+			let name = "\(functionName)__\(localNameComponent(label))_\(localNameComponent(argument.label))".spelledAsJoinedIdentifier
 			let type = MockLowering.closureTaken(forAutoclosureReturning: publicSendableMemberValueType(of: argument.typeDescription.strippingEscaping), isSendable: true)
 			return (PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: type), source: .binding(label: name)), argument.label)
 		}

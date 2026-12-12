@@ -389,7 +389,7 @@ extension NodeRecords {
 			var bindings = [GeneratedCode]()
 			built.passedArguments = zip(built.passedArguments, values).map { argument, value in
 				let local = ownLocals.first { $0.member == argument.parameterName }?.local ?? {
-					let name = "\(functionName)__\(label)_\(argument.parameterName)".spelledAsJoinedIdentifier
+					let name = "\(functionName)__\(localNameComponent(label))_\(localNameComponent(argument.parameterName))".spelledAsJoinedIdentifier
 					return PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: argument.type.strippingEscaping), source: .binding(label: name))
 				}()
 				bindings.append(.place(PlacePlan(code: .empty, record: .built(mockOverridesBinding(of: local, to: value)))))
