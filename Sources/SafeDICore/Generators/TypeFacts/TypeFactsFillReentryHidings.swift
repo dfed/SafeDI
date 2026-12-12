@@ -349,6 +349,9 @@ extension TypeFactsGraph {
 			for component in components {
 				let members = membersByComponent[component]
 				let entries = entriesByComponent[component]
+				for entry in entries.sorted() {
+					guard case .same = entryParameters(of: entry) else { return nil }
+				}
 				guard entries.count == 1, let entry = entries.first else {
 					entriesByPathSet[component] = entries
 					continue
@@ -382,24 +385,51 @@ extension TypeFactsGraph {
 			}
 			return entriesByPathSet
 		}
-		// The parameters each declaration's function takes (`CycleParameter`), from the world's cycle facts, solved once,
-		// where a fill holds a cycle: a world without them has no function that takes a parameter.
-		var solvedCycleParameters: TypeFactsVariantCycleParameters?
-		var entryParametersByDeclaration = [DeclarationID: [Int]]()
+		// The parameters each declaration's function takes at each of its places (`CycleParameter`), from the world's cycle
+		// facts, solved once, where a fill holds a cycle: a world without them has no function that takes a parameter.
+		var solvesCycleParameters = false
+		var placesByDeclaration = [DeclarationID: [(place: TypeFactsCycleFunctionParameters.Place, parameters: [TypeFactsVariantCycleParameters.Parameter])]]()
+		var cycleGroups = [Int32]()
+		var closableCycles = [Set<CycleID>]()
+		/// The parameters a function takes where a walk enters its cycle, by their index in `declarations`: the same at
+		/// every place of the function, or differing between them.
+		enum EntryParameters {
+			case same([Int])
+			case differing
+		}
+		var entryParametersByDeclaration = [DeclarationID: EntryParameters]()
+		var entryIndicesByPlace = [TypeFactsCycleFunctionParameters.Place: [Int]]()
 		/// The parameters the function of the declaration of `state` takes where a walk enters the state's cycle at it, as
 		/// the tree declares them at the function's level of the path: each where the body first receives its label, taken by
-		/// the function's type (`SeamSignature.Hole.UncarriedDeclaration.parameterTakingType`).
-		func entryParameters(of state: Int) -> [Int] {
+		/// the function's type (`SeamSignature.Hole.UncarriedDeclaration.parameterTakingType`). Which place of the function a
+		/// path builds follows the members of its group above it (`TypeFactsGraph.componentMembers(of:in:cycleGroups:closableCycles:)`),
+		/// so where the places take different parameters the walk reads those of the place the members above the step that
+		/// enters name, which each path of the walk keeps (`placeEntered(atDeclaration:after:)`).
+		func entryParameters(of state: Int) -> EntryParameters {
 			let declaration = stateKeys[state].declaration
 			if let known = entryParametersByDeclaration[declaration] {
 				return known
 			} else {
-				if solvedCycleParameters == nil, let cycleFacts {
-					let solved = cycleFunctionParameters(in: cycleFacts)
-					work += solved.places.count
-					solvedCycleParameters = variantCycleParameters(of: solved)
+				if !solvesCycleParameters {
+					solvesCycleParameters = true
+					if let cycleFacts {
+						let solved = cycleFunctionParameters(in: cycleFacts)
+						let variantParameters = variantCycleParameters(of: solved)
+						cycleGroups = cycleFacts.cycleGroups
+						closableCycles = solved.closableCycles
+						for (place, _) in solved.places {
+							work += 1
+							placesByDeclaration[place.declaration, default: []].append((place, variantParameters.parameters(atPlace: place)))
+						}
+					}
 				}
-				let entry = entryIndices(of: solvedCycleParameters?.parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration)) ?? [], takenBy: declaration)
+				let places = placesByDeclaration[declaration, default: []]
+				let identities = (places.first?.parameters ?? []).map(\.identity)
+				let entry: EntryParameters = if places.contains(where: { $0.parameters.map(\.identity) != identities }) {
+					.differing
+				} else {
+					.same(entryIndices(of: places.first?.parameters ?? [], takenBy: declaration))
+				}
 				entryParametersByDeclaration[declaration] = entry
 				return entry
 			}
@@ -410,6 +440,24 @@ extension TypeFactsGraph {
 			return indices(of: parameters.map {
 				Declaration(property: $0.parameter.property, declaringType: $0.receiver.type, declarationLocation: $0.receiver.declarationLocation, parameterTakingType: takingType, builtAfter: nil, reason: .other)
 			})
+		}
+		var isMemberOfGroupAboveCallByGroup = [Int32: Bool]()
+		/// Whether a member of the cycle group `group` is above `call` on some path of the world to it, or is the call.
+		func isMemberOfGroupAboveCall(_ group: Int32) -> Bool {
+			let isAbove = isMemberOfGroupAboveCallByGroup[group] ?? {
+				var isReached = Set<DeclarationID>()
+				var pending = (0..<Int32(declarationCount)).filter { cycleGroups[Int($0)] == group }
+				while let declaration = pending.popLast() {
+					guard isReached.insert(declaration).inserted else { continue }
+					work += 1
+					for child in edges(from: declaration) where !isReached.contains(child) {
+						pending.append(child)
+					}
+				}
+				return isReached.contains(call)
+			}()
+			isMemberOfGroupAboveCallByGroup[group] = isAbove
+			return isAbove
 		}
 		var hiddenByFillKey = [String: DependencyTreeGenerator.FillReentryHidings]()
 		let keysInsideCall = internedKeySet(of: enclosingKeys.union(callFills.map(\.key)))
@@ -464,6 +512,63 @@ extension TypeFactsGraph {
 			// A set's states reach each other, so one member tells whether a re-entering call is beneath the set.
 			let setsAboveReentry = membersByComponent.indices.filter { reachesReentry.contains(membersByComponent[$0][0]) }
 			let allSimple = setsAboveReentry.allSatisfy { isSimpleByComponent[$0] }
+			/// The place of the function of `declaration`, whose places take different parameters, that a step into its cycle
+			/// builds after `membersOnPath`, the declarations on a cycle on the path to it inside the innermost fill, outermost first, where
+			/// the members of its group above name one, or several taking the same parameters; `nil` where they do not. The
+			/// members a place keeps are read innermost first (`componentMembers(of:in:cycleGroups:closableCycles:)`), so those on
+			/// the path inside the fill come last whatever is above the call. Above the call, where no member of the group can be,
+			/// there is nothing more; elsewhere any members can.
+			func placeEntered(atDeclaration declaration: DeclarationID, after membersOnPath: [DeclarationID]) -> (place: TypeFactsCycleFunctionParameters.Place, parameters: [TypeFactsVariantCycleParameters.Parameter])? {
+				let keptInsideFill = componentMembers(of: declaration, in: membersOnPath, cycleGroups: cycleGroups, closableCycles: closableCycles)
+				let isMemberAboveCall = isMemberOfGroupAboveCall(cycleGroups[Int(declaration)])
+				let candidates = placesByDeclaration[declaration, default: []].filter {
+					isMemberAboveCall ? $0.place.componentMembersAbove.suffix(keptInsideFill.count).elementsEqual(keptInsideFill) : $0.place.componentMembersAbove == keptInsideFill
+				}
+				guard let first = candidates.first, !candidates.contains(where: { $0.parameters.map(\.identity) != first.parameters.map(\.identity) }) else { return nil }
+				return first
+			}
+			// Beside a set that is not one simple cycle, the members of a group on a path follow the path through it, so the
+			// walk keeps none (only `placeEntered` and the visit key read them), and a set entered at one state has no entry that would.
+			let keepsMembersOnPath = allSimple
+			/// The cycle groups whose members on a path to each state can still name the place a step into a cycle builds beneath
+			/// it (`placeEntered(atDeclaration:after:)`, which reads only the members of the entered declaration’s group): the
+			/// groups of the states whose places take different parameters that the state reaches over steps entering no fill,
+			/// which leave the members above behind, and one last step. The members of any other group name no place beneath the
+			/// state, so the walk visits a state once per members it keeps of these groups, not once per path through the cycles
+			/// above it. Each such group is walked back once over the steps into the states, so the cost is the deciding groups
+			/// times the steps above their states.
+			var decidingGroupsByState: [Int: Set<Int32>]?
+			func decidingGroups(of state: Int) -> Set<Int32> {
+				if let decidingGroupsByState {
+					return decidingGroupsByState[state, default: []]
+				} else {
+					var targetsByGroup = [Int32: [Int]]()
+					for target in reached where componentByState[target] != nil {
+						work += 1
+						if case .differing = entryParameters(of: target) {
+							targetsByGroup[cycleGroups[Int(stateKeys[target].declaration)], default: []].append(target)
+						}
+					}
+					var byState = [Int: Set<Int32>]()
+					for (group, targets) in targetsByGroup {
+						var isMarked = Set<Int>()
+						var pending = targets.flatMap { stepsInto[$0, default: []] }
+						while let marked = pending.popLast() {
+							guard isMarked.insert(marked).inserted else { continue }
+							work += 1
+							byState[marked, default: []].insert(group)
+							for source in stepsInto[marked, default: []] where !isMarked.contains(source) {
+								work += steps(of: source).count
+								if steps(of: source).contains(where: { $0.target == marked && !$0.entersFill }) {
+									pending.append(source)
+								}
+							}
+						}
+					}
+					decidingGroupsByState = byState
+					return byState[state, default: []]
+				}
+			}
 			var entriesByPathSet = [Int: Set<Int>]()
 			if !allSimple {
 				guard let found = pathSetEntries(reached: reached, componentByState: componentByState, membersByComponent: membersByComponent, components: setsAboveReentry) else { return .closesCycle }
@@ -572,17 +677,23 @@ extension TypeFactsGraph {
 				let firstDeclaration: Int?
 				let parent: Int?
 				let cycleEntry: Int?
+				/// The declarations on a cycle on the path to the state inside the innermost fill the path entered, that fill's
+				/// root first, which decide the place a step into a cycle builds (`placeEntered(atDeclaration:after:)`): a fill's
+				/// function is a scope of its own, so members outside it name no place inside it.
+				let membersOnPath: [DeclarationID]
 			}
 			struct Visit: Hashable {
 				let state: Int
 				let firstDeclaration: Int?
 				let cycleEntry: Int?
+				let membersOnPath: [DeclarationID]
 			}
 			for label in labels.sorted() where pathLabels?.contains(label) ?? true {
 				var visitedWithFirst = Set<Visit>()
 				// A fill's root is the declaration its fill edge leads to, which no property step reaches, so no walk enters a cycle
 				// at it, and its function takes no cycle parameter there.
-				var frames = [Frame(state: root, firstDeclaration: nil, parent: nil, cycleEntry: componentByState[root] == nil ? nil : root)]
+				let rootDeclaration = stateKeys[root].declaration
+				var frames = [Frame(state: root, firstDeclaration: nil, parent: nil, cycleEntry: componentByState[root] == nil ? nil : root, membersOnPath: keepsMembersOnPath && isOnCycle(rootDeclaration) ? [rootDeclaration] : [])]
 				while let frame = frames.popLast() {
 					work += 1
 					if let firstDeclaration = frame.firstDeclaration, let parent = frame.parent, let property = property(of: stateKeys[frame.state].declaration) {
@@ -597,7 +708,13 @@ extension TypeFactsGraph {
 							}
 						}
 					}
-					guard visitedWithFirst.insert(Visit(state: frame.state, firstDeclaration: frame.firstDeclaration, cycleEntry: frame.cycleEntry)).inserted else { continue }
+					// The members of a group no step beneath the state enters change nothing the walk records beneath it.
+					// A deciding group comes of a place taking other parameters, so of solved cycle facts, which `cycleGroups` holds.
+					var decidingMembers = [DeclarationID]()
+					if !frame.membersOnPath.isEmpty, case let groups = decidingGroups(of: frame.state), !groups.isEmpty {
+						decidingMembers = frame.membersOnPath.filter { groups.contains(cycleGroups[Int($0)]) }
+					}
+					guard visitedWithFirst.insert(Visit(state: frame.state, firstDeclaration: frame.firstDeclaration, cycleEntry: frame.cycleEntry, membersOnPath: decidingMembers)).inserted else { continue }
 					/// The steps the walk takes from `frame`, with the frame they are taken from: its own, and, for a step into a path
 					/// set, the steps out of the set from each of its states, each from a frame of that state carrying the label's
 					/// first declaration on every path through the set, or `nil` where that follows the path.
@@ -608,9 +725,12 @@ extension TypeFactsGraph {
 							continue
 						}
 						let entry = step.target
-						let entryDeclarations = entryParameters(of: entry)
+						var entryDeclarations = [Int]()
+						if case let .same(parameters) = entryParameters(of: entry) {
+							entryDeclarations = parameters
+						}
 						let firstAbove = frame.firstDeclaration ?? step.addedDeclarations.first { declarations[$0].property.label == label } ?? entryDeclarations.first { declarations[$0].property.label == label }
-						guard visitedWithFirst.insert(Visit(state: entry, firstDeclaration: firstAbove, cycleEntry: entry)).inserted, entries.contains(entry) else { continue }
+						guard visitedWithFirst.insert(Visit(state: entry, firstDeclaration: firstAbove, cycleEntry: entry, membersOnPath: [])).inserted, entries.contains(entry) else { continue }
 						let declarers = pathSetDeclarers(of: label, in: component)
 						/// The first declaration of the label on every path that enters the set at `entry` and reaches `target`, a
 						/// state of the set other than the entry, before `target` adds its own: `.some(nil)` for none, and `nil` where
@@ -667,7 +787,7 @@ extension TypeFactsGraph {
 								let firsts = firstsBeforeMember ?? (member == entry ? [firstAbove] : firstDeclaration(reaching: member).map { [$0] } ?? candidateFirstDeclarations(reaching: member))
 								firstsBeforeMember = firsts
 								for first in firsts {
-									takenSteps.append((Frame(state: member, firstDeclaration: first, parent: nil, cycleEntry: nil), exit))
+									takenSteps.append((Frame(state: member, firstDeclaration: first, parent: nil, cycleEntry: nil, membersOnPath: []), exit))
 								}
 							}
 						}
@@ -683,13 +803,23 @@ extension TypeFactsGraph {
 								cycleEntry = entry
 							} else {
 								cycleEntry = step.target
-								entryDeclarations = entryParameters(of: step.target)
+								switch entryParameters(of: step.target) {
+								case let .same(parameters):
+									entryDeclarations = parameters
+								case .differing:
+									let declaration = stateKeys[step.target].declaration
+									guard let entered = placeEntered(atDeclaration: declaration, after: frame.membersOnPath) else { return .closesCycle }
+									let parameters = entryIndicesByPlace[entered.place] ?? entryIndices(of: entered.parameters, takenBy: declaration)
+									entryIndicesByPlace[entered.place] = parameters
+									entryDeclarations = parameters
+								}
 							}
 						} else {
 							cycleEntry = nil
 						}
 						let firstDeclaration = frame.firstDeclaration ?? step.addedDeclarations.first { declarations[$0].property.label == label } ?? entryDeclarations.first { declarations[$0].property.label == label }
-						frames.append(Frame(state: step.target, firstDeclaration: firstDeclaration, parent: frame.state, cycleEntry: cycleEntry))
+						let targetDeclaration = stateKeys[step.target].declaration
+						frames.append(Frame(state: step.target, firstDeclaration: firstDeclaration, parent: frame.state, cycleEntry: cycleEntry, membersOnPath: (step.entersFill ? [] : frame.membersOnPath) + (keepsMembersOnPath && isOnCycle(targetDeclaration) ? [targetDeclaration] : [])))
 					}
 				}
 			}

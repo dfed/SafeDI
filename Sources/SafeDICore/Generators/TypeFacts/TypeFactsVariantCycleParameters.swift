@@ -58,32 +58,39 @@ struct TypeFactsVariantCycleParameters {
 	}
 
 	/// For each declaration of `route`, a route of declarations down the seam's tree from its root, the labels its function
-	/// takes as parameters, in the order it takes them; empty for a `nil` entry and for a declaration whose function takes
-	/// none. One pass along the route.
-	func parameterLabelsAtEachPlace(along route: [DeclarationID?]) -> [[String]] {
-		route.map { declaration in
+	/// takes as parameters at the place the route builds it (beneath the declarations of its group,
+	/// `TypeFactsCycleFunctionParameters.cycleGroups`, the route builds above it), in the order it takes them; empty for a
+	/// `nil` entry and at a place whose function takes none. One pass along the route. `world` is the world whose cycle fold
+	/// this is.
+	func parameterLabelsAtEachPlace(along route: [DeclarationID?], in world: TypeFactsGraph) -> [[String]] {
+		var membersAboveByGroup = [Int32: [DeclarationID]]()
+		return route.map { declaration in
 			guard let declaration else { return [] }
-			return parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration)).map(\.parameter.property.label)
+			let group = cycleGroups[Int(declaration)]
+			let membersAbove = group < 0 ? [] : placeMembers(of: declaration, in: membersAboveByGroup[group, default: []], in: world)
+			if group >= 0 {
+				membersAboveByGroup[group, default: []].append(declaration)
+			}
+			return parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: membersAbove)).map(\.parameter.property.label)
 		}
 	}
 
-	/// The members of `declaration`'s group on `path`, outermost first, a call beneath it can close on
-	/// (`TypeFactsGraph.componentMembers(of:in:cycleGroups:closableCycles:)`), which a seam's walk of the cycle's re-entries
-	/// keeps on its path; none for a declaration in no group. `path` may hold the members of the group alone. `world` is
-	/// the world whose cycle fold this is.
+	/// The members of `declaration`'s group on `path`, outermost first, that the place of its function keeps
+	/// (`TypeFactsCycleFunctionParameters.Place.componentMembersAbove`); none for a declaration in no group. `path` may
+	/// hold the members of the group alone. `world` is the world whose cycle fold this is.
 	func placeMembers(of declaration: DeclarationID, in path: [DeclarationID], in world: TypeFactsGraph) -> [DeclarationID] {
 		world.componentMembers(of: declaration, in: path, cycleGroups: cycleGroups, closableCycles: closableCycles)
 	}
 
-	/// The parameters the function of `place` takes, with their receivers, in the order it takes them; empty for a
-	/// function that takes none, or that is built by no variant.
+	/// The parameters the function of `place` takes, with their receivers, in the order it takes them; empty at a place
+	/// whose function takes none, or that is no place of a variant.
 	func parameters(atPlace place: TypeFactsCycleFunctionParameters.Place) -> [Parameter] {
 		parametersByPlace[place] ?? []
 	}
 
 	let parametersByVariant: [VariantID: [Parameter]]
 	let closingCallsByVariant: [VariantID: [TypeFactsCycleFunctionParameters.ClosingCall]]
-	/// The parameters each function takes, for the functions a variant builds that take one.
+	/// The parameters each place's function takes, for the places a variant is met at whose function takes one.
 	let parametersByPlace: [TypeFactsCycleFunctionParameters.Place: [Parameter]]
 	/// Each declaration's group (`TypeFactsCycleFunctionParameters.cycleGroups`).
 	let cycleGroups: [Int32]
@@ -100,24 +107,26 @@ extension TypeFactsGraph {
 	/// above it on the first route that reaches it, as the fold's walk from the root meets each place.
 	func variantCycleParameters(of solved: TypeFactsCycleFunctionParameters) -> TypeFactsVariantCycleParameters {
 		typealias Receiver = TypeFactsVariantCycleParameters.Receiver
+		func componentMembers(of declaration: DeclarationID, in path: [DeclarationID]) -> [DeclarationID] {
+			self.componentMembers(of: declaration, in: path, cycleGroups: solved.cycleGroups, closableCycles: solved.closableCycles)
+		}
 		var receiversByPlace = [CyclePlace: [String: Receiver]]()
 		var parametersByPlace = [CyclePlace: [TypeFactsCycleFunctionParameters.Parameter]]()
 		for (place, parameters) in solved.places where !parameters.isEmpty {
 			parametersByPlace[place] = parameters
 		}
-		// A call that closes a cycle closes on a function whose declaration dominates it, so taking the functions by the
-		// number of members of their group that dominate them, each in the order the fold met it, finds every closed-on
-		// function's receivers before a call reads them.
-		let placesInOrderOfDepth = solved.places.enumerated().filter { !$0.element.parameters.isEmpty }.map { ($0.offset, $0.element.place, $0.element.parameters, solved.membersAbove(of: $0.element.place.declaration)) }.sorted {
-			($0.3.count, $0.0) < ($1.3.count, $1.0)
+		// A call that closes a cycle closes on a place with fewer members of its group above it, so taking the places by
+		// that count, each in the order the fold met it, finds every closed-on place's receivers before a call reads them.
+		let placesInOrderOfDepth = solved.places.enumerated().filter { !$0.element.parameters.isEmpty }.sorted {
+			($0.element.place.componentMembersAbove.count, $0.offset) < ($1.element.place.componentMembersAbove.count, $1.offset)
 		}
-		for (_, place, parameters, membersAbove) in placesInOrderOfDepth {
+		for (_, (place, parameters)) in placesInOrderOfDepth {
 			var unmetLabels = Set(parameters.map(\.property.label))
 			var receivers = [String: Receiver]()
 			var visited = Set<DeclarationID>()
 			// Each entry is a declaration to visit, or a call that closes a cycle on a function above this one, which receives,
 			// where it stands among its siblings, what that function's parameters receive.
-			var declarationsToVisit: [(declaration: DeclarationID, path: [DeclarationID], closedOn: CyclePlace?)] = [(place.declaration, membersAbove, nil)]
+			var declarationsToVisit: [(declaration: DeclarationID, path: [DeclarationID], closedOn: CyclePlace?)] = [(place.declaration, place.componentMembersAbove, nil)]
 			while !unmetLabels.isEmpty, let (declaration, path, closedOn) = declarationsToVisit.popLast() {
 				if let closedOn {
 					// In the order the function takes its parameters, as the call meets them.
@@ -143,8 +152,8 @@ extension TypeFactsGraph {
 				for child in edges(from: declaration) where !reentersFill(child, in: pathBeneath, closesOn: { closesCycle(child, on: $0) }) {
 					if let position = pathBeneath.firstIndex(where: { closesCycle(child, on: $0) }) {
 						// This function's own closing calls receive what its body meets elsewhere.
-						guard position < membersAbove.count else { continue }
-						children.append((child, pathBeneath, CyclePlace(declaration: pathBeneath[position])))
+						guard position < place.componentMembersAbove.count else { continue }
+						children.append((child, pathBeneath, CyclePlace(declaration: pathBeneath[position], componentMembersAbove: componentMembers(of: pathBeneath[position], in: Array(pathBeneath[..<position])))))
 					} else {
 						children.append((child, pathBeneath, nil))
 					}
@@ -158,25 +167,42 @@ extension TypeFactsGraph {
 		var parametersByVariant = [VariantID: [TypeFactsVariantCycleParameters.Parameter]]()
 		var closingCallsByVariant = [VariantID: [TypeFactsCycleFunctionParameters.ClosingCall]]()
 		var placeParametersByPlace = [CyclePlace: [TypeFactsVariantCycleParameters.Parameter]]()
-		for (place, parameters) in parametersByPlace {
-			guard let receivers = receiversByPlace[place] else { continue }
-			placeParametersByPlace[place] = parameters.compactMap { parameter in
-				receivers[parameter.property.label].map { TypeFactsVariantCycleParameters.Parameter(parameter: parameter, receiver: $0) }
-			}
-		}
 		if !parametersByPlace.isEmpty {
-			// Each variant takes what its declaration's function takes: every variant the root reaches, each once.
-			var isVisited: Set<VariantID> = [rootVariant(0)]
-			var variantsToVisit = [rootVariant(0)]
-			while let variant = variantsToVisit.popLast() {
-				let place = CyclePlace(declaration: declaration(of: variant))
-				if let parameters = placeParametersByPlace[place] {
-					parametersByVariant[variant] = parameters
-					closingCallsByVariant[variant] = solved.closingCallsByPlace[place, default: []]
+			// A variant met at several places takes what any of them takes (the definition's section 2), each label once, in
+			// the order the walk meets them; each place of a variant is visited once.
+			var visitedPlaces = Set<[Int32]>()
+			var variantsToVisit = [(variant: rootVariant(0), path: [DeclarationID]())]
+			while let (variant, path) = variantsToVisit.popLast() {
+				let declaration = declaration(of: variant)
+				let place = CyclePlace(declaration: declaration, componentMembersAbove: componentMembers(of: declaration, in: path))
+				guard visitedPlaces.insert([Int32(variant)] + place.componentMembersAbove).inserted else { continue }
+				if let parameters = parametersByPlace[place], let receivers = receiversByPlace[place] {
+					var variantParameters = parametersByVariant[variant, default: []]
+					for parameter in parameters where !variantParameters.contains(where: { $0.parameter.property.label == parameter.property.label }) {
+						if let receiver = receivers[parameter.property.label] {
+							variantParameters.append(TypeFactsVariantCycleParameters.Parameter(parameter: parameter, receiver: receiver))
+						}
+					}
+					parametersByVariant[variant] = variantParameters
+					var placeParameters = [TypeFactsVariantCycleParameters.Parameter]()
+					for parameter in parameters {
+						if let receiver = receivers[parameter.property.label] {
+							placeParameters.append(TypeFactsVariantCycleParameters.Parameter(parameter: parameter, receiver: receiver))
+						}
+					}
+					placeParametersByPlace[place] = placeParameters
+					var closingCalls = closingCallsByVariant[variant, default: []]
+					for closingCall in solved.closingCallsByPlace[place, default: []] where !closingCalls.contains(closingCall) {
+						closingCalls.append(closingCall)
+					}
+					closingCallsByVariant[variant] = closingCalls
 				}
-				for callee in calls(of: variant) where isVisited.insert(callee).inserted {
-					variantsToVisit.append(callee)
+				let pathBeneath = path + [declaration]
+				var callees = [(variant: VariantID, path: [DeclarationID])]()
+				for (child, callee) in zip(edges(from: declaration), calls(of: variant)) where !pathBeneath.contains(where: { closesCycle(child, on: $0) }) {
+					callees.append((callee, pathBeneath))
 				}
+				variantsToVisit.append(contentsOf: callees.reversed())
 			}
 		}
 		return TypeFactsVariantCycleParameters(parametersByVariant: parametersByVariant, closingCallsByVariant: closingCallsByVariant, parametersByPlace: placeParametersByPlace, cycleGroups: solved.cycleGroups, closableCycles: solved.closableCycles)
