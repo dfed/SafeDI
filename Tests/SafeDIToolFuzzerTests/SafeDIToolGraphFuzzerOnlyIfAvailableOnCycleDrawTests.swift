@@ -86,47 +86,55 @@ struct SafeDIToolGraphFuzzerOnlyIfAvailableOnCycleDrawTests {
 		#expect(acceptedCount >= Self.acceptedSeedFloor, "\(acceptedCount) of \(seeds.count) accepted")
 	}
 
-	@Test
+	/// Judges every seed of the floor, in one batch of the comparator, so that each failure is a known issue and each known
+	/// issue still fails as it says.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func outcome_failsOnlyAsKnownIssues_forTheOracleBatch() async throws {
-		let seeds = Array(UInt64(0)..<Self.oracleBatchSize)
-		let outcomes = try await GraphFuzzerOracle.valuesInOrder(of: seeds, concurrent: ProcessInfo.processInfo.activeProcessorCount) { seed in
-			try await GraphFuzzerOnlyIfAvailableOnCycleOracle.outcome(of: GraphFuzzerOnlyIfAvailableOnCycleDraw.draw(seed: seed))
+	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds() async throws {
+		let seeds = Array(UInt64(0)..<Self.floorSeedCount)
+		let outcomes = try await GraphFuzzerOnlyIfAvailableOnCycleOracle.outcomes(of: seeds.map(GraphFuzzerOnlyIfAvailableOnCycleDraw.draw(seed:)))
+		#expect(Self.knownIssues.keys.allSatisfy { $0 < Self.floorSeedCount }, "Every known issue is among the seeds judged")
+		// The graphs whose values the identity-read oracle compared: a draw whose oracle judges nothing fails here.
+		let judgedCount = outcomes.count { outcome in
+			switch outcome {
+			case .passed, .readsOtherValues:
+				true
+			case .valuesNotJudged, .rejected, .generatedCodeDoesNotCompile, .probesDoNotRun:
+				false
+			}
 		}
-		Self.expectOnlyKnownIssues(Dictionary(uniqueKeysWithValues: zip(seeds, outcomes)))
+		#expect(judgedCount >= Self.judgedSeedFloor, "\(judgedCount) of \(seeds.count) judged")
+		for (seed, outcome) in zip(seeds, outcomes) {
+			#expect(outcome == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
+		}
 	}
 
-	@Test(arguments: Self.reFindingSeeds)
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func outcome_passes_forTheSeedsThatReFindTheFixes(seed: UInt64) async throws {
+	func outcomes_pass_forTheSeedsThatReFindTheFixes() async throws {
 		// With the fix that passes `nil` to a type built beneath its own label reverted, seeds 52 and 147 read `Root`'s lazy
 		// `target` in the `Target` that `Editor` builds as `target`, which is still being built there. With the fix that hands
 		// a cycle what a receive of its own label reads reverted, seeds 95, 121 and 149, whose `Target` receives `target`
 		// erased under that same label, read `nil` in the `Target` the cycle builds again beneath `Flow`, where the first
 		// `Target` reads the `target` above `Flow`.
-		let outcome = try await GraphFuzzerOnlyIfAvailableOnCycleOracle.outcome(of: GraphFuzzerOnlyIfAvailableOnCycleDraw.draw(seed: seed))
-		#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+		let outcomes = try await GraphFuzzerOnlyIfAvailableOnCycleOracle.outcomes(of: Self.reFindingSeeds.map(GraphFuzzerOnlyIfAvailableOnCycleDraw.draw(seed:)))
+		for (seed, outcome) in zip(Self.reFindingSeeds, outcomes) {
+			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+		}
 	}
 
-	@Test(.enabled(if: OnlyIfAvailableOnCycleLongRun.current != nil, "Set SAFEDI_ONLY_IF_AVAILABLE_ON_CYCLE_FROM and SAFEDI_ONLY_IF_AVAILABLE_ON_CYCLE_COUNT to run"))
+	/// Where compile verification is off, nothing judges what a graph builds, so no accepted graph passes.
+	@Test(.enabled(if: !compileVerificationIsEnabled, "Shows what the oracle says when compile verification is disabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func longRun_findsNoUnknownFailures_whenEnabledByEnvironment() async throws {
-		let configuration = try #require(OnlyIfAvailableOnCycleLongRun.current)
-		let seeds = Array(configuration.from..<(configuration.from + configuration.count))
-		let outcomes = try await GraphFuzzerOracle.valuesInOrder(of: seeds, concurrent: ProcessInfo.processInfo.activeProcessorCount) { seed in
-			try await GraphFuzzerOnlyIfAvailableOnCycleOracle.outcome(of: GraphFuzzerOnlyIfAvailableOnCycleDraw.draw(seed: seed))
-		}
-		for (seed, outcome) in zip(seeds, outcomes) where outcome != .passed {
-			print("only-if-available-on-cycle seed \(seed): \(outcome)\n\(GraphFuzzerOnlyIfAvailableOnCycleDraw.draw(seed: seed))")
-		}
-		print("only-if-available-on-cycle seeds \(configuration.from)..<\(configuration.from + configuration.count): accepted \(outcomes.count(where: \.isAccepted)), passed \(outcomes.count { $0 == .passed })")
-		Self.expectOnlyKnownIssues(Dictionary(uniqueKeysWithValues: zip(seeds, outcomes)))
+	func outcomes_sayValuesWereNotJudged_whenCompileVerificationIsDisabled() async throws {
+		let outcomes = try await GraphFuzzerOnlyIfAvailableOnCycleOracle.outcomes(of: Self.reFindingSeeds.map(GraphFuzzerOnlyIfAvailableOnCycleDraw.draw(seed:)))
+		#expect(outcomes == Self.reFindingSeeds.map { _ in .valuesNotJudged })
 	}
 
 	// MARK: Known issues
 
 	/// The seeds whose graphs fail today, each with its outcome. A fix that clears one fails
-	/// `outcome_failsOnlyAsKnownIssues_forTheOracleBatch`, so the entry goes with the fix.
+	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix.
 	static let knownIssues: [UInt64: GraphFuzzerOnlyIfAvailableOnCycleOracle.Outcome] = [
 		// `Target` receives `target` erased under that same label, declared before its edge into the cycle: the `Target` the
 		// cycle builds again beneath `Flow` reads `nil`, where the first one reads the `target` above `Flow`. Declared after
@@ -142,11 +150,19 @@ struct SafeDIToolGraphFuzzerOnlyIfAvailableOnCycleDrawTests {
 		// The erased receive under its own label, where `Flow` builds `Target` by value or `Root`'s `target` is lazy: the tool
 		// rejects the label as hidden in the chain the cycle closes, where it accepts the same graph with `Flow`'s
 		// `Instantiator` and `Root`'s `target` by value.
-		2: .rejected(causeLine: "App.swift:33:5: error: @Received property `target: Target` is hidden in chain: Root -> Flow -> Instantiator<Target> -> Instantiator<Detail> -> Target. `Target` declares `target: (any Displayable)?` with the same label, so the types below `Target` receive `target: (any Displayable)?` instead. Give `target: (any Displayable)?` on `Target` a different label to fix."),
-		7: .rejected(causeLine: "App.swift:32:5: error: @Received property `target: Target` is hidden in chain: Root -> Flow -> Target -> Detail -> Target. `Target` declares `target: (any Displayable)?` with the same label, so the types below `Target` receive `target: (any Displayable)?` instead. Give `target: (any Displayable)?` on `Target` a different label to fix."),
-		14: .rejected(causeLine: "App.swift:33:5: error: @Received property `target: Target` is hidden in chain: Root -> Flow -> Target -> Detail -> Target. `Target` declares `target: (any Displayable)?` with the same label, so the types below `Target` receive `target: (any Displayable)?` instead. Give `target: (any Displayable)?` on `Target` a different label to fix."),
+		2: .rejected(causeLine: "App.swift:33:5: error: @Received property `target: S2_Target` is hidden in chain: S2_Root -> S2_Flow -> Instantiator<S2_Target> -> Instantiator<S2_Detail> -> S2_Target. `S2_Target` declares `target: (any S2_Displayable)?` with the same label, so the types below `S2_Target` receive `target: (any S2_Displayable)?` instead. Give `target: (any S2_Displayable)?` on `S2_Target` a different label to fix."),
+		7: .rejected(causeLine: "App.swift:32:5: error: @Received property `target: S7_Target` is hidden in chain: S7_Root -> S7_Flow -> S7_Target -> S7_Detail -> S7_Target. `S7_Target` declares `target: (any S7_Displayable)?` with the same label, so the types below `S7_Target` receive `target: (any S7_Displayable)?` instead. Give `target: (any S7_Displayable)?` on `S7_Target` a different label to fix."),
+		14: .rejected(causeLine: "App.swift:33:5: error: @Received property `target: S14_Target` is hidden in chain: S14_Root -> S14_Flow -> S14_Target -> S14_Detail -> S14_Target. `S14_Target` declares `target: (any S14_Displayable)?` with the same label, so the types below `S14_Target` receive `target: (any S14_Displayable)?` instead. Give `target: (any S14_Displayable)?` on `S14_Target` a different label to fix."),
 		// A production tree node records cannot lay out, all with `Root`'s `target` lazy: SafeDI refuses `Root`.
-		4: .rejected(causeLine: "App.swift:5:1: error: SafeDI cannot yet generate code for `Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
+		4: .rejected(causeLine: "App.swift:5:1: error: SafeDI cannot yet generate code for `S4_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
+		25: .rejected(causeLine: "App.swift:5:1: error: SafeDI cannot yet generate code for `S25_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
+		26: .rejected(causeLine: "App.swift:5:1: error: SafeDI cannot yet generate code for `S26_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
+		40: .rejected(causeLine: "App.swift:5:1: error: SafeDI cannot yet generate code for `S40_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
+		58: .rejected(causeLine: "App.swift:5:1: error: SafeDI cannot yet generate code for `S58_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
+		86: .rejected(causeLine: "App.swift:5:1: error: SafeDI cannot yet generate code for `S86_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
+		99: .rejected(causeLine: "App.swift:5:1: error: SafeDI cannot yet generate code for `S99_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
+		101: .rejected(causeLine: "App.swift:5:1: error: SafeDI cannot yet generate code for `S101_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
+		169: .rejected(causeLine: "App.swift:5:1: error: SafeDI cannot yet generate code for `S169_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 	]
 
 	// MARK: Private
@@ -154,32 +170,8 @@ struct SafeDIToolGraphFuzzerOnlyIfAvailableOnCycleDrawTests {
 	private static let floorSeedCount: UInt64 = 200
 	/// Half of the 168 of the 200 the tool accepts today.
 	private static let acceptedSeedFloor = 84
-	private static let oracleBatchSize: UInt64 = 16
-	/// The seeds that fail with a fix reverted and pass with it (`outcome_passes_forTheSeedsThatReFindTheFixes`).
+	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins").
+	private static let judgedSeedFloor = 10
+	/// The seeds that fail with a fix reverted and pass with it (`outcomes_pass_forTheSeedsThatReFindTheFixes`).
 	private static let reFindingSeeds: [UInt64] = [52, 95, 121, 147, 149]
-
-	/// Records an issue for every seed whose outcome is not its known issue, and for every known issue among the seeds
-	/// that no longer fails. A known failure is expected only while compiles are checked.
-	private static func expectOnlyKnownIssues(_ outcomes: [UInt64: GraphFuzzerOnlyIfAvailableOnCycleOracle.Outcome]) {
-		for (seed, outcome) in outcomes.sorted(by: { $0.key < $1.key }) {
-			if let knownIssue = knownIssues[seed] {
-				#expect(outcome == knownIssue || !compileVerificationIsEnabled, "Seed \(seed) no longer fails as its known issue says; it shows \(outcome)")
-			} else {
-				#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
-			}
-		}
-	}
-}
-
-/// The seeds `SafeDIToolGraphFuzzerOnlyIfAvailableOnCycleDrawTests`' long run draws, read from
-/// `SAFEDI_ONLY_IF_AVAILABLE_ON_CYCLE_FROM` and `SAFEDI_ONLY_IF_AVAILABLE_ON_CYCLE_COUNT`.
-struct OnlyIfAvailableOnCycleLongRun {
-	let from: UInt64
-	let count: UInt64
-
-	static var current: OnlyIfAvailableOnCycleLongRun? {
-		let environment = ProcessInfo.processInfo.environment
-		guard let from = environment["SAFEDI_ONLY_IF_AVAILABLE_ON_CYCLE_FROM"].flatMap(UInt64.init), let count = environment["SAFEDI_ONLY_IF_AVAILABLE_ON_CYCLE_COUNT"].flatMap(UInt64.init) else { return nil }
-		return OnlyIfAvailableOnCycleLongRun(from: from, count: count)
-	}
 }
