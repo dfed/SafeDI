@@ -678,9 +678,13 @@ public struct GenerationWork: Sendable {
 		/// each node once, as a whole mock world answers its nodes ahead of its walk.
 		case climbingToSendableNodeHandedItsConfiguration
 		/// Finding whether a mock root's node is built in a `@Sendable` function or beneath one
-		/// (`NodeRecords.reachedInsideSendableFunctionAnswers(in:)`), folded for every declaration at once: each declaration,
+		/// (`NodeRecords.reachedInsideAnswers(in:)`), folded for every declaration at once: each declaration,
 		/// each of its parent edges, and each source handed down an edge, at most two per declaration.
 		case findingAncestorsBuiltInSendableFunction
+		/// Finding the locals of a mock root's children that capture their own overrides local
+		/// (`NodeRecords.capturedOverridesLocalNames(in:taken:)`), which every other node's local is named apart from: each
+		/// child of the root once, as a whole mock world answers its nodes ahead of its walk.
+		case findingCapturedOverridesLocals
 		/// Walking a mock world's variants for the configurations its mock writes
 		/// (`NodeRecords.mockConfigurationItems(in:frontier:handWrittenMockDefaultParameters:)`): each place the walk enters,
 		/// once per state it enters the place in. Entered once per path, a world of nested cycles, whose variants share their
