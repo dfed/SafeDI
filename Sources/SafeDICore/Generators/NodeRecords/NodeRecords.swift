@@ -4721,8 +4721,7 @@ extension NodeRecords {
 	/// every such read of it is. A required read, which the call answers `nil` wherever it hands it on, is passed as the
 	/// body holds it.
 	static func labelsPassedNil(byCallOf callee: VariantID, from variant: VariantID, atEdge edgeIndex: Int?, in world: some TypeFactsWorld & NodeRecordVariantFacts, amongLabelsTakenForTwins labels: Set<String>, labelsCallerTakes: Set<String>) -> Set<String> {
-		guard !labels.isEmpty else { return [] }
-		guard let edgeIndex else { return [] }
+		guard !labels.isEmpty, let edgeIndex else { return [] }
 		var labelsPassedNil = Set<String>()
 		var labelsPassedOtherwise = Set<String>()
 		for (position, read) in world.reads(of: world.declaration(of: callee)).enumerated() {
