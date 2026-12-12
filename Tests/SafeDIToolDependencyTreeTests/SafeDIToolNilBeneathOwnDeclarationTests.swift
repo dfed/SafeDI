@@ -75,7 +75,7 @@ struct SafeDIToolNilBeneathOwnDeclarationTests: ~Copyable {
 				    @Instantiated let readerBuilder: Instantiator<Reader>
 				    public init(readerBuilder: Instantiator<Reader>) { self.readerBuilder = readerBuilder }
 				}
-				"""
+				""",
 			],
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
@@ -150,7 +150,7 @@ struct SafeDIToolNilBeneathOwnDeclarationTests: ~Copyable {
 				    @Instantiated let storeBuilder: SendableInstantiator<Store>
 				    public init(store: SendableLazilyInstantiated<Store>, storeBuilder: SendableInstantiator<Store>) { self.store = store; self.storeBuilder = storeBuilder }
 				}
-				"""
+				""",
 			],
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
@@ -222,7 +222,7 @@ struct SafeDIToolNilBeneathOwnDeclarationTests: ~Copyable {
 				    @Instantiated let reader: Reader
 				    public init(reader: Reader) { self.reader = reader }
 				}
-				"""
+				""",
 			],
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
