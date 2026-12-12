@@ -3451,7 +3451,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			""",
 		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
-			"App+SafeDI.swift": generatedFileHeader + """
+			"Hub+SafeDI.swift": generatedFileHeader + """
 			extension App {
 			    public convenience init() {
 			        func __safeDI_hub() -> Hub {
