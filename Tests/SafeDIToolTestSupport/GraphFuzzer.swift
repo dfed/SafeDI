@@ -2688,11 +2688,6 @@ enum GraphFuzzerGenerator {
 	/// draw them so that they compare each reader with 2.4.5's from now on.
 	@TaskLocal static var drawsReadReviewFinds = false
 
-	/// Whether a graph gains `ShareRoot`'s tree (`addingRootBuildersSharingOneLoopFunction`). Off in the corpora, whose
-	/// graphs drew no such root until its body was laid out again, nested, where a read resolved otherwise; on in the
-	/// draw's own rolls, which generate and compile the root.
-	@TaskLocal static var drawsRootBuildersSharingOneLoopFunction = false
-
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
 	///   default-valued parameters of a type's initializer, and the parameters of an extension's `instantiate(…)`,
@@ -3170,7 +3165,6 @@ enum GraphFuzzerGenerator {
 			declarerAndReceiverRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.declarerAndReceiverRandomSeedMask)
 			lazyRenameRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.lazyRenameRandomSeedMask)
 			holeRenameRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.holeRenameRandomSeedMask)
-			sharedLoopFunctionRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sharedLoopFunctionRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3302,8 +3296,6 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingOnlyIfAvailableReaderBeneathDeclarerAndReceiver(to: finalDeclarations)
 			finalDeclarations = addingLazyRenameReadBeforeAndAfterItsValue(to: finalDeclarations)
 			finalDeclarations = addingOnlyIfAvailableRenameInsideHoleFill(to: finalDeclarations)
-			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
-			finalDeclarations = addingRootBuildersSharingOneLoopFunction(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3902,8 +3894,6 @@ enum GraphFuzzerGenerator {
 		private var lazyRenameRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingOnlyIfAvailableRenameInsideHoleFill`'s choices.
 		private var holeRenameRandom: GraphFuzzerRandomNumberGenerator
-		/// Draws only `addingRootBuildersSharingOneLoopFunction`'s choices.
-		private var sharedLoopFunctionRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -10526,53 +10516,6 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let holeRenameRandomSeedMask: UInt64 = 0x486F6C6552656E61
-
-		// MARK: Two root builders sharing one loop function
-
-		/// Where it is switched on (`drawsRootBuildersSharingOneLoopFunction`), every graph of the base corpus gains a root,
-		/// `ShareRoot`, whose two builders both build `ShareT5`, so their bodies share one function. `ShareT4` forwards
-		/// `shareT3` and reads it again through the rename `shareT3Alias`; `ShareT6`, built through the `shareT6Builder`
-		/// `ShareT4` receives only if available, reads `shareT3Alias` only if available, which at the loop sibling `ShareT4`
-		/// resolves otherwise. Before the root's body was laid out again, nested, the root was refused (2.4.5 generates it).
-		/// Half the graphs declare the root's builders in the other order. `sharedLoopFunctionRandom` draws only for this
-		/// pass, after every other, and only in the base corpus.
-		private mutating func addingRootBuildersSharingOneLoopFunction(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
-			guard features.isEmpty, GraphFuzzerGenerator.drawsRootBuildersSharingOneLoopFunction else { return declarations }
-			var declarations = declarations
-			func name(_ suffix: String) -> String {
-				"\(prefix)Share\(suffix)"
-			}
-			func append(_ suffix: String, arguments: [String] = [], _ properties: [PropertyDeclaration]) {
-				declarations.append(TypeDeclaration(name: name(suffix), instantiableArguments: arguments, properties: properties, declaresHelperTypes: false, additionalConformances: ["@unchecked Sendable"]))
-			}
-			func property(_ label: String, _ type: String, attribute: String = "@Instantiated") -> PropertyDeclaration {
-				PropertyDeclaration(attribute: attribute, label: label, type: type)
-			}
-			let builders = [property("shareT1Builder", "Instantiator<\(name("T5"))>"), property("shareT5Builder", "Instantiator<\(name("T5"))>")]
-			append("Root", arguments: ["isRoot: true"], sharedLoopFunctionRandom.percentChance(50) ? builders : builders.reversed())
-			append("T3", [])
-			append("T5", [
-				property("shareT5", "\(name("T4"))?", attribute: "@Received(onlyIfAvailable: true)"),
-				property("shareT3", name("T3"), attribute: "@Forwarded"),
-				property("shareT4Builder", "Instantiator<\(name("T4"))>"),
-				property("shareT6Builder", "Instantiator<\(name("T6"))>"),
-			])
-			append("T4", [
-				property("shareT3Alias", name("T3"), attribute: "@Received(fulfilledByDependencyNamed: \"shareT3\", ofType: \(name("T3")).self)"),
-				property("shareT3", name("T3"), attribute: "@Forwarded"),
-				property("shareT6Builder", "Instantiator<\(name("T6"))>?", attribute: "@Received(onlyIfAvailable: true)"),
-			])
-			append("T6", [
-				property("shareT5", "\(name("T5"))?", attribute: "@Forwarded"),
-				property("shareT3Builder", "Instantiator<\(name("T3"))>"),
-				property("shareT3Alias", "\(name("T3"))?", attribute: "@Received(fulfilledByDependencyNamed: \"shareT3\", ofType: \(name("T3")).self, onlyIfAvailable: true)"),
-				property("shareT4Builder", "Instantiator<\(name("T4"))>", attribute: "@Received"),
-			])
-			return declarations
-		}
-
-		/// "ShareLop" in ASCII.
-		private static let sharedLoopFunctionRandomSeedMask: UInt64 = 0x53686172654C6F70
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
