@@ -3402,7 +3402,11 @@ struct NodeRecords: Sendable {
 					guard let position = reads.indices.first(where: { world.text(ofLabel: world.read(reads[$0]).label) == label && table.cell(of: callee, at: $0 - reads.startIndex).map(table.takesParameter) == true }).map({ $0 - reads.startIndex }),
 					      let source = source(answering: table.answer(ofMadeAgainCall: index, of: variant, at: position, in: world), ofLabel: label, readAs: parameter.property.typeDescription, inBodyOf: variant, table: table)
 					else { return nil }
-					let name = if case let .binding(label: name) = source { name } else { parameter.property.label }
+					let name = if case let .binding(label: name) = source {
+						name
+					} else {
+						parameter.property.label
+					}
 					return PlaceRead(argumentLabel: parameter.property.label, label: name, property: Property(label: name, typeDescription: parameter.property.typeDescription), source: source)
 				}
 			}
