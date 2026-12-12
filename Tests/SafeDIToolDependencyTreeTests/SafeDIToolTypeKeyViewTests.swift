@@ -140,6 +140,23 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_settlesValueReadsGrowingWithTheViews_whenScreensOpenEachOtherAtTwoSizes() async throws {
+		// The reported graph's form at eight and twelve screens, as above, laid out from the per-type plan of its cycles, one
+		// view per screen, each a loop member whose closers call the others. Which labels of a view's reads read a value
+		// (`TypeKeyLayout.valueReads`) is a subset of its reads, stored only by a recompute of the pass that settles the reads
+		// that changes the view: the labels stored grow with the views and what they read, by half as the screens do (15
+		// and 22), not with the paths through the screens' cycles, which a tree's body grew from 133 to 1,918 views over.
+		var totals = [Int]()
+		for screenCount in [8, 12] {
+			let roles = (0..<screenCount).map { ContextRole.allCases[$0 % ContextRole.allCases.count] }
+			let targets = (0..<screenCount).map { screen in [1, 3, 7].map { (screen + $0) % screenCount }.sorted() }
+			try await totals.append(workCounts(of: Self.screensOpeningEachOther(roles: roles, targets: targets), by: .settlingValueReadsOfViews).reduce(0, +))
+		}
+		#expect(totals == [15, 22])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_laysOutOneViewPerScreen_whenEachScreenReceivesTheRouterItsParentDeclares() async throws {
 		// Layers of three screens, each declaring a router of its own, receiving its parent's and opening the three screens of
 		// the next layer through an `Instantiator`. A screen's places read their parent's router, a statement of another place
