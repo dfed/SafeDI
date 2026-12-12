@@ -9965,7 +9965,7 @@ enum GraphFuzzerGenerator {
 				}
 				return declaration
 			}
-			let inventory: PropertyDeclaration = switch actorArgumentSendableRandom.integer(in: 0...2) {
+			let inventory = switch actorArgumentSendableRandom.integer(in: 0...2) {
 			case 0:
 				PropertyDeclaration(attribute: "@Instantiated", label: "argInventory", type: name("ArgInventory"))
 			case 1:
