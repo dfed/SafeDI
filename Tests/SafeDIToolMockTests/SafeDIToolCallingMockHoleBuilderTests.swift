@@ -524,7 +524,7 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 	// MARK: Tests – work
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsEachRootEnumInWorkLinearInTheBuilders_whenCallOfPublicMockFillsManyHoleTypes() async throws {
 		// `Root`'s mock calls `F`'s public mock, which takes a builder for each of n hole types, and fills them all. Each enum
 		// and place case of the call's dispatchers asks for the root enum of its hole type's family: scanned for among the
@@ -532,13 +532,12 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 		var workPerBuilder = [Double]()
 		for holeTypeCount in [20, 40, 80] {
 			let modules = Self.modulesOfCallFillingEveryHoleType(count: holeTypeCount)
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [modules] in
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) { [modules] in
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			}
-			continuation.finish()
 			var work = 0
-			for await counted in stream where counted.step == .findingRootEnumOfAFamily {
+			for counted in workTotals.recorded where counted.step == .findingRootEnumOfAFamily {
 				work += counted.elementCount
 			}
 			workPerBuilder.append(Double(work) / Double(holeTypeCount))
@@ -548,21 +547,20 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsCallsDispatchersOnce_whenRecordsOfFilledCallNameWhatTheyFound() async throws {
 		// Each time the records of a call of `F`'s public mock are made, they found its dispatchers once to claim their names
 		// and again to name them; they now name what they found.
 		let modules = Self.modulesOfCallFillingEveryHoleType(count: 3)
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) { [modules] in
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			}
 		}
-		continuation.finish()
 		var findings = 0
 		var recordsMade = 0
-		for await counted in stream {
+		for counted in workTotals.recorded {
 			if counted.step == .findingDispatchersOfAFilledCall {
 				findings += counted.elementCount
 			} else if counted.step == .makingRecordsOfAFilledCall {
@@ -574,60 +572,57 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_makesRecordsOfFilledCallOncePerWorld_whenClaimRefusalAndPlaceEachReadThem() async throws {
 		// The call's claim, the refusal of its fills and its place each read the records of `Root`'s call of `F`'s public
 		// mock, which `Root`'s world makes once.
 		let modules = Self.modulesOfCallFillingEveryHoleType(count: 3)
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) { [modules] in
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			}
 		}
-		continuation.finish()
 		var recordsMade = 0
-		for await counted in stream where counted.step == .makingRecordsOfAFilledCall {
+		for counted in workTotals.recorded where counted.step == .makingRecordsOfAFilledCall {
 			recordsMade += counted.elementCount
 		}
 		#expect(recordsMade == 1)
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_makesRecordsOfFilledCallOncePerModule_whenTwentyRootsMakeCallOfOneKey() async throws {
 		// Twenty mock roots each call `F`'s public mock and fill its three places with the same types: one key, whose call
 		// part the module makes once, in the first root's world, and every other root's world reads.
 		let modules = Self.modulesOfRootsCallingMockFillingEveryHoleType(rootCount: 20, holeTypeCount: 3)
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		_ = try await Self.withMockSwitches(sharesMockWorlds: true) { [modules] in
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			}
 		}
-		continuation.finish()
 		var recordsMade = 0
-		for await counted in stream where counted.step == .makingRecordsOfAFilledCall {
+		for counted in workTotals.recorded where counted.step == .makingRecordsOfAFilledCall {
 			recordsMade += counted.elementCount
 		}
 		#expect(recordsMade == 1)
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_spellsEachFillFunctionOncePerModule_whenTwentyRootsMakeCallOfOneKey() async throws {
 		// Twenty mock roots each call `F`'s public mock and fill its three places with the same types: the first root's
 		// lowering spells each fill's function, and every other root reads it from the module's call part.
 		let modules = Self.modulesOfRootsCallingMockFillingEveryHoleType(rootCount: 20, holeTypeCount: 3)
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		_ = try await Self.withMockSwitches(sharesMockWorlds: true) { [modules] in
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			}
 		}
-		continuation.finish()
 		var functionsSpelled = 0
-		for await counted in stream where counted.step == .spellingFillFunction {
+		for counted in workTotals.recorded where counted.step == .spellingFillFunction {
 			functionsSpelled += counted.elementCount
 		}
 		#expect(functionsSpelled == 3)

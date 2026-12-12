@@ -239,22 +239,21 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_ordersEachSiblingAgainstOnlyTheSiblingsItReceives_whenEachOfManySiblingsReceivesThePreviousOnlyIfAvailable() async throws {
 		// The root orders its children once: each child once, and the one sibling its receive only if available names,
 		// which the child looks up by property. Testing every sibling for each child grew with the square of the children.
 		var steps = [Int: Int]()
 		for length in [100, 200, 400] {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolTest(
 					swiftFileContent: Self.onlyIfAvailableReceivedChain(length: length),
 					buildSwiftOutputDirectory: true,
 					filesToDelete: &filesToDelete,
 				)
 			}
-			continuation.finish()
-			for await work in stream where work.step == .orderingSiblings {
+			for work in workTotals.recorded where work.step == .orderingSiblings {
 				steps[length, default: 0] += work.elementCount
 			}
 		}
@@ -262,7 +261,7 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_collectsEachChildsReceivesWithWorkLinearInTheChildren_whenMockedRootInstantiatesManySiblingsEachReceivingThePrevious() async throws {
 		// The walk of received properties looks each receive of a child up in the root's declarations. Subtracting the
 		// root's declarations for each child read every one of them each time, which grew with the square of the children.
@@ -274,7 +273,7 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_checksForwardedPropertiesWithWorkLinearInTheChildren_whenMockedRootInstantiatesManySiblingsEachReceivingThePrevious() async throws {
 		// The check of the forwarded properties of what the mock's tree builds finds each child's dependency by property in
 		// an index of the root's dependencies. Scanning the dependencies for each child grew with the square of the children.
@@ -313,7 +312,7 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_readsEachNodesParentChainOnce_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext() async throws {
 		// Whether each node of the root's world reads its overrides beneath a child of a `@Sendable` function that captures
 		// the local is answered once per node, folding each one-parent chain from the root down: one step per node, the root,
@@ -321,8 +320,8 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 		// square of the depth.
 		var steps = [Int: Int]()
 		for depth in [100, 200, 400] {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolTest(
 					swiftFileContent: Self.featureChain(depth: depth, rootAttribute: "@Instantiable(generateMock: true)", featuresAreConstant: false),
 					buildSwiftOutputDirectory: true,
@@ -331,8 +330,7 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 					skipCompileVerification: true,
 				)
 			}
-			continuation.finish()
-			for await work in stream where work.step == .readingOverridesLocalParentChain {
+			for work in workTotals.recorded where work.step == .readingOverridesLocalParentChain {
 				steps[depth, default: 0] += work.elementCount
 			}
 		}
@@ -340,15 +338,15 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_climbsEachNodesParentChainToSendableNodeOnce_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext() async throws {
 		// Whether each node of the root's world lies beneath a node built in a `@Sendable` function that is handed its
 		// configuration is answered once per node, climbing each one-parent chain once. Asking each node again climbed its
 		// chain up to the root, so the steps grew with the square of the depth.
 		var steps = [Int: Int]()
 		for depth in [100, 200, 400] {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolTest(
 					swiftFileContent: Self.featureChain(depth: depth, rootAttribute: "@Instantiable(generateMock: true)", featuresAreConstant: false),
 					buildSwiftOutputDirectory: true,
@@ -357,8 +355,7 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 					skipCompileVerification: true,
 				)
 			}
-			continuation.finish()
-			for await work in stream where work.step == .climbingToSendableNodeHandedItsConfiguration {
+			for work in workTotals.recorded where work.step == .climbingToSendableNodeHandedItsConfiguration {
 				steps[depth, default: 0] += work.elementCount
 			}
 		}
@@ -366,15 +363,15 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_findsEachNodesAncestorsBuiltInSendableFunctionOnce_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachDeclaringAPropertyNothingFulfills() async throws {
 		// Whether a property nothing fulfills, declared by each feature of the chain, is built in a `@Sendable` function or
 		// beneath one is answered once per node of the root's world, folded ahead of its walk. Asking each such node walked
 		// every ancestor up to the root, so the steps grew with the square of the depth.
 		var steps = [Int: Int]()
 		for depth in [100, 200, 400] {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolTest(
 					swiftFileContent: Self.featureChainDeclaringPropertiesNothingFulfills(depth: depth),
 					buildSwiftOutputDirectory: true,
@@ -383,8 +380,7 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 					skipCompileVerification: true,
 				)
 			}
-			continuation.finish()
-			for await work in stream where work.step == .findingAncestorsBuiltInSendableFunction {
+			for work in workTotals.recorded where work.step == .findingAncestorsBuiltInSendableFunction {
 				steps[depth, default: 0] += work.elementCount
 			}
 		}
@@ -893,12 +889,12 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 	}
 
 	/// The work of `step` in a run over `receivedSiblingChain(length:)` for each of `lengths`.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func countedWork(of step: GenerationWork.Step, forChainsOfLengths lengths: [Int]) async throws -> [Int: Int] {
 		var steps = [Int: Int]()
 		for length in lengths {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolTest(
 					swiftFileContent: Self.receivedSiblingChain(length: length),
 					buildSwiftOutputDirectory: true,
@@ -907,8 +903,7 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 					skipCompileVerification: true,
 				)
 			}
-			continuation.finish()
-			for await work in stream where work.step == step {
+			for work in workTotals.recorded where work.step == step {
 				steps[length, default: 0] += work.elementCount
 			}
 		}

@@ -556,7 +556,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	}
 
 	private mutating func work(of modules: [ModuleFixture]) async throws -> ([GenerationWork.Step: Int], Int) {
-		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		var outputLines = 0
@@ -564,7 +564,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
 					try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-						try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+						try await GenerationWork.$observer.withValue(workTotals.observer) {
 							let output = try await executeSafeDIToolMultiModuleTest(
 								modules: modules,
 								integration: .moduleInfo,
@@ -577,9 +577,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 				}
 			}
 		}
-		workContinuation.finish()
 		var workByStep = [GenerationWork.Step: Int]()
-		for await work in workStream {
+		for work in workTotals.recorded {
 			workByStep[work.step, default: 0] += work.elementCount
 		}
 		return (workByStep, outputLines)
