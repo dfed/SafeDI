@@ -342,6 +342,20 @@ struct AliasPlaceRecord: Sendable {
 	/// look-up finds the label declared non-optional: a `@Sendable` copy of the function that only calls handing the wrapper
 	/// reach takes it non-optional (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other rename.
 	var textReadingNonOptionalWrapper: String?
+	/// The text of a rename whose `text` reads a lazy wrapper's instance, reading its fulfilling label as a value instead,
+	/// for a place where the type key's look-up finds the label declared as a value: a cycle member's function that takes
+	/// the label as a value, as it does where one call holds the wrapper and another the value
+	/// (`TypeKeyLayout.parameterType(combining:)`), as 2.4.6 writes it there
+	/// (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other rename.
+	var textReadingValue: String?
+	/// `textReadingValue` for a place where the look-up finds the label declared as an optional value, where an erased
+	/// rename maps the value (`(x as X?).map { … }`) and so spells it otherwise; `nil` where the two spell alike.
+	var textReadingOptionalValue: String?
+	/// The text of a rename whose `text` reads a non-optional lazy wrapper's instance, reading it through the optional
+	/// instead (`x?.instance`), for a place where the type key's look-up finds the wrapper declared optional: a cycle
+	/// member's function that takes the wrapper optionally, as it does where a call passes `nil`
+	/// (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other rename.
+	var textReadingOptionalWrapper: String?
 	/// The names of the functions the text calls, compared as text: where sharing would name a callee apart, the engine
 	/// rewrites the name in the text or keeps the place one per path, never assuming the name stays.
 	var calledFunctionNames = [String]()
@@ -616,6 +630,11 @@ struct ConstructionAlternative: Sendable {
 	/// construction's arguments: each made of text and of the values the closure is called with at other positions, such as
 	/// a function over a function the place declares, which the construction is passed a struct of.
 	var argumentsMadeOfOtherArguments = [Int: [CalledArgumentPiece]]()
+	/// Whether the closure is tried before the place's body builds anything, where the alternative is the construction's
+	/// first: a builder a public mock's caller hands a place built inline replaces the place whole, so a function that
+	/// builds the place returns the builder's value before it builds the place's children, as the mock's caller tries the
+	/// builder where it makes the place's instantiator (`NodeRecords.readingInlinePlaceBuilder(_:of:variant:in:)`).
+	var isTriedBeforeChildren = false
 
 	enum Use: Hashable, Sendable {
 		/// Called with the values of the construction's arguments, by position.

@@ -203,8 +203,42 @@ extension NodeRecords {
 			by: declarationReference,
 		)
 		// The autoclosure is the initializer's parameter, which no declaration answers.
-		return autoclosureCall == nil
-			? AliasPlaceRecord(property: property, fulfillingProperty: fulfillingProperty, text: text)
-			: AliasPlaceRecord(property: property, fulfillingProperty: nil, text: text, reads: [])
+		guard autoclosureCall == nil else {
+			return AliasPlaceRecord(property: property, fulfillingProperty: nil, text: text, reads: [])
+		}
+		var record = AliasPlaceRecord(property: property, fulfillingProperty: fulfillingProperty, text: text)
+		func spelled(reading fulfillingValue: String, fulfillingValueMayBeOptional: Bool) -> String {
+			ScopeGenerator.referencingDeclaration(
+				of: ScopeGenerator.aliasDeclaration(
+					of: property,
+					fulfilledBy: fulfillingValue,
+					ofType: fulfillingProperty.typeDescription,
+					erasedToConcreteExistential: erasedToConcreteExistential,
+					fulfillingValueMayBeOptional: fulfillingValueMayBeOptional,
+				),
+				by: declarationReference,
+			)
+		}
+		if readsWrappersInstance {
+			// A function that takes the label as a value, or the wrapper optionally, where its calls hold the label in two
+			// forms, reads the label as it takes it (`TypeKeyLayout.spelledStatement(_:inClass:at:)`).
+			record.textReadingValue = spelled(reading: fulfillingProperty.label, fulfillingValueMayBeOptional: fulfillingBindingIsOptional)
+			let textReadingOptionalValue = spelled(reading: fulfillingProperty.label, fulfillingValueMayBeOptional: true)
+			if textReadingOptionalValue != record.textReadingValue {
+				record.textReadingOptionalValue = textReadingOptionalValue
+			}
+			if !readsWrapperFromOptionalParameter, !readsOptionalWrapper {
+				record.textReadingOptionalWrapper = spelled(reading: "\(fulfillingProperty.label)?.\(Dependency.lazilyInstantiatedInstancePropertyName)", fulfillingValueMayBeOptional: true)
+			}
+		} else if fulfillingProperty.typeDescription.unwrapped.lazilyInstantiatedInstanceType == nil {
+			// A rename whose variant's key reads a value, in a function shared by calls of which some hold the label lazily: a
+			// seam's hole fill that every route calls, which takes the label as each route's form combines it
+			// (`parameterType(combining:)`), or reads the mock root's wrapper. Where the look-up finds the label declared as
+			// a lazy wrapper, optional or not, the rename reads its instance, as 2.4.5 reads it on each route. A rename of the
+			// wrapper itself (`ofType: LazilyInstantiated<X>.self`) reads the wrapper on every route.
+			record.textReadingDeclaredWrapper = spelled(reading: "\(fulfillingProperty.label).\(Dependency.lazilyInstantiatedInstancePropertyName)", fulfillingValueMayBeOptional: fulfillingBindingIsOptional)
+			record.textReadingOptionalWrapper = spelled(reading: "\(fulfillingProperty.label)?.\(Dependency.lazilyInstantiatedInstancePropertyName)", fulfillingValueMayBeOptional: true)
+		}
+		return record
 	}
 }
