@@ -119,7 +119,8 @@ struct PublicMockFilledCallRecords: Sendable {
 		// A value the mock binds at its root, which no declaration of its world holds, read in a form other than only if
 		// available, is left to the walk.
 		guard !readsAboveRoot else { throw .publicMockCallFills }
-		return joining(callPart, PublicMockCallerFillRecords.of(callPart, call: call, variant: variant, sources: callerSources, callerReadDeclarations: callerReadDeclarationsByLabel.sorted { $0.key < $1.key }.map(\.value)), isBuiltInsideSendableFunction: world.family(of: variant) == .sendable)
+		let structsBoundOutside = PublicMockStructsBoundOutsideFills(mockRootHoles: mockRootHoles, routesThroughFills: publicMockCalls.callRoutesThroughFills(of: world, mockRootHoles: mockRootHoles))
+		return joining(callPart, PublicMockCallerFillRecords.of(callPart, call: call, variant: variant, sources: callerSources, structsBoundOutside: structsBoundOutside, callerReadDeclarations: callerReadDeclarationsByLabel.sorted { $0.key < $1.key }.map(\.value)), isBuiltInsideSendableFunction: world.family(of: variant) == .sendable)
 	}
 
 	/// The records of `call`, reached as `variant`, made of the call part another world made for the module
@@ -130,7 +131,9 @@ struct PublicMockFilledCallRecords: Sendable {
 		let scope = world.scope(of: call)
 		guard let key = world.publicMockCallParts.key(ofCallOf: scope), case let .success(storedPart)? = world.publicMockCallParts.part(for: key), !FillInnerScopes.isInsideFill(call, in: world), let callPart = storedPart.at(call: call, in: world) else { return nil }
 		// A stored part's fills read nothing of the caller's scope (`MockWorldsGraph.callParts`), so it reads no declaration of it.
-		return joining(callPart, PublicMockCallerFillRecords.of(callPart, call: call, variant: variant, sources: callerSources, callerReadDeclarations: []), isBuiltInsideSendableFunction: world.family(of: variant) == .sendable)
+		// Nor does any fill capture a struct the root binds outside it: a stored part serves only a root that hands its calls no
+		// holes of its own (`NodeRecords.publicMockFilledCallRecords`), whose calls pass up no member of a struct of the root's.
+		return joining(callPart, PublicMockCallerFillRecords.of(callPart, call: call, variant: variant, sources: callerSources, structsBoundOutside: .none, callerReadDeclarations: []), isBuiltInsideSendableFunction: world.family(of: variant) == .sendable)
 	}
 
 	/// The records of a call made of `callPart` and what its fills see of the caller's scope, `callerPart`.
@@ -162,13 +165,36 @@ struct PublicMockCallerFillRecords: Sendable {
 	let callerReadDeclarations: [Property]
 
 	/// What the fills of `callPart`, `call`'s, see of the caller's scope where `call` is reached as `variant`, whose fills'
-	/// reads of the caller's scope `callerReadDeclarations` answer.
-	static func of(_ callPart: PublicMockCallFillRecords, call: DeclarationID, variant: VariantID, sources: FillCallerSources, callerReadDeclarations: [Property]) -> PublicMockCallerFillRecords {
+	/// reads of the caller's scope `callerReadDeclarations` answer. A fill also sees each struct its public mock root binds
+	/// outside it that a call beneath it passes a member of up (`structsBoundOutside`).
+	static func of(_ callPart: PublicMockCallFillRecords, call: DeclarationID, variant: VariantID, sources: FillCallerSources, structsBoundOutside: PublicMockStructsBoundOutsideFills, callerReadDeclarations: [Property]) -> PublicMockCallerFillRecords {
 		PublicMockCallerFillRecords(
-			callerDeclarationsOfFills: callPart.fills.map { sources.visibleDeclarations(facts: $0.facts, call: call, variant: variant) },
+			callerDeclarationsOfFills: callPart.fills.map { sources.visibleDeclarations(facts: $0.facts, call: call, variant: variant) + structsBoundOutside.of(fill: $0.facts.declaration) },
 			callerDeclarationNamesApartOfFills: callPart.fills.map { sources.rootBindingNamesApart(facts: $0.facts, call: call, variant: variant) },
 			callerReadDeclarations: callerReadDeclarations,
 		)
+	}
+}
+
+/// The structs a public mock root binds outside its calls' fills that a call beneath a fill passes a member of up, which
+/// the fill's body, laid out alone, declares around it as it does the caller's declarations it reads, as a seam's call's
+/// fill declares the seam's (`FilledCallRecords`, `SeamCallRoutes.structsBoundOutside(by:callRoutes:seamHoles:)`): a call
+/// built in a `@Sendable` family's level beneath a plain fill reads the level the root binds, which no struct the fill
+/// is handed carries.
+struct PublicMockStructsBoundOutsideFills: Sendable {
+	/// The holes of the public mock root, `nil` for any other root, whose calls pass up no member of a struct of the root's.
+	let mockRootHoles: SeamHoles?
+	/// The routes of the root's calls whose paths pass through each fill's node (`PublicMockFilledCallsMemo.callRoutesThroughFills(of:mockRootHoles:)`).
+	let routesThroughFills: [DeclarationID: [SeamCallRoutes.RouteThroughFill]]
+
+	/// Those of a root whose calls pass up no member of a struct of its own.
+	static let none = PublicMockStructsBoundOutsideFills(mockRootHoles: nil, routesThroughFills: [:])
+
+	/// The structs the root binds outside `fill`, a fill's node, that a call beneath it passes a member of up, in the order
+	/// of their names.
+	func of(fill: DeclarationID) -> [Property] {
+		guard let mockRootHoles, let routes = routesThroughFills[fill] else { return [] }
+		return SeamCallRoutes.structsBoundOutside(by: routes, callRoutes: mockRootHoles.callRoutes, seamHoles: mockRootHoles)
 	}
 }
 
@@ -581,6 +607,19 @@ struct PublicMockFilledCallsMemo: Sendable {
 		return firstVariants[Int(declaration)] ?? world.rootVariant
 	}
 
+	/// The routes of the calls of `world`'s root, a public mock whose holes are `mockRootHoles`, whose paths pass through
+	/// each fill's node (`SeamCallRoutes.callRoutesThroughFills(in:callRoutes:)`), made the first time they are asked for:
+	/// one walk per route for the world, rather than one per call. Empty for a root that is no public mock with holes.
+	mutating func callRoutesThroughFills(of world: TypeFactsGraph, mockRootHoles: SeamHoles?) -> [DeclarationID: [SeamCallRoutes.RouteThroughFill]] {
+		if let found = callRoutesThroughFillsOfWorld {
+			return found
+		} else {
+			let made = mockRootHoles.map { SeamCallRoutes.callRoutesThroughFills(in: world, callRoutes: $0.callRoutes) } ?? [:]
+			callRoutesThroughFillsOfWorld = made
+			return made
+		}
+	}
+
 	/// The sources of `world`'s fills' caller reads, made the first time they are asked for.
 	mutating func callerSources(of world: TypeFactsGraph) -> FillCallerSources {
 		if let found = callerSourcesOfWorld {
@@ -594,4 +633,5 @@ struct PublicMockFilledCallsMemo: Sendable {
 
 	private var firstVariantByDeclaration: [VariantID?]?
 	private var callerSourcesOfWorld: FillCallerSources?
+	private var callRoutesThroughFillsOfWorld: [DeclarationID: [SeamCallRoutes.RouteThroughFill]]?
 }

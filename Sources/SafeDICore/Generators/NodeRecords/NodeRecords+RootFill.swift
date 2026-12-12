@@ -1177,11 +1177,12 @@ struct FillCallerSources {
 		}
 		self.factsMadeAhead = factsMadeAhead
 		// One walk per route of the seam's calls, made once for the world, rather than one per fill.
-		callRoutesThroughFills = seamTree.map { SeamCallRoutes.callRoutesThroughFills(in: world, seamTree: $0) } ?? [:]
+		callRoutesThroughFills = seamTree.map { SeamCallRoutes.callRoutesThroughFills(in: world, callRoutes: $0.callRoutes) } ?? [:]
 	}
 
-	/// The routes of the seam's calls whose paths pass through each fill's node (`SeamCallRoutes.callRoutesThroughFills(in:seamTree:)`);
-	/// empty in a world whose root is no seam.
+	/// The routes of the seam's calls whose paths pass through each fill's node (`SeamCallRoutes.callRoutesThroughFills(in:callRoutes:)`);
+	/// empty in a world whose root is no seam. A public mock root's are its calls' memo's
+	/// (`PublicMockFilledCallsMemo.callRoutesThroughFills(of:mockRootHoles:)`).
 	let callRoutesThroughFills: [DeclarationID: [SeamCallRoutes.RouteThroughFill]]
 
 	/// Whether the tree of `node`, a fill's node, holds a site of the calling tree's holes, or a call that passes a place

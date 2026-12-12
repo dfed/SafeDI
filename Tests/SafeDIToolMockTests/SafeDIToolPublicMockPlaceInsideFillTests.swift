@@ -3164,6 +3164,678 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesLevelRootBindsOutsideFill_whenCallInsideCalledMocksFillPassesSendableBuilderOfPlaceUp() async throws {
+		// `Root`'s public mock calls `F`'s and fills `F`'s `api` with `Live`, whose `db` place no module fills: `Root` passes
+		// it up as `dbSendableBuilder`, one level per call. `Live`'s `@Sendable` level for the call inside `F`'s plain fill
+		// rides in no struct the fill is handed, so the fill reads the level `Root`'s mock binds outside it, as a seam's
+		// fill reads the seam's (`generate_passesLevelSeamBindsOutsideFill_whenSeamsCallInsideCalledSeamsFillPassesSendableBuilderOfPlaceUp`).
+		try await expectPlaceInsideFill(
+			feature: Self.calledMockWithPlaceInsideFill,
+			middle: Self.fulfillerHoldingPlace(heldAs: "SendableLazilyInstantiated<any Db>"),
+			app: [Self.publicMockType(named: "Root", declarations: ["@Instantiated public let f: F", "@Instantiated public let live: Live"])],
+			probes: Self.probesOfPlaceInsideFill(knownRightWrapper: "SendableLazilyInstantiated", builderLabel: "dbSendableBuilder"),
+			expectedMiddle: """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			#if DEBUG
+			extension Live {
+			    nonisolated public enum SafeDISendableMockScope_Db {
+			        nonisolated public struct db_Values: Sendable {}
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+			            public let db: @Sendable (db_Values) -> __safeDI_Built
+
+			            public init(db: @escaping @Sendable (db_Values) -> __safeDI_Built) {
+			                self.db = db
+			            }
+
+			            public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+			                self.init(db: { _ in __safeDI_builder() })
+			            }
+			        }
+			    }
+
+			    // SafeDI counts `Db` as `public`: no module it reads declares it narrower. If `Db` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+			    public static func mock(
+			        dbSendableBuilder: @escaping @Sendable () -> any Db
+			    ) -> Live {
+			        Live.__safeDI_mock(dbSendableBuilder: .init(__safeDI_noScope: dbSendableBuilder))
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        dbSendableBuilder __safeDI_dbSendableBuilder: Live.SafeDISendableMockScope_Db.__safeDI_Builder<any Db>
+			    ) -> Live {
+			        @Sendable nonisolated func __safeDI_db() -> any Db {
+			            __safeDI_dbSendableBuilder.db(SafeDISendableMockScope_Db.db_Values())
+			        }
+			        let db = SendableLazilyInstantiated<any Db>(__safeDI_db)
+			        return Live(db: db)
+			    }
+			}
+
+			extension Live {
+			    public enum __safeDI_Live_mock_FB6EBB22E857CB64 {}
+			}
+			#endif
+			""",
+			expectedApp: """
+			#if canImport(Feature)
+			import Feature
+			#endif
+			#if canImport(Middle)
+			import Middle
+			#endif
+
+			#if DEBUG
+			extension Root {
+			    nonisolated public enum SafeDISendableMockScope_Db {
+			        nonisolated public struct f_apiBuilder_Sendable_Values: Sendable {}
+
+			        nonisolated public struct live_Sendable_Values: Sendable {}
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+			            public let f_apiBuilder_Sendable: @Sendable (f_apiBuilder_Sendable_Values) -> Live.SafeDISendableMockScope_Db.__safeDI_Builder<__safeDI_Built>
+			            public let live_Sendable: @Sendable (live_Sendable_Values) -> Live.SafeDISendableMockScope_Db.__safeDI_Builder<__safeDI_Built>
+
+			            public init(f_apiBuilder_Sendable: @escaping @Sendable (f_apiBuilder_Sendable_Values) -> Live.SafeDISendableMockScope_Db.__safeDI_Builder<__safeDI_Built>, live_Sendable: @escaping @Sendable (live_Sendable_Values) -> Live.SafeDISendableMockScope_Db.__safeDI_Builder<__safeDI_Built>) {
+			                self.f_apiBuilder_Sendable = f_apiBuilder_Sendable
+			                self.live_Sendable = live_Sendable
+			            }
+
+			            public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+			                self.init(f_apiBuilder_Sendable: { _ in .init(__safeDI_noScope: __safeDI_builder) }, live_Sendable: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+			            }
+			        }
+			    }
+
+			    /// Overrides for the mock dependency tree.
+			    nonisolated public struct SafeDIOverrides {
+			        public init(
+			            f: ((@escaping () -> any Api) -> F)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                f: f
+			            )
+			        }
+
+			        public var f: ((@escaping () -> any Api) -> F)? { __safeDI_storage.f }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                f: ((@escaping () -> any Api) -> F)?
+			            ) {
+			                self.f = f
+			            }
+
+			            let f: ((@escaping () -> any Api) -> F)?
+			        }
+			    }
+
+			    // SafeDI counts `Db` as `public`: no module it reads declares it narrower. If `Db` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+			    public static func mock(
+			        dbSendableBuilder: @escaping @Sendable () -> any Db,
+			        apiBuilder: (() -> any Api)? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Root {
+			        Root.__safeDI_mock(dbSendableBuilder: .init(__safeDI_noScope: dbSendableBuilder), apiBuilder: apiBuilder, safeDIOverrides: safeDIOverrides)
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        dbSendableBuilder __safeDI_dbSendableBuilder: Root.SafeDISendableMockScope_Db.__safeDI_Builder<any Db>,
+			        apiBuilder __safeDI_apiBuilder: (() -> any Api)? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Root {
+			        let __safeDI_dbSendableBuilder_f_apiBuilder_Sendable = __safeDI_dbSendableBuilder.f_apiBuilder_Sendable(SafeDISendableMockScope_Db.f_apiBuilder_Sendable_Values())
+			        func __safeDI_f() -> F {
+			            func __safeDI_apiBuilder_F_api() -> any Api {
+			                let api: any Api = Live.__safeDI_mock(dbSendableBuilder: __safeDI_dbSendableBuilder_f_apiBuilder_Sendable)
+			                return api
+			            }
+			            func __safeDI_apiBuilder_F() -> F.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			                .init(api: { _ in __safeDI_apiBuilder_F_api() })
+			            }
+			            _ = F.__safeDI_F_mock_F36D0F7C91F31D49.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return if let safeDIBuilder = safeDIOverrides.f { safeDIBuilder({ if let __safeDI_apiBuilder { __safeDI_apiBuilder() } else { __safeDI_apiBuilder_F_api() } }) } else { F.__safeDI_mock(apiBuilder: __safeDI_apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_F()) }
+			        }
+			        let f: F = __safeDI_f()
+			        _ = Live.__safeDI_Live_mock_FB6EBB22E857CB64.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			        let live = Live.__safeDI_mock(dbSendableBuilder: __safeDI_dbSendableBuilder.live_Sendable(SafeDISendableMockScope_Db.live_Sendable_Values()))
+			        return Root(f: f, live: live)
+			    }
+			}
+
+			extension Root {
+			    public enum __safeDI_Root_mock_2AB330565A276F81 {}
+			}
+			#endif
+			""",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsLevelThroughFillsStruct_whenCallInsideCalledMocksFillPassesPlainBuilderOfPlaceUp() async throws {
+		// The plain family of the cell above: `Live`'s level for the call inside `F`'s fill rides in `F`'s struct, which the
+		// fill takes as a parameter, so the fill reads no level `Root`'s mock binds outside it.
+		try await expectPlaceInsideFill(
+			feature: Self.calledMockWithPlaceInsideFill,
+			middle: Self.fulfillerHoldingPlace(heldAs: "LazilyInstantiated<any Db>"),
+			app: [Self.publicMockType(named: "Root", declarations: ["@Instantiated public let f: F", "@Instantiated public let live: Live"])],
+			probes: Self.probesOfPlaceInsideFill(knownRightWrapper: "LazilyInstantiated", builderLabel: "dbBuilder"),
+			expectedMiddle: """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			#if DEBUG
+			extension Live {
+			    nonisolated public enum SafeDIMockScope_Db {
+			        nonisolated public struct db_Values {}
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			            public let db: (db_Values) -> __safeDI_Built
+
+			            public init(db: @escaping (db_Values) -> __safeDI_Built) {
+			                self.db = db
+			            }
+
+			            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                self.init(db: { _ in __safeDI_builder() })
+			            }
+			        }
+			    }
+
+			    // SafeDI counts `Db` as `public`: no module it reads declares it narrower. If `Db` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+			    public static func mock(
+			        dbBuilder: @escaping () -> any Db
+			    ) -> Live {
+			        Live.__safeDI_mock(dbBuilder: .init(__safeDI_noScope: dbBuilder))
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        dbBuilder __safeDI_dbBuilder: Live.SafeDIMockScope_Db.__safeDI_Builder<any Db>
+			    ) -> Live {
+			        func __safeDI_db() -> any Db {
+			            __safeDI_dbBuilder.db(SafeDIMockScope_Db.db_Values())
+			        }
+			        let db = LazilyInstantiated<any Db>(__safeDI_db)
+			        return Live(db: db)
+			    }
+			}
+
+			extension Live {
+			    public enum __safeDI_Live_mock_FD7739C8FF638779 {}
+			}
+			#endif
+			""",
+			expectedApp: """
+			#if canImport(Feature)
+			import Feature
+			#endif
+			#if canImport(Middle)
+			import Middle
+			#endif
+
+			#if DEBUG
+			extension Root {
+			    nonisolated public enum SafeDIMockScope_Db {
+			        nonisolated public struct f_apiBuilder_Values {}
+
+			        nonisolated public struct live_Values: Sendable {}
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			            public let f_apiBuilder: (f_apiBuilder_Values) -> F.SafeDIMockScope_Api.__safeDI_Builder<Live.SafeDIMockScope_Db.__safeDI_Builder<__safeDI_Built>>
+			            public let live: (live_Values) -> Live.SafeDIMockScope_Db.__safeDI_Builder<__safeDI_Built>
+
+			            public init(f_apiBuilder: @escaping (f_apiBuilder_Values) -> F.SafeDIMockScope_Api.__safeDI_Builder<Live.SafeDIMockScope_Db.__safeDI_Builder<__safeDI_Built>>, live: @escaping (live_Values) -> Live.SafeDIMockScope_Db.__safeDI_Builder<__safeDI_Built>) {
+			                self.f_apiBuilder = f_apiBuilder
+			                self.live = live
+			            }
+
+			            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                self.init(f_apiBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) }, live: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+			            }
+			        }
+			    }
+
+			    /// Overrides for the mock dependency tree.
+			    nonisolated public struct SafeDIOverrides {
+			        public init() {}
+			    }
+
+			    // SafeDI counts `Db` as `public`: no module it reads declares it narrower. If `Db` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+			    public static func mock(
+			        dbBuilder: @escaping () -> any Db,
+			        apiBuilder: (() -> any Api)? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Root {
+			        Root.__safeDI_mock(dbBuilder: .init(__safeDI_noScope: dbBuilder), apiBuilder: apiBuilder, safeDIOverrides: safeDIOverrides)
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        dbBuilder __safeDI_dbBuilder: Root.SafeDIMockScope_Db.__safeDI_Builder<any Db>,
+			        apiBuilder __safeDI_apiBuilder: (() -> any Api)? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Root {
+			        let __safeDI_dbBuilder_f_apiBuilder = __safeDI_dbBuilder.f_apiBuilder(SafeDIMockScope_Db.f_apiBuilder_Values())
+			        func __safeDI_f() -> F {
+			            func __safeDI_apiBuilder_F_api(_ scope: F.SafeDIMockScope_Api.api_Values, __safeDI_f_apiBuilder: Live.SafeDIMockScope_Db.__safeDI_Builder<any Db>) -> any Api {
+			                let api: any Api = Live.__safeDI_mock(dbBuilder: __safeDI_f_apiBuilder)
+			                return api
+			            }
+			            func __safeDI_apiBuilder_F(up: F.SafeDIMockScope_Api.__safeDI_Builder<Live.SafeDIMockScope_Db.__safeDI_Builder<any Db>>) -> F.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			                .init(api: { scope in __safeDI_apiBuilder_F_api(scope, __safeDI_f_apiBuilder: up.api(scope)) })
+			            }
+			            _ = F.__safeDI_F_mock_F36D0F7C91F31D49.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return F.__safeDI_mock(apiBuilder: __safeDI_apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_F(up: __safeDI_dbBuilder_f_apiBuilder))
+			        }
+			        let f: F = __safeDI_f()
+			        _ = Live.__safeDI_Live_mock_FD7739C8FF638779.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			        let live = Live.__safeDI_mock(dbBuilder: __safeDI_dbBuilder.live(SafeDIMockScope_Db.live_Values()))
+			        return Root(f: f, live: live)
+			    }
+			}
+
+			extension Root {
+			    public enum __safeDI_Root_mock_032595088C9657F2 {}
+			}
+			#endif
+			""",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesLevelRootBindsOutsideFill_whenSeamsPublicMockCallInsideCalledMocksFillPassesSendableBuilderOfPlaceUp() async throws {
+		// The first cell's production twin: `F`, `Live` and `Root` are seams that keep their public mocks. `Root`'s seam
+		// initializer and its public mock both hand the call inside `F`'s fill the level they bind outside the fill.
+		try await expectPlaceInsideFill(
+			feature: Self.calledMockWithPlaceInsideFill.map(Self.seamKeepingPublicMock(of:)),
+			middle: Self.fulfillerHoldingPlace(heldAs: "SendableLazilyInstantiated<any Db>").map(Self.seamKeepingPublicMock(of:)),
+			app: [Self.seamKeepingPublicMock(of: Self.publicMockType(named: "Root", declarations: ["@Instantiated public let f: F", "@Instantiated public let live: Live"]))],
+			probes: Self.probesOfPlaceInsideFill(knownRightWrapper: nil, builderLabel: "dbSendableBuilder"),
+			expectedMiddle: """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			extension Live {
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_DbSendableCarrier<__safeDI_Built>: Sendable {
+			        public let db: @Sendable () -> __safeDI_Built
+
+			        public init(db: @escaping @Sendable () -> __safeDI_Built) {
+			            self.db = db
+			        }
+			    }
+
+			    // SafeDI counts `Db` as `public`: no module it reads declares it narrower. If `Db` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public init(__safeDI_dbSendableBuilder: __safeDI_DbSendableCarrier<any Db>) {
+			        @inline(never) @Sendable nonisolated func __safeDI_db() -> any Db {
+			            __safeDI_dbSendableBuilder.db()
+			        }
+			        let db = SendableLazilyInstantiated<any Db>(__safeDI_db)
+			        self.init(db: db)
+			    }
+			}
+
+			extension Live {
+			    public enum __safeDI_Live_633CB7826F18F058 {}
+			}
+
+			#if DEBUG
+			extension Live {
+			    nonisolated public enum SafeDISendableMockScope_Db {
+			        nonisolated public struct db_Values: Sendable {}
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+			            public let db: @Sendable (db_Values) -> __safeDI_Built
+
+			            public init(db: @escaping @Sendable (db_Values) -> __safeDI_Built) {
+			                self.db = db
+			            }
+
+			            public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+			                self.init(db: { _ in __safeDI_builder() })
+			            }
+			        }
+			    }
+
+			    public static func mock(
+			        dbSendableBuilder: @escaping @Sendable () -> any Db
+			    ) -> Live {
+			        Live.__safeDI_mock(dbSendableBuilder: .init(__safeDI_noScope: dbSendableBuilder))
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        dbSendableBuilder __safeDI_dbSendableBuilder: Live.SafeDISendableMockScope_Db.__safeDI_Builder<any Db>
+			    ) -> Live {
+			        @Sendable nonisolated func __safeDI_db() -> any Db {
+			            __safeDI_dbSendableBuilder.db(SafeDISendableMockScope_Db.db_Values())
+			        }
+			        let db = SendableLazilyInstantiated<any Db>(__safeDI_db)
+			        return Live(db: db)
+			    }
+			}
+
+			extension Live {
+			    public enum __safeDI_Live_mock_FB6EBB22E857CB64 {}
+			}
+			#endif
+			""",
+			expectedApp: """
+			#if canImport(Feature)
+			import Feature
+			#endif
+			#if canImport(Middle)
+			import Middle
+			#endif
+
+			extension Root {
+			    nonisolated public enum SafeDISendableScope_Db {
+			        nonisolated public struct f_apiBuilder_Sendable_Values: Sendable {}
+
+			        nonisolated public struct live_Sendable_Values: Sendable {}
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+			            public let f_apiBuilder_Sendable: @Sendable (f_apiBuilder_Sendable_Values) -> Live.__safeDI_DbSendableCarrier<__safeDI_Built>
+			            public let live_Sendable: @Sendable (live_Sendable_Values) -> Live.__safeDI_DbSendableCarrier<__safeDI_Built>
+
+			            public init(f_apiBuilder_Sendable: @escaping @Sendable (f_apiBuilder_Sendable_Values) -> Live.__safeDI_DbSendableCarrier<__safeDI_Built>, live_Sendable: @escaping @Sendable (live_Sendable_Values) -> Live.__safeDI_DbSendableCarrier<__safeDI_Built>) {
+			                self.f_apiBuilder_Sendable = f_apiBuilder_Sendable
+			                self.live_Sendable = live_Sendable
+			            }
+			        }
+			    }
+
+			    // SafeDI counts `Db` as `public`: no module it reads declares it narrower. If `Db` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public init(__safeDI_dbSendableBuilder: SafeDISendableScope_Db.__safeDI_Builder<any Db>) {
+			        let __safeDI_dbSendableBuilder_f_apiBuilder_Sendable = __safeDI_dbSendableBuilder.f_apiBuilder_Sendable(SafeDISendableScope_Db.f_apiBuilder_Sendable_Values())
+			        @inline(never) func __safeDI_f() -> F {
+			            _ = F.__safeDI_F_78F5797BCC450B45.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            @inline(never) func __safeDI_apiBuilder_F_api() -> any Api {
+			                @inline(never) func __safeDI_api() -> Live {
+			                    _ = Live.__safeDI_Live_633CB7826F18F058.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			                    return Live(__safeDI_dbSendableBuilder: __safeDI_dbSendableBuilder_f_apiBuilder_Sendable)
+			                }
+			                let api: any Api = __safeDI_api()
+			                return api
+			            }
+			            @inline(never) func __safeDI_apiBuilder_F() -> F.__safeDI_ApiCarrier<any Api> {
+			                .init(api: { __safeDI_apiBuilder_F_api() })
+			            }
+			            return F(__safeDI_apiBuilder: __safeDI_apiBuilder_F())
+			        }
+			        let f: F = __safeDI_f()
+			        @inline(never) func __safeDI_live() -> Live {
+			            _ = Live.__safeDI_Live_633CB7826F18F058.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Live(__safeDI_dbSendableBuilder: __safeDI_dbSendableBuilder.live_Sendable(SafeDISendableScope_Db.live_Sendable_Values()))
+			        }
+			        let live: Live = __safeDI_live()
+			        self.init(f: f, live: live)
+			    }
+			}
+
+			extension Root {
+			    public enum __safeDI_Root_FEE7016174034743 {}
+			}
+
+			#if DEBUG
+			extension Root {
+			    nonisolated public enum SafeDISendableMockScope_Db {
+			        nonisolated public struct f_apiBuilder_Sendable_Values: Sendable {}
+
+			        nonisolated public struct live_Sendable_Values: Sendable {}
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+			            public let f_apiBuilder_Sendable: @Sendable (f_apiBuilder_Sendable_Values) -> Live.SafeDISendableMockScope_Db.__safeDI_Builder<__safeDI_Built>
+			            public let live_Sendable: @Sendable (live_Sendable_Values) -> Live.SafeDISendableMockScope_Db.__safeDI_Builder<__safeDI_Built>
+
+			            public init(f_apiBuilder_Sendable: @escaping @Sendable (f_apiBuilder_Sendable_Values) -> Live.SafeDISendableMockScope_Db.__safeDI_Builder<__safeDI_Built>, live_Sendable: @escaping @Sendable (live_Sendable_Values) -> Live.SafeDISendableMockScope_Db.__safeDI_Builder<__safeDI_Built>) {
+			                self.f_apiBuilder_Sendable = f_apiBuilder_Sendable
+			                self.live_Sendable = live_Sendable
+			            }
+
+			            public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+			                self.init(f_apiBuilder_Sendable: { _ in .init(__safeDI_noScope: __safeDI_builder) }, live_Sendable: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+			            }
+			        }
+			    }
+
+			    /// Overrides for the mock dependency tree.
+			    nonisolated public struct SafeDIOverrides {
+			        public init(
+			            f: ((@escaping () -> any Api) -> F)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                f: f
+			            )
+			        }
+
+			        public var f: ((@escaping () -> any Api) -> F)? { __safeDI_storage.f }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                f: ((@escaping () -> any Api) -> F)?
+			            ) {
+			                self.f = f
+			            }
+
+			            let f: ((@escaping () -> any Api) -> F)?
+			        }
+			    }
+
+			    public static func mock(
+			        dbSendableBuilder: @escaping @Sendable () -> any Db,
+			        apiBuilder: (() -> any Api)? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Root {
+			        Root.__safeDI_mock(dbSendableBuilder: .init(__safeDI_noScope: dbSendableBuilder), apiBuilder: apiBuilder, safeDIOverrides: safeDIOverrides)
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        dbSendableBuilder __safeDI_dbSendableBuilder: Root.SafeDISendableMockScope_Db.__safeDI_Builder<any Db>,
+			        apiBuilder __safeDI_apiBuilder: (() -> any Api)? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Root {
+			        let __safeDI_dbSendableBuilder_f_apiBuilder_Sendable = __safeDI_dbSendableBuilder.f_apiBuilder_Sendable(SafeDISendableMockScope_Db.f_apiBuilder_Sendable_Values())
+			        func __safeDI_f() -> F {
+			            func __safeDI_apiBuilder_F_api() -> any Api {
+			                let api: any Api = Live.__safeDI_mock(dbSendableBuilder: __safeDI_dbSendableBuilder_f_apiBuilder_Sendable)
+			                return api
+			            }
+			            func __safeDI_apiBuilder_F() -> F.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			                .init(api: { _ in __safeDI_apiBuilder_F_api() })
+			            }
+			            _ = F.__safeDI_F_mock_F36D0F7C91F31D49.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return if let safeDIBuilder = safeDIOverrides.f { safeDIBuilder({ if let __safeDI_apiBuilder { __safeDI_apiBuilder() } else { __safeDI_apiBuilder_F_api() } }) } else { F.__safeDI_mock(apiBuilder: __safeDI_apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_F()) }
+			        }
+			        let f: F = __safeDI_f()
+			        _ = Live.__safeDI_Live_mock_FB6EBB22E857CB64.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			        let live = Live.__safeDI_mock(dbSendableBuilder: __safeDI_dbSendableBuilder.live_Sendable(SafeDISendableMockScope_Db.live_Sendable_Values()))
+			        return Root(f: f, live: live)
+			    }
+			}
+
+			extension Root {
+			    public enum __safeDI_Root_mock_2AB330565A276F81 {}
+			}
+			#endif
+			""",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesLevelSeamBindsOutsideFill_whenSeamsCallInsideCalledSeamsFillPassesSendableBuilderOfPlaceUp() async throws {
+		// The production-only variant of the first cell: `Root` is a seam that generates no mock, whose initializer hands the
+		// call inside `F`'s fill the level it binds outside the fill, as `Root`'s public mock does above.
+		try await expectPlaceInsideFill(
+			feature: Self.calledMockWithPlaceInsideFill.map(Self.seamKeepingPublicMock(of:)),
+			middle: Self.fulfillerHoldingPlace(heldAs: "SendableLazilyInstantiated<any Db>").map(Self.seamKeepingPublicMock(of:)),
+			app: [seamFixtureType(named: "Root", isSeam: true, declarations: ["@Instantiated public let f: F", "@Instantiated public let live: Live"])],
+			probes: [],
+			expectedMiddle: """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			extension Live {
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_DbSendableCarrier<__safeDI_Built>: Sendable {
+			        public let db: @Sendable () -> __safeDI_Built
+
+			        public init(db: @escaping @Sendable () -> __safeDI_Built) {
+			            self.db = db
+			        }
+			    }
+
+			    // SafeDI counts `Db` as `public`: no module it reads declares it narrower. If `Db` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public init(__safeDI_dbSendableBuilder: __safeDI_DbSendableCarrier<any Db>) {
+			        @inline(never) @Sendable nonisolated func __safeDI_db() -> any Db {
+			            __safeDI_dbSendableBuilder.db()
+			        }
+			        let db = SendableLazilyInstantiated<any Db>(__safeDI_db)
+			        self.init(db: db)
+			    }
+			}
+
+			extension Live {
+			    public enum __safeDI_Live_633CB7826F18F058 {}
+			}
+
+			#if DEBUG
+			extension Live {
+			    nonisolated public enum SafeDISendableMockScope_Db {
+			        nonisolated public struct db_Values: Sendable {}
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+			            public let db: @Sendable (db_Values) -> __safeDI_Built
+
+			            public init(db: @escaping @Sendable (db_Values) -> __safeDI_Built) {
+			                self.db = db
+			            }
+
+			            public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+			                self.init(db: { _ in __safeDI_builder() })
+			            }
+			        }
+			    }
+
+			    public static func mock(
+			        dbSendableBuilder: @escaping @Sendable () -> any Db
+			    ) -> Live {
+			        Live.__safeDI_mock(dbSendableBuilder: .init(__safeDI_noScope: dbSendableBuilder))
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        dbSendableBuilder __safeDI_dbSendableBuilder: Live.SafeDISendableMockScope_Db.__safeDI_Builder<any Db>
+			    ) -> Live {
+			        @Sendable nonisolated func __safeDI_db() -> any Db {
+			            __safeDI_dbSendableBuilder.db(SafeDISendableMockScope_Db.db_Values())
+			        }
+			        let db = SendableLazilyInstantiated<any Db>(__safeDI_db)
+			        return Live(db: db)
+			    }
+			}
+
+			extension Live {
+			    public enum __safeDI_Live_mock_FB6EBB22E857CB64 {}
+			}
+			#endif
+			""",
+			expectedApp: """
+			#if canImport(Feature)
+			import Feature
+			#endif
+			#if canImport(Middle)
+			import Middle
+			#endif
+
+			extension Root {
+			    nonisolated public enum SafeDISendableScope_Db {
+			        nonisolated public struct f_apiBuilder_Sendable_Values: Sendable {}
+
+			        nonisolated public struct live_Sendable_Values: Sendable {}
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+			            public let f_apiBuilder_Sendable: @Sendable (f_apiBuilder_Sendable_Values) -> Live.__safeDI_DbSendableCarrier<__safeDI_Built>
+			            public let live_Sendable: @Sendable (live_Sendable_Values) -> Live.__safeDI_DbSendableCarrier<__safeDI_Built>
+
+			            public init(f_apiBuilder_Sendable: @escaping @Sendable (f_apiBuilder_Sendable_Values) -> Live.__safeDI_DbSendableCarrier<__safeDI_Built>, live_Sendable: @escaping @Sendable (live_Sendable_Values) -> Live.__safeDI_DbSendableCarrier<__safeDI_Built>) {
+			                self.f_apiBuilder_Sendable = f_apiBuilder_Sendable
+			                self.live_Sendable = live_Sendable
+			            }
+			        }
+			    }
+
+			    // SafeDI counts `Db` as `public`: no module it reads declares it narrower. If `Db` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public init(__safeDI_dbSendableBuilder: SafeDISendableScope_Db.__safeDI_Builder<any Db>) {
+			        let __safeDI_dbSendableBuilder_f_apiBuilder_Sendable = __safeDI_dbSendableBuilder.f_apiBuilder_Sendable(SafeDISendableScope_Db.f_apiBuilder_Sendable_Values())
+			        @inline(never) func __safeDI_f() -> F {
+			            _ = F.__safeDI_F_78F5797BCC450B45.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            @inline(never) func __safeDI_apiBuilder_F_api() -> any Api {
+			                @inline(never) func __safeDI_api() -> Live {
+			                    _ = Live.__safeDI_Live_633CB7826F18F058.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			                    return Live(__safeDI_dbSendableBuilder: __safeDI_dbSendableBuilder_f_apiBuilder_Sendable)
+			                }
+			                let api: any Api = __safeDI_api()
+			                return api
+			            }
+			            @inline(never) func __safeDI_apiBuilder_F() -> F.__safeDI_ApiCarrier<any Api> {
+			                .init(api: { __safeDI_apiBuilder_F_api() })
+			            }
+			            return F(__safeDI_apiBuilder: __safeDI_apiBuilder_F())
+			        }
+			        let f: F = __safeDI_f()
+			        @inline(never) func __safeDI_live() -> Live {
+			            _ = Live.__safeDI_Live_633CB7826F18F058.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Live(__safeDI_dbSendableBuilder: __safeDI_dbSendableBuilder.live_Sendable(SafeDISendableScope_Db.live_Sendable_Values()))
+			        }
+			        let live: Live = __safeDI_live()
+			        self.init(f: f, live: live)
+			    }
+			}
+
+			extension Root {
+			    public enum __safeDI_Root_FEE7016174034743 {}
+			}
+			""",
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -3171,6 +3843,43 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 	/// A probe of `path` from `Root`'s mock called with `arguments`, as the same graph's mock built inline is called.
 	private static func probe(_ path: String, arguments: String = "") -> DifferentialValueProbe {
 		DifferentialValueProbe(name: "Root.mock()\(path)", expression: "Root.mock(\(arguments))\(path)")
+	}
+
+	/// `F`, a public mock whose `api` is a hole; the protocols `Api` and `Db`; and `TestDb`, a `Db` no module's SafeDI can
+	/// build, which a probe hands the mock's builder of `Db`.
+	private static let calledMockWithPlaceInsideFill = [
+		"public protocol Api {}\npublic protocol Db: Sendable {}\npublic final class TestDb: Db {\n    public init() {}\n}",
+		publicMockType(named: "F", declarations: ["@Instantiated public let api: any Api"]),
+	]
+
+	/// `Live`, a public mock that fulfills `Api` and instantiates `db`, a place no module fills, held as `wrapper`.
+	private static func fulfillerHoldingPlace(heldAs wrapper: String) -> [String] {
+		[
+			publicMockType(named: "Live", declarations: ["@Instantiated public let db: \(wrapper)"], conformances: ", Api")
+				.replacingOccurrences(of: "@Instantiable(generateMock: .public)", with: "@Instantiable(fulfillingAdditionalTypes: [Api.self], generateMock: .public)"),
+		]
+	}
+
+	/// `source`, whose every `@Instantiable` type is a public mock, with each a seam that keeps its public mock, whose
+	/// initializer is `internal`: no other module can build it inline, so each calls the initializer its seam generates,
+	/// or its mock.
+	private static func seamKeepingPublicMock(of source: String) -> String {
+		source
+			.replacingOccurrences(of: "@Instantiable(", with: "@Instantiable(generateDependencyTree: true, ")
+			.replacingOccurrences(of: "    package init(", with: "    init(")
+	}
+
+	/// The probes of `Root`'s mock's `f.api` and `live`, handed a `TestDb` builder labeled `builderLabel`, where the same
+	/// graph's mock built inline takes one `db` in `knownRightWrapper`, which each `Live` holds, or, where that is `nil`, the
+	/// same builder.
+	private static func probesOfPlaceInsideFill(knownRightWrapper: String?, builderLabel: String) -> [DifferentialValueProbe] {
+		[".f.api", ".live"].map { path in
+			DifferentialValueProbe(
+				name: "Root.mock()\(path)",
+				expression: "Root.mock(\(builderLabel): { TestDb() })\(path)",
+				knownRightExpression: knownRightWrapper.map { "Root.mock(db: \($0) { TestDb() })\(path)" },
+			)
+		}
 	}
 
 	/// `Inner`, a public mock that builds `service`, a hole, at its root and in the `Screen` its `screenBuilder` builds,

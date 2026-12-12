@@ -464,7 +464,7 @@ struct FilledCallRecords: Sendable {
 		// The structs the seam's tree binds outside a fill that a call beneath it passes a member of up, which the fill captures.
 		func structsBoundOutside(_ fill: DeclarationID) -> [Property] {
 			guard let seamTree, let routes = callerSources.callRoutesThroughFills[fill], let seamHoles = innerScopes.levelsOfCallingTree?.seamHoles else { return [] }
-			return SeamCallRoutes.structsBoundOutside(by: routes, seamTree: seamTree, seamHoles: seamHoles)
+			return SeamCallRoutes.structsBoundOutside(by: routes, callRoutes: seamTree.callRoutes, seamHoles: seamHoles)
 		}
 		var fills = [Fill]()
 		var seenCaseKeys = Set<String>()
