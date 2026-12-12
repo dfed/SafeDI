@@ -302,6 +302,83 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_ordersCycleParametersAsTheBodyFirstReadsThem_whenRootsDeclareThemInPermutedOrdersAndAreRenamed() async throws {
+		// The lazy cycle's function takes `p1` to `p6`, which `Cycle`, `User` and `Reopener` each receive or declare in a
+		// scrambled order of their own, and each root declares them in another, so the module numbers the labels in
+		// whichever order the first root file read reaches them, and their texts sort in neither order. The function's
+		// parameters come in the order its body first reads them, whatever the module's IDs or the labels' texts: each
+		// root's code is the same bytes in every file order, and the twin whose labels and types are renamed so that their
+		// texts sort the other way writes the same code renamed. Ranking a declaration's labels by module ID, or by text,
+		// where the walk meets a call that closes on it, moves the parameters.
+		func fixture(_ name: @escaping (Int) -> String) -> (shared: [String], roots: (String, [Int]) -> String) {
+			func type(_ index: Int) -> String {
+				name(index).prefix(1).uppercased() + name(index).dropFirst()
+			}
+			func received(_ indices: [Int]) -> [String] {
+				indices.map { "@Received let \(name($0)): \(type($0))" }
+			}
+			func instantiated(_ indices: [Int]) -> [String] {
+				indices.map { "@Instantiated let \(name($0)): \(type($0))" }
+			}
+			var shared = (1...6).map { seamFixtureType(named: type($0), isFinalClass: true, declarations: []) }
+			shared.append(seamFixtureType(named: "Cycle", isFinalClass: true, declarations: received([5, 2]) + ["@Instantiated let reopenerBuilder: Instantiator<Reopener>", "@Instantiated let user: User"]))
+			shared.append(seamFixtureType(named: "User", isFinalClass: true, declarations: received([4, 1, 6, 2, 5, 3])))
+			shared.append(seamFixtureType(named: "Reopener", isFinalClass: true, declarations: instantiated([3, 6, 1, 5, 2, 4]) + ["@Instantiated let cycle: Cycle"]))
+			return (shared, { root, order in
+				seamFixtureType(named: root, isRoot: true, isFinalClass: true, declarations: instantiated(order) + ["@Instantiated let cycle: Cycle"])
+			})
+		}
+		func code(of fixture: (shared: [String], roots: (String, [Int]) -> String)) async throws -> [[String: String]] {
+			let rootA = fixture.roots("RootA", [2, 6, 4, 1, 3, 5])
+			let rootB = fixture.roots("RootB", [5, 3, 1, 6, 2, 4])
+			let joining = fixture.roots("Joining", [6, 5, 4, 3, 2, 1])
+			var codeByFileOrder = [[String: String]]()
+			for rootsByFilePath in [
+				["0B.swift": rootA, "0C.swift": rootB],
+				["0B.swift": rootB, "0C.swift": rootA],
+				["0A.swift": joining, "0B.swift": rootA, "0C.swift": rootB],
+			] {
+				var filesToDelete = [URL]()
+				defer {
+					for file in filesToDelete {
+						try? FileManager.default.removeItem(at: file)
+					}
+				}
+				let output = try await executeSafeDIToolTest(swiftFileContent: fixture.shared, swiftFileContentByFilePath: rootsByFilePath, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+				// A root's code is written to the file named after the fixture file that declares it, which the order moves.
+				var codeByRoot = [String: String]()
+				for code in try #require(output.generatedFiles).values {
+					for root in ["RootA", "RootB"] where code.contains("extension \(root) {") {
+						codeByRoot[root] = code
+					}
+				}
+				codeByFileOrder.append(codeByRoot)
+			}
+			return codeByFileOrder
+		}
+		let codeByFileOrder = try await code(of: fixture { "p\($0)" })
+		#expect(codeByFileOrder[0].count == 2)
+		#expect(codeByFileOrder[1] == codeByFileOrder[0])
+		#expect(codeByFileOrder[2] == codeByFileOrder[0])
+		// The twin names `p1` `z6`, `p2` `y5`, and so on, so that the labels' texts and the order the roots first reach
+		// them both sort the other way; its code, named back, is the same bytes.
+		let twinLetters = ["z", "y", "x", "w", "v", "u"]
+		let twinCodeByFileOrder = try await code(of: fixture { "\(twinLetters[$0 - 1])\(7 - $0)" })
+		func namedBack(_ code: String) -> String {
+			var code = code
+			for index in 1...6 {
+				code = code.replacingOccurrences(of: "\(twinLetters[index - 1])\(7 - index)", with: "p\(index)")
+				code = code.replacingOccurrences(of: "\(twinLetters[index - 1].uppercased())\(7 - index)", with: "P\(index)")
+			}
+			return code
+		}
+		for twin in twinCodeByFileOrder {
+			#expect(twin.mapValues(namedBack) == codeByFileOrder[0])
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_hidesEachAliasOncePerDeclarationOfItsLabel_whenOneLabelIsDeclaredByManyTypes() async throws {
 		// Every `Feature` declares `m`, each of another type, and one tree beneath the first reads `m` through an alias
 		// received only if available. A declaration hides the alias of its label, one column, however many properties
