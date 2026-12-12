@@ -69,6 +69,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_holdsEveryStepToItsUnit_whenMockRootsCallPublicMockFillingItsHoles() async throws {
 		let verdict = try await verdict(of: Self.callingPublicMock)
 		// What breaks its unit today, each with the work that removes it: a per-root step whose work grows with the shared
@@ -102,6 +103,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_holdsEveryStepToItsUnit_whenMockRootsShareChain() async throws {
 		let verdict = try await verdict(of: Self.rootsSharingChain)
 		// What breaks its unit today, each with the work that removes it: a per-root step whose work grows with the shared
@@ -122,6 +124,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_holdsEveryStepToItsUnit_whenMockRootsShareChainAndCallPublicMockFillingItsPlaces() async throws {
 		let verdict = try await verdict(of: Self.rootsSharingChainAndCallingPublicMock)
 		// What breaks its unit today, each with the work that removes it: a per-root step whose work grows with the shared
@@ -159,6 +162,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_judgesPublicMockTierOmissionsInWorkThatStaysFlatPerRoot_whenRootsCallingOneOmittingMockDouble() async throws {
 		// Each root's pass reads only its own levels to the call, so the callee being shared adds nothing per root.
 		var counts = [Int]()
@@ -171,6 +175,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_judgesPublicMockTierOmissionsInWorkThatGrowsLinearly_whenLevelsAboveTheCallDouble() async throws {
 		var counts = [Int]()
 		for chainLength in [4, 8, 16] {
@@ -182,6 +187,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_judgesPublicMockNoTierParametersInWorkThatAtMostDoubles_whenOmittingCallsOfOnePublicMockDouble() async throws {
 		// The public mock's parameters on no tier are read in the pass that judges its calls' omissions, over the levels
 		// drafted for this mock once, so the calls doubling at most doubles that pass.
@@ -470,6 +476,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	}
 
 	/// The work of `shape` at its four points, judged step by step against each step's unit.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func verdict(of shape: Shape) async throws -> Verdict {
 		let r = shape.rootCount
 		let t = shape.sharedCount
@@ -561,8 +568,9 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		return (generatedFiles, treeSkips)
 	}
 
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func work(of modules: [ModuleFixture]) async throws -> ([GenerationWork.Step: Int], Int) {
-		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		var outputLines = 0
@@ -570,7 +578,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
 					try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-						try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+						try await GenerationWork.$observer.withValue(workTotals.observer) {
 							let output = try await executeSafeDIToolMultiModuleTest(
 								modules: modules,
 								integration: .moduleInfo,
@@ -583,9 +591,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 				}
 			}
 		}
-		workContinuation.finish()
 		var workByStep = [GenerationWork.Step: Int]()
-		for await work in workStream {
+		for work in workTotals.recorded {
 			workByStep[work.step, default: 0] += work.elementCount
 		}
 		return (workByStep, outputLines)

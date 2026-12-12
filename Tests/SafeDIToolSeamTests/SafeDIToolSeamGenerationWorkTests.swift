@@ -45,7 +45,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	// MARK: Tests
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_growsEachCountedStepNoFasterThanThePathsToThePlaces_whenSeamReachesItsPlacesAlongManyPaths() async throws {
 		// Shape E (`SafeDIToolSeamScopeByTypeTests.shapeEModules`) triples the paths to the places with each layer of screens,
 		// whether the places are the models' own or in the fills of a seam each model calls. A step whose work grew with the
@@ -193,7 +193,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_makesEachSharedRecordsFactsOncePerRun_whenEverySeamBuildsTheSameFeatureGraph() async throws {
 		// Every seam of the module builds the same eight types. Each signature pass that reads its seam from its facts reads
 		// the facts of each record its seam reaches: with one store per pass, eight seams made the eight types' facts eight
@@ -208,8 +208,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			for seam in 0..<seamCount {
 				fixture.append(seamFixtureType(named: "Screen\(seam)", isSeam: true, declarations: ["@Instantiated let shared0: Shared0"]))
 			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) { [fixture] in
 				_ = try await executeSafeDIToolTest(
 					swiftFileContent: [fixture.joined(separator: "\n\n")],
 					buildSwiftOutputDirectory: true,
@@ -219,9 +219,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 					generatesAsRunNoTestObserves: true,
 				)
 			}
-			continuation.finish()
 			var workByStep = [GenerationWork.Step: Int]()
-			for await work in stream where work.step == .makingRecordFacts || work.step == .makingRecordFactsMissingFromModule {
+			for work in workTotals.recorded where work.step == .makingRecordFacts || work.step == .makingRecordFactsMissingFromModule {
 				workByStep[work.step, default: 0] += work.elementCount
 			}
 			made.append(workByStep)
@@ -233,7 +232,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_asksEachSeamsRecordsInWorkLinearInSeams_whenEverySeamHoldsHoleBesideCallOfNextSeam() async throws {
 		// Seams `Home0` to `Home{count - 1}` each hold a hole site beside a call of the next seam, and `App`'s `Fill{index}`
 		// fills each place. No test observes node records here, as in a build, and every seam's own root asks its records,
@@ -249,8 +248,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 				feature.append(seamFixtureType(named: "Home\(index)", isSeam: true, declarations: ["@Instantiated let held\(index): any Held\(index)"] + next))
 				app.append(SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Fill\(index)", fulfilling: "Held\(index)", declarations: []))
 			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolMultiModuleTest(
 					modules: SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app),
 					integration: .moduleInfo,
@@ -258,9 +257,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 					filesToDelete: &filesToDelete,
 				)
 			}
-			continuation.finish()
 			var total = 0
-			for await generationWork in stream where generationWork.step == .makingRecordFacts {
+			for generationWork in workTotals.recorded where generationWork.step == .makingRecordFacts {
 				total += generationWork.elementCount
 			}
 			work.append(total)
@@ -427,7 +425,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsRootFunctionsInWorkLinearInDepth_whenFillsNestDeep() async throws {
 		// Seams `Home0` to `Home{depth - 1}` each hold a place `App`'s `Fill{index}` fills, and each fill but the last calls
 		// the next seam, so the call to each seam is nested in every fill before it. Each call's place lists the root
@@ -443,8 +441,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 				let declarations = index + 1 < depth ? ["@Instantiated let home\(index + 1): Home\(index + 1)"] : []
 				app.append(SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Fill\(index)", fulfilling: "Held\(index)", declarations: declarations))
 			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolMultiModuleTest(
 					modules: SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app),
 					integration: .moduleInfo,
@@ -452,9 +450,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 					filesToDelete: &filesToDelete,
 				)
 			}
-			continuation.finish()
 			var count = 0
-			for await generationWork in stream where generationWork.step == .findingRootFunctions {
+			for generationWork in workTotals.recorded where generationWork.step == .findingRootFunctions {
 				count += generationWork.elementCount
 			}
 			work.append(count)
@@ -466,7 +463,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsRootFunctionsInWorkLinearInDepth_whenRecordsLayOutFillsThatNestDeep() async throws {
 		// The shape above, laid out from node records. A filled call's record lists the root functions its statements hold,
 		// and the record of a fill the root declares lists those of its code, so a fill around the call reads the lists, not
@@ -481,12 +478,12 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 				let declarations = index + 1 < depth ? ["@Instantiated let home\(index + 1): Home\(index + 1)"] : []
 				app.append(SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Fill\(index)", fulfilling: "Held\(index)", declarations: declarations))
 			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let workTotals = GenerationWorkTotals()
 			let (reports, reportsContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 				try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
 					try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { reportsContinuation.yield($0) }) {
-						try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await GenerationWork.$observer.withValue(workTotals.observer) {
 							_ = try await executeSafeDIToolMultiModuleTest(
 								modules: SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app),
 								integration: .moduleInfo,
@@ -497,10 +494,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 					}
 				}
 			}
-			continuation.finish()
 			reportsContinuation.finish()
 			var count = 0
-			for await generationWork in stream where generationWork.step == .findingRootFunctions {
+			for generationWork in workTotals.recorded where generationWork.step == .findingRootFunctions {
 				count += generationWork.elementCount
 			}
 			work.append(count)
@@ -585,10 +581,10 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	/// layers: 2.4.1's walks of the same trees, which the fill channel of the per-type facts removes.
 	private static let stepsCopyingWhatIsAbove: Set<GenerationWork.Step> = [.readingFillTrees, .findingDeclarationsHiddenByReenteringCalls]
 
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func measure(screenCount: Int, shape: Shape) async throws -> Measure {
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		let workTotals = GenerationWorkTotals()
+		try await GenerationWork.$observer.withValue(workTotals.observer) {
 			_ = try await executeSafeDIToolMultiModuleTest(
 				modules: shape.modules(screenCount: screenCount),
 				integration: .moduleInfo,
@@ -597,9 +593,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		continuation.finish()
 		var workByStep = [GenerationWork.Step: Int]()
-		for await work in stream {
+		for work in workTotals.recorded {
 			workByStep[work.step, default: 0] += work.elementCount
 		}
 		// Each screen of a layer but the last opens three of the next layer's screens, and the first layer's four are `Home`'s,

@@ -3497,7 +3497,7 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_namesEachRowBeneathHomeOncePerRoot_whenRootsEachCallOneHomeOverChainOfRows() async throws {
 		// A mock root that calls `Feature`'s home reads that row as the call (`TypeKeyLayout.readsRowAsCall`) and names
 		// nothing beneath it: one name per root, whatever the links. `Feature`'s own mock, which calls `Link0`'s home, a
@@ -4641,6 +4641,7 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 	/// The names the module's mock roots claim beneath the homes they call (`GenerationWork.Step.claimingNamesBeneathHomes`),
 	/// for `rootCount` mock roots that each build a `Screen`, which builds a homed `Feature` over a chain of `linkCount`
 	/// types that each build the next, the last receiving the root's `token`.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func namesClaimedBeneathHomes(rootCount: Int, linkCount: Int) async throws -> Int {
 		var fixture = (0..<rootCount).map { index in
 			"""
@@ -4699,17 +4700,16 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		    public init() {}
 		}
 		""")
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		try await GenerationWork.$observer.withValue(workTotals.observer) {
 			_ = try await Self.withHomesWritten {
 				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 			}
 		}
-		continuation.finish()
 		var count = 0
-		for await counted in stream where counted.step == .claimingNamesBeneathHomes {
+		for counted in workTotals.recorded where counted.step == .claimingNamesBeneathHomes {
 			count += counted.elementCount
 		}
 		return count

@@ -1159,11 +1159,25 @@ struct FilledCallRecordsMemo {
 	/// The records of `call`, a call of another module's public mock in `world` that fills places, reached as `variant`, made
 	/// the first time they are asked for: the call's claim (`NodeRecords.publicMockCallClaim(of:in:filledCalls:)`), which asks
 	/// for every variant of the call, and its place (`NodeRecords.publicMockFilledCallRecord`) both read them.
-	mutating func publicMockRecords(of call: DeclarationID, variant: VariantID, in world: some NodeRecordWholeWorldFacts) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
-		if let records = publicMockRecordsByVariant[variant] {
+	/// A call a public mock root whose tree holds places places once for each path the tree reaches it along, at `sitePath`,
+	/// has records of its own only where its fills read other structs there than along the shortest path
+	/// (`FillInnerScopes.ofPublicMockCall(_:in:mockRootHoles:callPath:)`), made once for each set of structs read
+	/// (`FillInnerScopes.structsRead`): a path that reads the shortest path's structs shares the variant's records, and the
+	/// paths that read one other set share that set's, so the records made grow with the sets, never with the paths.
+	mutating func publicMockRecords(of call: DeclarationID, variant: VariantID, placedAt sitePath: [Property]? = nil, in world: some NodeRecordWholeWorldFacts) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
+		if let sitePath, let publicMockRootHoles, let structsRead = otherStructsRead(by: call, variant: variant, at: sitePath, in: world, mockRootHoles: publicMockRootHoles) {
+			let key = PublicMockCallReadingStructs(variant: variant, structsRead: structsRead)
+			// A path that reads a set another path read takes that set's records.
+			let records = publicMockRecordsByStructsRead[key] ?? world.publicMockFilledCallRecords(of: call, variant: variant, seamTree: seamTree, mockRootHoles: publicMockRootHoles, callPath: sitePath, callerSources: &callerSources, publicMockCalls: &publicMockCalls)
+			publicMockRecordsByStructsRead[key] = records
+			if case let .success(records) = records {
+				keepFillsCallingInnerScopesWithForwardedValue(records.fills, reachedAs: variant)
+			}
+			return records
+		} else if let records = publicMockRecordsByVariant[variant] {
 			return records
 		} else {
-			let records = world.publicMockFilledCallRecords(of: call, variant: variant, seamTree: seamTree, mockRootHoles: publicMockRootHoles, callerSources: &callerSources, publicMockCalls: &publicMockCalls)
+			let records = world.publicMockFilledCallRecords(of: call, variant: variant, seamTree: seamTree, mockRootHoles: publicMockRootHoles, callPath: nil, callerSources: &callerSources, publicMockCalls: &publicMockCalls)
 			publicMockRecordsByVariant[variant] = records
 			if case let .success(records) = records {
 				keepFillsCallingInnerScopesWithForwardedValue(records.fills, reachedAs: variant)
@@ -1405,7 +1419,7 @@ struct FilledCallRecordsMemo {
 			names.formUnion(records.dispatcherNames.values)
 			names.formUnion(records.fills.map(\.functionName))
 		}
-		for case let .success(records) in publicMockRecordsByVariant.values {
+		for case let .success(records) in Array(publicMockRecordsByVariant.values) + Array(publicMockRecordsByStructsRead.values) {
 			names.formUnion(records.fills.map(\.functionName))
 			names.formUnion(records.levelFunctions.functionNames)
 			names.formUnion(records.levelFunctions.fillNames.values)
@@ -1421,7 +1435,24 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
+	/// The structs of the mock root's levels the fills of `call`, reached as `variant` and placed at `sitePath`, read there,
+	/// where they are other than along the shortest path to the call, whose levels are found once for the variant; `nil`
+	/// where they are the same. Each path is asked once, as it is placed, in work linear in its length.
+	private mutating func otherStructsRead(by call: DeclarationID, variant: VariantID, at sitePath: [Property], in world: some NodeRecordWholeWorldFacts, mockRootHoles: SeamHoles) -> FillInnerScopes.StructsRead? {
+		let shortest: FillInnerScopes.StructsRead?
+		if let found = shortestPathStructsReadByVariant[variant] {
+			shortest = found
+		} else {
+			shortest = world.publicMockCallLevels(of: call, mockRootHoles: mockRootHoles, callPath: nil)?.structsRead
+			shortestPathStructsReadByVariant[variant] = .some(shortest)
+		}
+		guard let shortest, let atPath = world.publicMockCallLevels(of: call, mockRootHoles: mockRootHoles, callPath: sitePath)?.structsRead, atPath != shortest else { return nil }
+		return atPath
+	}
+
 	private var publicMockRecordsByVariant = [VariantID: Result<PublicMockFilledCallRecords, NodeRecordRefusal>]()
+	private var shortestPathStructsReadByVariant = [VariantID: FillInnerScopes.StructsRead?]()
+	private var publicMockRecordsByStructsRead = [PublicMockCallReadingStructs: Result<PublicMockFilledCallRecords, NodeRecordRefusal>]()
 	/// What the records of the world's calls of public mocks share (`PublicMockFilledCallsMemo`).
 	private var publicMockCalls = PublicMockFilledCallsMemo()
 }
@@ -1439,4 +1470,11 @@ private struct RefusingFilledCallRecords: Error {
 	let records: [Result<FilledCallRecords, NodeRecordRefusal>]
 	/// What the walks of those calls' fills found for the calls inside them.
 	let fillReferences: FillReferencesMemo
+}
+
+/// A call of another module's public mock, reached as `variant`, whose fills read `structsRead` where its world's walk places
+/// it once for each path (`FilledCallRecordsMemo.publicMockRecords(of:variant:placedAt:in:)`).
+struct PublicMockCallReadingStructs: Hashable {
+	let variant: VariantID
+	let structsRead: FillInnerScopes.StructsRead
 }
