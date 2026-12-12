@@ -2681,6 +2681,11 @@ enum GraphFuzzerGenerator {
 	/// as capturing nothing; on in the draw's own rolls, which generate and compile `NilRoot`'s code.
 	@TaskLocal static var drawsCallPassingNilToSendableCycleFunction = false
 
+	/// Whether a graph may gain `SentHost`'s tree (`addingActorHoldingPlainBuilderBeneathSendableBuilder`). Off in the
+	/// corpora, whose graphs drew no `SentHost` until its mock laid out an actor that holds a plain builder beneath a
+	/// `@Sendable` builder function; on in the draw's own rolls, which generate and compile `SentHost`'s mock.
+	@TaskLocal static var drawsActorHoldingPlainBuilderBeneathSendableBuilder = false
+
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
 	///   default-valued parameters of a type's initializer, and the parameters of an extension's `instantiate(…)`,
@@ -3150,6 +3155,7 @@ enum GraphFuzzerGenerator {
 			sendableChildWithDefaultRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sendableChildWithDefaultRandomSeedMask)
 			namedCyclePollRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.namedCyclePollRandomSeedMask)
 			nilCycleCallRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nilCycleCallRandomSeedMask)
+			sentActorBuilderRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sentActorBuilderRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3267,6 +3273,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingSendableAutoclosureBeneathNamedCycle(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingCallPassingNilToSendableCycleFunction(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingActorHoldingPlainBuilderBeneathSendableBuilder(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3845,6 +3853,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingCallPassingNilToSendableCycleFunction`'s choices: whether a graph gains `NilRoot`'s tree, and
 		/// every shape of it.
 		private var nilCycleCallRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingActorHoldingPlainBuilderBeneathSendableBuilder`'s choices: whether a graph gains `SentHost`'s
+		/// tree, and every shape of it.
+		private var sentActorBuilderRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -9924,6 +9935,65 @@ enum GraphFuzzerGenerator {
 
 		/// "NilCycle" in ASCII.
 		private static let nilCycleCallRandomSeedMask: UInt64 = 0x4E696C4379636C65
+
+		// MARK: An actor that holds a plain builder beneath a `@Sendable` builder function
+
+		/// The base corpus's draw of an actor that holds a plain builder (an `Instantiator` or a `LazilyInstantiated`) and is
+		/// built inside a `@Sendable` builder function, on the only path to it. `SentHost` (`generateMock: true`) builds,
+		/// through a `SendableInstantiator` or a `SendableLazilyInstantiated`, either `SentStore`, an actor, or `SentPanel`,
+		/// which builds `SentStore` by value. `SentStore` builds `SentItem` through its plain builder; `SentItem` may take
+		/// `count: Int = 3`, and may build `SentLeaf` by value, which may take `name: String = "leaf"`. The mock reads the
+		/// plain builder's override into a local `SentStore`'s body binds, inside the `@Sendable` function; a mock that
+		/// refuses every wrapper sent to an actor beneath such a function refuses `SentHost`, which 2.4.5 lays out.
+		/// `sentActorBuilderRandom` draws only for this pass, after every other, and only in the base corpus.
+		private mutating func addingActorHoldingPlainBuilderBeneathSendableBuilder(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability == .mixed, sentActorBuilderRandom.percentChance(10), GraphFuzzerGenerator.drawsActorHoldingPlainBuilderBeneathSendableBuilder else { return declarations }
+			var declarations = declarations
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			func declaration(_ suffix: String, arguments: [String] = [], _ properties: [PropertyDeclaration]) -> TypeDeclaration {
+				TypeDeclaration(
+					name: name(suffix),
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: ["@unchecked Sendable"],
+				)
+			}
+			let sendableWrapper = sentActorBuilderRandom.percentChance(50) ? "SendableInstantiator" : "SendableLazilyInstantiated"
+			let plainWrapper = sentActorBuilderRandom.percentChance(50) ? "Instantiator" : "LazilyInstantiated"
+			let storeBeneathPanel = sentActorBuilderRandom.percentChance(50)
+			let itemTakesDefault = sentActorBuilderRandom.percentChance(50)
+			let itemBuildsLeaf = sentActorBuilderRandom.percentChance(50)
+			let leafTakesDefault = sentActorBuilderRandom.percentChance(50)
+			if storeBeneathPanel {
+				declarations.append(declaration("SentHost", arguments: ["generateMock: true"], [PropertyDeclaration(attribute: "@Instantiated", label: "sentPanelBuilder", type: "\(sendableWrapper)<\(name("SentPanel"))>")]))
+				declarations.append(declaration("SentPanel", [PropertyDeclaration(attribute: "@Instantiated", label: "sentStore", type: name("SentStore"))]))
+			} else {
+				declarations.append(declaration("SentHost", arguments: ["generateMock: true"], [PropertyDeclaration(attribute: "@Instantiated", label: "sentStoreBuilder", type: "\(sendableWrapper)<\(name("SentStore"))>")]))
+			}
+			var store = declaration("SentStore", [PropertyDeclaration(attribute: "@Instantiated", label: "sentItemBuilder", type: "\(plainWrapper)<\(name("SentItem"))>")])
+			store.isActor = true
+			store.additionalConformances = []
+			declarations.append(store)
+			var item = declaration("SentItem", itemBuildsLeaf ? [PropertyDeclaration(attribute: "@Instantiated", label: "sentLeaf", type: name("SentLeaf"))] : [])
+			if itemTakesDefault {
+				item.defaultValuedParameters = [ParameterDeclaration(name: "count", type: "Int", defaultValue: "3")]
+			}
+			declarations.append(item)
+			if itemBuildsLeaf {
+				var leaf = declaration("SentLeaf", [])
+				if leafTakesDefault {
+					leaf.defaultValuedParameters = [ParameterDeclaration(name: "name", type: "String", defaultValue: "\"leaf\"")]
+				}
+				declarations.append(leaf)
+			}
+			return declarations
+		}
+
+		/// "SentActr" in ASCII.
+		private static let sentActorBuilderRandomSeedMask: UInt64 = 0x53656E7441637472
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
