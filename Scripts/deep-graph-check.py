@@ -261,7 +261,9 @@ def main(arguments):
             SHAPES.write(f"{sources}/{module}/Types.swift", source)
         started = time.monotonic()
         try:
-            SHAPES.generate(tool, modules, sources, os.path.join(folder, "output"), time_limit=options.seconds)
+            # No backtrace: the search below crashes the tool on purpose on stacks too small, and writing a crash's
+            # backtrace is what never ended in CI's container. The exit status alone says that it crashed.
+            SHAPES.generate(tool, modules, sources, os.path.join(folder, "output"), variables={"SWIFT_BACKTRACE": "enable=no"}, time_limit=options.seconds)
             return time.monotonic() - started, None
         except SHAPES.Failure as failure:
             return None, failure
