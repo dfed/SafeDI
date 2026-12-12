@@ -99,19 +99,26 @@ extension NodeRecords {
 				      !isWrapperSentToActor(child, in: world)
 				else { return [.sendable] }
 			} else {
-				guard !isWrapperSentToActor(child, in: world) else { return [.sendable] }
+				// A wrapper an actor is sent beneath the function reads its override into a local its parent's body binds before
+				// it (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`), inside the function, where
+				// every path to it runs through this node and nodes of one parent each. A deliberate gap: one with another path,
+				// through a node of several parents, is built by a parent outside the function too, whose body binds no such
+				// local yet, so its place would hand the wrapper's function `nil` in place of its override; it stays refused.
+				let childHasOnePath = world.hasExactlyOneParent(child)
+				guard !isWrapperSentToActor(child, in: world) || childHasOnePath else { return [.sendable] }
 				// A child that builds children reads its own field of the local, and hands each node it builds that node's field
 				// of its own, at every depth (`mockOverridesOfChildren(of:in:slots:)`), and none reads a local of its own. A node
 				// beneath the child with another parent is handed each parent's configuration
 				// (`isSharedChildOfSendableFunction(_:in:)`), so its children read that one. A node beneath it on a cycle is
 				// handed its configuration with the places entered, which the first call into the cycle enters of its parent's
 				// field of the local (`NodeRecords+MockCycle.swift`).
-				var beneathChild = Array(world.edges(from: child))
+				var beneathChild = world.edges(from: child).map { (descendant: $0, hasOnePathAbove: childHasOnePath) }
 				var visited = Set<DeclarationID>()
-				while let descendant = beneathChild.popLast() {
+				while let (descendant, hasOnePathAbove) = beneathChild.popLast() {
 					guard visited.insert(descendant).inserted else { continue }
-					guard !isWrapperSentToActor(descendant, in: world) else { return [.sendable] }
-					beneathChild.append(contentsOf: world.edges(from: descendant))
+					let hasOnePath = hasOnePathAbove && world.hasExactlyOneParent(descendant)
+					guard !isWrapperSentToActor(descendant, in: world) || hasOnePath else { return [.sendable] }
+					beneathChild.append(contentsOf: world.edges(from: descendant).map { (descendant: $0, hasOnePathAbove: hasOnePath) })
 				}
 			}
 		}
@@ -474,6 +481,8 @@ extension NodeRecords {
 		}
 		guard world.isMockWorld, let built = builtRecord, built.isSendable || isWrapperSentToActor(declaration, in: world), hasConfigurationByDeclaration?[Int(declaration)] ?? true, !(slots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false) else { return nil }
 		// A node beneath a `@Sendable` function that captures its local reads its field of that local, and binds none of its own.
+		// A deliberate gap: a wrapper an actor is sent that a parent outside the function builds too is refused
+		// (`mockSendableRefusals(of:in:filledCalls:)`), since that parent's body binds no such local.
 		guard isWrapperSentToActor(declaration, in: world) || !readsCapturedLocalAsSendableNode(declaration, in: world, slots: slots) else { return nil }
 		// A call through which a public mock root passes a place up has no override (`publicMockCallInputs`).
 		guard !publicMockRootPassesPlaceUp(through: declaration, in: world) else { return nil }
