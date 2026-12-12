@@ -771,6 +771,264 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		""")
 	}
 
+	/// `Home`'s two fills of `Service`, one beneath `Owner` and one beneath `Stager`, each build `Relay`, whose
+	/// `Handed` dispatcher calls `Home`'s. The root calls `Home` itself and through `Both`, whose calls of `Home`'s
+	/// `Handed` dispatcher spell it apart, so the root keeps each call's dispatchers in its call. The dispatcher of `Relay`
+	/// held after each fill is declared once in `Home`'s call, after its first fill, not once per fill.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresAKeptDispatcherOnceInItsCall_whenTwoFillsOfTheCallBuildTheSeamThatHoldsIt() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Feature", packageName: "pkg", swiftFileContentByFilePath: ["Types.swift": """
+				import SafeDI
+				public protocol Service: Sendable {}
+				open class Handed: Instantiable, @unchecked Sendable { public init() {} }
+				@Instantiable public final class Owner: Instantiable, Sendable {
+				    public init(service: any Service) { self.service = service }
+				    @Instantiated public let service: any Service
+				}
+				@Instantiable public final class StageOwner: Instantiable, Sendable {
+				    public init(service: any Service) { self.service = service }
+				    @Instantiated public let service: any Service
+				}
+				@Instantiable(generateDependencyTree: true) public final class Stager: Instantiable, Sendable {
+				    public init(stageOwnerBuilder: SendableInstantiator<StageOwner>) { self.stageOwnerBuilder = stageOwnerBuilder }
+				    @Instantiated public let stageOwnerBuilder: SendableInstantiator<StageOwner>
+				}
+				@Instantiable public final class HandedHolder: Instantiable, Sendable {
+				    public init(handedBuilder: SendableInstantiator<Handed>) { self.handedBuilder = handedBuilder }
+				    @Instantiated public let handedBuilder: SendableInstantiator<Handed>
+				}
+				@Instantiable(generateDependencyTree: true) public final class Home: Instantiable, Sendable {
+				    public init(ownerBuilder: SendableInstantiator<Owner>, handedHolderBuilder: SendableInstantiator<HandedHolder>, handedLater: SendableErasedInstantiator<Void, Handed>, stagerBuilder: SendableInstantiator<Stager>) {
+				        self.ownerBuilder = ownerBuilder
+				        self.handedHolderBuilder = handedHolderBuilder
+				        self.handedLater = handedLater
+				        self.stagerBuilder = stagerBuilder
+				    }
+				    @Instantiated public let ownerBuilder: SendableInstantiator<Owner>
+				    @Instantiated public let handedHolderBuilder: SendableInstantiator<HandedHolder>
+				    @Instantiated(fulfilledByType: "Handed") public let handedLater: SendableErasedInstantiator<Void, Handed>
+				    @Instantiated public let stagerBuilder: SendableInstantiator<Stager>
+				}
+				@Instantiable(generateDependencyTree: true) public final class Relay: Instantiable, Sendable {
+				    public init(homeBuilder: SendableInstantiator<Home>) { self.homeBuilder = homeBuilder }
+				    @Instantiated public let homeBuilder: SendableInstantiator<Home>
+				}
+				@Instantiable(generateDependencyTree: true) public final class Both: Instantiable, Sendable {
+				    public init(homeBuilder: SendableInstantiator<Home>) { self.homeBuilder = homeBuilder }
+				    @Instantiated public let homeBuilder: SendableInstantiator<Home>
+				}
+				@Instantiable public final class Logger: Instantiable, Sendable { public init() {} }
+				"""]),
+				ModuleFixture(name: "App", packageName: "pkg", swiftFileContentByFilePath: ["Root.swift": """
+				import Feature
+				import SafeDI
+				@Instantiable(fulfillingAdditionalTypes: [Service.self]) public final class LiveService: Instantiable, Sendable, Service {
+				    public init(homeBuilder: SendableInstantiator<Home>, relayBuilder: SendableInstantiator<Relay>, logger: Logger) {
+				        self.homeBuilder = homeBuilder
+				        self.relayBuilder = relayBuilder
+				        self.logger = logger
+				    }
+				    @Instantiated public let homeBuilder: SendableInstantiator<Home>
+				    @Instantiated public let relayBuilder: SendableInstantiator<Relay>
+				    @Received public let logger: Logger
+				}
+				@Instantiable(fulfillingAdditionalTypes: [Handed.self], conformsElsewhere: true) public final class LiveHanded: Handed, @unchecked Sendable {
+				    public override init() { super.init() }
+				}
+				@Instantiable(isRoot: true) public final class Root: Instantiable, Sendable {
+				    public init(both: Both, logger: Logger, home: Home) { self.both = both; self.logger = logger; self.home = home }
+				    @Instantiated public let both: Both
+				    @Instantiated public let logger: Logger
+				    @Instantiated public let home: Home
+				}
+				"""], dependencies: ["Feature"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_handedSendableBuilder_Home_Home_handedLater() -> SendableErasedInstantiator<Void, Handed>.Builder {
+		            return __safeDI_fillBody_401EC3A488AD226D()
+		        }
+		        @Sendable nonisolated func __safeDI_fillBody_401EC3A488AD226D() -> SendableErasedInstantiator<Void, Handed>.Builder {
+		            @Sendable nonisolated func __safeDI_handedLater() -> LiveHanded {
+		                LiveHanded()
+		            }
+		            return { _ in __safeDI_handedLater() }
+		        }
+		        @Sendable nonisolated func __safeDI_handedSendableBuilder_HandedHolder_Home_HandedHolder_Scope_handedBuilder() -> SendableInstantiator<Handed>.Builder {
+		            return __safeDI_fillBody_EAFA555C359B26ED()
+		        }
+		        @Sendable nonisolated func __safeDI_fillBody_EAFA555C359B26ED() -> SendableInstantiator<Handed>.Builder {
+		            @Sendable nonisolated func __safeDI_handedBuilder() -> LiveHanded {
+		                LiveHanded()
+		            }
+		            return { _ in __safeDI_handedBuilder() }
+		        }
+		        @Sendable nonisolated func __safeDI_handedSendableBuilder_Home_handedLater() -> SendableErasedInstantiator<Void, Handed>.Builder {
+		            return __safeDI_fillBody_401EC3A488AD226D()
+		        }
+		        @Sendable nonisolated func __safeDI_handedSendableBuilder_Home_HandedHolder_Scope_handedBuilder() -> SendableInstantiator<Handed>.Builder {
+		            return __safeDI_fillBody_EAFA555C359B26ED()
+		        }
+		        let logger = Logger()
+		        func __safeDI_both() -> Both {
+		            _ = Both.__safeDI_Both_1450CC43745B6E63.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            @Sendable nonisolated func __safeDI_serviceSendableBuilder_Owner_Home_Owner_Scope_service() -> any Service {
+		                func __safeDI_service() -> LiveService {
+		                    @Sendable nonisolated func __safeDI_homeBuilder() -> Home {
+		                        _ = Home.__safeDI_Home_255FCD978D8549B1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        return Home(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder_Home(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_Home())
+		                    }
+		                    let homeBuilder = SendableInstantiator<Home>(__safeDI_homeBuilder)
+		                    @Sendable nonisolated func __safeDI_relayBuilder() -> Relay {
+		                        _ = Relay.__safeDI_Relay_5E085CDD152B9573.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        @Sendable nonisolated func __safeDI_serviceSendableBuilder_Relay() -> Relay.__safeDI_ServiceSendableCarrier<any Service> {
+		                            .init(homeBuilder_Sendable: __safeDI_serviceSendableBuilder_Home())
+		                        }
+		                        return Relay(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder_Relay(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_Relay())
+		                    }
+		                    let relayBuilder = SendableInstantiator<Relay>(__safeDI_relayBuilder)
+		                    return LiveService(homeBuilder: homeBuilder, relayBuilder: relayBuilder, logger: logger)
+		                }
+		                let service: any Service = __safeDI_service()
+		                return service
+		            }
+		            @Sendable nonisolated func __safeDI_handedSendableBuilder_Relay() -> Relay.__safeDI_HandedSendableCarrier<Handed> {
+		                .init(homeBuilder_Sendable: __safeDI_handedSendableBuilder_Home())
+		            }
+		            @Sendable nonisolated func __safeDI_serviceSendableBuilder_StageOwner_Stager_StageOwner_Scope_service() -> any Service {
+		                func __safeDI_service() -> LiveService {
+		                    @Sendable nonisolated func __safeDI_homeBuilder() -> Home {
+		                        _ = Home.__safeDI_Home_255FCD978D8549B1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        return Home(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder_Home(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_Home())
+		                    }
+		                    let homeBuilder = SendableInstantiator<Home>(__safeDI_homeBuilder)
+		                    @Sendable nonisolated func __safeDI_relayBuilder() -> Relay {
+		                        _ = Relay.__safeDI_Relay_5E085CDD152B9573.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        @Sendable nonisolated func __safeDI_serviceSendableBuilder_Relay() -> Relay.__safeDI_ServiceSendableCarrier<any Service> {
+		                            .init(homeBuilder_Sendable: __safeDI_serviceSendableBuilder_Home())
+		                        }
+		                        return Relay(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder_Relay(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_Relay())
+		                    }
+		                    let relayBuilder = SendableInstantiator<Relay>(__safeDI_relayBuilder)
+		                    return LiveService(homeBuilder: homeBuilder, relayBuilder: relayBuilder, logger: logger)
+		                }
+		                let service: any Service = __safeDI_service()
+		                return service
+		            }
+		            @Sendable nonisolated func __safeDI_handedSendableBuilder_Both() -> Both.__safeDI_HandedSendableCarrier<Handed> {
+		                .init(homeBuilder_Sendable: __safeDI_handedSendableBuilder_Home())
+		            }
+		            @Sendable nonisolated func __safeDI_handedSendableBuilder_Home() -> Home.__safeDI_HandedSendableCarrier<Handed> {
+		                .init(handedHolderBuilder_Sendable: __safeDI_handedSendableBuilder_Home_HandedHolder_Scope(), handedLater: { __safeDI_handedSendableBuilder_Home_Home_handedLater() })
+		            }
+		            @Sendable nonisolated func __safeDI_handedSendableBuilder_Home_HandedHolder_Scope() -> Home.__safeDI_HandedSendableCarrier_HandedHolder<Handed> {
+		                .init(handedBuilder: { __safeDI_handedSendableBuilder_HandedHolder_Home_HandedHolder_Scope_handedBuilder() })
+		            }
+		            @Sendable nonisolated func __safeDI_serviceSendableBuilder_Both() -> Both.__safeDI_ServiceSendableCarrier<any Service> {
+		                .init(homeBuilder_Sendable: __safeDI_serviceSendableBuilder_Home())
+		            }
+		            @Sendable nonisolated func __safeDI_serviceSendableBuilder_Home() -> Home.__safeDI_ServiceSendableCarrier<any Service> {
+		                .init(ownerBuilder: { __safeDI_serviceBuilder_Home_Owner_Scope() }, stagerBuilder_Sendable: __safeDI_serviceSendableBuilder_Stager())
+		            }
+		            @Sendable nonisolated func __safeDI_serviceBuilder_Home_Owner_Scope() -> Home.__safeDI_ServiceCarrier_Owner<any Service> {
+		                .init(service: { __safeDI_serviceSendableBuilder_Owner_Home_Owner_Scope_service() })
+		            }
+		            @Sendable nonisolated func __safeDI_serviceSendableBuilder_Stager() -> Stager.__safeDI_ServiceSendableCarrier<any Service> {
+		                .init(stageOwnerBuilder: { __safeDI_serviceBuilder_Stager_StageOwner_Scope() })
+		            }
+		            @Sendable nonisolated func __safeDI_serviceBuilder_Stager_StageOwner_Scope() -> Stager.__safeDI_ServiceCarrier_StageOwner<any Service> {
+		                .init(service: { __safeDI_serviceSendableBuilder_StageOwner_Stager_StageOwner_Scope_service() })
+		            }
+		            return Both(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder_Both(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_Both())
+		        }
+		        let both: Both = __safeDI_both()
+		        func __safeDI_home() -> Home {
+		            _ = Home.__safeDI_Home_255FCD978D8549B1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            @Sendable nonisolated func __safeDI_serviceSendableBuilder_Home_Owner_Scope_service() -> any Service {
+		                func __safeDI_service() -> LiveService {
+		                    @Sendable nonisolated func __safeDI_homeBuilder() -> Home {
+		                        _ = Home.__safeDI_Home_255FCD978D8549B1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        return Home(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder_Home(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_Home())
+		                    }
+		                    let homeBuilder = SendableInstantiator<Home>(__safeDI_homeBuilder)
+		                    @Sendable nonisolated func __safeDI_relayBuilder() -> Relay {
+		                        _ = Relay.__safeDI_Relay_5E085CDD152B9573.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        @Sendable nonisolated func __safeDI_serviceSendableBuilder_Relay() -> Relay.__safeDI_ServiceSendableCarrier<any Service> {
+		                            .init(homeBuilder_Sendable: __safeDI_serviceSendableBuilder_Home())
+		                        }
+		                        return Relay(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder_Relay(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_Relay())
+		                    }
+		                    let relayBuilder = SendableInstantiator<Relay>(__safeDI_relayBuilder)
+		                    return LiveService(homeBuilder: homeBuilder, relayBuilder: relayBuilder, logger: logger)
+		                }
+		                let service: any Service = __safeDI_service()
+		                return service
+		            }
+		            @Sendable nonisolated func __safeDI_handedSendableBuilder_Relay() -> Relay.__safeDI_HandedSendableCarrier<Handed> {
+		                .init(homeBuilder_Sendable: __safeDI_handedSendableBuilder_Home())
+		            }
+		            @Sendable nonisolated func __safeDI_serviceSendableBuilder_Stager_StageOwner_Scope_service() -> any Service {
+		                func __safeDI_service() -> LiveService {
+		                    @Sendable nonisolated func __safeDI_homeBuilder() -> Home {
+		                        _ = Home.__safeDI_Home_255FCD978D8549B1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        return Home(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder_Home(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_Home())
+		                    }
+		                    let homeBuilder = SendableInstantiator<Home>(__safeDI_homeBuilder)
+		                    @Sendable nonisolated func __safeDI_relayBuilder() -> Relay {
+		                        _ = Relay.__safeDI_Relay_5E085CDD152B9573.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        @Sendable nonisolated func __safeDI_serviceSendableBuilder_Relay() -> Relay.__safeDI_ServiceSendableCarrier<any Service> {
+		                            .init(homeBuilder_Sendable: __safeDI_serviceSendableBuilder_Home())
+		                        }
+		                        return Relay(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder_Relay(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_Relay())
+		                    }
+		                    let relayBuilder = SendableInstantiator<Relay>(__safeDI_relayBuilder)
+		                    return LiveService(homeBuilder: homeBuilder, relayBuilder: relayBuilder, logger: logger)
+		                }
+		                let service: any Service = __safeDI_service()
+		                return service
+		            }
+		            @Sendable nonisolated func __safeDI_handedSendableBuilder_Home() -> Home.__safeDI_HandedSendableCarrier<Handed> {
+		                .init(handedHolderBuilder_Sendable: __safeDI_handedSendableBuilder_Home_HandedHolder_Scope(), handedLater: { __safeDI_handedSendableBuilder_Home_handedLater() })
+		            }
+		            @Sendable nonisolated func __safeDI_handedSendableBuilder_Home_HandedHolder_Scope() -> Home.__safeDI_HandedSendableCarrier_HandedHolder<Handed> {
+		                .init(handedBuilder: { __safeDI_handedSendableBuilder_Home_HandedHolder_Scope_handedBuilder() })
+		            }
+		            @Sendable nonisolated func __safeDI_serviceSendableBuilder_Home() -> Home.__safeDI_ServiceSendableCarrier<any Service> {
+		                .init(ownerBuilder: { __safeDI_serviceBuilder_Home_Owner_Scope() }, stagerBuilder_Sendable: __safeDI_serviceSendableBuilder_Stager())
+		            }
+		            @Sendable nonisolated func __safeDI_serviceBuilder_Home_Owner_Scope() -> Home.__safeDI_ServiceCarrier_Owner<any Service> {
+		                .init(service: { __safeDI_serviceSendableBuilder_Home_Owner_Scope_service() })
+		            }
+		            @Sendable nonisolated func __safeDI_serviceSendableBuilder_Stager() -> Stager.__safeDI_ServiceSendableCarrier<any Service> {
+		                .init(stageOwnerBuilder: { __safeDI_serviceBuilder_Stager_StageOwner_Scope() })
+		            }
+		            @Sendable nonisolated func __safeDI_serviceBuilder_Stager_StageOwner_Scope() -> Stager.__safeDI_ServiceCarrier_StageOwner<any Service> {
+		                .init(service: { __safeDI_serviceSendableBuilder_Stager_StageOwner_Scope_service() })
+		            }
+		            return Home(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder_Home(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_Home())
+		        }
+		        let home: Home = __safeDI_home()
+		        self.init(both: both, logger: logger, home: home)
+		    }
+		}
+		""")
+	}
+
 	// MARK: Helpers
 
 	/// The run of `Seam` and module `App`, whose root is `root` and whose fill of `Api` reads `token` besides the level's

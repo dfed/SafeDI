@@ -236,24 +236,14 @@ extension ScopeGenerator {
 
 extension PublicMockPlan {
 	/// The builder the mock takes optional for the places of each family its calls fill, under its internal name, which the
-	/// records of those calls try before their fills (`MockRootNames.filledCallBuilder(of:)`), as the walk's calls read it
-	/// (`optionalBuilderNames`).
+	/// records of those calls try before their fills (`MockRootNames.filledCallBuilder(of:)`).
 	var filledCallBuildersByFamily: [MockFilledCallBuilder.Family: MockFilledCallBuilder] {
 		var builders = [MockFilledCallBuilder.Family: MockFilledCallBuilder]()
-		for (family, internalName) in optionalBuilderNames {
-			builders[MockFilledCallBuilder.Family(holeType: family.holeType, isSendable: family.isSendable)] = MockFilledCallBuilder(name: internalName, isOptional: true)
-		}
-		return builders
-	}
-
-	/// The internal name of each builder the mock takes optional, by family.
-	var optionalBuilderNames: [ScopeGenerator.MockRootParameters.SeamMockBuilder.Family: String] {
-		var names = [ScopeGenerator.MockRootParameters.SeamMockBuilder.Family: String]()
 		for parameter in parameters {
 			guard let family = parameter.optionalBuilderFamily, let internalName = parameter.internalName else { continue }
-			names[family] = internalName
+			builders[MockFilledCallBuilder.Family(holeType: family.holeType, isSendable: family.isSendable)] = MockFilledCallBuilder(name: internalName, isOptional: true, parameterType: parameter.type)
 		}
-		return names
+		return builders
 	}
 }
 

@@ -35,8 +35,10 @@ name: Graph Fuzzer
 # tests a commit and fuzzes it; the build job below is then skipped.
 #
 # With `release_acceptance`, the run instead checks that every graph of the
-# base, seam and public mock corpora that SafeDI 2.3.0 accepts still builds
-# the same values, by calling
+# base, large base, seam and public mock corpora that the last stable release
+# accepts still builds the same values, from `starting_seed` (a release cut
+# names the seeds `.github/scripts/release-acceptance-inputs.sh next-seeds`
+# recorded for it, which no run judged before), by calling
 # release-acceptance.yml, which ci.yml also calls on every pull request and
 # push to main; see .claude/rules/fuzzer-release-acceptance.md.
 #
@@ -76,7 +78,7 @@ on:
         required: false
         default: ''
       release_acceptance:
-        description: Instead of the fuzzing above, check that every graph of the base, seam and public mock corpora that SafeDI 2.3.0 accepts still compiles and builds the same values. The inputs above are ignored.
+        description: Instead of the fuzzing above, check that every graph of the base, large base, seam and public mock corpora that the last stable release accepts still compiles and builds the same values, from `starting_seed`. The other inputs above are ignored.
         type: boolean
         default: false
       switches:
@@ -795,6 +797,8 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/release-acceptance.yml
+    with:
+      starting_seed: ${{ inputs.starting_seed }}
 
   # Deletes the branch this run was dispatched on when it is a scratch ref:
   # one a tool pushed only to run this workflow on a commit, named

@@ -141,7 +141,7 @@ extension NodeRecords {
 	/// declaration from the fill's tree. Every other
 	/// call is left to the walk, as is a call that binds a receive again (`publicMockFilledCallRecord`).
 	private static func filledCallRefusal(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts & NodeRecordWholeWorldFacts & NodeRecordVariantCount, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordRefusal? {
-		guard NodeRecordsObservation.recordsMockFilledCalls, !fillsDropConfiguration(of: declaration, in: world) else { return .publicMockCallFills }
+		guard NodeRecordsObservation.recordsMockFilledCalls else { return .publicMockCallFills }
 		// A fill whose tree builds the called type of an enclosing call again reads the labels of that call's places, which the
 		// fill declares in its place (`publicMockFilledCallRecord`'s `enclosingCallsReenteredByFills`).
 		var labelsOfEnclosingCallsPlaces = Set<String>()
@@ -165,56 +165,6 @@ extension NodeRecords {
 		return nil
 	}
 
-	/// Whether a fill of `declaration`, a call of another module's public mock, builds a shape whose records drop the
-	/// mock's configuration, which generation refuses rather than write wrong values:
-	/// - a loop of builders inside the fill's tree that the fill's tree and a body outside the fills each enter at one
-	///   member: each lap of the loop reads the configuration the first lap stores;
-	/// - a call that takes the called mock's overrides and that the fill's tree builds again beneath a type a body outside
-	///   the fills builds the call beneath too: the outer call reads no override.
-	/// A loop the fill enters at one member and the root's tree at another, and a call the fill's tree re-enters beneath
-	/// types of its own, are laid out as the walk builds them. A walk of the fills' trees, each node once, and one of the
-	/// root's tree outside them (`declarationsBuiltOutsideFillsAndCalls(in:)`).
-	private static func fillsDropConfiguration(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Bool {
-		var tree = Set<DeclarationID>()
-		var pending = world.edges(from: declaration).filter { world.construction(of: $0) == .fill }
-		while let node = pending.popLast() {
-			guard tree.insert(node).inserted else { continue }
-			pending.append(contentsOf: world.edges(from: node))
-		}
-		let loopMembers = tree.filter { node in
-			world.construction(of: node) != .fill && world.construction(of: node) != .publicMockCall && world.isOnCycle(node)
-		}
-		let takesOverrides = world.scope(of: declaration).publicMockCall?.takesOverrides == true
-		guard !loopMembers.isEmpty || takesOverrides && tree.contains(declaration) else { return false }
-		let outside = declarationsBuiltOutsideFillsAndCalls(in: world)
-		// Outside the fills, a parent of a type of the loop, off the loop, builds the loop's first lap of its own, as a type
-		// whose builder builds the type itself does.
-		let typesOfLoop = Set(loopMembers.map { world.scope(of: $0).instantiable.concreteInstantiable })
-		func isEnteredByFill(_ member: DeclarationID) -> Bool {
-			world.parents(of: member).contains { tree.contains($0.parent) && !world.isOnCycle($0.parent) }
-		}
-		func isEnteredOutsideFills(_ member: DeclarationID) -> Bool {
-			world.parents(of: member).contains { outside.contains($0.parent) && !world.isOnCycle($0.parent) && !typesOfLoop.contains(world.scope(of: $0.parent).instantiable.concreteInstantiable) }
-		}
-		guard !loopMembers.contains(where: { isEnteredByFill($0) && isEnteredOutsideFills($0) }) else { return true }
-		guard takesOverrides, tree.contains(declaration) else { return false }
-		let callers = world.parents(of: declaration).map(\.parent)
-		let typesAroundOutside = Set(callers.filter { outside.contains($0) }.map { world.scope(of: $0).instantiable.concreteInstantiable })
-		return callers.contains { tree.contains($0) && typesAroundOutside.contains(world.scope(of: $0).instantiable.concreteInstantiable) }
-	}
-
-	/// The declarations the root's tree builds through neither a fill nor a call of another module's public mock: a walk
-	/// from the root that enters no fill and no such call, each node once.
-	private static func declarationsBuiltOutsideFillsAndCalls(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts) -> Set<DeclarationID> {
-		var built = Set<DeclarationID>()
-		var pending = [world.rootDeclaration]
-		while let node = pending.popLast() {
-			guard built.insert(node).inserted else { continue }
-			pending += world.edges(from: node).filter { world.construction(of: $0) != .fill && world.construction(of: $0) != .publicMockCall }
-		}
-		return built
-	}
-
 	/// The calls of other modules' public mocks above `declaration` on any route from the root, each once, in declaration
 	/// order: a walk of the declarations above it, each visited once.
 	private static func enclosingPublicMockCalls(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> [DeclarationID] {
@@ -225,6 +175,17 @@ extension NodeRecords {
 			stack.append(contentsOf: world.parents(of: ancestor).map(\.parent))
 		}
 		return visited.filter { world.construction(of: $0) == .publicMockCall }.sorted()
+	}
+
+	/// The declarations some route from the root reaches through no fill, a walk that enters no fill, each node once.
+	private static func declarationsReachedThroughNoFill(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts) -> Set<DeclarationID> {
+		var reached = Set<DeclarationID>()
+		var pending = [world.rootDeclaration]
+		while let node = pending.popLast() {
+			guard reached.insert(node).inserted else { continue }
+			pending += world.edges(from: node).filter { world.construction(of: $0) != .fill }
+		}
+		return reached
 	}
 
 	/// Whether the records make the tree of `fill`, a fill of a call of another module's public mock: every node beneath it
@@ -258,10 +219,19 @@ extension NodeRecords {
 		// too, is written in each body that builds it, reading no override inside the fill, as the walk writes it
 		// (`publicMockCallInputs`, whose slot is `nil` inside a fill's tree). A node on a cycle that a body outside the tree
 		// builds too is a node of the mock's cycle, whose one function the fill's place enters with no configuration
-		// (`FilledCallRecordsMemo.readsNoOverrideBeneathFill(_:in:)`).
+		// (`FilledCallRecordsMemo.readsNoOverrideBeneathFill(_:in:)`). A node that another fill, or a node built only beneath
+		// fills, builds too reads no override there either: a copy of the fill's tree beneath a call the tree builds again
+		// (`TypeFactsDeclaration.reached(from:)`) is such a node.
+		var reachedThroughNoFill: Set<DeclarationID>?
+		func readsNoOverride(_ parent: DeclarationID) -> Bool {
+			guard world.construction(of: parent) != .fill else { return true }
+			let reached = reachedThroughNoFill ?? declarationsReachedThroughNoFill(in: world)
+			reachedThroughNoFill = reached
+			return !reached.contains(parent)
+		}
 		return tree.allSatisfy { node in
 			node == fill
-				|| world.parents(of: node).allSatisfy { tree.contains($0.parent) }
+				|| world.parents(of: node).allSatisfy { tree.contains($0.parent) || readsNoOverride($0.parent) }
 				|| world.edges(from: node).isEmpty && world.construction(of: node) == .initializer
 				|| world.isOnCycle(node)
 				|| world.construction(of: node) == .fill
@@ -526,8 +496,12 @@ extension NodeRecords {
 		guard isPassedNil || !(passesNil && handsDeclaration) || (world.isMockWorld && !isInsideFillTree) else { throw .onlyIfAvailable }
 		// A call inside a fill's tree reads its label by name inside the fill's function, which sees every name its caller's
 		// body declares, a later one too: where every caller passes `nil`, the walk passes `nil`, which the record spells, inside
-		// fills of two calls too.
-		return rootPassesNilOfAnotherType || (!isPassedNil && isInsideFillTree && passesNil) ? .nil : .binding(label: dependency.property.label)
+		// fills of two calls too. The root's `nil` of a label `mock()` takes of another type is one route's `nil`, as a call
+		// answered by nothing is: where another route hands a declaration, the record reads the label, so that route passes
+		// its value, and the layout keeps the function apart on the root's route, whose read resolves to the value of the
+		// other type and so passes `nil`, as 2.4.5 does on each route; spelling `nil` here would pass it on every route
+		// (mock_passesFirstsHolderToCallAndSecondsNil_whenOneRouteToCallReachesRootTakingLabelOfAnotherType).
+		return (rootPassesNilOfAnotherType && !handsDeclaration) || (!isPassedNil && isInsideFillTree && passesNil) ? .nil : .binding(label: dependency.property.label)
 	}
 
 	/// A variant, with the position of a read in its run of keys, and whether the call the walk started from is built
@@ -856,12 +830,11 @@ extension NodeRecords {
 		)
 		// A call a public mock's root promotes reads the value `mock()` takes for it first, as every node the root promotes
 		// does (`mockConstructionRecord`), and as the walk passes it (`ScopeGenerator.passing(_:orBuilding:)`): a constant
-		// in its construction, a wrapper around the binding of the wrapper its function builds the value of.
+		// built in line in its construction, and one built in a function, like a wrapper, around the binding of its call,
+		// since the function's body does not read `mock()`'s parameters.
 		let promotesConstant = property.propertyType.isConstant
 		let promotedAlternatives = promotesConstant ? inputs.promotedParameterName.map { [publicMockPromotedAlternative(named: $0, of: property.typeDescription.unwrapped)] } ?? [] : []
-		if !promotesConstant, let promotedParameterName = inputs.promotedParameterName {
-			record.wrapperValueTriedFirst = promotedParameterName
-		}
+		record.wrapperValueTriedFirst = inputs.promotedParameterName
 		record.sharingFields = PlaceSharingFields(passedArguments: passedArguments, constructionValue: nil, alternatives: promotedAlternatives + alternatives, argumentValues: argumentValues, functionReturnType: nil)
 		// An erased call's function returns the property's type, as an erased construction's does. So does a call's function
 		// that tries a value of the property's type first, the override closure's or the one `mock()` takes for a call it

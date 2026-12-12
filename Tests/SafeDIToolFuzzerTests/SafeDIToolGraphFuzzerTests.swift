@@ -4626,6 +4626,20 @@ struct SafeDIToolGraphFuzzerTests {
 		])
 	}
 
+	/// `lazyCycleEnteredFieldFirstFixture` with `T4` building `T2` under a `Sendable` builder: the two builders of `T2`
+	/// are two cycles of one walk key, so each call that enters either hands the other's slot
+	/// (`sharingWalkKeyWith: <slot>`), also where the configurations drop its field (base corpus seed 3196's shape).
+	private static var lazyCycleSharingWalkKeyFixture: GraphFuzzerFixture {
+		let prefix = mockDifferencePrefix
+		return GraphFuzzerFixture(seed: 1_000_000_011, swiftFileContent: [
+			"@Instantiable(generateMock: true)\npublic final class \(prefix)T2: Instantiable, @unchecked Sendable {\n\tpublic init(anyT2Builder: ErasedInstantiator<(), \(prefix)AnyT2>, t3Builder: SendableInstantiator<\(prefix)T3>) {\n\t\tself.anyT2Builder = anyT2Builder\n\t\tself.t3Builder = t3Builder\n\t}\n\t@Instantiated(fulfilledByType: \"\(prefix)T2\", erasedToConcreteExistential: true) let anyT2Builder: ErasedInstantiator<(), \(prefix)AnyT2>\n\t@Instantiated let t3Builder: SendableInstantiator<\(prefix)T3>\n}\n",
+			"@Instantiable\npublic final class \(prefix)T3: Instantiable, @unchecked Sendable {\n\tpublic init(t4Builder: Instantiator<\(prefix)T4>) {\n\t\tself.t4Builder = t4Builder\n\t}\n\t@Instantiated let t4Builder: Instantiator<\(prefix)T4>\n}\n",
+			"@Instantiable\npublic final class \(prefix)T4: Instantiable, @unchecked Sendable {\n\tpublic init(anyT4Builder: SendableErasedInstantiator<(), \(prefix)AnyT4>, anyT2Builder: SendableErasedInstantiator<(), \(prefix)AnyT2>) {\n\t\tself.anyT4Builder = anyT4Builder\n\t\tself.anyT2Builder = anyT2Builder\n\t}\n\t@Instantiated(fulfilledByType: \"\(prefix)T4\", erasedToConcreteExistential: true) let anyT4Builder: SendableErasedInstantiator<(), \(prefix)AnyT4>\n\t@Instantiated(fulfilledByType: \"\(prefix)T2\", erasedToConcreteExistential: true) let anyT2Builder: SendableErasedInstantiator<(), \(prefix)AnyT2>\n}\n",
+			"public final class \(prefix)AnyT2: Sendable {\n\tpublic init(_ value: \(prefix)T2) {\n\t\tself.value = value\n\t}\n\tpublic let value: \(prefix)T2\n}\n",
+			"public final class \(prefix)AnyT4: Sendable {\n\tpublic init(_ value: \(prefix)T4) {\n\t\tself.value = value\n\t}\n\tpublic let value: \(prefix)T4\n}\n",
+		])
+	}
+
 	/// A tree of mocked types with no cycle: `T0` instantiates `T1` and `T2`, each of which instantiates `T3`.
 	private static var plainTreeFixture: GraphFuzzerFixture {
 		GraphFuzzerFixture(seed: 1_000_000_011, swiftFileContent: [
@@ -4699,6 +4713,15 @@ struct SafeDIToolGraphFuzzerTests {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenAPlaceEnteredWithItsOwnFieldLeftOutReadsTheNearestConfigurationOnlyADroppedFieldHands() async throws {
 		let toolRuns = try await GraphFuzzerOracle.toolRuns(of: Self.lazyCycleEnteredFieldFirstFixture, multiModuleRenamings: [])
+
+		let mockFileAspects = toolRuns.renamedGraphFailures.compactMap(\.renamedGraphDifference).filter { $0 == .mockCode || $0 == .mockConfigurationFieldPresence }
+		#expect(Set(mockFileAspects) == [.mockConfigurationFieldPresence])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenTheEntryOfADroppedFieldHandsTheSlotsSharingItsWalkKey() async throws {
+		let toolRuns = try await GraphFuzzerOracle.toolRuns(of: Self.lazyCycleSharingWalkKeyFixture, multiModuleRenamings: [])
 
 		let mockFileAspects = toolRuns.renamedGraphFailures.compactMap(\.renamedGraphDifference).filter { $0 == .mockCode || $0 == .mockConfigurationFieldPresence }
 		#expect(Set(mockFileAspects) == [.mockConfigurationFieldPresence])

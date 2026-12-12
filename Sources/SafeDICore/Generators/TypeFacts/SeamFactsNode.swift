@@ -290,11 +290,12 @@ final class SeamFactsNode: SeamShapingNode {
 	/// The child at `level` the walk builds nothing beneath: a hole's site, an alias, a fill that leads to no place, or a
 	/// build whose tree holds none.
 	private static func leaf(atEdge level: SeamPlacesLevelID, builderFunction: BuilderFunction, in world: TypeFactsGraph, walk: SeamSiteWalk) -> SeamFactsNode {
-		let scope = world.graph.nodes[Int(world.declaration(of: level.variant))].scope
-		guard scope.propertiesToGenerate.indices.contains(Int(level.edge)) else {
+		let declaration = Int(world.declaration(of: level.variant))
+		let scope = world.graph.nodes[declaration].scope
+		guard let entry = world.propertyEntry(ofEdge: world.graph.edgeOffset(of: declaration) + Int(level.edge)) else {
 			return SeamFactsNode(children: [], childIndicesInBuildOrder: [], loopByChild: [], property: nil, builtInstantiable: nil, fillHole: walk.filledHole(ofEdge: level), fillEmitsCode: false, opensSendableFunction: false)
 		}
-		switch scope.propertiesToGenerate[Int(level.edge)] {
+		switch scope.propertiesToGenerate[entry] {
 		case let .instantiated(property, builtScope, _, _):
 			return SeamFactsNode(children: [], childIndicesInBuildOrder: [], loopByChild: [], property: property, builtInstantiable: builtScope.instantiable, opensSendableFunction: false, builderFunction: builderFunction)
 		case let .hole(property, erasedToConcreteExistential):

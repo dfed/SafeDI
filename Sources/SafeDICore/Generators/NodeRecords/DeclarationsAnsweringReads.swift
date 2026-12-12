@@ -223,7 +223,7 @@ struct DeclarationsAnsweringReads: Sendable {
 				parent = callerByVariant[Int(parent)]
 			}
 			return parent >= 0 && world.property(of: world.declaration(of: child))?.label == label
-		case .value, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
+		case .value, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override, .inlinePlaceBuilder:
 			return false
 		}
 	}
@@ -234,7 +234,7 @@ struct DeclarationsAnsweringReads: Sendable {
 		switch channel {
 		case .optional, .optionalValue:
 			true
-		case .value, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
+		case .value, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override, .inlinePlaceBuilder:
 			false
 		}
 	}
@@ -245,7 +245,7 @@ struct DeclarationsAnsweringReads: Sendable {
 		switch channel {
 		case .value, .optionalValue:
 			true
-		case .optional, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
+		case .optional, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override, .inlinePlaceBuilder:
 			false
 		}
 	}

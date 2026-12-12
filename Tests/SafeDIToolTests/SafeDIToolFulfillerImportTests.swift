@@ -146,7 +146,7 @@ struct SafeDIToolFulfillerImportTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_visitsEachGeneratorOnceCollectingFulfillers_whenEveryScreenBuildsEveryScreenOfNextLayer() async throws {
 		// Three screens a layer, each building every screen of the next layer through an `Instantiator`: the places of a
 		// screen share one generator, and the paths to the last layer triple with each layer. The walk that collects the
@@ -162,13 +162,12 @@ struct SafeDIToolFulfillerImportTests: ~Copyable {
 							: []))
 				}
 			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) { [fixture] in
 				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
-			continuation.finish()
 			var visited = 0
-			for await work in stream where work.step == .collectingTypesOfATree {
+			for work in workTotals.recorded where work.step == .collectingTypesOfATree {
 				visited += work.elementCount
 			}
 			generatorsVisited.append(visited)

@@ -696,10 +696,23 @@ extension DependencyTreeGenerator {
 				rootDeclarations: Dictionary(grouping: wrapperParameters.map { CaptureFold.Declaration(property: $0.property, instanceProperty: $0.instanceProperty, declaringType: nil, declarationLocation: nil) }, by: \.property.label),
 				mockBoundProperties: boundProperties.subtracting(passedByPublicMockCallsLeftOut(of: promoted, in: world)),
 				mockReceivesPinned: promoted.receivesPassedNil.pinnedWhereverBuilt,
-				mockPromotedProperties: promoted.receivesPassedNil.promotedProperties,
+				mockPromotedProperties: promoted.receivesPassedNil.promotedProperties.union(promotedChildProperties(of: promoted, in: world)),
 				callPlaces: &callPlaces,
 			)
 		}
+	}
+
+	/// The properties of the children the mock root `promoted` promotes, the root's edges in `world` its type does not
+	/// instantiate itself: production builds their trees above the mocked type, so its own required receives pin nothing in
+	/// them, whether or not a label is pinned from above (`MockReceivesPassedNil.promotedProperties`).
+	private static func promotedChildProperties(of promoted: PromotedMockRoot, in world: TypeFactsGraph) -> Set<Property> {
+		let ownChildren = Set(promoted.instantiable.dependencies.compactMap { dependency -> Property? in
+			switch dependency.source {
+			case .instantiated: dependency.property
+			case .received, .aliased, .forwarded: nil
+			}
+		})
+		return Set(world.edgeFacts(from: world.rootDeclaration).compactMap { world.property(of: $0.child) }.filter { !ownChildren.contains($0) })
 	}
 
 	/// What only the calls of other modules' public mocks in `promoted`'s tree pass, which its promotion binds

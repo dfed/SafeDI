@@ -532,7 +532,7 @@ private struct Rendering {
 			// field's type.
 			let enteredPlaces = otherFileLeavesPlacesOut ? "\(Self.enteredPlacesParameterName).\(Self.leavingOutMemberName)" : Self.enteredPlacesParameterName
 			let trailingArgument = entry.entersFieldFirst ? ", \(Self.ownFieldLeftOutArgumentLabel): true" : entry.entersNearestOfType ? ", \(Self.nearestOfTypeArgumentLabel): true" : ""
-			return "\(call.leadingTrivia)\(enteredPlaces).\(entry.entersFieldFirst ? Self.enteringFieldFirstFunctionName : Self.enteringFunctionName)(\(entry.slot), \(entry.field.type)()\(trailingArgument))\(call.trailingTrivia)"
+			return "\(call.leadingTrivia)\(enteredPlaces).\(entry.entersFieldFirst ? Self.enteringFieldFirstFunctionName : Self.enteringFunctionName)(\(entry.slot), \(entry.field.type)()\(trailingArgument)\(Self.slotsSharingWalkKeyText(of: call)))\(call.trailingTrivia)"
 		} else if let list = node.as(LabeledExprListSyntax.self), scope.isInFunctionBody {
 			return argumentsText(of: list, in: scope)
 		} else if let expression = node.as(IfExprSyntax.self), !droppedFields.isEmpty, let rest = Self.restOfLeftOutAlternative(expression) {
@@ -845,9 +845,11 @@ private struct Rendering {
 	/// mock may leave a place out enters the place left out (`__safeDI_entered.leavingOut.entering(<slot>, C())`), as its
 	/// edge is one the configurations leave out. A place entered by a function that reads its field first
 	/// (`__safeDI_entered.enteringFieldFirst(<slot>, <read>)`) is entered alike in the other outcome, which says its own
-	/// field is left out (`__safeDI_entered[.leavingOut].enteringFieldFirst(<slot>, C(), ownFieldLeftOut: true)`).
+	/// field is left out (`__safeDI_entered[.leavingOut].enteringFieldFirst(<slot>, C(), ownFieldLeftOut: true)`). Both
+	/// outcomes hand such a call the same slots sharing its walk key (`sharingWalkKeyWith: <slot>, …`), which the
+	/// configurations' fields do not decide, so they are read past and kept (`argumentsBeforeSlotsSharingWalkKey(of:)`).
 	func leftOutEntryOfDroppedField(_ call: FunctionCallExprSyntax) -> (slot: String, field: GraphFuzzerMockDifference.ConfigurationField, entersNearestOfType: Bool, entersFieldFirst: Bool)? {
-		let arguments = Array(call.arguments)
+		let arguments = Self.argumentsBeforeSlotsSharingWalkKey(of: call)
 		guard let callee = call.calledExpression.as(MemberAccessExprSyntax.self) else { return nil }
 		let entersFieldFirst = callee.declName.baseName.text == Self.enteringFieldFirstFunctionName
 		// A call may also enter the nearest place of its type, `nearestOfType: true`, which both outcomes pass.
@@ -1303,7 +1305,7 @@ private struct Rendering {
 			      Self.isEnteredPlaces(callee.base),
 			      Self.isEnteringFunctionName(callee.declName.baseName.text),
 			      let handedConfiguration = handed.arguments.dropFirst().first, handedConfiguration.label == nil,
-			      handed.arguments.count == 2 || Self.entersNearestPlaceOfType(handed) || Self.entersWithOwnFieldLeftOut(handed)
+			      Self.argumentsBeforeSlotsSharingWalkKey(of: handed).count == 2 || Self.entersNearestPlaceOfType(handed) || Self.entersWithOwnFieldLeftOut(handed)
 			else {
 				candidates.remove(name)
 				continue
@@ -1369,11 +1371,26 @@ private struct Rendering {
 	/// Whether `entering` is `__safeDI_entered.enteringFieldFirst(slot, C(), ownFieldLeftOut: true)`, which enters a place
 	/// with a new configuration, as the other outcome hands where its configuration holds no field.
 	private static func entersWithOwnFieldLeftOut(_ entering: FunctionCallExprSyntax) -> Bool {
+		let arguments = argumentsBeforeSlotsSharingWalkKey(of: entering)
 		guard entering.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text == enteringFieldFirstFunctionName,
-		      entering.arguments.count == 3,
-		      let last = entering.arguments.last
+		      arguments.count == 3,
+		      let last = arguments.last
 		else { return false }
 		return last.label?.text == ownFieldLeftOutArgumentLabel && last.expression.as(BooleanLiteralExprSyntax.self)?.literal.tokenKind == .keyword(.true)
+	}
+
+	/// The arguments of `call` before the slots it hands as sharing its walk key (`sharingWalkKeyWith: <slot>, …`), which
+	/// `enteringFieldFirst` takes last where a world's cycles key one walk key under several slots: all of them where it
+	/// hands none.
+	private static func argumentsBeforeSlotsSharingWalkKey(of call: FunctionCallExprSyntax) -> [LabeledExprSyntax] {
+		Array(call.arguments.prefix { $0.label?.text != sharingWalkKeyArgumentLabel })
+	}
+
+	/// The slots `call` hands as sharing its walk key, spelled as its last arguments with their leading comma, or nothing
+	/// where it hands none (`argumentsBeforeSlotsSharingWalkKey(of:)`).
+	private static func slotsSharingWalkKeyText(of call: FunctionCallExprSyntax) -> String {
+		let slots = call.arguments.drop { $0.label?.text != sharingWalkKeyArgumentLabel }
+		return slots.isEmpty ? "" : ", \(sharingWalkKeyArgumentLabel): \(slots.map(\.expression.trimmedDescription).joined(separator: ", "))"
 	}
 
 	/// Whether `name` is a function that enters a place by name: `entering`, or `enteringFieldFirst`, which a function
@@ -1609,6 +1626,7 @@ private struct Rendering {
 	private static let enteringFunctionName = "entering"
 	private static let enteringFieldFirstFunctionName = "enteringFieldFirst"
 	private static let ownFieldLeftOutArgumentLabel = "ownFieldLeftOut"
+	private static let sharingWalkKeyArgumentLabel = "sharingWalkKeyWith"
 	private static let leavingOutMemberName = "leavingOut"
 	private static let nearestOfTypeArgumentLabel = "nearestOfType"
 	private static let isLeftOutMemberName = "isLeftOut"

@@ -2549,8 +2549,30 @@ struct SafeDIToolGraphFuzzerCallingMockTests {
 		#expect(result.failure == nil, "\(result.failure?.details ?? "")")
 	}
 
+	/// Seed 1366 draws the seventh graph of `fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry/internal/plain`, the
+	/// first whose fill also instantiates a builder of `Spoke1`: its tree enters `Wheel`'s cycles at two states, `Wheel`
+	/// and `Spoke1`, and no call re-entering the fill is beneath them. Its twin fills the place, and so does the mock, whose
+	/// values the probe compares with the twin's. It fails where the fold declines cycles entered at more than one state
+	/// (refused "mock keeps tree"), and passes once the fold leaves out cycles nothing re-entering is beneath.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func callingMock_buildsTwinsValues_whenDrawnFillEntersItsCyclesAtTwoStates() async throws {
+		let draw = GraphFuzzerCallingMockDraw(seed: 1_366)
+
+		let result = try await GraphFuzzerCallingMockCheck.run(draw.graph, seed: 1_366)
+
+		#expect(draw.cell == GraphFuzzerCallingMockCell(shape: .fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry, caller: .internal, place: .plain))
+		#expect(draw.oneEntryCycles?.kind == .twoSpokes)
+		#expect(draw.oneEntryCycles?.fillEntersAtSpoke == true)
+		#expect(result.twinHasIntendedOutcome, "\(result.drawingDefect ?? "")")
+		#expect(result.passUps.isEmpty)
+		#expect(result.comparedValues)
+		#expect(result.failure == nil, "\(result.failure?.details ?? "")")
+	}
+
 	/// The graphs of the shape whose fill re-enters the called type through one entry of its cycles draw two spokes, three
-	/// spokes, or a join that two paths reach before the entry, `Wheel` reading the caller's value or not, and each caller
+	/// spokes, or a join that two paths reach before the entry, `Wheel` reading the caller's value or not, the fill entering
+	/// at one state or two, and each caller
 	/// and place, in the pinned number of graphs, each at least ten.
 	@Test
 	func fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntryDraw_drawsEachVariation_inPinnedNumberOfGraphs() {
@@ -2560,6 +2582,7 @@ struct SafeDIToolGraphFuzzerCallingMockTests {
 			guard let oneEntryCycles = draw.oneEntryCycles else { continue }
 			counts["\(oneEntryCycles.kind)", default: 0] += 1
 			counts[oneEntryCycles.wheelReadsValue ? "wheelReads" : "wheelReadsNothing", default: 0] += 1
+			counts[oneEntryCycles.fillEntersAtSpoke ? "entersAtTwoStates" : "entersAtOneState", default: 0] += 1
 			counts[draw.cell.caller.rawValue, default: 0] += 1
 			counts[draw.cell.place.rawValue, default: 0] += 1
 		}
@@ -2571,6 +2594,8 @@ struct SafeDIToolGraphFuzzerCallingMockTests {
 			"joinBeforeEntry": 18,
 			"wheelReads": 36,
 			"wheelReadsNothing": 24,
+			"entersAtOneState": 36,
+			"entersAtTwoStates": 24,
 			"internal": 20,
 			"public": 20,
 			"listed": 20,

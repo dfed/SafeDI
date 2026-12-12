@@ -81,11 +81,13 @@ struct PublicMockFilledCallRecords: Sendable {
 	/// - Parameter reenteringFill: The fill, of another call, inside which a call re-enters `call`'s root level functions,
 	///   whose fields answer the reads of labels it binds (`FillCallerSources.of(facts:call:variant:reenteredFrom:)`), or
 	///   `nil` for the call itself.
-	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, mockRootHoles: SeamHoles?, callerSources: FillCallerSources, publicMockCalls: inout PublicMockFilledCallsMemo, reenteredFrom reenteringFill: VariantID? = nil) throws(NodeRecordRefusal) -> PublicMockFilledCallRecords {
+	/// - Parameter callPath: The path the call is placed at, where it is placed once for each path
+	///   (`FillInnerScopes.ofPublicMockCall(_:in:mockRootHoles:callPath:)`); `nil` for the shortest path's.
+	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, mockRootHoles: SeamHoles?, callPath: [Property]? = nil, callerSources: FillCallerSources, publicMockCalls: inout PublicMockFilledCallsMemo, reenteredFrom reenteringFill: VariantID? = nil) throws(NodeRecordRefusal) -> PublicMockFilledCallRecords {
 		var readsAboveRoot = false
 		var callerReadDeclarationsByLabel = [String: Property]()
 		let enclosing = try PublicMockEnclosingCalls.of(call: call, in: world, mockRootHoles: mockRootHoles, memo: &publicMockCalls)
-		let callPart = try PublicMockCallFillRecords.of(call: call, in: world, mockRootHoles: mockRootHoles, enclosing: enclosing, fillReferences: &publicMockCalls.fillReferences) { facts in
+		let callPart = try PublicMockCallFillRecords.of(call: call, in: world, mockRootHoles: mockRootHoles, callPath: callPath, enclosing: enclosing, fillReferences: &publicMockCalls.fillReferences) { facts in
 			// A caller's value a fill reads that the caller builds after the call, or that no declaration above the call
 			// answers (`FillCallerSources.readsAnsweredAboveRoot`), is unavailable to the fill: a label its tree receives
 			// only if available in every form is passed `nil`, as the walk passes it, as a seam's filled call does
@@ -326,9 +328,9 @@ struct PublicMockCallFillRecords: Sendable {
 	/// - Parameter enclosing: What the calls whose fills enclose `call` declare, which its cases re-enter by name.
 	/// - Parameter fillReferences: What the walks of the fills of calls made before found for the calls inside them
 	///   (`FillReferencesMemo`), which the call reads of its own, and adds what the walk of its own fills finds to.
-	static func of(call: DeclarationID, in world: TypeFactsGraph, mockRootHoles: SeamHoles?, enclosing: PublicMockEnclosingCalls, fillReferences: inout FillReferencesMemo, callerSourcesOf: (FillFacts) -> [ArgumentSource]) throws(NodeRecordRefusal) -> PublicMockCallFillRecords {
+	static func of(call: DeclarationID, in world: TypeFactsGraph, mockRootHoles: SeamHoles?, callPath: [Property]? = nil, enclosing: PublicMockEnclosingCalls, fillReferences: inout FillReferencesMemo, callerSourcesOf: (FillFacts) -> [ArgumentSource]) throws(NodeRecordRefusal) -> PublicMockCallFillRecords {
 		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
-		let innerScopes = try FillInnerScopes.ofPublicMockCall(call, in: world, mockRootHoles: mockRootHoles)
+		let innerScopes = try FillInnerScopes.ofPublicMockCall(call, in: world, mockRootHoles: mockRootHoles, callPath: callPath)
 		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree).facts()
 		guard !LevelFunctionRecordsObservation.readsCallersOwnValue(call, places: allFacts.map(\.hole), in: world) else { throw .fillReadsCallersOwnValue }
 		// What the root level functions read of the caller's scope, by label: the form no fill reads optionally first, then

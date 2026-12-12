@@ -41,17 +41,17 @@ extension MockLowering {
 	/// `foreignPublicMocks`, is declared in a module that sees no instantiable of the type it instantiates, as
 	/// `ScopeGenerator.holeBuildersByInlinePlace(in:buildersByFamily:foreignPublicMocks:)` finds such a place on a tree.
 	/// A declaration reached on routes that differ only in whether a `@Sendable` function builds it reads, in each variant,
-	/// the builder of that variant's family. `nil` where the world does not say which builder a place reads: a declaration
-	/// of a hole type `mock()` takes a builder of, reached on two routes (or beneath one so reached) that differ in the
-	/// public mock above it, where the root is refused
-	/// (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:ownHomeCallWorld:prelaidRows:refused:)`). One walk
-	/// of the world's edges, each declaration visited once, then one pass over the declarations it reached
-	/// (`GenerationWork.Step.findingInlinePlaceBuildersOfMockRoot`).
+	/// the builder of that variant's family. A declaration of a hole type `mock()` takes a builder of, reached on two routes
+	/// (or beneath one so reached) that differ in the public mock above it, reads in each variant the builder its read from
+	/// above answers (`TypeFactsInlinePlaceBuilderReads`): a world built without that read hands back the reads to build it
+	/// again with (`InlinePlaceBuilders.readsToBuildWorldWith`), and the caller asks the world built so again. One walk of the
+	/// world's edges, each declaration visited once, then one pass over the declarations it reached and one over the
+	/// variants of those read apart (`GenerationWork.Step.findingInlinePlaceBuildersOfMockRoot`).
 	static func inlinePlaceBuilders(
 		in world: some NodeRecordVariantFacts & NodeRecordVariantCount & TypeFactsWorld,
 		builders filledCallBuilders: [MockFilledCallBuilder.Family: MockFilledCallBuilder],
 		foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock],
-	) throws -> InlinePlaceBuilders? {
+	) throws -> InlinePlaceBuilders {
 		guard !filledCallBuilders.isEmpty, !foreignPublicMocks.isEmpty else { return InlinePlaceBuilders() }
 		let root = world.rootDeclaration
 		var aboveByDeclaration = [DeclarationID: Above]()
@@ -125,6 +125,12 @@ extension MockLowering {
 		var sight = ScopeGenerator.DeclaringModulesSight()
 		var builders = InlinePlaceBuilders()
 		var declarationsApartInSendableFunctions = Set<DeclarationID>()
+		// A place of a hole type `mock()` takes a builder of, reached on routes that differ in the public mock above it, reads
+		// its builder from above (`TypeFactsInlinePlaceBuilderReads`), by the position of that read among its reads where the
+		// world reads it.
+		var builderReadPositionByDeclaration = [DeclarationID: Int]()
+		var labelByReader = [DeclarationID: String]()
+		var instantiatedTypeByLabel = [String: TypeDescription]()
 		for (declaration, above) in aboveByDeclaration.sorted(by: { $0.key < $1.key }) {
 			visits += 1
 			guard let property = world.property(of: declaration), let instantiatedType = instantiatedTypeByDeclaration[declaration] else { continue }
@@ -133,11 +139,18 @@ extension MockLowering {
 			// each body reads the builder of its own family, as 2.4.5's walk reads `mock()`'s plain builder outside the
 			// `@Sendable` function only.
 			if let difference = apart[declaration] {
-				guard difference == .isInsideSendableFunction else {
-					guard !holeTypesOfBuilders.contains(Self.holeType(of: property, instantiating: instantiatedType)) else { return nil }
+				guard difference.contains(.publicMockType) else {
+					declarationsApartInSendableFunctions.insert(declaration)
 					continue
 				}
-				declarationsApartInSendableFunctions.insert(declaration)
+				let holeType = Self.holeType(of: property, instantiating: instantiatedType)
+				guard holeTypesOfBuilders.contains(holeType) else { continue }
+				let label = TypeFactsInlinePlaceBuilderReads.label(of: holeType)
+				labelByReader[declaration] = label
+				instantiatedTypeByLabel[label] = instantiatedTypeByLabel[label] ?? instantiatedType
+				if let position = world.reads(of: declaration).firstIndex(where: { world.read($0).channel == .inlinePlaceBuilder }) {
+					builderReadPositionByDeclaration[declaration] = position - world.reads(of: declaration).startIndex
+				}
 				continue
 			}
 			guard let builder = try builder(of: declaration, property: property, instantiatedType: instantiatedType, publicMockType: above.publicMockType, isInsideSendableFunction: above.isInsideSendableFunction) else { continue }
@@ -146,13 +159,42 @@ extension MockLowering {
 			// (`NodeRecords.readingInlinePlaceBuilder(_:of:variant:in:)`).
 			builders.byDeclaration[declaration] = builder
 		}
-		guard !declarationsApartInSendableFunctions.isEmpty else { return builders }
-		for variant in 0..<Int32(world.variantCount) where declarationsApartInSendableFunctions.contains(world.declaration(of: variant)) {
-			visits += 1
+		// A world built without those reads is built again with them, once: each public mock of another module the world
+		// builds inline binds every label read, to `mock()`'s builder where its module cannot see the type the label's hole
+		// type instantiates.
+		guard builderReadPositionByDeclaration.count == labelByReader.count else {
+			var answersByBinder = [DeclarationID: [String: Bool]]()
+			for declaration in aboveByDeclaration.keys.sorted() where declaration != root {
+				let scope = world.scope(of: declaration)
+				guard scope.publicMockCall == nil, let publicMock = foreignPublicMocks[scope.instantiable.concreteInstantiable] else { continue }
+				var answers = [String: Bool]()
+				for (label, instantiatedType) in instantiatedTypeByLabel.sorted(by: { $0.key < $1.key }) {
+					visits += 1
+					answers[label] = try !sight.sees(instantiatedType, declaredBesides: publicMock)
+				}
+				answersByBinder[declaration] = answers
+			}
+			builders.readsToBuildWorldWith = TypeFactsInlinePlaceBuilderReads(labelByReader: labelByReader, answersByBinder: answersByBinder)
+			return builders
+		}
+		guard !declarationsApartInSendableFunctions.isEmpty || !builderReadPositionByDeclaration.isEmpty else { return builders }
+		for variant in 0..<Int32(world.variantCount) {
 			let declaration = world.declaration(of: variant)
-			guard let property = world.property(of: declaration), let instantiatedType = instantiatedTypeByDeclaration[declaration], let above = aboveByDeclaration[declaration] else { continue }
-			if let builder = try builder(of: declaration, property: property, instantiatedType: instantiatedType, publicMockType: above.publicMockType, isInsideSendableFunction: world.buildsInSendableFunction(variant)) {
-				builders.byVariant[variant] = builder
+			guard let property = world.property(of: declaration), let instantiatedType = instantiatedTypeByDeclaration[declaration] else { continue }
+			if let position = builderReadPositionByDeclaration[declaration] {
+				// The variant reads `mock()`'s builder where a public mock above it that cannot see the type answers its read,
+				// and none where nothing does, or one that sees the type declares it.
+				visits += 1
+				let keys = world.keys(of: variant)
+				guard keys[keys.startIndex + position] >= 0 else { continue }
+				if let builder = builder(ofFamilyOf: declaration, property: property, instantiatedType: instantiatedType, isInsideSendableFunction: world.buildsInSendableFunction(variant)) {
+					builders.byVariant[variant] = builder
+				}
+			} else if declarationsApartInSendableFunctions.contains(declaration), let above = aboveByDeclaration[declaration] {
+				visits += 1
+				if let builder = try builder(of: declaration, property: property, instantiatedType: instantiatedType, publicMockType: above.publicMockType, isInsideSendableFunction: world.buildsInSendableFunction(variant)) {
+					builders.byVariant[variant] = builder
+				}
 			}
 		}
 		return builders
@@ -165,6 +207,13 @@ extension MockLowering {
 			      let publicMock = foreignPublicMocks[publicMockType],
 			      try !sight.sees(instantiatedType, declaredBesides: publicMock)
 			else { return nil }
+			return builder(ofFamilyOf: declaration, property: property, instantiatedType: instantiatedType, isInsideSendableFunction: isInsideSendableFunction)
+		}
+
+		/// The builder of the family `declaration`'s place reads beneath a public mock whose module does not see the type it
+		/// instantiates, inside a `@Sendable` function or not, `nil` where `mock()` takes no builder of that family, or the
+		/// place builds nothing.
+		func builder(ofFamilyOf declaration: DeclarationID, property: Property, instantiatedType: TypeDescription, isInsideSendableFunction: Bool) -> MockFilledCallBuilder? {
 			let family = MockFilledCallBuilder.Family(
 				holeType: Self.holeType(of: property, instantiating: instantiatedType),
 				isSendable: isInsideSendableFunction || NodeRecords.isBuiltInSendableFunction(declaration, in: world) || property.propertyType.isSendable,
@@ -180,6 +229,9 @@ extension MockLowering {
 	struct InlinePlaceBuilders: Sendable {
 		var byDeclaration = [DeclarationID: MockFilledCallBuilder]()
 		var byVariant = [VariantID: MockFilledCallBuilder]()
+		/// The reads a world that does not say which builder a place reads is built again with, so that it says
+		/// (`TypeFactsInlinePlaceBuilderReads`); `nil` where it says.
+		var readsToBuildWorldWith: TypeFactsInlinePlaceBuilderReads?
 	}
 
 	/// The hole type of a place, `property`, that instantiates `instantiatedType`, as `mock()`'s builders are keyed.

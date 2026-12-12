@@ -1050,9 +1050,8 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		}
 	}
 
-	/// Generates `fixture`, and compiles what it generates unless `compiles` is false: a run that skips clean subtrees beside
-	/// a run that walks them all, whose generated files the test expects to be the same, passes false, since compiling the
-	/// same files again would check nothing more.
+	/// Generates `fixture`, and compiles what it generates unless `compiles` is false. A run that skips clean subtrees passes
+	/// false only beside a run that walks them all and compiles.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func run(_ fixture: [String], skippingCleanSubtrees: Bool, compiles: Bool = true) async throws -> Run {
 		try await Self.observingValidationWalk(skippingCleanSubtrees: skippingCleanSubtrees) {

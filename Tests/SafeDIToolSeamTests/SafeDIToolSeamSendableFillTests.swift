@@ -4602,7 +4602,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_gathersFillReferencesInWorkGrowingWithTheChain_whenEachFillCallsTheNextSeam() async throws {
 		// Each seam's hole is filled by a type that calls the next seam, so every call is made inside the fill of the call
 		// before it, and the switch to node records is on so each call's records are made. The calls are in `Root`'s own
@@ -4622,12 +4622,11 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			}
 			let root = seamFixtureType(named: "Root", isSeam: true, declarations: ["@Instantiated let link0: Link0"])
 			let modules = SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: fulfillers + [root])
-			let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 			}
-			workContinuation.finish()
-			for await recorded in workStream where recorded.step == .gatheringFillReferences {
+			for recorded in workTotals.recorded where recorded.step == .gatheringFillReferences {
 				work[chainLength, default: 0] += recorded.elementCount
 			}
 		}

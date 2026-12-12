@@ -90,8 +90,11 @@ extension NodeRecords {
 		let scope = world.scope(of: declaration)
 		let construction = try builtByInitializerRecord(of: declaration, variant: variant, in: world, unavailableProperties: answers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties.union(answers.rootWrappersInstancesRead(by: variant)), alwaysDeclaresFunction: true, typesDeclaredEscaping: typesDeclaredEscaping, children: [])
 		var arguments = construction.arguments
-		// A value the call is forwarded is its function's parameter, which no declaration outside it answers.
-		var reads = construction.arguments.filter { read in !construction.forwardedProperties.contains { $0.label == read.label } }
+		// A value the call is forwarded is its function's parameter, and a label the function binds again before its guard
+		// (`loopRebindings`), as a call that passes its own builder binds that builder, is that binding: no declaration
+		// outside the function answers either.
+		let labelsBoundAgain = Set(loopRebindings.compactMap { $0.placeRecord?.boundProperty.label })
+		var reads = construction.arguments.filter { read in !construction.forwardedProperties.contains { $0.label == read.label } && !labelsBoundAgain.contains(read.label) }
 		var argumentValues = [Int: ValuePath]()
 		var closureArguments = [ClosureArgumentEntry]()
 		// A call that passes nothing up passes no builder: the tier's builders take what the seam's tree builds.

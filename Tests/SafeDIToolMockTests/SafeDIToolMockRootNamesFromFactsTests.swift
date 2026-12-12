@@ -1828,16 +1828,16 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_foldsRingWithChordsAsOneComponent_whenRingGrows() async throws {
 		// Each world's fold whole lays a ring of `length` screens, each building the next two, out per path, which grows
 		// with the paths around the ring; the module's fold folds it as one component however long it is. The mocks
 		// written grow with the paths too (the tree builds a ring per path), so the ring stays short enough to generate.
 		var folds = [Int]()
 		for length in [4, 6, 8] {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let workTotals = GenerationWorkTotals()
 			_ = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await GenerationWork.$observer.withValue(workTotals.observer) {
 					try await executeSafeDIToolTest(
 						swiftFileContent: [],
 						swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingRingWithChords(length: length)],
@@ -1847,9 +1847,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 					)
 				}
 			}
-			continuation.finish()
 			var count = 0
-			for await work in stream where work.step == .foldingMockWorldsSendableNames {
+			for work in workTotals.recorded where work.step == .foldingMockWorldsSendableNames {
 				count += work.elementCount
 			}
 			folds.append(count)

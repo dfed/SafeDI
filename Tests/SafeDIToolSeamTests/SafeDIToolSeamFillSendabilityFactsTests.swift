@@ -79,7 +79,7 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func typeFacts_foldsFillSendabilityInWorkLinearInCalls_whenFillsNestCallsOfSeamsDeep() async throws {
 		// `Root` calls `Seam0`, whose place `Impl0` fills by calling `Seam1`, and so on, n calls deep: each call is a node
 		// and a fill edge, and the keys of each call's fills are dropped where the call resolves them, so the fold does
@@ -96,13 +96,12 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 			}
 			app.append(seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let seam0: Seam0"]))
 			let modules = SafeDIToolSeamBuilderParameterTests.modules(feature: core, app: app)
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: depth == 8 ? .recordingIssues : .skipped, filesToDelete: &filesToDelete)
 			}
-			continuation.finish()
 			var count = 0
-			for await step in stream where step.step == .foldingFillSendability {
+			for step in workTotals.recorded where step.step == .foldingFillSendability {
 				count += step.elementCount
 			}
 			work.append(count)
@@ -162,7 +161,7 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func typeFacts_foldsNodeSendabilityInWorkLinearInChain_whenEachMadeSendableBuilderClosesCycleOnTheOneAbove() async throws {
 		// `Link0` to `Link<n-1>` build each other in a chain of plain `Instantiator`s, each closing a cycle on the one above,
 		// and the last builds `Tail` in a `SendableInstantiator`, whose cycle on the last makes its function `@Sendable`,
@@ -179,16 +178,15 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 			}
 			types.append(seamFixtureType(named: "Tail", isFinalClass: true, declarations: ["@Instantiated let link\(length - 1)Builder: Instantiator<Link\(length - 1)>"]))
 			// The run's own work, with no tree: a root laid out from its node records builds none.
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
-			continuation.finish()
 			let report = try await Self.report(ofRoot: "Root") {
 				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: length != 8)
 			}
 			var count = 0
-			for await step in stream where step.step == .foldingFillSendability {
+			for step in workTotals.recorded where step.step == .foldingFillSendability {
 				count += step.elementCount
 			}
 			work.append(count)

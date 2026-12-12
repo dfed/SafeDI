@@ -24,7 +24,7 @@ extension TypeKeyLayout {
 	/// Reads the places of the root's body, `rootBody`, depth first; `false` where a place records nothing.
 	/// Declares the root's body, whose first statements are `properties`, the declarations in scope before it.
 	mutating func declareOuter(_ properties: [Property]) {
-		bodies.append(Body(parent: -1, position: 0, record: nil, isInSendableFamily: false, domainLabels: [], outerView: [:], forwardedLabels: [], cycleParameters: []))
+		bodies.append(Body(parent: -1, position: 0, record: nil, isInSendableFamily: false, domainLabels: [], outerView: [String: PathValue](), forwardedLabels: [], cycleParameters: []))
 		for property in properties {
 			bodies[0].positionsByLabel[property.label, default: []].append(bodies[0].statements.count)
 			bodies[0].statements.append(.alias(AliasPlaceRecord(property: property, fulfillingProperty: nil, text: "")))
@@ -65,6 +65,7 @@ extension TypeKeyLayout {
 				if built.hasFunction {
 					guard case let (domain, statementsOfBuilt)? = domainAndStatements(of: built) else { return false }
 					let isInSendableFamily = built.isSendable || bodies[body].isInSendableFamily
+					let isInsideDecoratedFunction = isInSendableFamily || bodies[body].isInsideDecoratedFunction
 					// A closer passes the function it calls what that function reads, which the closer's body looks up outside
 					// itself: the labels of the target's domain are this view's too.
 					guard let closed = closedOnFunctions(of: domain, from: body) else { return false }
@@ -90,10 +91,12 @@ extension TypeKeyLayout {
 					let key = ViewKey(
 						node: shapeNumber(of: built),
 						isInSendableFamily: isInSendableFamily,
+						isInsideDecoratedFunction: isInsideDecoratedFunction,
 						outerView: outerView,
 						cycleArguments: built.callCycleArguments.map { keyed(pathValue(of: $0, inBody: body, before: position), label: $0.label, byKind: keysByKind) },
 						closedOnStatements: closed.statementKeys,
 						closedOnResolutions: closed.resolutions,
+						wrapperValueTriedFirst: built.wrapperValueTriedFirst,
 					)
 					passedArgumentsByCall[[body, position]] = built.passedArguments
 					if let view = viewsByKey[key] {
@@ -111,6 +114,7 @@ extension TypeKeyLayout {
 							forwardedLabels: Set(built.parameterProperties.map(\.label)),
 							cycleParameters: built.cycleParameters,
 						))
+						bodies[newBody].isInsideDecoratedFunction = isInsideDecoratedFunction
 						viewsByKey[key] = newBody
 						statement = .built(body: newBody)
 						if let row = built.row, let skeleton = prelaidRows?.skeletons[row] {
@@ -166,6 +170,7 @@ extension TypeKeyLayout {
 							forwardedLabels: Set(variant.record.parameterProperties.map(\.label)),
 							cycleParameters: variant.parameters,
 						))
+						bodies[target].isInsideDecoratedFunction = variant.isInSendableFamily || decoratedVariants?[index] == true
 						variantBodiesByIndex[index] = target
 						variantBodies.insert(target)
 						guard let children = Self.readChildStatements(of: variant.record) else { return false }
@@ -259,6 +264,7 @@ extension TypeKeyLayout {
 						cycleParameters: [],
 					))
 					bodies[functionBody].callingFunction = function
+					bodies[functionBody].isInsideDecoratedFunction = function.isSendable || bodies[body].isInsideDecoratedFunction
 					let functionRecords = (function.rebindings + [function.returnedCall]).map(PlaceRecord.closer)
 					declareChildren(functionRecords.lazy.map(Optional.some), ofBody: functionBody)
 					frames.append((body: functionBody, children: functionRecords.map { .place(PlacePlan(code: .empty, record: $0)) }, records: nil, next: 0))
@@ -456,7 +462,7 @@ extension TypeKeyLayout {
 				for target in targets {
 					labels.formUnion(bodies[target].domainLabels)
 				}
-				return (labels, [], Array(repeating: -1, count: names.count), names.isEmpty && !placeDomain.closesBeneathItsBody)
+				return (labels, [], Array(repeatedly: -1, count: names.count), names.isEmpty && !placeDomain.closesBeneathItsBody)
 			}
 		}
 		let closesBeneathItsBody = placeDomain.closesBeneathItsBody
@@ -794,12 +800,15 @@ extension TypeKeyLayout {
 	}
 
 	/// The declaration the place of view `body` at `edge`, a statement of its parent that builds it, resolves `label` to:
+	/// `.none` where that call passes `nil` for the label (`labelsPassedNilByCall`), whatever a look-up there finds, else
 	/// what that binding passes a cycle parameter, else `.none` where every read of the label inside the view reads `nil`,
 	/// else the nearest declaration at that binding, which every read of it inside the view resolves to. Whether every
 	/// read is `nil` is the view's own, so the same at each of its edges: the view's key holds which of its labels resolve
 	/// to none.
 	func resolution(of label: String, atPlace body: Int, edge: (parent: Int, position: Int)) -> PathValue {
-		if bodies[body].cycleParameterLabels.contains(label) {
+		if labelsPassedNilByCall[[edge.parent, edge.position]]?.contains(label) == true {
+			.none
+		} else if bodies[body].cycleParameterLabels.contains(label) {
 			// A call that passes a name apart for the parameter (`namesRead(byCallOf:)`) names the parameter by its argument label.
 			bodies[body].record.flatMap { record in record.callCycleArguments.first(where: { $0.label == label }) ?? record.callCycleArguments.first(where: { $0.argumentLabel == label }) }.map {
 				cycleArgumentValue(of: nameSeen(by: $0, atEdge: edge) == $0.label ? $0 : PlaceRead(argumentLabel: $0.argumentLabel, label: $0.argumentLabel, property: Property(label: $0.argumentLabel, typeDescription: $0.property.typeDescription), source: .binding(label: $0.argumentLabel), staysOutsideSendableFunctions: $0.staysOutsideSendableFunctions), atEdge: edge)

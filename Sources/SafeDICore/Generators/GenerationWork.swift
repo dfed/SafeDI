@@ -560,6 +560,15 @@ public struct GenerationWork: Sendable {
 		/// asked, each read of its declaration the fold passes over. Each variant is folded once, however many places and
 		/// calls ask for it.
 		case foldingTwoWaysParameters
+		/// Folding the labels a variant's function takes for the twins a call closes on it from (`NodeRecords`'
+		/// `twinsLabelsTakenBetween(of:)`): each variant between it and the call and each twin, with each label it unions or
+		/// intersects of theirs, once per variant closed on, and, the first time a variant's facts are asked, each label they
+		/// take. Each variant's facts are folded once, however many variants are closed on from beneath it.
+		case foldingTwinsLabelsTakenBetween
+		/// Reading, in a mock, the labels whose reads a variant's calls answer apart (`NodeRecords`' `labelsCallsAnswerApart(of:)`):
+		/// each read of the variant's own, once per variant asked, however many twins, members between and calls ask for its
+		/// labels.
+		case foldingLabelsCallsAnswerApart
 		/// Finding, for each variant a two-ways cycle function builds, the builder-struct or carrier members each call's edge
 		/// binds (`NodeRecords.edgeBindings(of:inBodyOf:)`): one element per body entry of each variant, plus, per call, its
 		/// edge's bindings times the callee's edge parameters found so far, once per world that binds holes' payloads.
@@ -568,6 +577,9 @@ public struct GenerationWork: Sendable {
 		/// call answers (`NodeRecords`' `joiningLabelsNoCallAnswers(to:of:in:)`): once per variant, through the per-variant
 		/// cache of `cycleParameters(of:)`, each label received only if available that the variant's tree reads from above it.
 		case joiningCycleLabelsNoCallAnswers
+		/// Finding the aliases of a scope record that receive a label under that same label (`ScopeRecord.receivesOfOwnLabel`):
+		/// one element per property the record generates, plus one, once per record of the module, when it is made.
+		case findingReceivesOfOwnLabel
 		/// Gathering what the calls inside a filled call's fills refer to by name of its fills and dispatchers
 		/// (`FillReferences.of(call:fills:dispatchers:in:memo:)`): one element per declaration of a fill's tree
 		/// visited, inside a `@Sendable` function or outside one, for each filled call whose records are made.
@@ -669,9 +681,13 @@ public struct GenerationWork: Sendable {
 		/// each node once, as a whole mock world answers its nodes ahead of its walk.
 		case climbingToSendableNodeHandedItsConfiguration
 		/// Finding whether a mock root's node is built in a `@Sendable` function or beneath one
-		/// (`NodeRecords.reachedInsideSendableFunctionAnswers(in:)`), folded for every declaration at once: each declaration,
+		/// (`NodeRecords.reachedInsideAnswers(in:)`), folded for every declaration at once: each declaration,
 		/// each of its parent edges, and each source handed down an edge, at most two per declaration.
 		case findingAncestorsBuiltInSendableFunction
+		/// Finding the locals of a mock root's children that capture their own overrides local
+		/// (`NodeRecords.capturedOverridesLocalNames(in:taken:)`), which every other node's local is named apart from: each
+		/// child of the root once, as a whole mock world answers its nodes ahead of its walk.
+		case findingCapturedOverridesLocals
 		/// Walking a mock world's variants for the configurations its mock writes
 		/// (`NodeRecords.mockConfigurationItems(in:frontier:handWrittenMockDefaultParameters:)`): each place the walk enters,
 		/// once per state it enters the place in. Entered once per path, a world of nested cycles, whose variants share their
@@ -689,6 +705,10 @@ public struct GenerationWork: Sendable {
 		/// `Sendable` wrapper too, a world of nested cycles whose root alone generates a mock laid out a number of places that
 		/// grew 2.8 times with each level of cycles.
 		case layingOutMockRootSendableNamesPerPath
+		/// Folding what each call of a world's variants sees of the labels its reads only if available follow into what the
+		/// variant sees (`OnlyIfAvailableAnswers.init(world:rootParameters:rootLazilyInstantiatedInstanceProperties:receivesPassedNil:seamTree:madeFilledCalls:)`): one element each time the walk reads a variant, which it does again
+		/// only where a call's merge grew what the variant sees (`OnlyIfAvailableAnswers.bindings(merging:with:)`).
+		case foldingOnlyIfAvailableCallContexts
 	}
 
 	/// The step that did the work.

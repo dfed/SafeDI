@@ -44,7 +44,7 @@ struct SafeDIToolSendableCaptureGrowthTests: ~Copyable {
 	// MARK: Tests
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_generatesWithWorkLinearInLevels_whenEachNestedCycleIsEnteredAtTwoIdentities() async throws {
 		let (workByLevel, errorCounts) = try await workAndErrors(ofSizes: Self.sizes) { Self.nestedCycles(levels: $0, deepestReceivesTag: false) }
 		#expect(errorCounts == [0, 0, 0])
@@ -52,7 +52,7 @@ struct SafeDIToolSendableCaptureGrowthTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_reportsOneCaptureWithWorkLinearInLevels_whenDeepestMemberOfNestedCyclesReceivesRootsBuilder() async throws {
 		let (workByLevel, errorCounts) = try await workAndErrors(ofSizes: Self.sizes) { Self.nestedCycles(levels: $0, deepestReceivesTag: true) }
 		#expect(errorCounts == [1, 1, 1])
@@ -60,7 +60,7 @@ struct SafeDIToolSendableCaptureGrowthTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_generatesWithWorkLinearInMembers_whenRootEntersEveryMemberOfOneBigGroup() async throws {
 		let (workByMemberCount, errorCounts) = try await workAndErrors(ofSizes: Self.sizes) { Self.bigGroup(memberCount: $0) }
 		#expect(errorCounts == [0, 0, 0])
@@ -74,31 +74,33 @@ struct SafeDIToolSendableCaptureGrowthTests: ~Copyable {
 	private static let sizes = [4, 8, 16]
 
 	/// The work every step of the generation counts (`GenerationWork`), and the number of errors it reports, at each size.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func workAndErrors(ofSizes sizes: [Int], swiftFileContent: (Int) -> [String]) async throws -> (work: [Int: Int], errorCounts: [Int]) {
 		var workBySize = [Int: Int]()
 		var errorCounts = [Int]()
+		if let smallestSize = sizes.first {
+			// The smallest size also generates with each world's report checked, uncounted, so that the checks still
+			// see each shape. An error it reports is the one the counted run of the same size reports.
+			var files = [URL]()
+			_ = try? await executeSafeDIToolTest(swiftFileContent: swiftFileContent(smallestSize), buildSwiftOutputDirectory: true, filesToDelete: &files, skipCompileVerification: true)
+			filesToDelete += files
+		}
 		for size in sizes {
 			let content = swiftFileContent(size)
 			var files = [URL]()
-			let (stream, continuation) = AsyncStream.makeStream(of: Int.self)
-			let errorCount: Int = await GenerationWork.$observer.withValue(TaskLocalFunction { counted in
-				continuation.yield(counted.elementCount)
-			}) {
+			let count = GenerationWorkCount(of: Set(GenerationWork.Step.allCases))
+			let errorCount: Int = await GenerationWork.$observer.withValue(count.observer) {
 				do {
-					_ = try await executeSafeDIToolTest(swiftFileContent: content, buildSwiftOutputDirectory: true, filesToDelete: &files, skipCompileVerification: true)
+					// Counted without each world's report, which draws every path through a world: these graphs
+					// double their paths with each level.
+					_ = try await executeSafeDIToolTest(swiftFileContent: content, buildSwiftOutputDirectory: true, filesToDelete: &files, skipCompileVerification: true, checksEveryWorldReport: false)
 					return 0
 				} catch {
 					return "\(error)".components(separatedBy: "\n").count { $0.contains(": error: ") }
 				}
 			}
 			filesToDelete += files
-			continuation.finish()
-			var work = 0
-			for await elementCount in stream {
-				work += elementCount
-			}
-			workBySize[size] = work
+			workBySize[size] = count.elementCount
 			errorCounts.append(errorCount)
 		}
 		return (workBySize, errorCounts)

@@ -3867,7 +3867,7 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_carriesEachReadOfLabelUpOnce_whenChainOfReceivesNamedApartGrows() async throws {
 		// `Promoted` builds a chain of `Middle<i>`, each receiving `user: Draft?` only if available, which the mock names apart
 		// beside the `user: User` it promotes, and building the next; the last builds `Child`, which reads `user` by name. Each
@@ -3918,8 +3918,8 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 				}
 				""")
 			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) { [types] in
 				var filesToDelete = [URL]()
 				defer {
 					for file in filesToDelete {
@@ -3928,9 +3928,8 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 				}
 				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: length != 8)
 			}
-			continuation.finish()
 			var carried = 0
-			for await work in stream where work.step == .carryingLabelReadsByNameUp {
+			for work in workTotals.recorded where work.step == .carryingLabelReadsByNameUp {
 				carried += work.elementCount
 			}
 			carriedByLength.append(carried)

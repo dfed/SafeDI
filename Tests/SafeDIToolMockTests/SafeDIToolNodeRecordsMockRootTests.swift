@@ -2458,7 +2458,7 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsNodesReadingExtractionsLocalsInWorkLinearInChain_whenSendableAutoclosureNodeBuildsChain() async throws {
 		// `Leaf` starts the extraction and builds a chain of configured constants, each of which reads its locals: the pass
 		// that finds them visits each link once, so doubling the chain doubles its work.
@@ -2503,15 +2503,14 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 				}
 				""")
 			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			let (_, reports) = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
+			let workTotals = GenerationWorkTotals()
+			let (_, reports) = try await GenerationWork.$observer.withValue(workTotals.observer) { [fixture] in
 				try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 					try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 				}
 			}
-			continuation.finish()
 			var visitCount = 0
-			for await work in stream where work.step == .findingSendableAutoclosureExtractionNodes {
+			for work in workTotals.recorded where work.step == .findingSendableAutoclosureExtractionNodes {
 				visitCount += work.elementCount
 			}
 			visits.append(visitCount)

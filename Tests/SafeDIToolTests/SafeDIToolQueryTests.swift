@@ -3670,7 +3670,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func query_readsMockRootFromItsWorldAndBuildsNoTree_whenNoCheckOfItsTreeNeedsIt() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
@@ -3717,7 +3717,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func query_makesEachRecordsFactsOncePerRun_whenALaterQueriedTypesWorldHoldsRecordsAnEarlierOnesDoes() async throws {
 		// `Service`'s world (`Service`, `Cache`, and the `Logger` it promotes) holds only records `Feature`'s world holds,
 		// beside its own promoted root's record, so a run that queries both makes, in each of its two views, the facts of
@@ -3736,7 +3736,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func query_readsMockRootFromItsWorld_whenTwinClosesCycleAroundLabelItsFunctionReceivesInTwoForms() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
@@ -3839,7 +3839,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func query_readsPublicMockRootFromItsWorld_whenTwinClosesCycleAroundLabelItsFunctionReceivesInTwoForms() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
@@ -3942,7 +3942,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func query_readsPublicMockRootFromItsWorld_whenTypeThatGeneratesItsDependencyTreeHasPlace() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
@@ -4012,7 +4012,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func query_readsPublicMockRootFromItsWorld_whenItBuildsAnotherModulesPublicMockReadFromModuleInfo() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
@@ -4082,7 +4082,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func query_makesOneRecordFactsStorePerView_whenItQueriesMoreTypes() async throws {
 		// A run reads each queried type in two views, production and mock, each with one store of record facts for every type
 		// it queries, so querying `Feature` alone or `Feature` and `Service` makes two.
@@ -4098,7 +4098,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func query_readsMockRootFromItsWorld_whenSendableInstantiatorIsOnACycle() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
@@ -4174,7 +4174,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func query_namesMockRootFromWorld_whenSendableInstantiatorOnCycleIsAboveUnfulfilledDependency() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
@@ -4271,7 +4271,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func query_namesMockRootFromWorld_whenTypeOnMixedSendableCycleReachedOutsideSendableFunctionReadsNoName() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
@@ -4426,98 +4426,116 @@ struct SafeDIToolQueryTests: ~Copyable {
 						"""
 						@Instantiable
 						public final class P1: Instantiable {
-						    public init(p2: Instantiator<P2>, three: Instantiator<Three>) {
+						    public init(p2: Instantiator<P2>, three: Instantiator<Three>, one: Instantiator<One>) {
+						        self.one = one
 						        self.p2 = p2
 						        self.three = three
 						    }
 						    @Instantiated let p2: Instantiator<P2>
 						    @Instantiated let three: Instantiator<Three>
+						    @Instantiated let one: Instantiator<One>
 						}
 						""",
 						"""
 						@Instantiable
 						public final class P2: Instantiable {
-						    public init(p3: Instantiator<P3>, three: Instantiator<Three>) {
+						    public init(p3: Instantiator<P3>, three: Instantiator<Three>, one: Instantiator<One>) {
+						        self.one = one
 						        self.p3 = p3
 						        self.three = three
 						    }
 						    @Instantiated let p3: Instantiator<P3>
 						    @Instantiated let three: Instantiator<Three>
+						    @Instantiated let one: Instantiator<One>
 						}
 						""",
 						"""
 						@Instantiable
 						public final class P3: Instantiable {
-						    public init(p4: Instantiator<P4>, three: Instantiator<Three>) {
+						    public init(p4: Instantiator<P4>, three: Instantiator<Three>, one: Instantiator<One>) {
+						        self.one = one
 						        self.p4 = p4
 						        self.three = three
 						    }
 						    @Instantiated let p4: Instantiator<P4>
 						    @Instantiated let three: Instantiator<Three>
+						    @Instantiated let one: Instantiator<One>
 						}
 						""",
 						"""
 						@Instantiable
 						public final class P4: Instantiable {
-						    public init(p5: Instantiator<P5>, three: Instantiator<Three>) {
+						    public init(p5: Instantiator<P5>, three: Instantiator<Three>, one: Instantiator<One>) {
+						        self.one = one
 						        self.p5 = p5
 						        self.three = three
 						    }
 						    @Instantiated let p5: Instantiator<P5>
 						    @Instantiated let three: Instantiator<Three>
+						    @Instantiated let one: Instantiator<One>
 						}
 						""",
 						"""
 						@Instantiable
 						public final class P5: Instantiable {
-						    public init(p6: Instantiator<P6>, three: Instantiator<Three>) {
+						    public init(p6: Instantiator<P6>, three: Instantiator<Three>, one: Instantiator<One>) {
+						        self.one = one
 						        self.p6 = p6
 						        self.three = three
 						    }
 						    @Instantiated let p6: Instantiator<P6>
 						    @Instantiated let three: Instantiator<Three>
+						    @Instantiated let one: Instantiator<One>
 						}
 						""",
 						"""
 						@Instantiable
 						public final class P6: Instantiable {
-						    public init(p7: Instantiator<P7>, three: Instantiator<Three>) {
+						    public init(p7: Instantiator<P7>, three: Instantiator<Three>, one: Instantiator<One>) {
+						        self.one = one
 						        self.p7 = p7
 						        self.three = three
 						    }
 						    @Instantiated let p7: Instantiator<P7>
 						    @Instantiated let three: Instantiator<Three>
+						    @Instantiated let one: Instantiator<One>
 						}
 						""",
 						"""
 						@Instantiable
 						public final class P7: Instantiable {
-						    public init(p8: Instantiator<P8>, three: Instantiator<Three>) {
+						    public init(p8: Instantiator<P8>, three: Instantiator<Three>, one: Instantiator<One>) {
+						        self.one = one
 						        self.p8 = p8
 						        self.three = three
 						    }
 						    @Instantiated let p8: Instantiator<P8>
 						    @Instantiated let three: Instantiator<Three>
+						    @Instantiated let one: Instantiator<One>
 						}
 						""",
 						"""
 						@Instantiable
 						public final class P8: Instantiable {
-						    public init(p9: Instantiator<P9>, three: Instantiator<Three>) {
+						    public init(p9: Instantiator<P9>, three: Instantiator<Three>, one: Instantiator<One>) {
+						        self.one = one
 						        self.p9 = p9
 						        self.three = three
 						    }
 						    @Instantiated let p9: Instantiator<P9>
 						    @Instantiated let three: Instantiator<Three>
+						    @Instantiated let one: Instantiator<One>
 						}
 						""",
 						"""
 						@Instantiable
 						public final class P9: Instantiable {
-						    public init(three: Instantiator<Three>) {
+						    public init(three: Instantiator<Three>, one: Instantiator<One>) {
+						        self.one = one
 						        self.three = three
 						    }
 						    @Instantiated let three: Instantiator<Three>
+						    @Instantiated let one: Instantiator<One>
 						}
 						""",
 					]),
@@ -4531,7 +4549,8 @@ struct SafeDIToolQueryTests: ~Copyable {
 		}
 
 		// `Two`, on the cycle of `One`, `Two` and `Three`, declares `engine` as a `Toolbox`, and `One` instantiates an `Engine`
-		// under the same label that nothing fulfills, and `Three` builds a chain of nine types, each of which builds it again:
+		// under the same label that nothing fulfills, and `Three` builds a chain of nine types, each of which builds it and
+		// `One` again, so a path leaves the chain at either:
 		// whether a builder function around `One` declares `engine` depends on the path to `One`, the world's bounds differ,
 		// and the component, which no chain shortens, is larger than the world searches exactly, so it refuses to name the
 		// root (`MockTreeNamesFromWorld.Refusal.hiddenOnCycle`).
@@ -4539,7 +4558,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func query_namesPublicMockRootFromWorld_whenSendableInstantiatorOnCycleIsAboveUnfulfilledDependency() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
@@ -4643,35 +4662,29 @@ struct SafeDIToolQueryTests: ~Copyable {
 	/// Each fallback to a tree (`TreeFallback`) `body` records, as `<root>: <kind>`, and the count of each list of nodes
 	/// it reads from a mock root's world (`GenerationWork.Step.readingMockRootBuiltNodes`), each in the order recorded, the
 	/// record facts it made (`makingRecordFacts`), and the stores of record facts its runs made (`makingRecordFactsStoreOfARun`).
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private static func treeReads(_ body: () async throws -> Void) async throws -> (fallbacks: [String], builtNodeCounts: [Int], recordFactsMade: Int, recordFactsStoresMade: Int) {
 		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
-		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workLog = GenerationWorkLog(of: [.readingMockRootBuiltNodes])
+		let recordFactsCount = GenerationWorkCount(of: [.makingRecordFacts])
+		let storesCount = GenerationWorkCount(of: [.makingRecordFactsStoreOfARun])
 		try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
 			fallbackContinuation.yield("\(root): \(fallback.kind)" + (fallback.reason.isEmpty ? "" : " (\(fallback.reason))"))
 		}) {
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { work in
+				workLog.observer.function(work)
+				recordFactsCount.observer.function(work)
+				storesCount.observer.function(work)
+			}) {
 				try await body()
 			}
 		}
 		fallbackContinuation.finish()
-		workContinuation.finish()
 		var fallbacks = [String]()
 		for await fallback in fallbackStream {
 			fallbacks.append(fallback)
 		}
-		var builtNodeCounts = [Int]()
-		var recordFactsMade = 0
-		var recordFactsStoresMade = 0
-		for await work in workStream {
-			if work.step == .readingMockRootBuiltNodes {
-				builtNodeCounts.append(work.elementCount)
-			} else if work.step == .makingRecordFacts {
-				recordFactsMade += work.elementCount
-			} else if work.step == .makingRecordFactsStoreOfARun {
-				recordFactsStoresMade += work.elementCount
-			}
-		}
-		return (fallbacks, builtNodeCounts, recordFactsMade, recordFactsStoresMade)
+		return (fallbacks, workLog.recorded.map(\.elementCount), recordFactsCount.elementCount, storesCount.elementCount)
 	}
 
 	/// A new directory for one module's fixtures, removed when the test ends.

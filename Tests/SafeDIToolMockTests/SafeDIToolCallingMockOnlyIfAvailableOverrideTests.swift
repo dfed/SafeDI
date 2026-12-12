@@ -45,6 +45,160 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsRootsWrappersInstanceInCallingMocksFills_whenRenameOnlyIfAvailableReadsLabelRootHoldsLazily() async throws {
+		// `Root`'s mock calls `Seam`'s public mock, whose holes `api`, `api2` and `api3` it fills with `Live`, whose rename
+		// only if available `y` reads `x`, which `Root` holds as a `LazilyInstantiated<X>`: each fill reads its instance,
+		// as 2.4.5 writes it.
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "shop", swiftFileContent: [
+				"""
+				public final class X: Sendable { public init() {} }
+				public protocol Api {}
+				@Instantiable
+				extension X: Instantiable {
+				    public static func instantiate() -> X { X() }
+				}
+				@Instantiable(generateMock: .public)
+				public final class Seam: Instantiable {
+				    init(x: X?, api: any Api, mid: Mid, mid2: Mid2) { self.x = x; self.api = api; self.mid = mid; self.mid2 = mid2 }
+				    @Received(onlyIfAvailable: true) let x: X?
+				    @Instantiated let api: any Api
+				    @Instantiated let mid: Mid
+				    @Instantiated let mid2: Mid2
+				}
+				@Instantiable
+				public final class Mid: Instantiable {
+				    public init(api2: any Api) { self.api2 = api2 }
+				    @Instantiated let api2: any Api
+				}
+				@Instantiable
+				public final class Mid2: Instantiable {
+				    public init(api3: any Api) { self.api3 = api3 }
+				    @Instantiated let api3: any Api
+				}
+				""",
+			]),
+			ModuleFixture(name: "App", packageName: "shop", swiftFileContent: [
+				"""
+				import Feature
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable {
+				    public init(x: LazilyInstantiated<X>, seam: Seam) { self.x = x; self.seam = seam }
+				    @Instantiated let x: LazilyInstantiated<X>
+				    @Instantiated let seam: Seam
+				}
+				@Instantiable(fulfillingAdditionalTypes: [Api.self])
+				public final class Live: Instantiable, Api {
+				    public init(y: X?, inner: Inner) { self.y = y; self.inner = inner }
+				    @Received(fulfilledByDependencyNamed: "x", ofType: X.self, onlyIfAvailable: true) let y: X?
+				    @Instantiated let inner: Inner
+				}
+				@Instantiable
+				public final class Inner: Instantiable {
+				    public init(y: X?) { self.y = y }
+				    @Received(onlyIfAvailable: true) let y: X?
+				}
+				""",
+			], dependencies: ["Feature"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let appOutput = try #require(output.modules["App"])
+		#expect(appOutput.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            x: (() -> X)? = nil,
+		            seam: Seam.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                x: x,
+		                seam: seam
+		            )
+		        }
+
+		        var x: (() -> X)? { __safeDI_storage.x }
+		        var seam: Seam.SafeDIOverrides { __safeDI_storage.seam }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                x: (() -> X)?,
+		                seam: Seam.SafeDIOverrides
+		            ) {
+		                self.x = x
+		                self.seam = seam
+		            }
+
+		            let x: (() -> X)?
+		            let seam: Seam.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        apiBuilder: (() -> any Api)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_x() -> X {
+		            if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder() } else { X.instantiate() }
+		        }
+		        let x = LazilyInstantiated<X>(__safeDI_x)
+		        func __safeDI_seam() -> Seam {
+		            func __safeDI_apiBuilder_Seam_api(_ scope: Seam.SafeDIMockScope_Api.api_Values) -> any Api {
+		                func __safeDI_api() -> Live {
+		                    let y: X? = x.instance // Declared as Live.y
+		                    let inner = Inner(y: y)
+		                    return Live(y: y, inner: inner)
+		                }
+		                let api: any Api = __safeDI_api()
+		                return api
+		            }
+		            func __safeDI_apiBuilder_Seam_Mid_Scope_api2(_ scope: Seam.SafeDIMockScope_Api.Mid_Scope.api2_Values) -> any Api {
+		                func __safeDI_api2() -> Live {
+		                    let y: X? = x.instance // Declared as Live.y
+		                    let inner = Inner(y: y)
+		                    return Live(y: y, inner: inner)
+		                }
+		                let api2: any Api = __safeDI_api2()
+		                return api2
+		            }
+		            func __safeDI_apiBuilder_Seam_Mid2_Scope_api3(_ scope: Seam.SafeDIMockScope_Api.Mid2_Scope.api3_Values) -> any Api {
+		                func __safeDI_api3() -> Live {
+		                    let y: X? = x.instance // Declared as Live.y
+		                    let inner = Inner(y: y)
+		                    return Live(y: y, inner: inner)
+		                }
+		                let api3: any Api = __safeDI_api3()
+		                return api3
+		            }
+		            func __safeDI_apiBuilder_Seam() -> Seam.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		                .init(api: { scope in __safeDI_apiBuilder_Seam_api(scope) }, mid: { _ in __safeDI_apiBuilder_Seam_Mid_Scope() }, mid2: { _ in __safeDI_apiBuilder_Seam_Mid2_Scope() })
+		            }
+		            func __safeDI_apiBuilder_Seam_Mid_Scope() -> Seam.SafeDIMockScope_Api.Mid_Scope.__safeDI_Builder<any Api> {
+		                .init(api2: { scope in __safeDI_apiBuilder_Seam_Mid_Scope_api2(scope) })
+		            }
+		            func __safeDI_apiBuilder_Seam_Mid2_Scope() -> Seam.SafeDIMockScope_Api.Mid2_Scope.__safeDI_Builder<any Api> {
+		                .init(api3: { scope in __safeDI_apiBuilder_Seam_Mid2_Scope_api3(scope) })
+		            }
+		            _ = Seam.__safeDI_Seam_mock_E85DADD2FD1C243F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Seam.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Seam(), x: x.instance, safeDIOverrides: safeDIOverrides.seam)
+		        }
+		        let seam: Seam = __safeDI_seam()
+		        return Root(x: x, seam: seam)
+		    }
+		}
+		#endif
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_takesOverrideAndPassesItToCall_whenOnlyPublicMockCallReceivesValueOnlyIfAvailable() async throws {
 		let modules = Self.modules(screen: """
 		import Core

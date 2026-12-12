@@ -21,6 +21,50 @@
 extension TypeKeyLayout {
 	// MARK: Decorators and names
 
+	/// Whether each variant's function is decorated `@Sendable`, where the layout reads its views again so that a place
+	/// inside a decorated function and one outside every such function are no view of one (`Body.isInsideDecoratedFunction`),
+	/// or `nil` where it need not: a class that reads a value apart inside `@Sendable` functions
+	/// (`AliasPlaceRecord.textInsideSendableFunctions`) is decorated, and a class decorated only for its calls is called from
+	/// outside every decorated function, so that one class would read the value of a place outside them as inside them.
+	/// Each class's context is read once, from its placement's.
+	func variantsDecoratedWhereViewsReadApart() -> [Bool]? {
+		guard !variants.isEmpty, isDecorated.count == membersByClass.count else { return nil }
+		let readsApartWhereDecorated = membersByClass.indices.contains { owner in
+			isDecorated[owner] && membersByClass[owner].contains { member in
+				bodies[member].statements.contains { statement in
+					guard case let .alias(record) = statement else { return false }
+					return record.textInsideSendableFunctions != nil
+				}
+			}
+		}
+		guard readsApartWhereDecorated else { return nil }
+		// Whether a class's statements are written inside a decorated function: its own, or one its placement is inside.
+		var isInsideDecorated = [Bool?](repeating: nil, count: membersByClass.count)
+		isInsideDecorated[0] = false
+		func insideDecorated(_ owner: Int) -> Bool {
+			var chain = [Int]()
+			var current = owner
+			while isInsideDecorated[current] == nil, !isDecorated[current] {
+				chain.append(current)
+				current = placementOwner[current]
+			}
+			let answer = isDecorated[current] || isInsideDecorated[current] == true
+			for member in chain + [current] {
+				isInsideDecorated[member] = answer
+			}
+			return answer
+		}
+		let calledFromOutside = membersByClass.indices.contains { owner in
+			owner != 0 && isDecorated[owner]
+				&& !membersByClass[owner].contains { bodies[$0].record?.isSendable == true || bodies[$0].callingFunction?.isSendable == true }
+				&& callSitesByClass[owner].contains { !insideDecorated($0.owner) }
+		}
+		guard calledFromOutside else { return nil }
+		return variants.indices.map { index in
+			variantBodiesByIndex[index].map { isDecorated[classByBody[$0]] } ?? false
+		}
+	}
+
 	mutating func computeDecoratorsAndNames() {
 		let classCount = membersByClass.count
 		isDecorated = membersByClass.indices.map { owner in
@@ -70,7 +114,7 @@ extension TypeKeyLayout {
 		// (`isHoistedCallingFunctionClass`) whose name another class's function has too, such as a `@Sendable` member's
 		// `_received` function and its twin's, is named apart there: each class after the first to have the name. One declared
 		// at its statement in a body beneath hides the root's of its name there, as the tree's hid the one around it.
-		var callingFunctionNames = [String?](repeating: nil, count: membersByClass.count)
+		var callingFunctionNames = [String?](repeatedly: nil, count: membersByClass.count)
 		for owner in membersByClass.indices {
 			if let function = callingFunction(ofClass: owner) {
 				namesEveryBodyAvoids.insert(function.name)
@@ -89,8 +133,9 @@ extension TypeKeyLayout {
 				hoistedNames.insert(name)
 			}
 		}
-		var claimedFunctionNames = [String?](repeating: nil, count: membersByClass.count)
-		var classesByDeclaringBody: [Int: [Int]] = [0: []]
+		var claimedFunctionNames = [String?](repeatedly: nil, count: membersByClass.count)
+		var classesByDeclaringBody = [Int: [Int]]()
+		classesByDeclaringBody[0] = []
 		for owner in membersByClass.indices.dropFirst() {
 			if let name = callingFunctionNames[owner] {
 				claimedFunctionNames[owner] = name
@@ -204,7 +249,7 @@ extension TypeKeyLayout {
 	// MARK: Spelling
 
 	mutating func spelledRootStatements(indentation: String = TypeKeyBody.rootStatementIndentation) -> [GeneratedCode]? {
-		var functionCode = [GeneratedCode](repeating: .empty, count: membersByClass.count)
+		var functionCode = [GeneratedCode](repeatedly: .empty, count: membersByClass.count)
 		let classesByDepth = membersByClass.indices.dropFirst().sorted { placementDepth[$0] > placementDepth[$1] }
 		// A class whose body declares a function of another class holds that function's text, which is no row's own.
 		var declaresFunctionInside = Set<Int>()
@@ -269,9 +314,11 @@ extension TypeKeyLayout {
 	/// The function of `owner`, a class with a representative, spelled with its names as slots, or `nil` where it is not
 	/// spelled.
 	private func spelledFunction(ofClass owner: Int, functionCode: [GeneratedCode]) -> GeneratedCode? {
+		// The closure reads the bodies alone: one that reads `self` copies the layout.
+		let layoutBodies = bodies
 		guard var representative = representative(of: owner),
-		      let body = spelledStatements(ofClass: owner, indentation: ScopeGenerator.standardIndent, functionCode: functionCode),
-		      let argumentValues = spelledArgumentValues(representative.arguments, replacedAt: representative.argumentValues, inClass: owner, before: statements(ofClass: owner).count, sourceAtMember: { member, position in bodies[member].record?.arguments[position].source })
+		      var body = spelledStatements(ofClass: owner, indentation: ScopeGenerator.standardIndent, functionCode: functionCode),
+		      let argumentValues = spelledArgumentValues(representative.arguments, replacedAt: representative.argumentValues, inClass: owner, before: statements(ofClass: owner).count, sourceAtMember: { member, position in layoutBodies[member].record?.arguments[position].source })
 		else { return nil }
 		let arguments = Self.labeled(argumentValues, of: representative.arguments)
 		var parameters = representative.forwardedProperties
@@ -299,6 +346,12 @@ extension TypeKeyLayout {
 		// A constant whose call reads a promoted value first (`BuiltPlaceRecord.wrapperValueTriedFirst`) leaves that alternative,
 		// its first, to the call: the function is called only where the value is absent.
 		if representative.property.propertyType.isConstant, representative.wrapperValueTriedFirst != nil {
+			representative.alternatives.removeFirst()
+		}
+		// A builder that replaces the place whole is tried before the body builds the place's children
+		// (`ConstructionAlternative.isTriedBeforeChildren`).
+		if !body.isEmpty, let returnBeforeChildren = spelledReturnBeforeChildren(of: representative, argumentValues: argumentValues, erasingKeptCallTo: functionReturnType, inClass: owner) {
+			body.insert(.text("\(ScopeGenerator.standardIndent)\(returnBeforeChildren)"), at: 0)
 			representative.alternatives.removeFirst()
 		}
 		if !representative.alternatives.isEmpty || representative.constructionValue != nil {
@@ -395,8 +448,10 @@ extension TypeKeyLayout {
 	func spelledStatement(_ statement: Statement, inClass owner: Int, at index: Int) -> String? {
 		switch statement {
 		case let .inline(record):
+			// The closure captures the bodies alone: capturing the layout would copy all of it at each statement.
+			let layoutBodies = bodies
 			guard let argumentValues = spelledArgumentValues(record.arguments, replacedAt: record.argumentValues, inClass: owner, before: index, sourceAtMember: { member, position in
-				guard case let .inline(memberRecord) = bodies[member].statements[index] else { return nil }
+				guard case let .inline(memberRecord) = layoutBodies[member].statements[index] else { return nil }
 				return memberRecord.arguments[position].source
 			}) else { return nil }
 			let call = Self.spelledInlineCall(of: record, arguments: Self.labeled(argumentValues, of: record.arguments))
@@ -431,6 +486,19 @@ extension TypeKeyLayout {
 				let declaration = typeLookUp(fulfillingProperty.label, inClass: owner, before: index, readByStatementsOwnInitializer: true)
 				if Self.givesRenameNoValue(declaration == .none ? nil : type(of: declaration, label: fulfillingProperty.label), renaming: fulfillingProperty) {
 					return textBoundToNil
+				}
+			}
+			// A rename that reads a lazy wrapper's instance, where the class's look-up finds the label declared as a value, or
+			// the wrapper declared optional, reads the label as it is declared: a cycle member's function whose calls hold the
+			// label in two forms takes it so (`parameterType(combining:)`), as 2.4.6 reads it there.
+			if record.textReadingValue != nil || record.textReadingOptionalWrapper != nil, let fulfillingProperty = record.fulfillingProperty,
+			   case let declaration = typeLookUp(fulfillingProperty.label, inClass: owner, before: index, readByStatementsOwnInitializer: true),
+			   declaration != .none, let declaredType = type(of: declaration, label: fulfillingProperty.label)
+			{
+				if declaredType.unwrapped.lazilyInstantiatedInstanceType == nil, let textReadingValue = record.textReadingValue, !declaredType.isOptional || record.property.typeDescription.isOptional {
+					return declaredType.isOptional ? record.textReadingOptionalValue ?? textReadingValue : textReadingValue
+				} else if declaredType.isOptional, declaredType.unwrapped.lazilyInstantiatedInstanceType != nil, let textReadingOptionalWrapper = record.textReadingOptionalWrapper, record.property.typeDescription.isOptional {
+					return textReadingOptionalWrapper
 				}
 			}
 			// A rename that reads a lazy wrapper's instance through its function's optional parameter, where the class's look-up
@@ -490,9 +558,9 @@ extension TypeKeyLayout {
 
 	/// Whether a call of `body`'s function erases what it returns into a binding that `isErased`: a function that returns
 	/// the property's type has erased it already, whichever place calls it, the place it builds or one that closes a
-	/// cycle on it.
+	/// cycle on it. So has a `_received` function whose binding erases nothing (`NodeRecords.receivedFunctionPlace`).
 	func callErases(_ isErased: Bool, theFunctionOf body: Int) -> Bool {
-		isErased && !(bodies[body].record?.returnsPropertyType ?? false)
+		isErased && !(bodies[body].record?.returnsPropertyType ?? false) && bodies[body].callingFunction?.bindingIsErased != false
 	}
 
 	/// The function of `owner`'s class if it is the class of a function a place written as text declares.
@@ -533,7 +601,11 @@ extension TypeKeyLayout {
 		var reboundTypes = [String: TypeDescription]()
 		for code in call.statementsBeforeLeadingStatement {
 			if case let .closer(closer)? = code.placeRecord {
-				guard let rebinding = spelledRebinding(closer, inClass: owner, at: index) else { return nil }
+				// A rebinding of the call's own builder calls the function it begins, which its name resolves to inside it, as Swift
+				// resolves it, wherever the call is written: a fill that builds the call again declares no place of that
+				// function's name around it (`NodeRecords.filledSeamCallRecord`).
+				let rebindsOwnFunction = closer.closedOnFunctionName == record.functionName && closer.rebindsLoopMember && closer.cycleArguments.isEmpty && closer.passedArguments.isEmpty
+				guard let rebinding = rebindsOwnFunction ? Self.spelledRebinding(closer, callingInPlace: call) : spelledRebinding(closer, inClass: owner, at: index) else { return nil }
 				statements.append(.indented(.text(rebinding), by: ScopeGenerator.standardIndent))
 				reboundTypes[closer.boundProperty.label] = closer.boundProperty.typeDescription
 			} else {
@@ -547,8 +619,10 @@ extension TypeKeyLayout {
 				statements.append(declaredHere.isEmpty ? code : GeneratedCode.omittingRootFunctions(code, named: declaredHere))
 			}
 		}
+		// The closure captures the bodies alone: capturing the layout would copy all of it at each call.
+		let layoutBodies = bodies
 		let sourceAtMember: (Int, Int) -> ArgumentSource? = { member, position in
-			guard case let .alias(memberRecord) = self.bodies[member].statements[index], let memberCall = memberRecord.call else { return nil }
+			guard case let .alias(memberRecord) = layoutBodies[member].statements[index], let memberCall = memberRecord.call else { return nil }
 			return memberCall.record.arguments[position].source
 		}
 		guard let argumentValues = spelledArgumentValues(record.arguments, replacedAt: record.argumentValues, inClass: owner, before: index, forwardedProperties: record.forwardedProperties, reboundTypes: reboundTypes, sourceAtMember: sourceAtMember) else { return nil }
@@ -606,6 +680,11 @@ extension TypeKeyLayout {
 			let memberSpelling: String?
 			if case let .inPlaceCall(sibling) = resolved {
 				memberSpelling = Self.spelledRebinding(closer, callingInPlace: sibling)
+			} else if case let .callingFunction(declaringBody, statementIndex, _) = resolved {
+				// A call of a seam in a loop of builders whose parent wraps a mate through a `_received` function rebinds the mate
+				// around that function, as the tree does.
+				guard case let .function(_, target) = bodies[declaringBody].statements[statementIndex] else { return nil }
+				memberSpelling = spelledCall(of: classByBody[target], binding: closer.property, rebindingRenameAs: closer.rebindsRenameAs, isErased: callErases(closer.isErased, theFunctionOf: target), isExtension: closer.isExtension, inClass: owner, at: index)
 			} else {
 				guard case let .statement(declaringBody, statementIndex, _) = resolved, case let .built(target) = bodies[declaringBody].statements[statementIndex] else { return nil }
 				memberSpelling = spelledCall(of: classByBody[target], binding: closer.property, rebindingRenameAs: closer.rebindsRenameAs, isErased: callErases(closer.isErased, theFunctionOf: target), isExtension: closer.isExtension, inClass: owner, at: index)
@@ -739,7 +818,7 @@ extension TypeKeyLayout {
 	/// call that builds its place.
 	func namesRead(byCloserAt site: CallSite) -> [String: String] {
 		var namesRead = [String: String]()
-		for (label, argument) in cycleArgumentsByCloser[site] ?? [:] where argument.label != label {
+		for (label, argument) in cycleArgumentsByCloser[site] ?? [:] where argument.label != label && nameSeen(by: argument, atEdge: (parent: site.owner, position: site.index)) != label {
 			namesRead[label] = argument.label
 		}
 		return namesRead
@@ -801,7 +880,11 @@ extension TypeKeyLayout {
 	/// (`namesRead(byCallOf:)`) spells that name, which the nearest declaration of the label is not.
 	func spelledArguments(toCallOf callee: Int, inClass owner: Int, at index: Int) -> [String]? {
 		var arguments = [String]()
-		let passedNil = Set((labelsPassedNilByCall[[owner == 0 ? 0 : membersByClass[owner][0], index]] ?? []).filter { everyMemberPassesNil($0, inClass: owner, at: index) })
+		// A loop, not `filter`: the closure `filter` takes captures the layout, which is copied for each call.
+		var passedNil = Set<String>()
+		for label in labelsPassedNilByCall[[owner == 0 ? 0 : membersByClass[owner][0], index]] ?? [] where everyMemberPassesNil(label, inClass: owner, at: index) {
+			passedNil.insert(label)
+		}
 		let namesRead = namesRead(byStatementAt: index, inClass: owner)
 		for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed {
 			let name = namesRead[label] ?? label
@@ -965,11 +1048,16 @@ extension TypeKeyLayout {
 	/// declares it.
 	/// `forwardedProperties` are the parameters of the function the values are spelled in, which a read of one of them
 	/// reads by name.
-	func spelledArgumentValues(_ reads: [PlaceRead], replacedAt replacements: [Int: ValuePath], inClass owner: Int, before index: Int, forwardedProperties: [Property] = [], reboundTypes: [String: TypeDescription] = [:], sourceAtMember: (Int, Int) -> ArgumentSource?) -> [String]? {
+	func spelledArgumentValues(_ reads: [PlaceRead], replacedAt replacements: [Int: ValuePath], inClass owner: Int, before index: Int, forwardedProperties: [Property] = [], reboundTypes: [String: TypeDescription] = [String: TypeDescription](), sourceAtMember: (Int, Int) -> ArgumentSource?) -> [String]? {
 		var values = [String]()
 		let members = owner == 0 ? [0] : membersByClass[owner]
+		// The construction a function only the mock root's body calls returns reads as that body does: its reads of a label
+		// the root's body sees under the name the mock binds apart (`PlaceRead.rootBodyLabel`) read that name, which the
+		// function captures. A construction made before the function's own reads what the function's body sees.
+		let readsAsRootBody = owner == 0 || index == statements(ofClass: owner).count && members.allSatisfy { bodies[$0].parent == 0 }
 		for (position, read) in reads.enumerated() {
-			let read = owner == 0 ? read.readInRootBody : read
+			let readsRootName = readsAsRootBody && read.rootBodyLabel != nil
+			let read = readsAsRootBody ? read.readInRootBody : read
 			let value: String
 			if forwardedProperties.contains(read.property) {
 				// The read is of the forwarded property itself, which the parameter declares. A read of another form of its
@@ -978,7 +1066,7 @@ extension TypeKeyLayout {
 			} else if let path = replacements[position] {
 				guard let spelled = spelledValuePath(path, inClass: owner, before: index) else { return nil }
 				value = spelled
-			} else if members.allSatisfy({ sourceAtMember($0, position) == .nil }) {
+			} else if !readsRootName, members.allSatisfy({ sourceAtMember($0, position) == .nil }) {
 				value = "nil"
 			} else if let reboundType = reboundTypes[read.label] {
 				// The read is of a member of a loop of builders the call's function made again, its nearest declaration.

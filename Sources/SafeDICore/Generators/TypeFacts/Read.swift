@@ -52,11 +52,17 @@ enum ReadChannel: UInt8, Sendable {
 	/// Where a mock's place reads its override: its parent's configuration, the nearest configuration of its type above,
 	/// or none, and whether the override closure must be `@Sendable`.
 	case override
+	/// Whether the builder `mock()` takes of a hole type is what a place of that type reads: bound at the edges of a public
+	/// mock of another module built inline whose module cannot see the type the place instantiates, and declared without an
+	/// answer by one that can. Its label is the hole type's, spelled so that no property can be labeled it
+	/// (`TypeFactsInlinePlaceBuilderReads`). Only a world whose places of one hole type are read apart by the public mock
+	/// above them reads it.
+	case inlinePlaceBuilder
 
 	/// Whether a read of the channel asks about a label.
 	var asksAboutLabel: Bool {
 		switch self {
-		case .value, .optional, .optionalValue, .alias, .madeAgain, .mock, .carrier, .fill:
+		case .value, .optional, .optionalValue, .alias, .madeAgain, .mock, .carrier, .fill, .inlinePlaceBuilder:
 			true
 		case .family, .override:
 			false
@@ -70,7 +76,7 @@ enum ReadChannel: UInt8, Sendable {
 		switch self {
 		case .value, .optional, .optionalValue, .alias, .madeAgain, .override, .fill:
 			true
-		case .family, .carrier, .mock:
+		case .family, .carrier, .mock, .inlinePlaceBuilder:
 			false
 		}
 	}
@@ -81,7 +87,7 @@ enum ReadChannel: UInt8, Sendable {
 		switch self {
 		case .value, .optional, .optionalValue:
 			true
-		case .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
+		case .alias, .madeAgain, .mock, .carrier, .fill, .family, .override, .inlinePlaceBuilder:
 			false
 		}
 	}
@@ -109,6 +115,8 @@ enum ReadChannel: UInt8, Sendable {
 			"family"
 		case .override:
 			"override"
+		case .inlinePlaceBuilder:
+			"inlinePlaceBuilder"
 		}
 	}
 }

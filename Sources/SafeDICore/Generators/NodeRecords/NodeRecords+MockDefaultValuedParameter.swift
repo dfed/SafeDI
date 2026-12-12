@@ -200,11 +200,10 @@ extension NodeRecords {
 	}
 
 	/// Whether a public mock's configuration stores the field `argument` behind a closure its construction function's
-	/// caller calls: only in the `Sendable` form, which stores every value that is no function, an `@autoclosure` field's
-	/// optional closure included, behind a `@Sendable` closure. The plain form stores an `@autoclosure` field as the
-	/// optional closure the construction function takes.
-	static func publicMockConfigurationStoresAsClosure(_ argument: Initializer.Argument, storesFieldsAsClosures: Bool) -> Bool {
-		let typeDescription = argument.typeDescription.strippingEscaping
-		return storesFieldsAsClosures && (typeDescription.autoclosureValueType != nil || !typeDescription.isClosure)
+	/// caller calls: only in the `Sendable` form, which stores every field behind a `@Sendable` closure, a function's and
+	/// an `@autoclosure` field's optional closure included (`ScopeGenerator.publicDefaultMember`). The plain form stores an
+	/// `@autoclosure` field as the optional closure the construction function takes.
+	static func publicMockConfigurationStoresAsClosure(_: Initializer.Argument, storesFieldsAsClosures: Bool) -> Bool {
+		storesFieldsAsClosures
 	}
 }

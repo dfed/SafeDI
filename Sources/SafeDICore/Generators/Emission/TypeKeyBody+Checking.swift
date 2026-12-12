@@ -64,9 +64,14 @@ extension TypeKeyLayout {
 	}
 
 	/// `value`, a cycle parameter replaced by what every call of its function passes it, where every call passes one value.
-	func normalized(_ value: PathValue) -> PathValue {
+	/// `readingNilBindings` reads a binding to `nil` as `nil`; a rename's look-up of its fulfilling label keeps the binding,
+	/// whose declared type the rename's check reads, as the path key's rename reads the same binding.
+	func normalized(_ value: PathValue, readingNilBindings: Bool = true) -> PathValue {
 		if case let .cycleParameter(body, label) = value, let passed = normalizedCycleParameters[body]?[label] {
 			passed
+		} else if readingNilBindings, case let .statement(body, index) = value, case let .alias(record) = bodies[body].statements[index], record.bindsNil {
+			// A binding to `nil` that reads nothing is read as `nil`, as the path key reads a label no declaration answers.
+			PathValue.none
 		} else {
 			value
 		}
@@ -93,10 +98,15 @@ extension TypeKeyLayout {
 			}
 			// The call passes each cycle parameter one argument of its label (`ScopeGenerator.cycleParameterReads`).
 			for argument in record.callCycleArguments {
-				let first = normalized(pathValue(of: argument, inBody: bodies[body].parent, before: bodies[body].position))
+				// A call that passes `nil` for the label (`labelsPassedNilByCall`) hands the parameter no declaration, whatever a
+				// look-up where it is made finds, as `evaluate(_:inBody:)` and `resolution(of:atPlace:edge:)` read it.
+				func passed(atEdge edge: (parent: Int, position: Int)) -> PathValue {
+					labelsPassedNilByCall[[edge.parent, edge.position]]?.contains(argument.label) == true ? PathValue.none : normalized(pathValue(of: argument, inBody: edge.parent, before: edge.position))
+				}
+				let first = passed(atEdge: (bodies[body].parent, bodies[body].position))
 				var values = [first]
 				for edge in bodies[body].otherEdges {
-					values.append(normalized(pathValue(of: argument, inBody: edge.parent, before: edge.position)))
+					values.append(passed(atEdge: edge))
 				}
 				for closer in closersByTarget[body] ?? [] {
 					values.append(normalized(closerValue(of: argument.label, closing: closer, onPlace: body)))
@@ -177,7 +187,7 @@ extension TypeKeyLayout {
 						guard spelling == expectedSpelling || (receivedType.isOptional && spelling == receivedType.asSource && (expectedSpelling == nil || expectedSpelling == receivedType.unwrapped.asSource)) else { return false }
 					}
 					guard let fulfillingProperty = record.fulfillingProperty else { continue }
-					let expected = normalized(lookUp(fulfillingProperty.label, inBody: body, before: index))
+					let expected = normalized(lookUp(fulfillingProperty.label, inBody: body, before: index), readingNilBindings: false)
 					let declaration = typeLookUp(fulfillingProperty.label, inClass: owner, before: index, readByStatementsOwnInitializer: true)
 					// A rename only if available whose look-up finds no declaration that provides a form it reads, where the path key
 					// finds none either, is bound to `nil` (`spelledStatement(_:inClass:at:)`).
@@ -191,7 +201,7 @@ extension TypeKeyLayout {
 					// class's function takes the fulfilling label as an optional parameter, each call passing its own answer, a
 					// member whose call passes `nil` or a declaration of the unwrapped type reads what the parameter holds, the
 					// value the path key's rename binds there, wrapped as the optional the rename declares.
-					guard normalized(evaluate(declaration, inBody: body)) == expected,
+					guard normalized(evaluate(declaration, inBody: body), readingNilBindings: false) == expected,
 					      let typeModeType = type(of: declaration, label: fulfillingProperty.label),
 					      Self.renameReads(expected: expected, ofType: type(of: expected, label: fulfillingProperty.label), throughParameterOfType: typeModeType, declaration: declaration, bindingOptional: record.property.typeDescription.isOptional)
 					else { return false }
@@ -281,11 +291,11 @@ extension TypeKeyLayout {
 	/// Whether each of the `count` arguments of the place of `owner`'s class is `nil` in every member of the class; none is
 	/// for the root's body.
 	func argumentsNilAtEveryMember(owner: Int, count: Int) -> [Bool] {
-		guard owner != 0 else { return Array(repeating: false, count: count) }
+		guard owner != 0 else { return Array(repeatedly: false, count: count) }
 		GenerationWork.record(membersByClass[owner].count, by: .checkingReadsAtEveryMember)
-		var isNil = Array(repeating: true, count: count)
+		var isNil = Array(repeatedly: true, count: count)
 		for member in membersByClass[owner] {
-			guard let record = bodies[member].record else { return Array(repeating: false, count: count) }
+			guard let record = bodies[member].record else { return Array(repeatedly: false, count: count) }
 			for position in isNil.indices where record.arguments[position].source != .nil {
 				isNil[position] = false
 			}
@@ -300,7 +310,7 @@ extension TypeKeyLayout {
 	func readsNilAtEveryMember(owner: Int, statementAt index: Int, count: Int, reads: (Statement) -> [PlaceRead]?) -> [Bool] {
 		let members = owner == 0 ? [0] : membersByClass[owner]
 		GenerationWork.record(members.count, by: .checkingReadsAtEveryMember)
-		var isNil = Array(repeating: true, count: count)
+		var isNil = Array(repeatedly: true, count: count)
 		for member in members {
 			guard let memberReads = reads(bodies[member].statements[index]) else { continue }
 			for position in isNil.indices where memberReads[position].source != .nil {

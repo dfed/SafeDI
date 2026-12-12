@@ -49,6 +49,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	// MARK: Tests
 
 	@Test(arguments: [2, 4, 8], [4, 16])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_countsLoopWorkPerAddedMockRoot_whenMockRootsShareChain(rootCount: Int, chainLength: Int) async throws {
 		let (work, reports, sharingDifferences) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false)
 		let t = Self.ownLeafCount + 3
@@ -114,6 +115,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	/// `ReceivedCycleFacts`) are folded once per module, over the map, and a mock root's promotion adds only the scopes of
 	/// its own validation the map does not hold.
 	@Test(arguments: [2, 4, 8], [4, 16])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_foldsReceivedCycleFactsOncePerModule_whenMockRootsShareChain(rootCount: Int, chainLength: Int) async throws {
 		let (workBefore, _, _) = try await work(rootCount: rootCount, chainLength: chainLength, isFeatured: false)
 		let (workAfter, _, _) = try await work(rootCount: rootCount + 1, chainLength: chainLength, isFeatured: false)
@@ -126,6 +128,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	/// A mock root's promotion folds the facts of no scope the map holds, so what an added root costs there does not grow
 	/// with the plain chain beneath it.
 	@Test(arguments: [16, 64, 256])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_foldsReceivedCycleFactsInWorkNotGrowingWithChain_whenMockRootIsAdded(chainLength: Int) async throws {
 		let (workBefore, _, _) = try await work(rootCount: 2, chainLength: chainLength, isFeatured: false)
 		let (workAfter, _, _) = try await work(rootCount: 3, chainLength: chainLength, isFeatured: false)
@@ -149,7 +152,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	}
 
 	@Test(arguments: [2, 4, 8], [4, 16])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_countsLoopWorkPerAddedMockRoot_whenSharedChainHoldsEveryFeature(rootCount: Int, chainLength: Int) async throws {
 		let (work, reports, sharingDifferences) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: true)
 		let t = Self.ownLeafCount + 3
@@ -208,6 +211,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	}
 
 	@Test(arguments: [2, 4, 8], [4, 16])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsPinThroughColumnsPerAddedMockRoot_whenRequiredReceiveTwoLevelsIntoSharedChainPinsReceiveAbove(rootCount: Int, chainLength: Int) async throws {
 		let (work, _, sharingDifferences) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, pinsReceiveTwoLevelsAbove: true)
 		let t = Self.ownLeafCount + 3
@@ -223,6 +227,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	}
 
 	@Test(arguments: [2, 4], [16, 64])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_skipsSharedChainsCycleWalkPerAddedMockRoot_whenEveryLinkReceivesLabelItsRootBuilds(rootCount: Int, chainLength: Int) async throws {
 		let (work, _, sharingDifferences) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true)
 		let t = Self.ownLeafCount + 3
@@ -243,6 +248,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	/// one no root validated before, and the fold of its hidden receives (`promotedTreesMayHideReceive`) stops at `Shared`,
 	/// whose tree the first root's validation passed, reading what that tree reads from above once for the module.
 	@Test(arguments: [16, 64, 256])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_foldsPromotedTreesInWorkNotGrowingWithChain_whenEachMockRootPromotesItsOwnWrapperOverSharedChain(chainLength: Int) async throws {
 		let (work, _, _) = try await workOfAddedRoot(rootCount: 2, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, promotesOwnWrapper: true)
 		// The fold reaches the added root's own wrapper and stops at `Shared`, whose reads from above (`theme`) were folded
@@ -257,6 +263,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	/// the chain's last link closes a ring back to its first through an instantiator, so the validated `Shared` the fold
 	/// stops at reaches a ring, whose reads from above are folded for the ring as a whole.
 	@Test(arguments: [16, 64, 256])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_foldsPromotedTreesInWorkNotGrowingWithChain_whenSharedChainClosesRing(chainLength: Int) async throws {
 		let (work, _, _) = try await workOfAddedRoot(rootCount: 2, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, promotesOwnWrapper: true, closesRing: true)
 		// As without the ring: the ring's reads from above are folded once, for the ring as a whole, beneath `Shared`.
@@ -270,6 +277,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	}
 
 	@Test(arguments: [2, 4], [16, 64])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_skipsSharedRingsCycleWalkPerAddedMockRoot_whenSharedChainClosesRing(rootCount: Int, chainLength: Int) async throws {
 		let (work, _, sharingDifferences) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, closesRing: true)
 		let t = Self.ownLeafCount + 3
@@ -283,6 +291,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	}
 
 	@Test(arguments: [16, 64, 256])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_foldsCycleSubtreesInWorkLinearInChain_whenEveryLinkReceivesLabelItsRootBuilds(chainLength: Int) async throws {
 		let (work, _, _) = try await work(rootCount: 2, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true)
 		let s = chainLength
@@ -295,6 +304,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	}
 
 	@Test(arguments: [16, 64, 256])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_walksCycleSubtreesOncePerMapInWorkLinearInChain_whenEveryLinkReceivesLabelItsRootBuilds(chainLength: Int) async throws {
 		let (work, _, _) = try await work(rootCount: 2, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true)
 		// The module decides what the walk finds in each record's subtree once (`MockRootCycleSubtrees.firstErrorInside`),
@@ -306,6 +316,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	}
 
 	@Test(arguments: [16, 64, 256])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_walksCycleSubtreesOncePerMapInWorkLinearInChain_whenSharedChainClosesRing(chainLength: Int) async throws {
 		let (work, _, _) = try await work(rootCount: 2, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, closesRing: true)
 		let s = chainLength
@@ -322,6 +333,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	}
 
 	@Test(arguments: [16, 64, 256])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_foldsCycleLabelReachInWorkLinearInChain_whenEveryLinkReceivesLabelItsRootBuilds(chainLength: Int) async throws {
 		let (work, _, _) = try await work(rootCount: 2, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, themeReceivedInTwoForms: true)
 		let s = chainLength
@@ -334,6 +346,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	}
 
 	@Test(arguments: [2, 4], [16, 64])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_foldsCycleLabelReachPerAddedMockRoot_whenEveryLinkReceivesLabelInTwoForms(rootCount: Int, chainLength: Int) async throws {
 		let (work, _, sharingDifferences) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, themeReceivedInTwoForms: true)
 		#expect(sharingDifferences == [])
@@ -345,6 +358,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	}
 
 	@Test(arguments: [2, 4], [4, 16, 64])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_promotesMockRootInWorkNotGrowingWithChains_whenEachMockRootBuildsTwoChainsReceivingNoLabelInTwoForms(rootCount: Int, chainLength: Int) async throws {
 		let (work, reports, sharingDifferences) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, buildsSecondChain: true)
 		let m = Self.ownLeafCount
@@ -361,7 +375,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	}
 
 	@Test(arguments: [2, 4, 8], [4, 16])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_countsNoImportFoldPerAddedMockRoot_whenSharedChainBuildsTypeAnotherModuleFulfills(rootCount: Int, chainLength: Int) async throws {
 		let (work, reports, sharingDifferences) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, fulfillsAcrossModules: true)
 		#expect(reports == (0...rootCount).map { MockRootTreeSkipReport(root: "Screen\($0)", outcome: MockRootTreeSkipReport.leftUnbuilt) })
@@ -373,7 +387,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	}
 
 	@Test(arguments: [4, 16])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_asksWhetherEachFileIsOwnOncePerAddedMockRoot_whenSharedChainIsDeclaredInOneFile(chainLength: Int) async throws {
 		// The run answers whether each file its declarations record is one of its own once, before any tree asks, so one
 		// more root adds the answers for its own two files, the root's and its own leaf's, whatever the chain its tree
@@ -393,8 +407,8 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			}
 			// Internal declarations, whose constructions the module checks: a module of public ones checks none.
 			fixture = fixture.map { $0.replacingOccurrences(of: "public ", with: "") }
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) { [fixture] in
 				var filesMade = [URL]()
 				defer {
 					for file in filesMade {
@@ -403,9 +417,8 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 				}
 				return try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 			}
-			continuation.finish()
 			var askCount = 0
-			for await work in stream where work.step == .askingWhetherFileIsOwn {
+			for work in workTotals.recorded where work.step == .askingWhetherFileIsOwn {
 				askCount += work.elementCount
 			}
 			asks.append(askCount)
@@ -415,7 +428,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_asksEachConfigurationFieldArgumentOfItsLabelsDependenciesAlone_whenMockedTypeTakesManyDependencies() async throws {
 		// A mock's node of a type that takes D dependencies, each an argument of its initializer, asks each argument of the
 		// one dependency of its label, so doubling D doubles the asks. Asked of every dependency, each argument was compared
@@ -429,8 +442,8 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 				seamFixtureType(named: "Wide", declarations: leaves),
 			]
 			fixture += (0..<dependencyCount).map { seamFixtureType(named: "Leaf\($0)", declarations: []) }
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) { [fixture] in
 				var filesMade = [URL]()
 				defer {
 					for file in filesMade {
@@ -439,9 +452,8 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 				}
 				return try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 			}
-			continuation.finish()
 			var askCount = 0
-			for await work in stream where work.step == .askingConfigurationFieldArgument {
+			for work in workTotals.recorded where work.step == .askingConfigurationFieldArgument {
 				askCount += work.elementCount
 			}
 			asks.append(askCount)
@@ -451,7 +463,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_asksConfigurationFieldArgumentsOncePerType_whenPublicMockHoldsManyPlaces() async throws {
 		// A public mock whose type builds P places, each a hole its module cannot fill, lays each place out as a child of
 		// the root's body. Each place is a leaf of the type that declares it, so asking whether the place is overridden by
@@ -463,8 +475,8 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 				seamFixtureType(named: "Panel", declarations: (0..<placeCount).map { "@Instantiated let api\($0): any Api\($0)" })
 					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n"),
 			)
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) { [fixture] in
 				var filesMade = [URL]()
 				defer {
 					for file in filesMade {
@@ -473,9 +485,8 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 				}
 				return try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 			}
-			continuation.finish()
 			var askCount = 0
-			for await work in stream where work.step == .askingConfigurationFieldArgument {
+			for work in workTotals.recorded where work.step == .askingConfigurationFieldArgument {
 				askCount += work.elementCount
 			}
 			asks.append(askCount)
@@ -685,6 +696,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	/// The work each loop step does for the mock root added to `rootCount` roots over a chain of `chainLength`, the
 	/// outcomes of the larger module's roots, and each way sharing changed a world in either module
 	/// (`MockWorldSharingReport.differences`).
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func workOfAddedRoot(rootCount: Int, chainLength: Int, isFeatured: Bool, pinsReceiveTwoLevelsAbove: Bool = false, fulfillsAcrossModules: Bool = false, everyLinkReceivesTheme: Bool = false, promotesOwnWrapper: Bool = false, closesRing: Bool = false, buildsSecondChain: Bool = false, themeReceivedInTwoForms: Bool = false) async throws -> ([GenerationWork.Step: Int], [MockRootTreeSkipReport], [String]) {
 		let (workBefore, _, differencesBefore) = try await work(rootCount: rootCount, chainLength: chainLength, isFeatured: isFeatured, pinsReceiveTwoLevelsAbove: pinsReceiveTwoLevelsAbove, fulfillsAcrossModules: fulfillsAcrossModules, everyLinkReceivesTheme: everyLinkReceivesTheme, promotesOwnWrapper: promotesOwnWrapper, closesRing: closesRing, buildsSecondChain: buildsSecondChain, themeReceivedInTwoForms: themeReceivedInTwoForms)
 		let (workAfter, reports, differencesAfter) = try await work(rootCount: rootCount + 1, chainLength: chainLength, isFeatured: isFeatured, pinsReceiveTwoLevelsAbove: pinsReceiveTwoLevelsAbove, fulfillsAcrossModules: fulfillsAcrossModules, everyLinkReceivesTheme: everyLinkReceivesTheme, promotesOwnWrapper: promotesOwnWrapper, closesRing: closesRing, buildsSecondChain: buildsSecondChain, themeReceivedInTwoForms: themeReceivedInTwoForms)
@@ -698,9 +710,10 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	/// The work each loop step does generating `rootCount` roots over a chain of `chainLength`, the roots' outcomes, and
 	/// each way sharing changed a world (`MockWorldSharingReport.differences`). Observing the sharing counts no work: its
 	/// report is made after the loop, from graphs no step counts.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func work(rootCount: Int, chainLength: Int, isFeatured: Bool, pinsReceiveTwoLevelsAbove: Bool = false, fulfillsAcrossModules: Bool = false, everyLinkReceivesTheme: Bool = false, promotesOwnWrapper: Bool = false, closesRing: Bool = false, buildsSecondChain: Bool = false, themeReceivedInTwoForms: Bool = false) async throws -> ([GenerationWork.Step: Int], [MockRootTreeSkipReport], [String]) {
 		let fixture = Self.fixture(rootCount: rootCount, chainLength: chainLength, isFeatured: isFeatured, pinsReceiveTwoLevelsAbove: pinsReceiveTwoLevelsAbove, fulfillsAcrossModules: fulfillsAcrossModules, everyLinkReceivesTheme: everyLinkReceivesTheme, promotesOwnWrapper: promotesOwnWrapper, closesRing: closesRing, buildsSecondChain: buildsSecondChain, themeReceivedInTwoForms: themeReceivedInTwoForms)
-		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
 		let (sharingStream, sharingContinuation) = AsyncStream.makeStream(of: MockWorldSharingReport.self)
 		var filesMade = [URL]()
@@ -708,7 +721,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
 			try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
 				try await MockWorldSharingObservation.$observer.withValue(TaskLocalFunction { sharingContinuation.yield($0) }) {
-					try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+					try await GenerationWork.$observer.withValue(workTotals.observer) {
 						if isFeatured || fulfillsAcrossModules {
 							_ = try await executeSafeDIToolMultiModuleTest(
 								modules: [
@@ -727,11 +740,10 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 				}
 			}
 		}
-		workContinuation.finish()
 		reportContinuation.finish()
 		sharingContinuation.finish()
 		var workByStep = [GenerationWork.Step: Int]()
-		for await work in workStream {
+		for work in workTotals.recorded {
 			workByStep[work.step, default: 0] += work.elementCount
 		}
 		var reports = [MockRootTreeSkipReport]()

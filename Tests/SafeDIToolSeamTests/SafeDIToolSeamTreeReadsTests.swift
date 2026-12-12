@@ -43,7 +43,7 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 	// MARK: Tests
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsParameterLabelsOfFactsWithWorkFlatInModulesOtherDeclarations_whenModuleAddsTypesSeamsTreeDoesNotReach() async throws {
 		// The facts' reads of a seam's parameters read the labels the seam's world reads or binds, never the graph's label
 		// table, which holds the module's labels once its IDs are the module's: so twenty-four types beside the seams, each
@@ -71,8 +71,8 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 				""")
 			}
 			modules[feature] = ModuleFixture(name: modules[feature].name, packageName: modules[feature].packageName, swiftFileContent: modules[feature].swiftFileContent + extraFiles, dependencies: modules[feature].dependencies)
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [modules] in
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) { [modules] in
 				try await executeSafeDIToolMultiModuleTest(
 					modules: modules,
 					integration: .moduleInfo,
@@ -80,9 +80,8 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 					filesToDelete: &filesToDelete,
 				)
 			}
-			continuation.finish()
 			var elements = 0
-			for await counted in stream where counted.step == .readingParameterLabelsOfFacts {
+			for counted in workTotals.recorded where counted.step == .readingParameterLabelsOfFacts {
 				elements += counted.elementCount
 			}
 			work.append(elements)

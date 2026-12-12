@@ -140,6 +140,16 @@ struct FillSignature: Sendable {
 		}
 	}
 
+	/// Whether the fill's function takes no parameter, so a call of it hands nothing.
+	var takesNoParameter: Bool {
+		signatureParts(scopeParameterName: "", typesDeclaredEscaping: []).parameterList.isEmpty
+	}
+
+	/// The type the fill's function returns.
+	var returnType: TypeDescription {
+		signatureParts(scopeParameterName: "", typesDeclaredEscaping: []).returnType
+	}
+
 	/// The fill's function's first line, named `functionName`, then each line binding a value of its case, indented by
 	/// `indent`: what precedes the fill's tree. The function takes its case's values under `scopeParameterName`
 	/// (`FillNames.scopeParameterName(ofFill:)`).
@@ -207,8 +217,9 @@ struct FillSignature: Sendable {
 	/// The fill's function where it calls a shared body (`ScopeGenerator.sharedFillBodyFunction`), whose tree is `place`,
 	/// laid out in the path key's nesting as the statements `tree`, followed by the root functions they hold
 	/// (`rootFunctions`), which the root declares: the call the tree makes of that rule, handed what the tree hands it for
-	/// the fill's form, so the two name the body alike and write the same bytes.
-	func sharedBodyFunction(functionName: String, scopeParameterName: String, indent: String, typesDeclaredEscaping: Set<TypeDescription>, place: GeneratedCode, tree: [GeneratedCode], rootFunctions: [GeneratedCode]) -> GeneratedCode {
+	/// the fill's form, so the two name the body alike and write the same bytes. The body calls `calledFunctionNames`, the
+	/// dispatchers of the calls its tree builds again, so the root declares it at its top only where it declares them there.
+	func sharedBodyFunction(functionName: String, scopeParameterName: String, indent: String, typesDeclaredEscaping: Set<TypeDescription>, place: GeneratedCode, tree: [GeneratedCode], rootFunctions: [GeneratedCode], calledFunctionNames: [String] = []) -> GeneratedCode {
 		let parts = signatureParts(scopeParameterName: scopeParameterName, typesDeclaredEscaping: typesDeclaredEscaping)
 		let bindings = parts.reads.map { GeneratedCode.text("\(indent)let \($0.field.property.label) = \($0.read)") }
 		let trailing: [GeneratedCode] = returnsBoundValue ? [.text(indent + "return \(hole.property.label)")] : []
@@ -249,7 +260,7 @@ struct FillSignature: Sendable {
 			body: FillBodyLayout(leading: [], tree: [.indented(place, by: indent)], pathTree: treeStatements, outerDeclarations: outerDeclarations, trailing: trailing),
 			inPlaceBody: bindings + treeStatements + trailing,
 			isSendable: isSendable,
-			calls: [],
+			calls: calledFunctionNames,
 		)
 	}
 }

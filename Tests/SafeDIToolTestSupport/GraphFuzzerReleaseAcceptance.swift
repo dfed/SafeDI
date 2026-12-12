@@ -57,21 +57,33 @@ struct GraphFuzzerRelease: Hashable, Sendable {
 }
 
 /// A corpus release acceptance draws its graphs from: the base corpus, the seam corpus (`generateDependencyTree`) or the
-/// public mock corpus (`generateMockPublic`), each drawn as the graph fuzzer draws it.
+/// public mock corpus (`generateMockPublic`), each drawn as the graph fuzzer draws it, or the base corpus's graphs drawn
+/// with six or seven types (`base-large`), as the refusal hunts drew the graphs the corpora missed.
 enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	case base
+	case baseLarge = "base-large"
 	case seam
 	case publicMock = "public-mock"
 
 	/// The generator features that draw the corpus's graphs.
 	var features: Set<GraphFuzzerGeneratorFeature> {
 		switch self {
-		case .base:
+		case .base, .baseLarge:
 			[]
 		case .seam:
 			[.generateDependencyTree]
 		case .publicMock:
 			[.generateMockPublic]
+		}
+	}
+
+	/// Whether the corpus draws every graph with six or seven types (`GraphFuzzerGenerator.releaseAcceptanceFixture`).
+	var drawsLargeGraphs: Bool {
+		switch self {
+		case .baseLarge:
+			true
+		case .base, .seam, .publicMock:
+			false
 		}
 	}
 
@@ -81,7 +93,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func forwardedPropertiesSamples(of fixture: GraphFuzzerFixture) -> [DifferentialValueSample] {
 		switch self {
-		case .base:
+		case .base, .baseLarge:
 			GraphFuzzerSampleValues(fixture: fixture, model: GraphFuzzerMockMirrorModel(fixture: fixture)).forwardedPropertiesSamples
 		case .seam:
 			fixture.holeDrawForwardedPropertiesSamples + fixture.forwardedLabelAcrossSeamCallSamples
@@ -445,7 +457,7 @@ enum GraphFuzzerReleaseAcceptance {
 			for seed in seeds {
 				group.addTask {
 					var filesToDelete = [URL]()
-					let fixture = GraphFuzzerGenerator.releaseAcceptanceFixture(forSeed: seed, features: corpus.features)
+					let fixture = GraphFuzzerGenerator.releaseAcceptanceFixture(forSeed: seed, features: corpus.features, drawsLargeGraphs: corpus.drawsLargeGraphs)
 					let olderRun = try await run(older, over: fixture, filesToDelete: &filesToDelete)
 					let currentRun = try await run(current, over: fixture, filesToDelete: &filesToDelete)
 					let classification = classify(older: olderRun, current: currentRun) { fixture.differentialValueProbes(generatedFiles: $0) }

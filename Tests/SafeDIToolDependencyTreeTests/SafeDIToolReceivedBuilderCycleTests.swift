@@ -3220,12 +3220,8 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			            return Panel(screenBuilder: screenBuilder, rowBuilder: rowBuilder)
 			        }
 			        func __safeDI_rowBuilder(screenBuilder: Instantiator<Screen>) -> Row {
-			            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received_)
+			            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)
 			            return Row(panelBuilder: panelBuilder, screenBuilder: screenBuilder)
-			        }
-			        func __safeDI_panelBuilder_received_() -> Panel {
-			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-			            return __safeDI_panelBuilder(screenBuilder: screenBuilder)
 			        }
 			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
 			        let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)
@@ -3268,12 +3264,8 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			            return Panel(screenBuilder: screenBuilder, rowBuilder: rowBuilder, badge: badge)
 			        }
 			        func __safeDI_rowBuilder(screenBuilder: Instantiator<Screen>, badge: LazilyInstantiated<Badge>) -> Row {
-			            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received_)
+			            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)
 			            return Row(panelBuilder: panelBuilder, screenBuilder: screenBuilder, badge: badge)
-			        }
-			        func __safeDI_panelBuilder_received_() -> Panel {
-			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-			            return __safeDI_panelBuilder(screenBuilder: screenBuilder)
 			        }
 			        func __safeDI_badge() -> Badge {
 			            Badge()

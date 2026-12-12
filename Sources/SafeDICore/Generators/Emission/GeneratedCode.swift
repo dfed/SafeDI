@@ -165,6 +165,41 @@ struct GeneratedCode: Sendable {
 		return code
 	}
 
+	/// The records of the places built by a function of their own in `codes`, in the order a walk of the code reads them,
+	/// whose nodes `numbered` holds no number of: read from the levels' storage, so a place's record is copied only where it
+	/// is returned and no `node` is built (`TypeKeyLayout.shapeNumber(of:)` asks it of each body it numbers).
+	static func builtPlaceRecords(in codes: [GeneratedCode], numberedOtherThan numbered: [PlanNode: Int]) -> [BuiltPlaceRecord] {
+		var pending = [BuiltPlaceRecord]()
+		var stack = Array(codes.reversed())
+		while let code = stack.popLast() {
+			switch code.storage {
+			case .text:
+				break
+			case let .children(children):
+				switch children.kind {
+				case .place:
+					if let node = children.builtNode {
+						if numbered[node] == nil, case let .built(built) = children.placeRecord {
+							pending.append(built)
+						}
+					} else {
+						stack.append(children.codes[0])
+					}
+				case .sequence, .lines, .indented, .rootFunction, .sendableFunction, .omittingRootFunctions:
+					stack.append(contentsOf: children.codes.reversed())
+				}
+			}
+		}
+		return pending
+	}
+
+	/// The pieces of this level where it is a sequence (`Node.sequence`), else `nil`: read from its storage, with no
+	/// `node` built, since a place's `node` copies its record.
+	var sequencePieces: [GeneratedCode]? {
+		guard case let .children(children) = storage, case .sequence = children.kind else { return nil }
+		return children.codes
+	}
+
 	/// What this level of the plan is.
 	var node: Node {
 		switch storage {
@@ -184,6 +219,42 @@ struct GeneratedCode: Sendable {
 				.rootFunction(record, inPlace: children.codes[0])
 			case .sendableFunction:
 				.sendableFunction(children.codes[0])
+			case let .omittingRootFunctions(names):
+				.omittingRootFunctions(children.codes[0], named: names)
+			}
+		}
+	}
+
+	/// What `GeneratedCodeWriter` writes of this level, its `node` but that a place and a `@Sendable` function's body are
+	/// their code alone: writing builds no place's plan, whose record is large to copy.
+	fileprivate enum Written {
+		case text(String)
+		case sequence([GeneratedCode])
+		case lines([GeneratedCode])
+		case indented(GeneratedCode, by: String)
+		case code(GeneratedCode)
+		case rootFunction(RootFunctionRecord, inPlace: GeneratedCode)
+		case omittingRootFunctions(GeneratedCode, named: Set<String>)
+	}
+
+	/// What `GeneratedCodeWriter` writes of this level (`Written`).
+	fileprivate var written: Written {
+		switch storage {
+		case let .text(text):
+			.text(text)
+		case let .children(children):
+			switch children.kind {
+			case .sequence:
+				.sequence(children.codes)
+			case .lines:
+				.lines(children.codes)
+			case let .indented(indentation):
+				.indented(children.codes[0], by: indentation)
+			case .place,
+			     .sendableFunction:
+				.code(children.codes[0])
+			case let .rootFunction(record):
+				.rootFunction(record, inPlace: children.codes[0])
 			case let .omittingRootFunctions(names):
 				.omittingRootFunctions(children.codes[0], named: names)
 			}
@@ -238,6 +309,11 @@ struct GeneratedCode: Sendable {
 			}
 			slot = DeferredReleaseSlot(codes)
 			recordSlot = DeferredReleaseSlot(record.map { [$0] } ?? [])
+			builtNode = if case let .built(built) = record {
+				built.node
+			} else {
+				nil
+			}
 		}
 
 		let kind: Kind
@@ -247,6 +323,10 @@ struct GeneratedCode: Sendable {
 		var codes: [GeneratedCode] {
 			slot.value
 		}
+
+		/// The node of a built place's record (`BuiltPlaceRecord.node`), read without copying the record; `nil` for any other
+		/// level.
+		let builtNode: PlanNode?
 
 		/// A place's record: a place level is made with one (`GeneratedCode.place(_:)`), held at the first index of its slot.
 		var placeRecord: PlaceRecord {
@@ -317,7 +397,7 @@ private struct GeneratedCodeWriter {
 		while let next = work.popLast() {
 			switch next {
 			case let .code(code):
-				switch code.node {
+				switch code.written {
 				case let .text(text):
 					write(text)
 				case let .sequence(pieces):
@@ -340,8 +420,8 @@ private struct GeneratedCodeWriter {
 						work.append(.endOfLevel)
 						work.append(.code(code))
 					}
-				case let .place(plan):
-					work.append(.code(plan.code))
+				case let .code(code):
+					work.append(.code(code))
 				case let .rootFunction(record, inPlace):
 					if !omittedRootFunctionNames.contains(where: { $0.contains(record.name) }) {
 						work.append(.code(inPlace))
@@ -349,8 +429,6 @@ private struct GeneratedCodeWriter {
 						// The root declares the body at its top, which the fill calls.
 						work.append(.code(function.call))
 					}
-				case let .sendableFunction(code):
-					work.append(.code(code))
 				case let .omittingRootFunctions(code, names):
 					omittedRootFunctionNames.append(names)
 					work.append(.endOfOmission)

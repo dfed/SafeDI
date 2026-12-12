@@ -839,13 +839,14 @@ struct SeamSiteWalk {
 	/// (`ScopeGenerator.fillCaseKey(of:)`), as `Scope` names a call's fills.
 	private mutating func fillEmitsCode(atEdge edgeIndex: Int32, of declaration: DeclarationID, above: RouteAbove) -> Bool {
 		let holes = fillHoles(ofCall: declaration)
-		let scope = world.graph.nodes[Int(declaration)].scope
-		let fillOrdinal = Int(edgeIndex) - scope.propertiesToGenerate.count
+		let targets = world.edges(from: declaration)
+		// A call's fill edges follow its property edges, which hold each property once (`TypeFactsDeclaration.edges`).
+		let propertyEdgeCount = targets.count - holes.count
+		let fillOrdinal = Int(edgeIndex) - propertyEdgeCount
 		guard holes.indices.contains(fillOrdinal) else { return true }
 		let caseKey = ScopeGenerator.fillCaseKey(of: holes[fillOrdinal])
-		let targets = world.edges(from: declaration)
 		for earlier in 0..<fillOrdinal where holes[earlier].enumPlace != nil {
-			let earlierTarget = targets[targets.startIndex + scope.propertiesToGenerate.count + earlier]
+			let earlierTarget = targets[targets.startIndex + propertyEdgeCount + earlier]
 			guard above.fillsTakenAbove[earlierTarget] == nil, ScopeGenerator.fillCaseKey(of: holes[earlier]) == caseKey else { continue }
 			return false
 		}
@@ -884,7 +885,6 @@ struct SeamSiteWalk {
 	func filledHole(ofEdge level: SeamPlacesLevelID) -> SeamSignature.Hole? {
 		let declaration = world.declaration(of: level.variant)
 		let scope = world.graph.nodes[Int(declaration)].scope
-		let propertyCount = scope.propertiesToGenerate.count
 		let fills = scope.holeArguments.compactMap { argument -> SeamSignature.Hole? in
 			switch argument {
 			case let .fill(hole, _, _):
@@ -893,7 +893,8 @@ struct SeamSiteWalk {
 				nil
 			}
 		}
-		let fillIndex = Int(level.edge) - propertyCount
+		// The scope's fill edges follow its property edges, which hold each property once (`TypeFactsDeclaration.edges`).
+		let fillIndex = Int(level.edge) - (world.edges(from: declaration).count - fills.count)
 		return fills.indices.contains(fillIndex) ? fills[fillIndex] : nil
 	}
 

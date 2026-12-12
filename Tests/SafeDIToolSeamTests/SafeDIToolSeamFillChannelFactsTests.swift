@@ -99,6 +99,32 @@ struct SafeDIToolSeamFillChannelFactsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsCallersValueBeforeTheCall_whenFillOfSeamCalledInsideAnotherFillReadsIt() async throws {
+		// `Root` calls `Office`, whose hole `screen` `LiveScreen` fills; `LiveScreen` calls `Panel`, whose hole `api`
+		// `DefaultApi` fills, and `DefaultApi` receives `token`, which only `Root` declares. `Root` declares `office` first,
+		// yet builds `token` before it, as the tree does, so the inner fill's function can capture it.
+		let report = try await rootReport(of: [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Api {}",
+				"public protocol Screen {}",
+				seamFixtureType(named: "Token", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated public let api: any Api"]),
+				seamFixtureType(named: "Office", isSeam: true, declarations: ["@Instantiated public let screen: any Screen"]),
+			]),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultApi", fulfilling: "Api", declarations: ["@Received public let token: Token"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveScreen", fulfilling: "Screen", declarations: ["@Instantiated public let panel: Panel"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let office: Office", "@Instantiated public let token: Token"]),
+			].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		])
+
+		let root = report.nodes[0]
+		let positionByLabel = Dictionary(uniqueKeysWithValues: zip(root.edges, root.edgeFacts).map { (report.nodes[$0].label, $1.buildPosition) })
+		#expect(positionByLabel == ["token": 0, "office": 1], "\(positionByLabel)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_stopsFillsReadsOfFieldsAtTheCall_whenFillReceivesValueTheSeamsTreeDeclaresBeforeThePlace() async throws {
 		// `LiveService` receives `session`, which `Home` declares before both places: each fill binds it as a field, so
 		// neither the call nor `Root` reads it from above, and each fill's own read of its place's label is the caller's.

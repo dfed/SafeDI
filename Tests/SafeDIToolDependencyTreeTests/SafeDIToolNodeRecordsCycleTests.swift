@@ -1235,17 +1235,18 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_joinsCapturesOncePerClass_whenChainOfClassesReachesLoopMembersReceivedFunction() async throws {
 		// A chain of screens, each opening the next through an `Instantiator`, above the `Flow` of the cell before, whose
 		// `_received` function each screen's function reaches. What the functions a class reaches capture is joined once per
-		// class and call, so the work grows with the chain: 70 at 20 screens and 130 at 40. Walked from each class of the
-		// chain, it read the chain's calls once per class, growing with the square of its length.
+		// class and call, so the work grows with the chain: 49 at 20 screens and 89 at 40 (a callee's set leaves out the
+		// statements each call of it binds). Walked from each class of the chain, it read the chain's calls once per class,
+		// growing with the square of its length.
 		var totals = [Int]()
 		for chainLength in [20, 40] {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let workTotals = GenerationWorkTotals()
 			let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await GenerationWork.$observer.withValue(workTotals.observer) {
 					try await executeSafeDIToolTest(
 						swiftFileContent: Self.chainAboveLoopMembersReceivedFunction(chainLength: chainLength),
 						buildSwiftOutputDirectory: true,
@@ -1255,15 +1256,14 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 					)
 				}
 			}
-			continuation.finish()
 			var total = 0
-			for await work in stream where work.step == .joiningCapturesOfCalledFunctions {
+			for work in workTotals.recorded where work.step == .joiningCapturesOfCalledFunctions {
 				total += work.elementCount
 			}
 			totals.append(total)
 			#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 		}
-		#expect(totals == [70, 130])
+		#expect(totals == [49, 89])
 	}
 
 	@Test
@@ -2493,7 +2493,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_solvesTheCycleFunctionsOfARootOnce_whenTwinsPartitionTheCycleApartBeneathLayersOfScreens() async throws {
 		// Each screen of a layer instantiates both screens of the next and holds an `Instantiator` of the first screen of the
 		// layer above, and each last-layer screen instantiates `TwinFirst`, whose `LazilyInstantiated<Model>` and
@@ -2505,7 +2505,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_walksNoCycleFunctionBody_whenTwinsPartitionTheCycleApartBeneathLayersOfScreensAndNothingIsReceived() async throws {
 		// The growth check's `LST` row: the shape above where no type receives anything, so every cycle function's
 		// parameters are empty and none is solved. Solving them walked every place of every function, which grew with the
@@ -2515,7 +2515,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_solvesTheCycleFunctionsOfARootOnce_whenRootAlsoBuildsReceiverOfLabelInFormNoParameterPassesBesideIt() async throws {
 		// The shape above where the root also builds `Bystander`, outside the cycle, which receives `tag` only if available
 		// as a `LazilyInstantiated<Tag>?`: beside `Model`'s `Tag`, a form one parameter may not pass, so the root solves the
@@ -2527,12 +2527,12 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	/// The work of `walkingCycleFunctionBodies` in a run over `screensOverTwinCycle(layerCount:modelReceivesTag:)` for each
 	/// of `layerCounts`.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func cycleFunctionBodyWork(layerCounts: [Int], modelReceivesTag: Bool, rootBuildsBystander: Bool = false) async throws -> [Int: Int] {
 		var work = [Int: Int]()
 		for layerCount in layerCounts {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolTest(
 					swiftFileContent: [Self.screensOverTwinCycle(layerCount: layerCount, modelReceivesTag: modelReceivesTag, rootBuildsBystander: rootBuildsBystander)],
 					buildSwiftOutputDirectory: true,
@@ -2541,8 +2541,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 					skipCompileVerification: true,
 				)
 			}
-			continuation.finish()
-			for await counted in stream where counted.step == .walkingCycleFunctionBodies {
+			for counted in workTotals.recorded where counted.step == .walkingCycleFunctionBodies {
 				work[layerCount, default: 0] += counted.elementCount
 			}
 		}
@@ -3040,12 +3039,8 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			            return Hub(cardMaker: cardMaker, anyPanelBuilder: anyPanelBuilder)
 			        }
 			        func __safeDI_anyPanelBuilder() -> Panel {
-			            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder_received_)
+			            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder_received)
 			            return Panel(pageBuilder: pageBuilder)
-			        }
-			        func __safeDI_pageBuilder_received_() -> Page {
-			            let cardBuilder = Instantiator<Card>(__safeDI_cardBuilder)
-			            return __safeDI_pageBuilder(cardBuilder: cardBuilder)
 			        }
 			        func __safeDI_cardBuilder() -> Card {
 			            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder_received)
@@ -3229,6 +3224,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_foldsEachVariantsParametersOnce_whenRootHoldsGrowingNumberOfCyclesWhoseMemberIsBuiltTwoWays() async throws {
 		// Each family is the shape of `generate_passesValueBuiltAboveCall_whenCycleMemberBuiltTwoWaysReceivesItOnlyIfAvailable`:
 		// the root builds a member of a cycle both outside it and through it, and a member reads it only if available.
@@ -3248,11 +3244,13 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		}
 		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
 		// Linear in the families: each variant's parameters are folded once, and the callers of each variant whose tree reads
-		// a label from above are asked once, however many calls and places ask for them.
-		#expect(workByFamilyCount == [1_150, 2_300, 4_600, 9_200])
+		// a label from above are asked once, however many calls and places ask for them. Each body whose calls pass `nil` has
+		// its calls indexed by callee once, the root's two calls a family among them.
+		#expect(workByFamilyCount == [1_251, 2_501, 5_001, 10_001])
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_joinsEachVariantsUnansweredLabelsOnce_whenRootHoldsGrowingNumberOfCyclesWhoseBetweenDeclarationIsOfAnotherForm() async throws {
 		// Each family is the shape of `generate_passesNilToOptionalParameter_whenNearestDeclarationOfLabelIsOfAnotherForm`:
 		// `Detail` closes the cycle on `Screen`'s place, and `Screen`'s function takes `mark`, which `Flow` declares between
@@ -3275,6 +3273,72 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
 		// Linear in the families: each variant's labels are joined once, however many calls and places ask for them.
 		#expect(workByFamilyCount == [100, 200, 400, 800])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsEachTypesReceivesOfOwnLabelOnce_whenRootHoldsGrowingNumberOfCyclesThroughTypeReceivingItsOwnLabel() async throws {
+		// Each family is the shape of `generate_passesWhatReceiveOfOwnLabelReads_whenCycleBuildsTypeAgainBeneathItsErasedReceiveOfThatLabel`:
+		// `Screen` receives `screen` only if available under its own label, and its `Detail` builds it again, so every body
+		// of the cycle's functions asks whether that receive is a nearest declaration of the label.
+		var workByFamilyCount = [Int]()
+		var laidOutByFamilyCount = [[Bool]]()
+		for familyCount in [50, 100, 200, 400] {
+			let (work, reports) = try await Self.countingWork(of: .findingReceivesOfOwnLabel, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.ownLabelReceiveFamilies(count: familyCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			workByFamilyCount.append(work)
+			laidOutByFamilyCount.append(reports.map(\.isLaidOutFromNodeRecords))
+		}
+		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
+		// Linear in the families: each record's properties are read once, when the record is made, however many bodies ask about its receive.
+		#expect(workByFamilyCount == [552, 1_102, 2_202, 4_402])
+	}
+
+	/// A root that builds `count` families of a cycle `Screen -> Detail -> Screen` beneath a `Flow` and beside the root's
+	/// own `Screen`, whose `Screen` receives its own label only if available, erased.
+	private static func ownLabelReceiveFamilies(count: Int) -> String {
+		var rootProperties = [(label: String, type: String)]()
+		var families = "public protocol Displayable {}\n"
+		for family in 0..<count {
+			rootProperties.append((label: "flowx\(family)", type: "Flowx\(family)"))
+			rootProperties.append((label: "screenx\(family)", type: "Screenx\(family)"))
+			families += """
+			@Instantiable public final class Flowx\(family): Instantiable {
+			    @Instantiated let screenBuilder: Instantiator<Screenx\(family)>
+			    public init(screenBuilder: Instantiator<Screenx\(family)>) { self.screenBuilder = screenBuilder }
+			}
+			@Instantiable public final class Screenx\(family): Instantiable, Displayable {
+			    @Instantiated let detailBuilder: Instantiator<Detailx\(family)>
+			    @Received(fulfilledByDependencyNamed: "screenx\(family)", ofType: Screenx\(family).self, onlyIfAvailable: true) let screenx\(family): (any Displayable)?
+			    public init(detailBuilder: Instantiator<Detailx\(family)>, screenx\(family): (any Displayable)?) { self.detailBuilder = detailBuilder; self.screenx\(family) = screenx\(family) }
+			}
+			@Instantiable public final class Detailx\(family): Instantiable {
+			    @Instantiated let screenBuilder: Instantiator<Screenx\(family)>
+			    public init(screenBuilder: Instantiator<Screenx\(family)>) { self.screenBuilder = screenBuilder }
+			}
+
+			"""
+		}
+		return Self.root(holding: rootProperties) + families
+	}
+
+	/// A root that instantiates each of `rootProperties`.
+	private static func root(holding rootProperties: [(label: String, type: String)]) -> String {
+		let declarations = rootProperties.map { "    @Instantiated let \($0.label): \($0.type)\n" }.joined()
+		let parameters = rootProperties.map { "\($0.label): \($0.type)" }.joined(separator: ", ")
+		let assignments = rootProperties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")
+		return """
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		\(declarations)    public init(\(parameters)) { \(assignments) }
+		}
+
+		"""
 	}
 
 	/// A root that builds `count` families of a cycle `Screen -> Flow -> Detail -> Screen`, whose `Flow` forwards
@@ -3318,6 +3382,95 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	/// A root that builds `count` families of a cycle `T0 -> T2 -> T1 -> T0`, each holding its `T2` outside the cycle and
 	/// its `T0` through it, whose `T1` receives that `T2` only if available.
+	@Test(arguments: [
+		TwinsLabelsGrowth(familyCount: 50, depth: 1, labelCount: 1, closesOnEveryLink: false, expectedWork: 600),
+		TwinsLabelsGrowth(familyCount: 100, depth: 1, labelCount: 1, closesOnEveryLink: false, expectedWork: 1_200),
+		TwinsLabelsGrowth(familyCount: 50, depth: 2, labelCount: 1, closesOnEveryLink: false, expectedWork: 800),
+		TwinsLabelsGrowth(familyCount: 50, depth: 4, labelCount: 1, closesOnEveryLink: false, expectedWork: 1_200),
+		TwinsLabelsGrowth(familyCount: 50, depth: 1, labelCount: 2, closesOnEveryLink: false, expectedWork: 600),
+		TwinsLabelsGrowth(familyCount: 50, depth: 1, labelCount: 4, closesOnEveryLink: false, expectedWork: 600),
+		TwinsLabelsGrowth(familyCount: 10, depth: 4, labelCount: 1, closesOnEveryLink: true, expectedWork: 240),
+		TwinsLabelsGrowth(familyCount: 10, depth: 8, labelCount: 1, closesOnEveryLink: true, expectedWork: 400),
+		TwinsLabelsGrowth(familyCount: 10, depth: 16, labelCount: 1, closesOnEveryLink: true, expectedWork: 720),
+		TwinsLabelsGrowth(familyCount: 10, depth: 16, labelCount: 16, closesOnEveryLink: true, expectedWork: 720),
+	])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_foldsTwinsLabelsTakenBetweenLinearlyInWhatEachFamilyDeclares_whenFamiliesDepthOrLabelsGrow(growth: TwinsLabelsGrowth) async throws {
+		// Each family is the shape of `generate_passesRootsValueToTypeBuiltAgainThroughLazyCycle_whenTypeClosedOnIsFirstBuiltBeneathTheValueBeingBuilt`,
+		// with `depth` types between `T5` and the lazy `T1` that closes on the `T1` its `T2` builds, `labelCount` labels the
+		// root builds that `T5` receives only if available, and, where it closes on every link, a lazy hop back to each type of
+		// the chain, so that `depth` variants are closed on with up to `depth` variants between each.
+		let (work, reports) = try await Self.countingWork(of: .foldingTwinsLabelsTakenBetween, filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [Self.twinClosedBeneathValueBeingBuiltFamilies(growth)],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				skipCompileVerification: true,
+			)
+		}
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		// Linear in what the families declare: each variant's facts are folded once, and each variant closed on from beneath
+		// a twin meets the variants between it and the call once, with the labels of each it unions or intersects.
+		#expect(work == growth.expectedWork)
+	}
+
+	struct TwinsLabelsGrowth: CustomTestStringConvertible, Sendable {
+		let familyCount: Int
+		let depth: Int
+		let labelCount: Int
+		/// Whether the chain's last type also builds each type of the chain again lazily, so that a call closes on each.
+		let closesOnEveryLink: Bool
+		/// The work counted for this growth, measured: linear in the families and in the depth, and flat in the labels.
+		let expectedWork: Int
+
+		var testDescription: String {
+			"\(familyCount) families, depth \(depth), \(labelCount) labels\(closesOnEveryLink ? ", closing on every link" : "")"
+		}
+	}
+
+	/// A root that builds `growth.familyCount` families of `T2 -> T1 -> T5 -> C0 -> … -> T1`: the root holds each family's
+	/// `T2` by value, a builder of its `T5` and its `labelCount` values `Lj`; `T5` receives the `T2` and each `Lj` only if
+	/// available and builds a chain of `depth` types, the last of which builds the family's `T1` again lazily, and each other
+	/// type of the chain too where `closesOnEveryLink`, whose links are then builders.
+	private static func twinClosedBeneathValueBeingBuiltFamilies(_ growth: TwinsLabelsGrowth) -> String {
+		var rootProperties = [(label: String, type: String)]()
+		var families = ""
+		func type(_ name: String, _ properties: [(attribute: String, label: String, type: String)]) -> String {
+			"""
+			@Instantiable public final class \(name): Instantiable {
+			\(properties.map { "    \($0.attribute) let \($0.label): \($0.type)\n" }.joined())    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) { \(properties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")) }
+			}
+
+			"""
+		}
+		for family in 0..<growth.familyCount {
+			let suffix = "x\(family)"
+			rootProperties += [(label: "v5Builder\(suffix)", type: "Instantiator<T5\(suffix)>"), (label: "v2\(suffix)", type: "T2\(suffix)")]
+			rootProperties += (0..<growth.labelCount).map { (label: "l\($0)\(suffix)", type: "L\($0)\(suffix)") }
+			families += type("T1\(suffix)", [(attribute: "@Instantiated", label: "v5Builder\(suffix)", type: "Instantiator<T5\(suffix)>")])
+			families += type("T2\(suffix)", [(attribute: "@Instantiated", label: "v1\(suffix)", type: "T1\(suffix)")])
+			families += type("T5\(suffix)", [(attribute: "@Received(onlyIfAvailable: true)", label: "v2\(suffix)", type: "T2\(suffix)?")]
+				+ (0..<growth.labelCount).map { (attribute: "@Received(onlyIfAvailable: true)", label: "l\($0)\(suffix)", type: "L\($0)\(suffix)?") }
+				+ [(attribute: "@Instantiated", label: "c0\(suffix)", type: "C0\(suffix)")])
+			for link in 0..<growth.depth {
+				// A chain the last type closes on at every link is linked by builders, which break each of its cycles.
+				let next = if link + 1 < growth.depth {
+					growth.closesOnEveryLink
+						? [(attribute: "@Instantiated", label: "c\(link + 1)Builder\(suffix)", type: "Instantiator<C\(link + 1)\(suffix)>")]
+						: [(attribute: "@Instantiated", label: "c\(link + 1)\(suffix)", type: "C\(link + 1)\(suffix)")]
+				} else {
+					[(attribute: "@Instantiated", label: "v1\(suffix)", type: "LazilyInstantiated<T1\(suffix)>")]
+						+ (growth.closesOnEveryLink ? (0..<link).map { (attribute: "@Instantiated", label: "lc\($0)\(suffix)", type: "LazilyInstantiated<C\($0)\(suffix)>") } : [])
+				}
+				families += type("C\(link)\(suffix)", next)
+			}
+			for label in 0..<growth.labelCount {
+				families += "@Instantiable public final class L\(label)\(suffix): Instantiable {\n    public init() {}\n}\n\n"
+			}
+		}
+		return type("Root", rootProperties.map { (attribute: "@Instantiated", label: $0.label, type: $0.type) }).replacingOccurrences(of: "@Instantiable public final class Root", with: "@Instantiable(isRoot: true) public final class Root") + families
+	}
+
 	private static func twoWaysFamilies(count: Int) -> String {
 		var rootProperties = [(label: String, type: String)]()
 		var families = ""
@@ -3355,18 +3508,18 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		""" + families
 	}
 
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private static func countingWork(
 		of step: GenerationWork.Step,
 		filesToDelete: inout [URL],
 		_ body: (inout [URL]) async throws -> some Any,
 	) async throws -> (Int, [NodeRecordsReport]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		let (_, reports) = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		let workTotals = GenerationWorkTotals()
+		let (_, reports) = try await GenerationWork.$observer.withValue(workTotals.observer) {
 			try await layingOutRoots(filesToDelete: &filesToDelete, body)
 		}
-		continuation.finish()
 		var work = 0
-		for await counted in stream where counted.step == step {
+		for counted in workTotals.recorded where counted.step == step {
 			work += counted.elementCount
 		}
 		return (work, reports)

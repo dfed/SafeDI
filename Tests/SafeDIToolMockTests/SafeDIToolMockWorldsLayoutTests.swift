@@ -270,7 +270,7 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 
 	/// The worlds walked for rows: every root that is no one call of its own home, never a homed one.
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_walksOnlyWorldsWithoutOwnHome_whenRootsOrChainsGrow() async throws {
 		var counts = [Int]()
 		for rootCount in [2, 4, 8] {
@@ -285,7 +285,7 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 	/// The roots named: one per world laid out, as the worlds walked, and none whose world is left out of the rows, which is
 	/// one call of its own type's home with no names.
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_namesOnlyWorldsLaidOut_whenRootsOrChainsGrow() async throws {
 		var counts = [[Int]]()
 		for fixture in [2, 4, 8].map({ Self.rootsFixture(rootCount: $0) }) + [4, 8, 16].map({ Self.chainFixture(linkCount: $0) }) {
@@ -298,7 +298,7 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 	/// declaration in the rows graph. Only the roots laid out read theirs, each a root whose type the rows graph does not
 	/// build, refused for want of that fact; the rows graph is folded once for the module.
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsNoTopGraphForWorldLeftOut_whenRootsOrChainsGrow() async throws {
 		var counts = [[Int]]()
 		for fixture in [2, 4, 8].map({ Self.rootsFixture(rootCount: $0) }) + [4, 8, 16].map({ Self.chainFixture(linkCount: $0) }) {
@@ -312,7 +312,7 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 	/// is no candidate (`MockWorldsCandidacy.Reason.sendableConfiguration`); every world is
 	/// laid out in one round and walked once, as the pre-pass walked them before any world was left out.
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_walksEveryWorldOnceInOneRound_whenModuleWritesNoHome() async throws {
 		let fixture = Self.rootsFixture(rootCount: 4, featureType: "SendableInstantiator<Feature>")
 		let (output, report) = try await layout(of: fixture)
@@ -625,7 +625,7 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 	/// `fake()`, which returns that type and is passed none of `Feature`'s dependencies, so the rows graph builds the type
 	/// only with other children than its root's (`MockWorldsCandidacy.Reason.rootsDeclarationNotShared`).
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_laysOutWorldForWantOfFact_whenOtherWorldsBuildRootsTypeWithHandWrittenMockPassedNoDependency() async throws {
 		let fixture = Self.homedFeatureFixture(screenProperty: "feature: any FeatureProtocol", feature: """
 		@Instantiable(fulfillingAdditionalTypes: [FeatureProtocol.self], generateMock: true)
@@ -1629,27 +1629,26 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 
 	/// The worlds the module's mock generation walks for rows (`GenerationWork.Step.walkingMockWorldsForRows`) in one
 	/// generation of `fixture`.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func worldsWalked(in fixture: [String]) async throws -> Int {
 		try await work(of: .walkingMockWorldsForRows, in: fixture)
 	}
 
 	/// The work the module's mock generation counts in `step` in one generation of `fixture`.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func work(of step: GenerationWork.Step, in fixture: [String]) async throws -> Int {
 		try await work(of: [step], in: fixture)[0]
 	}
 
 	/// The work the module's mock generation counts in each of `steps` in one generation of `fixture`.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func work(of steps: [GenerationWork.Step], in fixture: [String]) async throws -> [Int] {
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		let workTotals = GenerationWorkTotals()
+		try await GenerationWork.$observer.withValue(workTotals.observer) {
 			_ = try await layout(of: fixture, skipsCompileVerification: true)
 		}
-		continuation.finish()
 		var counts = [Int](repeating: 0, count: steps.count)
-		for await counted in stream {
+		for counted in workTotals.recorded {
 			if let index = steps.firstIndex(of: counted.step) {
 				counts[index] += counted.elementCount
 			}

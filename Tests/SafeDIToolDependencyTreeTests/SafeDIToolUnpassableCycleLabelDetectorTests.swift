@@ -136,7 +136,7 @@ struct SafeDIToolUnpassableCycleLabelDetectorTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_walksNoCycleFunctionBody_whenLayersOfScreensOpeningScreenAboveCloseOverTwinCycleNoTypeReceivesFrom() async throws {
 		// Each screen below the first layer opens the first screen of the layer above it, so the paths through the layers
 		// grow by a factor with each layer, and each last-layer screen builds `TwinFirst`, beneath which `model` is declared
@@ -145,17 +145,16 @@ struct SafeDIToolUnpassableCycleLabelDetectorTests: ~Copyable {
 		// paths.
 		var workByLayerCount = [Int]()
 		for layerCount in [3, 4, 5] {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await executeSafeDIToolTest(
 					swiftFileContent: [Self.screensOpeningScreenAboveOverTwinCycle(layerCount: layerCount)],
 					buildSwiftOutputDirectory: true,
 					filesToDelete: &filesToDelete,
 				)
 			}
-			continuation.finish()
 			var work = 0
-			for await counted in stream where counted.step == .walkingCycleFunctionBodies {
+			for counted in workTotals.recorded where counted.step == .walkingCycleFunctionBodies {
 				work += counted.elementCount
 			}
 			workByLayerCount.append(work)

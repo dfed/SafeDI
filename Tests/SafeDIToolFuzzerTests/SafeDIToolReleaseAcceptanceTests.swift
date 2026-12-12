@@ -191,13 +191,21 @@ struct SafeDIToolReleaseAcceptanceTests {
 		"2.4.1": [
 			ListedSeed(corpus: .seam, seed: 1_849, kind: .exemption, verdictClass: .valuesDiffer, reason: callersNearestDeclarationReason),
 		],
+		"2.4.6": [
+			ListedSeed(corpus: .base, seed: 2_675, kind: .knownBreak, verdictClass: .valuesDiffer, reason: freshOrSharedInstantiatorOfOneFunctionReason),
+			ListedSeed(corpus: .base, seed: 4_738, kind: .knownBreak, verdictClass: .valuesDiffer, reason: freshOrSharedInstantiatorOfOneFunctionReason),
+			ListedSeed(corpus: .seam, seed: 391, kind: .beyondComparator, verdictClass: .valuesNotCompared, reason: beyondComparatorReason),
+			ListedSeed(corpus: .seam, seed: 1_311, kind: .beyondComparator, verdictClass: .valuesNotCompared, reason: beyondComparatorReason),
+		],
 	]
 
 	/// #892: a mock passes `nil`, as production does, to a receive only if available of the other `LazilyInstantiated`
 	/// kind beside a required wrapper of the same instance, where 2.3.0's mock handed it a wrapper it made.
 	/// Seam seeds 391 and 1311, whose `Root0()` spends even a graph's own traversals through chains of hole draws that
 	/// re-enter `HoleSeam` (`HoleLoop`, `HoleDeep`, and `HoleInner2` or `HoleRelay` and `HolePing`) on both releases, as the
-	/// seam corpus's known issue of them says.
+	/// seam corpus's known issue of them says. Listed against 2.4.6 only once the value harness kit, whose probes walk
+	/// each value a bounded number of times, found both graphs' values and creation order equal to 2.4.5's in both of its
+	/// modes, 63 to 70 probes each.
 	static let beyondComparatorReason = "the comparator cannot describe the graph's values within its isolated traversal budget"
 
 	static let mockPassesNilAsProductionDoesReason = "#892, a 2.3.0 mock defect fixed and release-noted"
@@ -219,37 +227,67 @@ struct SafeDIToolReleaseAcceptanceTests {
 	static let lazyValueCreatedAtFirstReadInSharedBuilderReason = "#945 (2.3.4), not release-noted: a lazy value a shared builder function reads is created at its first read there, where 2.3.0 created it at the call; values equal, creation order only"
 
 	/// Base seeds 2675 and 4738 build an `Instantiator` of one type under a label and its alias. This tree makes a new
-	/// `Instantiator` where 2.3.0 hands on the root's (2675, `t1BuilderAlias`), or hands on one where 2.3.0 makes another
-	/// (4738, `t5BuilderAlias`). Both wrap the same function over the same captures, so every value they build is equal;
-	/// each seed's only difference is that builder's identity.
-	static let freshOrSharedInstantiatorOfOneFunctionReason = "a new or a shared Instantiator over the same function and captures, where 2.3.0 shares or makes another; values equal, builder identity only"
+	/// `Instantiator` where 2.3.0 and 2.4.6 hand on the root's (2675, `t1BuilderAlias`), or hands on one where they make
+	/// another (4738, `t5BuilderAlias`). Both wrap the same function over the same captures, so every value they build is
+	/// equal; each seed's only difference is that builder's identity.
+	static let freshOrSharedInstantiatorOfOneFunctionReason = "a new or a shared Instantiator over the same function and captures, where 2.3.0 and 2.4.6 share or make another; values equal, builder identity only"
 
 	static let callersNearestDeclarationReason = "a 2.4.1 defect fixed: a seam call’s fill read the root’s declaration of a value the caller declares again"
 
 	@Test(arguments: GraphFuzzerReleaseAcceptanceCorpus.allCases)
-	func releaseAcceptanceFixture_drawsTheCorpusGraphWithoutFeaturesOlderReleaseRejects_whenDrawnForComparison(corpus: GraphFuzzerReleaseAcceptanceCorpus) {
-		// 2.3.0 rejects `@Instantiated(onlyIfAvailable: true)`, erased or not, and the `@Instantiable` actors
-		// `addingActorArgumentShapes` draws, every release rejects the shapes `addingPlaceStoodForShapes` draws, every
-		// release before the fix wrote a call that does not compile for `addingNestedFillHoleShapes`' unfilled gadget, and
-		// every release before the fix rejects the ring `addingSeamRingShapes` draws, so a graph drawing any of them would
-		// be class A, compared by nothing.
-		func drawsFeatureOlderReleaseRejects(_ fixture: GraphFuzzerFixture) -> Bool {
+	func releaseAcceptanceFixture_drawsTheCorpusGraphWithoutShapesLastReleaseRejects_whenDrawnForComparison(corpus: GraphFuzzerReleaseAcceptanceCorpus) {
+		// Every release rejects the shapes `addingPlaceStoodForShapes` draws, and every release before the fix, 2.4.6 among
+		// them, rejects the ring `addingSeamRingShapes` draws, so a graph drawing either would be class A, compared by
+		// nothing. `@Instantiated(onlyIfAvailable: true)` and `@Instantiable` actors, which the last release accepts, are drawn.
+		func drawsShapeLastReleaseRejects(_ fixture: GraphFuzzerFixture) -> Bool {
 			let text = fixture.swiftFileContent.joined(separator: "\n")
-			return text.range(of: #"@Instantiated\([^)]*onlyIfAvailable: true"#, options: .regularExpression) != nil || text.range(of: #"actor \w+: Instantiable"#, options: .regularExpression) != nil || text.contains("_StoodForHome: Instantiable") || text.contains("_NestedFillPanelImpl: Instantiable") && !text.contains("_NestedFillGadgetImpl: Instantiable") || text.contains("_RingSeamA: Instantiable")
+			return text.contains("_StoodForHome: Instantiable") || text.contains("_RingSeamA: Instantiable")
 		}
-		var corpusGraphsDrawingOne = 0
+		func drawsOnlyIfAvailableOrActor(_ fixture: GraphFuzzerFixture) -> Bool {
+			let text = fixture.swiftFileContent.joined(separator: "\n")
+			return text.range(of: #"@Instantiated\([^)]*onlyIfAvailable: true"#, options: .regularExpression) != nil || text.range(of: #"actor \w+: Instantiable"#, options: .regularExpression) != nil
+		}
+		var comparedGraphsDrawingOnlyIfAvailableOrActor = 0
 		for seed in UInt64(0)..<300 {
 			let corpusFixture = GraphFuzzerGenerator.fixture(forSeed: seed, features: corpus.features, storingEveryParameter: true)
-			let comparedFixture = GraphFuzzerGenerator.releaseAcceptanceFixture(forSeed: seed, features: corpus.features)
-			#expect(!drawsFeatureOlderReleaseRejects(comparedFixture), "seed \(seed)")
-			if drawsFeatureOlderReleaseRejects(corpusFixture) {
-				corpusGraphsDrawingOne += 1
-			} else {
+			let comparedFixture = GraphFuzzerGenerator.releaseAcceptanceFixture(forSeed: seed, features: corpus.features, drawsLargeGraphs: corpus.drawsLargeGraphs)
+			#expect(!drawsShapeLastReleaseRejects(comparedFixture), "seed \(seed)")
+			if drawsOnlyIfAvailableOrActor(comparedFixture) {
+				comparedGraphsDrawingOnlyIfAvailableOrActor += 1
+			}
+			if !corpus.drawsLargeGraphs, !drawsShapeLastReleaseRejects(corpusFixture) {
 				// Each left-out draw has a stream of its own, so a graph that draws none of them is the corpus's.
 				#expect(comparedFixture.swiftFileContent == corpusFixture.swiftFileContent, "seed \(seed)")
 			}
 		}
-		#expect(corpusGraphsDrawingOne >= 10, "\(corpus)")
+		#expect(comparedGraphsDrawingOnlyIfAvailableOrActor >= 10, "\(corpus)")
+	}
+
+	@Test
+	func releaseAcceptanceFixture_drawsSixOrSevenTypes_whenCorpusDrawsLargeGraphs() {
+		// The type count is the generator's first roll of types `T0` onward, so a graph of six or more declares `T5`.
+		func declaresSixthType(_ fixture: GraphFuzzerFixture) -> Bool {
+			fixture.swiftFileContent.joined(separator: "\n").contains("S\(fixture.seed)_T5: Instantiable")
+		}
+		var baseGraphsWithFewerTypes = 0
+		for seed in UInt64(0)..<300 {
+			#expect(declaresSixthType(GraphFuzzerGenerator.releaseAcceptanceFixture(forSeed: seed, features: [], drawsLargeGraphs: true)), "seed \(seed)")
+			if !declaresSixthType(GraphFuzzerGenerator.releaseAcceptanceFixture(forSeed: seed, features: [])) {
+				baseGraphsWithFewerTypes += 1
+			}
+		}
+		#expect(baseGraphsWithFewerTypes >= 50)
+	}
+
+	@Test
+	func releaseAcceptanceFixture_drawsAGraphTheBaseCorpusDoesNotDrawAtTheSameSeed_whenCorpusDrawsLargeGraphs() {
+		// The type count takes the same roll in both corpora, so drawing from one stream would repeat each base graph of six
+		// or seven types whose roll lands in both ranges alike.
+		for seed in UInt64(0)..<300 {
+			let largeFixture = GraphFuzzerGenerator.releaseAcceptanceFixture(forSeed: seed, features: [], drawsLargeGraphs: true)
+			let baseFixture = GraphFuzzerGenerator.releaseAcceptanceFixture(forSeed: seed, features: [])
+			#expect(largeFixture.swiftFileContent != baseFixture.swiftFileContent, "seed \(seed)")
+		}
 	}
 
 	@Test
@@ -607,8 +645,10 @@ struct ReleaseAcceptanceLongRunConfiguration {
 	/// (the older release's built `SafeDITool`), `SAFEDI_RELEASE_ACCEPTANCE_MACROS_TOOL` (its `SafeDIMacros-tool`),
 	/// `SAFEDI_RELEASE_ACCEPTANCE_RUNTIME_SOURCES` (its `Sources/SafeDI`) and `SAFEDI_RELEASE_ACCEPTANCE_REPORT` must
 	/// each be set and exist (the report's directory, for the report); `SAFEDI_RELEASE_ACCEPTANCE_CORPUS`, when set, names
-	/// the corpus (`base`, `seam` or `public-mock`; `base` when unset); `SAFEDI_RELEASE_ACCEPTANCE_SHARD`, when set to
-	/// `<index>/<count>`, runs only that shard of the corpus's seeds.
+	/// the corpus (`base`, `base-large`, `seam` or `public-mock`; `base` when unset); `SAFEDI_RELEASE_ACCEPTANCE_SHARD`,
+	/// when set to `<index>/<count>`, runs only that shard of the corpus's seeds; `SAFEDI_RELEASE_ACCEPTANCE_STARTING_SEED`,
+	/// when set, starts the corpus's seeds there rather than at 0, so that a release cut judges seeds no run judged
+	/// before, where a pull request judges the corpus's own.
 	static var current: Result<ReleaseAcceptanceLongRunConfiguration, Problem> {
 		let environment = ProcessInfo.processInfo.environment
 		var problems = [String]()
@@ -644,10 +684,18 @@ struct ReleaseAcceptanceLongRunConfiguration {
 			}
 		}
 		let corpusSeedCount = seedCount(of: corpus)
-		var seeds = UInt64(0)..<UInt64(corpusSeedCount)
+		var startingSeed = UInt64(0)
+		if let startingSeedDescription = environment["SAFEDI_RELEASE_ACCEPTANCE_STARTING_SEED"], !startingSeedDescription.isEmpty {
+			if let namedStartingSeed = UInt64(startingSeedDescription), namedStartingSeed <= UInt64.max - UInt64(corpusSeedCount) {
+				startingSeed = namedStartingSeed
+			} else {
+				problems.append("SAFEDI_RELEASE_ACCEPTANCE_STARTING_SEED must be a seed from which the corpus's \(corpusSeedCount) seeds fit.")
+			}
+		}
+		var seeds = startingSeed..<(startingSeed + UInt64(corpusSeedCount))
 		if let shardDescription = environment["SAFEDI_RELEASE_ACCEPTANCE_SHARD"] {
 			let parts = shardDescription.split(separator: "/", omittingEmptySubsequences: false).map { Int($0) }
-			if parts.count == 2, let index = parts[0], let count = parts[1], let shard = GraphFuzzerLongRunConfiguration.shard(index, of: count, startingSeed: 0, iterations: corpusSeedCount), shard.iterations > 0 {
+			if parts.count == 2, let index = parts[0], let count = parts[1], let shard = GraphFuzzerLongRunConfiguration.shard(index, of: count, startingSeed: startingSeed, iterations: corpusSeedCount), shard.iterations > 0 {
 				seeds = shard.startingSeed..<(shard.startingSeed + UInt64(shard.iterations))
 			} else {
 				problems.append("SAFEDI_RELEASE_ACCEPTANCE_SHARD must be `<index>/<count>` naming a shard with at least one seed.")
@@ -671,7 +719,7 @@ struct ReleaseAcceptanceLongRunConfiguration {
 	/// The number of seeds of `corpus`, as the graph fuzzer's long run judges it.
 	static func seedCount(of corpus: GraphFuzzerReleaseAcceptanceCorpus) -> Int {
 		switch corpus {
-		case .base:
+		case .base, .baseLarge:
 			SafeDIToolGraphFuzzerTests.corpusSeedCount
 		case .seam:
 			SafeDIToolGraphFuzzerTests.seamCorpusSeedCount

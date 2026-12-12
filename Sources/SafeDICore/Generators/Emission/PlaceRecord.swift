@@ -75,82 +75,175 @@ struct PlaceRead: Hashable, Sendable {
 
 /// A place that builds `property`.
 struct BuiltPlaceRecord: Sendable {
-	let property: Property
-	let isErased: Bool
-	let concreteType: TypeDescription
+	/// The record's fields but the Bool flags it changes and `arguments`, in one box, so that a copy of the record retains the box and that
+	/// array; `arguments` stays stored because loops change it one element at a time. A change of a boxed field makes a new box
+	/// (`changeFields`).
+	private var storage: BuiltPlaceRecordStorage
+
+	init(property: Property, isErased: Bool, concreteType: TypeDescription, isExtension: Bool, target: ConstructionTarget, arguments: [PlaceRead], forwardedProperties: [Property], cycleParameters: [Property], callCycleArguments: [PlaceRead], functionName: String, isSendable: Bool, typesDeclaredEscaping: Set<TypeDescription>, lineEnd: String, hasFunction: Bool, children: [GeneratedCode], node: PlanNode, sharingFields: PlaceSharingFields? = nil, callFields: CallFields? = nil, returnsPropertyType: Bool = false, functionAlwaysWritesReturn: Bool = false, wrapsCallOnOneLine: Bool = false, declaresOnlyItsFunction: Bool = false, returnsInsteadOfBindingItsWrapper: Bool = false, wrapperValueTriedFirst: String? = nil, row: Int32? = nil, labelsCallPassesNil: Set<String> = [], leadingLineBefore: String? = nil, omitsTargetLeadingLine: Bool = false) {
+		storage = BuiltPlaceRecordStorage(BuiltPlaceRecordFields(property: property, isErased: isErased, concreteType: concreteType, isExtension: isExtension, target: target, forwardedProperties: forwardedProperties, cycleParameters: cycleParameters, callCycleArguments: callCycleArguments, functionName: functionName, isSendable: isSendable, typesDeclaredEscaping: typesDeclaredEscaping, lineEnd: lineEnd, hasFunction: hasFunction, children: children, node: node, sharingFields: sharingFields, callFields: callFields, wrapperValueTriedFirst: wrapperValueTriedFirst, row: row, labelsCallPassesNil: labelsCallPassesNil, leadingLineBefore: leadingLineBefore))
+		self.arguments = arguments
+		self.returnsPropertyType = returnsPropertyType
+		self.functionAlwaysWritesReturn = functionAlwaysWritesReturn
+		self.wrapsCallOnOneLine = wrapsCallOnOneLine
+		self.declaresOnlyItsFunction = declaresOnlyItsFunction
+		self.returnsInsteadOfBindingItsWrapper = returnsInsteadOfBindingItsWrapper
+		self.omitsTargetLeadingLine = omitsTargetLeadingLine
+	}
+
+	/// The property the place binds: a mock root's own place of a child it names apart binds the name apart where another
+	/// parent's place of the same record binds the label (`NodeRecords.rootPlaceKeepsNameApart(_:in:)`).
+	var property: Property {
+		get { storage.fields.property }
+		set { changeFields { $0.property = newValue } }
+	}
+
+	var isErased: Bool {
+		storage.fields.isErased
+	}
+
+	var concreteType: TypeDescription {
+		storage.fields.concreteType
+	}
+
 	/// Whether the built type is declared through an extension, which decides how its bindings are annotated.
-	let isExtension: Bool
+	var isExtension: Bool {
+		storage.fields.isExtension
+	}
+
 	/// What the construction calls: a kind may set another function of the built type, which takes the same arguments
 	/// and more (`NodeRecords+PublicMockRoot.swift`).
-	var target: ConstructionTarget
+	var target: ConstructionTarget {
+		get { storage.fields.target }
+		set { changeFields { $0.target = newValue } }
+	}
+
 	/// The construction's arguments, in the initializer's order.
 	var arguments: [PlaceRead]
+
 	/// The properties the place's wrapper forwards, sorted.
-	let forwardedProperties: [Property]
+	var forwardedProperties: [Property] {
+		storage.fields.forwardedProperties
+	}
+
 	/// The parameters the path key's function takes for a lazy cycle that closes on it.
-	let cycleParameters: [Property]
+	var cycleParameters: [Property] {
+		storage.fields.cycleParameters
+	}
+
 	/// What the place's binding passes those parameters.
-	var callCycleArguments: [PlaceRead]
+	var callCycleArguments: [PlaceRead] {
+		get { storage.fields.callCycleArguments }
+		set { changeFields { $0.callCycleArguments = newValue } }
+	}
+
 	/// The path key's name of the place's function.
-	let functionName: String
-	let isSendable: Bool
-	let typesDeclaredEscaping: Set<TypeDescription>
+	var functionName: String {
+		storage.fields.functionName
+	}
+
+	var isSendable: Bool {
+		storage.fields.isSendable
+	}
+
+	var typesDeclaredEscaping: Set<TypeDescription> {
+		storage.fields.typesDeclaredEscaping
+	}
+
 	/// What ends the line that constructs the type.
-	let lineEnd: String
+	var lineEnd: String {
+		storage.fields.lineEnd
+	}
+
 	/// Whether the place declares a builder function: `false` only for a constant built in place.
-	let hasFunction: Bool
+	var hasFunction: Bool {
+		storage.fields.hasFunction
+	}
+
 	/// The code of the places the function's body builds, in order.
-	var children: [GeneratedCode]
+	var children: [GeneratedCode] {
+		get { storage.fields.children }
+		set { changeFields { $0.children = newValue } }
+	}
+
 	/// The place's code as one node of the plan: made once each time a generator writes its code for a context, and
 	/// shared by every place that reads that code from the generator's cache.
-	var node: PlanNode
+	var node: PlanNode {
+		get { storage.fields.node }
+		set { changeFields { $0.node = newValue } }
+	}
+
 	/// What a place records beyond a call of its target, held in one box that most places leave `nil`, so a record stays
 	/// as small to copy as one that holds none of it.
-	var sharingFields: PlaceSharingFields?
+	var sharingFields: PlaceSharingFields? {
+		get { storage.fields.sharingFields }
+		set { changeFields { $0.sharingFields = newValue } }
+	}
+
 	/// What a place that calls another module's code records beyond a built place (`CallFields`), in a box of its own
 	/// that every other place leaves `nil`.
-	var callFields: CallFields?
+	var callFields: CallFields? {
+		get { storage.fields.callFields }
+		set { changeFields { $0.callFields = newValue } }
+	}
+
 	/// Whether the place's function returns the property's type, its construction erased to it where the place is erased,
 	/// so that its call erases nothing: a mock's erased node, whose override returns the property's type
 	/// (`NodeRecords+MockErased.swift`). Every other place's function returns `concreteType`.
-	var returnsPropertyType = false
+	var returnsPropertyType: Bool
 	/// Whether the place's function writes `return` before its value though its body holds no statement: a constant a kind
 	/// builds in a function of its own whatever its body holds (`NodeRecords+MockConstruction.swift`). Every other
 	/// function writes it only after statements (`BuilderBody.returnKeyword`).
-	var functionAlwaysWritesReturn = false
+	var functionAlwaysWritesReturn: Bool
 	/// Whether a wrapper built around a call of the place's function that is handed arguments spells its closure on one
 	/// line, `Instantiator<T> { f(…) }`, rather than the call on a line of its own between the braces.
-	var wrapsCallOnOneLine = false
+	var wrapsCallOnOneLine: Bool
 	/// Whether the place declares its builder function and binds its value nowhere: other places call the function, and
 	/// nothing reads the value. A member of a root's loop of builders that nothing outside its loop reads is one, and
 	/// so is a loop member whose function takes cycle parameters, which the statement after it binds through a function of
 	/// its own that calls this one (`AliasPlaceRecord.function`).
-	var declaresOnlyItsFunction = false
+	var declaresOnlyItsFunction: Bool
 	/// Whether the place binds no wrapper of its property but returns what the wrapper would wrap: the value a lazy
 	/// wrapper's function builds, or the builder an instantiator keeps, a closure that hands the function what it is
 	/// forwarded. A fill of a wrapper's place is such a place (`NodeRecordsObservation.recordsFilledCalls`).
-	var returnsInsteadOfBindingItsWrapper = false
+	var returnsInsteadOfBindingItsWrapper: Bool
 	/// The optional value a binding reads first, `if let <name> { <name> } else { <call> }`: the value a public mock's
 	/// caller passes for a property its root promotes. A wrapper's function, building the wrapped value, cannot return
 	/// it, and a constant's function would build its children before reading it, so each binding of a call reads it
 	/// first, as the walk does; a constant built in line reads it as its first alternative. `nil` for every other place.
-	var wrapperValueTriedFirst: String?
+	var wrapperValueTriedFirst: String? {
+		get { storage.fields.wrapperValueTriedFirst }
+		set { changeFields { $0.wrapperValueTriedFirst = newValue } }
+	}
+
 	/// The row of the module's shared subtrees the place is built from, or `nil` for a place its world makes of its own.
 	/// Every place built from one row records the same, so a layout can spell the row's function once and replay it in
 	/// another world with that world's names.
-	var row: Int32?
+	var row: Int32? {
+		get { storage.fields.row }
+		set { changeFields { $0.row = newValue } }
+	}
+
 	/// The labels this place's call passes `nil` though a declaration of each is visible where it is made: a mock root's call
 	/// beneath a required receive of its own type that pins the binding the callee's function reads, where another call of
 	/// that function is not beneath it (`NodeRecords.MockNamesReadApart.namesPassedNilByRootCall`). Its function takes each as
 	/// a parameter, and the call resolves each to none.
-	var labelsCallPassesNil: Set<String> = []
+	var labelsCallPassesNil: Set<String> {
+		get { storage.fields.labelsCallPassesNil }
+		set { changeFields { $0.labelsCallPassesNil = newValue } }
+	}
+
 	/// A line written before this place, which another place's target leads with: the guard line of a call of another
 	/// module's public mock, written before the local its parent binds the call's override closure to, as the walk writes
 	/// it (`NodeRecords`' bound place). `nil` for every other place.
-	var leadingLineBefore: String?
+	var leadingLineBefore: String? {
+		get { storage.fields.leadingLineBefore }
+		set { changeFields { $0.leadingLineBefore = newValue } }
+	}
+
 	/// Whether the place leaves its target's leading line out, since the place before it writes the line
 	/// (`leadingLineBefore`).
-	var omitsTargetLeadingLine = false
+	var omitsTargetLeadingLine: Bool
 
 	/// The line written before the place's construction, or before its builder function.
 	var leadingLine: String? {
@@ -189,7 +282,7 @@ struct BuiltPlaceRecord: Sendable {
 	/// still names the parameter and its type: a member of a value, or a call of one, which the construction evaluates
 	/// once, where the argument is passed.
 	var argumentValues: [Int: ValuePath] {
-		get { sharingFields?.argumentValues ?? [:] }
+		get { sharingFields?.argumentValues ?? [Int: ValuePath]() }
 		set { sharingFields = PlaceSharingFields(passedArguments: passedArguments, constructionValue: constructionValue, alternatives: alternatives, argumentValues: newValue, functionReturnType: functionReturnType) }
 	}
 
@@ -199,6 +292,49 @@ struct BuiltPlaceRecord: Sendable {
 	var functionReturnType: TypeDescription? {
 		get { sharingFields?.functionReturnType }
 		set { sharingFields = PlaceSharingFields(passedArguments: passedArguments, constructionValue: constructionValue, alternatives: alternatives, argumentValues: argumentValues, functionReturnType: newValue) }
+	}
+
+	/// Changes the record's boxed fields through one copy of them, in a frame of its own (generator-design.md, "Working
+	/// state is a class of lets"): an inlined setter would otherwise hold a copy of every field in its caller's frame.
+	@inline(never)
+	private mutating func changeFields(_ change: (inout BuiltPlaceRecordFields) -> Void) {
+		var fields = storage.fields
+		change(&fields)
+		storage = BuiltPlaceRecordStorage(fields)
+	}
+}
+
+/// The fields of a `BuiltPlaceRecord` that its box holds: every field but the Bool flags it changes and `arguments`.
+private struct BuiltPlaceRecordFields: Sendable {
+	var property: Property
+	var isErased: Bool
+	var concreteType: TypeDescription
+	var isExtension: Bool
+	var target: ConstructionTarget
+	var forwardedProperties: [Property]
+	var cycleParameters: [Property]
+	var callCycleArguments: [PlaceRead]
+	var functionName: String
+	var isSendable: Bool
+	var typesDeclaredEscaping: Set<TypeDescription>
+	var lineEnd: String
+	var hasFunction: Bool
+	var children: [GeneratedCode]
+	var node: PlanNode
+	var sharingFields: PlaceSharingFields?
+	var callFields: CallFields?
+	var wrapperValueTriedFirst: String?
+	var row: Int32?
+	var labelsCallPassesNil: Set<String>
+	var leadingLineBefore: String?
+}
+
+/// The box of a `BuiltPlaceRecord`'s fields, held once however often the record is copied.
+private final class BuiltPlaceRecordStorage: Sendable {
+	let fields: BuiltPlaceRecordFields
+
+	init(_ fields: BuiltPlaceRecordFields) {
+		self.fields = fields
 	}
 }
 
@@ -232,38 +368,117 @@ final class PlanNode: Hashable, Sendable {
 
 /// A place that closes a cycle on the function the path key names `closedOnFunctionName`.
 struct ClosingPlaceRecord: Sendable {
-	let property: Property
-	let isErased: Bool
+	/// The record's fields but the Bool flags it changes and `passedArguments`, in one box, so that a copy of the record retains the box and that
+	/// array; `passedArguments` stays stored because loops change it one element at a time. A change of a boxed field makes a new box
+	/// (`changeFields`).
+	private var storage: ClosingPlaceRecordStorage
+
+	init(property: Property, isErased: Bool, isExtension: Bool, closedOnFunctionName: String, forwardedProperties: [Property], cycleArguments: [PlaceRead], passedArguments: [PassedArgument] = [], targetVariant: Int? = nil, rebindsLoopMember: Bool = false, callsFunctionDeclaredWhereItsPlaceIs: Bool = false, rebindsRenameAs: Property? = nil, wrapperValueTriedFirst: String? = nil) {
+		storage = ClosingPlaceRecordStorage(ClosingPlaceRecordFields(property: property, isErased: isErased, isExtension: isExtension, closedOnFunctionName: closedOnFunctionName, forwardedProperties: forwardedProperties, cycleArguments: cycleArguments, targetVariant: targetVariant, rebindsRenameAs: rebindsRenameAs, wrapperValueTriedFirst: wrapperValueTriedFirst))
+		self.passedArguments = passedArguments
+		self.rebindsLoopMember = rebindsLoopMember
+		self.callsFunctionDeclaredWhereItsPlaceIs = callsFunctionDeclaredWhereItsPlaceIs
+	}
+
+	var property: Property {
+		storage.fields.property
+	}
+
+	var isErased: Bool {
+		storage.fields.isErased
+	}
+
 	/// Whether the type the closed-on function builds is declared through an extension.
-	let isExtension: Bool
-	let closedOnFunctionName: String
+	var isExtension: Bool {
+		storage.fields.isExtension
+	}
+
+	var closedOnFunctionName: String {
+		storage.fields.closedOnFunctionName
+	}
+
 	/// The properties the place's wrapper forwards, sorted.
-	let forwardedProperties: [Property]
+	var forwardedProperties: [Property] {
+		storage.fields.forwardedProperties
+	}
+
 	/// What the place passes the parameters of the function it calls.
-	var cycleArguments: [PlaceRead]
+	var cycleArguments: [PlaceRead] {
+		get { storage.fields.cycleArguments }
+		set { changeFields { $0.cycleArguments = newValue } }
+	}
+
 	/// What the place hands the passed arguments of the function it calls (`BuiltPlaceRecord.passedArguments`), in order.
 	/// Unlike a built place's, these and their count are part of the closer's structural key: the closer's call must match
 	/// the function it closes on.
-	var passedArguments = [PassedArgument]()
+	var passedArguments: [PassedArgument]
+
 	/// The variant of the per-type plan of the root's cycles the place calls, by its index among the variants the layout is
 	/// handed, or `nil` where the place closes on the enclosing function `closedOnFunctionName` names. The layout names a
 	/// variant's function, so a call of one is never resolved by name.
-	var targetVariant: Int?
+	var targetVariant: Int? {
+		get { storage.fields.targetVariant }
+		set { changeFields { $0.targetVariant = newValue } }
+	}
+
 	/// Whether the place is a member of a loop of builders wrapped again inside a sibling's function
 	/// (`ScopeGenerator.LoopRebinding`).
-	var rebindsLoopMember = false
+	var rebindsLoopMember: Bool
+	/// Whether the place makes again a member of a loop of builders that its parent's body builds through the member's
+	/// own function, declared where its place is, as a call of a seam is (`NodeRecords.init`'s loop members), never through
+	/// a `_received` function: a `_received` function that holds the place stays where its statement is
+	/// (`CallingFunction.isDeclaredWhereEveryFunctionIs`), in sight of that function.
+	var callsFunctionDeclaredWhereItsPlaceIs: Bool
 	/// Where the place rebinds a rename of the loop member `property` (`ScopeGenerator.LoopRebinding`), the rename's own
 	/// property, which the place declares, with its type annotated, bound to the wrapper made again of the member's function;
 	/// `nil` for every other place.
-	var rebindsRenameAs: Property?
+	var rebindsRenameAs: Property? {
+		get { storage.fields.rebindsRenameAs }
+		set { changeFields { $0.rebindsRenameAs = newValue } }
+	}
+
 	/// The optional value the place's binding reads first, `if let <name> { <name> } else { <wrapper> }`: the member a
 	/// public mock's caller passes for a loop member its root promotes, which every rebinding of the member reads, as the
 	/// root's binding does (`BuiltPlaceRecord.wrapperValueTriedFirst`). `nil` for every other place.
-	var wrapperValueTriedFirst: String?
+	var wrapperValueTriedFirst: String? {
+		get { storage.fields.wrapperValueTriedFirst }
+		set { changeFields { $0.wrapperValueTriedFirst = newValue } }
+	}
 
 	/// The property the place declares: the rename it rebinds, or else `property`.
 	var boundProperty: Property {
 		rebindsRenameAs ?? property
+	}
+
+	/// Changes the record's boxed fields through one copy of them, in a frame of its own (generator-design.md, "Working
+	/// state is a class of lets"): an inlined setter would otherwise hold a copy of every field in its caller's frame.
+	@inline(never)
+	private mutating func changeFields(_ change: (inout ClosingPlaceRecordFields) -> Void) {
+		var fields = storage.fields
+		change(&fields)
+		storage = ClosingPlaceRecordStorage(fields)
+	}
+}
+
+/// The fields of a `ClosingPlaceRecord` that its box holds: every field but the Bool flags it changes and `passedArguments`.
+private struct ClosingPlaceRecordFields: Sendable {
+	var property: Property
+	var isErased: Bool
+	var isExtension: Bool
+	var closedOnFunctionName: String
+	var forwardedProperties: [Property]
+	var cycleArguments: [PlaceRead]
+	var targetVariant: Int?
+	var rebindsRenameAs: Property?
+	var wrapperValueTriedFirst: String?
+}
+
+/// The box of a `ClosingPlaceRecord`'s fields, held once however often the record is copied.
+private final class ClosingPlaceRecordStorage: Sendable {
+	let fields: ClosingPlaceRecordFields
+
+	init(_ fields: ClosingPlaceRecordFields) {
+		self.fields = fields
 	}
 }
 
@@ -295,74 +510,201 @@ extension ClosingPlaceRecord {
 /// as written. Two such places are alike when their text, their property and their reads' labels are, and each read
 /// resolves to an equal declaration.
 struct AliasPlaceRecord: Sendable {
-	let property: Property
+	/// The record's fields but the Bool flags it changes and `otherBindings`, in one box, so that a copy of the record retains the box and that
+	/// array; `otherBindings` stays stored because loops change it one element at a time. A change of a boxed field makes a new box
+	/// (`changeFields`).
+	private var storage: AliasPlaceRecordStorage
+
+	init(property: Property, fulfillingProperty: Property?, text: String, reads: [PlaceRead]? = nil, otherBindings: [Property] = [], readsOnlyIfAvailable: Bool = false, bindsNil: Bool = false, textBoundToNil: String? = nil, textReadingDeclaredWrapper: String? = nil, textInsideSendableFunctions: String? = nil, textReadingNonOptionalWrapper: String? = nil, textReadingValue: String? = nil, textReadingOptionalValue: String? = nil, textReadingOptionalWrapper: String? = nil, calledFunctionNames: [String] = [], declaredFunctionNames: [String] = [], calledRootFunctionNames: [String] = [], listsEveryRootFunctionOfPlan: Bool = false, call: InPlaceCall? = nil, function: CallingFunction? = nil, bindsNothing: Bool = false) {
+		storage = AliasPlaceRecordStorage(AliasPlaceRecordFields(property: property, fulfillingProperty: fulfillingProperty, text: text, reads: reads, textBoundToNil: textBoundToNil, textReadingDeclaredWrapper: textReadingDeclaredWrapper, textInsideSendableFunctions: textInsideSendableFunctions, textReadingNonOptionalWrapper: textReadingNonOptionalWrapper, textReadingValue: textReadingValue, textReadingOptionalValue: textReadingOptionalValue, textReadingOptionalWrapper: textReadingOptionalWrapper, calledFunctionNames: calledFunctionNames, declaredFunctionNames: declaredFunctionNames, calledRootFunctionNames: calledRootFunctionNames, call: call, function: function))
+		self.otherBindings = otherBindings
+		self.readsOnlyIfAvailable = readsOnlyIfAvailable
+		self.bindsNil = bindsNil
+		self.listsEveryRootFunctionOfPlan = listsEveryRootFunctionOfPlan
+		self.bindsNothing = bindsNothing
+	}
+
+	var property: Property {
+		storage.fields.property
+	}
+
 	/// The property the rename reads, or `nil` where it is bound to `nil`.
-	let fulfillingProperty: Property?
+	var fulfillingProperty: Property? {
+		storage.fields.fulfillingProperty
+	}
+
 	/// The place's code, its lines unindented.
-	let text: String
+	var text: String {
+		storage.fields.text
+	}
+
 	/// Every read the text makes, as the path key resolves it; `nil` where the emitter cannot list them, which keeps the
 	/// place and the bodies enclosing it one per path, unless the place is a rename, whose one read is `fulfillingProperty`.
-	var reads: [PlaceRead]?
+	var reads: [PlaceRead]? {
+		get { storage.fields.reads }
+		set { changeFields { $0.reads = newValue } }
+	}
+
 	/// The labels the text binds besides `property`, which code after it may read.
-	var otherBindings = [Property]()
+	var otherBindings: [Property]
+
 	/// Whether the rename reads `fulfillingProperty` only if available where the path key binds it optionally, so the
 	/// text takes `nil` and requires nothing of the function it is in: the path key takes that cycle parameter
 	/// optionally. A rename only if available of a value the path holds non-optional is written for that value, and
 	/// requires it.
-	var readsOnlyIfAvailable = false
+	var readsOnlyIfAvailable: Bool
+	/// Whether the place binds its label to `nil` and reads nothing, so a read that resolves to it reads `nil`, which the
+	/// path key's look-up gives as no declaration (`TypeKeyLayout.normalized(_:)`): a mock's binding to `nil` of a
+	/// receive a required receive pins (`NodeRecords.MockReceiveBoundAgain`).
+	var bindsNil: Bool
 	/// The text of a rename only if available, bound to `nil`, for a place where no declaration answers its fulfilling
 	/// label, as 2.4.6 writes it there: the variant's one record binds the label for every call of its function, and a
 	/// call that sees no declaration of it, as one made before the label is bound or outside the loop whose member
 	/// declares it, finds none at its place (`OnlyIfAvailableAnswers`). The type key writes it only where its look-up
 	/// finds no declaration (`TypeKeyLayout.spelledStatement(_:inClass:at:)`), which the path key's look-up confirms
 	/// (`checkEveryRead`). `nil` for a rename with no fulfilling label, a required one, or one called as an autoclosure.
-	var textBoundToNil: String?
+	var textBoundToNil: String? {
+		get { storage.fields.textBoundToNil }
+		set { changeFields { $0.textBoundToNil = newValue } }
+	}
+
 	/// The text of a rename that reads a lazy wrapper's instance through the optional parameter of its function, which a call
 	/// that sees no wrapper passes `nil` (`text`), for a place where the wrapper is a non-optional declaration, which has no
 	/// optional to read through: a class the layout gives no such parameter, its look-up finding the wrapper itself
 	/// (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for every other rename.
-	var textReadingDeclaredWrapper: String?
+	var textReadingDeclaredWrapper: String? {
+		get { storage.fields.textReadingDeclaredWrapper }
+		set { changeFields { $0.textReadingDeclaredWrapper = newValue } }
+	}
+
 	/// The text of a mock's property nothing fulfills, bound to `nil`, for a place in a `@Sendable` function, as the walk
 	/// writes it there, while `text` binds `mock()`'s override of it elsewhere: one declaration can be built by bodies inside
 	/// and outside `@Sendable` functions, and the override is not `Sendable`
 	/// (`NodeRecords.mockUnavailableDependencyRecord(of:in:)`). The type key writes it where the class that holds the place is
 	/// `@Sendable` (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other place.
-	var textInsideSendableFunctions: String?
+	var textInsideSendableFunctions: String? {
+		get { storage.fields.textInsideSendableFunctions }
+		set { changeFields { $0.textInsideSendableFunctions = newValue } }
+	}
+
 	/// The text of a rename that reads a lazy wrapper's instance through the optional parameter a function takes from its
 	/// calls (`x?.instance ?? nil`), reading it from a non-optional wrapper (`x.instance`), for a place where the type key's
 	/// look-up finds the label declared non-optional: a `@Sendable` copy of the function that only calls handing the wrapper
 	/// reach takes it non-optional (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other rename.
-	var textReadingNonOptionalWrapper: String?
+	var textReadingNonOptionalWrapper: String? {
+		get { storage.fields.textReadingNonOptionalWrapper }
+		set { changeFields { $0.textReadingNonOptionalWrapper = newValue } }
+	}
+
+	/// The text of a rename whose `text` reads a lazy wrapper's instance, reading its fulfilling label as a value instead,
+	/// for a place where the type key's look-up finds the label declared as a value: a cycle member's function that takes
+	/// the label as a value, as it does where one call holds the wrapper and another the value
+	/// (`TypeKeyLayout.parameterType(combining:)`), as 2.4.6 writes it there
+	/// (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other rename.
+	var textReadingValue: String? {
+		get { storage.fields.textReadingValue }
+		set { changeFields { $0.textReadingValue = newValue } }
+	}
+
+	/// `textReadingValue` for a place where the look-up finds the label declared as an optional value, where an erased
+	/// rename maps the value (`(x as X?).map { … }`) and so spells it otherwise; `nil` where the two spell alike.
+	var textReadingOptionalValue: String? {
+		get { storage.fields.textReadingOptionalValue }
+		set { changeFields { $0.textReadingOptionalValue = newValue } }
+	}
+
+	/// The text of a rename whose `text` reads a non-optional lazy wrapper's instance, reading it through the optional
+	/// instead (`x?.instance`), for a place where the type key's look-up finds the wrapper declared optional: a cycle
+	/// member's function that takes the wrapper optionally, as it does where a call passes `nil`
+	/// (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other rename.
+	var textReadingOptionalWrapper: String? {
+		get { storage.fields.textReadingOptionalWrapper }
+		set { changeFields { $0.textReadingOptionalWrapper = newValue } }
+	}
+
 	/// The names of the functions the text calls, compared as text: where sharing would name a callee apart, the engine
 	/// rewrites the name in the text or keeps the place one per path, never assuming the name stays.
-	var calledFunctionNames = [String]()
+	var calledFunctionNames: [String] {
+		storage.fields.calledFunctionNames
+	}
+
 	/// The names of the functions the text declares in the body that holds it, which no function the engine declares in
 	/// that body or around it takes. A call of one of them is not among `calledFunctionNames`.
-	var declaredFunctionNames = [String]()
+	var declaredFunctionNames: [String] {
+		get { storage.fields.declaredFunctionNames }
+		set { changeFields { $0.declaredFunctionNames = newValue } }
+	}
+
 	/// The names of the root functions the text calls (`RootFunctionRecord`), which the text does not declare: the root
 	/// declares them, from the place's plan, and nothing renames them, so none is among `calledFunctionNames`.
-	var calledRootFunctionNames = [String]()
+	var calledRootFunctionNames: [String] {
+		get { storage.fields.calledRootFunctionNames }
+		set { changeFields { $0.calledRootFunctionNames = newValue } }
+	}
+
 	/// Whether `calledRootFunctionNames` lists every root function the place's plan reaches, in the order a walk of the
 	/// plan reaches them (`RootFunctionHoisting.names(in:)`), so that a walk of code holding the place takes
 	/// the list rather than reading the plan again.
-	var listsEveryRootFunctionOfPlan = false
-	/// The names of the functions a seam call's text declares inside its builder function: the fills and dispatchers it
-	/// keeps in place rather than leaving to the root, and the level functions a builder argument's closure declares
-	/// (`LevelsWithoutScope`). The text calls them where it declares them, so nothing outside the text
-	/// reads them, and none is among `declaredFunctionNames` or `calledFunctionNames`.
-	var keptFunctionNames = [String]()
+	var listsEveryRootFunctionOfPlan: Bool
+
 	/// The call the engine spells where the place is written, in place of `text`, which it equals; `nil` where the engine
 	/// writes `text`.
-	var call: InPlaceCall?
+	var call: InPlaceCall? {
+		get { storage.fields.call }
+		set { changeFields { $0.call = newValue } }
+	}
+
 	/// The function the place declares before its binding, which is among `declaredFunctionNames` and which the binding
 	/// hands its wrapper: a body of its own whose value is a call of another function; `nil` where the place declares none
 	/// the engine plans. Where it is set, `text` is the binding alone, which the engine writes after the function it
 	/// spells.
-	var function: CallingFunction?
+	var function: CallingFunction? {
+		get { storage.fields.function }
+		set { changeFields { $0.function = newValue } }
+	}
+
 	/// Whether the place declares its function and binds no wrapper around it: no statement after it reads the wrapper,
 	/// and a call elsewhere calls the function (`NodeRecords`' mock place of a loop member that takes its level's
 	/// overrides).
-	var bindsNothing = false
+	var bindsNothing: Bool
+
+	/// Changes the record's boxed fields through one copy of them, in a frame of its own (generator-design.md, "Working
+	/// state is a class of lets"): an inlined setter would otherwise hold a copy of every field in its caller's frame.
+	@inline(never)
+	private mutating func changeFields(_ change: (inout AliasPlaceRecordFields) -> Void) {
+		var fields = storage.fields
+		change(&fields)
+		storage = AliasPlaceRecordStorage(fields)
+	}
+}
+
+/// The fields of an `AliasPlaceRecord` that its box holds: every field but the Bool flags it changes and `otherBindings`.
+private struct AliasPlaceRecordFields: Sendable {
+	var property: Property
+	var fulfillingProperty: Property?
+	var text: String
+	var reads: [PlaceRead]?
+	var textBoundToNil: String?
+	var textReadingDeclaredWrapper: String?
+	var textInsideSendableFunctions: String?
+	var textReadingNonOptionalWrapper: String?
+	var textReadingValue: String?
+	var textReadingOptionalValue: String?
+	var textReadingOptionalWrapper: String?
+	var calledFunctionNames: [String]
+	var declaredFunctionNames: [String]
+	var calledRootFunctionNames: [String]
+	var call: InPlaceCall?
+	var function: CallingFunction?
+}
+
+/// The box of a `AliasPlaceRecord`'s fields, held once however often the record is copied.
+private final class AliasPlaceRecordStorage: Sendable {
+	let fields: AliasPlaceRecordFields
+
+	init(_ fields: AliasPlaceRecordFields) {
+		self.fields = fields
+	}
 }
 
 /// A function whose body is a call of another function (`AliasPlaceRecord.function`):
@@ -399,6 +741,7 @@ final class CallingFunction: Sendable {
 	/// declares beside the body's own, at a level that holds no place of the member (`rebindingCalls(of:)`).
 	var isDeclaredWhereEveryFunctionIs: Bool {
 		guard bindingArguments.isEmpty else { return true }
+		guard !rebindings.contains(where: \.callsFunctionDeclaredWhereItsPlaceIs) else { return false }
 		var reboundLabels = Set<String>()
 		for rebinding in rebindings {
 			guard rebinding.cycleArguments.allSatisfy({ Self.readsNothingOfTheBody($0, reboundLabels: reboundLabels) }) else { return false }
@@ -442,11 +785,15 @@ final class InPlaceCall: Sendable {
 	/// The statements of the function's body before its leading statement, and after it, as the tree writes them.
 	let statementsBeforeLeadingStatement: [GeneratedCode]
 	let statementsAfterLeadingStatement: [GeneratedCode]
+	/// The dispatchers the construction calls by name, where the call is one a fill's tree builds again
+	/// (`NodeRecords.inPlaceCallRecords`): a fill's shared body that holds it calls them too.
+	let calledDispatcherNames: [String]
 
-	init(record: BuiltPlaceRecord, statementsBeforeLeadingStatement: [GeneratedCode], statementsAfterLeadingStatement: [GeneratedCode]) {
+	init(record: BuiltPlaceRecord, statementsBeforeLeadingStatement: [GeneratedCode], statementsAfterLeadingStatement: [GeneratedCode], calledDispatcherNames: [String] = []) {
 		self.record = record
 		self.statementsBeforeLeadingStatement = statementsBeforeLeadingStatement
 		self.statementsAfterLeadingStatement = statementsAfterLeadingStatement
+		self.calledDispatcherNames = calledDispatcherNames
 	}
 }
 
@@ -460,8 +807,11 @@ indirect enum ValuePath: Hashable, Sendable {
 	case read(PlaceRead)
 	/// A passed argument of the enclosing function, by its parameter's name, which the function is handed on every call.
 	case passedArgument(String)
-	/// The member `name` of a value (`member(_:of:)`).
-	case memberRead(String, of: ValuePathBase)
+	/// The members `names` of a value read one after another, the member read of the value first (`member(_:of:)`). The
+	/// value is never itself a member read and `names` is never empty: a mock's override of a node reads a member of its
+	/// parent's, so a chain of member reads is as deep as the mock's tree, and held flat it is compared, hashed, walked and
+	/// released in a loop, where a member read of a member read recursed once per member.
+	case memberRead([String], of: ValuePath)
 	/// A call of the member `name` of a value, spelled `<value>.<name>(<argumentsWrapper>(<label>: <source>, …))`, or
 	/// `<value>.<name>(<label>: <source>, …)` where `argumentsWrapper` is `nil`: each argument a read the engine checks.
 	case call(String, of: ValuePath, arguments: [PlaceRead], argumentsWrapper: TypeDescription?)
@@ -480,7 +830,15 @@ indirect enum ValuePath: Hashable, Sendable {
 extension ValuePath {
 	/// The member `name` of `base`.
 	static func member(_ name: String, of base: ValuePath) -> ValuePath {
-		.memberRead(name, of: ValuePathBase(base))
+		members([name], of: base)
+	}
+
+	/// The members `names` of `base` read one after another, the member read of `base` first: `base` itself where `names`
+	/// is empty, and the one chain of a member read of `base`'s members where `base` is a member read.
+	static func members(_ names: [String], of base: ValuePath) -> ValuePath {
+		guard !names.isEmpty else { return base }
+		guard case let .memberRead(baseNames, value) = base else { return .memberRead(names, of: base) }
+		return .memberRead(baseNames + names, of: value)
 	}
 
 	/// The overrides the body that builds a record's node hands its children, before the body is known: a record reads
@@ -492,10 +850,11 @@ extension ValuePath {
 	static let handedToChildrenByPlacingBody = ValuePath.rootDeclaration(ReservedName.handedToChildrenByPlacingBody)
 
 	/// A call of the member `name` of `value` that hands it `handed`, spelled
-	/// `<value>.<name>(<slot>, <handed>, <flag>: true, …)`: the slot's number first where `slot` is set, and `true`
-	/// under each label of `flags` last. It is the two values spliced with the text between them, so it reads what they
-	/// read, and where neither reads a declaration it is the same text wherever its function is called.
-	static func callHanding(_ name: String, of value: ValuePath, slot: Int?, value handed: ValuePath, flags: [String]) -> ValuePath {
+	/// `<value>.<name>(<slot>, <handed>, <flag>: true, …, <label>: <slot>, …)`: the slot's number first where `slot` is
+	/// set, `true` under each label of `flags`, and last the numbers of `slots` under their label, where it is set.
+	/// It is the two values spliced with the text between them, so it reads what they read, and where neither reads a
+	/// declaration it is the same text wherever its function is called.
+	static func callHanding(_ name: String, of value: ValuePath, slot: Int?, value handed: ValuePath, flags: [String], slots: (label: String, numbers: [Int])? = nil) -> ValuePath {
 		var opening = ".\(name)("
 		if let slot {
 			opening += "\(slot), "
@@ -503,6 +862,9 @@ extension ValuePath {
 		var closing = ""
 		for flag in flags {
 			closing += ", \(flag.spelledAsArgumentLabel): true"
+		}
+		if let slots {
+			closing += ", \(slots.label.spelledAsArgumentLabel): \(slots.numbers.map(String.init).joined(separator: ", "))"
 		}
 		closing += ")"
 		return .spliced([.value(value), .text(opening), .value(handed), .text(closing)])
@@ -513,32 +875,6 @@ extension ValuePath {
 	static func choice(byMember flag: String, of value: ValuePath, whenSet: ValuePath, otherwise: ValuePath) -> ValuePath {
 		.spliced([.value(.member(flag, of: value)), .text(" ? "), .value(whenSet), .text(" : "), .value(otherwise)])
 	}
-}
-
-/// The value a member of a value path is read from. A mock's override of a node reads a member of its parent's, so a
-/// path is as deep as the mock's tree, and an indirect case would release each level from within the release of the one
-/// above it, which a concurrency thread's stack cannot hold for a tree thousands of types deep: the base holds its value in
-/// a `DeferredReleaseSlot`, which releases one level at a time.
-final class ValuePathBase: Hashable, Sendable {
-	init(_ value: ValuePath) {
-		slot = DeferredReleaseSlot([value])
-	}
-
-	/// The value the member is read from.
-	var value: ValuePath {
-		// The slot holds the one value `init` stores until the base is released.
-		slot.value[0]
-	}
-
-	static func == (lhs: ValuePathBase, rhs: ValuePathBase) -> Bool {
-		lhs === rhs || lhs.value == rhs.value
-	}
-
-	func hash(into hasher: inout Hasher) {
-		hasher.combine(value)
-	}
-
-	private let slot: DeferredReleaseSlot<[ValuePath]>
 }
 
 /// A segment of a spliced value (`ValuePath.spliced`).
@@ -606,6 +942,11 @@ struct ConstructionAlternative: Sendable {
 	/// construction's arguments: each made of text and of the values the closure is called with at other positions, such as
 	/// a function over a function the place declares, which the construction is passed a struct of.
 	var argumentsMadeOfOtherArguments = [Int: [CalledArgumentPiece]]()
+	/// Whether the closure is tried before the place's body builds anything, where the alternative is the construction's
+	/// first: a builder a public mock's caller hands a place built inline replaces the place whole, so a function that
+	/// builds the place returns the builder's value before it builds the place's children, as the mock's caller tries the
+	/// builder where it makes the place's instantiator (`NodeRecords.readingInlinePlaceBuilder(_:of:variant:in:)`).
+	var isTriedBeforeChildren = false
 
 	enum Use: Hashable, Sendable {
 		/// Called with the values of the construction's arguments, by position.
