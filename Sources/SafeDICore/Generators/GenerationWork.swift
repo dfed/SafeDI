@@ -147,6 +147,11 @@ public struct GenerationWork: Sendable {
 		/// once per class and reads each member once; asked for every member, it read the members of a class of n members
 		/// n² times.
 		case checkingReadsAtEveryMember
+		/// Collecting what each label is declared, forwarded or aliased as in a production root's world
+		/// (`TypeFactsGraph.providersByLabel(of:forMockGeneration:)`), which tells a receive no type of the world answers: each
+		/// dependency of each node the world builds, read once when the world is built, so the work grows with what the world
+		/// builds and declares, never with the paths through it.
+		case collectingProvidersOfLabels
 		/// Joining, for each type key class, what the functions its function calls capture
 		/// (`TypeKeyLayout.latestCapturesInReach()`): each class, each call between classes of different components, and
 		/// each entry the call joins. Walked from each class that reaches a function a place written as text declares, a

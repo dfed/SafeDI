@@ -703,24 +703,18 @@ extension TypeFactsGraph: TypeFactsWorld {
 			Dependency.sendableLazilyInstantiatedType
 		}
 		var forms = Set<Property>()
+		// A receive of a label no type of a production root's world declares, forwards or aliases in a form it answers reads
+		// `nil` wherever it is built, so it types no parameter (`TypeFactsGraph.providersByLabel(of:forMockGeneration:)`):
+		// counted, it would leave no one form that passes every receive, and the function would take no parameter for the
+		// receives a declaration does answer.
+		for received in receives.received.columns(inRow: Int(declaration)) where propertyFacts.labels[Int(received)] == label {
+			let property = propertyTable[Int(received)]
+			guard providersByLabel.map({ ($0[property.label] ?? []).contains { ScopeGenerator.provides($0, aFormReadBy: property) } }) ?? true else { continue }
+			forms.insert(property)
+		}
 		var requiredForms = Set<Property>()
 		for required in receives.required.columns(inRow: Int(declaration)) where propertyFacts.labels[Int(required)] == label {
 			requiredForms.insert(propertyTable[Int(required)])
-		}
-		// A receive only if available, and not also required, that reads no form any declaration of the world provides (a
-		// type nothing declares under its label) reads `nil` wherever it is built, so it types no parameter: counted, it would
-		// leave no one form that passes every receive, and the function would take no parameter for the receives a
-		// declaration does answer. A required receive always counts: a cycle's forwarded argument, which no binding holds,
-		// may be all that answers it. A mock root's world answers every receive only if available with the mock's own value
-		// (`TypeFactsMockRootPins`), so none is unanswerable there.
-		for received in receives.received.columns(inRow: Int(declaration)) where propertyFacts.labels[Int(received)] == label {
-			let property = propertyTable[Int(received)]
-			guard forMockGeneration
-				|| requiredForms.contains(property)
-				|| !receives.onlyIfAvailableUnwrapped.contains(propertyFacts.unwrapped[Int(received)], inRow: Int(declaration))
-				|| propertyFacts.formsRead(by: received).contains(where: formsProvidedByDeclarations.contains)
-			else { continue }
-			forms.insert(property)
 		}
 		if let wrapperName {
 			// The wrapper the calls pass: the form of it the body itself receives, where it receives one, else the
