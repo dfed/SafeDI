@@ -2681,6 +2681,11 @@ enum GraphFuzzerGenerator {
 	/// as capturing nothing; on in the draw's own rolls, which generate and compile `NilRoot`'s code.
 	@TaskLocal static var drawsCallPassingNilToSendableCycleFunction = false
 
+	/// Whether a graph may gain `StrayRoot`'s tree (`addingReceiveNoDeclarationAnswersInCycleBuiltSeveralWays`). Off in the
+	/// corpora, whose graphs drew no `StrayRoot` when the facts handed a receive only if available in a cycle the answer a
+	/// receive of its label of another type above reads; on in the draw's own rolls, which generate and compile its code.
+	@TaskLocal static var drawsReceiveNoDeclarationAnswersInCycleBuiltSeveralWays = false
+
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
 	///   default-valued parameters of a type's initializer, and the parameters of an extension's `instantiate(…)`,
@@ -3150,6 +3155,7 @@ enum GraphFuzzerGenerator {
 			sendableChildWithDefaultRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sendableChildWithDefaultRandomSeedMask)
 			namedCyclePollRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.namedCyclePollRandomSeedMask)
 			nilCycleCallRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nilCycleCallRandomSeedMask)
+			strayReceiveRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.strayReceiveRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3267,6 +3273,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingSendableAutoclosureBeneathNamedCycle(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingCallPassingNilToSendableCycleFunction(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingReceiveNoDeclarationAnswersInCycleBuiltSeveralWays(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3845,6 +3853,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingCallPassingNilToSendableCycleFunction`'s choices: whether a graph gains `NilRoot`'s tree, and
 		/// every shape of it.
 		private var nilCycleCallRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingReceiveNoDeclarationAnswersInCycleBuiltSeveralWays`'s choices: whether a graph gains
+		/// `StrayRoot`'s tree, and every shape of it.
+		private var strayReceiveRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -9924,6 +9935,56 @@ enum GraphFuzzerGenerator {
 
 		/// "NilCycle" in ASCII.
 		private static let nilCycleCallRandomSeedMask: UInt64 = 0x4E696C4379636C65
+
+		// MARK: A receive only if available no declaration of its label answers, in a cycle built several ways
+
+		/// The base corpus's draw of a receive only if available inside a loop of builders built several ways, whose label is
+		/// declared only in a type that gives no form of the receive's: `StrayA` and `StrayC` build each other through
+		/// instantiators, and `StrayRoot` (`isRoot: true`) builds `StrayA` as `strayA`, `StrayB` and `StrayC`; `StrayB`
+		/// builds a `StrayA` of its own and receives `strayA` only if available as the `StrayA` it is, and `StrayC` receives
+		/// `strayA` only if available as a `StrayOther`, which no type declares. Every call of `StrayC` passes `nil`, as 2.4.5
+		/// does; the facts that handed `StrayC`'s read `StrayB`'s answer through `StrayB`'s `StrayA` gave the cycle a
+		/// parameter typed `StrayOther?`, which a call passed the root's `StrayA`, and the root was refused. `StrayRoot`'s
+		/// properties come in either order, and now and then `StrayA` is built by `StrayRoot` after `StrayB`.
+		/// `strayReceiveRandom` draws only for this pass, after every other, and only in the base corpus.
+		private mutating func addingReceiveNoDeclarationAnswersInCycleBuiltSeveralWays(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability == .mixed, strayReceiveRandom.percentChance(10), GraphFuzzerGenerator.drawsReceiveNoDeclarationAnswersInCycleBuiltSeveralWays else { return declarations }
+			var declarations = declarations
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			func append(_ suffix: String, arguments: [String] = [], _ properties: [PropertyDeclaration], additionalDeclarations: [String] = []) {
+				declarations.append(TypeDeclaration(
+					name: name(suffix),
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: ["@unchecked Sendable"],
+					additionalDeclarations: additionalDeclarations,
+				))
+			}
+			let strayA = PropertyDeclaration(attribute: "@Instantiated", label: "strayA", type: name("StrayA"))
+			let strayB = PropertyDeclaration(attribute: "@Instantiated", label: "strayB", type: name("StrayB"))
+			let strayC = PropertyDeclaration(attribute: "@Instantiated", label: "strayC", type: name("StrayC"))
+			var rootProperties = strayReceiveRandom.percentChance(50) ? [strayA, strayB, strayC] : [strayC, strayB, strayA]
+			if strayReceiveRandom.percentChance(25) {
+				rootProperties = [strayB, strayA, strayC]
+			}
+			append("StrayRoot", arguments: ["isRoot: true"], rootProperties)
+			append("StrayA", [PropertyDeclaration(attribute: "@Instantiated", label: "strayCBuilder", type: "Instantiator<\(name("StrayC"))>")])
+			append("StrayB", [
+				PropertyDeclaration(attribute: "@Instantiated", label: "strayInner", type: name("StrayA")),
+				PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "strayA", type: "\(name("StrayA"))?"),
+			])
+			append("StrayC", [
+				PropertyDeclaration(attribute: "@Instantiated", label: "strayABuilder", type: "Instantiator<\(name("StrayA"))>"),
+				PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "strayA", type: "\(name("StrayOther"))?"),
+			], additionalDeclarations: ["public final class \(name("StrayOther")): @unchecked Sendable {}"])
+			return declarations
+		}
+
+		/// "StrayRcv" in ASCII.
+		private static let strayReceiveRandomSeedMask: UInt64 = 0x5374726179526376
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
