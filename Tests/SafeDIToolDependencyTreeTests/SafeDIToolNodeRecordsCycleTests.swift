@@ -3277,6 +3277,31 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsEachTypesReceivesOfOwnLabelOnce_whenRootHoldsGrowingNumberOfCyclesThroughTypeReceivingItsOwnLabel() async throws {
+		// Each family is the shape of `generate_passesWhatReceiveOfOwnLabelReads_whenCycleBuildsTypeAgainBeneathItsErasedReceiveOfThatLabel`:
+		// `Screen` receives `screen` only if available under its own label, and its `Detail` builds it again, so every body
+		// of the cycle's functions asks whether that receive is a nearest declaration of the label.
+		var workByFamilyCount = [Int]()
+		var laidOutByFamilyCount = [[Bool]]()
+		for familyCount in [50, 100, 200, 400] {
+			let (work, reports) = try await Self.countingWork(of: .findingReceivesOfOwnLabel, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.ownLabelReceiveFamilies(count: familyCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			workByFamilyCount.append(work)
+			laidOutByFamilyCount.append(reports.map(\.isLaidOutFromNodeRecords))
+		}
+		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
+		// Linear in the families: each record's properties are read once, when the record is made, however many bodies ask about its receive.
+		#expect(workByFamilyCount == [552, 1_102, 2_202, 4_402])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_leavesRenamesOutOfEachCallOnce_whenRootHoldsGrowingNumberOfLoopsWhoseMemberReceivesItsRename() async throws {
 		// Each family is the shape of `generate_bindsRenameOfLoopMemberToMembersOwnFunction_whenRootAndLoopBothBuildMemberThatReceivesItsRenameOnlyIfAvailable`:
 		// `Loop` receives `Child`'s rename of its builder only if available, which each call of `Loop` in the loop makes again.
@@ -3297,6 +3322,34 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
 		// Linear in the families: each placed member's call lists what it makes again once.
 		#expect(workByFamilyCount == [200, 400, 800, 1_600])
+	}
+
+	/// A root that builds `count` families of a cycle `Screen -> Detail -> Screen` beneath a `Flow` and beside the root's
+	/// own `Screen`, whose `Screen` receives its own label only if available, erased.
+	private static func ownLabelReceiveFamilies(count: Int) -> String {
+		var rootProperties = [(label: String, type: String)]()
+		var families = "public protocol Displayable {}\n"
+		for family in 0..<count {
+			rootProperties.append((label: "flowx\(family)", type: "Flowx\(family)"))
+			rootProperties.append((label: "screenx\(family)", type: "Screenx\(family)"))
+			families += """
+			@Instantiable public final class Flowx\(family): Instantiable {
+			    @Instantiated let screenBuilder: Instantiator<Screenx\(family)>
+			    public init(screenBuilder: Instantiator<Screenx\(family)>) { self.screenBuilder = screenBuilder }
+			}
+			@Instantiable public final class Screenx\(family): Instantiable, Displayable {
+			    @Instantiated let detailBuilder: Instantiator<Detailx\(family)>
+			    @Received(fulfilledByDependencyNamed: "screenx\(family)", ofType: Screenx\(family).self, onlyIfAvailable: true) let screenx\(family): (any Displayable)?
+			    public init(detailBuilder: Instantiator<Detailx\(family)>, screenx\(family): (any Displayable)?) { self.detailBuilder = detailBuilder; self.screenx\(family) = screenx\(family) }
+			}
+			@Instantiable public final class Detailx\(family): Instantiable {
+			    @Instantiated let screenBuilder: Instantiator<Screenx\(family)>
+			    public init(screenBuilder: Instantiator<Screenx\(family)>) { self.screenBuilder = screenBuilder }
+			}
+
+			"""
+		}
+		return Self.root(holding: rootProperties) + families
 	}
 
 	/// A root that instantiates each of `rootProperties`.

@@ -187,6 +187,7 @@ final class ScopeRecord: Sendable {
 
 	/// The aliases among `propertiesToGenerate` that receive a label under that same label.
 	private static func receivesOfOwnLabel(among propertiesToGenerate: [PropertyToGenerate]) -> Set<Property> {
+		GenerationWork.record(propertiesToGenerate.count + 1, by: .findingReceivesOfOwnLabel)
 		var receivesOfOwnLabel = Set<Property>()
 		for case let .aliased(property, fulfillingProperty, _, _, _) in propertiesToGenerate where fulfillingProperty.label == property.label {
 			receivesOfOwnLabel.insert(property)
