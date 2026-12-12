@@ -2352,6 +2352,8 @@ struct NodeRecords: Sendable {
 		var payloadMakers = [SeamPayloadMaker]()
 		// Each maker's position in `payloadMakers`, by its name, so a function's makers are found from its parameters.
 		var payloadMakerPositionsByName = [String: Int]()
+		// Whether two payloads of different scopes share a binding name, so one maker's name stands for both.
+		var payloadMakerNameIsShared = false
 		var payloadsHeldByVariant = [Set<String>]()
 		// Whether the call `entry` of `caller`'s body makes `maker`'s closure itself: from the payload its edge binds (`true`),
 		// from the payload it holds or its edge binds (`false`), or neither (`nil`), where it takes the closure from its own
@@ -2416,7 +2418,11 @@ struct NodeRecords: Sendable {
 							if !payloadMakersByVariant[Int(variant)].contains(where: { $0.name == maker.name }) {
 								payloadMakersByVariant[Int(variant)].append(maker)
 							}
-							if payloadMakerPositionsByName[maker.name] == nil {
+							if let position = payloadMakerPositionsByName[maker.name] {
+								if !payloadMakers[position].isMadeLike(maker) {
+									payloadMakerNameIsShared = true
+								}
+							} else {
 								payloadMakerPositionsByName[maker.name] = payloadMakers.count
 								payloadMakers.append(maker)
 							}
@@ -2526,16 +2532,49 @@ struct NodeRecords: Sendable {
 			edgeBindingParametersByVariant[Int(variant)].contains { $0.property.label == label }
 		}
 		func foldOptionalPayloadMakers() {
-			guard isBuiltTwoWays, bindsHolesPayloads, !payloadMakers.isEmpty else { return }
+			guard isBuiltTwoWays, bindsHolesPayloads, !payloadMakers.isEmpty, !payloadMakerNameIsShared else { return }
+			// Whether one body makes a maker's closure for two calls, each under the maker's own name.
+			var makerIsMadeTwiceInOneBody = false
+			// The functions whose calls lead, through functions that take a maker's closure and calls that do not make it, to
+			// one that binds its payload from it (`payloadMakersByVariant`), by the maker's name: only a call of one of them
+			// hands the closure on to where it is read, and a closure the others take is one their layout drops.
+			var callersByCallee = [[(caller: VariantID, entry: BodyEntry)]](repeating: [], count: world.variantCount)
+			for body in 0..<Int32(world.variantCount) {
+				GenerationWork.record(entries[Int(body)].count, by: .foldingEdgeBindingParameters)
+				for entry in entries[Int(body)] {
+					guard let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) else { continue }
+					callersByCallee[Int(cycleVariants[index])].append((caller: body, entry: entry))
+				}
+			}
+			var variantsReachingBinderByMaker = [String: Set<VariantID>]()
+			for variant in 0..<Int32(world.variantCount) {
+				GenerationWork.record(payloadMakersByVariant[Int(variant)].count, by: .foldingEdgeBindingParameters)
+				for maker in payloadMakersByVariant[Int(variant)] where variantsReachingBinderByMaker[maker.name, default: []].insert(variant).inserted {
+					var pending = [variant]
+					while let reached = pending.popLast() {
+						GenerationWork.record(callersByCallee[Int(reached)].count, by: .foldingEdgeBindingParameters)
+						for call in callersByCallee[Int(reached)] where makesFromBinding(maker, at: call.entry, inBodyOf: call.caller) == nil && takesParameter(call.caller, labeled: maker.name) && variantsReachingBinderByMaker[maker.name, default: []].insert(call.caller).inserted {
+							pending.append(call.caller)
+						}
+					}
+				}
+			}
 			for body in 0..<Int32(world.variantCount) {
 				GenerationWork.record(entries[Int(body)].count, by: .foldingEdgeBindingParameters)
 				var payloadsBound = Set<String>()
+				var makersMadeInBody = Set<String>()
 				for entry in entries[Int(body)] {
 					guard let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) else { continue }
 					// Each maker the callee takes is looked for among the call's bindings and the caller's parameters.
 					GenerationWork.record(edgeBindingParametersByVariant[Int(cycleVariants[index])].count * (edgeBindings(of: entry, inBodyOf: body).count + edgeBindingParametersByVariant[Int(body)].count), by: .foldingEdgeBindingParameters)
-					for maker in payloadMakersTaken(by: cycleVariants[index]) where makesFromBinding(maker, at: entry, inBodyOf: body) == nil && !takesParameter(body, labeled: maker.name) && !payloadsBound.contains(maker.binding.bindingName) {
-						optionalPayloadMakerNames.insert(maker.name)
+					for maker in payloadMakersTaken(by: cycleVariants[index]) {
+						if makesFromBinding(maker, at: entry, inBodyOf: body) != nil {
+							if !makersMadeInBody.insert(maker.name).inserted {
+								makerIsMadeTwiceInOneBody = true
+							}
+						} else if !takesParameter(body, labeled: maker.name), !payloadsBound.contains(maker.binding.bindingName), variantsReachingBinderByMaker[maker.name]?.contains(cycleVariants[index]) == true {
+							optionalPayloadMakerNames.insert(maker.name)
+						}
 					}
 					for binding in edgeBindings(of: entry, inBodyOf: body) {
 						payloadsBound.insert(binding.bindingName)
@@ -2555,7 +2594,22 @@ struct NodeRecords: Sendable {
 			for maker in payloadMakers where payloadsTaken.contains(maker.binding.bindingName) {
 				optionalPayloadMakerNames.remove(maker.name)
 			}
-			guard !optionalPayloadMakerNames.isEmpty else { return }
+			// Only a maker at the head of its chain, made from a payload no maker makes, is passed `nil`: a maker made from
+			// another maker's payload is handed on by that maker's function, which reads its own closure.
+			GenerationWork.record(payloadMakers.count, by: .foldingEdgeBindingParameters)
+			let payloadsMade = Set(payloadMakers.map(\.binding.bindingName))
+			for maker in payloadMakers where payloadsMade.contains(maker.madeFromName) {
+				optionalPayloadMakerNames.remove(maker.name)
+			}
+			// A closure that takes values is made only where its payload's values are held, so a maker whose closure takes
+			// values keeps every call making or taking it.
+			for maker in payloadMakers where !maker.binding.fields.isEmpty {
+				optionalPayloadMakerNames.remove(maker.name)
+			}
+			guard !optionalPayloadMakerNames.isEmpty, !makerIsMadeTwiceInOneBody else {
+				optionalPayloadMakerNames = []
+				return
+			}
 			// The makers made from each payload, by the payload's name, so each function's makers are matched once.
 			var makersMadeFrom = [String: [SeamPayloadMaker]]()
 			GenerationWork.record(payloadMakers.count, by: .foldingEdgeBindingParameters)
@@ -3536,7 +3590,7 @@ struct NodeRecords: Sendable {
 						} else {
 							children.append(.indented(maker.closurePlace(makesFromBinding: makesFromBinding), by: indentation))
 						}
-					} else if !takesParameter(variant, labeled: maker.name) {
+					} else if !optionalPayloadMakerNames.isEmpty, !takesParameter(variant, labeled: maker.name) {
 						if payloadsBoundInBody.contains(maker.binding.bindingName) {
 							// The lap through this body hands on the payload an earlier call of it bound.
 							if makersBoundThroughName.insert(maker.name).inserted {

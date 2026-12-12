@@ -752,6 +752,11 @@ extension NodeRecords {
 			)
 		}
 
+		/// Whether `other` makes its payload from the same payload, through the same member, as this maker.
+		func isMadeLike(_ other: SeamPayloadMaker) -> Bool {
+			madeFromName == other.madeFromName && binding.memberCall.caseName == other.binding.memberCall.caseName && binding.type.asSource == other.binding.type.asSource
+		}
+
 		/// The name of the closure.
 		var name: String {
 			parameter.property.label
