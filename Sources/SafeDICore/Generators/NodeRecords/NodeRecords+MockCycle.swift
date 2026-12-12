@@ -290,8 +290,10 @@ extension NodeRecords {
 	}
 
 	/// The local the body of `parent`'s place binds the configuration it hands `declaration`'s function to, where
-	/// `declaration`, a node that takes the places entered, is built in a `@Sendable` function and `parent`'s body hands
-	/// it none of its own places (`handsMockEnteredPlaces(from:to:in:)`); `nil` in every other body. The closure that calls the node's function is `@Sendable`, and the overrides
+	/// `declaration`, a node that takes the places entered, is built in a `@Sendable` function, or is a wrapper an actor's
+	/// initializer is sent (`isWrapperSentToActor(_:in:)`), and `parent`'s body hands it none of its own places
+	/// (`handsMockEnteredPlaces(from:to:in:)`); `nil` in every other body. The closure that calls the node's function is
+	/// `@Sendable`, or is sent to the actor, and the overrides
 	/// such a body reads are not: `mock()`'s own hold what the mock receives only if available, and a configuration built
 	/// outside every `@Sendable` function is not of the `Sendable` form. So the body binds the field to the local before
 	/// the node's place (`mockPlace(_:record:of:builtBy:in:slots:)`), as the walk reads a `@Sendable` function's overrides
@@ -299,7 +301,7 @@ extension NodeRecords {
 	/// configuration it was handed with them, which is `Sendable`, and an edge the configurations leave out hands an
 	/// empty one.
 	static func mockEnteredConfigurationLocal(of declaration: DeclarationID, labeled label: String, handedBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> PlaceRead? {
-		guard isBuiltInSendableFunction(declaration, in: world), !handsMockEnteredPlaces(from: parent, to: declaration, in: slots), !mockConfigurationLeavesOut(declaration, builtBy: parent, in: world), publicMockEnteredConfigurationLocal(of: declaration, handedBy: parent, in: world, slots: slots) == nil else { return nil }
+		guard isBuiltInSendableFunction(declaration, in: world) || isWrapperSentToActor(declaration, in: world), !handsMockEnteredPlaces(from: parent, to: declaration, in: slots), !mockConfigurationLeavesOut(declaration, builtBy: parent, in: world), publicMockEnteredConfigurationLocal(of: declaration, handedBy: parent, in: world, slots: slots) == nil else { return nil }
 		let local = mockOverridesLocal(of: declaration, labeled: label, typed: mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world), isConfigured: true, in: world)
 		// A parent of the same label built in a `@Sendable` function reads its own override into a local of this name, which
 		// the binding reads: the binding takes a name apart from it, or it would read itself.
