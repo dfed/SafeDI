@@ -406,7 +406,11 @@ extension DependencyTreeGenerator {
 		let laidOut = TypeKeyBody.layOut(ofRootBody: body, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, hoisting: hoisting)
 		// A layout that would leave a function unwritten names its own kind, so that the root's error tells it from every
 		// other layout the engine refuses.
-		let refusal: NodeRecordRefusal = if case .failure(.functionNotWrittenOnce) = laidOut { .functionNotWrittenOnce } else { .notLaidOut }
+		let refusal: NodeRecordRefusal = if case .failure(.functionNotWrittenOnce) = laidOut {
+			.functionNotWrittenOnce
+		} else {
+			.notLaidOut
+		}
 		guard case let .success(statements) = laidOut else { throw refusal }
 		return rootInitializer.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim)))
 	}
