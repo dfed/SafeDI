@@ -78,7 +78,7 @@ enum TypeKeyBody {
 		functionNamesCallsReferTo: Set<String> = [],
 		reenteredCalls: [String: AliasPlaceRecord] = [:],
 	) -> [GeneratedCode]? {
-		try? layOut(
+		switch layOut(
 			ofRootBody: rootBody,
 			outerDeclarations: outerDeclarations,
 			namesInScope: namesInScope,
@@ -94,7 +94,12 @@ enum TypeKeyBody {
 			functionsDeclaredOutside: functionsDeclaredOutside,
 			functionNamesCallsReferTo: functionNamesCallsReferTo,
 			reenteredCalls: reenteredCalls,
-		).get()
+		) {
+		case let .success(statements):
+			statements
+		case .failure:
+			nil
+		}
 	}
 
 	/// The statements `statements(ofRootBody:…)` lays out, with the same parameters, or the stage of the layout that kept
