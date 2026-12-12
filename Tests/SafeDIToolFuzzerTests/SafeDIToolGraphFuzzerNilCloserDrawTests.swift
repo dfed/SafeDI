@@ -109,7 +109,8 @@ struct SafeDIToolGraphFuzzerNilCloserDrawTests {
 		#expect(valueFailures.isEmpty, "\(valueFailures.values.joined().map(\.details).joined(separator: "\n"))")
 	}
 
-	/// Seeds the tool refuses with the closer of 199f1d42d handing on every label its function reads.
+	/// Seeds the tool refuses where a loop's closer hands the function it calls every label that function reads, even one
+	/// it reads only as `nil`, rather than only the labels it reads a value of.
 	private static let rollSeeds: [UInt64] = [15, 18, 153, 819]
 
 	/// Whether `NilCloserReader` declares `nilCloserHubBuilder`, the builder that closes the loop through the hub, before
