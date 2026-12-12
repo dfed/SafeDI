@@ -1313,8 +1313,11 @@ jobs:
         with:
           command: (cd Examples/ExampleBazelIntegration && bazelisk build --disk_cache="$HOME/.cache/bazel-disk" --repository_cache="$HOME/.cache/bazel-repository" -c opt //ExampleBazelIntegration:ExampleBazelIntegration //ExampleBazelIntegration:ExampleBazelIntegration_safedi)
       # Saved here, not when the job ends, so that an unrelated step that fails later loses no cache.
+      # Saved on main only, as the example builds' caches above are: a run restores from its own branch
+      # and from main, so a copy another branch saves serves that branch alone, and enough such copies
+      # push main's caches out of the repository's cache store, after which every branch builds from nothing.
       - name: Save Bazel Cache
-        if: ${{ !cancelled() && steps.bazel-1.outputs.cache-hit != 'true' && steps.bazel-6.outcome == 'success' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.bazel-1.outputs.cache-hit != 'true' && steps.bazel-6.outcome == 'success' }}
         uses: actions/cache/save@v6
         with:
           path: |
