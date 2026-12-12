@@ -86,16 +86,6 @@ extension NodeRecords {
 		/// call is beneath a required receive of the mock root's own type that pins them, and another call of the variant
 		/// is not (`OnlyIfAvailableAnswers.rootCallsPinningReceives(of:)`).
 		var namesPassedNilByRootCall: [VariantID: Set<String>] = [:]
-		/// The labels of the receives only if available that a required receive pins at only some calls of a variant, where
-		/// the variant binds no name apart of the receive again and the mock root takes no override of the label: each call
-		/// the facts answer `nil` beneath the pin passes `nil`, and every other call what it sees, to the variant's one
-		/// function, which takes the label as one optional parameter (`NodeRecords.labelsPassedNil(byCallOf:from:in:amongLabels:)`),
-		/// as 2.4.5 builds a function for each call. No name apart reaches the receive to bind to `nil` instead.
-		var labelsPassedNilByPinnedCalls: Set<String> = []
-		/// The receives of `labelsPassedNilByPinnedCalls` by the variant a required receive pins them at only some calls of,
-		/// which a call closing a cycle on that variant, or on one that hands its read on to it, must not hand a value of its
-		/// own (`NodeRecords.init`'s refusal of such a call).
-		var receivesPassedNilByPinnedCalls: [VariantID: Set<Property>] = [:]
 		/// The labels each variant reads that two of its calls see under different names apart, where no parent can bind
 		/// the name again (`mockNamesReadApart(in:)`): the variant's one function takes each as a cycle parameter, which
 		/// each call passes the name its body sees (`namesApartSeenInBodies`). Empty where every call sees the same names.
@@ -139,6 +129,74 @@ extension NodeRecords {
 			}
 		}
 
+		/// The name apart of the mock root's binding that `variant`'s construction reads for `property`, a receive only if
+		/// available that a required receive pins at only some calls: a receive bound again under its label from the name
+		/// apart is passed the name instead (`wrapperArgumentNames`), so its one function takes the name as a parameter. A
+		/// receive passed the name already, since a read beneath it reads the label's own binding
+		/// (`mockNamesReadApart(in:bindingAgainNamesForwarded:)`), or since another pin of it moved it there, reads that name.
+		/// - Throws: `onlyIfAvailableAnsweredApart` where the receive reads no name of its own form, such as a lazy wrapper's,
+		///   or its variant is a call of another module's public mock, whose record passes no name.
+		private mutating func nameApartRead(byPinnedReceive property: Property, of variant: Int, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRootBody) throws(NodeRecordRefusal) -> String {
+			guard world.scope(of: world.declaration(of: VariantID(variant))).publicMockCall == nil else { throw .onlyIfAvailableAnsweredApart }
+			if let index = receivesBoundAgain[variant].firstIndex(where: { $0.property == property }) {
+				guard let nameApart = receivesBoundAgain[variant][index].nameApart, nameApart.typeDescription.unwrapped == property.asUnwrappedProperty.typeDescription else { throw .onlyIfAvailableAnsweredApart }
+				receivesBoundAgain[variant].remove(at: index)
+				wrapperArgumentNames[variant][property] = nameApart.label
+				return nameApart.label
+			} else {
+				guard let name = wrapperArgumentNames[variant][property],
+				      let namesApart = world.mockRootNames.namesBoundAgain[property.label],
+				      namesApart[property.typeDescription] == name || namesApart[property.typeDescription.unwrapped] == name
+				else { throw .onlyIfAvailableAnsweredApart }
+				return name
+			}
+		}
+
+		/// Passes `variant`, whose receive only if available `property` reads the mock root's binding under the label itself
+		/// (no name apart, as of an override of what the tree receives only if available that no other form of the label
+		/// shares), the label as a parameter, which each pinning variant binds to `nil` for everything it builds, as a name
+		/// apart is (`bindNamesToNil(beneathPinsFoundBy:in:)`). A pinning variant's own receive of the label, which it binds
+		/// again under the label from the name the mock root binds it apart, is passed that name instead, so its body holds
+		/// the label only as the `nil` its calls hand on.
+		/// - Throws: `onlyIfAvailableAnsweredApart` where the variant calls another module's public mock, whose record passes
+		///   no name, or a pinning variant declares the label or reads it otherwise than from a name apart.
+		private mutating func passLabelBoundUnderItself(_ property: Property, to variant: Int, boundToNilBy pinningVariants: Set<VariantID>, into namesBoundToNil: inout [Int: Set<Property>], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRootBody) throws(NodeRecordRefusal) {
+			guard world.scope(of: world.declaration(of: VariantID(variant))).publicMockCall == nil, !Self.namesApart(property, in: world) else { throw .onlyIfAvailableAnsweredApart }
+			try bindLabelToNil(Property(label: property.label, typeDescription: .optional(property.typeDescription.unwrapped)), in: pinningVariants, into: &namesBoundToNil, in: world)
+			wrapperArgumentNames[variant][property] = property.label
+		}
+
+		/// Whether the mock root names `property`'s form, or its unwrapped form, apart from the label, so that a read of the
+		/// label itself, with no name apart, finds a binding made below the root rather than the root's own.
+		private static func namesApart(_ property: Property, in world: some NodeRecordVariantFacts) -> Bool {
+			guard let namesApart = world.mockRootNames.namesBoundAgain[property.label] else { return false }
+			return namesApart[property.typeDescription] != nil || namesApart[property.typeDescription.unwrapped] != nil
+		}
+
+		/// Binds `property`, an optional of the label the mock root binds under itself, to `nil` first in the builder function
+		/// of each of `pinningVariants`. A pinning variant's own receive of the label, which it binds again under the label from
+		/// the name the mock root binds it apart, is passed that name instead, so its body holds the label only as the `nil` its
+		/// calls hand on.
+		/// A pinning variant's own receive of the label only if available, in the form bound to `nil`, is beneath the pin too
+		/// and reads that `nil`, as 2.4.5 passes it (release acceptance seed 2005).
+		/// - Throws: `onlyIfAvailableAnsweredApart` where a pinning variant declares the label or reads it otherwise than from a
+		///   name apart or as that receive.
+		private mutating func bindLabelToNil(_ property: Property, in pinningVariants: Set<VariantID>, into namesBoundToNil: inout [Int: Set<Property>], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRootBody) throws(NodeRecordRefusal) {
+			let label = property.label
+			for pinningVariant in pinningVariants.sorted() where pinningVariant != world.rootVariant {
+				let scope = world.scope(of: world.declaration(of: pinningVariant))
+				guard !scope.declaredLabels.contains(label) else { throw .onlyIfAvailableAnsweredApart }
+				if let index = receivesBoundAgain[Int(pinningVariant)].firstIndex(where: { $0.property.label == label && $0.nameApart != nil }), let nameApart = receivesBoundAgain[Int(pinningVariant)][index].nameApart {
+					wrapperArgumentNames[Int(pinningVariant)][receivesBoundAgain[Int(pinningVariant)][index].property] = nameApart.label
+					receivesBoundAgain[Int(pinningVariant)].remove(at: index)
+				}
+				guard !receivesBoundAgain[Int(pinningVariant)].contains(where: { $0.property.label == label }),
+				      scope.instantiable.dependencies.allSatisfy({ $0.property.label != label || wrapperArgumentNames[Int(pinningVariant)][$0.property] != nil || ($0.source == .received(onlyIfAvailable: true) && $0.property == property) })
+				else { throw .onlyIfAvailableAnsweredApart }
+				namesBoundToNil[Int(pinningVariant), default: []].insert(property)
+			}
+		}
+
 		/// Binds, first in the builder function of each variant whose required receive pins a name apart for only some
 		/// calls of a variant beneath it, as `answers` find them, that name to `nil`, and passes the variant beneath the
 		/// name itself in place of a binding of it under the receive's label: its one function, which serves every call,
@@ -148,48 +206,28 @@ extension NodeRecords {
 		/// The mock root binds nothing to `nil`: it has no builder function. A call beneath its own pin made before it binds
 		/// the name passes `nil` for a name not declared yet, and the function of one made after binds it
 		/// (`OnlyIfAvailableAnswers`).
-		/// A receive that binds no name apart again, where the mock root takes no override of its label, reads the label
-		/// itself, which no function can bind to `nil` for the calls beneath the pin alone: each such call passes `nil` instead
-		/// (`labelsPassedNilByPinnedCalls`).
 		/// - Throws: `onlyIfAvailableAnsweredApart` where the receive reads no name of its own unwrapped form or its
-		///   optional, such as a lazy wrapper's; where its variant is a call of another module's public mock, whose record
-		///   passes no name; or where it binds no name apart again and its variant reads the wrapper `mock()` makes of its
-		///   label (`wrapperArgumentNames`): `takeNameRead(of:by:in:)` refuses each.
-		mutating func bindNamesToNil(beneathPinsFoundBy answers: OnlyIfAvailableAnswers, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRootBody & TypeFactsWorld) throws(NodeRecordRefusal) {
+		///   optional, such as a lazy wrapper's, or its variant is a call of another module's public mock, whose record
+		///   passes no name.
+		mutating func bindNamesToNil(beneathPinsFoundBy answers: OnlyIfAvailableAnswers, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRootBody) throws(NodeRecordRefusal) {
 			var namesBoundToNil = [Int: Set<Property>]()
 			for variant in receivesBoundAgain.indices {
-				for (property, pinningVariants) in answers.variantsPinningReceives(of: VariantID(variant)) {
-					guard receivesBoundAgain[variant].contains(where: { $0.property == property }) || world.rootLevelNames.onlyIfAvailableOverrideNames[property.label] != nil else {
-						labelsPassedNilByPinnedCalls.insert(property.label)
-						receivesPassedNilByPinnedCalls[VariantID(variant), default: []].insert(property)
+				for (property, pinningVariants) in answers.variantsPinningReceives(of: VariantID(variant)).sorted(by: { $0.key < $1.key }) {
+					guard receivesBoundAgain[variant].contains(where: { $0.property == property }) || wrapperArgumentNames[variant][property] != nil else {
+						try passLabelBoundUnderItself(property, to: variant, boundToNilBy: pinningVariants, into: &namesBoundToNil, in: world)
 						continue
 					}
-					let nameApart = try takeNameRead(of: property, by: variant, in: world)
+					let name = try nameApartRead(byPinnedReceive: property, of: variant, in: world)
 					for pinningVariant in pinningVariants where pinningVariant != world.rootVariant {
-						namesBoundToNil[Int(pinningVariant), default: []].insert(Property(label: nameApart.label, typeDescription: .optional(nameApart.typeDescription.unwrapped)))
+						namesBoundToNil[Int(pinningVariant), default: []].insert(Property(label: name, typeDescription: .optional(property.typeDescription.unwrapped)))
 					}
 				}
 			}
 			for variant in receivesBoundAgain.indices {
 				for (property, calledVariants) in answers.rootCallsPinningReceives(of: VariantID(variant)) {
-					guard receivesBoundAgain[variant].contains(where: { $0.property == property }) || world.rootLevelNames.onlyIfAvailableOverrideNames[property.label] != nil else {
-						for calledVariant in calledVariants {
-							namesPassedNilByRootCall[calledVariant, default: []].insert(property.label)
-						}
-						continue
-					}
-					// A root override of the label that a call of the variant reads is the root's name apart, which the variant's
-					// function takes as a parameter its root call passes `nil`, as 2.4.5 builds each call
-					// (`mock_passesNilAtRootsCallAndOverrideAtOtherCall_whenMockRootsReceiveOfLabelAsAnotherTypePinsOnlyItsOwnCall`).
-					// Where no call of the variant reads the override, its other calls read declarations of their own, which that
-					// parameter would not pass, so a receive bound nowhere again refuses
-					// (`mock_refusesWorld_whenMockRootPinsOwnCallAndNoOtherCallReadsItsOverride`). A root call of a `@Sendable`
-					// builder captures the name rather than passing it, so it cannot pass `nil` there, and is refused too
-					// (`mock_refusesWorld_whenMockRootPinsOwnCallOfSendableBuilderWhoseOtherCallReadsItsOverride`).
-					guard receivesBoundAgain[variant].contains(where: { $0.property == property }) || Self.readsMockRootValue(property.label, at: VariantID(variant), in: world) && !calledVariants.contains(where: { NodeRecords.isBuiltInSendableFunction(world.declaration(of: $0), in: world) }) else { throw .onlyIfAvailableAnsweredApart }
-					let nameApart = try takeNameRead(of: property, by: variant, in: world)
+					let name = try nameApartRead(byPinnedReceive: property, of: variant, in: world)
 					for calledVariant in calledVariants {
-						namesPassedNilByRootCall[calledVariant, default: []].insert(nameApart.label)
+						namesPassedNilByRootCall[calledVariant, default: []].insert(name)
 					}
 				}
 			}
@@ -198,9 +236,16 @@ extension NodeRecords {
 				guard !pinningVariants.isEmpty else { continue }
 				// A rename pinned at only some calls reads the mock root's name apart of its fulfilling label, which each
 				// pinning variant binds to `nil` (`OnlyIfAvailableAnswers.variantsPinningRename(of:)`).
-				guard let name = namesReadByRenames[VariantID(variant)],
-				      let fulfillingProperty = renamedProperty(of: world.declaration(of: VariantID(variant)), in: world)
-				else { throw .onlyIfAvailableAnsweredApart }
+				guard let fulfillingProperty = renamedProperty(of: world.declaration(of: VariantID(variant)), in: world) else { throw .onlyIfAvailableAnsweredApart }
+				guard let name = namesReadByRenames[VariantID(variant)] else {
+					// A rename of the label the mock root binds under itself reads that label, which each pinning variant binds
+					// to `nil` in its place.
+					let boundToNil = Property(label: fulfillingProperty.label, typeDescription: .optional(fulfillingProperty.typeDescription.unwrapped))
+					guard !Self.namesApart(boundToNil, in: world) else { throw .onlyIfAvailableAnsweredApart }
+					try bindLabelToNil(boundToNil, in: pinningVariants, into: &namesBoundToNil, in: world)
+					namesReadByRenames[VariantID(variant)] = fulfillingProperty.label
+					continue
+				}
 				for pinningVariant in pinningVariants {
 					namesBoundToNil[Int(pinningVariant), default: []].insert(Property(label: name, typeDescription: .optional(fulfillingProperty.typeDescription.unwrapped)))
 				}
@@ -208,37 +253,6 @@ extension NodeRecords {
 			for (variant, names) in namesBoundToNil {
 				receivesBoundAgain[variant].insert(contentsOf: names.sorted().map { MockReceiveBoundAgain(property: $0, nameApart: nil) }, at: 0)
 			}
-		}
-
-		/// Whether a call of `variant` answers its read of `label` with the mock root's value (`TypeFactsCallAnswers.mockRootValue`).
-		private static func readsMockRootValue(_ label: String, at variant: VariantID, in world: some NodeRecordVariantFacts & TypeFactsWorld) -> Bool {
-			world.reads(of: world.declaration(of: variant)).enumerated().contains { position, read in
-				world.text(ofLabel: world.read(read).label) == label && world.callAnswers(of: variant, at: position).contains(.mockRootValue)
-			}
-		}
-
-		/// The name `variant`'s one function takes `property`, a receive only if available pinned at only some of its calls,
-		/// as a parameter under, which it then no longer binds again: the name apart it binds the receive again from, or,
-		/// where it binds the receive nowhere again and no wrapper `mock()` makes answers it, the receive's own label, which
-		/// the mock root binds in the receive's form, as 2.4.5 reads it at every call the pin is not above.
-		/// - Throws: `onlyIfAvailableAnsweredApart` where the receive reads no name of its own unwrapped form or its
-		///   optional, such as a lazy wrapper's, or its variant is a call of another module's public mock, whose record
-		///   passes no name.
-		private mutating func takeNameRead(of property: Property, by variant: Int, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRootBody) throws(NodeRecordRefusal) -> Property {
-			guard world.scope(of: world.declaration(of: VariantID(variant))).publicMockCall == nil else { throw .onlyIfAvailableAnsweredApart }
-			let nameApart: Property
-			if let index = receivesBoundAgain[variant].firstIndex(where: { $0.property == property }) {
-				guard let boundFrom = receivesBoundAgain[variant][index].nameApart,
-				      boundFrom.typeDescription.unwrapped == property.asUnwrappedProperty.typeDescription
-				else { throw .onlyIfAvailableAnsweredApart }
-				receivesBoundAgain[variant].remove(at: index)
-				nameApart = boundFrom
-			} else {
-				guard wrapperArgumentNames[variant][property] == nil else { throw .onlyIfAvailableAnsweredApart }
-				nameApart = property.asUnwrappedProperty
-			}
-			wrapperArgumentNames[variant][property] = nameApart.label
-			return nameApart
 		}
 	}
 
@@ -304,9 +318,10 @@ extension NodeRecords {
 			receivesPassedNil: [Set<Property>](repeating: [], count: world.variantCount),
 		)
 		var namesBoundAgain = world.mockRootNames.namesBoundAgain
-		// A child of the root's level named apart that another parent builds too is bound under its label
-		// (`bindsUnderLabelBesideNameApart(_:in:)`), so no call made beneath the root reads it under its name apart.
-		for property in world.edges(from: world.rootDeclaration).filter({ bindsUnderLabelBesideNameApart($0, in: world) }).compactMap(world.property(of:)) {
+		// A child of the root's level named apart that another parent builds too is bound under its label where the root's
+		// scope leaves the label free (`rootPlaceBindsLabelBesideNameApart(_:in:)`), so no call made beneath the root reads it
+		// under its name apart.
+		for property in world.edges(from: world.rootDeclaration).filter({ rootPlaceBindsLabelBesideNameApart($0, in: world) }).compactMap(world.property(of:)) {
 			let remaining = (namesBoundAgain[property.label] ?? [:]).filter { $0.key != property.typeDescription }
 			namesBoundAgain[property.label] = remaining.isEmpty ? nil : remaining
 		}
