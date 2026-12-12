@@ -115,15 +115,6 @@ struct SafeDIToolGraphFuzzerHoleOnTwoCyclesDrawTests {
 	/// The seeds whose graphs fail today, each with its outcome. A fix that clears one fails
 	/// `outcome_failsOnlyAsKnownIssues_forTheOracleBatch`, so the entry goes with the fix.
 	static let knownIssues: [UInt64: GraphFuzzerHoleOnTwoCyclesOracle.Outcome] = [
-		// C-75: cycle A closes on `Entry` through a `SendableInstantiator` and cycle B through an `Instantiator`, and a member of
-		// cycle B holds `Host`. A path that goes round a cycle again leads to no site of the hole, yet its place is made of
-		// that path's own record, so `Root`'s mock reads a `hole` that is not in scope. The fix makes such a place take the
-		// variant's record, whose functions the tree re-enters there; these seeds then pass, and their entries go with it.
-		15: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:462:68: error: cannot find 'hole' in scope"),
-		29: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:355:68: error: cannot find 'hole' in scope"),
-		37: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:359:68: error: cannot find 'hole' in scope"),
-		// The fixture itself.
-		323: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:330:68: error: cannot find 'hole' in scope"),
 		// Cycle B closes on `Entry` through a `SendableInstantiator` and cycle A through an `Instantiator`, and `Root` and
 		// cycle A's member hold `Host`: `Root`'s mock reads a `@Sendable` builder of the hole that is not in scope.
 		6: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:321:80: error: cannot find '__safeDI_holeProtocolSendableBuilder_cycleB1Builder_Sendable' in scope"),
