@@ -1226,7 +1226,10 @@ struct NodeRecords: Sendable {
 		var closedOnBySendableCloser = Set<VariantID>()
 		// The types the walk builds a place of in a `@Sendable` function, its own or one above it. Such a type's one function is
 		// `@Sendable` already, so a `@Sendable` closer that closes on another place of the type marks nothing: marking that place
-		// would put it in a class apart from the place built in the `@Sendable` function, whose reads it shares.
+		// would put it in a class apart from the place built in the `@Sendable` function, whose reads it shares. A mock has no
+		// such classes: it serves every place of a variant from one function, which the closer calls and the `@Sendable` builder
+		// calls too, so the mark lands on that one function and sets nothing apart, and without it the function stays plain
+		// (draw A's seeds 100011 and 100684). The mock root's world records no type here (`isMockWorld`).
 		var typesBuiltInSendableFunction = Set<TypeDescription>()
 		var postOrder = [VariantID]()
 		var isWalked = [Bool](repeating: false, count: world.variantCount)
@@ -1543,7 +1546,8 @@ struct NodeRecords: Sendable {
 				guard let parent = stack.indices.last else { continue }
 				isWalked[Int(top.variant)] = true
 				postOrder.append(top.variant)
-				if top.isInsideSendableFunction {
+				// A mock keeps the closer's mark: see `typesBuiltInSendableFunction`.
+				if top.isInsideSendableFunction, !world.isMockWorld {
 					typesBuiltInSendableFunction.insert(world.scope(of: world.declaration(of: top.variant)).instantiable.concreteInstantiable)
 				}
 				var closedOn = top.variantsClosedOn
