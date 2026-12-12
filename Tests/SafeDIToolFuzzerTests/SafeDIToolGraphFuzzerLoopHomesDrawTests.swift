@@ -348,7 +348,7 @@ struct LoopHomesLongRun {
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. The fixture holds one file
 /// per type, each named `S<seed>_<name>`.
 enum GraphFuzzerLoopHomesDraw {
-	static let randomSeedMask: UInt64 = 0x6C6F_6F70_486F_6D65
+	static let randomSeedMask: UInt64 = 0x6C6F6F70486F6D65
 
 	static let rootTypeName = "App"
 	static let homeTypeName = "Hub"
