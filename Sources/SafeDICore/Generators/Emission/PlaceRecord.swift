@@ -75,7 +75,7 @@ struct PlaceRead: Hashable, Sendable {
 
 /// A place that builds `property`.
 struct BuiltPlaceRecord: Sendable {
-	/// The record's fields but its Bool flags and `arguments`, in one box, so that a copy of the record retains the box and that
+	/// The record's fields but the Bool flags it changes and `arguments`, in one box, so that a copy of the record retains the box and that
 	/// array; `arguments` stays stored because loops change it one element at a time. A change of a boxed field makes a new box
 	/// (`changeFields`).
 	private var storage: BuiltPlaceRecordStorage
@@ -304,7 +304,7 @@ struct BuiltPlaceRecord: Sendable {
 	}
 }
 
-/// The fields of a `BuiltPlaceRecord` that its box holds: every field but its Bool flags and `arguments`.
+/// The fields of a `BuiltPlaceRecord` that its box holds: every field but the Bool flags it changes and `arguments`.
 private struct BuiltPlaceRecordFields: Sendable {
 	var property: Property
 	var isErased: Bool
@@ -368,7 +368,7 @@ final class PlanNode: Hashable, Sendable {
 
 /// A place that closes a cycle on the function the path key names `closedOnFunctionName`.
 struct ClosingPlaceRecord: Sendable {
-	/// The record's fields but its Bool flags and `passedArguments`, in one box, so that a copy of the record retains the box and that
+	/// The record's fields but the Bool flags it changes and `passedArguments`, in one box, so that a copy of the record retains the box and that
 	/// array; `passedArguments` stays stored because loops change it one element at a time. A change of a boxed field makes a new box
 	/// (`changeFields`).
 	private var storage: ClosingPlaceRecordStorage
@@ -460,7 +460,7 @@ struct ClosingPlaceRecord: Sendable {
 	}
 }
 
-/// The fields of a `ClosingPlaceRecord` that its box holds: every field but its Bool flags and `passedArguments`.
+/// The fields of a `ClosingPlaceRecord` that its box holds: every field but the Bool flags it changes and `passedArguments`.
 private struct ClosingPlaceRecordFields: Sendable {
 	var property: Property
 	var isErased: Bool
@@ -510,7 +510,7 @@ extension ClosingPlaceRecord {
 /// as written. Two such places are alike when their text, their property and their reads' labels are, and each read
 /// resolves to an equal declaration.
 struct AliasPlaceRecord: Sendable {
-	/// The record's fields but its Bool flags and `otherBindings`, in one box, so that a copy of the record retains the box and that
+	/// The record's fields but the Bool flags it changes and `otherBindings`, in one box, so that a copy of the record retains the box and that
 	/// array; `otherBindings` stays stored because loops change it one element at a time. A change of a boxed field makes a new box
 	/// (`changeFields`).
 	private var storage: AliasPlaceRecordStorage
@@ -678,7 +678,7 @@ struct AliasPlaceRecord: Sendable {
 	}
 }
 
-/// The fields of a `AliasPlaceRecord` that its box holds: every field but its Bool flags and `otherBindings`.
+/// The fields of an `AliasPlaceRecord` that its box holds: every field but the Bool flags it changes and `otherBindings`.
 private struct AliasPlaceRecordFields: Sendable {
 	var property: Property
 	var fulfillingProperty: Property?
