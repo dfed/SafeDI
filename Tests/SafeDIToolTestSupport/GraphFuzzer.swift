@@ -2692,6 +2692,11 @@ enum GraphFuzzerGenerator {
 	/// where another variant of it finds a lazy wrapper; on in the draw's own rolls, which generate and compile its mock.
 	@TaskLocal static var drawsRenameFindingWrapperBesideSendableFunctionFindingNone = false
 
+	/// Whether a graph may gain `WrapRoot`'s tree (`addingSendableLazyWrapperClosingOnSharedFunction`). Off in the corpora,
+	/// whose graphs drew no `WrapRoot` until a function a `Sendable` lazy wrapper closes on from below was made `@Sendable`
+	/// where no `@Sendable` function between them holds it; on in the draw's own rolls, which generate and compile it.
+	@TaskLocal static var drawsSendableLazyWrapperClosingOnSharedFunction = false
+
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
 	///   default-valued parameters of a type's initializer, and the parameters of an extension's `instantiate(…)`,
@@ -3170,6 +3175,7 @@ enum GraphFuzzerGenerator {
 			lazyRenameRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.lazyRenameRandomSeedMask)
 			holeRenameRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.holeRenameRandomSeedMask)
 			renameNilRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.renameNilRandomSeedMask)
+			sendableWrapCloserRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sendableWrapCloserRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3302,6 +3308,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingLazyRenameReadBeforeAndAfterItsValue(to: finalDeclarations)
 			finalDeclarations = addingOnlyIfAvailableRenameInsideHoleFill(to: finalDeclarations)
 			finalDeclarations = addingRenameFindingWrapperBesideSendableFunctionFindingNone(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingSendableLazyWrapperClosingOnSharedFunction(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3903,6 +3911,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingRenameFindingWrapperBesideSendableFunctionFindingNone`'s choices: whether a graph gains
 		/// `RenameNilRoot`'s tree, and every shape of it.
 		private var renameNilRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingSendableLazyWrapperClosingOnSharedFunction`'s choices: whether a graph gains `WrapRoot`'s tree,
+		/// and which.
+		private var sendableWrapCloserRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -10567,6 +10578,66 @@ enum GraphFuzzerGenerator {
 
 		/// "RenamNil" in ASCII.
 		private static let renameNilRandomSeedMask: UInt64 = 0x52656E616D4E696C
+
+		// MARK: A Sendable lazy wrapper closing on a function its builder shares
+
+		/// The base corpus's roll of four production loops in which a `SendableLazilyInstantiated` closes on a place whose
+		/// function a builder of the loop shares (rows 173 and 240, and draw A's seeds 102725 and 100202). A closer a
+		/// `@Sendable` closure holds refers to the function, which must then be `@Sendable`, as 2.4.5 makes it, unless a
+		/// `@Sendable` function between them already holds it: a layout that leaves the function plain does not compile,
+		/// and one that marks it where such a function lies between refuses the root. Each graph draws one of the four,
+		/// rooted at `WrapRoot`, whose types are `@unchecked Sendable` as the rows' are, in a graph whose other types are
+		/// not `Sendable`, so that the conformance is the only one.
+		/// `sendableWrapCloserRandom` draws only for this pass, after every other, and only in the base corpus.
+		private mutating func addingSendableLazyWrapperClosingOnSharedFunction(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability == .nonSendable, sendableWrapCloserRandom.percentChance(10), GraphFuzzerGenerator.drawsSendableLazyWrapperClosingOnSharedFunction else { return declarations }
+			var declarations = declarations
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			func property(_ attribute: String, _ label: String, _ type: String) -> PropertyDeclaration {
+				PropertyDeclaration(attribute: attribute, label: label, type: type)
+			}
+			func append(_ suffix: String, isRoot: Bool = false, isActor: Bool = false, _ properties: [PropertyDeclaration]) {
+				var declaration = TypeDeclaration(name: name(suffix), instantiableArguments: isRoot ? ["isRoot: true"] : [], properties: properties, declaresHelperTypes: false)
+				declaration.isActor = isActor
+				// The rows' types are `@unchecked Sendable`, so that a `Sendable` wrapper can hold them.
+				declaration.additionalConformances = isActor ? [] : ["@unchecked Sendable"]
+				declarations.append(declaration)
+			}
+			switch sendableWrapCloserRandom.integer(in: 0...3) {
+			case 0:
+				// Draw A 102725: the root builds `WrapT2` and a builder of `WrapT1`, whose `Sendable` lazy `WrapT2` builds
+				// `WrapT1` again.
+				append("WrapRoot", isRoot: true, [property("@Instantiated", "wrapV1", name("WrapT2")), property("@Instantiated", "wrapV2Builder", "Instantiator<\(name("WrapT1"))>")])
+				append("WrapT1", [property("@Instantiated", "wrapV1", "SendableLazilyInstantiated<\(name("WrapT2"))>")])
+				append("WrapT2", [property("@Instantiated", "wrapV2Builder", "Instantiator<\(name("WrapT1"))>")])
+			case 1:
+				// Draw A 100202: the root builds a plain lazy `WrapT1` and a builder of `WrapT2`, whose `Sendable` lazy
+				// `WrapT1` closes on the root's; both build `WrapLeaf` lazily, once `Sendable`, once not.
+				append("WrapRoot", isRoot: true, [property("@Instantiated", "wrapV1", "LazilyInstantiated<\(name("WrapT1"))>"), property("@Instantiated", "wrapV2Builder", "Instantiator<\(name("WrapT2"))>")])
+				append("WrapT1", [property("@Instantiated", "wrapLeaf", "LazilyInstantiated<\(name("WrapLeaf"))>"), property("@Instantiated", "wrapV2Builder", "Instantiator<\(name("WrapT2"))>")])
+				append("WrapT2", [property("@Instantiated", "wrapLeaf", "SendableLazilyInstantiated<\(name("WrapLeaf"))>"), property("@Instantiated", "wrapV1", "SendableLazilyInstantiated<\(name("WrapT1"))>")])
+				append("WrapLeaf", [])
+			case 2:
+				// Row 240 (306002): `WrapT2`'s `Sendable` lazy `WrapT3` closes on the root's from inside the `@Sendable`
+				// function of `WrapT1`'s `SendableInstantiator`, which already holds it.
+				append("WrapRoot", isRoot: true, [property("@Instantiated", "wrapV1", name("WrapT3")), property("@Instantiated", "wrapV2Builder", "Instantiator<\(name("WrapT1"))>")])
+				append("WrapT1", isActor: true, [property("@Received(onlyIfAvailable: true)", "wrapV1", "\(name("WrapT3"))?"), property("@Instantiated", "wrapT2Builder", "SendableInstantiator<\(name("WrapT2"))>")])
+				append("WrapT2", [property("@Instantiated", "wrapV1", "SendableLazilyInstantiated<\(name("WrapT3"))>"), property("@Instantiated", "wrapV1Builder", "SendableInstantiator<\(name("WrapT3"))>")])
+				append("WrapT3", [property("@Instantiated", "wrapV2Builder", "Instantiator<\(name("WrapT1"))>")])
+			default:
+				// Row 173: the root builds `WrapDetail` and a builder of it; `WrapDetail` builds `WrapRow`, whose `Sendable`
+				// lazy `WrapDetail` closes on it.
+				append("WrapRoot", isRoot: true, [property("@Instantiated", "wrapDetail", name("WrapDetail")), property("@Instantiated", "wrapDetailBuilder", "Instantiator<\(name("WrapDetail"))>")])
+				append("WrapDetail", [property("@Instantiated", "wrapRowBuilder", "Instantiator<\(name("WrapRow"))>")])
+				append("WrapRow", [property("@Instantiated", "wrapDetail", "SendableLazilyInstantiated<\(name("WrapDetail"))>")])
+			}
+			return declarations
+		}
+
+		/// "WrapClos" in ASCII.
+		private static let sendableWrapCloserRandomSeedMask: UInt64 = 0x57726170436C6F73
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
