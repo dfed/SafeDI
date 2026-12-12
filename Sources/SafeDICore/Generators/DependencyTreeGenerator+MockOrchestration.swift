@@ -665,7 +665,7 @@ extension DependencyTreeGenerator {
 				unbuiltMockRoots[index].unbuilt.releasingTopGraph()
 			}
 		}
-		let lowerings = { (roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)], context: ScopeGenerator.MockContext, sharing: MockWorldsSharing?, prelaidRows: PrelaidRows?, cleanLoweringOracle: CleanLoweringOracle?) in
+		let lowerings = { (roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)], context: ScopeGenerator.MockContext, sharing: MockWorldsSharing?, prelaidRows: PrelaidRows?, cleanLoweringOracle: CleanLoweringOracle?, recordsSpelledFills: Bool) in
 			try await BoundedConcurrency.map(roots, width: BoundedConcurrency.mockRootWidth) { instantiableAndUnbuilt, _ in
 				let (instantiable, unbuilt) = instantiableAndUnbuilt
 				// A public mock is in no pre-pass: it is named from its world built whole, which lays it out.
@@ -680,7 +680,7 @@ extension DependencyTreeGenerator {
 				}
 				let cleanWorld = { sharing?.cleanWorld(ofMockedType: instantiable.concreteInstantiable, homes: prelaidRows?.homes, handedOut: handedOut) }
 				// What the root's lowerings spell and build whole, returned with its lowering.
-				var records = MockLoweringRecords(recordsWorldsBuiltWhole: recordsWorldsBuiltWhole)
+				var records = MockLoweringRecords(recordsWorldsBuiltWhole: recordsWorldsBuiltWhole, recordsSpelledFills: recordsSpelledFills)
 				var lowering = try Self.lowering(of: unbuilt, of: instantiable, names: names, cleanWorld: cleanWorld, ownHomeCallWorld: unbuilt.isNamed ? nil : sharing?.ownHomeCallWorld(ofMockedType: instantiable.concreteInstantiable, homes: prelaidRows?.homes), prelaidRows: prelaidRows, context: context, oracle: cleanLoweringOracle, records: &records)
 				// A root whose world the layout left out of the rows for a home of its own is one call of that home where the
 				// module's pass of rows spells it. Where the pass spells none, the home's row being laid out by no input of the
@@ -708,7 +708,7 @@ extension DependencyTreeGenerator {
 			}
 		}
 		var rootsToLower = unbuiltMockRoots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) }
-		var spellingLowerings = try await lowerings(rootsToLower.filter { spellingMockedTypes.contains($0.instantiable.concreteInstantiable) }, mockContext, sharing, prelaidRows, cleanLoweringOracle)
+		var spellingLowerings = try await lowerings(rootsToLower.filter { spellingMockedTypes.contains($0.instantiable.concreteInstantiable) }, mockContext, sharing, prelaidRows, cleanLoweringOracle, true)
 		// The context every root lowered from here on reads, holding the functions the first roots spelled, stored in the
 		// roots' order.
 		var lowerContext = mockContext
@@ -718,11 +718,8 @@ extension DependencyTreeGenerator {
 			}
 			spellingLowerings[index].records.spelledFills = []
 		}
-		var otherLowerings = try await lowerings(rootsToLower.filter { !spellingMockedTypes.contains($0.instantiable.concreteInstantiable) }, lowerContext, sharing, prelaidRows, cleanLoweringOracle)
-		// What the other roots spelled is read by no one: dropped here rather than held until the module's code is written.
-		for index in otherLowerings.indices {
-			otherLowerings[index].records.spelledFills = []
-		}
+		// What the other roots spell is read by no one, so their lowerings record none.
+		var otherLowerings = try await lowerings(rootsToLower.filter { !spellingMockedTypes.contains($0.instantiable.concreteInstantiable) }, lowerContext, sharing, prelaidRows, cleanLoweringOracle, false)
 		var spellingLoweringsLeft = spellingLowerings[...]
 		var otherLoweringsLeft = otherLowerings[...]
 		let handedOutLowerings = rootsToLower.compactMap { root in

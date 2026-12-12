@@ -922,8 +922,13 @@ struct CleanLoweringOracle: Sendable {
 struct MockLoweringRecords: Sendable {
 	/// Whether the worlds built whole are recorded: only where a test observes the rows or the sharing.
 	let recordsWorldsBuiltWhole: Bool
+	/// Whether the lowering records what it spells (`spelledFills`): only for the roots lowered first, whose spellings
+	/// every other root reads; another root's spellings are read by no one.
+	let recordsSpelledFills: Bool
 	/// What the lowering's records spelled of the calls of other modules' public mocks whose parts the module shares
-	/// (`SpelledFillRecording`), in the order they were spelled.
+	/// (`SpelledFillRecording`), in the order they were spelled, where `recordsSpelledFills`. Held from the lowering until
+	/// the driver stores them in the context the other roots are lowered with, after the first roots' lowerings return,
+	/// which empties them.
 	var spelledFills = [SpelledFillRecording.Spelling]()
 	/// Each world the lowering built whole and laid out, in the order it did, where `recordsWorldsBuiltWhole`, tagged where
 	/// the oracle of a clean lowering built it.
