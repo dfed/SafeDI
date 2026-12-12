@@ -20,8 +20,8 @@
 
 /// The names `mock()`'s parameters are chosen from (`ScopeGenerator.treeNames(of:readsFills:)`, read without fills), read
 /// from the per-type world of a mock root (`TypeFactsGraph`) rather than from its generator tree: each declaration is
-/// visited at most once per inside-`@Sendable` state, never once per path. Only a test compares it with the tree's names
-/// (`MockTreeNamesObservation`); `mock()` still reads the tree's.
+/// visited at most once per inside-`@Sendable` state, never once per path. Only a test compares it with the tree's names;
+/// `mock()` still reads the tree's.
 ///
 /// The world's sibling order (`TypeFactsEdge.buildPosition`) is the order the tree generates each declaration's children
 /// in. The tree is the world unfolded along its built edges from the root, each path cut where it would repeat a
@@ -290,7 +290,7 @@ enum MockTreeNamesFromWorld {
 	///   - declarationVisits: Incremented once for each declaration a walk visits, which a test reads to show the work
 	///     grows with the world rather than with the tree's paths.
 	///   - answersPublicMockRoot: Whether a public mock's root is answered rather than refused: only the tree names
-	///     comparison reads one (`MockTreeNamesObservation`), since a public mock keeps its tree for its plan and its body.
+	///     comparison reads one, since a public mock keeps its tree for its plan and its body.
 	static func treeNames(of instantiable: Instantiable, world: TypeFactsGraph, declarationVisits: inout Int, nameListReader: inout MockWorldsTreeNameListReader?, answersPublicMockRoot: Bool = false) -> Answer {
 		guard answersPublicMockRoot || instantiable.generateMock != .public else { return .refused(.publicMockRoot) }
 		nameListReader?.startRoot()
@@ -1405,7 +1405,7 @@ extension MockTreeNamesFromWorld {
 	/// What the subtree receives is the world's rows, what its calls' fills read from above it among them
 	/// (`readFromAboveOnlyByFills(at:in:)`), each received property spelled as `bound` spells it, or as the world
 	/// spells it where `bound` holds no spelling of it: the properties
-	/// `promoteMockRootScope` binds at the mock root (`MockRootPromotion.received`), each in the most explicit
+	/// `promoteMockRootScope` binds at the mock root (`PromotedMockRoot.allReceived`), each in the most explicit
 	/// spelling its receivers give, before the tree is built. Only the received properties' spellings reach the signature
 	/// (`MockedTypeSpellings` respells them); the required and only-if-available rows are read for membership alone, which
 	/// `Property`'s `==` reads without `any`, so they keep the world's spellings.
@@ -1657,20 +1657,4 @@ extension MockTreeNamesFromWorld {
 		GenerationWork.record(nodes.count, by: .readingMockRootBuiltNodes)
 		return nodes
 	}
-}
-
-/// What `promoteMockRootScope` decides of a mock root before its tree is built, which the world's names
-/// read (`MockTreeNamesObservation.recordsMockRootPromotion`).
-struct MockRootPromotion: Sendable {
-	let mockedType: TypeDescription
-	/// What the mock root binds of what its tree and its promoted scopes' trees receive (`allReceived`), each in the most
-	/// explicit spelling its receivers give.
-	let received: Set<Property>
-}
-
-/// What a run hands on of each mock root's promotion, which the world's names read.
-enum MockTreeNamesObservation {
-	/// Handed what `promoteMockRootScope` decides of each mock root before its tree is built
-	/// (`DependencyTreeGenerator.generateMockCode`).
-	@TaskLocal static var recordsMockRootPromotion: TaskLocalFunction<@Sendable (MockRootPromotion) -> Void>?
 }

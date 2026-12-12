@@ -82,12 +82,6 @@ public enum NodeRecordsObservation {
 	/// (`NodeRecords.joiningProductionMarks(_:to:of:in:)`), so that a test shows the order cannot matter. Only a test sets it.
 	@TaskLocal public static var joinsMockWorldTermsInReverse = false
 
-	/// Handed each mocked type and its mock root's world (`MockWorldRoot`) as the mock root is built, where a test observes
-	/// node records or `laysOutMockRoots` is on
-	/// (`DependencyTreeGenerator.promoteMockRootScope`). A task local rather than a parameter: an optional closure
-	/// threaded through the mock roots' construction raised the peak memory of a run that sets none by a fifth on Linux.
-	@TaskLocal static var recordsMockWorldRoot: TaskLocalFunction<@Sendable (TypeDescription, MockWorldRoot) -> Void>?
-
 	/// Handed each root laid out from its node records whose seam call passes a fill, with the checks of the tree built
 	/// beside its records (`RootScopeInfo.fillValidationTree`): `validateFills` and the check of the captures of
 	/// `@Sendable` builders. Where either throws, node records accepted a world whose code the tree's checks reject. Only

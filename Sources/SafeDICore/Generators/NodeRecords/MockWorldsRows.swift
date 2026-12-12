@@ -474,6 +474,7 @@ struct MockWorldsRows: Sendable {
 				// A row of the shared graph has no root, so no node in it starts an extraction (`startsSendableAutoclosureExtraction`).
 				sendableAutoclosureExtractionStartByDeclaration: nil,
 			)
+			var spelledFills = [SpelledFillRecording.Spelling]()
 			let made = try maker.record(
 				of: variant,
 				declaration: declaration,
@@ -501,6 +502,8 @@ struct MockWorldsRows: Sendable {
 				// No row is a seam call's place: the table shares no hole.
 				sitePath: nil,
 				filledCalls: &filledCalls,
+				// A row holds no call of another module's public mock (`MockWorldsTable`), so it spells none of its parts.
+				spelledFills: &spelledFills,
 			)
 			return (.success(made.record), reads(of: variant, in: world.graph, arrivals: arrivals, answers: onlyIfAvailableAnswers, calleesReads: calleesReads, rootBindings: world.rootBindings(ofLabel:)))
 		} catch {
@@ -1168,17 +1171,6 @@ struct MockWorldBuiltWhole: Sendable {
 public enum MockWorldsRowsObservation {
 	/// Handed the rows' report of each module's mock generation, where set. Only a test sets it.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (MockWorldsRowsReport) -> Void>?
-
-	/// Handed each mock root's world built whole as the mock root is lowered (`ScopeGenerator.nodeRecordsMockStatements`),
-	/// where `observer` is set: set by the generator around the module's lowering.
-	@TaskLocal static var recordsWorldBuiltWhole: TaskLocalFunction<@Sendable (TypeDescription, MockWorldBuiltWhole) -> Void>?
-
-	/// What `work` returns, run with `recordsWorldBuiltWhole` set to `recorder`. Never inlined, for the reason
-	/// `GenerationWork.unobserved(_:)` gives: an async function sets no synchronous scope of a task-local value.
-	@inline(never)
-	static func recordingWorldsBuiltWhole<Result>(with recorder: TaskLocalFunction<@Sendable (TypeDescription, MockWorldBuiltWhole) -> Void>?, _ work: () throws -> Result) rethrows -> Result {
-		try $recordsWorldBuiltWhole.withValue(recorder, operation: work)
-	}
 }
 
 /// A change a test makes to what the mock worlds' oracles compare, so that each kind of difference they report is seen

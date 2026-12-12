@@ -44,4 +44,6 @@ actor MockWorldsHandedOut {
 struct HandedOutWorldLowering: Sendable {
 	let lowering: UnbuiltMockRootLowering
 	let ownImportsOfTopGraph: MockWorldsSharing.OwnImportsOfTopGraph?
+	/// What the root's lowerings spelled and built whole.
+	var records: MockLoweringRecords
 }
