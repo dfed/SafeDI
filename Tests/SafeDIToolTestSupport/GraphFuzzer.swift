@@ -2676,6 +2676,11 @@ enum GraphFuzzerGenerator {
 	/// its values.
 	@TaskLocal static var drawsSendableAutoclosureBeneathNamedCycle = false
 
+	/// Whether a graph may gain `NilRoot`'s tree (`addingCallPassingNilToSendableCycleFunction`). Off in the corpora, whose
+	/// graphs drew no `NilRoot` until the capture check judged a call that passes a lazy cycle's `@Sendable` function `nil`
+	/// as capturing nothing; on in the draw's own rolls, which generate and compile `NilRoot`'s code.
+	@TaskLocal static var drawsCallPassingNilToSendableCycleFunction = false
+
 	/// Whether a graph may gain `LazyAliasRoot`'s tree (`addingLazyCycleAliasInSendableBuilder`). Off in the corpora, whose
 	/// graphs drew no `LazyAliasRoot` until a non-`Sendable` lazy wrapper's label, renamed and received only if available
 	/// inside a `@Sendable` builder on a lazy cycle built two ways, is passed as the instance it holds; on in the draw's own
@@ -3150,6 +3155,7 @@ enum GraphFuzzerGenerator {
 			cycleMockBindingsRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.cycleMockBindingsRandomSeedMask)
 			sendableChildWithDefaultRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sendableChildWithDefaultRandomSeedMask)
 			namedCyclePollRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.namedCyclePollRandomSeedMask)
+			nilCycleCallRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nilCycleCallRandomSeedMask)
 			lazyCycleSendableAliasRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.lazyCycleSendableAliasRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
@@ -3266,6 +3272,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingTypeBuildingItselfBesideSendableChildWithDefault(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingSendableAutoclosureBeneathNamedCycle(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingCallPassingNilToSendableCycleFunction(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingLazyCycleAliasInSendableBuilder(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
@@ -3843,6 +3851,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingSendableAutoclosureBeneathNamedCycle`'s choices: whether a graph gains `PollRoot`'s tree, and
 		/// every shape of it.
 		private var namedCyclePollRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingCallPassingNilToSendableCycleFunction`'s choices: whether a graph gains `NilRoot`'s tree, and
+		/// every shape of it.
+		private var nilCycleCallRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingLazyCycleAliasInSendableBuilder`'s choices: whether a graph gains `LazyAliasRoot`'s tree, and
 		/// every shape of it.
 		private var lazyCycleSendableAliasRandom: GraphFuzzerRandomNumberGenerator
@@ -9879,6 +9890,52 @@ enum GraphFuzzerGenerator {
 
 		/// "PollCycl" in ASCII.
 		private static let namedCyclePollRandomSeedMask: UInt64 = 0x506F6C6C4379636C
+
+		// MARK: A call that passes a lazy cycle's `@Sendable` function `nil`
+
+		/// The base corpus's draw of a call that passes `nil` to a function a lazy cycle makes `@Sendable`. `NilRoot`
+		/// (`isRoot: true`) declares `nilItem: LazilyInstantiated<NilItem>` and builds `NilRow` through `nilRowBuilder`;
+		/// `NilItem` builds `NilRow` too, and `NilRow` receives `nilItem` only if available and builds `NilPanel` through a
+		/// `SendableInstantiator`, inside which `NilPanel`'s `SendableLazilyInstantiated<NilItem>` closes the cycle on
+		/// `NilRoot`'s `nilItem`. That makes `NilRow`'s builder function `@Sendable`, taking `nilItem` as a parameter, which
+		/// `NilItem`'s call passes `nil`, since `nilItem` is still being built around it: a capture check that reports that
+		/// call refuses `NilRoot`, which 2.4.5 generates. `NilRoot`'s properties are in either order, `NilItem`'s builder of
+		/// `NilRow` is an `Instantiator` or a `SendableInstantiator`, and now and then `NilRoot` also builds `NilRow` by value.
+		/// `nilCycleCallRandom` draws only for this pass, after every other, and only in the base corpus.
+		private mutating func addingCallPassingNilToSendableCycleFunction(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability == .mixed, nilCycleCallRandom.percentChance(10), GraphFuzzerGenerator.drawsCallPassingNilToSendableCycleFunction else { return declarations }
+			var declarations = declarations
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			func append(_ suffix: String, arguments: [String] = [], _ properties: [PropertyDeclaration]) {
+				declarations.append(TypeDeclaration(
+					name: name(suffix),
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: ["@unchecked Sendable"],
+				))
+			}
+			let itemsRowBuilder = nilCycleCallRandom.percentChance(50) ? "Instantiator" : "SendableInstantiator"
+			let lazyItem = PropertyDeclaration(attribute: "@Instantiated", label: "nilItem", type: "LazilyInstantiated<\(name("NilItem"))>")
+			let rowBuilder = PropertyDeclaration(attribute: "@Instantiated", label: "nilRowBuilder", type: "Instantiator<\(name("NilRow"))>")
+			var rootProperties = nilCycleCallRandom.percentChance(50) ? [lazyItem, rowBuilder] : [rowBuilder, lazyItem]
+			if nilCycleCallRandom.percentChance(50) {
+				rootProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "nilRow", type: name("NilRow")))
+			}
+			append("NilRoot", arguments: ["isRoot: true"], rootProperties)
+			append("NilItem", [PropertyDeclaration(attribute: "@Instantiated", label: "nilRowBuilder", type: "\(itemsRowBuilder)<\(name("NilRow"))>")])
+			append("NilRow", [
+				PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "nilItem", type: "\(name("NilItem"))?"),
+				PropertyDeclaration(attribute: "@Instantiated", label: "nilPanelBuilder", type: "SendableInstantiator<\(name("NilPanel"))>"),
+			])
+			append("NilPanel", [PropertyDeclaration(attribute: "@Instantiated", label: "nilItem", type: "SendableLazilyInstantiated<\(name("NilItem"))>")])
+			return declarations
+		}
+
+		/// "NilCycle" in ASCII.
+		private static let nilCycleCallRandomSeedMask: UInt64 = 0x4E696C4379636C65
 
 		// MARK: A lazy cycle's non-`Sendable` wrapper renamed inside a `@Sendable` builder
 
