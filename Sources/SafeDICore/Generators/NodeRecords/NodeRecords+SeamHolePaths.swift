@@ -26,15 +26,23 @@ struct SeamHolePathPlace: Hashable {
 	let site: SeamSiteID
 }
 
-/// A place a walk of `NodeRecords.placesOfHolesOnSeveralPaths` made of a variant on one path, and the payloads the seam's
-/// tree binds just before building it there (`SeamHoles.valuesBindings(at:)`), which a mock's body writes before the place
-/// it makes of the variant's record, as it writes those of a variant placed once (`payloadPlacesBeforeVariant`): empty
-/// where `place` holds them. The body writing them hands the names apart it passes the constructions of its own node.
+/// A place a walk of `NodeRecords.placesOfHolesOnSeveralPaths` made of a variant on one path, its record on that path, and
+/// the payloads the seam's tree binds just before building it there (`SeamHoles.valuesBindings(at:)`), which a mock's body
+/// writes before the place it makes of the variant's record, as it writes those of a variant placed once
+/// (`payloadPlacesBeforeVariant`): empty where `place` holds them. The body writing them hands the names apart it passes
+/// the constructions of its own node. A mock's body makes its place of the path's record, not of the variant's, which is
+/// its first path's, where every hole the path leads to is at a site of the signature (`isOnSiteOfSignature`): a node built both by
+/// the root and inside a cycle's `@Sendable` function reads, at the cycle's place, the struct of the cycle's route, of the
+/// `@Sendable` family, never the root's. A path that goes round a cycle again leads to a hole at no site, so nothing binds
+/// the hole's value along it: its place is made of the variant's record, whose functions the tree re-enters there.
 struct PlaceOnPath {
 	let place: GeneratedCode
 	/// The record `place` is made of, before it is resolved for its first parent's body, which a body that hands other
 	/// overrides resolves to its own (`NodeRecords.mockPlace`).
 	let record: PlaceRecord?
+	/// Whether every hole the path leads to is at a site the signature holds, so that the place's record binds what the
+	/// path's tree binds.
+	var isOnSiteOfSignature = false
 	let payloadsBefore: (_ namesReadApart: [Property: String]) -> [GeneratedCode]
 }
 
@@ -228,7 +236,11 @@ extension NodeRecords {
 				let placeSitePath = isHole ? siteHeld(onPath: sitePath, beneath: stack, hole: top) : sitePath
 				let site = (isHole ? nil : top.firstSite) ?? siteID(of: sitePath)
 				let made = try makePlace(top.variant, childPlaces(of: top), placeSitePath, top.instancePropertiesAbove)
-				placesBySite[SeamHolePathPlace(variant: top.variant, site: site)] = made.place
+				// A hole's path leads to a site where the signature holds one there; any other place's where every hole's beneath does.
+				let leadsOnlyToSites = isHole ? seamHoles.site(at: sitePath) != nil : top.leadsOnlyToSites
+				var placeOnPath = made.place
+				placeOnPath.isOnSiteOfSignature = leadsOnlyToSites
+				placesBySite[SeamHolePathPlace(variant: top.variant, site: site)] = placeOnPath
 				holePlaceCount += isHole ? 1 : 0
 				// The variant's record is its first path's, as the place its declaration's first parent builds is.
 				if !isPlacedOnce[Int(top.variant)] {
@@ -238,6 +250,7 @@ extension NodeRecords {
 				sitePath.removeSubrange(top.sitePathCount...)
 				if let parent = stack.indices.last {
 					stack[parent].childSites[top.variant] = site
+					stack[parent].leadsOnlyToSites = stack[parent].leadsOnlyToSites && leadsOnlyToSites
 					stack[parent].firstSite = min(stack[parent].firstSite ?? site, site)
 				} else {
 					root.childSites[top.variant] = site
@@ -287,5 +300,7 @@ extension NodeRecords {
 		let instancePropertiesAbove: Set<Property>
 		var childSites = [VariantID: SeamSiteID]()
 		var firstSite: SeamSiteID?
+		/// Whether every hole beneath the place on this path is at a site the signature holds (`PlaceOnPath.isOnSiteOfSignature`).
+		var leadsOnlyToSites = true
 	}
 }
