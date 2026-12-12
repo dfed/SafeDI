@@ -9791,8 +9791,10 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	}
 
 	/// `T8`'s function rebinds the `t7Builder` it receives, and `T9`, which the root's `T7` builds, builds a `T7` and a `T8`
-	/// of its own: the `T8` `T9` builds reads `T9`'s `t7Builder`, as 2.4.5's `T8` nested in `T9`'s function reads it, so the
-	/// rebinding keeps the places `T8`'s caller entered, where the `T7` `T9` entered is found.
+	/// of its own: the `T8` `T9` builds reads `T9`'s `t7Builder`, as 2.4.5's `T8` nested in `T9`'s function reads it. `T7`
+	/// is a member of the root's loop of another type than the root, so the rebinding hands on the places `T8`'s caller
+	/// entered only where they hold `T7`'s own place, where the `T7` `T9` entered is found, and none otherwise. The values
+	/// equal 2.4.5's either way: handing every place `T8`'s caller entered builds the same values.
 	@Test
 	mutating func mock_keepsRebindingPlacesEntered_whenAnotherParentOfRebindingFunctionBuildsMate() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
@@ -9977,7 +9979,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t7Builder, t8Builder) } else { T9(t7Builder: t7Builder, t8Builder: t8Builder) }
 			        }
 			        @Sendable nonisolated func __safeDI_t8Builder(__safeDI_entered: __safeDI_Entered<(@Sendable (SendableInstantiator<T7>) -> T8)?>, __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides) -> T8 {
-			            let t7Builder = SendableInstantiator<T7> { __safeDI_t7Builder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Root_loopConfiguration.t7Builder), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
+			            let t7Builder = SendableInstantiator<T7> { __safeDI_t7Builder(__safeDI_entered: __safeDI_Entered(configuration: (), top: __safeDI_entered.top?.has(0) == true ? __safeDI_entered.top : nil).entering(0, __safeDI_Root_loopConfiguration.t7Builder), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
 			            return if let safeDIBuilder = __safeDI_entered.configuration { safeDIBuilder(t7Builder) } else { T8(t7Builder: t7Builder) }
 			        }
 			        let t7Builder = SendableInstantiator<T7> { __safeDI_t7Builder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_t7Builder__overrides), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
@@ -12370,6 +12372,958 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		            }
 
 		            let safeDIBuilder: ((Instantiator<Panel>, Instantiator<Card>, Card?) -> Hub)?
+		        }
+		    }
+		}
+		#endif
+		""")
+	}
+
+	/// A loop of `Screen` and `Flow` the mock root `Root` declares, beside a `Peer` that `Screen` receives only if available, whose `Flow` builds `Root` again: the records lay the root out.
+	@Test
+	mutating func mock_laysOutLoopFromNodeRecords_whenFlowBeneathScreenBuildsTheMockRootAgain() async throws {
+		let fixture = [
+			"Root.swift": """
+			public final class Stamp {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Flow: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, rootBuilder: Instantiator<Root>, stamp: Stamp = Stamp()) {
+			        self.screenBuilder = screenBuilder
+			        self.rootBuilder = rootBuilder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let rootBuilder: Instantiator<Root>
+			    let stamp: Stamp
+			}
+
+			@Instantiable
+			public final class Peer: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, stamp: Stamp = Stamp()) {
+			        self.screenBuilder = screenBuilder
+			        self.stamp = stamp
+			    }
+			    @Received let screenBuilder: Instantiator<Screen>
+			    let stamp: Stamp
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, peerBuilder: Instantiator<Peer>, flowBuilder: Instantiator<Flow>, stamp: Stamp = Stamp()) {
+			        self.screenBuilder = screenBuilder
+			        self.peerBuilder = peerBuilder
+			        self.flowBuilder = flowBuilder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let peerBuilder: Instantiator<Peer>
+			    @Instantiated let flowBuilder: Instantiator<Flow>
+			    let stamp: Stamp
+			}
+
+			@Instantiable
+			public final class Screen: Instantiable {
+			    public init(peerBuilder: Instantiator<Peer>?, flowBuilder: Instantiator<Flow>, stamp: Stamp = Stamp()) {
+			        self.peerBuilder = peerBuilder
+			        self.flowBuilder = flowBuilder
+			        self.stamp = stamp
+			    }
+			    @Received(onlyIfAvailable: true) let peerBuilder: Instantiator<Peer>?
+			    @Instantiated let flowBuilder: Instantiator<Flow>
+			    let stamp: Stamp
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            screenBuilder: Screen.SafeDIMockConfiguration = .init(),
+		            peerBuilder: Peer.SafeDIMockConfiguration = .init(),
+		            flowBuilder: Flow.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screenBuilder: screenBuilder,
+		                peerBuilder: peerBuilder,
+		                flowBuilder: flowBuilder
+		            )
+		        }
+
+		        var screenBuilder: Screen.SafeDIMockConfiguration { __safeDI_storage.screenBuilder }
+		        var peerBuilder: Peer.SafeDIMockConfiguration { __safeDI_storage.peerBuilder }
+		        var flowBuilder: Flow.SafeDIMockConfiguration { __safeDI_storage.flowBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screenBuilder: Screen.SafeDIMockConfiguration,
+		                peerBuilder: Peer.SafeDIMockConfiguration,
+		                flowBuilder: Flow.SafeDIMockConfiguration
+		            ) {
+		                self.screenBuilder = screenBuilder
+		                self.peerBuilder = peerBuilder
+		                self.flowBuilder = flowBuilder
+		            }
+
+		            let screenBuilder: Screen.SafeDIMockConfiguration
+		            let peerBuilder: Peer.SafeDIMockConfiguration
+		            let flowBuilder: Flow.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        stamp: Stamp = Stamp(),
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        nonisolated struct __safeDI_Root_LoopOverrides {
+		            let screenBuilder: Screen.SafeDIMockConfiguration?
+		            let peerBuilder: Peer.SafeDIMockConfiguration?
+		        }
+		        func __safeDI_screenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides) -> Screen {
+		            let peerBuilder = Instantiator<Peer> { __safeDI_peerBuilder(__safeDI_entered: __safeDI_Root_loopConfiguration.peerBuilder.map { __safeDI_Entered(configuration: (), top: __safeDI_entered.top).passing($0) } ?? __safeDI_Entered(configuration: (), top: __safeDI_entered.top).leavingOut.passing(Peer.SafeDIMockConfiguration()), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
+		            let flowBuilder = Instantiator<Flow> {
+		                __safeDI_flowBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Flow.SafeDIMockConfiguration()), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
+		            }
+		            return if __safeDI_entered.isLeftOut { Screen(peerBuilder: peerBuilder, flowBuilder: flowBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(peerBuilder, flowBuilder, __safeDI_entered.configuration.stamp) } else { Screen(peerBuilder: peerBuilder, flowBuilder: flowBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        func __safeDI_flowBuilder(__safeDI_entered: __safeDI_Entered<Flow.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides) -> Flow {
+		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Screen.SafeDIMockConfiguration() : __safeDI_entered.configuration.screenBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
+		            let rootBuilder = Instantiator<Root> { __safeDI_rootBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.isLeftOut ? Root.SafeDIMockConfiguration() : __safeDI_entered.configuration.rootBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
+		            return if __safeDI_entered.isLeftOut { Flow(screenBuilder: screenBuilder, rootBuilder: rootBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, rootBuilder, __safeDI_entered.configuration.stamp) } else { Flow(screenBuilder: screenBuilder, rootBuilder: rootBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        func __safeDI_rootBuilder(__safeDI_entered: __safeDI_Entered<Root.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides) -> Root {
+		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Screen.SafeDIMockConfiguration() : __safeDI_entered.configuration.screenBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.peerBuilder)) }
+		            let peerBuilder = Instantiator<Peer> { __safeDI_peerBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Peer.SafeDIMockConfiguration() : __safeDI_entered.configuration.peerBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.peerBuilder)) }
+		            let flowBuilder = Instantiator<Flow> {
+		                __safeDI_flowBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Flow.SafeDIMockConfiguration()), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.peerBuilder))
+		            }
+		            return if __safeDI_entered.isLeftOut { Root(screenBuilder: screenBuilder, peerBuilder: peerBuilder, flowBuilder: flowBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, peerBuilder, flowBuilder, __safeDI_entered.configuration.stamp) } else { Root(screenBuilder: screenBuilder, peerBuilder: peerBuilder, flowBuilder: flowBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        func __safeDI_peerBuilder(__safeDI_entered: __safeDI_Entered<Peer.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides) -> Peer {
+		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_Root_loopConfiguration.screenBuilder.map { { (configuration: Screen.SafeDIMockConfiguration) in let made = __safeDI_Made<Screen.SafeDIMockConfiguration> { configuration }; return __safeDI_Entered(made: made, top: __safeDI_Place(slot: 0, isNearestOfType: false, configured: __safeDI_Configured(made: made), isLeftOut: false, above: __safeDI_entered.top)) }($0) } ?? __safeDI_Entered(configuration: (), top: __safeDI_entered.top).leavingOut.entering(0, Screen.SafeDIMockConfiguration()), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
+		            return if __safeDI_entered.isLeftOut { Peer(screenBuilder: screenBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, __safeDI_entered.configuration.stamp) } else { Peer(screenBuilder: screenBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.screenBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : safeDIOverrides.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : safeDIOverrides.peerBuilder)) }
+		        let peerBuilder = Instantiator<Peer> { __safeDI_peerBuilder(__safeDI_entered: __safeDI_entered.passing(safeDIOverrides.peerBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : safeDIOverrides.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : safeDIOverrides.peerBuilder)) }
+		        func __safeDI_flowBuilder_(peerBuilder: Instantiator<Peer>?, __safeDI_entered: __safeDI_Entered<Flow.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides) -> Flow {
+		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder_(peerBuilder: peerBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Screen.SafeDIMockConfiguration() : __safeDI_entered.configuration.screenBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
+		            let rootBuilder = Instantiator<Root> { __safeDI_rootBuilder_(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.isLeftOut ? Root.SafeDIMockConfiguration() : __safeDI_entered.configuration.rootBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
+		            return if __safeDI_entered.isLeftOut { Flow(screenBuilder: screenBuilder, rootBuilder: rootBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, rootBuilder, __safeDI_entered.configuration.stamp) } else { Flow(screenBuilder: screenBuilder, rootBuilder: rootBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        func __safeDI_screenBuilder_(peerBuilder: Instantiator<Peer>?, __safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides) -> Screen {
+		            let flowBuilder = Instantiator<Flow> {
+		                __safeDI_flowBuilder_(peerBuilder: peerBuilder, __safeDI_entered: __safeDI_entered.leavingOut.entering(1, Flow.SafeDIMockConfiguration()), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
+		            }
+		            return if __safeDI_entered.isLeftOut { Screen(peerBuilder: peerBuilder, flowBuilder: flowBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(peerBuilder, flowBuilder, __safeDI_entered.configuration.stamp) } else { Screen(peerBuilder: peerBuilder, flowBuilder: flowBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        func __safeDI_rootBuilder_(__safeDI_entered: __safeDI_Entered<Root.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides) -> Root {
+		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Screen.SafeDIMockConfiguration() : __safeDI_entered.configuration.screenBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.peerBuilder)) }
+		            let peerBuilder = Instantiator<Peer> { __safeDI_peerBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Peer.SafeDIMockConfiguration() : __safeDI_entered.configuration.peerBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.peerBuilder)) }
+		            let flowBuilder = Instantiator<Flow> {
+		                __safeDI_flowBuilder_(peerBuilder: peerBuilder, __safeDI_entered: __safeDI_entered.leavingOut.entering(1, Flow.SafeDIMockConfiguration()), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.peerBuilder))
+		            }
+		            return if __safeDI_entered.isLeftOut { Root(screenBuilder: screenBuilder, peerBuilder: peerBuilder, flowBuilder: flowBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, peerBuilder, flowBuilder, __safeDI_entered.configuration.stamp) } else { Root(screenBuilder: screenBuilder, peerBuilder: peerBuilder, flowBuilder: flowBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        let flowBuilder = Instantiator<Flow> {
+		            __safeDI_flowBuilder_(peerBuilder: peerBuilder, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.flowBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : safeDIOverrides.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : safeDIOverrides.peerBuilder))
+		        }
+		        return Root(screenBuilder: screenBuilder, peerBuilder: peerBuilder, flowBuilder: flowBuilder, stamp: stamp)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            screenBuilder: Screen.SafeDIMockConfiguration = .init(),
+		            peerBuilder: Peer.SafeDIMockConfiguration = .init(),
+		            stamp: Stamp = Stamp(),
+		            _ safeDIBuilder: ((Instantiator<Screen>, Instantiator<Peer>, Instantiator<Flow>, Stamp) -> Root)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screenBuilder: screenBuilder,
+		                peerBuilder: peerBuilder,
+		                stamp: stamp,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var screenBuilder: Screen.SafeDIMockConfiguration { __safeDI_storage.screenBuilder }
+		        var peerBuilder: Peer.SafeDIMockConfiguration { __safeDI_storage.peerBuilder }
+		        var stamp: Stamp { __safeDI_storage.stamp }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Instantiator<Screen>, Instantiator<Peer>, Instantiator<Flow>, Stamp) -> Root)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screenBuilder: Screen.SafeDIMockConfiguration,
+		                peerBuilder: Peer.SafeDIMockConfiguration,
+		                stamp: Stamp,
+		                safeDIBuilder: ((Instantiator<Screen>, Instantiator<Peer>, Instantiator<Flow>, Stamp) -> Root)?
+		            ) {
+		                self.screenBuilder = screenBuilder
+		                self.peerBuilder = peerBuilder
+		                self.stamp = stamp
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let screenBuilder: Screen.SafeDIMockConfiguration
+		            let peerBuilder: Peer.SafeDIMockConfiguration
+		            let stamp: Stamp
+		            let safeDIBuilder: ((Instantiator<Screen>, Instantiator<Peer>, Instantiator<Flow>, Stamp) -> Root)?
+		        }
+		    }
+		}
+		#endif
+		""")
+	}
+
+	/// A loop of `Screen` and `Flow` the mock root `Root` declares, whose `Flow` builds `Root` again and a `Peer` that `Screen` receives only if available: the records lay the root out.
+	@Test
+	mutating func mock_laysOutLoopFromNodeRecords_whenFlowBeneathScreenBuildsPeerAndTheMockRootAgain() async throws {
+		let fixture = [
+			"Root.swift": """
+			public final class Stamp {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Flow: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, peerBuilder: Instantiator<Peer>, rootBuilder: Instantiator<Root>, stamp: Stamp = Stamp()) {
+			        self.screenBuilder = screenBuilder
+			        self.peerBuilder = peerBuilder
+			        self.rootBuilder = rootBuilder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let peerBuilder: Instantiator<Peer>
+			    @Instantiated let rootBuilder: Instantiator<Root>
+			    let stamp: Stamp
+			}
+
+			@Instantiable
+			public final class Peer: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, stamp: Stamp = Stamp()) {
+			        self.screenBuilder = screenBuilder
+			        self.stamp = stamp
+			    }
+			    @Received let screenBuilder: Instantiator<Screen>
+			    let stamp: Stamp
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, flowBuilder: Instantiator<Flow>, stamp: Stamp = Stamp()) {
+			        self.screenBuilder = screenBuilder
+			        self.flowBuilder = flowBuilder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let flowBuilder: Instantiator<Flow>
+			    let stamp: Stamp
+			}
+
+			@Instantiable
+			public final class Screen: Instantiable {
+			    public init(peerBuilder: Instantiator<Peer>?, flowBuilder: Instantiator<Flow>, stamp: Stamp = Stamp()) {
+			        self.peerBuilder = peerBuilder
+			        self.flowBuilder = flowBuilder
+			        self.stamp = stamp
+			    }
+			    @Received(onlyIfAvailable: true) let peerBuilder: Instantiator<Peer>?
+			    @Instantiated let flowBuilder: Instantiator<Flow>
+			    let stamp: Stamp
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            screenBuilder: Screen.SafeDIMockConfiguration = .init(),
+		            flowBuilder: Flow.SafeDIMockConfiguration = .init(),
+		            peerBuilder: Instantiator<Peer>? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screenBuilder: screenBuilder,
+		                flowBuilder: flowBuilder
+		            )
+		            self.peerBuilder = peerBuilder
+		        }
+
+		        var screenBuilder: Screen.SafeDIMockConfiguration { __safeDI_storage.screenBuilder }
+		        var flowBuilder: Flow.SafeDIMockConfiguration { __safeDI_storage.flowBuilder }
+		        let peerBuilder: Instantiator<Peer>?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screenBuilder: Screen.SafeDIMockConfiguration,
+		                flowBuilder: Flow.SafeDIMockConfiguration
+		            ) {
+		                self.screenBuilder = screenBuilder
+		                self.flowBuilder = flowBuilder
+		            }
+
+		            let screenBuilder: Screen.SafeDIMockConfiguration
+		            let flowBuilder: Flow.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        stamp: Stamp = Stamp(),
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let peerBuilder: Instantiator<Peer>? = safeDIOverrides.peerBuilder
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_screenBuilder(peerBuilder: Instantiator<Peer>?, __safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
+		            let flowBuilder = Instantiator<Flow> { __safeDI_flowBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Flow.SafeDIMockConfiguration())) }
+		            return if __safeDI_entered.isLeftOut { Screen(peerBuilder: peerBuilder, flowBuilder: flowBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(peerBuilder, flowBuilder, __safeDI_entered.configuration.stamp) } else { Screen(peerBuilder: peerBuilder, flowBuilder: flowBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        func __safeDI_flowBuilder(__safeDI_entered: __safeDI_Entered<Flow.SafeDIMockConfiguration>) -> Flow {
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screenBuilder_received(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Screen.SafeDIMockConfiguration() : __safeDI_entered.configuration.screenBuilder), __safeDI_entered_peerBuilder: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Peer.SafeDIMockConfiguration() : __safeDI_entered.configuration.peerBuilder), __safeDI_Flow_loopConfiguration_peerBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration)
+		            }
+		            let peerBuilder = Instantiator<Peer> {
+		                __safeDI_peerBuilder_received(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Peer.SafeDIMockConfiguration() : __safeDI_entered.configuration.peerBuilder), __safeDI_Flow_loopConfiguration: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration)
+		            }
+		            let rootBuilder = Instantiator<Root> { __safeDI_rootBuilder(peerBuilder: peerBuilder, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.isLeftOut ? Root.SafeDIMockConfiguration() : __safeDI_entered.configuration.rootBuilder), __safeDI_Flow_loopConfiguration: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration) }
+		            return if __safeDI_entered.isLeftOut { Flow(screenBuilder: screenBuilder, peerBuilder: peerBuilder, rootBuilder: rootBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, peerBuilder, rootBuilder, __safeDI_entered.configuration.stamp) } else { Flow(screenBuilder: screenBuilder, peerBuilder: peerBuilder, rootBuilder: rootBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        func __safeDI_screenBuilder_received(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>, __safeDI_entered_peerBuilder: __safeDI_Entered<Peer.SafeDIMockConfiguration>, __safeDI_Flow_loopConfiguration_peerBuilder: Flow.SafeDIMockConfiguration?) -> Screen {
+		            let peerBuilder = Instantiator<Peer> {
+		                __safeDI_peerBuilder_received(__safeDI_entered: __safeDI_entered_peerBuilder, __safeDI_Flow_loopConfiguration: __safeDI_Flow_loopConfiguration_peerBuilder)
+		            }
+		            return __safeDI_screenBuilder(peerBuilder: peerBuilder, __safeDI_entered: __safeDI_entered)
+		        }
+		        func __safeDI_peerBuilder(__safeDI_entered: __safeDI_Entered<Peer.SafeDIMockConfiguration>, __safeDI_Flow_loopConfiguration: Flow.SafeDIMockConfiguration?) -> Peer {
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screenBuilder_received(__safeDI_entered: __safeDI_Flow_loopConfiguration.map { __safeDI_Entered(configuration: (), top: __safeDI_entered.top).entering(0, $0.screenBuilder) } ?? __safeDI_Entered(configuration: (), top: __safeDI_entered.top).leavingOut.entering(0, Screen.SafeDIMockConfiguration()), __safeDI_entered_peerBuilder: __safeDI_entered, __safeDI_Flow_loopConfiguration_peerBuilder: __safeDI_Flow_loopConfiguration)
+		            }
+		            return if __safeDI_entered.isLeftOut { Peer(screenBuilder: screenBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, __safeDI_entered.configuration.stamp) } else { Peer(screenBuilder: screenBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        func __safeDI_peerBuilder_received(__safeDI_entered: __safeDI_Entered<Peer.SafeDIMockConfiguration>, __safeDI_Flow_loopConfiguration: Flow.SafeDIMockConfiguration?) -> Peer {
+		            __safeDI_peerBuilder(__safeDI_entered: __safeDI_entered, __safeDI_Flow_loopConfiguration: __safeDI_Flow_loopConfiguration)
+		        }
+		        func __safeDI_rootBuilder(peerBuilder: Instantiator<Peer>?, __safeDI_entered: __safeDI_Entered<Root.SafeDIMockConfiguration>, __safeDI_Flow_loopConfiguration: Flow.SafeDIMockConfiguration?) -> Root {
+		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(peerBuilder: peerBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Screen.SafeDIMockConfiguration() : __safeDI_entered.configuration.screenBuilder)) }
+		            let flowBuilder = Instantiator<Flow> { __safeDI_flowBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Flow.SafeDIMockConfiguration())) }
+		            return if __safeDI_entered.isLeftOut { Root(screenBuilder: screenBuilder, flowBuilder: flowBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, flowBuilder, __safeDI_entered.configuration.stamp) } else { Root(screenBuilder: screenBuilder, flowBuilder: flowBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(peerBuilder: peerBuilder, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.screenBuilder)) }
+		        let flowBuilder = Instantiator<Flow> { __safeDI_flowBuilder(__safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.flowBuilder)) }
+		        return Root(screenBuilder: screenBuilder, flowBuilder: flowBuilder, stamp: stamp)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            screenBuilder: Screen.SafeDIMockConfiguration = .init(),
+		            stamp: Stamp = Stamp(),
+		            _ safeDIBuilder: ((Instantiator<Screen>, Instantiator<Flow>, Stamp) -> Root)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screenBuilder: screenBuilder,
+		                stamp: stamp,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var screenBuilder: Screen.SafeDIMockConfiguration { __safeDI_storage.screenBuilder }
+		        var stamp: Stamp { __safeDI_storage.stamp }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Instantiator<Screen>, Instantiator<Flow>, Stamp) -> Root)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screenBuilder: Screen.SafeDIMockConfiguration,
+		                stamp: Stamp,
+		                safeDIBuilder: ((Instantiator<Screen>, Instantiator<Flow>, Stamp) -> Root)?
+		            ) {
+		                self.screenBuilder = screenBuilder
+		                self.stamp = stamp
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let screenBuilder: Screen.SafeDIMockConfiguration
+		            let stamp: Stamp
+		            let safeDIBuilder: ((Instantiator<Screen>, Instantiator<Flow>, Stamp) -> Root)?
+		        }
+		    }
+		}
+		#endif
+		""")
+	}
+
+	/// A loop of `Screen` and `Flow` the mock root `Root` declares, beside a `Peer` and a `Tab` that `Screen` receives only if available, of which `Flow` builds `Peer`: the records lay the root out.
+	@Test
+	mutating func mock_laysOutLoopFromNodeRecords_whenScreenReceivesTwoBuildersOnlyIfAvailableThatFlowBuildsOneOf() async throws {
+		let fixture = [
+			"Root.swift": """
+			public final class Stamp {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Flow: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, peerBuilder: Instantiator<Peer>, stamp: Stamp = Stamp()) {
+			        self.screenBuilder = screenBuilder
+			        self.peerBuilder = peerBuilder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let peerBuilder: Instantiator<Peer>
+			    let stamp: Stamp
+			}
+
+			@Instantiable
+			public final class Peer: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, stamp: Stamp = Stamp()) {
+			        self.screenBuilder = screenBuilder
+			        self.stamp = stamp
+			    }
+			    @Received let screenBuilder: Instantiator<Screen>
+			    let stamp: Stamp
+			}
+
+			@Instantiable
+			public final class Tab: Instantiable {
+			    public init(peerBuilder: Instantiator<Peer>, stamp: Stamp = Stamp()) {
+			        self.peerBuilder = peerBuilder
+			        self.stamp = stamp
+			    }
+			    @Received let peerBuilder: Instantiator<Peer>
+			    let stamp: Stamp
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, peerBuilder: Instantiator<Peer>, tabBuilder: Instantiator<Tab>, flowBuilder: Instantiator<Flow>, stamp: Stamp = Stamp()) {
+			        self.screenBuilder = screenBuilder
+			        self.peerBuilder = peerBuilder
+			        self.tabBuilder = tabBuilder
+			        self.flowBuilder = flowBuilder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let peerBuilder: Instantiator<Peer>
+			    @Instantiated let tabBuilder: Instantiator<Tab>
+			    @Instantiated let flowBuilder: Instantiator<Flow>
+			    let stamp: Stamp
+			}
+
+			@Instantiable
+			public final class Screen: Instantiable {
+			    public init(peerBuilder: Instantiator<Peer>?, tabBuilder: Instantiator<Tab>?, flowBuilder: Instantiator<Flow>, stamp: Stamp = Stamp()) {
+			        self.peerBuilder = peerBuilder
+			        self.tabBuilder = tabBuilder
+			        self.flowBuilder = flowBuilder
+			        self.stamp = stamp
+			    }
+			    @Received(onlyIfAvailable: true) let peerBuilder: Instantiator<Peer>?
+			    @Received(onlyIfAvailable: true) let tabBuilder: Instantiator<Tab>?
+			    @Instantiated let flowBuilder: Instantiator<Flow>
+			    let stamp: Stamp
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            screenBuilder: Screen.SafeDIMockConfiguration = .init(),
+		            peerBuilder: Peer.SafeDIMockConfiguration = .init(),
+		            tabBuilder: Tab.SafeDIMockConfiguration = .init(),
+		            flowBuilder: Flow.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screenBuilder: screenBuilder,
+		                peerBuilder: peerBuilder,
+		                tabBuilder: tabBuilder,
+		                flowBuilder: flowBuilder
+		            )
+		        }
+
+		        var screenBuilder: Screen.SafeDIMockConfiguration { __safeDI_storage.screenBuilder }
+		        var peerBuilder: Peer.SafeDIMockConfiguration { __safeDI_storage.peerBuilder }
+		        var tabBuilder: Tab.SafeDIMockConfiguration { __safeDI_storage.tabBuilder }
+		        var flowBuilder: Flow.SafeDIMockConfiguration { __safeDI_storage.flowBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screenBuilder: Screen.SafeDIMockConfiguration,
+		                peerBuilder: Peer.SafeDIMockConfiguration,
+		                tabBuilder: Tab.SafeDIMockConfiguration,
+		                flowBuilder: Flow.SafeDIMockConfiguration
+		            ) {
+		                self.screenBuilder = screenBuilder
+		                self.peerBuilder = peerBuilder
+		                self.tabBuilder = tabBuilder
+		                self.flowBuilder = flowBuilder
+		            }
+
+		            let screenBuilder: Screen.SafeDIMockConfiguration
+		            let peerBuilder: Peer.SafeDIMockConfiguration
+		            let tabBuilder: Tab.SafeDIMockConfiguration
+		            let flowBuilder: Flow.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        stamp: Stamp = Stamp(),
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        nonisolated struct __safeDI_Root_LoopOverrides {
+		            let screenBuilder: Screen.SafeDIMockConfiguration?
+		            let peerBuilder: Peer.SafeDIMockConfiguration?
+		        }
+		        func __safeDI_screenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides) -> Screen {
+		            let peerBuilder = Instantiator<Peer> { __safeDI_peerBuilder(__safeDI_entered: __safeDI_Root_loopConfiguration.peerBuilder.map { __safeDI_Entered(configuration: (), top: __safeDI_entered.top).passing($0) } ?? __safeDI_Entered(configuration: (), top: __safeDI_entered.top).leavingOut.passing(Peer.SafeDIMockConfiguration()), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
+		            let tabBuilder = Instantiator<Tab> {
+		                __safeDI_tabBuilder(__safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: safeDIOverrides.screenBuilder, peerBuilder: safeDIOverrides.peerBuilder))
+		            }
+		            let flowBuilder = Instantiator<Flow> { __safeDI_flowBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Flow.SafeDIMockConfiguration())) }
+		            return if __safeDI_entered.isLeftOut { Screen(peerBuilder: peerBuilder, tabBuilder: tabBuilder, flowBuilder: flowBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(peerBuilder, tabBuilder, flowBuilder, __safeDI_entered.configuration.stamp) } else { Screen(peerBuilder: peerBuilder, tabBuilder: tabBuilder, flowBuilder: flowBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        func __safeDI_flowBuilder(__safeDI_entered: __safeDI_Entered<Flow.SafeDIMockConfiguration>) -> Flow {
+		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Screen.SafeDIMockConfiguration() : __safeDI_entered.configuration.screenBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.peerBuilder)) }
+		            let peerBuilder = Instantiator<Peer> { __safeDI_peerBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Peer.SafeDIMockConfiguration() : __safeDI_entered.configuration.peerBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.peerBuilder)) }
+		            return if __safeDI_entered.isLeftOut { Flow(screenBuilder: screenBuilder, peerBuilder: peerBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, peerBuilder, __safeDI_entered.configuration.stamp) } else { Flow(screenBuilder: screenBuilder, peerBuilder: peerBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        func __safeDI_peerBuilder(__safeDI_entered: __safeDI_Entered<Peer.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides) -> Peer {
+		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_Root_loopConfiguration.screenBuilder.map { { (configuration: Screen.SafeDIMockConfiguration) in let made = __safeDI_Made<Screen.SafeDIMockConfiguration> { configuration }; return __safeDI_Entered(made: made, top: __safeDI_Place(slot: 0, isNearestOfType: false, configured: __safeDI_Configured(made: made), isLeftOut: false, above: __safeDI_entered.top)) }($0) } ?? __safeDI_Entered(configuration: (), top: __safeDI_entered.top).leavingOut.entering(0, Screen.SafeDIMockConfiguration()), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
+		            return if __safeDI_entered.isLeftOut { Peer(screenBuilder: screenBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, __safeDI_entered.configuration.stamp) } else { Peer(screenBuilder: screenBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        func __safeDI_tabBuilder(__safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides) -> Tab {
+		            let peerBuilder = Instantiator<Peer> { __safeDI_peerBuilder(__safeDI_entered: __safeDI_Root_loopConfiguration.peerBuilder.map { __safeDI_entered.passing($0) } ?? __safeDI_entered.leavingOut.passing(Peer.SafeDIMockConfiguration()), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
+		            return if let safeDIBuilder = safeDIOverrides.tabBuilder.safeDIBuilder { safeDIBuilder(peerBuilder, safeDIOverrides.tabBuilder.stamp) } else { Tab(peerBuilder: peerBuilder, stamp: safeDIOverrides.tabBuilder.stamp) }
+		        }
+		        let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.screenBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : safeDIOverrides.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : safeDIOverrides.peerBuilder)) }
+		        let peerBuilder = Instantiator<Peer> { __safeDI_peerBuilder(__safeDI_entered: __safeDI_entered.passing(safeDIOverrides.peerBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : safeDIOverrides.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : safeDIOverrides.peerBuilder)) }
+		        let tabBuilder = Instantiator<Tab> {
+		            __safeDI_tabBuilder(__safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : safeDIOverrides.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : safeDIOverrides.peerBuilder))
+		        }
+		        func __safeDI_flowBuilder_(__safeDI_entered: __safeDI_Entered<Flow.SafeDIMockConfiguration>) -> Flow {
+		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder_(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Screen.SafeDIMockConfiguration() : __safeDI_entered.configuration.screenBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.peerBuilder)) }
+		            let peerBuilder = Instantiator<Peer> { __safeDI_peerBuilder_(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Peer.SafeDIMockConfiguration() : __safeDI_entered.configuration.peerBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.peerBuilder)) }
+		            return if __safeDI_entered.isLeftOut { Flow(screenBuilder: screenBuilder, peerBuilder: peerBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, peerBuilder, __safeDI_entered.configuration.stamp) } else { Flow(screenBuilder: screenBuilder, peerBuilder: peerBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        func __safeDI_screenBuilder_(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides) -> Screen {
+		            let peerBuilder = Instantiator<Peer> { __safeDI_peerBuilder_(__safeDI_entered: __safeDI_Root_loopConfiguration.peerBuilder.map { __safeDI_Entered(configuration: (), top: __safeDI_entered.top).passing($0) } ?? __safeDI_Entered(configuration: (), top: __safeDI_entered.top).leavingOut.passing(Peer.SafeDIMockConfiguration()), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
+		            let flowBuilder = Instantiator<Flow> { __safeDI_flowBuilder_(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Flow.SafeDIMockConfiguration())) }
+		            return if __safeDI_entered.isLeftOut { Screen(peerBuilder: peerBuilder, tabBuilder: tabBuilder, flowBuilder: flowBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(peerBuilder, tabBuilder, flowBuilder, __safeDI_entered.configuration.stamp) } else { Screen(peerBuilder: peerBuilder, tabBuilder: tabBuilder, flowBuilder: flowBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        func __safeDI_peerBuilder_(__safeDI_entered: __safeDI_Entered<Peer.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides) -> Peer {
+		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder_(__safeDI_entered: __safeDI_Root_loopConfiguration.screenBuilder.map { { (configuration: Screen.SafeDIMockConfiguration) in let made = __safeDI_Made<Screen.SafeDIMockConfiguration> { configuration }; return __safeDI_Entered(made: made, top: __safeDI_Place(slot: 0, isNearestOfType: false, configured: __safeDI_Configured(made: made), isLeftOut: false, above: __safeDI_entered.top)) }($0) } ?? __safeDI_Entered(configuration: (), top: __safeDI_entered.top).leavingOut.entering(0, Screen.SafeDIMockConfiguration()), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
+		            return if __safeDI_entered.isLeftOut { Peer(screenBuilder: screenBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, __safeDI_entered.configuration.stamp) } else { Peer(screenBuilder: screenBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        let flowBuilder = Instantiator<Flow> { __safeDI_flowBuilder_(__safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.flowBuilder)) }
+		        return Root(screenBuilder: screenBuilder, peerBuilder: peerBuilder, tabBuilder: tabBuilder, flowBuilder: flowBuilder, stamp: stamp)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	/// A loop of `Screen` and `Flow` the mock root `Root` declares, whose `Flow` builds `Screen` again directly and through a `Mid`, beside a `Peer` that `Screen` receives only if available: the records lay the root out.
+	@Test
+	mutating func mock_laysOutLoopFromNodeRecords_whenFlowBuildsScreenAgainThroughAMiddleType() async throws {
+		let fixture = [
+			"Root.swift": """
+			public final class Stamp {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Flow: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, peerBuilder: Instantiator<Peer>, midBuilder: Instantiator<Mid>, stamp: Stamp = Stamp()) {
+			        self.screenBuilder = screenBuilder
+			        self.peerBuilder = peerBuilder
+			        self.midBuilder = midBuilder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let peerBuilder: Instantiator<Peer>
+			    @Instantiated let midBuilder: Instantiator<Mid>
+			    let stamp: Stamp
+			}
+
+			@Instantiable
+			public final class Mid: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, stamp: Stamp = Stamp()) {
+			        self.screenBuilder = screenBuilder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    let stamp: Stamp
+			}
+
+			@Instantiable
+			public final class Peer: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, stamp: Stamp = Stamp()) {
+			        self.screenBuilder = screenBuilder
+			        self.stamp = stamp
+			    }
+			    @Received let screenBuilder: Instantiator<Screen>
+			    let stamp: Stamp
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, peerBuilder: Instantiator<Peer>, flowBuilder: Instantiator<Flow>, stamp: Stamp = Stamp()) {
+			        self.screenBuilder = screenBuilder
+			        self.peerBuilder = peerBuilder
+			        self.flowBuilder = flowBuilder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let peerBuilder: Instantiator<Peer>
+			    @Instantiated let flowBuilder: Instantiator<Flow>
+			    let stamp: Stamp
+			}
+
+			@Instantiable
+			public final class Screen: Instantiable {
+			    public init(peerBuilder: Instantiator<Peer>?, flowBuilder: Instantiator<Flow>, stamp: Stamp = Stamp()) {
+			        self.peerBuilder = peerBuilder
+			        self.flowBuilder = flowBuilder
+			        self.stamp = stamp
+			    }
+			    @Received(onlyIfAvailable: true) let peerBuilder: Instantiator<Peer>?
+			    @Instantiated let flowBuilder: Instantiator<Flow>
+			    let stamp: Stamp
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            screenBuilder: Screen.SafeDIMockConfiguration = .init(),
+		            peerBuilder: Peer.SafeDIMockConfiguration = .init(),
+		            flowBuilder: Flow.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screenBuilder: screenBuilder,
+		                peerBuilder: peerBuilder,
+		                flowBuilder: flowBuilder
+		            )
+		        }
+
+		        var screenBuilder: Screen.SafeDIMockConfiguration { __safeDI_storage.screenBuilder }
+		        var peerBuilder: Peer.SafeDIMockConfiguration { __safeDI_storage.peerBuilder }
+		        var flowBuilder: Flow.SafeDIMockConfiguration { __safeDI_storage.flowBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screenBuilder: Screen.SafeDIMockConfiguration,
+		                peerBuilder: Peer.SafeDIMockConfiguration,
+		                flowBuilder: Flow.SafeDIMockConfiguration
+		            ) {
+		                self.screenBuilder = screenBuilder
+		                self.peerBuilder = peerBuilder
+		                self.flowBuilder = flowBuilder
+		            }
+
+		            let screenBuilder: Screen.SafeDIMockConfiguration
+		            let peerBuilder: Peer.SafeDIMockConfiguration
+		            let flowBuilder: Flow.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        stamp: Stamp = Stamp(),
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        nonisolated struct __safeDI_Root_LoopOverrides {
+		            let screenBuilder: Screen.SafeDIMockConfiguration?
+		            let peerBuilder: Peer.SafeDIMockConfiguration?
+		        }
+		        func __safeDI_screenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides) -> Screen {
+		            let peerBuilder = Instantiator<Peer> { __safeDI_peerBuilder(__safeDI_entered: __safeDI_Root_loopConfiguration.peerBuilder.map { __safeDI_Entered(configuration: (), top: __safeDI_entered.top).passing($0) } ?? __safeDI_Entered(configuration: (), top: __safeDI_entered.top).leavingOut.passing(Peer.SafeDIMockConfiguration()), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
+		            let flowBuilder = Instantiator<Flow> { __safeDI_flowBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Flow.SafeDIMockConfiguration()), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
+		            return if __safeDI_entered.isLeftOut { Screen(peerBuilder: peerBuilder, flowBuilder: flowBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(peerBuilder, flowBuilder, __safeDI_entered.configuration.stamp) } else { Screen(peerBuilder: peerBuilder, flowBuilder: flowBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        func __safeDI_flowBuilder(__safeDI_entered: __safeDI_Entered<Flow.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides) -> Flow {
+		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Screen.SafeDIMockConfiguration() : __safeDI_entered.configuration.screenBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.peerBuilder)) }
+		            let peerBuilder = Instantiator<Peer> { __safeDI_peerBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Peer.SafeDIMockConfiguration() : __safeDI_entered.configuration.peerBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.peerBuilder)) }
+		            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.isLeftOut ? Mid.SafeDIMockConfiguration() : __safeDI_entered.configuration.midBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.peerBuilder)) }
+		            return if __safeDI_entered.isLeftOut { Flow(screenBuilder: screenBuilder, peerBuilder: peerBuilder, midBuilder: midBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, peerBuilder, midBuilder, __safeDI_entered.configuration.stamp) } else { Flow(screenBuilder: screenBuilder, peerBuilder: peerBuilder, midBuilder: midBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        func __safeDI_peerBuilder(__safeDI_entered: __safeDI_Entered<Peer.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides) -> Peer {
+		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_Root_loopConfiguration.screenBuilder.map { { (configuration: Screen.SafeDIMockConfiguration) in let made = __safeDI_Made<Screen.SafeDIMockConfiguration> { configuration }; return __safeDI_Entered(made: made, top: __safeDI_Place(slot: 0, isNearestOfType: false, configured: __safeDI_Configured(made: made), isLeftOut: false, above: __safeDI_entered.top)) }($0) } ?? __safeDI_Entered(configuration: (), top: __safeDI_entered.top).leavingOut.entering(0, Screen.SafeDIMockConfiguration()), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
+		            return if __safeDI_entered.isLeftOut { Peer(screenBuilder: screenBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, __safeDI_entered.configuration.stamp) } else { Peer(screenBuilder: screenBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        func __safeDI_midBuilder(__safeDI_entered: __safeDI_Entered<Mid.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides) -> Mid {
+		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Screen.SafeDIMockConfiguration() : __safeDI_entered.configuration.screenBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
+		            return if __safeDI_entered.isLeftOut { Mid(screenBuilder: screenBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, __safeDI_entered.configuration.stamp) } else { Mid(screenBuilder: screenBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.screenBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : safeDIOverrides.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : safeDIOverrides.peerBuilder)) }
+		        let peerBuilder = Instantiator<Peer> { __safeDI_peerBuilder(__safeDI_entered: __safeDI_entered.passing(safeDIOverrides.peerBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : safeDIOverrides.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : safeDIOverrides.peerBuilder)) }
+		        func __safeDI_flowBuilder_(__safeDI_entered: __safeDI_Entered<Flow.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides) -> Flow {
+		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Screen.SafeDIMockConfiguration() : __safeDI_entered.configuration.screenBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.peerBuilder)) }
+		            let peerBuilder = Instantiator<Peer> { __safeDI_peerBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Peer.SafeDIMockConfiguration() : __safeDI_entered.configuration.peerBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.peerBuilder)) }
+		            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder_(peerBuilder: peerBuilder, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.isLeftOut ? Mid.SafeDIMockConfiguration() : __safeDI_entered.configuration.midBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.peerBuilder)) }
+		            return if __safeDI_entered.isLeftOut { Flow(screenBuilder: screenBuilder, peerBuilder: peerBuilder, midBuilder: midBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, peerBuilder, midBuilder, __safeDI_entered.configuration.stamp) } else { Flow(screenBuilder: screenBuilder, peerBuilder: peerBuilder, midBuilder: midBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        func __safeDI_midBuilder_(peerBuilder: Instantiator<Peer>?, __safeDI_entered: __safeDI_Entered<Mid.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides) -> Mid {
+		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder_(peerBuilder: peerBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Screen.SafeDIMockConfiguration() : __safeDI_entered.configuration.screenBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
+		            return if __safeDI_entered.isLeftOut { Mid(screenBuilder: screenBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, __safeDI_entered.configuration.stamp) } else { Mid(screenBuilder: screenBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        func __safeDI_screenBuilder_(peerBuilder: Instantiator<Peer>?, __safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides) -> Screen {
+		            let flowBuilder = Instantiator<Flow> { __safeDI_flowBuilder_(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Flow.SafeDIMockConfiguration()), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
+		            return if __safeDI_entered.isLeftOut { Screen(peerBuilder: peerBuilder, flowBuilder: flowBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(peerBuilder, flowBuilder, __safeDI_entered.configuration.stamp) } else { Screen(peerBuilder: peerBuilder, flowBuilder: flowBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        let flowBuilder = Instantiator<Flow> { __safeDI_flowBuilder_(__safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.flowBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(screenBuilder: __safeDI_entered.isLeftOut ? nil : safeDIOverrides.screenBuilder, peerBuilder: __safeDI_entered.isLeftOut ? nil : safeDIOverrides.peerBuilder)) }
+		        return Root(screenBuilder: screenBuilder, peerBuilder: peerBuilder, flowBuilder: flowBuilder, stamp: stamp)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	/// A loop of `Panel` and `Badge`, home to the mock root `Hub`, whose `Panel` builds `Hub` again, each type taking a default argument: `mock()`’s own body hands `Panel` its own overrides, and the `Hub` made again hands the value made of its configuration’s field, its own type’s: the records lay the root out.
+	@Test
+	mutating func mock_laysOutLoopFromNodeRecords_whenTheMockRootIsBuiltAgainBeneathALoopMemberItBuildsAndEachTypeTakesADefaultArgument() async throws {
+		let fixture = [
+			"Hub.swift": """
+			public final class Stamp {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Hub: Instantiable {
+			    public init(panelBuilder: Instantiator<Panel>, gadget: Gadget, stamp: Stamp = Stamp()) {
+			        self.panelBuilder = panelBuilder
+			        self.gadget = gadget
+			        self.stamp = stamp
+			    }
+			    @Instantiated let panelBuilder: Instantiator<Panel>
+			    @Instantiated let gadget: Gadget
+			    let stamp: Stamp
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(hubBuilder: Instantiator<Hub>, badgeBuilder: Instantiator<Badge>, stamp: Stamp = Stamp()) {
+			        self.hubBuilder = hubBuilder
+			        self.badgeBuilder = badgeBuilder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let hubBuilder: Instantiator<Hub>
+			    @Received let badgeBuilder: Instantiator<Badge>
+			    let stamp: Stamp
+			}
+
+			@Instantiable
+			public final class Badge: Instantiable {
+			    public init(panelBuilder: Instantiator<Panel>?, gadget: Gadget, stamp: Stamp = Stamp()) {
+			        self.panelBuilder = panelBuilder
+			        self.gadget = gadget
+			        self.stamp = stamp
+			    }
+			    @Received(onlyIfAvailable: true) let panelBuilder: Instantiator<Panel>?
+			    @Received let gadget: Gadget
+			    let stamp: Stamp
+			}
+
+			@Instantiable
+			public final class Gadget: Instantiable {
+			    public init(stamp: Stamp = Stamp()) {
+			        self.stamp = stamp
+			    }
+			    let stamp: Stamp
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Hub+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Hub {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            gadget: Gadget.SafeDIMockConfiguration = .init(),
+		            panelBuilder: Panel.SafeDIMockConfiguration = .init(),
+		            badgeBuilder: Badge.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                gadget: gadget,
+		                panelBuilder: panelBuilder,
+		                badgeBuilder: badgeBuilder
+		            )
+		        }
+
+		        var gadget: Gadget.SafeDIMockConfiguration { __safeDI_storage.gadget }
+		        var panelBuilder: Panel.SafeDIMockConfiguration { __safeDI_storage.panelBuilder }
+		        var badgeBuilder: Badge.SafeDIMockConfiguration { __safeDI_storage.badgeBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                gadget: Gadget.SafeDIMockConfiguration,
+		                panelBuilder: Panel.SafeDIMockConfiguration,
+		                badgeBuilder: Badge.SafeDIMockConfiguration
+		            ) {
+		                self.gadget = gadget
+		                self.panelBuilder = panelBuilder
+		                self.badgeBuilder = badgeBuilder
+		            }
+
+		            let gadget: Gadget.SafeDIMockConfiguration
+		            let panelBuilder: Panel.SafeDIMockConfiguration
+		            let badgeBuilder: Badge.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        stamp: Stamp = Stamp(),
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Hub {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_gadget(__safeDI_entered: __safeDI_Entered<Gadget.SafeDIMockConfiguration>) -> Gadget {
+		            return if __safeDI_entered.isLeftOut { Gadget() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.stamp) } else { Gadget(stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        let gadget: Gadget = __safeDI_gadget(__safeDI_entered: __safeDI_entered.passing(safeDIOverrides.gadget))
+		        func __safeDI_panelBuilder(__safeDI_entered: __safeDI_Entered<Panel.SafeDIMockConfiguration>, __safeDI_Hub_loopConfiguration: SafeDIOverrides) -> Panel {
+		            let badgeBuilder = Instantiator<Badge> {
+		                __safeDI_badgeBuilder(__safeDI_Hub_loopConfiguration: __safeDI_Hub_loopConfiguration)
+		            }
+		            let hubBuilder = Instantiator<Hub> { __safeDI_hubBuilder(badgeBuilder: badgeBuilder, __safeDI_entered: __safeDI_entered.leavingOut.entering(1, Hub.SafeDIMockConfiguration())) }
+		            return if __safeDI_entered.isLeftOut { Panel(hubBuilder: hubBuilder, badgeBuilder: badgeBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(hubBuilder, badgeBuilder, __safeDI_entered.configuration.stamp) } else { Panel(hubBuilder: hubBuilder, badgeBuilder: badgeBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        func __safeDI_badgeBuilder(__safeDI_Hub_loopConfiguration: SafeDIOverrides) -> Badge {
+		            let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Hub_loopConfiguration.panelBuilder), __safeDI_Hub_loopConfiguration: __safeDI_Hub_loopConfiguration) }
+		            return if let safeDIBuilder = safeDIOverrides.badgeBuilder.safeDIBuilder { safeDIBuilder(panelBuilder, gadget, safeDIOverrides.badgeBuilder.stamp) } else { Badge(panelBuilder: panelBuilder, gadget: gadget, stamp: safeDIOverrides.badgeBuilder.stamp) }
+		        }
+		        func __safeDI_hubBuilder(badgeBuilder: Instantiator<Badge>, __safeDI_entered: __safeDI_Entered<Hub.SafeDIMockConfiguration>) -> Hub {
+		            let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder_(badgeBuilder: badgeBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Panel.SafeDIMockConfiguration() : __safeDI_entered.configuration.panelBuilder), __safeDI_Hub_loopConfiguration: safeDIOverrides) }
+		            let gadget: Gadget = __safeDI_gadget(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Gadget.SafeDIMockConfiguration() : __safeDI_entered.configuration.gadget))
+		            return Hub(panelBuilder: panelBuilder, gadget: gadget)
+		        }
+		        func __safeDI_panelBuilder_(badgeBuilder: Instantiator<Badge>, __safeDI_entered: __safeDI_Entered<Panel.SafeDIMockConfiguration>, __safeDI_Hub_loopConfiguration: SafeDIOverrides) -> Panel {
+		            let hubBuilder = Instantiator<Hub> { __safeDI_hubBuilder(badgeBuilder: badgeBuilder, __safeDI_entered: __safeDI_entered.leavingOut.entering(1, Hub.SafeDIMockConfiguration())) }
+		            return if __safeDI_entered.isLeftOut { Panel(hubBuilder: hubBuilder, badgeBuilder: badgeBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(hubBuilder, badgeBuilder, __safeDI_entered.configuration.stamp) } else { Panel(hubBuilder: hubBuilder, badgeBuilder: badgeBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.panelBuilder), __safeDI_Hub_loopConfiguration: safeDIOverrides) }
+		        return Hub(panelBuilder: panelBuilder, gadget: gadget, stamp: stamp)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Hub {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            panelBuilder: Panel.SafeDIMockConfiguration = .init(),
+		            gadget: Gadget.SafeDIMockConfiguration = .init(),
+		            stamp: Stamp = Stamp(),
+		            _ safeDIBuilder: ((Instantiator<Panel>, Gadget, Stamp) -> Hub)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                panelBuilder: panelBuilder,
+		                gadget: gadget,
+		                stamp: stamp,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var panelBuilder: Panel.SafeDIMockConfiguration { __safeDI_storage.panelBuilder }
+		        var gadget: Gadget.SafeDIMockConfiguration { __safeDI_storage.gadget }
+		        var stamp: Stamp { __safeDI_storage.stamp }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Instantiator<Panel>, Gadget, Stamp) -> Hub)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                panelBuilder: Panel.SafeDIMockConfiguration,
+		                gadget: Gadget.SafeDIMockConfiguration,
+		                stamp: Stamp,
+		                safeDIBuilder: ((Instantiator<Panel>, Gadget, Stamp) -> Hub)?
+		            ) {
+		                self.panelBuilder = panelBuilder
+		                self.gadget = gadget
+		                self.stamp = stamp
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let panelBuilder: Panel.SafeDIMockConfiguration
+		            let gadget: Gadget.SafeDIMockConfiguration
+		            let stamp: Stamp
+		            let safeDIBuilder: ((Instantiator<Panel>, Gadget, Stamp) -> Hub)?
 		        }
 		    }
 		}
