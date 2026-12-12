@@ -3670,7 +3670,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func query_readsMockRootFromItsWorldAndBuildsNoTree_whenNoCheckOfItsTreeNeedsIt() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
@@ -3717,7 +3717,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func query_makesEachRecordsFactsOncePerRun_whenALaterQueriedTypesWorldHoldsRecordsAnEarlierOnesDoes() async throws {
 		// `Service`'s world (`Service`, `Cache`, and the `Logger` it promotes) holds only records `Feature`'s world holds,
 		// beside its own promoted root's record, so a run that queries both makes, in each of its two views, the facts of
@@ -3736,7 +3736,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func query_readsMockRootFromItsWorld_whenTwinClosesCycleAroundLabelItsFunctionReceivesInTwoForms() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
@@ -3839,7 +3839,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func query_readsPublicMockRootFromItsWorld_whenTwinClosesCycleAroundLabelItsFunctionReceivesInTwoForms() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
@@ -3942,7 +3942,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func query_readsPublicMockRootFromItsWorld_whenTypeThatGeneratesItsDependencyTreeHasPlace() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
@@ -4012,7 +4012,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func query_readsPublicMockRootFromItsWorld_whenItBuildsAnotherModulesPublicMockReadFromModuleInfo() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
@@ -4082,7 +4082,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func query_makesOneRecordFactsStorePerView_whenItQueriesMoreTypes() async throws {
 		// A run reads each queried type in two views, production and mock, each with one store of record facts for every type
 		// it queries, so querying `Feature` alone or `Feature` and `Service` makes two.
@@ -4098,7 +4098,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func query_readsMockRootFromItsWorld_whenSendableInstantiatorIsOnACycle() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
@@ -4174,7 +4174,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func query_namesMockRootFromWorld_whenSendableInstantiatorOnCycleIsAboveUnfulfilledDependency() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
@@ -4271,7 +4271,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func query_namesMockRootFromWorld_whenTypeOnMixedSendableCycleReachedOutsideSendableFunctionReadsNoName() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
@@ -4558,7 +4558,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func query_namesPublicMockRootFromWorld_whenSendableInstantiatorOnCycleIsAboveUnfulfilledDependency() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
@@ -4662,35 +4662,29 @@ struct SafeDIToolQueryTests: ~Copyable {
 	/// Each fallback to a tree (`TreeFallback`) `body` records, as `<root>: <kind>`, and the count of each list of nodes
 	/// it reads from a mock root's world (`GenerationWork.Step.readingMockRootBuiltNodes`), each in the order recorded, the
 	/// record facts it made (`makingRecordFacts`), and the stores of record facts its runs made (`makingRecordFactsStoreOfARun`).
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private static func treeReads(_ body: () async throws -> Void) async throws -> (fallbacks: [String], builtNodeCounts: [Int], recordFactsMade: Int, recordFactsStoresMade: Int) {
 		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
-		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workLog = GenerationWorkLog(of: [.readingMockRootBuiltNodes])
+		let recordFactsCount = GenerationWorkCount(of: [.makingRecordFacts])
+		let storesCount = GenerationWorkCount(of: [.makingRecordFactsStoreOfARun])
 		try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
 			fallbackContinuation.yield("\(root): \(fallback.kind)" + (fallback.reason.isEmpty ? "" : " (\(fallback.reason))"))
 		}) {
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { work in
+				workLog.observer.function(work)
+				recordFactsCount.observer.function(work)
+				storesCount.observer.function(work)
+			}) {
 				try await body()
 			}
 		}
 		fallbackContinuation.finish()
-		workContinuation.finish()
 		var fallbacks = [String]()
 		for await fallback in fallbackStream {
 			fallbacks.append(fallback)
 		}
-		var builtNodeCounts = [Int]()
-		var recordFactsMade = 0
-		var recordFactsStoresMade = 0
-		for await work in workStream {
-			if work.step == .readingMockRootBuiltNodes {
-				builtNodeCounts.append(work.elementCount)
-			} else if work.step == .makingRecordFacts {
-				recordFactsMade += work.elementCount
-			} else if work.step == .makingRecordFactsStoreOfARun {
-				recordFactsStoresMade += work.elementCount
-			}
-		}
-		return (fallbacks, builtNodeCounts, recordFactsMade, recordFactsStoresMade)
+		return (fallbacks, workLog.recorded.map(\.elementCount), recordFactsCount.elementCount, storesCount.elementCount)
 	}
 
 	/// A new directory for one module's fixtures, removed when the test ends.

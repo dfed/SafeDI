@@ -842,25 +842,24 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsHandedMemosInWorkLinearInTheSeamCalls_whenRootMakesManyFilledCalls() async throws {
 		// `Root` makes n calls of the seam `S`, each filling its place `api`: the records of each filled call read the memos
 		// handed each of its fills once, so the work per call stays the same from 10 calls to 20 and 40.
 		var workPerCall = [Double]()
 		for callCount in [10, 20, 40] {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let workTotals = GenerationWorkTotals()
 			var filesMade = [URL]()
 			_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 				try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-					try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await GenerationWork.$observer.withValue(workTotals.observer) {
 						try await executeSafeDIToolMultiModuleTest(modules: Self.modulesOfRootMakingFilledCalls(count: callCount), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
 					}
 				}
 			}
 			filesToDelete += filesMade
-			continuation.finish()
 			var work = 0
-			for await counted in stream where counted.step == .readingHandedMemosOfFilledCall {
+			for counted in workTotals.recorded where counted.step == .readingHandedMemosOfFilledCall {
 				work += counted.elementCount
 			}
 			workPerCall.append(Double(work) / Double(callCount))
@@ -870,7 +869,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsCallersInWorkLinearInTheSeamCalls_whenRootMakesManyFilledCalls() async throws {
 		// `Root` makes n calls of the seam `S`, each filling its place `api`. A world maps its variants to their callers once
 		// for all of its filled calls, for the sources of their fills' caller reads and for the calls enclosing each, and
@@ -879,19 +878,18 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		let steps: [GenerationWork.Step] = [.findingCallersOfVariants, .indexingOwnDeclarationsByLabel]
 		var workPerCallByStep = [GenerationWork.Step: [Double]]()
 		for callCount in [10, 20, 40] {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let workTotals = GenerationWorkTotals()
 			var filesMade = [URL]()
 			_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 				try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-					try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await GenerationWork.$observer.withValue(workTotals.observer) {
 						try await executeSafeDIToolMultiModuleTest(modules: Self.modulesOfRootMakingFilledCalls(count: callCount), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
 					}
 				}
 			}
 			filesToDelete += filesMade
-			continuation.finish()
 			var workByStep = [GenerationWork.Step: Int]()
-			for await counted in stream where steps.contains(counted.step) {
+			for counted in workTotals.recorded where steps.contains(counted.step) {
 				workByStep[counted.step, default: 0] += counted.elementCount
 			}
 			for step in steps {

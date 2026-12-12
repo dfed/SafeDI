@@ -192,6 +192,7 @@ struct SafeDIToolMockWorldAnswersFoldTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_foldsEachDeclarationOnce_whenTwoMockRootsReachChainThatGrows() async throws {
 		// `Root` and `Other` each build `Link0`, which builds a chain of `length` links: the fold opens each link once, for
 		// the first root that asks, and the second finds them folded, so the work grows with the chain.
@@ -210,13 +211,12 @@ struct SafeDIToolMockWorldAnswersFoldTests: ~Copyable {
 				}
 				""")
 			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
-			continuation.finish()
 			var count = 0
-			for await work in stream where work.step == .foldingMockRootWorldAnswers {
+			for work in workTotals.recorded where work.step == .foldingMockRootWorldAnswers {
 				count += work.elementCount
 			}
 			opened.append(count)
@@ -225,6 +225,7 @@ struct SafeDIToolMockWorldAnswersFoldTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_foldsEachRingMemberAtMostTwice_whenMockRootBuildsRingOfScreensReceivingDistinctLabels() async throws {
 		// `Root` builds `service<i>` for each of `length` screens and an `Instantiator` of `Screen0`; screen `i` receives
 		// `service<i>` and holds an `Instantiator` of the next screen, the last one's of the first. The ring is one
@@ -263,13 +264,12 @@ struct SafeDIToolMockWorldAnswersFoldTests: ~Copyable {
 				""")
 				fixture.append(Self.leaf(named: "Service\(index)"))
 			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
-			continuation.finish()
 			var count = 0
-			for await work in stream where work.step == .foldingMockRootWorldAnswers {
+			for work in workTotals.recorded where work.step == .foldingMockRootWorldAnswers {
 				count += work.elementCount
 			}
 			folds.append(count)

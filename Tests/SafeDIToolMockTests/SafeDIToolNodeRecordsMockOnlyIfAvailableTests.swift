@@ -6159,9 +6159,9 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 
 	/// A mocked type built beneath its own scope, still being built, passes `nil` to a grandchild's only-if-available read
 	/// of it, while a sibling built after it hands the same grandchild's type the built value. The module's pass of rows
-	/// declares the value once for the type's own `mock()`, which reads it, and the row that builds the type beneath the
-	/// other mock read that declaration in place of `nil`: that row is left to the worlds that read it, which pass `nil`
-	/// beneath the type and the built value to the sibling, as 2.4.5 does.
+	/// declares the value once for the type's own `mock()`, which reads it; beneath the type, still being built, the pass
+	/// hides that declaration, so the shared child's function takes the value as a parameter, handed `nil` beneath the type
+	/// and the built value beside it, as 2.4.5 does, never the pass's declaration in place of `nil`.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesNilBeneathMockedType_whenSiblingBuiltAfterItReadsItThroughSharedChildType() async throws {
