@@ -823,9 +823,12 @@ extension TypeKeyLayout {
 	/// above it, as the walk does (`NodeRecords.init`, where a later caller's arguments are checked): where the first call
 	/// passed `nil` because nothing above it declared the label yet, a later call, in the root's body or in a body built
 	/// after a declaration of a form the parameter reads (a type built beneath the root's `t1Builder` when the root's own
-	/// `t3` was built before it), passes that declaration.
+	/// `t3` was built before it), passes that declaration. So does a production call in the root's body, whose declarations
+	/// before it are built: a place whose first call is made while its label's declaration is being built is passed `nil`
+	/// there, and the root's own call passes the root's declaration, as 2.4.5 does (the records leave a label the root's
+	/// body declares to the layout, `argumentPassingNilWhereNothingIsAvailable`).
 	func cycleArgumentValue(of argument: PlaceRead, atEdge edge: (parent: Int, position: Int)) -> PathValue {
-		guard argument.source == .nil, hidesDeclarationsAboveLaterOnes,
+		guard argument.source == .nil, hidesDeclarationsAboveLaterOnes || edge.parent == 0,
 		      case let .statement(declaringBody, index) = lookUp(argument.label, inBody: edge.parent, before: edge.position),
 		      let property = property(of: bodies[declaringBody].statements[index], label: argument.label),
 		      ScopeGenerator.provides(property, aFormReadBy: argument.property)

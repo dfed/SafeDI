@@ -234,7 +234,9 @@ extension TypeKeyLayout {
 		}
 		guard bindingOptional, case .read = declaration, typeModeType.isOptional else { return false }
 		guard let pathType else { return expected == .none }
-		return typeModeType.unwrapped.asSource == pathType.asSource
+		// A seam's deferred optional parameter that the function takes as its optional memo (`optionalMemo(ofOptionalWrapper:)`),
+		// whose optional instance the rename binds.
+		return typeModeType.unwrapped.asSource == pathType.asSource || typeModeType.asSource == Self.optionalMemo(ofOptionalWrapper: pathType)?.asSource
 	}
 
 	/// A class's statement at `statement`, or -1 for the arguments of the class's own place.
@@ -372,16 +374,14 @@ extension TypeKeyLayout {
 				else { return false }
 			} else {
 				// A closer that hands on what the place it calls was passed passes, beneath each edge of that place, what that
-				// edge resolves the label to, which the call at the edge is checked for. A closer that passes anything else
-				// passes a declaration between it and the place, which makes the label a cycle parameter of the place (the
-				// branch above), so no graph of the suite or the fuzzer’s corpora reaches it: the root keeps the path key's body there rather than lay out a call
-				// no test checks.
-				// A `_received` function takes from its callers what the function it calls reads from above
-				// (`labelsTakenFromCallers(byCallingFunctionOf:)`): its returned call, and a rebinding that makes its member
-				// again, pass the declaration they see, which is checked against what the path key's call passes.
+				// edge resolves the label to, which the call at the edge is checked for. Any other closer passes the
+				// declaration it sees, checked against what the path key's closer passes: a `_received` function's returned
+				// call, and a rebinding that makes its member again, which take from their callers what the function they call
+				// reads from above (`labelsTakenFromCallers(byCallingFunctionOf:)`), and a closer of a place whose own call
+				// passes `nil` while the label's declaration is being built (`labelsPassedNilByCall`), as a lazy cycle closed
+				// beneath that declaration does, where the class's function takes the label for its other places.
 				guard passesOwnParameter(declaration, inBody: body, of: place)
-					|| (callingFunction(ofClass: owner) != nil || callingFunction(ofClass: callee) != nil)
-					&& actual == normalized(closerValue(of: label, closing: (body: body, index: index), onPlace: place))
+					|| actual == normalized(closerValue(of: label, closing: (body: body, index: index), onPlace: place))
 				else { return false }
 			}
 		}
