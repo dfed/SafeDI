@@ -1344,8 +1344,13 @@ struct NodeRecords: Sendable {
 			}
 			return nearest
 		}
+		// A receive of a label under that same label (`fulfilledByDependencyNamed:` its own label) declares nothing new: a
+		// cycle that builds its type again hands the function what that receive reads from above, as 2.4.5 does, so it is
+		// no nearest declaration of the label.
 		func followedProperty(of declaration: DeclarationID) -> Property? {
-			world.property(of: declaration).flatMap { followedLabels.contains($0.label) ? $0 : nil }
+			guard let property = world.property(of: declaration), followedLabels.contains(property.label) else { return nil }
+			guard world.kind(of: declaration) != .alias || Self.renamedProperty(of: declaration, in: world)?.label != property.label else { return nil }
+			return property
 		}
 		func walkFromTheRoot() throws {
 			var rootNearest = [String: NearestDeclaration]()
