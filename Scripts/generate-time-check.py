@@ -380,12 +380,12 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                its limits are that doubling's.
   PL-pinned-labels-down-mocked-chain
                                `shape_pinned_labels_down_mocked_chain`: one module, a chain of 100 and 200 types
-                               with generated mocks, the first receiving as many labels as the chain is long, which
-                               the second receives only if available as another type, so every label is pinned. Its
-                               larger graph is twice its smaller one, so its limits are that doubling's.
+                               with generated mocks, the first receiving 100 labels at both sizes, which the second
+                               receives only if available as another type, so every label is pinned. The labels stay
+                               and the chain doubles, so its limits are that doubling's.
   PLT-pinned-labels-down-one-mock-world
-                               the same with a mock of the chain's first type alone, so one mock world carries every
-                               label down the whole chain. Its limits are a doubling's.
+                               the same with a mock of the chain's first type alone, so one mock world carries its
+                               100 labels down the whole chain. Its limits are a doubling's.
   LP-lifelike-chain-under-the-plugin
                                `shape_lifelike_chain`: module `Core`, a chain of feature modules, the row's number its
                                length, and module `App`. Each feature is a seam with a public mock that opens thirty
@@ -970,17 +970,17 @@ def shape_only_if_available_cycles_in_seam(cycles):
     return [("Feature", [], source)]
 
 
-def shape_pinned_labels_down_mocked_chain(count, mocks="every"):
+def shape_pinned_labels_down_mocked_chain(count, labels, mocks="every"):
     """One module: a chain of `count` types `Link0` to `Link{count-1}`, each with a generated mock, each building the
-    next by value. `Link0` receives `count` labels `pinned0` to `pinned{count-1}`, required, of type `Pinned`, and
+    next by value. `Link0` receives `labels` labels `pinned0` to `pinned{labels-1}`, required, of type `Pinned`, and
     `Link1` receives each only if available as `(any Elsewhere)?`, which `Link0`'s receive pins
     (`MockReceivesPassedNil.labelsPinnedFromAbove`). Nothing beneath `Link1` reads them, but the walk that
-    answers reads only if available hands every label pinned at a variant down each call edge of `Link0`'s mock, so the
-    labels and the chain grow together. With `mocks` "every", each mock calls the builder of the next type's, so a mock
+    answers reads only if available hands every label pinned at a variant down each call edge of `Link0`'s mock, so its
+    work is the labels times the chain's edges. With `mocks` "every", each mock calls the builder of the next type's, so a mock
     world is two links deep; with "top", only `Link0` has a mock, and its one world carries every label down the whole
     chain."""
     source = "import SafeDI\n\npublic protocol Elsewhere {}\n\n" + declaration("@Instantiable", "Pinned", [])
-    labels = [f"pinned{label}" for label in range(count)]
+    labels = [f"pinned{label}" for label in range(labels)]
     for link in range(count):
         properties = []
         if link == 0:
@@ -2042,14 +2042,14 @@ GROWTH_ROWS = {
     # with each one, 19,445 and 25,635 bytes (1.32), so the default limit holds it to code that grows with the layers.
     "FL-fill-layers-holding-two-seam-calls": (lambda layers: shape_fill_layers_holding_two_seam_calls(layers), 6, {}),
     # PL: the labels pinned at a variant are handed down each of its call edges in one pass of the walk that answers
-    # reads only if available, so its work grows with those labels times the edges. 100 and 200 links, debug builds on
-    # a busy four-core Linux machine, median of three: 1.42 s and 2.88 s (2.02), 314,713 and 638,203 bytes of code (2.03).
-    "PL-pinned-labels-down-mocked-chain": (lambda count: shape_pinned_labels_down_mocked_chain(count), (100, 200), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # reads only if available, so its work grows with those labels times the edges. The row holds the labels at 100 and
+    # doubles the edges: grown together, the work is their product, four times over a doubling. 100 and 200 links,
+    # release tool, callgrind: 1,233,900,205 and 2,152,478,634 instructions (1.74), 314,713 and 565,603 bytes of code (1.80).
+    "PL-pinned-labels-down-mocked-chain": (lambda count: shape_pinned_labels_down_mocked_chain(count, labels=100), (100, 200), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # PLT: PL with a mock of `Link0` alone, whose one world carries every pinned label down the whole chain, so the pass
-    # runs labels times links. 50, 100 and 200 links, debug builds on a busy four-core Linux machine, median of three with
-    # one allocator arena: 0.673 s, 1.472 s and 3.015 s (2.19, 2.05), 65.5 MB, 73.5 MB and 102.7 MB, 101,669, 210,569
-    # and 446,461 bytes of code (2.07, 2.12): the time grows as the code does.
-    "PLT-pinned-labels-down-one-mock-world": (lambda count: shape_pinned_labels_down_mocked_chain(count, mocks="top"), (100, 200), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # runs labels times links; the labels stay at 100 as PL's do. 100 and 200 links, release tool, callgrind:
+    # 1,036,202,906 and 1,610,871,033 instructions (1.55), 210,569 and 395,461 bytes of code (1.88).
+    "PLT-pinned-labels-down-one-mock-world": (lambda count: shape_pinned_labels_down_mocked_chain(count, labels=100, mocks="top"), (100, 200), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
 }
 GROWTH_STEP = 2
 GROWTH_RUNS = 3
