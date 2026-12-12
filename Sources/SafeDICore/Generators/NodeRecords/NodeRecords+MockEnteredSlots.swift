@@ -430,11 +430,11 @@ struct MockEnteredSlots: Sendable {
 	let slotsSharingWalkKeyBySlot: [[Int]]
 	/// By declaration that takes the places in a public mock's world: the routes to a hole whose structs its function, or
 	/// the `@Sendable` function it hands them on to, reads where more than one parent outside every function that takes
-	/// the places enters it (`NodeRecords.mockRouteParameters(in:slots:seamHoles:heldInstanceProperties:)`); empty in
+	/// the places enters it (`NodeRecords.settleMockRoutes(of:leavingOut:in:slots:seamHoles:heldInstanceProperties:)`); empty in
 	/// every other world.
 	var routeParametersByDeclaration = [DeclarationID: [MockRouteParameter]]()
 	/// The structs of holes' routes that nothing reads once the functions are handed their routes' closures
-	/// (`SeamHoles.namesLeftUnread(onceBindingsAreMadeOfRoutes:namesReadByRoutes:)`): no body binds them.
+	/// (`MockRouteStructsLeftUnread`): no body binds them.
 	var namesLeftUnreadByRoutes = Set<String>()
 
 	/// Whether `declaration`'s function is handed the places in a form a `@Sendable` function may capture: where a
@@ -700,8 +700,183 @@ struct MockRouteParameter: Hashable, Sendable {
 	let namesRead: Set<String>
 }
 
-/// The closures of holes' routes a public mock's `@Sendable` cycle functions are handed
-/// (`NodeRecords.mockRouteParameters(in:slots:seamHoles:heldInstanceProperties:leavingOut:)`).
+/// The nodes whose `@Sendable` functions may be handed closures of their routes to a hole
+/// (`NodeRecords.mockRouteNodes(in:slots:seamHoles:heldInstanceProperties:)`), each with the closures found for it with the
+/// structs left unread so far (`NodeRecords.settleMockRoutes(of:leavingOut:in:slots:seamHoles:heldInstanceProperties:)`).
+/// A round settles again only the nodes whose member calls bind a struct whose being left unread changed, since a node's
+/// closures read nothing else of the structs left unread. Holds, for the one world it is made for, each node's member
+/// calls, climb and closures until the closures are handed (`MockEnteredSlots.routeParametersByDeclaration`).
+struct MockRouteNodes {
+	/// A node that takes the places a public mock's cycles enter.
+	struct Node {
+		let declaration: DeclarationID
+		/// The member calls at the top of the node's function, before any struct is left unread.
+		let bindings: [SeamHoles.ValuesBinding]
+		/// The climb from the node, found the first time its member calls read a struct of its routes.
+		var climb: Climb?
+		/// The closures the node's function reads, with the structs left unread when the node was last settled.
+		var parameters = [MockRouteParameter]()
+		/// The functions handed `parameters`: the node's own and those of its cycle that hand them on to it.
+		var functionsHandedParameters = [DeclarationID]()
+		/// Whether the node's routes read a struct a member call taking values makes (`MockRoutes.routesAMemberCallTakingValues`).
+		var routesAMemberCallTakingValues = false
+	}
+
+	/// The functions that hand the places on to a node, the node's first, and each parent outside them that enters one of
+	/// them, with its route's path and the bindings of structs made on the route; no entries where the node is entered other
+	/// than through these functions, or by one route alone.
+	struct Climb {
+		let handingOn: [DeclarationID]
+		let entries: [(entry: MockRouteEntry, routePath: [Property], definitions: [String: SeamHoles.ValuesBinding])]
+	}
+
+	init(nodes: [Node]) {
+		self.nodes = nodes
+		var nodeIndicesByBindingName = [String: [Int]]()
+		for (index, node) in nodes.enumerated() {
+			for binding in node.bindings {
+				nodeIndicesByBindingName[binding.bindingName, default: []].append(index)
+			}
+		}
+		self.nodeIndicesByBindingName = nodeIndicesByBindingName
+	}
+
+	/// The closures each function takes, each node's in declaration order, and whether a route reads a struct no closure
+	/// carries yet.
+	var routes: MockRoutes {
+		var routes = MockRoutes()
+		routes.routesAMemberCallTakingValues = nodes.contains(where: \.routesAMemberCallTakingValues)
+		for node in nodes {
+			for function in node.functionsHandedParameters {
+				routes.parametersByDeclaration[function, default: []] += node.parameters
+			}
+		}
+		return routes
+	}
+
+	/// Settles each node whose member calls bind a name in `changedNames`, or every node where it is `nil`, with the structs
+	/// `namesLeftUnread` left out, and returns how what the closures stand for and read changed.
+	mutating func settle(
+		namesChanged changedNames: Set<String>?,
+		leavingOut namesLeftUnread: Set<String>,
+		in world: some NodeRecordSources & NodeRecordMockLoopFacts,
+		slots: MockEnteredSlots,
+		seamHoles: SeamHoles,
+		heldInstanceProperties: HeldInstanceProperties,
+	) -> MockRouteStructsLeftUnread.Changes {
+		var touched = Set<Int>()
+		for name in changedNames ?? Set(nodeIndicesByBindingName.keys) {
+			touched.formUnion(nodeIndicesByBindingName[name, default: []])
+		}
+		var changes = MockRouteStructsLeftUnread.Changes()
+		// Each node's closures are settled apart from every other's, and the changes are summed, so the order is no matter.
+		for index in touched {
+			let property = world.property(of: nodes[index].declaration)
+			changes.add(nodes[index].parameters, of: property, change: -1)
+			NodeRecords.settleMockRoutes(of: &nodes[index], leavingOut: namesLeftUnread, in: world, slots: slots, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
+			changes.add(nodes[index].parameters, of: property, change: 1)
+		}
+		return changes
+	}
+
+	private var nodes: [Node]
+	/// The nodes whose member calls bind each name.
+	private let nodeIndicesByBindingName: [String: [Int]]
+}
+
+/// The structs of holes' routes that nothing reads once closures a function is handed (`MockRouteParameter`) stand for
+/// some of the tree's bindings (`SeamHoles.RouteStructReads`): a binding of a struct a closure the function of its key's
+/// last property is handed makes reads nothing. A name a site, a route's last member, a closure or a binding still read
+/// reads is read; a name is unread where something read it and every binding that reads it is one a closure stands for
+/// or is of a name unread. Each update looks again only at the names beneath what changed: the structs the bindings whose
+/// closures came or went read, and the names closures began or stopped reading, with every name the bindings of those
+/// names read, down. The names unread above them, which nothing beneath changes, stay as they were.
+struct MockRouteStructsLeftUnread {
+	/// How what the closures of the nodes settled stand for and read changed, as counts of closures.
+	struct Changes {
+		/// For each property and binding name, how many more closures the property's functions are handed stand for it.
+		var boundByClosures = [Property: [String: Int]]()
+		/// For each name, how many more closures read it.
+		var readByClosures = [String: Int]()
+
+		mutating func add(_ parameters: [MockRouteParameter], of property: Property?, change: Int) {
+			for parameter in parameters {
+				if let property {
+					boundByClosures[property, default: [:]][parameter.boundName, default: 0] += change
+				}
+				for name in parameter.namesRead {
+					readByClosures[name, default: 0] += change
+				}
+			}
+		}
+	}
+
+	init(_ reads: SeamHoles.RouteStructReads) {
+		self.reads = reads
+		isReplaced = [Bool](repeating: false, count: reads.bindings.count)
+	}
+
+	/// The names nothing reads.
+	private(set) var names = Set<String>()
+
+	/// Applies `changes` and returns the names whose being unread changed.
+	mutating func update(with changes: Changes) -> Set<String> {
+		// The names beneath a change: those the bindings a closure began or stopped standing for read, and those a closure
+		// began or stopped reading.
+		var changedNames = [String]()
+		for (property, changeByName) in changes.boundByClosures {
+			for (name, change) in changeByName where change != 0 {
+				let before = closureCounts[property, default: [:]][name, default: 0]
+				closureCounts[property, default: [:]][name] = before + change
+				if (before > 0) != (before + change > 0) {
+					for index in reads.indicesByPropertyAndName[property]?[name] ?? [] {
+						isReplaced[index] = before + change > 0
+						changedNames += reads.bindings[index].reads
+					}
+				}
+			}
+		}
+		for (name, change) in changes.readByClosures where change != 0 {
+			let before = readingClosureCounts[name, default: 0]
+			readingClosureCounts[name] = before + change
+			if (before > 0) != (before + change > 0) {
+				changedNames.append(name)
+			}
+		}
+		var region = Set<String>()
+		while let name = changedNames.popLast() {
+			guard region.insert(name).inserted else { continue }
+			GenerationWork.record(1, by: .routingHoleBuildersThroughCycleFunctions)
+			for index in reads.indicesByName[name, default: []] {
+				changedNames += reads.bindings[index].reads
+			}
+		}
+		// Every name of the region is found again, each when every binding that reads it is known to read nothing: looked at
+		// once to start and again whenever a binding that reads it is found unread.
+		let unreadBefore = names.intersection(region)
+		names.subtract(region)
+		var pending = Array(region)
+		while let name = pending.popLast() {
+			GenerationWork.record(1, by: .routingHoleBuildersThroughCycleFunctions)
+			guard !names.contains(name), !reads.namesReadBySites.contains(name), readingClosureCounts[name, default: 0] == 0, let readers = reads.readersByName[name], readers.allSatisfy({ isReplaced[$0] || names.contains(reads.bindings[$0].name) }) else { continue }
+			names.insert(name)
+			for index in reads.indicesByName[name, default: []] where !isReplaced[index] {
+				pending += reads.bindings[index].reads
+			}
+		}
+		return unreadBefore.symmetricDifference(names.intersection(region))
+	}
+
+	private let reads: SeamHoles.RouteStructReads
+	/// Whether a closure stands for each binding of `reads`.
+	private var isReplaced: [Bool]
+	/// How many closures stand for each property's bindings of each name.
+	private var closureCounts = [Property: [String: Int]]()
+	/// How many closures read each name.
+	private var readingClosureCounts = [String: Int]()
+}
+
+/// The closures of holes' routes a public mock's `@Sendable` cycle functions are handed (`MockRouteNodes.routes`).
 struct MockRoutes: Sendable {
 	/// The closures each function takes, keyed by its declaration.
 	var parametersByDeclaration = [DeclarationID: [MockRouteParameter]]()

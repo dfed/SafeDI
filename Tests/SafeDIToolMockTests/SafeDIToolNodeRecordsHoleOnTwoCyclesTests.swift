@@ -1149,10 +1149,10 @@ struct SafeDIToolNodeRecordsHoleOnTwoCyclesTests: ~Copyable {
 	}
 
 	@Test(arguments: [
-		RouteGrowth(holeCount: 2, memberCount: 2, expectedWork: 71),
-		RouteGrowth(holeCount: 4, memberCount: 2, expectedWork: 71),
-		RouteGrowth(holeCount: 2, memberCount: 4, expectedWork: 91),
-		RouteGrowth(holeCount: 4, memberCount: 4, expectedWork: 91),
+		RouteGrowth(holeCount: 2, memberCount: 2, expectedWork: 36),
+		RouteGrowth(holeCount: 4, memberCount: 2, expectedWork: 36),
+		RouteGrowth(holeCount: 2, memberCount: 4, expectedWork: 42),
+		RouteGrowth(holeCount: 4, memberCount: 4, expectedWork: 42),
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_routesHoleBuildersInWorkLinearInHolesAndMembers_whenHolesAndMembersOfSendableCycleGrow(growth: RouteGrowth) async throws {
@@ -1172,9 +1172,49 @@ struct SafeDIToolNodeRecordsHoleOnTwoCyclesTests: ~Copyable {
 		// Every function of cycle A and of cycle B takes the closure, and no call hands it twice.
 		#expect(lines.count(where: { $0.contains("func __safeDI_") && $0.contains("_route: @escaping @Sendable () ->") }) == growth.memberCount + 3)
 		#expect(lines.filter { $0.components(separatedBy: "_route: ").count > 2 && !$0.contains("func __safeDI_") }.isEmpty)
-		// Flat in the holes, which share one route struct, and 10 more a member: two rounds of finding the closures, each
-		// climbing from each member's function once (`routingHoleBuildersThroughCycleFunctions`).
+		// Flat in the holes, which share one route struct, and 3 more a member: the climb from each node visits each member's
+		// function once, and the second round settles only the nodes whose structs the first left unread
+		// (`routingHoleBuildersThroughCycleFunctions`).
 		#expect(work == growth.expectedWork)
+	}
+
+	@Test(arguments: [
+		ChainGrowth(levelCount: 1, expectedWork: 33),
+		ChainGrowth(levelCount: 2, expectedWork: 80),
+		ChainGrowth(levelCount: 3, expectedWork: 128),
+		ChainGrowth(levelCount: 4, expectedWork: 176),
+		ChainGrowth(levelCount: 8, expectedWork: 368),
+	])
+	mutating func mock_routesHoleBuildersInWorkLinearInLevels_whenChainOfRouteStructsLengthens(growth: ChainGrowth) async throws {
+		// Each level is `twoCyclesFeed` again: its cycle A's member builds the next level's entry, and the last level's
+		// `Host`. Each level's functions take a closure of their own, which leaves the structs above it unread, so the
+		// closures and the structs left unread grow with the levels, while the tree's paths, which bind a copy of each
+		// struct, grow faster. Every chain settles in the same two rounds, which walk each distinct binding rather than each
+		// path's copy, and whose second looks only at what the first changed: the work grows by 48 a level after the first.
+		let workTotals = GenerationWorkTotals()
+		let (output, reports) = try await GenerationWork.$observer.withValue(workTotals.observer) {
+			try await mockOfRoot(feed: Self.chainFeed(levelCount: growth.levelCount), app: Self.rootBuildingEntryApp, compileVerification: .skipped)
+		}
+		var work = 0
+		for counted in workTotals.recorded where counted.step == .routingHoleBuildersThroughCycleFunctions {
+			work += counted.elementCount
+		}
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		let lines = output?.split(separator: "\n") ?? []
+		// Each level's four functions take its closure, and each level's cycle A function calls it once.
+		#expect(lines.count(where: { $0.contains("func __safeDI_") && $0.contains("_route: @escaping @Sendable () ->") }) == 4 * growth.levelCount)
+		#expect(lines.count(where: { $0.contains("_route()") }) == growth.levelCount)
+		#expect(work == growth.expectedWork)
+	}
+
+	struct ChainGrowth: CustomTestStringConvertible, Sendable {
+		let levelCount: Int
+		/// The work counted for this growth, measured: linear in the levels.
+		let expectedWork: Int
+
+		var testDescription: String {
+			"\(levelCount) levels"
+		}
 	}
 
 	struct RouteGrowth: CustomTestStringConvertible, Sendable {
@@ -1298,6 +1338,21 @@ struct SafeDIToolNodeRecordsHoleOnTwoCyclesTests: ~Copyable {
 			feed += instantiable("CycleA\(member)", member < memberCount ? [("cycleA\(member + 1)", "CycleA\(member + 1)")] : [("entryBuilder", "SendableInstantiator<Entry>"), ("host", "Host")])
 		}
 		return feed + cycleB1 + instantiable("Host", (0..<holeCount).map { ("hole\($0)", "any HoleProtocol") })
+	}
+
+	/// `levelCount` levels of `twoCyclesFeed`, each with its own entry and cycles, whose cycle A member builds the next
+	/// level's entry, and the last level's `Host`.
+	private static func chainFeed(levelCount: Int) -> String {
+		var feed = holeDeclarations
+		for level in 1...levelCount {
+			let entryName = level == 1 ? "Entry" : "Entry\(level)"
+			let entryBuilder = (label: level == 1 ? "entryBuilder" : "entry\(level)Builder", type: "SendableInstantiator<\(entryName)>")
+			let next = level < levelCount ? (label: "next", type: "Entry\(level + 1)") : (label: "host", type: "Host")
+			feed += instantiable(entryName, [("cycleA\(level)Builder", "Instantiator<CycleA\(level)>"), ("cycleB\(level)Builder", "Instantiator<CycleB\(level)>")])
+			feed += instantiable("CycleA\(level)", [entryBuilder, next])
+			feed += instantiable("CycleB\(level)", [entryBuilder])
+		}
+		return feed + host
 	}
 
 	private static let rootBuildingEntryApp = """

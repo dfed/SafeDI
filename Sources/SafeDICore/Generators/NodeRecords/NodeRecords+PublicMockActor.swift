@@ -552,7 +552,7 @@ extension NodeRecords {
 			var hasEntry = false
 			while let node = pending.popLast() {
 				// A function handed the struct of each parent's own route reads none another parent's place binds
-				// (`mockRouteParameters(in:slots:seamHoles:heldInstanceProperties:)`), and neither does one that makes no
+				// (`settleMockRoutes(of:leavingOut:in:slots:seamHoles:heldInstanceProperties:)`), and neither does one that makes no
 				// member call on a struct it does not bind itself.
 				let readsEachEntrysRoute = slots?.routeParametersByDeclaration[node]?.contains { $0.readBy == node }
 				for parent in world.parents(of: node) where visited.insert(parent.parent).inserted {

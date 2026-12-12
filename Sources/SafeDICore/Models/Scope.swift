@@ -1083,6 +1083,7 @@ struct SeamHoles: Sendable {
 		carrierValues = SeamCarrierValues()
 		carrierSitesByPath = [:]
 		callRoutes = []
+		routeStructReads = RouteStructReads()
 	}
 
 	/// How the tree hands each inner seam's or called public mock's enum up from a call, which the node records of a public
@@ -1301,6 +1302,7 @@ struct SeamHoles: Sendable {
 			}
 		}
 		self.valuesBindingsByEdge = valuesBindingsByEdge
+		routeStructReads = memberCallsInsideFunctionByPath.isEmpty ? RouteStructReads() : RouteStructReads(bindingsByKey: [memberCallsInsideFunctionByPath, valuesBindingsByPath, valuesBindingsByEdge], sitesByPath: sitesByPath, routeMembersByPath: routeMembersByPath)
 		self.namesBoundForBuilders = namesBoundForBuilders
 		namesBoundForDeferredParameters = Set(parameters.filter(\.isDeferred).map(\.internalName))
 		namesBoundBySeam = GenerationWork.Shared(namesBoundForBuilders.union(namesBoundForDeferredParameters))
@@ -1540,59 +1542,78 @@ struct SeamHoles: Sendable {
 		sitesByPath[sitePath]
 	}
 
-	/// The structs of holes' routes that nothing reads once the bindings `boundNamesByReplacingProperty` says are made of a
-	/// closure the function of their property is handed (`MockRouteParameter`), and of no struct: a binding of a name in that
-	/// set, at a path or on an edge that ends at that property, reads nothing. A name a site, a route's last member, a closure
-	/// (`namesReadByRoutes`) or a binding still read reads is read. The walk starts at the structs the
-	/// replaced bindings read and climbs to the ones each name found unread is made of, looking again at a name when a
-	/// binding that reads it is found unread, so it visits each binding once for each struct it reads.
-	func namesLeftUnread(onceBindingsAreMadeOfRoutes boundNamesByReplacingProperty: [Property: Set<String>], namesReadByRoutes: Set<String>) -> Set<String> {
-		guard !boundNamesByReplacingProperty.isEmpty else { return [] }
-		var readNames = namesReadByRoutes
-		for (sitePath, site) in sitesByPath {
-			readNames.insert(site.internalName)
-			if let lastMember = routeMembersByPath[sitePath]?.last, let lastMember {
-				readNames.insert(lastMember.bindingName)
-			}
+	/// What a binding of a struct of a hole's route reads, once for each name, property its key ends in and names it reads:
+	/// the walk of the structs nothing reads (`MockRouteStructsLeftUnread`) reads these, so each world's rounds walk the
+	/// distinct bindings a change touches, never every path's copy of one. Built once per tree where its builder functions
+	/// make member calls at their tops (`makesMemberCallsInsideFunctions`), in the pass over the maps it reads, so its cost is
+	/// theirs, one element for each path's binding; empty in any other tree.
+	struct RouteStructReads: Sendable {
+		/// A binding the tree makes, at a path or on an edge: the struct it binds, the property its key ends in, which a
+		/// closure the property's function is handed stands in for (`MockRouteParameter`), and the structs it reads.
+		struct Binding: Hashable, Sendable {
+			let name: String
+			let property: Property?
+			let reads: [String]
 		}
-		// Every binding the tree makes, whether a closure stands for it, and the names it reads.
-		var bindings = [(name: String, isReplaced: Bool, reads: [String])]()
-		for bindingsByKey in [memberCallsInsideFunctionByPath, valuesBindingsByPath, valuesBindingsByEdge] {
-			for (key, keyedBindings) in bindingsByKey {
-				let replacedNames = key.last.flatMap { boundNamesByReplacingProperty[$0] } ?? []
-				for binding in keyedBindings {
-					bindings.append((binding.bindingName, replacedNames.contains(binding.bindingName), binding.reads(readingInstancesOf: []).map(\.label)))
+
+		/// No bindings.
+		init() {
+			bindings = []
+			readersByName = [:]
+			indicesByName = [:]
+			indicesByPropertyAndName = [:]
+			namesReadBySites = []
+		}
+
+		init(bindingsByKey: [[[Property]: [ValuesBinding]]], sitesByPath: [[Property]: SeamSignature.Hole], routeMembersByPath: [[Property]: [SeamSignature.Hole.RouteStep.Member?]]) {
+			var distinct = Set<Binding>()
+			for keyedBindings in bindingsByKey {
+				for (key, bindings) in keyedBindings {
+					for binding in bindings {
+						distinct.insert(Binding(name: binding.bindingName, property: key.last, reads: binding.reads(readingInstancesOf: []).map(\.label)))
+					}
 				}
 			}
-		}
-		var readersByName = [String: [Int]]()
-		var pending = [String]()
-		for (index, binding) in bindings.enumerated() {
-			for name in binding.reads {
-				if binding.isReplaced {
-					pending.append(name)
-				} else {
+			// The order of the bindings decides nothing: each walk's result, and its work, is the same in any order.
+			bindings = Array(distinct)
+			var readersByName = [String: [Int]]()
+			var indicesByName = [String: [Int]]()
+			var indicesByPropertyAndName = [Property: [String: [Int]]]()
+			for (index, binding) in bindings.enumerated() {
+				for name in binding.reads {
 					readersByName[name, default: []].append(index)
 				}
+				indicesByName[binding.name, default: []].append(index)
+				if let property = binding.property {
+					indicesByPropertyAndName[property, default: [:]][binding.name, default: []].append(index)
+				}
 			}
-		}
-		GenerationWork.record(bindings.count, by: .routingHoleBuildersThroughCycleFunctions)
-		var unread = Set<String>()
-		var bindingIndicesByName = [String: [Int]]()
-		for (index, binding) in bindings.enumerated() where !binding.isReplaced {
-			bindingIndicesByName[binding.name, default: []].append(index)
-		}
-		while let name = pending.popLast() {
-			GenerationWork.record(1, by: .routingHoleBuildersThroughCycleFunctions)
-			guard !unread.contains(name), !readNames.contains(name), readersByName[name, default: []].allSatisfy({ unread.contains(bindings[$0].name) }) else { continue }
-			unread.insert(name)
-			// The names the name's bindings read are looked at again, since one of their readers is now unread.
-			for index in bindingIndicesByName[name, default: []] {
-				pending.append(contentsOf: bindings[index].reads)
+			self.readersByName = readersByName
+			self.indicesByName = indicesByName
+			self.indicesByPropertyAndName = indicesByPropertyAndName
+			var namesReadBySites = Set<String>()
+			for (sitePath, site) in sitesByPath {
+				namesReadBySites.insert(site.internalName)
+				if let lastMember = routeMembersByPath[sitePath]?.last, let lastMember {
+					namesReadBySites.insert(lastMember.bindingName)
+				}
 			}
+			self.namesReadBySites = namesReadBySites
 		}
-		return unread
+
+		let bindings: [Binding]
+		/// The bindings that read each name.
+		let readersByName: [String: [Int]]
+		/// The bindings of each name.
+		let indicesByName: [String: [Int]]
+		/// The bindings of each name whose key ends in each property.
+		let indicesByPropertyAndName: [Property: [String: [Int]]]
+		/// The names a site or a route's last member reads, which are read whatever closures stand for.
+		let namesReadBySites: Set<String>
 	}
+
+	/// What the tree's bindings of structs of holes' routes read (`RouteStructReads`).
+	let routeStructReads: RouteStructReads
 
 	/// The member call each step of the route to the site at `sitePath` makes (`SeamSignature.Hole.RouteStep.Member`), in
 	/// the route's order: none where the signature holds no such site.

@@ -574,10 +574,11 @@ public struct GenerationWork: Sendable {
 		/// edge's bindings times the callee's edge parameters found so far, once per world that binds holes' payloads.
 		case foldingEdgeBindingParameters
 		/// Handing a public mock's `@Sendable` cycle functions, which parents enter by routes of their own to a hole, the
-		/// closure that makes each route's struct (`NodeRecords.mockRouteParameters(in:slots:seamHoles:heldInstanceProperties:)`),
-		/// and finding the structs nothing reads once they are handed it (`SeamHoles.namesLeftUnread(onceBindingsAreMadeOfRoutes:namesReadByRoutes:)`):
-		/// one element per function and parent the climb from each such node visits, per binding made on each entry's route,
-		/// and per binding and name the walk of unread structs visits.
+		/// closure that makes each route's struct (`NodeRecords.settleMockRoutes(of:leavingOut:in:slots:seamHoles:heldInstanceProperties:)`),
+		/// and finding the structs nothing reads once they are handed it (`MockRouteStructsLeftUnread`): one element per
+		/// function and parent the climb from each such node visits and per binding made on each entry's route, once per node;
+		/// per member call and per entry each time a node is settled again; and per name beneath a round's changes, and per
+		/// time one is looked at again, which the distinct bindings of `SeamHoles.RouteStructReads` bound.
 		case routingHoleBuildersThroughCycleFunctions
 		/// Joining to the facts' parameters of each variant's function a cycle closes on the labels today's tree takes that no
 		/// call answers (`NodeRecords`' `joiningLabelsNoCallAnswers(to:of:in:)`): once per variant, through the per-variant

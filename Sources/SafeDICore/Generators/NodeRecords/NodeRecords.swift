@@ -787,33 +787,27 @@ struct NodeRecords: Sendable {
 		func handRoutesToEnteredSlots() throws(NodeRecordRefusal) {
 			if let seamHoles, let slots = madeEnteredSlots {
 				// A node whose route struct only a struct now made of a closure read takes a closure of its own once that struct
-				// is left unbound, so the closures and the structs left unbound are found again until neither changes: each
-				// round leaves more structs unbound, so the rounds are at most the world's declarations.
-				var namesLeftUnread = Set<String>()
-				var routes = MockRoutes()
+				// is left unbound, so the closures and the structs left unbound are found again until neither changes, at most
+				// once for each declaration. Each round settles only the nodes whose member calls bind a name whose being unread
+				// changed, and finds again only the names beneath what the round before changed (`MockRouteNodes`,
+				// `MockRouteStructsLeftUnread`), so a round's work is that of what it changes, never the world's.
+				var routeNodes = Self.mockRouteNodes(in: world, slots: slots, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
+				var structsLeftUnread = MockRouteStructsLeftUnread(seamHoles.routeStructReads)
+				var changedNames: Set<String>?
 				for _ in 0..<world.declarationCount {
-					routes = Self.mockRouteParameters(in: world, slots: slots, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties, leavingOut: namesLeftUnread)
+					let changes = routeNodes.settle(namesChanged: changedNames, leavingOut: structsLeftUnread.names, in: world, slots: slots, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
 					// The structs a closure makes now, which nothing else reads, are bound nowhere.
-					var boundNamesByReplacingProperty = [Property: Set<String>]()
-					var namesReadByRoutes = Set<String>()
-					for (declaration, parameters) in routes.parametersByDeclaration {
-						for parameter in parameters where parameter.readBy == declaration {
-							if let property = world.property(of: declaration) {
-								boundNamesByReplacingProperty[property, default: []].insert(parameter.boundName)
-							}
-							namesReadByRoutes.formUnion(parameter.namesRead)
-						}
-					}
-					let foundUnread = seamHoles.namesLeftUnread(onceBindingsAreMadeOfRoutes: boundNamesByReplacingProperty, namesReadByRoutes: namesReadByRoutes)
-					guard foundUnread != namesLeftUnread else { break }
-					namesLeftUnread = foundUnread
+					let changed = structsLeftUnread.update(with: changes)
+					guard !changed.isEmpty else { break }
+					changedNames = changed
 				}
+				let routes = routeNodes.routes
 				// A struct of each route's own that a member call taking values makes, which no closure carries yet, would be
 				// read on every route as the first route's: refused until a closure carries it, rather than built with another
 				// route's values.
 				guard !routes.routesAMemberCallTakingValues else { throw .notLaidOut }
 				madeEnteredSlots?.routeParametersByDeclaration = routes.parametersByDeclaration
-				madeEnteredSlots?.namesLeftUnreadByRoutes = namesLeftUnread
+				madeEnteredSlots?.namesLeftUnreadByRoutes = structsLeftUnread.names
 			}
 		}
 		try handRoutesToEnteredSlots()
