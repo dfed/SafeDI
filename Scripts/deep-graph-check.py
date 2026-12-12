@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generates deep dependency graphs with a built SafeDITool whose every thread has a stack of half a megabyte.
 
-Usage: deep-graph-check.py TOOL DIRECTORY [--depth N] [--stack-kilobytes N] [--only NAME]…
-       deep-graph-check.py TOOL DIRECTORY --headroom [--depth N] [--only NAME]…
+Usage: deep-graph-check.py TOOL DIRECTORY [--depth N] [--stack-kilobytes N] [--seconds N] [--only NAME]…
+       deep-graph-check.py TOOL DIRECTORY --headroom [--depth N] [--seconds N] [--only NAME]…
        deep-graph-check.py --list
 
 `generate` runs on concurrency threads, whose stack is half a megabyte on Apple platforms and eight megabytes on Linux,
@@ -21,8 +21,8 @@ builds SafeDITool from source runs in an Xcode build and whose frames are severa
 tool cannot generate on the whole limit is reported as such. It fails nothing.
 
 Exit 0 when the tool generates every graph, 1 when it crashes or fails on one, 2 on a usage error or when the stack
-limit could not be shown to apply. Written for Linux; on macOS the limit reaches only the main thread, and the other
-threads have half a megabyte already.
+limit could not be shown to apply. On macOS it sets no limit, since every thread but the main one has half a megabyte
+already, so there it checks only that stack and `--headroom` cannot search below it.
 """
 import argparse
 import importlib.util
@@ -37,6 +37,10 @@ import time
 # graph before its walk kept its own stack. All of them together take about ten seconds on a 4-core Linux machine.
 DEFAULT_DEPTH = 1_000
 DEFAULT_STACK_KILOBYTES = 512
+# A module's `generate` still running after this long is stopped and counts as a graph that does not generate: on a
+# stack too small the tool is meant to crash, and one that hangs instead once held this script until its job's six hours.
+# All the graphs together take about ten seconds, so this is no measure of speed.
+DEFAULT_SECONDS = 300
 
 
 def load_shapes():
@@ -139,6 +143,58 @@ def graph_mock_of_mock(depth):
     return [("App", [], source)]
 
 
+def graph_chain_beneath_sendable_builder(depth):
+    """A root, with a mock, that holds a `SendableInstantiator` of the first of `depth` `Sendable` features, each
+    building the next by value, so each feature's override is read as its field of its parent's, a path as deep as the
+    feature."""
+    source = "import SafeDI\n\n"
+    source += declaration("@Instantiable(generateMock: true)", "Root", [("@Instantiated", "feature0Builder", "SendableInstantiator<Feature0>")])
+    for feature in range(depth):
+        following = [("@Instantiated", f"feature{feature + 1}", f"Feature{feature + 1}")] if feature + 1 < depth else []
+        source += declaration("@Instantiable", f"Feature{feature}", following, conformances="Instantiable, Sendable")
+    return [("App", [], source)]
+
+
+# The deepest a type nests in a `.safedi` file, which `generate` refuses to write for a deeper one
+# (`BinaryReader.maximumNestingDepth`).
+MAXIMUM_NESTING_DEPTH = 32
+
+
+def graph_nested_types(depth):
+    """A feature, with a mock, and the service it instantiates, both declared in the innermost of `depth` enums, each
+    declared in an extension of the one before it, so each spelling of either type names every enum. At most
+    thirty-one enums, so that the two types nest as deep as a type nests in the `.safedi` file each run here writes,
+    whatever `--depth` says."""
+    depth = min(depth, MAXIMUM_NESTING_DEPTH - 1)
+    source = "import SafeDI\n\npublic enum Level0 {}\n"
+    for level in range(1, depth):
+        source += f"extension {'.'.join(f'Level{index}' for index in range(level))} {{\n\tpublic enum Level{level} {{}}\n}}\n"
+    enclosing_types = ".".join(f"Level{index}" for index in range(depth))
+    source += f"extension {enclosing_types} {{\n" + declaration("@Instantiable(generateMock: true)", "Feature", [("@Instantiated", "service", "Service")]) + "}\n"
+    source += f"extension {enclosing_types} {{\n" + declaration("@Instantiable", "Service", []) + "}\n"
+    return [("App", [], source)]
+
+
+def graph_cycles_nested_in_seam(depth):
+    """A root that instantiates a seam, which builds `A`, which builds `X`, which forwards `count` and builds the first
+    of `depth` types: each builds the next and builds the one before it again, the first builds `A` again, and each
+    reads `count` only if available, so `count` is a parameter of `depth` cycles nested one inside the next. The last
+    builds `D`, which forwards `count` and builds the last again."""
+    def instantiator(name):
+        return ("@Instantiated", f"{name[0].lower()}{name[1:]}Builder", f"Instantiator<{name}>")
+    count = ("@Received(onlyIfAvailable: true)", "count", "Int?")
+    source = "import SafeDI\n\n" + declaration("@Instantiable", "A", [instantiator("X")])
+    source += declaration("@Instantiable", "X", [("@Forwarded", "count", "Int"), instantiator("B1")])
+    for level in range(1, depth + 1):
+        following = instantiator(f"B{level + 1}") if level < depth else instantiator("D")
+        again = instantiator("A") if level == 1 else instantiator(f"B{level - 1}")
+        source += declaration("@Instantiable", f"B{level}", [count, following, again])
+    source += declaration("@Instantiable", "D", [("@Forwarded", "count", "Int"), instantiator(f"B{depth}")])
+    source += declaration("@Instantiable(generateDependencyTree: true)", "Hub", [instantiator("A")])
+    source += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "hub", "Hub")])
+    return [("App", [], source)]
+
+
 GRAPHS = {
     "chain of callers": graph_chain_of_callers,
     "received chain": graph_received_chain,
@@ -146,6 +202,9 @@ GRAPHS = {
     "long cycle": graph_long_cycle,
     "seam under a seam": graph_seam_under_seam,
     "mock of a mock": graph_mock_of_mock,
+    "chain beneath a Sendable builder": graph_chain_beneath_sendable_builder,
+    "nested types": graph_nested_types,
+    "cycles nested in a seam": graph_cycles_nested_in_seam,
 }
 
 
@@ -163,6 +222,7 @@ def main(arguments):
     parser.add_argument("--stack-kilobytes", type=int, default=DEFAULT_STACK_KILOBYTES)
     parser.add_argument("--only", action="append", default=[])
     parser.add_argument("--headroom", action="store_true")
+    parser.add_argument("--seconds", type=float, default=DEFAULT_SECONDS)
     parser.add_argument("--list", action="store_true")
     options = parser.parse_args(arguments)
     if options.list:
@@ -183,8 +243,14 @@ def main(arguments):
     def generated(name, graph, kilobytes):
         """Generates `graph` with every thread of the tool on `kilobytes`: the seconds it took, or the failure."""
         # The soft limit only, which every process started from here inherits; this process's own stack is already mapped.
-        resource.setrlimit(resource.RLIMIT_STACK, (kilobytes * 1024, hard))
-        if not stack_limit_applies(kilobytes):
+        if sys.platform == "darwin":
+            # macOS refuses a stack limit this small, and needs none: every thread but the main one has half a megabyte.
+            if kilobytes != DEFAULT_STACK_KILOBYTES:
+                print(f"deep-graph-check.py: on macOS a thread's stack is {DEFAULT_STACK_KILOBYTES} KB whatever the limit, so {kilobytes} KB cannot be checked here", file=sys.stderr)
+                sys.exit(2)
+        else:
+            resource.setrlimit(resource.RLIMIT_STACK, (kilobytes * 1024, hard))
+        if sys.platform != "darwin" and not stack_limit_applies(kilobytes):
             print(f"deep-graph-check.py: a process started here does not report a stack limit of {kilobytes} KB, so the check would prove nothing", file=sys.stderr)
             sys.exit(2)
         modules = graph(options.depth)
@@ -195,7 +261,9 @@ def main(arguments):
             SHAPES.write(f"{sources}/{module}/Types.swift", source)
         started = time.monotonic()
         try:
-            SHAPES.generate(tool, modules, sources, os.path.join(folder, "output"))
+            # No backtrace: the search below crashes the tool on purpose on stacks too small, and writing a crash's
+            # backtrace is what never ended in CI's container. The exit status alone says that it crashed.
+            SHAPES.generate(tool, modules, sources, os.path.join(folder, "output"), variables={"SWIFT_BACKTRACE": "enable=no"}, time_limit=options.seconds)
             return time.monotonic() - started, None
         except SHAPES.Failure as failure:
             return None, failure
@@ -204,8 +272,9 @@ def main(arguments):
     if options.headroom:
         limit, step, largest = options.stack_kilobytes, 16, 0
         for name, graph in chosen:
-            if generated(name, graph, limit)[0] is None:
-                print(f"headroom  {name}: {options.depth} levels do not generate on {limit} KB", flush=True)
+            failure = generated(name, graph, limit)[1]
+            if failure is not None:
+                print(f"headroom  {name}: {options.depth} levels do not generate on {limit} KB: {failure}", flush=True)
                 largest = None
                 continue
             # The smallest passing multiple of the step: stacks below it overflow and stacks from it on do not.

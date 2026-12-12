@@ -216,56 +216,7 @@ extension TypeKeyBody {
 				return nil
 			}
 		}
-		// A row's functions read from above only what the row's own reads name with a type: a label its worlds build with
-		// `nil`, as beneath a scope still being built that declares it, is answered at the pass's root by the declaration
-		// the pass makes for another row's read, a value none of the row's worlds hands it. Such a row is left to the worlds
-		// that read it, and the pass runs once more without it; a pass that still has one lays out none.
-		func rowsReadingApart(in prelaid: PrelaidRows, of rows: [RowPrelayInput]) -> Set<Int32> {
-			// The labels of the root's declarations each class captures itself or through a class it calls, at any depth: for
-			// each label, a walk back from the classes that capture it over the calls, so a loop of calls is walked once.
-			var callersByClass = [[Int]](repeating: [], count: prelaid.classes.count)
-			var capturingClassesByLabel = [String: [Int]]()
-			for (passClass, prelaidClass) in prelaid.classes.enumerated() {
-				for case let callee? in prelaidClass.calleeClasses {
-					callersByClass[callee].append(passClass)
-				}
-				for label in prelaidClass.rootCapturedReadLabels {
-					capturingClassesByLabel[label, default: []].append(passClass)
-				}
-			}
-			var rootReadsByClass = [Set<String>](repeating: [], count: prelaid.classes.count)
-			for (label, capturingClasses) in capturingClassesByLabel {
-				var reached = Set(capturingClasses)
-				var pending = capturingClasses
-				while let passClass = pending.popLast() {
-					rootReadsByClass[passClass].insert(label)
-					for caller in callersByClass[passClass] where reached.insert(caller).inserted {
-						pending.append(caller)
-					}
-				}
-			}
-			var readingApart = Set<Int32>()
-			for row in rows {
-				let typedReads = Set(row.reads.filter { $0.type != nil }.map(\.label))
-				if let skeleton = prelaid.skeletons[row.row], !rootReadsByClass[skeleton.passClass].union(prelaid.classes[skeleton.passClass].passedReadLabels).isSubset(of: typedReads) {
-					readingApart.insert(row.row)
-				}
-			}
-			return readingApart
-		}
-		// A pass that refuses is run again over the rows that each lay out alone; one that reads a row apart is not, since
-		// leaving that row to its worlds is what the second pass already did.
-		func checkedPass(_ prelaid: PrelaidRows, of rows: [RowPrelayInput]) -> PrelaidRows? {
-			let readingApart = rowsReadingApart(in: prelaid, of: rows)
-			guard !readingApart.isEmpty else { return prelaid }
-			let kept = rows.filter { !readingApart.contains($0.row) }
-			return pass(of: kept).flatMap { rowsReadingApart(in: $0, of: kept).isEmpty ? $0 : nil }
-		}
-		if let prelaid = pass(of: rows) {
-			return checkedPass(prelaid, of: rows)
-		}
-		let rowsLaidOutAlone = rows.filter { pass(of: [$0]) != nil }
-		return pass(of: rowsLaidOutAlone).flatMap { checkedPass($0, of: rowsLaidOutAlone) }
+		return pass(of: rows) ?? pass(of: rows.filter { pass(of: [$0]) != nil })
 	}
 
 	/// The statements of a clean world's root, `leadingStatements` and then `rootBody` laid out reading each row

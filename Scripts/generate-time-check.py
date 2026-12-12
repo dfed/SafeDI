@@ -600,6 +600,32 @@ def shape_seam_calls_with_fills(count):
     return [("Feature", [], feature), ("Mid", ["Feature"], "import Feature\nimport SafeDI\n\n" + middle), ("App", ["Feature", "Mid"], "import Feature\nimport Mid\nimport SafeDI\n\n" + app)]
 
 
+def shape_fill_layers_holding_two_seam_calls(layers):
+    """Two modules. `Feature`: seams `L0` through `L<layers>`, each instantiating `any L<i>Service`, which only `App`
+    fulfills. `App`: `DefaultL<i>Service`, the fill of each hole, and a root that holds an `Instantiator` of `L0`.
+    `L0`'s fill holds one of `L1`; `L1`'s fill two of `L2` and a `SendableInstantiator` of `Mid`, which holds one of
+    `L1` again, so `L1`'s fill is `@Sendable` by reference; each further fill holds two `Instantiator`s of the next
+    seam, and the last fill none. So every layer is a fill holding two seam calls, beneath a fill made `@Sendable`."""
+    sendable = "Instantiable, @unchecked Sendable"
+    feature = "import SafeDI\n\n" + "".join(f"public protocol L{layer}Service: Sendable {{}}\n" for layer in range(layers + 1)) + "\n"
+    for layer in range(layers + 1):
+        feature += declaration("@Instantiable(generateDependencyTree: true)", f"L{layer}", [("@Instantiated", f"l{layer}Service", f"any L{layer}Service")], conformances=sendable)
+    app = ""
+    for layer in range(layers + 1):
+        if layer == layers:
+            properties = []
+        elif layer == 0:
+            properties = [("@Instantiated", "l1Builder", "Instantiator<L1>")]
+        else:
+            properties = [("@Instantiated", f"{side}L{layer + 1}Builder", f"Instantiator<L{layer + 1}>") for side in ("a", "b")]
+            if layer == 1:
+                properties.append(("@Instantiated", "midBuilder", "SendableInstantiator<Mid>"))
+        app += declaration(f"@Instantiable(fulfillingAdditionalTypes: [L{layer}Service.self])", f"DefaultL{layer}Service", properties, conformances=f"{sendable}, L{layer}Service")
+    app += declaration("@Instantiable", "Mid", [("@Instantiated", "innerL1Builder", "Instantiator<L1>")], conformances=sendable)
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "l0Builder", "Instantiator<L0>")])
+    return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
+
+
 def shape_package_seam_fill_chain(seams, ports=16):
     """Two modules of one package. `Feature`: `seams` `package` seams, `Seam<i>` instantiating `analytics` and
     `Profile<i>`, which instantiates `ports` places `any Port<i>x<j>` and receives `analytics`. `App`: `Impl<i>x<j>`,
@@ -1977,6 +2003,13 @@ GROWTH_ROWS = {
     # walk that answers reads only if available never ended here before its merge of a member's call contexts only grew;
     # a run that does not end fails the row at the time limit.
     "OIA-only-if-available-cycles-in-seam": (lambda cycles: shape_only_if_available_cycles_in_seam(cycles), (20, 40), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # FL: layers of seam fills, each holding two calls of the next seam, beneath a fill made `@Sendable` by reference
+    # (`shape_fill_layers_holding_two_seam_calls`). A decision that kept a seam call's fills where the call is spelled
+    # whenever a fill's own `@Sendable` function lay above it declared each fill once per spelling, so the code doubled
+    # with each layer: App's 110, 190, 350, 670, 1,310 and 2,590 lines at three to eight layers, and at six and eight
+    # 87,509 and 387,315 bytes of code (4.43). Declaring each fill once, it is 90 lines at three layers and 20 more
+    # with each one, 19,445 and 25,635 bytes (1.32), so the default limit holds it to code that grows with the layers.
+    "FL-fill-layers-holding-two-seam-calls": (lambda layers: shape_fill_layers_holding_two_seam_calls(layers), 6, {}),
 }
 GROWTH_STEP = 2
 GROWTH_RUNS = 3
@@ -2216,7 +2249,8 @@ def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, 
                 print(f"{shape}: {label}'s peak memory of each run with one arena, lowest first, in MB: {' '.join(f'{peak / 1024 / 1024:.1f}' for peak in sorted(peaks[label]))}", flush=True)
         figure = lambda label: f"{median[label][0]:.3f} s / {median[label][1]:.3f} s"
         verdict = " and ".join(name for name, failed in (("time", over), ("memory", memory_over)) if failed)
-        rows.append(f"| {shape} | {runs}{f', and {one_arena_runs} with one arena' if one_arena_runs else ''} | {figure('base')} | {figure('head')} | {ratio:.2f} | {megabytes(median['base'][2])} | {megabytes(median['head'][2])} | {memory_ratio:.2f}{one_arena} | {'identical' if code['base'] == code['head'] else 'differs'}{f"; {head_code} characters, {'over its' if code_over else 'within its'} ceiling of {code_ceiling}" if code_ceiling is not None else ''} | {f'**{verdict} over the limit**' if verdict else 'within the limits'} |")
+        code_note = f"; {head_code} characters, {'over its' if code_over else 'within its'} ceiling of {code_ceiling}" if code_ceiling is not None else ""
+        rows.append(f"| {shape} | {runs}{f', and {one_arena_runs} with one arena' if one_arena_runs else ''} | {figure('base')} | {figure('head')} | {ratio:.2f} | {megabytes(median['base'][2])} | {megabytes(median['head'][2])} | {memory_ratio:.2f}{one_arena} | {'identical' if code['base'] == code['head'] else 'differs'}{code_note} | {f'**{verdict} over the limit**' if verdict else 'within the limits'} |")
         print(f"{shape}: base {figure('base')}, head {figure('head')} (wall / CPU), ratio {ratio:.2f}; peak memory base {megabytes(median['base'][2])}, head {megabytes(median['head'][2])}, ratio {memory_ratio:.2f}{one_arena}", flush=True)
     return rows, size_rows, failures
 
