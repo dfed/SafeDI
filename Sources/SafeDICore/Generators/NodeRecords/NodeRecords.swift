@@ -3509,8 +3509,8 @@ struct NodeRecords: Sendable {
 				// A call of a type whose places carry a level hands the level its edge binds with the place it enters
 				// (`MockCarriedPayloads`).
 				if let carriers, let carriersType, case var .closer(closer) = record {
-					guard let binding = edgeBindings(of: entry, inBodyOf: variant).first ?? seamHoles.flatMap({ carriers.unboundCarriers(of: callee, from: variant, in: world, seamHoles: $0) }),
-					      let value = MockCarriedPayloads.carriersValue(of: binding, readingInstancesOf: instancePropertiesInBody(of: variant))
+					let binding = edgeBindings(of: entry, inBodyOf: variant).first ?? seamHoles.flatMap { carriers.unboundCarriers(of: callee, from: variant, in: world, seamHoles: $0) }
+					guard let value = binding.flatMap({ MockCarriedPayloads.carriersValue(of: $0, readingInstancesOf: instancePropertiesInBody(of: variant)) }) ?? (carriers.callsClosingOnOwnPlace.contains([variant, callee]) ? MockCarriedPayloads.ownCarriersValue : nil)
 					else { throw NodeRecordRefusal.notLaidOut }
 					for (index, argument) in closer.passedArguments.enumerated() where argument.parameterName == ReservedName.mockEnteredPlacesParameterName {
 						guard let carrying = MockCarriedPayloads.carrying(argument, carriers: value, carriersType: carriersType) else { throw NodeRecordRefusal.notLaidOut }

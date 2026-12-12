@@ -37,6 +37,10 @@ struct MockCarriedPayloads {
 	/// The mock's own builder, by name and type, which the root's calls read their levels of.
 	let rootLevel: (name: String, type: TypeDescription)?
 	let rootVariant: VariantID
+	/// The calls, by caller and callee, that close on the caller's own place: every call of the caller enters its place
+	/// under the slot the call enters, so the call finds that place (the caller's own, or one between) and reads its
+	/// carriers, and the level it hands is the caller's own, never read.
+	var callsClosingOnOwnPlace = Set<[VariantID]>()
 
 	/// The concrete type of `declaration`, whose places carry a level where it is a key of `typeByConcreteType`.
 	static func concreteType(of declaration: DeclarationID, in world: some NodeRecordSources) -> TypeDescription {
@@ -90,6 +94,12 @@ struct MockCarriedPayloads {
 		let declaration = world.declaration(of: callee)
 		guard let parent = level(of: caller, in: world), let label = world.property(of: declaration)?.label else { return nil }
 		return seamHoles.valuesBinding(onLevel: parent.type, caseName: label, parentName: parent.name, bindingName: label)
+	}
+
+	/// The carriers a call that closes on its caller's own place hands (`callsClosingOnOwnPlace`): the caller's own, which
+	/// the place the call finds carries.
+	static var ownCarriersValue: ValuePath {
+		.spliced([.text("\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredCarriersMemberName)")])
 	}
 
 	/// The level `variant`'s function reads, by a name its body reads it under, and its type: the mock's builder for the
@@ -240,9 +250,25 @@ extension NodeRecords {
 				}
 			}
 		}
+		// A call that 2.4.5 serves from the place it closes on has no member on its caller's level. Where every call of the
+		// caller enters its place under the slot the call enters, the place the call finds is the caller's own or one
+		// between, of the same type, so it hands the caller's own carriers, which that place's function never reads.
+		var entryProperties = [VariantID: Set<String>]()
+		for call in calls {
+			GenerationWork.record(1, by: .foldingEdgeBindingParameters)
+			entryProperties[call.callee, default: []].insert(Self.slotKey(of: world.declaration(of: call.callee), in: world))
+		}
+		for call in calls where !call.isBound && call.caller != rootVariant && payloads.unboundCarriers(of: call.callee, from: call.caller, in: world, seamHoles: seamHoles) == nil {
+			let calleeDeclaration = world.declaration(of: call.callee)
+			let callerDeclaration = world.declaration(of: call.caller)
+			guard MockCarriedPayloads.concreteType(of: calleeDeclaration, in: world) == MockCarriedPayloads.concreteType(of: callerDeclaration, in: world),
+			      entryProperties[call.caller] == [Self.slotKey(of: calleeDeclaration, in: world)]
+			else { continue }
+			payloads.callsClosingOnOwnPlace.insert([call.caller, call.callee])
+		}
 		// Every call of a type that carries a level hands one, and every call of a type that carries none hands none.
 		for call in calls where payloads.carriersType(of: world.declaration(of: call.callee), in: world) != nil {
-			guard call.isBound || payloads.unboundCarriers(of: call.callee, from: call.caller, in: world, seamHoles: seamHoles)?.boundType == payloads.carriersType(of: world.declaration(of: call.callee), in: world) else { return nil }
+			guard call.isBound || payloads.callsClosingOnOwnPlace.contains([call.caller, call.callee]) || payloads.unboundCarriers(of: call.callee, from: call.caller, in: world, seamHoles: seamHoles)?.boundType == payloads.carriersType(of: world.declaration(of: call.callee), in: world) else { return nil }
 		}
 		for call in calls where call.isBound && payloads.carriersType(of: world.declaration(of: call.callee), in: world) == nil {
 			return nil
@@ -253,5 +279,11 @@ extension NodeRecords {
 			return nil
 		}
 		return payloads
+	}
+
+	/// The slot a call of `declaration` enters: its label and declared type.
+	static func slotKey(of declaration: DeclarationID, in world: some NodeRecordSources) -> String {
+		guard let property = world.property(of: declaration) else { return "" }
+		return "\(property.label): \(property.typeDescription.asSource)"
 	}
 }
