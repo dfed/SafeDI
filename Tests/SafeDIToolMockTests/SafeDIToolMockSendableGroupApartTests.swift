@@ -476,19 +476,19 @@ struct SafeDIToolMockSendableGroupApartTests: ~Copyable {
 		        }
 		        func __safeDI_panelBuilder(__safeDI_entered: __safeDI_SendableEntered<Panel.SafeDIMockConfiguration>) -> Panel {
 		            let panelBuilder = SendableInstantiator<Panel> { __safeDI_panelBuilder_(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Panel.SafeDIMockConfiguration(), nearestOfType: true)) }
-		            let label: Label = __safeDI_label_(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Label.SafeDIMockConfiguration() : __safeDI_entered.configuration.label))
+		            let label: Label = __safeDI_label_(safeDIOverrides: __safeDI_entered.isLeftOut ? Label.SafeDIMockConfiguration() : __safeDI_entered.configuration.label, __safeDI_isLeftOut: __safeDI_entered.isLeftOut)
 		            return if __safeDI_entered.isLeftOut { Panel(panelBuilder: panelBuilder, label: label) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(panelBuilder, label, __safeDI_entered.configuration.stamp()) } else { Panel(panelBuilder: panelBuilder, label: label, stamp: __safeDI_entered.configuration.stamp()) }
 		        }
 		        @Sendable nonisolated func __safeDI_panelBuilder_(__safeDI_entered: __safeDI_SendableEntered<Panel.SafeDIMockConfiguration>) -> Panel {
 		            let panelBuilder = SendableInstantiator<Panel> { __safeDI_panelBuilder_(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Panel.SafeDIMockConfiguration(), nearestOfType: true)) }
-		            let label: Label = __safeDI_label(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Label.SafeDIMockConfiguration() : __safeDI_entered.configuration.label))
+		            let label: Label = __safeDI_label(safeDIOverrides: __safeDI_entered.isLeftOut ? Label.SafeDIMockConfiguration() : __safeDI_entered.configuration.label, __safeDI_isLeftOut: __safeDI_entered.isLeftOut)
 		            return if __safeDI_entered.isLeftOut { Panel(panelBuilder: panelBuilder, label: label) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(panelBuilder, label, __safeDI_entered.configuration.stamp()) } else { Panel(panelBuilder: panelBuilder, label: label, stamp: __safeDI_entered.configuration.stamp()) }
 		        }
-		        @Sendable nonisolated func __safeDI_label(__safeDI_entered: __safeDI_SendableEntered<Label.SafeDIMockConfiguration>) -> Label {
-		            return if __safeDI_entered.isLeftOut { Label() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.stamp()) } else { Label(stamp: __safeDI_entered.configuration.stamp()) }
+		        @Sendable nonisolated func __safeDI_label(safeDIOverrides: Label.SafeDIMockConfiguration, __safeDI_isLeftOut: Bool) -> Label {
+		            return if __safeDI_isLeftOut { Label() } else if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.stamp()) } else { Label(stamp: safeDIOverrides.stamp()) }
 		        }
-		        func __safeDI_label_(__safeDI_entered: __safeDI_SendableEntered<Label.SafeDIMockConfiguration>) -> Label {
-		            return if __safeDI_entered.isLeftOut { Label() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.stamp()) } else { Label(stamp: __safeDI_entered.configuration.stamp()) }
+		        func __safeDI_label_(safeDIOverrides: Label.SafeDIMockConfiguration, __safeDI_isLeftOut: Bool) -> Label {
+		            return if __safeDI_isLeftOut { Label() } else if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.stamp()) } else { Label(stamp: safeDIOverrides.stamp()) }
 		        }
 		        func __safeDI_leaf(__safeDI_entered: __safeDI_Entered<Leaf.SafeDIMockConfiguration>) -> Leaf {
 		            return if __safeDI_entered.isLeftOut { Leaf() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.stamp) } else { Leaf(stamp: __safeDI_entered.configuration.stamp) }
@@ -755,7 +755,7 @@ struct SafeDIToolMockSendableGroupApartTests: ~Copyable {
 		            let badgeBuilder = Instantiator<Badge> {
 		                __safeDI_badgeBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.badgeBuilder))
 		            }
-		            return Panel.__safeDI_init(panelBuilder: panelBuilder, badgeBuilder: badgeBuilder, stamp: __safeDI_entered.configuration.stamp(), safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		            return Panel.__safeDI_init(panelBuilder: panelBuilder, badgeBuilder: badgeBuilder, stamp: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.stamp(), safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        _ = Badge.__safeDI_Badge_mock_6FD7FE5A95F775ED.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		        @Sendable nonisolated func __safeDI_badgeBuilder(__safeDI_entered: __safeDI_Entered<(@Sendable () -> Badge.SafeDIOverrides)?>) -> Badge {
@@ -1012,11 +1012,15 @@ struct SafeDIToolMockSendableGroupApartTests: ~Copyable {
 		            return if __safeDI_entered.isLeftOut { Hub(hubBuilder: hubBuilder, panel: panel) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(hubBuilder, panel) } else { Hub(hubBuilder: hubBuilder, panel: panel) }
 		        }
 		        func __safeDI_panel(__safeDI_entered: __safeDI_Entered<Panel.SafeDIMockConfiguration>) -> Panel {
-		            let leafBuilder = SendableInstantiator<Leaf> { __safeDI_leafBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Leaf.SafeDIMockConfiguration() : __safeDI_entered.configuration.leafBuilder)) }
+		            let __safeDI_leafBuilder__overrides = __safeDI_entered.isLeftOut ? Leaf.SafeDIMockConfiguration() : __safeDI_entered.configuration.leafBuilder
+		            let __safeDI_leafBuilder__isLeftOut = __safeDI_entered.isLeftOut
+		            let leafBuilder = SendableInstantiator<Leaf> {
+		                __safeDI_leafBuilder(safeDIOverrides: __safeDI_leafBuilder__overrides, __safeDI_isLeftOut: __safeDI_leafBuilder__isLeftOut)
+		            }
 		            return if __safeDI_entered.isLeftOut { Panel(leafBuilder: leafBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leafBuilder, __safeDI_entered.configuration.stamp()) } else { Panel(leafBuilder: leafBuilder, stamp: __safeDI_entered.configuration.stamp()) }
 		        }
-		        @Sendable nonisolated func __safeDI_leafBuilder(__safeDI_entered: __safeDI_Entered<Leaf.SafeDIMockConfiguration>) -> Leaf {
-		            if __safeDI_entered.isLeftOut { Leaf() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.stamp()) } else { Leaf(stamp: __safeDI_entered.configuration.stamp()) }
+		        @Sendable nonisolated func __safeDI_leafBuilder(safeDIOverrides: Leaf.SafeDIMockConfiguration, __safeDI_isLeftOut: Bool) -> Leaf {
+		            if __safeDI_isLeftOut { Leaf() } else if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.stamp()) } else { Leaf(stamp: safeDIOverrides.stamp()) }
 		        }
 		        func __safeDI_store(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
 		            let __safeDI_hubBuilder__overrides = safeDIOverrides.hubBuilder
