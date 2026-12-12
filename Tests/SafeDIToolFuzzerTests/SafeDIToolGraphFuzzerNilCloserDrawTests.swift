@@ -75,16 +75,28 @@ struct SafeDIToolGraphFuzzerNilCloserDrawTests {
 
 	@Test(arguments: rollSeeds)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func generate_laysOutNilCloserRootWithTheValueOraclesValues_whenLoopCloserCallsFunctionReadingLabelOnlyAsNil(seed: UInt64) async throws {
+	func generate_acceptsNilCloserRoot_whenLoopCloserCallsFunctionReadingLabelOnlyAsNil(seed: UInt64) async throws {
 		// Each graph's `NilCloserHub` builds `NilCloserReader` through a builder erased to `AnyNilCloserReader`; 15 and 153
 		// build `NilCloserHub` lazily from the root and 18 and 819 do not, and 153 and 819 erase `NilCloserMate`'s builder
-		// too. The tool accepts each graph, which compiles and builds the value oracle's values. Without the closer handing
-		// its function only the labels it reads a value of, the closer of a loop through `NilCloserReader` hands that
-		// function `NilCloserForwarder`'s `nilCloserHub` for the receive it reads only as `nil`, a variant of the reader's
-		// function then reads a declaration it takes no parameter of, and the tool refuses the root ("production root tree
-		// (kind notLaidOut)").
+		// too. The tool accepts each graph. Without the closer handing its function only the labels it reads a value of, the
+		// closer of a loop through `NilCloserReader` hands that function `NilCloserForwarder`'s `nilCloserHub` for the
+		// receive it reads only as `nil`, a variant of the reader's function then reads a declaration it takes no parameter
+		// of, and the tool refuses the root ("production root tree (kind notLaidOut)").
 		let fixture = GraphFuzzerGenerator.$drawsLoopCloserOverNilReceiveBelowForwardedLabel.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed) }
 		#expect(fixture.swiftFileContent.joined(separator: "\n").contains("S\(seed)_NilCloserRoot"))
+		let outcome = try await GraphFuzzerOracle.toolOutcome(of: fixture)
+		guard case .accepted = outcome else {
+			Issue.record("seed \(seed) is refused: \(outcome)")
+			return
+		}
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "The roll's graphs are compiled and their values compared only when compile verification is enabled"), arguments: rollSeeds)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_compilesNilCloserRootWithTheValueOraclesValues_whenLoopCloserCallsFunctionReadingLabelOnlyAsNil(seed: UInt64) async throws {
+		// The graphs above compile, and the base corpus's value oracle finds every mock building the values production
+		// builds. The value oracle's fixture of each graph is generated, so the comparison judges something.
+		let fixture = GraphFuzzerGenerator.$drawsLoopCloserOverNilReceiveBelowForwardedLabel.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed) }
 		let toolRuns = try await GraphFuzzerOracle.toolRuns(of: fixture, renamings: [])
 		guard case .accepted = toolRuns.firstOutcome else {
 			Issue.record("seed \(seed) is refused: \(toolRuns.firstOutcome)")
@@ -92,8 +104,7 @@ struct SafeDIToolGraphFuzzerNilCloserDrawTests {
 		}
 		let compilationFailures = try await GraphFuzzerOracle.compilationFailures(of: [toolRuns])
 		#expect(compilationFailures.isEmpty, "\(compilationFailures.values.map { String(describing: $0) }.joined(separator: "\n"))")
-		// The value oracle judges the graph wherever generated code is compiled: its value-oracle fixture was generated.
-		#expect(toolRuns.valueOracle?.outcome != nil || !compileVerificationIsEnabled)
+		#expect(toolRuns.valueOracle?.outcome != nil)
 		let valueFailures = try await GraphFuzzerOracle.valueFailures(of: [toolRuns])
 		#expect(valueFailures.isEmpty, "\(valueFailures.values.joined().map(\.details).joined(separator: "\n"))")
 	}
