@@ -10537,6 +10537,7 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let holeRenameRandomSeedMask: UInt64 = 0x486F6C6552656E61
+
 		// MARK: A lazy cycle's non-`Sendable` wrapper renamed inside a `@Sendable` builder
 
 		/// Adds, to one base corpus graph of types that are not all `Sendable` in ten, `LazyAliasRoot`'s tree: a lazy cycle
