@@ -860,6 +860,10 @@ struct GraphFuzzerPublicMockDraw {
 			var sharedCallRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockSharedCallCallerFormsRandomSeedMask)
 			drawCallerValueFormsOfSharedCall(random: &sharedCallRandom)
 		}
+		if Self.drawsLoopMateMadeAgainInClosersBody {
+			var mateMadeAgainRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockMateMadeAgainRandomSeedMask)
+			drawLoopMateMadeAgainInClosersBody(random: &mateMadeAgainRandom)
+		}
 	}
 
 	/// The files of the graph, each beginning with its module's marker: as drawn, or, for the known-right path of the
@@ -1057,6 +1061,12 @@ struct GraphFuzzerPublicMockDraw {
 	/// Whether the draw adds `drawCallerValueFormsOfSharedCall`'s types. The corpus draws none, so that its pins stand;
 	/// `SafeDIToolGraphFuzzerSharedCallCallerFormsTests` switches it on for the seeds it names.
 	@TaskLocal static var drawsCallerValueFormsOfSharedCall = false
+	/// Draws only a root whose call closing on a loop member another body places makes the member's mate again
+	/// (`drawLoopMateMadeAgainInClosersBody`), where `drawsLoopMateMadeAgainInClosersBody` is on.
+	static let publicMockMateMadeAgainRandomSeedMask: UInt64 = 0x7075626D6B6D6167
+	/// Whether the draw adds `drawLoopMateMadeAgainInClosersBody`'s types. The corpus draws none, so that its pins stand;
+	/// `SafeDIToolGraphFuzzerMateMadeAgainDrawTests` switches it on for the seeds it names.
+	@TaskLocal static var drawsLoopMateMadeAgainInClosersBody = false
 	/// What begins the comment in `T6`'s file that holds its hand-written caller's call, after the caller's module:
 	/// `// publicMockCaller in FuzzOther: S1_T6.mock(s1_HoleBuilder: …)`. `GraphFuzzerOracle.addingPublicMockCallers` reads it.
 	static let publicMockCallerMarker = "// publicMockCaller in "
@@ -2481,6 +2491,68 @@ struct GraphFuzzerPublicMockDraw {
 		let roots = valueRootFirst ? [valueRoot, lazyRoot] : [lazyRoot, valueRoot]
 		files.append(File(module: .seamModule, declarations: [protocolDeclaration(apiName), Self.renderer(of: call)]))
 		files.append(File(module: consumerModule, declarations: roots.map(Self.renderer(of:)) + [Self.renderer(of: live), Self.renderer(of: InstantiableClass(name: tokenName, conformances: conformances))]))
+	}
+
+	/// A call closing a cycle on a loop member another body places, in a root built two ways, in three graphs in five:
+	/// `MateRoot`, a root of a consumer module that also generates its mock, builds `anyMateT2Builder`, an erasure of
+	/// `MateT2`, and `mateT0Builder`, a loop of builders (`MateT0` receives `anyMateT2Builder` only if available, and `MateT2`'s
+	/// tree, the `MateT2`, `MateT3`, `MateT1` cycle, `mateT0Builder`), and `MateMid`, through an instantiator or, three draws
+	/// in ten, by value. `MateT0` builds `MateMid`, which declares `mateT0Builder` again, closing a cycle on the root's, and
+	/// builds `MateT3`. So the call `MateMid` makes rebinds the root's `anyMateT2Builder` from a body that wraps none of it,
+	/// and must hand the cycle beneath it the `mateT0Builder` the root's hands it, as 2.4.5 does, and as the root's mock does.
+	/// The root's and `MateMid`'s properties are in orders of their own. Every roll is made before any is read.
+	private mutating func drawLoopMateMadeAgainInClosersBody(random: inout GraphFuzzerRandomNumberGenerator) {
+		let drawsShape = random.percentChance(60)
+		let consumerModuleRoll = random.integer(in: 0...1)
+		let rootBuildsMidByValue = random.percentChance(30)
+		var rootOrderRolls = [Int]()
+		for index in 0..<3 {
+			rootOrderRolls.append(random.integer(in: 0...index))
+		}
+		let midDeclaresT3First = random.percentChance(50)
+		let consumerModules = consumerModules
+		guard drawsShape, !consumerModules.isEmpty, !hasDifferingMockCondition else { return }
+		let consumerModule = consumerModules[consumerModuleRoll % consumerModules.count]
+		let conformances = isSendableGraph ? ["@unchecked Sendable"] : []
+		func type(_ suffix: String, properties: [Property]) -> InstantiableClass {
+			var declaration = InstantiableClass(name: name("Mate\(suffix)"), conformances: conformances)
+			declaration.properties = properties
+			return declaration
+		}
+		func builder(_ label: String, of suffix: String) -> Property {
+			Property(attribute: "@Instantiated", label: label, type: "Instantiator<\(name("Mate\(suffix)"))>")
+		}
+		func receivedOnlyIfAvailable(_ label: String, type: String) -> Property {
+			Property(attribute: "@Received(onlyIfAvailable: true)", label: label, type: "\(type)?")
+		}
+		let erasedName = name("AnyMateT2")
+		let erasedBuilderType = "ErasedInstantiator<(), \(erasedName)>"
+		let t0BuilderType = "Instantiator<\(name("MateT0"))>"
+		var rootProperties = [
+			Property(attribute: "@Instantiated(fulfilledByType: \"\(name("MateT2"))\", erasedToConcreteExistential: true)", label: "anyMateT2Builder", type: erasedBuilderType),
+			builder("mateT0Builder", of: "T0"),
+			rootBuildsMidByValue ? Property(attribute: "@Instantiated", label: "mateMid", type: name("MateMid")) : builder("mateMid", of: "Mid"),
+		]
+		for index in rootProperties.indices.reversed() {
+			rootProperties.swapAt(index, rootOrderRolls[index] % (index + 1))
+		}
+		var root = type("Root", properties: rootProperties)
+		root.arguments = ["isRoot: true"]
+		root.mockGeneration = "true"
+		let mateT3 = Property(attribute: "@Instantiated", label: "mateT3", type: name("MateT3"))
+		var declarations = [Self.renderer(of: root)]
+		declarations.append(Self.renderer(of: type("T0", properties: [receivedOnlyIfAvailable("anyMateT2Builder", type: erasedBuilderType), builder("mateMidBuilder", of: "Mid")])))
+		declarations.append(Self.renderer(of: type("T1", properties: [builder("mateT2Builder", of: "T2"), builder("mateT1Builder", of: "T3")])))
+		declarations.append(Self.renderer(of: type("T2", properties: [mateT3, receivedOnlyIfAvailable("mateT0Builder", type: t0BuilderType)])))
+		let isSendableGraph = isSendableGraph
+		let t2Name = name("MateT2")
+		declarations.append { rendering in
+			"\(rendering.modifier(.public))final class \(erasedName)\(isSendableGraph ? ": @unchecked Sendable" : "") {\n\tpublic init(_ value: \(t2Name)) { self.value = value }\n\tpublic let value: \(t2Name)\n}"
+		}
+		declarations.append(Self.renderer(of: type("T3", properties: [builder("mateT1Builder", of: "T1"), receivedOnlyIfAvailable("mateT0Builder", type: t0BuilderType)])))
+		let midT0Builder = builder("mateT0Builder", of: "T0")
+		declarations.append(Self.renderer(of: type("Mid", properties: midDeclaresT3First ? [mateT3, midT0Builder] : [midT0Builder, mateT3])))
+		files.append(File(module: consumerModule, declarations: declarations))
 	}
 
 	/// A place inside a public mock's fill, in two graphs in five: `PlaceInFillInner`, a `.public` type of the module
