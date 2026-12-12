@@ -104,6 +104,8 @@ extension NodeRecords {
 	///   - childPlaces: The declaration and place of each of the node's children, in the order its body builds them.
 	///   - typesDeclaredEscapingOf: The types a node's tree declares `@escaping`, as the tree's generator of the node unions
 	///     them over its children.
+	///   - isInsideSendableFunctionInsideFill: Whether a `@Sendable` function above the call encloses it (a `Sendable`
+	///     wrapper's builder function, or a `@Sendable` fill of a call above it), and a fill of a call above it encloses it too.
 	///   - cycleVariantsMadeBefore: The variants of the per-type plan of the world's cycles made before the call, in the
 	///     plan's order, which a loop of builders inside a fill calls by index (`NodeRecords.cycleVariants`).
 	///   - functionsAroundCallClosedOnBy: The functions of the places around the call, beneath the root's places, that the
@@ -127,6 +129,7 @@ extension NodeRecords {
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 		functionsClosedOnOutsideOf: (VariantID) -> Set<String>,
 		functionsAroundCallClosedOnBy: (VariantID) -> Set<String>,
+		isInsideSendableFunctionInsideFill: Bool = false,
 		cycleVariantsMadeBefore: (() throws(NodeRecordRefusal) -> [CycleVariantRecord])? = nil,
 		reenteredCallsClosedOnBy: (VariantID) -> Result<[String: AliasPlaceRecord], NodeRecordRefusal>,
 		closesOnCall: (VariantID) -> Bool,
@@ -135,6 +138,16 @@ extension NodeRecords {
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		guard case let .success(records) = filledCallRecords else { throw NodeRecordRefusal.fill }
 		let (construction, record, reads, reentered) = try inPlaceCallRecords(of: declaration, variant: variant, in: world, records: records, answers: answers, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties, typesDeclaredEscaping: typesDeclaredEscaping, labelsReadByName: labelsReadByNameWhereCallsCloseOn)
+		// A call built in a `@Sendable` function of its own inside another `@Sendable` function and inside a fill of a call above
+		// it shares the fills and dispatchers the root may declare once (`rootFunctionFillKeys`, `rootFunctionDispatcherKeys`)
+		// with the calls of its seam laid out beside it, which the body of the fill around its function declares: a plain one
+		// there is captured by the call's `@Sendable` function, which does not compile, so the root is refused until such a call
+		// declares its own. A plain fill inlined in its dispatcher is declared inside that dispatcher, and outside every fill the
+		// root keeps a plain fill a `@Sendable` function calls where its call put it, inside the call's function, so neither is
+		// a capture.
+		let namesPlainFunctionDeclaredOnce = records.dispatchers.contains { !$0.isSendable && records.decisions.rootFunctionDispatcherKeys.contains($0.key) }
+			|| records.fills.contains { !$0.signature.isSendable && records.decisions.rootFunctionFillKeys.contains($0.facts.key) }
+		guard !isInsideSendableFunctionInsideFill || !construction.isSendable || !namesPlainFunctionDeclaredOnce else { throw NodeRecordRefusal.fill }
 		let indent = ScopeGenerator.standardIndent
 		// The names a fill's body sees where the call declares it, which a function laid out inside it is named apart from:
 		// the call's function, its other children and their functions, its dispatchers and its fills.
@@ -190,7 +203,10 @@ extension NodeRecords {
 			   declaredFillKeys.insert(fill.facts.key).inserted
 			{
 				let typesEscaping = typesDeclaredEscapingOf(fill.facts.declaration)
-				let outside = functionsClosedOnOutsideOf(variant)
+				// A place laid out inside a `@Sendable` function cannot call a plain function the root declares around the call: where
+				// the call is built in one, or its fill is one (a `@Sendable` function in the fill's tree refers to it), the fill
+				// builds a call its tree closes on again in its place (`reenteredCalls`), naming this call's own functions.
+				let outside = construction.isSendable || fill.signature.isSendable ? [] : functionsClosedOnOutsideOf(variant)
 				// A fill declared where its call is also reaches the functions of the places around the call its tree closes on.
 				let outsideInReach = outside.union(functionsAroundCallClosedOnBy(variant))
 				// A fill whose tree builds a call enclosing this one again declares that call in its place too, naming that call's

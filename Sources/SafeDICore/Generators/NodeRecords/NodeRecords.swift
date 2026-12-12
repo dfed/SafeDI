@@ -1006,6 +1006,7 @@ struct NodeRecords: Sendable {
 			path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil,
 			functionsClosedOnOutsideOf: (VariantID) -> Set<String> = { _ in [] },
 			functionsAroundCallClosedOnBy: (VariantID) -> Set<String> = { _ in [] },
+			isInsideSendableFunctionInsideFill: Bool = false,
 			cycleVariantsMadeBefore: (() throws(NodeRecordRefusal) -> [CycleVariantRecord])?,
 			filledCallsClosedOnBy: (VariantID) -> [(variant: VariantID, declaration: DeclarationID, instanceProperties: Set<Property>)],
 		) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: BuiltPlaceRecord?) {
@@ -1035,6 +1036,7 @@ struct NodeRecords: Sendable {
 				typesDeclaredEscapingOf: { typesDeclaredEscaping[Int(variantByDeclaration[Int($0)])] },
 				functionsClosedOnOutsideOf: functionsClosedOnOutsideOf,
 				functionsAroundCallClosedOnBy: functionsAroundCallClosedOnBy,
+				isInsideSendableFunctionInsideFill: isInsideSendableFunctionInsideFill,
 				cycleVariantsMadeBefore: cycleVariantsMadeBefore,
 				filledCallsClosedOnBy: filledCallsClosedOnBy,
 				sitePath: path?.sitePath,
@@ -1452,8 +1454,12 @@ struct NodeRecords: Sendable {
 						// entered slots (`MockEnteredSlot.nearestOfTypeSlotName`), as the walk does. A member built two ways, in either
 						// world, is laid out from the per-type plan of its cycles, a mock's twins (one identity built lazily and by value)
 						// included: each call of the twins' one function binds its own declaration's form.
+						// A seam call's fill that a second call holds closes its cycle on its own call in each: the call its tree builds
+						// again is laid out in its place, naming the functions of the call that declares that fill (`reenteredCalls`),
+						// so a seam call it closes on off this path builds it no second way.
+						let calleeIsFill = world.construction(of: world.declaration(of: callee)) == .fill
 						let calleesCycleVariantsBuilt = cycleVariantsBuilt.variants(builtBy: callee, isOnCycle: isOnCycle)
-						if !variantsClosedOn[Int(callee)].allSatisfy({ isOnPath[Int($0)] }) || calleesCycleVariantsBuilt.contains(where: { isOnPath[Int($0)] }) {
+						if !variantsClosedOn[Int(callee)].allSatisfy({ isOnPath[Int($0)] || calleeIsFill && Self.callsSeam(world.declaration(of: $0), in: world) }) || calleesCycleVariantsBuilt.contains(where: { isOnPath[Int($0)] }) {
 							isBuiltTwoWays = true
 						}
 						// The shared place's closers close on places above on this path too, so what this path's places between
@@ -3806,6 +3812,37 @@ struct NodeRecords: Sendable {
 			}
 			return places
 		}()
+		// By variant, whether a `@Sendable` function encloses its place: a function a `Sendable` wrapper builds a place above it
+		// in, or the fill of a call above it that the call makes `@Sendable`; and whether a fill of a call above it encloses it,
+		// whose function holds after it the functions the calls in its tree may declare once. A filled call's record reads both
+		// (`filledSeamCallRecord`). Made once, top down, where the world holds a fill, from the filled calls' records made before
+		// the walk: one visit per variant and body entry, linear in the world's places.
+		var isInsideSendableFunction = [Bool](repeating: false, count: world.variantCount)
+		var isInsideFill = [Bool](repeating: false, count: world.variantCount)
+		if (0..<DeclarationID(world.declarationCount)).contains(where: { world.construction(of: $0) == .fill }) {
+			for parent in [world.rootVariant] + postOrder.reversed() {
+				let parentDeclaration = world.declaration(of: parent)
+				let insideParent = isInsideSendableFunction[Int(parent)] || parent != world.rootVariant && Self.buildsInSendableFunction(parentDeclaration, in: world)
+				var fills = Set<VariantID>()
+				var sendableFills = Set<VariantID>()
+				if kinds[Int(parentDeclaration)] == .seamCall, NodeRecords.fillsAPlace(parentDeclaration, in: world), case let .success(records) = filledCalls.records(of: parentDeclaration, variant: parent, in: world) {
+					for case let (fillVariant?, isSendable) in records.fills.lazy.map({ ($0.variant, $0.signature.isSendable) }) {
+						fills.insert(fillVariant)
+						if isSendable {
+							sendableFills.insert(fillVariant)
+						}
+					}
+				}
+				for case let .place(placed) in entries[Int(parent)] {
+					if insideParent || sendableFills.contains(placed) {
+						isInsideSendableFunction[Int(placed)] = true
+					}
+					if isInsideFill[Int(parent)] || fills.contains(placed) {
+						isInsideFill[Int(placed)] = true
+					}
+				}
+			}
+		}
 		/// The functions of the places above a fill's call that its tree closes cycles on by name: places the root's body builds,
 		/// whose functions the root declares around every fill it lays out on its own, and which read from above only the
 		/// cycle's own labels, so they build what the fill's own tree would.
@@ -3942,6 +3979,7 @@ struct NodeRecords: Sendable {
 				path: path,
 				functionsClosedOnOutsideOf: functionsClosedOnOutsideOf,
 				functionsAroundCallClosedOnBy: functionsAroundCallClosedOnBy,
+				isInsideSendableFunctionInsideFill: isInsideSendableFunction[Int(variant)] && isInsideFill[Int(variant)],
 				cycleVariantsMadeBefore: cycleVariantsMadeBefore,
 				filledCallsClosedOnBy: filledCallsClosedOnBy,
 			)
@@ -4526,6 +4564,7 @@ extension NodeRecords {
 			typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 			functionsClosedOnOutsideOf: (VariantID) -> Set<String>,
 			functionsAroundCallClosedOnBy: (VariantID) -> Set<String>,
+			isInsideSendableFunctionInsideFill: Bool = false,
 			cycleVariantsMadeBefore: (() throws(NodeRecordRefusal) -> [CycleVariantRecord])? = nil,
 			filledCallsClosedOnBy: (VariantID) -> [(variant: VariantID, declaration: DeclarationID, instanceProperties: Set<Property>)],
 			sitePath: [Property]?,
@@ -4607,7 +4646,7 @@ extension NodeRecords {
 			}
 			func seamCallPlace(children: [GeneratedCode]) throws(NodeRecordRefusal) -> PlaceRecord {
 				try .alias(NodeRecords.fillsAPlace(declaration, in: world)
-					? NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledSeamCallRecords(), answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, functionsClosedOnOutsideOf: functionsClosedOnOutsideOf, functionsAroundCallClosedOnBy: functionsAroundCallClosedOnBy, cycleVariantsMadeBefore: cycleVariantsMadeBefore, reenteredCallsClosedOnBy: reenteredCallsClosedOnBy, closesOnCall: { fillVariant in filledCallsClosedOnBy(fillVariant).contains { $0.declaration == declaration } }, loopRebindings: Array(children.dropLast(builtChildren.count)), labelsReadByNameWhereCallsCloseOn: labelsReadByNameWhereCallsCloseOn[variant] ?? [])
+					? NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledSeamCallRecords(), answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, functionsClosedOnOutsideOf: functionsClosedOnOutsideOf, functionsAroundCallClosedOnBy: functionsAroundCallClosedOnBy, isInsideSendableFunctionInsideFill: isInsideSendableFunctionInsideFill, cycleVariantsMadeBefore: cycleVariantsMadeBefore, reenteredCallsClosedOnBy: reenteredCallsClosedOnBy, closesOnCall: { fillVariant in filledCallsClosedOnBy(fillVariant).contains { $0.declaration == declaration } }, loopRebindings: Array(children.dropLast(builtChildren.count)), labelsReadByNameWhereCallsCloseOn: labelsReadByNameWhereCallsCloseOn[variant] ?? [])
 					: NodeRecords.seamCallRecord(of: declaration, variant: variant, in: world, routes: seamCallRoutes, sitePath: sitePath, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, loopRebindings: Array(children.dropLast(builtChildren.count)), children: builtChildren))
 			}
 			func receivesOnlyIfAvailablePlace(children: [GeneratedCode]) throws(NodeRecordRefusal) -> PlaceRecord {

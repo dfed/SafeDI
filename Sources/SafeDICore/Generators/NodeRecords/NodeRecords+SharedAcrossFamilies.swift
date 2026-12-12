@@ -93,7 +93,9 @@ extension NodeRecords {
 			for case let .place(callee) in entries[Int(world.rootVariant)] {
 				placesOfRoot.insert(callee)
 			}
-			let sharedVariants = (0..<VariantID(entries.count)).filter { closedOn.contains($0) && isHeldInFamily[Int($0)] == [true, true] }
+			// A seam call's fill is no such variant: each call declares its own fills, in its own family, which a call its tree
+			// closes on again names in its place (`reenteredCalls`).
+			let sharedVariants = (0..<VariantID(entries.count)).filter { closedOn.contains($0) && isHeldInFamily[Int($0)] == [true, true] && world.construction(of: world.declaration(of: $0)) != .fill }
 			guard let sharedVariant = sharedVariants.first else { return nil }
 			let concreteType = world.scope(of: world.declaration(of: sharedVariant)).instantiable.concreteInstantiable
 			let sendableHolders = holders[Int(sharedVariant)].filter { buildsInSendableFunction(world.declaration(of: $0), in: world) }
