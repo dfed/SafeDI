@@ -427,6 +427,58 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_readsMockTreeReachAsMuchAtEveryDepth_whenEachFeatureOfAChainHasAGeneratedMockAndInstantiatesTheNext() async throws {
+		// A feature's mock root that is a candidate is made from its type's declaration in the mock worlds' rows graph, which
+		// holds no cycle and no twin, so its reach is not walked; only the roots named from their worlds read one, as many
+		// at every depth. Walking each candidate's reach visited every feature beneath it, so the steps grew with the square
+		// of the depth.
+		var steps = [Int: Int]()
+		for depth in [25, 50, 100] {
+			let count = GenerationWorkCount(of: [.readingMockTreeNamesReach])
+			try await GenerationWork.$observer.withValue(count.observer) {
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: Self.mockOfMockChain(depth: depth),
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					// Only the counted work is checked.
+					skipCompileVerification: true,
+				)
+			}
+			steps[depth] = count.elementCount
+		}
+		#expect(steps == [25: 7, 50: 7, 100: 7])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_walksBeneathEachMockedTypeOncePerModule_whenEachFeatureOfAChainHasAGeneratedMockAndInstantiatesTheNext() async throws {
+		// Whether the hand-written mocks a mock root's tree calls take only parameters the generated call passes is checked
+		// once per record in the module: a record an earlier root's walk reached is checked where this root's tree builds it,
+		// and what it builds is not walked again. Walking each root's whole tree again visited every feature beneath it, so
+		// the steps grew with the square of the depth.
+		var steps = [Int: Int]()
+		for depth in [25, 50, 100] {
+			let count = GenerationWorkCount(of: [.checkingHandWrittenMocksOfMockTree])
+			try await GenerationWork.$observer.withValue(count.observer) {
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: Self.mockOfMockChain(depth: depth),
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					// Only the counted work is checked.
+					skipCompileVerification: true,
+					// The generated mocks compile only where their condition is active, which the check runs for.
+					activeCompilationConditions: ["DEBUG"],
+				)
+			}
+			steps[depth] = count.elementCount
+		}
+		// About three visits per feature: each root's mock root and the child it builds, and each feature's record walked
+		// once; the last feature builds no child.
+		#expect(steps == [25: 3 * 25 - 3, 50: 3 * 50 - 3, 100: 3 * 100 - 3])
+	}
+
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func run_findsCapturedOverridesLocalsOncePerWorld_whenTypeWhoseMockIsGeneratedBuildsManySendableBuilders() async throws {
 		// The locals of the mock root's children that capture their own overrides local are found once per world, each child
@@ -644,6 +696,24 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 			""")
 		}
 		return swiftFileContent
+	}
+
+	/// `depth` features, each with a generated mock, each of which but the last instantiates the next: each mock's tree is
+	/// the features beneath its own.
+	private static func mockOfMockChain(depth: Int) -> [String] {
+		(0..<depth).map { index in
+			let next = index + 1 < depth ? "feature\(index + 1): Feature\(index + 1)" : ""
+			let nextDeclaration = index + 1 < depth ? "\n    @Instantiated let feature\(index + 1): Feature\(index + 1)" : ""
+			return """
+			@Instantiable(generateMock: true)
+			public struct Feature\(index): Instantiable {
+			    public init(\(next)) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+			\(nextDeclaration)
+			}
+			"""
+		}
 	}
 
 	/// The source of `Root`, whose mock is generated and which instantiates `Service` and a `SendableInstantiator` of the

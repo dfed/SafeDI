@@ -627,26 +627,6 @@ enum MockTreeNamesFromWorld {
 		return .names(ScopeGenerator.TreeNames(names: names, mockedTypeUncoveredProperties: Set(mockedTypeUncoveredDependencies.map(\.property))))
 	}
 
-	/// Whether the world of the internal mock root of `instantiable` answers its tree's reach, read before any name is: the
-	/// reach of its built edges from the root (`reach(of:world:visits:)`) meets no twin or `Sendable` wrapper on a cycle,
-	/// so that the names, read later, refuse the root only for an uncovered dependency a declaration on
-	/// a cycle may hide (`Refusal.hiddenOnCycle`) or a received property with no spelling (`Refusal.spelling`), neither of
-	/// which a root whose tree instantiates nothing it does not build, and that receives nothing, can meet. The mock
-	/// worlds' pre-pass reads it to leave a candidate's naming until its world is laid out (`MockWorldsTopGraphNaming`),
-	/// counting the reach in `GenerationWork.Step.readingMockTreeNamesReach`. No candidate is known to meet either: the
-	/// table shares nothing reaching a twin; the check keeps a root that would from being left unnamed.
-	/// `world` is the graph the root's tree is reached in from `start`: the mock worlds' rows graph, from the declaration of
-	/// the root's type that builds its children (`MockWorldsCandidacies.rowsDeclaration(of:)`).
-	static func reachesBeforeNames(of instantiable: Instantiable, world: TypeFactsGraph, from start: DeclarationID) -> Bool {
-		var reachVisits = 0
-		var fillVisits = 0
-		defer {
-			GenerationWork.record(reachVisits, by: .readingMockTreeNamesReach)
-		}
-		let reach = reach(of: instantiable, world: world, from: start, visits: &reachVisits, fillVisits: &fillVisits)
-		return !reach.holdsSendableWrapperOnCycle && !reach.holdsTwin
-	}
-
 	/// The declarations the root of a mock's tree reaches along its built edges, each with its children, and the built edges'
 	/// graph, whose components are the tree's cycles; a node of it is named by its position.
 	private struct Reach {

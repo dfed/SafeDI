@@ -28,10 +28,11 @@
 /// promotion, an erased instantiator from one pass over the graphs, which, where it finds one, names every root from its
 /// world built whole (`init(graphs:scansForErasedInstantiators:)` is `nil`), and its tree's names from its top graph,
 /// each frontier answering for its shared subtree (`TypeFactsGraph.FrontierRows.TreeNames`). Where the mocks call their
-/// types' homes, a root the facts say may be one call of its own type's home (`MockWorldsCandidacies`) and whose reach
-/// in the rows graph refuses nothing (`MockTreeNamesFromWorld.reachesBeforeNames(of:world:from:)`) is not named here,
-/// and its world's top graph is not read: it is made before names from its type's declaration in the rows graph
-/// (`UnbuiltMockRoot.beforeNames(_:worldRoot:rows:declaration:flatParameterMockDefaults:foreignPublicMockTypesBuiltInline:)`),
+/// types' homes, a root the facts say may be one call of its own type's home (`MockWorldsCandidacies`) is not named
+/// here, and its world's top graph is not read: its reach in the rows graph refuses nothing, since that graph holds no
+/// declaration on or beneath a cycle and none with a twin (`MockWorldsTable`), so nothing it reaches is a `Sendable`
+/// wrapper on a cycle or a twin its tree's names would refuse (`MockTreeNamesFromWorld.Refusal`). It is made
+/// before names from its type's declaration in the rows graph (`UnbuiltMockRoot.beforeNames(_:worldRoot:rows:declaration:flatParameterMockDefaults:foreignPublicMockTypesBuiltInline:)`),
 /// and named only where its world is laid out (`MockWorldsSharing`).
 /// It holds the candidacies, the rows graph's union facts once a root asks them, and the module's one reader
 /// of the names beneath the frontiers, for as long as `generateMockCode` names its roots.
@@ -62,7 +63,7 @@ struct MockWorldsTopGraphNaming {
 		// A candidate is decided and made from its type's declaration in the rows graph, and named only once its world is
 		// laid out: its world's top graph is not read.
 		let candidacy = candidacies?.beforeNames(of: promoted)
-		if candidacy == .candidate, case let .declaration(declaration, in: rows, treeNames: _)? = candidacies?.rowsDeclaration(of: promoted), MockTreeNamesFromWorld.reachesBeforeNames(of: promoted.instantiable, world: rows, from: declaration) {
+		if candidacy == .candidate, case let .declaration(declaration, in: rows, treeNames: _)? = candidacies?.rowsDeclaration(of: promoted) {
 			let foreignPublicMockTypesBuiltInline: Set<TypeDescription>
 			if foreignPublicMockTypes.isEmpty {
 				foreignPublicMockTypesBuiltInline = []
