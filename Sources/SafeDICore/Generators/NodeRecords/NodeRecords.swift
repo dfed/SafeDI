@@ -2018,6 +2018,26 @@ struct NodeRecords: Sendable {
 					}
 				}
 			}
+			// The reads, by declaration and position, that a call from off the cycle answers `nil`, itself or by handing on a read
+			// every call of its caller answers `nil`: a path that enters the cycle beneath the pin. A member no such path enters
+			// is re-entered only with what the cycle's own calls pass, which each call passes here too
+			// (`mock_passesEachCallItsOwnAnswer_whenNoPathEntersCycleMemberHandingPinnedReadOnBeneathThePin`).
+			var readsEnteredWithNil = Set<[Int]>()
+			for caller in 0..<VariantID(world.variantCount) {
+				for (edgeIndex, callee) in world.calls(of: caller).enumerated() where world.component(of: world.declaration(of: caller)) != world.component(of: world.declaration(of: callee)) {
+					for position in pinnedReadPositions[Int(callee)] {
+						let answer = world.callAnswer(ofCall: edgeIndex, of: caller, at: position)
+						let passesNil = if case let .callersOwn(position: callersPosition) = answer {
+							world.callAnswers(of: caller, at: Int(callersPosition)) == .nilValue
+						} else {
+							answer == .nilValue
+						}
+						if passesNil {
+							readsEnteredWithNil.insert([Int(world.declaration(of: callee)), position])
+						}
+					}
+				}
+			}
 			// Whether the answer `caller` hands at a call on `component`, followed through each call on the component whose
 			// answer it hands on, reaches a declaration or the mock root's value rather than `nil` or a call entering the cycle.
 			// Beneath the pin 2.4.5's re-entered function reads `nil`, and elsewhere what each call passes it, as here.
@@ -2029,9 +2049,10 @@ struct NodeRecords: Sendable {
 					case .nilValue:
 						continue
 					case .mockRootValue, .declaration:
-						// No shape tried hands `.mockRootValue` here: the pins come from a required receive the mock root's own receive
-						// of the label fulfills, which pins the root's own calls too, and a declaration of the label above an
-						// only-if-available receive of it as another type hides that receive in chain. It is refused as a declaration is.
+						// `.mockRootValue` never arrives here: only the mock root's own body answers it (`callerIsRoot` in
+						// `TypeFactsOutcomes.callAnswer(of:callerIsRoot:pin:)`), and every caller followed here is on the callee's cycle
+						// (`closesCycle(onMember:from:in:)` and the component filter below), while the mock root's declaration has no
+						// property for a builder to make it again (`TypeFactsGraph`), so it is alone in its component.
 						return true
 					case let .callersOwn(position: ownPosition):
 						guard visited.insert([caller, ownPosition]).inserted else { continue }
@@ -2046,7 +2067,7 @@ struct NodeRecords: Sendable {
 			}
 			for caller in 0..<VariantID(world.variantCount) {
 				for (edgeIndex, callee) in world.calls(of: caller).enumerated() where Self.closesCycle(onMember: world.declaration(of: callee), from: world.declaration(of: caller), in: world) {
-					for position in pinnedReadPositions[Int(callee)].sorted() {
+					for position in pinnedReadPositions[Int(callee)].sorted() where readsEnteredWithNil.contains([Int(world.declaration(of: callee)), position]) {
 						guard !handsValueOfItsOwn(world.callAnswer(ofCall: edgeIndex, of: caller, at: position), from: caller, onComponent: world.component(of: world.declaration(of: callee))) else {
 							throw NodeRecordRefusal.onlyIfAvailableAnsweredApart
 						}

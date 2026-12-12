@@ -155,16 +155,11 @@ extension NodeRecords {
 		///   optional, such as a lazy wrapper's; where its variant is a call of another module's public mock, whose record
 		///   passes no name; or where it binds no name apart again and its variant reads the wrapper `mock()` makes of its
 		///   label (`wrapperArgumentNames`): `takeNameRead(of:by:in:)` refuses each.
-		mutating func bindNamesToNil(beneathPinsFoundBy answers: OnlyIfAvailableAnswers, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRootBody) throws(NodeRecordRefusal) {
+		mutating func bindNamesToNil(beneathPinsFoundBy answers: OnlyIfAvailableAnswers, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRootBody & TypeFactsWorld) throws(NodeRecordRefusal) {
 			var namesBoundToNil = [Int: Set<Property>]()
 			for variant in receivesBoundAgain.indices {
 				for (property, pinningVariants) in answers.variantsPinningReceives(of: VariantID(variant)) {
-					// A call of another module's public mock, or a variant that reads the wrapper `mock()` makes of the label, is left
-					// to `takeNameRead(of:by:in:)`, which refuses either: neither passes the label as a parameter of its own. No shape
-					// tried reaches either here: a public mock's call is built in each caller's body, so no call of it is pinned apart
-					// (`mock_passesEachCallItsOwnAnswer_whenPublicMockOfAnotherModuleIsCalledBeneathPinAndBeneathDeclaration`), and a
-					// lazy wrapper's receive beneath the pin is hidden in chain (`DependencyTreeGenerator+Errors.swift`).
-					guard receivesBoundAgain[variant].contains(where: { $0.property == property }) || world.rootLevelNames.onlyIfAvailableOverrideNames[property.label] != nil || world.scope(of: world.declaration(of: VariantID(variant))).publicMockCall != nil || wrapperArgumentNames[variant][property] != nil else {
+					guard receivesBoundAgain[variant].contains(where: { $0.property == property }) || world.rootLevelNames.onlyIfAvailableOverrideNames[property.label] != nil else {
 						labelsPassedNilByPinnedCalls.insert(property.label)
 						receivesPassedNilByPinnedCalls[VariantID(variant), default: []].insert(property)
 						continue
@@ -183,8 +178,15 @@ extension NodeRecords {
 						}
 						continue
 					}
-					// A root override of the label is left to the walk's names apart: with no receive bound again it refuses.
-					guard receivesBoundAgain[variant].contains(where: { $0.property == property }) else { throw .onlyIfAvailableAnsweredApart }
+					// A root override of the label that a call of the variant reads is the root's name apart, which the variant's
+					// function takes as a parameter its root call passes `nil`, as 2.4.5 builds each call
+					// (`mock_passesNilAtRootsCallAndOverrideAtOtherCall_whenMockRootsReceiveOfLabelAsAnotherTypePinsOnlyItsOwnCall`).
+					// Where no call of the variant reads the override, its other calls read declarations of their own, which that
+					// parameter would not pass, so a receive bound nowhere again refuses
+					// (`mock_refusesWorld_whenMockRootPinsOwnCallAndNoOtherCallReadsItsOverride`). A root call of a `@Sendable`
+					// builder captures the name rather than passing it, so it cannot pass `nil` there, and is refused too
+					// (`mock_refusesWorld_whenMockRootPinsOwnCallOfSendableBuilderWhoseOtherCallReadsItsOverride`).
+					guard receivesBoundAgain[variant].contains(where: { $0.property == property }) || Self.readsMockRootValue(property.label, at: VariantID(variant), in: world) && !calledVariants.contains(where: { NodeRecords.isBuiltInSendableFunction(world.declaration(of: $0), in: world) }) else { throw .onlyIfAvailableAnsweredApart }
 					let nameApart = try takeNameRead(of: property, by: variant, in: world)
 					for calledVariant in calledVariants {
 						namesPassedNilByRootCall[calledVariant, default: []].insert(nameApart.label)
@@ -205,6 +207,13 @@ extension NodeRecords {
 			}
 			for (variant, names) in namesBoundToNil {
 				receivesBoundAgain[variant].insert(contentsOf: names.sorted().map { MockReceiveBoundAgain(property: $0, nameApart: nil) }, at: 0)
+			}
+		}
+
+		/// Whether a call of `variant` answers its read of `label` with the mock root's value (`TypeFactsCallAnswers.mockRootValue`).
+		private static func readsMockRootValue(_ label: String, at variant: VariantID, in world: some NodeRecordVariantFacts & TypeFactsWorld) -> Bool {
+			world.reads(of: world.declaration(of: variant)).enumerated().contains { position, read in
+				world.text(ofLabel: world.read(read).label) == label && world.callAnswers(of: variant, at: position).contains(.mockRootValue)
 			}
 		}
 
