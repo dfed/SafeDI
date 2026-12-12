@@ -2508,85 +2508,6 @@ struct NodeRecords: Sendable {
 			callingVariantsByVariant = gathered
 			return gathered[Int(variant)]
 		}
-		// The labels of the members of every loop of the world, gathered once where a production world first asks: a builder
-		// a loop makes again, whose function reads the same values whichever declaration of its label a chain reaches.
-		var loopMemberLabelsMemo: Set<String>?
-		func loopMemberLabels() -> Set<String> {
-			if let loopMemberLabelsMemo {
-				return loopMemberLabelsMemo
-			}
-			var labels = Set<String>()
-			for variant in 0..<VariantID(world.variantCount) {
-				for fact in world.edgeFacts(from: world.declaration(of: variant)) where fact.loop >= 0 {
-					if let property = world.property(of: fact.child) {
-						labels.insert(property.label)
-					}
-				}
-			}
-			loopMemberLabelsMemo = labels
-			return labels
-		}
-		// The declarations other than the root's that declare each label, gathered once, from every variant, where a production
-		// world first asks (`labelDeclaredOutsideRoot(_:apartFrom:)`).
-		var declarationsOutsideRootByLabel: [String: Set<DeclarationID>]?
-		// Whether a declaration other than the root's and `declaration` declares `label` anywhere in the world: one that may lie
-		// on a chain of calls down to a place, whose tree then reads it there rather than the root's.
-		func labelDeclaredOutsideRoot(_ label: String, apartFrom declaration: DeclarationID?) -> Bool {
-			if declarationsOutsideRootByLabel == nil {
-				var gathered = [String: Set<DeclarationID>]()
-				let rootDeclaration = world.declaration(of: world.rootVariant)
-				for variant in 0..<VariantID(world.variantCount) where world.declaration(of: variant) != rootDeclaration {
-					for declared in Self.labelsDeclared(by: world.declaration(of: variant), in: world) {
-						gathered[declared, default: []].insert(world.declaration(of: variant))
-					}
-				}
-				declarationsOutsideRootByLabel = gathered
-			}
-			return declarationsOutsideRootByLabel?[label]?.contains { $0 != declaration } ?? false
-		}
-		// The variants whose bodies hold a call that closes a cycle on each variant, gathered once where a production world's
-		// caller first asks (`closesOnPlaceSeeingCallersLabel(_:of:from:)`).
-		var closingCallersByVariant: [Set<VariantID>]?
-		func closingCallers(of variant: VariantID) -> Set<VariantID> {
-			if let closingCallersByVariant {
-				return closingCallersByVariant[Int(variant)]
-			}
-			var gathered = [Set<VariantID>](repeating: [], count: world.variantCount)
-			for (caller, callerEntries) in entries.enumerated() {
-				for case let .closer(closingOn, _) in callerEntries {
-					gathered[Int(closingOn)].insert(VariantID(caller))
-				}
-			}
-			closingCallersByVariant = gathered
-			return gathered[Int(variant)]
-		}
-		// Whether a production caller hands a variant a declaration of a label the place it closes on may not read
-		// (`adding(_:ofCaller:to:)`), which refuses the world.
-		var twoWaysCallerHandsAnotherDeclaration = false
-		// Whether a mate labeled `mateLabel` made again in `body` reads `label` as the place it is handed from does on every
-		// chain of calls down to the body: a label its function takes is the body's nearest declaration, the place's where no
-		// type between them declares it; one it captures is the root's, the place's where no type other than the root declares
-		// it at or above the place. A walk longer than a bound answers no.
-		func madeAgainMateReadsAsItsPlace(_ mateLabel: String, reading label: String, taken: Bool, from body: VariantID) -> Bool {
-			// Each step is a variant and whether the walk has reached the place, keyed as one number.
-			var seen = Set<Int>()
-			var pending = [(variant: body, isAtOrAbovePlace: false)]
-			while let step = pending.popLast() {
-				guard step.variant != world.rootVariant, seen.insert(Int(step.variant) * 2 + (step.isAtOrAbovePlace ? 1 : 0)).inserted else { continue }
-				guard seen.count <= 64 else { return false }
-				let declared = Self.labelsDeclared(by: world.declaration(of: step.variant), in: world)
-				let isAtOrAbovePlace = step.isAtOrAbovePlace || (step.variant != body && declared.contains(mateLabel))
-				if declared.contains(label) {
-					// Taken, a declaration beneath the place is the body's nearest, not the place's; captured, one at or above it is
-					// the place's, not the root's.
-					guard taken ? isAtOrAbovePlace : !isAtOrAbovePlace else { return false }
-				}
-				for caller in callingVariants(of: step.variant).sorted() {
-					pending.append((variant: caller, isAtOrAbovePlace: isAtOrAbovePlace))
-				}
-			}
-			return true
-		}
 		// The labels the variants of the per-type plan read, gathered once where `twoWaysParameters(of:)` first asks.
 		var labelsReadByCycleVariantsMemo: Set<String>?
 		func labelsReadByCycleVariants() -> Set<String> {
@@ -2728,10 +2649,13 @@ struct NodeRecords: Sendable {
 			}
 			return parameters
 		}
-		// The frame of `variant`, whose parameters before its callers are asked are known: a variant answers them to a caller
-		// that asks about it while it is being asked.
+		// The frame of `variant`, whose parameters before its callers are asked are known: a mock's variant answers them to a
+		// caller that asks about it while it is being asked.
 		func twoWaysParametersFrame(of variant: VariantID) -> TwoWaysParametersFrame {
 			let parameters = twoWaysParametersBeforeCallers(of: variant)
+			guard world.isMockWorld else {
+				return TwoWaysParametersFrame(variant: variant, parameters: parameters, labelsReadFromAbove: [], callers: [])
+			}
 			twoWaysParametersByVariant[Int(variant)] = parameters
 			let declaration = world.declaration(of: variant)
 			let labelsReadFromAbove = Set(world.reads(of: declaration).lazy.map { world.read($0) }.filter(\.channel.readsValueOfLabel).map { world.text(ofLabel: $0.label) })
@@ -2746,43 +2670,10 @@ struct NodeRecords: Sendable {
 		// Adds to `frame` each parameter of its caller `caller`, `callerParameters`, of a label its tree reads from above that
 		// the caller does not declare.
 		func adding(_ callerParameters: [TypeFactsParameter], ofCaller caller: VariantID, to frame: inout TwoWaysParametersFrame) {
-			// A production variant whose label no type but the root declares is the root's place,
-			// whose function the tree declares in the root's body: it reads the root's declarations, whatever its callers take
-			// (an `otherPanelBuilder` only the root declares, called from a `Screen` beneath a `Row` that takes the `Row`'s `badge`).
-			if !world.isMockWorld, let property = world.property(of: world.declaration(of: frame.variant)), !labelDeclaredOutsideRoot(property.label, apartFrom: nil) {
-				return
-			}
 			let callerDeclares = Self.labelsDeclared(by: world.declaration(of: caller), in: world)
 			for parameter in callerParameters where frame.labelsReadFromAbove.contains(parameter.property.label) && !callerDeclares.contains(parameter.property.label) && !frame.parameters.contains(where: { $0.property.label == parameter.property.label }) {
-				// A production caller that closes a cycle on the variant hands it its own nearest declaration of the label, which is
-				// the one the tree's function reads only where no type between the place it closes on and the caller declares the
-				// label: a `Screen` beneath a `Row` that declares its own `badge` closing on a `Panel` only the root declares. Where
-				// one might, the world is refused.
-				if !world.isMockWorld, !closesOnPlaceSeeingCallersLabel(parameter.property.label, of: frame.variant, from: caller) {
-					twoWaysCallerHandsAnotherDeclaration = true
-				}
 				frame.parameters.append(parameter)
 			}
-		}
-		// Whether a production caller of `variant` hands it, for `label`, the declaration the place it calls reads: a place in the
-		// caller's body, or one a closer in it closes on, with no type declaring `label` on a chain of calls between them. A walk
-		// longer than a bound answers no, which refuses the world rather than walk it whole for every caller.
-		func closesOnPlaceSeeingCallersLabel(_ label: String, of variant: VariantID, from caller: VariantID) -> Bool {
-			guard closingCallers(of: variant).contains(caller), let placeLabel = world.property(of: world.declaration(of: variant))?.label else { return true }
-			var seen: Set<VariantID> = [caller]
-			var pending = callingVariants(of: caller).sorted()
-			while let above = pending.popLast() {
-				guard seen.insert(above).inserted, above != world.rootVariant else { continue }
-				guard seen.count <= 64 else { return false }
-				let declared = Self.labelsDeclared(by: world.declaration(of: above), in: world)
-				if declared.contains(placeLabel) {
-					continue
-				} else if declared.contains(label) {
-					return false
-				}
-				pending.append(contentsOf: callingVariants(of: above).sorted())
-			}
-			return true
 		}
 		// `parameters` of `variant` without the labels its place captures, which its function takes as the captured places'
 		// parameters instead (`capturedParameters(of:)`).
@@ -2796,12 +2687,10 @@ struct NodeRecords: Sendable {
 			if let parameters = twoWaysParametersByVariant[Int(variant)] {
 				return parameters
 			}
-			// A variant whose tree reads from above a label a variant whose body calls it takes as a parameter, and does not
+			// A mock's variant whose tree reads from above a label a variant whose body calls it takes as a parameter, and does not
 			// declare, takes that label too: the variant's one function is declared in the root's body, beside its caller's, so
 			// it reads what each call passes, as the walk's function nested in its caller's reads the caller's parameter
-			// (`Screen6` beneath `Screen5`, which takes the `mark` the `Screen0` a cycle builds again declares). In production
-			// too: a `Screen` function every `Panel` calls takes the `childBuilder` a `Row`'s `Panel` passes, and the `Panel`
-			// function its `_received` function calls takes it in turn, where a capture would read the root's. A caller still
+			// (`Screen6` beneath `Screen5`, which takes the `mark` the `Screen0` a cycle builds again declares). A caller still
 			// being asked answers what it takes so far, so a cycle of callers ends.
 			// The callers are asked from a stack of the variants being asked, in the order a call of each caller in turn would ask
 			// them, so a chain of callers as long as the world deepens no thread's stack (`TwoWaysParametersFrame`).
@@ -3165,12 +3054,6 @@ struct NodeRecords: Sendable {
 			}
 		}
 		try rebindMatesOfClosersWrappedThroughReceivedFunctions()
-		if isBuiltTwoWays, !world.isMockWorld {
-			for variant in 0..<VariantID(world.variantCount) {
-				_ = twoWaysParameters(of: variant)
-			}
-			guard !twoWaysCallerHandsAnotherDeclaration else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
-		}
 		func wrapMatesMadeAgainThroughReceivedFunctions() throws {
 			for parent in [world.rootVariant] + postOrder where isBuiltTwoWays {
 				let parentDeclaration = world.declaration(of: parent)
@@ -3253,56 +3136,14 @@ struct NodeRecords: Sendable {
 					let callsFunctionTakingMates = takesLevel && call.placed.flatMap { placed in
 						cycleVariantIndex[Int(placed)] == nil ? cycleVariantsByConcreteType[world.scope(of: declaration).instantiable.concreteInstantiable]?.first : nil
 					}.map { !mockLoopLevels.takingLevel.contains(world.declaration(of: $0)) } ?? false
-					// A mate the body's own function takes and the body does not build, whose function takes a label the body builds,
-					// is the one the body's caller handed it, which the returned call reads as it is: made again here, the mate's function
-					// would read the body's declaration of that label, such as a `badge` the body builds where the caller's mate reads the
-					// one above. Any other such mate is made again, as before.
-					let takenByBody = Set(parametersOfCall(of: parent).map(\.property.label))
-					let builtByBody = Set(world.edges(from: parentDeclaration))
-					let labelsBuiltByBody = Set(builtByBody.compactMap { world.property(of: $0)?.label })
-					func readsLabelBuiltByBody(_ mate: DeclarationID) -> Bool {
-						cycleVariantsByConcreteType[world.scope(of: mate).instantiable.concreteInstantiable]?.first.map { twoWaysParameters(of: $0).contains { labelsBuiltByBody.contains($0.property.label) } } ?? false
-					}
-					let madeAgain = takesLevel && !callsFunctionTakingMates ? [] : call.madeAgain.filter { mate in
-						mate.member == declaration || builtByBody.contains(mate.member) || !takenByBody.contains(mate.rebound.label) || !readsLabelBuiltByBody(mate.member)
-					}
-					// A mate a production body makes again is handed above, in the tree, from the nearest place of its label on each chain
-					// of calls down to the body, whose function reads that place's declarations. Made again here, its function reads a
-					// label it takes as the body's nearest declaration, and one it captures as the root's. A world where a chain might
-					// differ is refused (`madeAgainMateReadsAsItsPlace(_:reading:taken:from:)`): a `Child` made again in a `Screen`
-					// beneath a `Row` that declares its own `badge` read the root's (graph fuzzer seed 100421), and a `Panel` only the
-					// root and a `Child` declare, made again in a `Screen` beneath a `Row`, was handed the `Row`'s `badge`.
-					let rootNames = makesMatesThroughRootFunctions ? try rootReceivedFunctionNames(of: madeAgain, madeAgainIn: parent) : [:]
-					if !world.isMockWorld {
-						// A mate made again through the root's `_received` function reads the root's declarations, which a walk through the
-						// root's functions checks is the place's (`rootReceivedFunctionNames(of:madeAgainIn:)`).
-						for mate in madeAgain where mate.member != declaration && !builtByBody.contains(mate.member) && (rootNames[mate.member] == nil || receivedFunctionNames[parent]?[mate.member] != nil) {
-							// The labels the function the mate is made again through takes: its place's in the root's body; where the root
-							// places none, each label is judged both ways.
-							let rootPlace = entries[Int(world.rootVariant)].lazy.compactMap { entry -> VariantID? in
-								guard case let .place(placed) = entry, world.declaration(of: placed) == mate.member else { return nil }
-								return placed
-							}.first
-							let taken = rootPlace.map { Set(parametersOfCall(of: $0).map(\.property.label)) }
-							// A mate's own label and its mates' are the loop's, which the function makes again or is handed; so is a member of
-							// any loop's (`loopMemberLabels()`).
-							let declaredByMate = Set(Self.labelsDeclared(by: mate.member, in: world)).union(madeAgain.map(\.rebound.label))
-							for read in world.reads(of: mate.member).lazy.map({ world.read($0) }) where read.channel.readsValueOfLabel {
-								let label = world.text(ofLabel: read.label)
-								guard !declaredByMate.contains(label), !loopMemberLabels().contains(label), labelDeclaredOutsideRoot(label, apartFrom: nil) else { continue }
-								for isTaken in taken.map({ [$0.contains(label)] }) ?? [true, false] {
-									guard madeAgainMateReadsAsItsPlace(mate.rebound.label, reading: label, taken: isTaken, from: parent) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
-								}
-							}
-						}
-					}
+					let madeAgain = takesLevel && !callsFunctionTakingMates ? [] : call.madeAgain
 					// A mate the body wraps through no `_received` function of its own, which the root's body wraps through one,
 					// is made again through the root's: its own function can take its own wrapper as a parameter, which a
 					// rebinding of it would have nothing to pass for, where today's tree calls the root's function, which makes
 					// the root's builders again at its top (graph fuzzer seed 30000495). Only a mate whose label no other
 					// type declares on a chain down to the body: a chain beneath another declaration of it makes that
 					// declaration's mates again, which the root's function would not (`rootReceivedFunctionNames(of:madeAgainIn:)`).
-					var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: rootNames.merging(receivedFunctionNames[parent] ?? [:]) { $1 }, in: world)
+					var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: (makesMatesThroughRootFunctions ? try rootReceivedFunctionNames(of: madeAgain, madeAgainIn: parent) : [:]).merging(receivedFunctionNames[parent] ?? [:]) { $1 }, in: world)
 					// A call of a seam among the mates is made again through its own function, declared where its place is in the body.
 					for (index, (member, _)) in madeAgain.enumerated() where !world.isMockWorld && kinds[Int(member)] == .seamCall {
 						rebindings[index].callsFunctionDeclaredWhereItsPlaceIs = true
