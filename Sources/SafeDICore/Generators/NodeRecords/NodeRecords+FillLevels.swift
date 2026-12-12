@@ -41,14 +41,37 @@ struct FillInnerScopes: Sendable {
 		callingSeam
 	}
 
-	struct Fill: Equatable, Sendable {
+	/// The structs of the calling tree's levels the call's fills read, and the names they read them under: the fills and
+	/// enums, and for each enum whose case returns the called seam's struct, the bindings of the structs it carries
+	/// (`SeamHoles.carriedStruct(at:innerKey:innerScopeName:)`), which the fills' records name. Two paths of the call that
+	/// read equal structs have equal records.
+	var structsRead: StructsRead {
+		StructsRead(
+			fills: fills,
+			enums: enums,
+			carriedStructs: enums.flatMap { scopeEnum in
+				(scopeEnum.carriedInnerScopes ?? []).map { carriedInnerScope in
+					callingSeam.flatMap { $0.seamHoles.carriedStruct(at: $0.callPath, innerKey: scopeEnum.key, innerScopeName: carriedInnerScope.label) }
+				}
+			},
+		)
+	}
+
+	/// What `structsRead` projects.
+	struct StructsRead: Hashable, Sendable {
+		let fills: [Fill]
+		let enums: [Enum]
+		let carriedStructs: [String?]
+	}
+
+	struct Fill: Hashable, Sendable {
 		let caseKey: String
 		/// The key of the fill of the case's first place (`ScopeGenerator.fillKey(of:)`), which the dispatchers' cases name.
 		let fillKey: String
 		let innerScopeParameters: [Field]
 	}
 
-	struct Enum: Equatable, Sendable {
+	struct Enum: Hashable, Sendable {
 		let key: SeamSignature.ScopeEnum.Key
 		let innerScopeName: String?
 		/// `nil` where the call's case returns no struct of the called seam.
@@ -56,7 +79,7 @@ struct FillInnerScopes: Sendable {
 	}
 
 	/// A parameter, compared by its label and type.
-	struct Field: Equatable, Sendable {
+	struct Field: Hashable, Sendable {
 		let label: String
 		let type: TypeDescription
 	}
@@ -69,11 +92,20 @@ struct FillInnerScopes: Sendable {
 	///   built with (`ScopeGenerator.mockBuilders`); `nil` where it has none.
 	/// A call inside a fill of an enclosing call that reaches one of its levels is answered before
 	/// (`PublicMockEnclosingCalls.of(call:in:mockRootHoles:)`).
-	static func ofPublicMockCall(_ call: DeclarationID, in world: some NodeRecordSources & NodeRecordFillFacts, mockRootHoles: SeamHoles?) throws(NodeRecordRefusal) -> FillInnerScopes {
+	/// - Parameter callPath: The path the call is placed at, where it is placed once for each path the tree reaches it
+	///   along (`NodeRecords.placesOfHolesOnSeveralPaths`): each path's call reads the structs its own route binds. `nil`
+	///   reads the shortest path's.
+	static func ofPublicMockCall(_ call: DeclarationID, in world: some NodeRecordSources & NodeRecordFillFacts, mockRootHoles: SeamHoles?, callPath: [Property]?) throws(NodeRecordRefusal) -> FillInnerScopes {
 		guard let mockRootHoles else {
 			return levelsTakingNoStruct(of: world.scope(of: call))
 		}
-		return Self.levels(of: world.scope(of: call), callPath: Self.shortestPath(to: call, in: world), seamHoles: mockRootHoles)
+		return ofPublicMockCall(call, in: world, holdingHoles: mockRootHoles, callPath: callPath)
+	}
+
+	/// The levels of `call`, a call of another module's public mock in a world whose public mock root's tree holds
+	/// `mockRootHoles`, read at `callPath` as `ofPublicMockCall(_:in:mockRootHoles:callPath:)` reads them.
+	static func ofPublicMockCall(_ call: DeclarationID, in world: some NodeRecordSources & NodeRecordFillFacts, holdingHoles mockRootHoles: SeamHoles, callPath: [Property]?) -> FillInnerScopes {
+		levels(of: world.scope(of: call), callPath: callPath ?? shortestPath(to: call, in: world), seamHoles: mockRootHoles)
 	}
 
 	/// The inner scope levels of `call`, a node of `world` whose construction fills a builder of the seam it calls.
