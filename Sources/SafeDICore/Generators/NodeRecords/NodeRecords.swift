@@ -3411,7 +3411,21 @@ struct NodeRecords: Sendable {
 			var children = [GeneratedCode]()
 			// A place that captures labels binds them first, of the place its function returned to or entered.
 			if cycleVariantIndex[Int(variant)] != nil, let captured = capturedParameters(of: variant) {
-				for place in Self.capturedLabelBindings(of: captured, declaredBy: world.declaration(of: variant), in: world) {
+				// A call of a member that captures the label is handed what this place holds, not the local
+				// (`capturedValuesHanded(reads:captured:byCallerCapturing:building:from:in:)`), so only the body's own receives
+				// and the trees of its other children read the local.
+				let declaration = world.declaration(of: variant)
+				var labelsReadInBody = Set(Self.labelsReceived(by: declaration, in: world))
+				for (child, callee) in zip(world.edges(from: declaration), world.calls(of: variant)) {
+					let handedPlaces = cycleVariantIndex[Int(callee)] != nil ? Set((capturedParameters(of: callee) ?? []).map(\.property.label)) : []
+					for read in world.reads(of: child) {
+						let label = world.text(ofLabel: world.read(read).label)
+						if !handedPlaces.contains(label) {
+							labelsReadInBody.insert(label)
+						}
+					}
+				}
+				for place in Self.capturedLabelBindings(of: captured, declaredBy: declaration, readInBody: labelsReadInBody, in: world) {
 					children.append(.indented(place, by: indentation))
 				}
 			}
