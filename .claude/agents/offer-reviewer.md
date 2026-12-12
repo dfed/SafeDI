@@ -31,7 +31,7 @@ Answer each question with yes, no, or does not apply, and one sentence of eviden
    - the claim names a seed that already reproduces it, and for a fix says which oracle fails on that seed with the fix reverted; or
    - the claim gives a reason that section allows: the macro rejects the shape, the corpus cannot compile its spelling, or an oracle's scope leaves it out.
    Check the claim against the diff. A named seed with no oracle and no corpus is not a claim. A reason that section does not list is not a reason. Docs, diagnostic wording, tests and CI need nothing.
-2. **Values against the last release.** Does the change alter a value, or the order of creation, that generated code produces on a graph the last release compiled? If so, the change must show the last release's output on that graph beside its own, and where they differ, say why the new value is right. A difference shown against an older release alone does not answer this.
+2. **Values.** Does the change alter a value, or the order of creation, that generated code produces? If the change shows that its graphs' values equal the comparison release's in both modes (the release its tests and the fuzzer's base comparison compare with), this passes with no further run. Only a change that asks to accept a value that differs from the comparison release must also show the newest release's output on that graph beside its own, and say why the new value is right.
 3. **Every changed line runs.** For each added or changed line under `Sources/` and `Plugins/`, is there a test in the change, or already in the tree, whose input reaches it? Name the test for each new branch. A branch the author calls unreachable must be removed, or come with the failing test or the file and line of the rejection that proves it.
 4. **Growth.** Does the change add a loop, a walk, a memo key, a collection or a recursion in the generator? If so, it names what the work grows with, and adds a growth row in `Scripts/generate-time-check.py` or a counted step with a test that fails when the work grows faster. Work per root, seam or mock root that walks the world beneath it fails. No growth row's limit rises and no debt is added.
 5. **Determinism.** Does any order of a `Set`, a `Dictionary` or a task group reach output, a diagnostic or a choice among candidates?
@@ -49,7 +49,7 @@ head: <full commit>
 base: <full commit>
 lines under Sources and Plugins: <added> added, <removed> removed
 1 fuzzer: yes | no | does not apply - <evidence>
-2 values against the last release: ...
+2 values: ...
 3 every changed line runs: ...
 4 growth: ...
 5 determinism: ...
