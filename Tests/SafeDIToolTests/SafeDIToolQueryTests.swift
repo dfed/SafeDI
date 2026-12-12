@@ -4655,6 +4655,38 @@ struct SafeDIToolQueryTests: ~Copyable {
 		""", "Unexpected output \(output?.formatted ?? "")")
 	}
 
+	#if os(Linux)
+		@Test
+		@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+		func query_finishesEveryRun_whenFourPublicMockWorldQueriesRunFiftyTimesInParallel() async throws {
+			// Swift 6.2.3 on Linux spun forever in `AsyncStream._Storage.next()`, in `removeFirst()` asking
+			// `swift_getGenericMetadata`, where generation drained a stream after `finish()`; a work count is no evidence
+			// that nothing hangs, so these queries run side by side, two hundred at once, and the test ends only if every
+			// run does.
+			try await withThrowingTaskGroup(of: Void.self) { group in
+				for _ in 0..<50 {
+					group.addTask {
+						var tests = try SafeDIToolQueryTests()
+						try await tests.query_readsPublicMockRootFromItsWorld_whenTwinClosesCycleAroundLabelItsFunctionReceivesInTwoForms()
+					}
+					group.addTask {
+						var tests = try SafeDIToolQueryTests()
+						try await tests.query_readsPublicMockRootFromItsWorld_whenTypeThatGeneratesItsDependencyTreeHasPlace()
+					}
+					group.addTask {
+						var tests = try SafeDIToolQueryTests()
+						try await tests.query_readsPublicMockRootFromItsWorld_whenItBuildsAnotherModulesPublicMockReadFromModuleInfo()
+					}
+					group.addTask {
+						var tests = try SafeDIToolQueryTests()
+						try await tests.query_namesPublicMockRootFromWorld_whenSendableInstantiatorOnCycleIsAboveUnfulfilledDependency()
+					}
+				}
+				try await group.waitForAll()
+			}
+		}
+	#endif
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

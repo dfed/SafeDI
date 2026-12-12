@@ -207,6 +207,21 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	}
 
 	@Test
+	mutating func generate_writesTheSameBytesOnEveryRun_whenTwentyMockRootsShareChainAndCallPublicMockFillingItsPlaces() async throws {
+		// Twenty roots lowered in parallel, which share a chain and a call of another module's public mock, so the first
+		// root's spelled fills are stored for the others and every root's lowering finishes in its own order: what the
+		// lowerings return is joined in the roots' order, so no run's bytes depend on which finished first.
+		let modules = Self.rootsSharingChainAndCallingPublicMock.modules(20, 3)
+		var outputs = [[String: [String: String]]]()
+		for _ in 0..<20 {
+			let (generated, _) = try await generatedFilesAndTreeSkips(of: modules, leavesTreesUnbuilt: true)
+			outputs.append(generated)
+		}
+		#expect(outputs.allSatisfy { $0 == outputs[0] })
+		#expect(outputs[0]["App"]?.isEmpty == false)
+	}
+
+	@Test
 	mutating func generate_generatesWhatTheTreeGeneratesInEveryFileOrder_whenPublicMockLeftUnbuiltMakesTwentyOmittingCalls() async throws {
 		// Twenty calls, each of whose tiers omits a parameter of its own label, so the public mock takes twenty
 		// parameters on no tier, in its tree's order, whatever order the files declaring the callees are read in.
