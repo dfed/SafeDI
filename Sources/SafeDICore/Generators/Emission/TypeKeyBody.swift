@@ -469,6 +469,10 @@ struct TypeKeyLayout {
 	var cycleArgumentsByCloser = [CallSite: [String: PlaceRead]]()
 	/// The labels each body's function reads and does not bind, in the order it first reads them.
 	var reads = [[String]]()
+	/// The labels of each body's reads that some read inside it reads a value of: a read whose source is no `nil`
+	/// (`ArgumentSource.nil`), as a receive only if available of a type no declaration above it gives is not. One set per
+	/// body, a subset of its `reads`, filled in the pass that settles them (`GenerationWork.Step.settlingValueReadsOfViews`).
+	var valueReads = [Set<String>]()
 	/// The labels of each body's reads that some read inside it requires a value of.
 	var requiredReads = [Set<String>]()
 	/// For each body, a declaration outside it each label it reads resolves to, `.none` where every such read is `nil`:
