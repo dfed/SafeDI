@@ -10900,6 +10900,81 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		""")
 	}
 
+	/// The shape of `mock_entersRootsLoopFunctionFromRootsPlaces_whenAnotherBodyAlsoBuildsMemberOfAnotherTypeThanRoot`,
+	/// whose root `T3` is given a builder for its `t8Builder` that counts its calls. A `T2` that the `T4` of the root’s `T8`
+	/// builds repeats no type above it in the root’s tree, so 2.4.5 builds it from the root’s own field, and the `T8` that
+	/// its `T3` builds reads that `T3`’s own `t8Builder` field: the root’s builder of `T8` runs once, for the root’s `T8`.
+	/// Handed the places `T8`’s tree entered, the `T2` re-entered the root’s place of `T8` and ran the root’s builder again.
+	@Test
+	mutating func mock_readsOwnFieldOfMemberBuiltBeneathRebindingOfRootsLoop_whenRebindingBodyIsOfAnotherTypeThanRoot() async throws {
+		let fixture = [
+			"Counter.swift": """
+			public enum RootPlaceCount {
+			    nonisolated(unsafe) public static var value = 0
+			}
+			""",
+			"T2.swift": """
+			@Instantiable
+			public final class T2: Instantiable {
+			    public init(t4Builder: Instantiator<T4>, t3Builder: Instantiator<T3>) { self.t4Builder = t4Builder; self.t3Builder = t3Builder }
+			    @Instantiated let t4Builder: Instantiator<T4>
+			    @Instantiated let t3Builder: Instantiator<T3>
+			}
+			""",
+			"T3.swift": """
+			@Instantiable(generateMock: true)
+			public final class T3: Instantiable {
+			    public init(t2Builder: Instantiator<T2>, t8Builder: Instantiator<T8>) { self.t2Builder = t2Builder; self.t8Builder = t8Builder }
+			    @Instantiated let t2Builder: Instantiator<T2>
+			    @Instantiated let t8Builder: Instantiator<T8>
+			}
+			""",
+			"T4.swift": """
+			@Instantiable(generateMock: true)
+			public final class T4: Instantiable {
+			    public init(t3: T3?, t2Builder: Instantiator<T2>, t8Builder: Instantiator<T8>) { self.t3 = t3; self.t2Builder = t2Builder; self.t8Builder = t8Builder }
+			    @Received(onlyIfAvailable: true) let t3: T3?
+			    @Received let t2Builder: Instantiator<T2>
+			    @Received let t8Builder: Instantiator<T8>
+			}
+			""",
+			"T8.swift": """
+			@Instantiable
+			public final class T8: Instantiable {
+			    public init(t3Builder: Instantiator<T3>, t4Builder: Instantiator<T4>) { self.t3Builder = t3Builder; self.t4Builder = t4Builder }
+			    @Instantiated let t3Builder: Instantiator<T3>
+			    @Instantiated let t4Builder: Instantiator<T4>
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		let mockRootReports = reports.filter(\.isMockRoot)
+		#expect(mockRootReports.count == 2 && mockRootReports.allSatisfy(\.isLaidOutFromNodeRecords))
+		let paths = [
+			".t8Builder.instantiate().t4Builder.instantiate().t2Builder.instantiate().t3Builder.instantiate().t8Builder.instantiate()",
+			".t2Builder.instantiate().t3Builder.instantiate().t8Builder.instantiate()",
+		]
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: paths.map { path in
+				DifferentialValueProbe(name: "calls of the root’s builder of T8 by \(path)", expression: "{ RootPlaceCount.value = 0; _ = T3.mock(safeDIOverrides: .init(t8Builder: T8.SafeDIMockConfiguration({ t3Builder, t4Builder in RootPlaceCount.value += 1; return T8(t3Builder: t3Builder, t4Builder: t4Builder) })))\(path); return RootPlaceCount.value }()")
+			},
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		// The root’s builder of `T8` runs for the root’s own `T8` alone.
+		#expect(description == """
+		probe calls of the root’s builder of T8 by .t8Builder.instantiate().t4Builder.instantiate().t2Builder.instantiate().t3Builder.instantiate().t8Builder.instantiate()
+		Int 1
+		probe calls of the root’s builder of T8 by .t2Builder.instantiate().t3Builder.instantiate().t8Builder.instantiate()
+		Int 0
+
+		""")
+	}
+
 	@Test
 	mutating func mock_keepsOtherLoopsFieldNonOptional_whenEveryLevelOfHomesOtherLoopBuildsMemberUnderItsLabel() async throws {
 		let fixture = [

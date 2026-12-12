@@ -860,6 +860,10 @@ struct GraphFuzzerPublicMockDraw {
 			var sharedCallRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockSharedCallCallerFormsRandomSeedMask)
 			drawCallerValueFormsOfSharedCall(random: &sharedCallRandom)
 		}
+		if Self.drawsRootLoopMemberOfAnotherTypeReboundBelow {
+			var rootLoopPlacesRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockRootLoopPlacesRandomSeedMask)
+			drawRootLoopMemberOfAnotherTypeReboundBelow(random: &rootLoopPlacesRandom)
+		}
 	}
 
 	/// The files of the graph, each beginning with its module's marker: as drawn, or, for the known-right path of the
@@ -1057,6 +1061,12 @@ struct GraphFuzzerPublicMockDraw {
 	/// Whether the draw adds `drawCallerValueFormsOfSharedCall`'s types. The corpus draws none, so that its pins stand;
 	/// `SafeDIToolGraphFuzzerSharedCallCallerFormsTests` switches it on for the seeds it names.
 	@TaskLocal static var drawsCallerValueFormsOfSharedCall = false
+	/// Draws only a mock root's loop of builders whose member of another type than the root a body below the root rebinds
+	/// (`drawRootLoopMemberOfAnotherTypeReboundBelow`), where `drawsRootLoopMemberOfAnotherTypeReboundBelow` is on.
+	static let publicMockRootLoopPlacesRandomSeedMask: UInt64 = 0x7075626D6B726C70
+	/// Whether the draw adds `drawRootLoopMemberOfAnotherTypeReboundBelow`'s types. The corpus draws none, so that its pins
+	/// stand; `SafeDIToolGraphFuzzerRootLoopPlacesDrawTests` switches it on for the seeds it names.
+	@TaskLocal static var drawsRootLoopMemberOfAnotherTypeReboundBelow = false
 	/// What begins the comment in `T6`'s file that holds its hand-written caller's call, after the caller's module:
 	/// `// publicMockCaller in FuzzOther: S1_T6.mock(s1_HoleBuilder: …)`. `GraphFuzzerOracle.addingPublicMockCallers` reads it.
 	static let publicMockCallerMarker = "// publicMockCaller in "
@@ -2481,6 +2491,58 @@ struct GraphFuzzerPublicMockDraw {
 		let roots = valueRootFirst ? [valueRoot, lazyRoot] : [lazyRoot, valueRoot]
 		files.append(File(module: .seamModule, declarations: [protocolDeclaration(apiName), Self.renderer(of: call)]))
 		files.append(File(module: consumerModule, declarations: roots.map(Self.renderer(of:)) + [Self.renderer(of: live), Self.renderer(of: InstantiableClass(name: tokenName, conformances: conformances))]))
+	}
+
+	/// A mock root's loop of builders whose member of another type than the root a body below the root rebinds, in three
+	/// graphs in five: `PlacesT3` and `PlacesT4` generate mocks; `PlacesT3` builds `placesT2Builder` and `placesT8Builder`,
+	/// `PlacesT2` builds `PlacesT4` and `PlacesT3`, `PlacesT8` builds `PlacesT3` and `PlacesT4`, and `PlacesT4` receives
+	/// `placesT2Builder` and `placesT8Builder`, and, seven draws in ten, `placesT3` only if available. So `PlacesT3`'s mock
+	/// is home to the loop of `PlacesT2` and `PlacesT8`, and `PlacesT8`'s body rebinds `placesT2Builder`: a `PlacesT2` repeats
+	/// no type above it in the root's tree, so 2.4.5 builds it from the root's own field, and the `PlacesT8` its `PlacesT3`
+	/// builds reads that `PlacesT3`'s own field, not the root's place the path entered. Each type's properties are in an
+	/// order of its own. Every roll is made before any is read.
+	private mutating func drawRootLoopMemberOfAnotherTypeReboundBelow(random: inout GraphFuzzerRandomNumberGenerator) {
+		let drawsShape = random.percentChance(60)
+		let consumerModuleRoll = random.integer(in: 0...1)
+		let t4ReceivesT3 = random.percentChance(70)
+		let swapsT2 = random.percentChance(50)
+		let swapsT3 = random.percentChance(50)
+		let swapsT8 = random.percentChance(50)
+		var t4OrderRolls = [Int]()
+		for index in 0..<3 {
+			t4OrderRolls.append(random.integer(in: 0...index))
+		}
+		let consumerModules = consumerModules
+		guard drawsShape, !consumerModules.isEmpty, !hasDifferingMockCondition else { return }
+		let consumerModule = consumerModules[consumerModuleRoll % consumerModules.count]
+		let conformances = isSendableGraph ? ["@unchecked Sendable"] : []
+		func type(_ suffix: String, generatesMock: Bool, properties: [Property]) -> InstantiableClass {
+			var declaration = InstantiableClass(name: name("Places\(suffix)"), conformances: conformances)
+			if generatesMock {
+				declaration.mockGeneration = "true"
+			}
+			declaration.properties = properties
+			return declaration
+		}
+		func builder(_ attribute: String, of suffix: String) -> Property {
+			Property(attribute: attribute, label: "places\(suffix)Builder", type: "Instantiator<\(name("Places\(suffix)"))>")
+		}
+		func ordered(_ properties: [Property], swapped: Bool) -> [Property] {
+			swapped ? properties.reversed() : properties
+		}
+		var t4Properties = [builder("@Received", of: "T2"), builder("@Received", of: "T8")]
+		if t4ReceivesT3 {
+			t4Properties.append(Property(attribute: "@Received(onlyIfAvailable: true)", label: "placesT3", type: "\(name("PlacesT3"))?"))
+		}
+		for index in t4Properties.indices.reversed() {
+			t4Properties.swapAt(index, t4OrderRolls[index] % (index + 1))
+		}
+		files.append(File(module: consumerModule, declarations: [
+			Self.renderer(of: type("T2", generatesMock: false, properties: ordered([builder("@Instantiated", of: "T4"), builder("@Instantiated", of: "T3")], swapped: swapsT2))),
+			Self.renderer(of: type("T3", generatesMock: true, properties: ordered([builder("@Instantiated", of: "T2"), builder("@Instantiated", of: "T8")], swapped: swapsT3))),
+			Self.renderer(of: type("T8", generatesMock: false, properties: ordered([builder("@Instantiated", of: "T3"), builder("@Instantiated", of: "T4")], swapped: swapsT8))),
+			Self.renderer(of: type("T4", generatesMock: true, properties: t4Properties)),
+		]))
 	}
 
 	/// A place inside a public mock's fill, in two graphs in five: `PlaceInFillInner`, a `.public` type of the module
