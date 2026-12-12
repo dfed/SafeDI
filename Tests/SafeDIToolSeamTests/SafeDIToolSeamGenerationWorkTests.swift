@@ -356,6 +356,37 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsFillOfCalledSeamInOwnComponent_whenSeamBuildsTheFillingTypeItself() async throws {
+		// `App`'s seam `Home` calls `Feature`'s seam `Hole`, whose place `held` `App`'s `Fill` fills, and builds a `Fill` of
+		// its own: its own trees reach `Fill`, so the walk answers at `Home`'s component and visits no seam beneath it.
+		let feature = [
+			"public protocol Held {}",
+			seamFixtureType(named: "Hole", isSeam: true, declarations: ["@Instantiated let held: any Held"]),
+		]
+		let app = [
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home: Home"]),
+			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Fill", fulfilling: "Held", declarations: []),
+			seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let fill: Fill", "@Instantiated let hole: Hole"]),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			_ = try await executeSafeDIToolMultiModuleTest(
+				modules: SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app),
+				integration: .moduleInfo,
+				compileVerification: .recordingIssues,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		continuation.finish()
+		var visited = [Int]()
+		for await generationWork in stream where generationWork.step == .findingFillsBeneathCalledSeams {
+			visited.append(generationWork.elementCount)
+		}
+		#expect(visited == [1])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_settlesSeam_whenTypeFillingPlaceOfAnotherModulesSeamItCallsBuildsItAgain() async throws {
 		// `App`'s seam `Home` calls `Feature`'s seam `Hole`, whose place `held` `App`'s `Fill` fills with a tree that builds
 		// `Home` again through an instantiator: the seams beneath `Hole` lead back into `Home`'s own component, which is placed
