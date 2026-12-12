@@ -1275,6 +1275,13 @@ struct NodeRecords: Sendable {
 		// call that closes on it declares as the function's parameter, typed by those forms, also where no call answers it
 		// (`joiningLabelsNoCallAnswers(to:of:in:)`).
 		var followedLabelsReceived = [[String: Set<Property>]](repeating: [:], count: followedLabels.isEmpty ? 0 : world.variantCount)
+		// The declaration a place sees under `label` as `callee`'s tree reads it: one that provides no form the tree receives
+		// under that label (a `T6?` named `t6` beside a receive of `t6: T4?`) answers nothing, as the walk finds nothing there.
+		func formReceived(of nearest: NearestDeclaration?, labeled label: String, by callee: VariantID) -> Property? {
+			nearest?.property.flatMap { property in
+				followedLabelsReceived[Int(callee)][label, default: []].contains(where: { ScopeGenerator.provides(property, aFormReadBy: $0) }) ? property : nil
+			}
+		}
 		// The forms of the followed labels each declaration's scope declares for the places it builds (an instantiated child,
 		// a forwarded property, an alias), which answer those places' receives inside its body. Filled once per declaration
 		// as the walk first merges a child into one of its places.
@@ -1461,7 +1468,7 @@ struct NodeRecords: Sendable {
 						if enteredSlots != nil, nearestDeclarations[.firstCall(of: callee)] != nil, !followedLabelsReceived[Int(callee)].isEmpty, top.variant != world.rootVariant, walkParent[Int(callee)] != world.rootVariant {
 							nearestDeclarations[.laterPlace(inBodyOf: top.variant, entry: stack[stack.count - 1].entries.count)] = top.nearestFollowedDeclarations
 							let seenFirst = nearestDeclarations[.firstCall(of: callee)] ?? [:]
-							for label in followedLabelsReceived[Int(callee)].keys where seenFirst[label]?.property != top.nearestFollowedDeclarations[label]?.property {
+							for label in followedLabelsReceived[Int(callee)].keys where formReceived(of: seenFirst[label], labeled: label, by: callee) != formReceived(of: top.nearestFollowedDeclarations[label], labeled: label, by: callee) {
 								labelsOnlyLaterCallsDeclare[Int(callee)].insert(label)
 							}
 						}
@@ -3354,7 +3361,7 @@ struct NodeRecords: Sendable {
 			var argumentsRead = [PlaceRead]()
 			// A label the callee takes under the name the mock root binds its wrapper apart (`cycleParameters(of:)`) is passed
 			// under that name.
-			for label in followedLabelsReceived[Int(callee)].keys.sorted() where seen[label]?.property != seenFirst[label]?.property {
+			for label in followedLabelsReceived[Int(callee)].keys.sorted() where formReceived(of: seen[label], labeled: label, by: callee) != formReceived(of: seenFirst[label], labeled: label, by: callee) {
 				let name = parameters.contains(label) ? label : mockNamesReadApart.wrapperArgumentNames[Int(callee)].filter { $0.key.label == label && parameters.contains($0.value) }.map(\.value).min()
 				guard let name,
 				      let firstArgument = cycleArguments(of: callee, holding: instancePropertiesAtCall[Int(callee)], at: .firstCall(of: callee), inBodyOf: walkParent[Int(callee)]).first(where: { $0.label == name }),
