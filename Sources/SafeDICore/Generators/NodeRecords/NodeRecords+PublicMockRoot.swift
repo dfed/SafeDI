@@ -103,6 +103,27 @@ extension NodeRecords {
 		return record
 	}
 
+	/// `record`, a public mock's construction (`publicMockConstruction(of:instantiable:usesMockInitializer:builderValue:)`)
+	/// of a node whose place may be entered left out, reading, where `isLeftOut` holds, each of `fieldArguments` as a
+	/// construction with no configuration reads it (its type's default provider, else `nil`, which the construction
+	/// function leaves to the initializer's default) and no builder, else what the configuration holds. Each build
+	/// evaluates the defaults again, as 2.4.5's walk does.
+	static func publicMockConstruction(of record: BuiltPlaceRecord, readingDefaultsWhere isLeftOut: ValuePath, fieldArguments: [(position: Int, argument: Initializer.Argument)], instantiable: Instantiable, usesMockInitializer: Bool) -> BuiltPlaceRecord {
+		var record = record
+		let construction = ScopeGenerator.MockConstruction(instantiable: instantiable, useMockInitializer: usesMockInitializer, builderTypesDeclaredEscaping: [])
+		func readingDefaultWhereLeftOut(_ value: ValuePath?, default defaultValue: String) -> ValuePath? {
+			value.map { .spliced([.value(isLeftOut), .text(" ? \(defaultValue) : "), .value($0)]) }
+		}
+		for (position, argument) in fieldArguments {
+			let hasProvider = construction.defaultParameters.first { $0.label == argument.label }
+				.map { MockLowering.DefaultField(of: $0, handWrittenMockDefaultParameters: []).hasPublicProvider } ?? false
+			record.argumentValues[position] = readingDefaultWhereLeftOut(record.argumentValues[position], default: hasProvider ? MockLowering.publicProviderRead(of: instantiable.concreteInstantiable, label: argument.label) : "nil")
+		}
+		let builderPosition = record.arguments.count - 1
+		record.argumentValues[builderPosition] = readingDefaultWhereLeftOut(record.argumentValues[builderPosition], default: "nil")
+		return record
+	}
+
 	/// The alternative a child a public mock's root promotes tries before every other: the value `mock()` takes for it,
 	/// under `name`, of `type`'s optional form.
 	static func publicMockPromotedAlternative(named name: String, of type: TypeDescription) -> ConstructionAlternative {
