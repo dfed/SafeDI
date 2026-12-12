@@ -1299,15 +1299,16 @@ def shape_receives_no_declaration_answers(depth, labels=20):
     of `depth` screens, each instantiating the next and receiving every label only if available as another type, which
     no declaration provides, so every call down the chain hands each read none."""
     source = "import SafeDI\n\n"
-    root = [("@Instantiated", f"mark{label}", f"Mark{label}") for label in range(labels)] + [("@Instantiated", "screen0", "Screen0")]
+    root = [("@Instantiated", f"mark{label}", f"Mark{label}") for label in range(labels)] + [("@Instantiated", "screen00000", "Screen00000")]
     source += declaration("@Instantiable(isRoot: true)", "Root", root)
     for label in range(labels):
         source += declaration("@Instantiable", f"Mark{label}", [])
         source += f"public final class Missing{label} {{}}\n\n"
+    # Five digits in every screen's name, so that the larger graph's names are no longer than the smaller one's.
     for screen in range(depth):
-        properties = [("@Instantiated", f"screen{screen + 1}", f"Screen{screen + 1}")] if screen + 1 < depth else []
+        properties = [("@Instantiated", f"screen{screen + 1:05d}", f"Screen{screen + 1:05d}")] if screen + 1 < depth else []
         properties += [("@Received(onlyIfAvailable: true)", f"mark{label}", f"Missing{label}?") for label in range(labels)]
-        source += declaration("@Instantiable", f"Screen{screen}", properties)
+        source += declaration("@Instantiable", f"Screen{screen:05d}", properties)
     return [("App", [], source)]
 
 
