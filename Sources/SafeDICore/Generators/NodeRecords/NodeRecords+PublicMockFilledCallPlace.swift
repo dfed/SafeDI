@@ -285,6 +285,12 @@ extension NodeRecords {
 		for declaration in records.callerReadDeclarations where !reads.contains(where: { $0.label == declaration.label }) {
 			reads.append(PlaceRead(argumentLabel: declaration.label, label: declaration.label, property: declaration, source: .binding(label: declaration.label)))
 		}
+		// And what each fill captures of the caller's scope, as a seam call's place reads it (`FilledCallRecords.callerReads`):
+		// a function that holds the call takes or captures each, so one written where another declaration of the label is
+		// nearest is not shared by calls whose callers hold different ones.
+		for read in FilledCallRecords.callerReads(of: records.fills) where !reads.contains(where: { $0.label == read.label }) {
+			reads.append(read)
+		}
 		// A fill whose tree builds this call again declares it in its place, naming the call's level functions rather than
 		// declaring its fills again, and naming no guard, as 2.4.5 writes it (`TypeKeyLayout.reenteredCalls`).
 		var reenteredRecord = record

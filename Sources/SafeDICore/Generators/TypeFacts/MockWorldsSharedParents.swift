@@ -299,7 +299,7 @@ final class MockWorldSharedParents {
 	}
 
 	/// Whether some declaration above the shared declaration `node`, on a path by which the world reaches it, other than
-	/// `node` itself, is built in a `@Sendable` function, as `NodeRecords.reachedInsideSendableFunctionAnswers(in:)` answers
+	/// `node` itself, is built in a `@Sendable` function, as `NodeRecords.reachedInsideAnswers(in:)` answers
 	/// a world built whole: the shared graph alone lacks the world's own declarations above its frontiers. Only a world whose
 	/// shared graph answers no is asked (`MockWorldsRowWorld.isReachedInsideSendableFunction(_:)`), and the shared graph's
 	/// answer covers every shared declaration above `node`, so only a top parent of `node` or of a shared declaration above
@@ -354,12 +354,12 @@ final class MockWorldSharedParents {
 		}
 	}
 
-	/// The top graph's own answers of `NodeRecords.reachedInsideSendableFunctionAnswers(in:)`, folded once for the world.
+	/// The top graph's own answers of `NodeRecords.reachedInsideAnswers(in:)`, folded once for the world.
 	private func topReachedInsideSendableFunction() -> [Bool] {
 		if let topReachedInsideSendableFunctionAnswers {
 			return topReachedInsideSendableFunctionAnswers
 		}
-		let answers = NodeRecords.reachedInsideSendableFunctionAnswers(in: topGraph)
+		let answers = NodeRecords.reachedInsideAnswers(in: topGraph).sendableFunction
 		topReachedInsideSendableFunctionAnswers = answers
 		return answers
 	}
