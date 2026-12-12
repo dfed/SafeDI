@@ -2130,7 +2130,10 @@ struct NodeRecords: Sendable {
 					guard read.label >= 0, let cell = table.cell(of: variant, at: position), let property = propertyOfCell[cell] else { continue }
 					let label = world.text(ofLabel: read.label)
 					guard !labelsMadeAgain.contains(label) else { continue }
-					let typeDescription = table.takesOptionalParameter(cell) && !property.typeDescription.isOptional ? TypeDescription.optional(property.typeDescription) : property.typeDescription
+					// A read only if available takes the optional form, as its receive does, whatever its calls pass: the mock root's
+					// value of such a label is its optional override (renameOfRenameBuiltBeforeItsFulfillingRename's `Relay`).
+					let isReadOnlyIfAvailable = read.channel == .optionalValue || read.channel == .optional
+					let typeDescription = (table.takesOptionalParameter(cell) || isReadOnlyIfAvailable) && !property.typeDescription.isOptional ? TypeDescription.optional(property.typeDescription) : property.typeDescription
 					// A label a receive beneath reads under a name apart the mock root binds (`takingAutoclosureBindingsNamedApart`)
 					// is passed on under that name, so the parameter takes it.
 					let name = namesApartOfReceives[label]?.label ?? label
