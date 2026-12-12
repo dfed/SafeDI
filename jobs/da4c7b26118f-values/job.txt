@@ -1,0 +1,8 @@
+kind values
+candidate da4c7b26118ff46e4bb855ffb4b559583d803d0f
+line 2fdaf2df40adf64578b0ef603d9fae00edec3329
+limit 5400
+inputs regression-inputs-b39fab68eb1f.tgz b39fab68eb1f17fcdbb4ce0449901f1bd3ff187fea0217a2956e7923427f69d3
+kit kit-data.tgz 2d81518ac04127650cea9f80a9ce749c2ae07a07b62a83877c6951229fcc1dda
+cache on
+asked 2026-12-11T16:24:14Z
