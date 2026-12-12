@@ -436,7 +436,14 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 
 	func callerTableOfOneFunctionPerTypeAndFamily(solved: TypeFactsCycleFunctionParameters?) -> TypeFactsCallerTable {
 		let closingEdges = cycleFacts.map { solved ?? cycleFunctionParameters(in: $0) }?.closingEdges ?? []
-		return callerTable(over: .oneFunctionPerTypeAndFamily(of: self), closingEdges: closingEdges)
+		var functions = TypeFactsCallerFunctions.oneFunctionPerTypeAndFamily(of: self)
+		if hasRoot {
+			// The mock root’s own variant is no builder function: its body answers its reads (until the table keys it apart itself).
+			var functionOfVariant = functions.functionOfVariant
+			functionOfVariant[Int(rootVariant(0))] = Int32(functions.count)
+			functions = TypeFactsCallerFunctions(functionOfVariant: functionOfVariant, count: functions.count + 1)
+		}
+		return callerTable(over: functions, closingEdges: closingEdges)
 	}
 
 	var loopsOfBuilders: TypeFactsGraph? {
