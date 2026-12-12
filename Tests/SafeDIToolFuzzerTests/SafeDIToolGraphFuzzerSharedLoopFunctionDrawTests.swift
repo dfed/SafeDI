@@ -19,181 +19,119 @@
 // SOFTWARE.
 
 import Foundation
-import SafeDICore
+import Foundation
 import Testing
 @testable import SafeDIToolTestSupport
 
-/// The base corpus's draw of a production root whose two builders share one loop function
-/// (`addingRootBuildersSharingOneLoopFunction`). `ShareT6` reads `shareT3Alias` only if available, which at the loop
-/// sibling `ShareT4` resolves otherwise, so the root's first layout is refused and its body is laid out again, nested,
-/// as 2.4.5 nests it. The corpora draw no `ShareRoot` (`drawsRootBuildersSharingOneLoopFunction`), so these tests switch
-/// the draw on.
+/// The "root builders sharing one loop function" draw (`GraphFuzzerSharedLoopFunctionDraw`): a production root whose
+/// builders of one loop share one function, judged by `GraphFuzzerSharedLoopFunctionOracle`.
 struct SafeDIToolGraphFuzzerSharedLoopFunctionDrawTests {
 	@Test
-	func baseCorpus_drawsRootBuildersSharingOneLoopFunction_inPinnedNumberOfGraphsOfEachOrder() {
-		// The draw is deterministic, so a change in its share is a reviewed diff. Every base corpus graph draws the root
-		// where the draw is on; the order of its two builders is drawn.
-		var t1BuilderFirst = 0
-		var t5BuilderFirst = 0
-		for seed in UInt64(0)..<30 {
-			let source = Self.drawnFiles(ofSeed: seed).values.joined()
-			if source.contains("public init(shareT1Builder") {
-				t1BuilderFirst += 1
-			} else if source.contains("public init(shareT5Builder") {
-				t5BuilderFirst += 1
-			}
+	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
+		for seed in UInt64(0)..<Self.floorSeedCount {
+			let first = GraphFuzzerSharedLoopFunctionDraw.draw(seed: seed)
+			let second = GraphFuzzerSharedLoopFunctionDraw.draw(seed: seed)
+			#expect(first == second, "Seed \(seed)")
+			#expect(GraphFuzzerSharedLoopFunctionDraw.files(of: first) == GraphFuzzerSharedLoopFunctionDraw.files(of: second), "Seed \(seed)")
 		}
-		#expect(t1BuilderFirst == 16)
-		#expect(t5BuilderFirst == 14)
-	}
-
-	@Test(arguments: [UInt64(0), 1])
-	func generate_buildsBothRootBuildersWithOneNestedFunction_whenTwoRootBuildersShareOneLoopFunction(seed: UInt64) async throws {
-		// Seed 0 declares `shareT1Builder` first and seed 1 `shareT5Builder`. The root's first layout finds `ShareT6`'s read
-		// of `shareT3Alias` resolving otherwise at the loop sibling `ShareT4`; laid out again, nested, both builders call one
-		// function, and `ShareT6` reads the `shareT3` its `ShareT5` forwards, as 2.4.5 does. The line before the retry
-		// (45ff0b354) refuses both roots ("production root tree (kind notLaidOut)"), so the generation throws. The output
-		// is compared whether or not compile checks run.
-		var filesToDelete = [URL]()
-		defer { for file in filesToDelete {
-			try? FileManager.default.removeItem(at: file)
-		} }
-		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.drawnFiles(ofSeed: seed), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		#expect(output.generatedFiles == Self.generatedFiles(ofSeed: seed))
 	}
 
 	@Test
-	func baseCorpus_generatesEveryDrawnRoot_inFirstTenGraphsOfEachOrder() async throws {
-		// The floor beside the pin: of each order of the root's builders, the first ten graphs that draw it each generate
-		// the root's file.
-		var generatedByOrder = [String: Int]()
-		for seed in UInt64(0)..<30 {
-			let files = Self.drawnFiles(ofSeed: seed)
-			let order = files.values.contains { $0.contains("public init(shareT1Builder") } ? "shareT1Builder" : "shareT5Builder"
-			guard generatedByOrder[order, default: 0] < 10 else { continue }
-			var filesToDelete = [URL]()
-			defer { for file in filesToDelete {
-				try? FileManager.default.removeItem(at: file)
-			} }
-			// Written to an output directory and not compiled: the rolls above compile one graph of each order.
-			let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-			// The root's own file, the one file declaring it, holds its code.
-			let prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
-			let rootFileNames = files.filter { $0.value.contains("class \(prefix)ShareRoot:") }.keys
-			if rootFileNames.count == 1, let rootFileName = rootFileNames.first, output.generatedFiles?[rootFileName.replacingOccurrences(of: ".swift", with: "+SafeDI.swift")] != nil {
-				generatedByOrder[order, default: 0] += 1
-			}
+	func draw_drawsPinnedCountsOfEachShape_inTheFloorsSeeds() {
+		// The draw is deterministic, so a change in its shares is a reviewed diff. Every count is above zero, so each shape
+		// is drawn in the floor's seeds.
+		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerSharedLoopFunctionDraw.draw(seed:))
+		let copyCounts = (1...3).map { copyCount in draws.count { $0.copyCount == copyCount } }
+		#expect(copyCounts == [68, 69, 63])
+		// Graphs holding a copy of one, two and three builders.
+		let builderCounts = (1...3).map { builderCount in
+			draws.count { draw in draw.builderCounts.firstIndex(of: builderCount) != nil }
 		}
-		#expect(generatedByOrder == ["shareT1Builder": 10, "shareT5Builder": 10])
+		#expect(builderCounts == [62, 122, 123])
+		let sharingCount = draws.count { $0.sharesALoopFunction }
+		#expect(sharingCount == 184)
+		// A copy built by one builder beside a copy whose builders share a function.
+		let sharingBesideSingleCount = draws.count { $0.sharesALoopFunction && $0.builderCounts.firstIndex(of: 1) != nil }
+		#expect(sharingBesideSingleCount == 46)
+		// Builders of two copies interleaved, and a copy's builders in an order other than their labels'.
+		let interleavedCount = draws.count { draw in zip(draw.builders, draw.builders.dropFirst()).first { $0.copy > $1.copy } != nil }
+		#expect(interleavedCount == 119)
+		let kindsReorderedCount = draws.count { draw in zip(draw.builders, draw.builders.dropFirst()).first { $0.copy == $1.copy && $0.kind > $1.kind } != nil }
+		#expect(kindsReorderedCount == 100)
+		let ownFilesCount = draws.count { $0.declaresEachCopyInItsOwnFile }
+		#expect(ownFilesCount == 81)
 	}
 
-	/// The files of seed `seed`'s base corpus graph that hold `ShareRoot`'s types, each under its name in the fixture: the
-	/// draw appends a tree of its own types, which no other type of the graph names, so they generate alone.
-	static func drawnFiles(ofSeed seed: UInt64) -> [String: String] {
-		let fixture = GraphFuzzerGenerator.$drawsRootBuildersSharingOneLoopFunction.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed) }
-		let marker = "\(GraphFuzzerFixture.typeNamePrefix(forSeed: seed))Share"
-		var files = [String: String]()
-		for (index, content) in fixture.swiftFileContent.enumerated() where content.contains(marker) {
-			files[String(format: "F%03d.swift", index)] = content
-		}
-		return files
+	@Test
+	func draw_drawsRowOneNinetysFixture_forItsSeed() {
+		// Two builders of one copy, in `Root.swift`: the fixture the line before the nested layout refused
+		// ("production root tree (kind notLaidOut)"), which the oracle batch judges too.
+		let draw = GraphFuzzerSharedLoopFunctionDraw.draw(seed: Self.rowOneNinetySeed)
+		#expect(draw.copyCount == 1)
+		#expect(draw.builders.count == 2)
+		#expect(!draw.declaresEachCopyInItsOwnFile)
 	}
 
-	private static func generatedFiles(ofSeed seed: UInt64) -> [String: String] {
-		if seed == 0 {
-			[
-				"F023+SafeDI.swift": """
-				// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
-				// Any modifications made to this file will be overwritten on subsequent builds.
-				// Please refrain from editing this file directly.
-
-				extension S0_ShareRoot {
-				    public convenience init() {
-				        func __safeDI_shareT1Builder(shareT3: S0_ShareT3) -> S0_ShareT5 {
-				            func __safeDI_shareT4Builder(shareT3: S0_ShareT3) -> S0_ShareT4 {
-				                let shareT6Builder = Instantiator<S0_ShareT6> {
-				                    __safeDI_shareT6Builder(shareT5: $0)
-				                }
-				                let shareT3Alias: S0_ShareT3 = shareT3 // Declared as S0_ShareT4.shareT3Alias
-				                return S0_ShareT4(shareT3Alias: shareT3Alias, shareT3: shareT3, shareT6Builder: shareT6Builder)
-				            }
-				            let shareT4Builder = Instantiator<S0_ShareT4> {
-				                __safeDI_shareT4Builder(shareT3: $0)
-				            }
-				            func __safeDI_shareT6Builder(shareT5: S0_ShareT5?) -> S0_ShareT6 {
-				                let shareT4Builder = Instantiator<S0_ShareT4> {
-				                    __safeDI_shareT4Builder(shareT3: $0)
-				                }
-				                func __safeDI_shareT3Builder() -> S0_ShareT3 {
-				                    S0_ShareT3()
-				                }
-				                let shareT3Builder = Instantiator<S0_ShareT3>(__safeDI_shareT3Builder)
-				                let shareT3Alias: S0_ShareT3? = shareT3 // Declared as S0_ShareT6.shareT3Alias
-				                return S0_ShareT6(shareT5: shareT5, shareT3Builder: shareT3Builder, shareT3Alias: shareT3Alias, shareT4Builder: shareT4Builder)
-				            }
-				            let shareT6Builder = Instantiator<S0_ShareT6> {
-				                __safeDI_shareT6Builder(shareT5: $0)
-				            }
-				            return S0_ShareT5(shareT5: nil, shareT3: shareT3, shareT4Builder: shareT4Builder, shareT6Builder: shareT6Builder)
-				        }
-				        let shareT1Builder = Instantiator<S0_ShareT5> {
-				            __safeDI_shareT1Builder(shareT3: $0)
-				        }
-				        let shareT5Builder = Instantiator<S0_ShareT5> {
-				            __safeDI_shareT1Builder(shareT3: $0)
-				        }
-				        self.init(shareT1Builder: shareT1Builder, shareT5Builder: shareT5Builder)
-				    }
-				}
-				""",
-			]
-		} else {
-			[
-				"F022+SafeDI.swift": """
-				// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
-				// Any modifications made to this file will be overwritten on subsequent builds.
-				// Please refrain from editing this file directly.
-
-				extension S1_ShareRoot {
-				    public convenience init() {
-				        func __safeDI_shareT5Builder(shareT3: S1_ShareT3) -> S1_ShareT5 {
-				            func __safeDI_shareT4Builder(shareT3: S1_ShareT3) -> S1_ShareT4 {
-				                let shareT6Builder = Instantiator<S1_ShareT6> {
-				                    __safeDI_shareT6Builder(shareT5: $0)
-				                }
-				                let shareT3Alias: S1_ShareT3 = shareT3 // Declared as S1_ShareT4.shareT3Alias
-				                return S1_ShareT4(shareT3Alias: shareT3Alias, shareT3: shareT3, shareT6Builder: shareT6Builder)
-				            }
-				            let shareT4Builder = Instantiator<S1_ShareT4> {
-				                __safeDI_shareT4Builder(shareT3: $0)
-				            }
-				            func __safeDI_shareT6Builder(shareT5: S1_ShareT5?) -> S1_ShareT6 {
-				                let shareT4Builder = Instantiator<S1_ShareT4> {
-				                    __safeDI_shareT4Builder(shareT3: $0)
-				                }
-				                func __safeDI_shareT3Builder() -> S1_ShareT3 {
-				                    S1_ShareT3()
-				                }
-				                let shareT3Builder = Instantiator<S1_ShareT3>(__safeDI_shareT3Builder)
-				                let shareT3Alias: S1_ShareT3? = shareT3 // Declared as S1_ShareT6.shareT3Alias
-				                return S1_ShareT6(shareT5: shareT5, shareT3Builder: shareT3Builder, shareT3Alias: shareT3Alias, shareT4Builder: shareT4Builder)
-				            }
-				            let shareT6Builder = Instantiator<S1_ShareT6> {
-				                __safeDI_shareT6Builder(shareT5: $0)
-				            }
-				            return S1_ShareT5(shareT5: nil, shareT3: shareT3, shareT4Builder: shareT4Builder, shareT6Builder: shareT6Builder)
-				        }
-				        let shareT5Builder = Instantiator<S1_ShareT5> {
-				            __safeDI_shareT5Builder(shareT3: $0)
-				        }
-				        let shareT1Builder = Instantiator<S1_ShareT5> {
-				            __safeDI_shareT5Builder(shareT3: $0)
-				        }
-				        self.init(shareT5Builder: shareT5Builder, shareT1Builder: shareT1Builder)
-				    }
-				}
-				""",
-			]
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func isAccepted_acceptsAtLeastTheFloor_ofTheFloorsSeeds() async throws {
+		let seeds = Array(UInt64(0)..<Self.floorSeedCount)
+		let accepted = try await GraphFuzzerOracle.valuesInOrder(of: seeds, concurrent: ProcessInfo.processInfo.activeProcessorCount) { seed in
+			try await GraphFuzzerSharedLoopFunctionOracle.isAccepted(GraphFuzzerSharedLoopFunctionDraw.draw(seed: seed))
 		}
+		let acceptedCount = accepted.count(where: \.self)
+		#expect(acceptedCount >= Self.acceptedSeedFloor, "\(acceptedCount) of \(seeds.count) accepted")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcome_passes_forTheOracleBatch() async throws {
+		let seeds = Array(UInt64(0)..<Self.oracleBatchSize) + [Self.rowOneNinetySeed]
+		let outcomes = try await GraphFuzzerOracle.valuesInOrder(of: seeds, concurrent: ProcessInfo.processInfo.activeProcessorCount) { seed in
+			try await GraphFuzzerSharedLoopFunctionOracle.outcome(of: GraphFuzzerSharedLoopFunctionDraw.draw(seed: seed))
+		}
+		for (seed, outcome) in zip(seeds, outcomes) {
+			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+		}
+	}
+
+	@Test(.enabled(if: SharedLoopFunctionLongRun.current != nil, "Set SAFEDI_SHARED_LOOP_FUNCTION_FROM and SAFEDI_SHARED_LOOP_FUNCTION_COUNT to run"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func longRun_findsNoFailures_whenEnabledByEnvironment() async throws {
+		let configuration = try #require(SharedLoopFunctionLongRun.current)
+		let seeds = Array(configuration.from..<(configuration.from + configuration.count))
+		let outcomes = try await GraphFuzzerOracle.valuesInOrder(of: seeds, concurrent: ProcessInfo.processInfo.activeProcessorCount) { seed in
+			try await GraphFuzzerSharedLoopFunctionOracle.outcome(of: GraphFuzzerSharedLoopFunctionDraw.draw(seed: seed))
+		}
+		for (seed, outcome) in zip(seeds, outcomes) where outcome != .passed {
+			print("shared-loop-function seed \(seed): \(outcome)\n\(GraphFuzzerSharedLoopFunctionDraw.draw(seed: seed))")
+		}
+		print("shared-loop-function seeds \(configuration.from)..<\(configuration.from + configuration.count): accepted \(outcomes.count(where: \.isAccepted)), passed \(outcomes.count { $0 == .passed })")
+		for (seed, outcome) in zip(seeds, outcomes) {
+			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+		}
+	}
+
+	// MARK: Private
+
+	private static let floorSeedCount: UInt64 = 200
+	/// The first seed that draws row 190's fixture: two builders of one copy, in `Root.swift`.
+	private static let rowOneNinetySeed: UInt64 = 6
+	/// Every one of the 200, which the tool accepts today; the line before the nested layout accepted only the 16
+	/// that share no function.
+	private static let acceptedSeedFloor = 200
+	private static let oracleBatchSize: UInt64 = 6
+}
+
+/// The seeds `SafeDIToolGraphFuzzerSharedLoopFunctionDrawTests`' long run draws, read from
+/// `SAFEDI_SHARED_LOOP_FUNCTION_FROM` and `SAFEDI_SHARED_LOOP_FUNCTION_COUNT`.
+struct SharedLoopFunctionLongRun {
+	let from: UInt64
+	let count: UInt64
+
+	static var current: SharedLoopFunctionLongRun? {
+		let environment = ProcessInfo.processInfo.environment
+		guard let from = environment["SAFEDI_SHARED_LOOP_FUNCTION_FROM"].flatMap(UInt64.init), let count = environment["SAFEDI_SHARED_LOOP_FUNCTION_COUNT"].flatMap(UInt64.init) else { return nil }
+		return SharedLoopFunctionLongRun(from: from, count: count)
 	}
 }
