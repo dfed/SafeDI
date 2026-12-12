@@ -68,7 +68,12 @@ extension NodeRecords {
 		}
 		guard world.mockRootNames.publicMock != nil, declaration != world.rootDeclaration else { return nil }
 		guard isBuiltForPublicMockActorArgument(declaration, in: world) else {
-			return publicMockSendableExtractionStart(of: declaration, in: world)
+			// A `@Sendable` function built for an actor's argument is inside the actor's extraction, and so is every node
+			// beneath it that reads its overrides in that function's extraction.
+			guard let sendableStart = publicMockSendableExtractionStart(of: declaration, in: world), sendableStart != declaration, isBuiltForPublicMockActorArgument(sendableStart, in: world) else {
+				return publicMockSendableExtractionStart(of: declaration, in: world)
+			}
+			return publicMockActorExtractionStart(of: sendableStart, in: world)
 		}
 		// An actor a `@Sendable` function builds is inside that function's extraction, which binds the locals of every node
 		// beneath it, so its argument's nodes read those rather than start one of their own in a body with no overrides. A
@@ -946,7 +951,12 @@ private struct PublicMockActorExtractionStartAnswers {
 		steps += 1
 		guard world.mockRootNames.publicMock != nil, declaration != world.rootDeclaration else { return nil }
 		let sendableStart = sendableExtractionStart(of: declaration, in: world)
-		guard isBuiltForArgument(declaration, in: world) else { return sendableStart }
+		guard isBuiltForArgument(declaration, in: world) else {
+			// A `@Sendable` function built for an actor's argument is inside the actor's extraction, and so is every node
+			// beneath it that reads its overrides in that function's extraction.
+			guard let sendableStart, sendableStart != declaration, isBuiltForArgument(sendableStart, in: world) else { return sendableStart }
+			return start(of: sendableStart, in: world)
+		}
 		// The actor's extraction starts at the top of the chain of first parents built for its argument; a `@Sendable`
 		// function's extraction starts above that chain where its start is not on it (`isBuiltForArgument` and the same top).
 		let start = argumentTop(of: declaration, in: world)
