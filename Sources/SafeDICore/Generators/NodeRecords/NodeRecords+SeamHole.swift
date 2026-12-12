@@ -338,15 +338,14 @@ extension NodeRecords {
 						handingOn.append(parent)
 						routeByFunction[parent] = route + [parent]
 						pending.append(parent)
-					} else if !readsConfigurationOfEnteredPlaces(parent, slots: slots) {
-						// A parent that enters two of the functions would hand each the struct of its route to the node.
-						guard !entries.contains(where: { $0.parent == parent }) else {
+					} else {
+						// A parent that reads its configuration of the places, or that enters two of the functions, which would hand
+						// each the struct of its route to the node, is no entry of its own route.
+						guard !readsConfigurationOfEnteredPlaces(parent, slots: slots), !entries.contains(where: { $0.parent == parent }) else {
 							entersOnlyTheNode = false
 							continue
 						}
 						entries.append((parent, route + [parent]))
-					} else {
-						entersOnlyTheNode = false
 					}
 				}
 			}
