@@ -1659,31 +1659,62 @@ struct FillCallerSources {
 	/// (`NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf:of:variant:in:)`). A fill's node is one variant for every
 	/// route to it, keyed by the route met first, while its function takes the wrapper where any route hands it one: what
 	/// the fill takes of the label is its function's parameter (`fillParameter(ofLabel:fill:)`).
+	///
+	/// A receive of an optional form binds nothing of its own either: the label names the declaration bound under it above
+	/// the receive, which generated code reads, so where that is the non-optional form the receive is answered by, the body
+	/// reads it as declared there (a `LazilyInstantiated` whose instance a required read takes as `.instance`). The walk goes
+	/// on above such a receive in the same pass, where only a declaration bound under the label answers: a property a type
+	/// builds or forwards, a fill's binding or parameter, or the mock root's own receive, but not another type's receive,
+	/// which binds nothing, nor what the mock's root binds apart (`v1_lazilyInstantiated` beside the instance `mock()` takes,
+	/// `MockRootNames.bindingNameApart(of:)`), nor what the mock's body is declared inside. So the walk visits each enclosing
+	/// scope once, however many optional receives it passes.
 	private func nearestDeclaration(of label: String, above variant: VariantID) -> Property? {
 		let number = ownDeclarations.number(ofLabel: label)
 		var variant = variant
 		// The types on a cycle the walk passes before it meets a declaration, nearest first: each is built by a function a
 		// lazy cycle closes on, which may take the label as a parameter.
 		var cycleMembersPassed = [DeclarationID]()
+		// Whether the function of a cycle member passed takes the label as a parameter, which binds it beneath that member.
+		var cycleMemberPassedTakesLabel = false
+		// The optional receive the walk passed, with no cycle member beneath it, looking for the declaration bound under the
+		// label above it.
+		var optionalReceive: Property?
+		/// What the walk returns where it meets `found`, a declaration the scopes beneath `cycleMembersPassed` see.
+		func answer(_ found: Property) -> Property {
+			let seen = declaration(found, seenThrough: cycleMembersPassed)
+			guard let optionalReceive else { return seen }
+			return seen.typeDescription == optionalReceive.typeDescription.unwrapped ? seen : optionalReceive
+		}
 		while let (caller, _) = callerByVariant[Int(variant)] {
 			let binder = world.declaration(of: caller)
-			if let declared = ownDeclarations.built(number, by: binder) {
-				return declaration(declared, seenThrough: cycleMembersPassed)
+			if optionalReceive != nil, binder == world.rootDeclaration, !FillFacts.mockRootBindingsApart(ofLabel: label, in: world).isEmpty {
+				return optionalReceive
+			} else if let declared = ownDeclarations.built(number, by: binder) {
+				return answer(declared)
 			} else if let bound = fillBinding(ofLabel: label, fill: caller) {
-				return declaration(bound, seenThrough: cycleMembersPassed)
+				return answer(bound)
 			} else if let declared = receivedDeclaration(number, by: binder), !NodeRecords.readsLazilyInstantiatedInstanceOnlyIfAvailable(label, of: binder, variant: caller, in: world) {
-				return declaration(
-					fillParameter(ofLabel: label, fill: caller)
-						?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world)
-						?? declared,
-					seenThrough: cycleMembersPassed,
-				)
+				if let answered = fillParameter(ofLabel: label, fill: caller) ?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world) {
+					return answer(answered)
+				} else if optionalReceive == nil, cycleMembersPassed.isEmpty, declared.typeDescription.isOptional {
+					optionalReceive = declared
+					variant = caller
+				} else if optionalReceive != nil, !cycleMemberPassedTakesLabel, binder != world.rootDeclaration, ownDeclarations.received(number, by: binder, forwardedOnly: true) == nil {
+					// A type below the mock's root that receives the label binds nothing under it.
+					variant = caller
+				} else {
+					return answer(declared)
+				}
 			} else {
 				if world.isOnCycle(binder) {
 					cycleMembersPassed.append(binder)
+					cycleMemberPassedTakesLabel = cycleMemberPassedTakesLabel || world.labelsDeclaredBetweenFunctionAndItsClosers(of: binder).contains(label)
 				}
 				variant = caller
 			}
+		}
+		if let optionalReceive {
+			return optionalReceive
 		}
 		return rootDeclarations.first { $0.label == label }.map { declaration($0, seenThrough: cycleMembersPassed) }
 	}
