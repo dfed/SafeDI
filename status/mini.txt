@@ -1,1 +1,1 @@
-running 1: 0 parts, 0 macbuilds, 1 values; load 26/24/20 on 18 cores
+running 0: 0 parts, 0 macbuilds, 0 values; idle
