@@ -6880,6 +6880,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		    }
 		}
 		#endif
+
 		""", sourceLocation: sourceLocation)
 		guard compileVerificationIsEnabled else { return }
 		let path = try DifferentialValuePath(output: output, modules: modules)
