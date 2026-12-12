@@ -1,0 +1,65 @@
+name: Delete Unused Caches
+
+# Deletes every Actions cache that a branch other than main saved and that no
+# run has restored for a day. The repository's caches share one quota, and when
+# it is full GitHub evicts the least recently used cache whatever branch saved
+# it: main's Bazel and example-project caches, which every pull request
+# restores, were evicted that way while copies that only one finished branch
+# could read stayed, and the macOS integration job then built everything again
+# on each pull request, at about twice its usual time.
+#
+# A cache a branch saved is readable from that branch and from pull requests
+# based on it, so once the branch's work has landed or stopped nothing reads
+# it again. A cache a run restored within the day is kept, so a branch that is
+# still being pushed keeps its caches. Main's caches are never deleted here.
+#
+# This is housekeeping, not a check: it reports nothing a change must answer.
+
+on:
+  schedule:
+    - cron: '20 5 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  delete:
+    name: Delete Caches No Run Restored for a Day
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Delete Unused Caches of Branches Other Than Main
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          before="$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)"
+          : > caches.tsv
+          page=1
+          while :; do
+            gh api "repos/$REPOSITORY/actions/caches?per_page=100&page=$page" \
+              --jq '.actions_caches[] | [.id, .ref, .last_accessed_at, .size_in_bytes, .key] | @tsv' > page.tsv
+            [ -s page.tsv ] || break
+            cat page.tsv >> caches.tsv
+            page=$((page + 1))
+          done
+          # ISO 8601 times in UTC sort as text, so a plain comparison orders them.
+          awk -F '\t' -v before="$before" '$2 != "refs/heads/main" && $3 < before' caches.tsv > unused.tsv
+          deleted=0
+          bytes=0
+          while IFS=$'\t' read -r id ref accessed size key; do
+            if gh api -X DELETE "repos/$REPOSITORY/actions/caches/$id" > /dev/null; then
+              deleted=$((deleted + 1))
+              bytes=$((bytes + size))
+              echo "deleted $key ($ref, last restored $accessed, $size bytes)"
+            else
+              # Another run deleted it, or GitHub evicted it, since the listing.
+              echo "::warning::Could not delete cache $id ($key)."
+            fi
+          done < unused.tsv
+          echo "Deleted $deleted of $(wc -l < caches.tsv) caches, $((bytes / 1048576)) MB." | tee -a "$GITHUB_STEP_SUMMARY"
