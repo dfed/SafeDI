@@ -266,6 +266,11 @@ extension TypeKeyLayout {
 	func closerValue(of label: String, closing closer: (body: Int, index: Int), onPlace place: Int) -> PathValue {
 		guard bodies[place].cycleParameterLabels.contains(label) else { return resolution(of: label, atPlace: place) }
 		guard let argument = cycleArgumentsByCloser[CallSite(owner: closer.body, index: closer.index)]?[label] else { return .none }
+		// An argument read by a name apart reads the label itself where a body around the closer hides that name
+		// (`nameSeen(by:atEdge:)`), as a call that builds its place reads it (`resolution(of:atPlace:edge:)`).
+		guard argument.label == argument.argumentLabel || nameSeen(by: argument, atEdge: (parent: closer.body, position: closer.index)) == argument.label else {
+			return pathValue(of: PlaceRead(argumentLabel: argument.argumentLabel, label: argument.argumentLabel, property: Property(label: argument.argumentLabel, typeDescription: argument.property.typeDescription), source: .binding(label: argument.argumentLabel), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions), inBody: closer.body, before: closer.index)
+		}
 		return pathValue(of: argument, inBody: closer.body, before: closer.index)
 	}
 
@@ -367,9 +372,15 @@ extension TypeKeyLayout {
 					if let parameter = variantParameter(labeled: label, inClass: owner) {
 						// A parameter the class's text reads, as a seam's fill or a text place does, keeps the value's type, which the
 						// text spells (`cycleParameterTypesReadAsText`).
-						let taken = cycleParameterTypesReadAsText[owner][label] == nil && !labelsTypedAsDeclared[owner].contains(label) && wrappersHeld[label, default: []].count == 1
+						var taken = cycleParameterTypesReadAsText[owner][label] == nil && !labelsTypedAsDeclared[owner].contains(label) && wrappersHeld[label, default: []].count == 1
 							? wrapperPassed(label, inClass: owner, ofValue: parameter.typeDescription) ?? parameter.typeDescription
 							: parameter.typeDescription
+						// A call of another variant built alike, which the one function serves too, passes `nil` where it answers the
+						// read `nil` (`NodeRecords.labelsPassedNil(byCallOf:from:in:labelsAnsweredByVariantsBuiltAlike:)`): the
+						// function then takes the value optionally, as 2.4.5 types it.
+						if !taken.isOptional, callSitesByClass[owner].contains(where: { everyMemberPassesNil(label, inClass: $0.owner, at: $0.index) }) {
+							taken = .optional(taken)
+						}
 						changed = changed || parameterTypes[owner][label]?.asSource != taken.asSource
 						parameterTypes[owner][label] = taken
 					} else if let cycleParameterType = cycleParameterTypesReadAsText[owner][label] {

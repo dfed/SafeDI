@@ -653,6 +653,202 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		"""])
 	}
 
+	@Test
+	mutating func generate_takesLabelOptionally_whenSharedFunctionsCallFromRootPassesNilAndAnotherPassesValue() async throws {
+		// `T2` reads `lazyT4` only if available. The root's `t4Builder` builds `T3`, and so `T2`, with no `lazyT4` above, and
+		// `T1`'s `t3Builder` builds them beneath `T1`'s `lazyT4`. One function serves both calls of `T3`: the root's passes
+		// `nil`, so the function takes `lazyT4` optionally, as 2.4.5 types it.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(t4Builder: Instantiator<T3>, t1Builder: Instantiator<T1>) {
+			        self.t4Builder = t4Builder
+			        self.t1Builder = t1Builder
+			    }
+
+			    @Instantiated let t4Builder: Instantiator<T3>
+			    @Instantiated let t1Builder: Instantiator<T1>
+			}
+
+			@Instantiable
+			public final class T1: Instantiable {
+			    public init(lazyT4: LazilyInstantiated<T4>, t3Builder: Instantiator<T3>) {
+			        self.lazyT4 = lazyT4
+			        self.t3Builder = t3Builder
+			    }
+
+			    @Instantiated let lazyT4: LazilyInstantiated<T4>
+			    @Instantiated let t3Builder: Instantiator<T3>
+			}
+
+			@Instantiable
+			public final class T2: Instantiable {
+			    public init(anyT1Builder: ErasedInstantiator<(), AnyT1>, lazyT4: T4?) {
+			        self.anyT1Builder = anyT1Builder
+			        self.lazyT4 = lazyT4
+			    }
+
+			    @Instantiated(fulfilledByType: "T1", erasedToConcreteExistential: true) let anyT1Builder: ErasedInstantiator<(), AnyT1>
+			    @Received(onlyIfAvailable: true) let lazyT4: T4?
+			}
+
+			@Instantiable
+			public final class T3: Instantiable {
+			    public init(t2Builder: Instantiator<T2>) {
+			        self.t2Builder = t2Builder
+			    }
+
+			    @Instantiated let t2Builder: Instantiator<T2>
+			}
+
+			@Instantiable
+			public final class T4: Instantiable {
+			    public init() {}
+			}
+
+			public final class AnyT1 {
+			    public init(_ value: T1) {
+			        self.value = value
+			    }
+
+			    public let value: T1
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_t4Builder(lazyT4: LazilyInstantiated<T4>?) -> T3 {
+		            let t2Builder = Instantiator<T2> {
+		                __safeDI_t2Builder(lazyT4: lazyT4)
+		            }
+		            return T3(t2Builder: t2Builder)
+		        }
+		        func __safeDI_t2Builder(lazyT4: LazilyInstantiated<T4>?) -> T2 {
+		            let anyT1Builder = ErasedInstantiator<(), AnyT1> {
+		                AnyT1(__safeDI_anyT1Builder())
+		            }
+		            return T2(anyT1Builder: anyT1Builder, lazyT4: lazyT4?.instance)
+		        }
+		        func __safeDI_anyT1Builder() -> T1 {
+		            let lazyT4 = LazilyInstantiated<T4>(__safeDI_lazyT4)
+		            let t3Builder = Instantiator<T3> {
+		                __safeDI_t4Builder(lazyT4: lazyT4)
+		            }
+		            return T1(lazyT4: lazyT4, t3Builder: t3Builder)
+		        }
+		        func __safeDI_lazyT4() -> T4 {
+		            T4()
+		        }
+		        let t4Builder = Instantiator<T3> {
+		            __safeDI_t4Builder(lazyT4: nil)
+		        }
+		        let t1Builder = Instantiator<T1>(__safeDI_anyT1Builder)
+		        self.init(t4Builder: t4Builder, t1Builder: t1Builder)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	mutating func generate_passesNilToSharedFunction_whenParentBuildsLabelAfterCallThatAnotherCallSeesAbove() async throws {
+		// `Reader` renames `value` only if available. Built in `Opener`'s lazy wrapper, it reads the root's `value`; built by
+		// `Parent`, which builds its own `value` after it (`Value`'s `Leaf` reads `reader`), it reads `nil`, since `Parent`'s
+		// later `value` hides the root's. One function serves both places: it takes `value`, which `Parent`'s call passes `nil`.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(openerBuilder: Instantiator<Opener>, parent: Parent, value: Value) {
+			        self.openerBuilder = openerBuilder
+			        self.parent = parent
+			        self.value = value
+			    }
+			    @Instantiated let openerBuilder: Instantiator<Opener>
+			    @Instantiated let parent: Parent
+			    @Instantiated let value: Value
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Parent: Instantiable {
+			    public init(value: Value, reader: Reader) {
+			        self.value = value
+			        self.reader = reader
+			    }
+			    @Instantiated let value: Value
+			    @Instantiated let reader: Reader
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Value: Instantiable {
+			    public init(leaf: Leaf) {
+			        self.leaf = leaf
+			    }
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(reader: Reader?) {
+			        self.reader = reader
+			    }
+			    @Received(onlyIfAvailable: true) let reader: Reader?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Opener: Instantiable {
+			    public init(reader: LazilyInstantiated<Reader>) {
+			        self.reader = reader
+			    }
+			    @Instantiated let reader: LazilyInstantiated<Reader>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(readValue: Value?) {
+			        self.readValue = readValue
+			    }
+			    @Received(fulfilledByDependencyNamed: "value", ofType: Value.self, onlyIfAvailable: true) let readValue: Value?
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_value(reader: Reader?) -> Value {
+		            let leaf = Leaf(reader: reader)
+		            return Value(leaf: leaf)
+		        }
+		        let value: Value = __safeDI_value(reader: nil)
+		        func __safeDI_reader(value: Value?) -> Reader {
+		            let readValue: Value? = value // Declared as Reader.readValue
+		            return Reader(readValue: readValue)
+		        }
+		        func __safeDI_openerBuilder() -> Opener {
+		            let reader = LazilyInstantiated<Reader> {
+		                __safeDI_reader(value: value)
+		            }
+		            return Opener(reader: reader)
+		        }
+		        let openerBuilder = Instantiator<Opener>(__safeDI_openerBuilder)
+		        func __safeDI_parent() -> Parent {
+		            let reader: Reader = __safeDI_reader(value: nil)
+		            let value: Value = __safeDI_value(reader: reader)
+		            return Parent(value: value, reader: reader)
+		        }
+		        let parent: Parent = __safeDI_parent()
+		        self.init(openerBuilder: openerBuilder, parent: parent, value: value)
+		    }
+		}
+		"""])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

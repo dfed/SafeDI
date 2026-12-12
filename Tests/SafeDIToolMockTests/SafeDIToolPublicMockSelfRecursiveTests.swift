@@ -1456,7 +1456,7 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 			                        place = next
 			                    }
 			                    if let found = place.configured as? __safeDI_Configured<Handed> {
-			                        return .init(made: place.isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
+			                        return .init(made: place.isLeftOut && isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
 			                    }
 			                }
 			                if nearestOfType, let nearest = nearest(Handed.self) {
@@ -1473,14 +1473,14 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 			        let __safeDI_apiBuilder_part = __safeDI_apiBuilder.part(SafeDIMockScope_Api.part_Values())
 			        func __safeDI_part(__safeDI_apiBuilder_part: SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_Part_MockConfiguration>) -> Part {
 			            let service: any Api = __safeDI_apiBuilder_part.service(SafeDIMockScope_Api.Part_Scope.service_Values())
-			            return Part.__safeDI_init(service: service, label: __safeDI_entered.configuration.label, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+			            return Part.__safeDI_init(service: service, label: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.label, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 			        }
 			        let part: Part = __safeDI_part(__safeDI_apiBuilder_part: __safeDI_apiBuilder_part, __safeDI_entered: __safeDI_entered.passing(safeDIOverrides.part))
 			        let __safeDI_apiBuilder_step = __safeDI_apiBuilder.step(SafeDIMockScope_Api.step_Values(part: part))
 			        func __safeDI_step(__safeDI_entered: __safeDI_Entered<__safeDI_Feature_Step_MockConfiguration>) -> Step {
 			            let __safeDI_apiBuilder_featureBuilder = __safeDI_apiBuilder_step.featureBuilder(SafeDIMockScope_Api.Step_Scope.featureBuilder_Values())
 			            let featureBuilder = Instantiator<Feature> { __safeDI_featureBuilder(__safeDI_apiBuilder_featureBuilder: __safeDI_apiBuilder_featureBuilder, __safeDI_entered: __safeDI_entered.leavingOut.entering(1, __safeDI_Feature_Feature_MockConfiguration())) }
-			            return Step.__safeDI_init(featureBuilder: featureBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+			            return Step.__safeDI_init(featureBuilder: featureBuilder, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 			        }
 			        func __safeDI_featureBuilder(__safeDI_apiBuilder_featureBuilder: SafeDIMockScope_Api.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_Feature_MockConfiguration>) -> Feature {
 			            let __safeDI_apiBuilder_part = __safeDI_apiBuilder_featureBuilder.part(SafeDIMockScope_Api.part_Values())
