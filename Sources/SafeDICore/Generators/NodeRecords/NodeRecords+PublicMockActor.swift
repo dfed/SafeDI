@@ -229,8 +229,8 @@ extension NodeRecords {
 		}
 	}
 
-	/// Whether `declaration`, a node of an internal mock's world built for the argument of an actor the mock builds with its
-	/// initializer (`isBuiltForActorArgument(_:in:)`), reads a configuration of the `Sendable` form, as a type built beneath an
+	/// Whether `declaration`, a node of an internal mock's world sent to an actor the mock builds with its initializer
+	/// (`NodeRecordParentFacts.isSentToActor(_:)`), reads a configuration of the `Sendable` form, as a type built beneath an
 	/// actor does (`TypeFactsSendableConfigurations`): its function is handed that configuration, which a `@Sendable`
 	/// `@autoclosure` of a field read of it may capture, as the walk's read of the field of the local it binds the actor's
 	/// overrides into does. A node of that form beneath a `Sendable` wrapper rather than an actor is built in a `@Sendable`
@@ -240,24 +240,8 @@ extension NodeRecords {
 		world.isMockWorld
 			&& world.mockRootNames.publicMock == nil
 			&& world.construction(of: declaration) != .publicMockCall
-			&& isBuiltForActorArgument(declaration, in: world)
+			&& world.isSentToActor(declaration)
 			&& world.mockRootNames.sendableConfigurationTypeNames.contains(world.scope(of: declaration).instantiable.concreteInstantiable.asSource)
-	}
-
-	/// Whether `declaration`, a node of an internal mock's world, is sent to an actor the mock builds with its initializer
-	/// (`NodeRecordParentFacts.isSentToActor(_:)`), or its first parent is a node other than the root, built in line, that
-	/// is: what the actor's argument is built from, whose function is handed its configuration in the `Sendable` form too.
-	/// Asked up the node's first parents, as `isBuiltForPublicMockActorArgument(_:in:)` asks a public mock's.
-	private static func isBuiltForActorArgument(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		// Every accepted cycle holds a deferred hop, which is no constant, so the walk up the first parents ends.
-		var node = declaration
-		while true {
-			if world.isSentToActor(node) {
-				return true
-			}
-			guard let firstParent = world.parents(of: node).first?.parent, firstParent != world.rootDeclaration, world.kind(of: firstParent) == .constant else { return false }
-			node = firstParent
-		}
 	}
 
 	/// Whether a public mock builds `declaration`'s node with its type's construction function, which takes each field of
