@@ -2681,6 +2681,12 @@ enum GraphFuzzerGenerator {
 	/// as capturing nothing; on in the draw's own rolls, which generate and compile `NilRoot`'s code.
 	@TaskLocal static var drawsCallPassingNilToSendableCycleFunction = false
 
+	/// Whether a graph may gain `LazyAliasRoot`'s tree (`addingLazyCycleAliasInSendableBuilder`). Off in the corpora, whose
+	/// graphs drew no `LazyAliasRoot` until a non-`Sendable` lazy wrapper's label, renamed and received only if available
+	/// inside a `@Sendable` builder on a lazy cycle built two ways, is passed as the instance it holds; on in the draw's own
+	/// rolls, which generate and compile `LazyAliasRoot`'s code.
+	@TaskLocal static var drawsLazyCycleAliasInSendableBuilder = false
+
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
 	///   default-valued parameters of a type's initializer, and the parameters of an extension's `instantiate(…)`,
@@ -3150,6 +3156,7 @@ enum GraphFuzzerGenerator {
 			sendableChildWithDefaultRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sendableChildWithDefaultRandomSeedMask)
 			namedCyclePollRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.namedCyclePollRandomSeedMask)
 			nilCycleCallRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nilCycleCallRandomSeedMask)
+			lazyCycleSendableAliasRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.lazyCycleSendableAliasRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3267,6 +3274,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingSendableAutoclosureBeneathNamedCycle(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingCallPassingNilToSendableCycleFunction(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingLazyCycleAliasInSendableBuilder(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3845,6 +3854,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingCallPassingNilToSendableCycleFunction`'s choices: whether a graph gains `NilRoot`'s tree, and
 		/// every shape of it.
 		private var nilCycleCallRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingLazyCycleAliasInSendableBuilder`'s choices: whether a graph gains `LazyAliasRoot`'s tree, and
+		/// every shape of it.
+		private var lazyCycleSendableAliasRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -9924,6 +9936,63 @@ enum GraphFuzzerGenerator {
 
 		/// "NilCycle" in ASCII.
 		private static let nilCycleCallRandomSeedMask: UInt64 = 0x4E696C4379636C65
+
+		// MARK: A lazy cycle's non-`Sendable` wrapper renamed inside a `@Sendable` builder
+
+		/// Adds, to one base corpus graph of types that are not all `Sendable` in ten, `LazyAliasRoot`'s tree: a lazy cycle
+		/// built two ways whose label, held in a `LazilyInstantiated` that is not `Sendable`, is renamed and received only if
+		/// available inside a `@Sendable` builder. `LazyAliasRoot`, a root, builds `LazyAliasScreen` by value and
+		/// `lazyAliasStore: LazilyInstantiated<LazyAliasStore>`, in either order. `LazyAliasStore`, an actor, builds the
+		/// screen again through a `LazilyInstantiated`, so the cycle closes on the store whichever path built it first. The
+		/// screen builds `LazyAliasRow`, an actor, through a `SendableInstantiator`; the row builds `LazyAliasCell`, which
+		/// builds the store lazily, and receives
+		/// `@Received(fulfilledByDependencyNamed: "lazyAliasStore", ofType: LazyAliasStore.self, onlyIfAvailable: true)`.
+		/// The row's builder is `@Sendable` and the wrapper is not, so the screen's function takes the store's instance,
+		/// which the root passes and the store's own function passes as `nil`, as 2.4.6 does; a tool that reads the wrapper
+		/// inside the builder refuses the graph. Half the time the root's and the screen's mocks are generated too, and the
+		/// row's two properties come in either order. `lazyCycleSendableAliasRandom` draws only for this pass, after every
+		/// other, and only in the base corpus.
+		private mutating func addingLazyCycleAliasInSendableBuilder(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability != .sendable, lazyCycleSendableAliasRandom.percentChance(10), GraphFuzzerGenerator.drawsLazyCycleAliasInSendableBuilder else { return declarations }
+			var declarations = declarations
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			let generatesMocks = lazyCycleSendableAliasRandom.percentChance(50)
+			let mock = generatesMocks ? ["generateMock: true"] : []
+			let lazyStore = PropertyDeclaration(attribute: "@Instantiated", label: "lazyAliasStore", type: "LazilyInstantiated<\(name("LazyAliasStore"))>")
+			var rootProperties = [
+				PropertyDeclaration(attribute: "@Instantiated", label: "lazyAliasScreen", type: name("LazyAliasScreen")),
+				lazyStore,
+			]
+			if lazyCycleSendableAliasRandom.percentChance(50) {
+				rootProperties.reverse()
+			}
+			var rowProperties = [
+				PropertyDeclaration(attribute: "@Instantiated", label: "lazyAliasCell", type: name("LazyAliasCell")),
+				PropertyDeclaration(attribute: "@Received(fulfilledByDependencyNamed: \"lazyAliasStore\", ofType: \(name("LazyAliasStore")).self, onlyIfAvailable: true)", label: "lazyAliasStoreAlias", type: "\(name("LazyAliasStore"))?"),
+			]
+			if lazyCycleSendableAliasRandom.percentChance(50) {
+				rowProperties.reverse()
+			}
+			declarations.append(TypeDeclaration(name: name("LazyAliasRoot"), instantiableArguments: ["isRoot: true"] + mock, properties: rootProperties, declaresHelperTypes: false))
+			declarations.append(TypeDeclaration(name: name("LazyAliasScreen"), instantiableArguments: mock, properties: [
+				PropertyDeclaration(attribute: "@Instantiated", label: "lazyAliasRowBuilder", type: "SendableInstantiator<\(name("LazyAliasRow"))>"),
+			], declaresHelperTypes: false))
+			var store = TypeDeclaration(name: name("LazyAliasStore"), instantiableArguments: [], properties: [
+				PropertyDeclaration(attribute: "@Instantiated", label: "lazyAliasScreen", type: "LazilyInstantiated<\(name("LazyAliasScreen"))>"),
+			], declaresHelperTypes: false)
+			store.isActor = true
+			declarations.append(store)
+			var row = TypeDeclaration(name: name("LazyAliasRow"), instantiableArguments: [], properties: rowProperties, declaresHelperTypes: false)
+			row.isActor = true
+			declarations.append(row)
+			declarations.append(TypeDeclaration(name: name("LazyAliasCell"), instantiableArguments: [], properties: [lazyStore], declaresHelperTypes: false))
+			return declarations
+		}
+
+		/// "LzAlias" in ASCII.
+		private static let lazyCycleSendableAliasRandomSeedMask: UInt64 = 0x4C7A416C696173
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 

@@ -321,6 +321,26 @@ enum WorldCaptureFold {
 				}
 				parameters[Int(variant)] = variantParameters
 			}
+			// A function built inside a `@Sendable` function takes the value of a lazy wrapper that is not `Sendable`, and so does
+			// each place whose call of it is made inside such a builder, as the records lay them out
+			// (`NodeRecords.crossesIntoSendableFunction(_:)`): each call reads the wrapper's instance, so nothing captures it.
+			func takingValue(_ parameter: TypeFactsParameter, into variant: VariantID) {
+				let value = NodeRecords.valueForm(of: parameter).property
+				if let index = parameters[Int(variant)].firstIndex(where: { $0.label == value.label }) {
+					parameters[Int(variant)][index] = value
+				} else {
+					parameters[Int(variant)].append(value)
+				}
+			}
+			for variant in 0..<Int32(world.variantCount) {
+				let declared = Set(NodeRecords.labelsDeclared(by: world.declaration(of: variant), in: world))
+				for callee in world.calls(of: variant) where world.isOnCycle(world.declaration(of: callee)) && NodeRecords.buildsInSendableFunction(world.declaration(of: callee), in: world) {
+					for parameter in world.parameters(of: callee, arrivals: arrivals, in: cycleFacts) where NodeRecords.crossesIntoSendableFunction(parameter) && !declared.contains(parameter.property.label) {
+						takingValue(parameter, into: callee)
+						takingValue(parameter, into: variant)
+					}
+				}
+			}
 			return parameters
 		}()
 		// Where the world shares a variant between paths whose cycles close apart, its marks and the walk above hold for the
@@ -520,7 +540,13 @@ enum WorldCaptureFold {
 						let read = world.read(readID)
 						return read.channel == .value && world.text(ofLabel: read.label) == label
 					}
-					if !passesNilToOnlyIfAvailableReads, let builder, let declaration = declarations.first(where: { $0.provides(unwrappedParameter) && !$0.property.propertyType.isNonSendableWrapper }) ?? declarations.first(where: { $0.provides(unwrappedParameter) }), declaration.property.propertyType.isNonSendableWrapper {
+					// A call that passes `nil` for a wrapper's value that the function takes where the wrapper would cross into a
+					// `@Sendable` function (`NodeRecords.valueForm(of:)`), beneath the wrapper still being built, captures nothing either.
+					let passesNilToValueOfWrapper = isPassedNil && parameterProperty.typeDescription.isOptional && !unwrappedParameter.propertyType.isLazilyInstantiated && !world.reads(of: world.declaration(of: callee)).contains { readID in
+						let read = world.read(readID)
+						return read.channel == .value && world.text(ofLabel: read.label) == label
+					}
+					if !passesNilToOnlyIfAvailableReads, !passesNilToValueOfWrapper, let builder, let declaration = declarations.first(where: { $0.provides(unwrappedParameter) && !$0.property.propertyType.isNonSendableWrapper }) ?? declarations.first(where: { $0.provides(unwrappedParameter) }), declaration.property.propertyType.isNonSendableWrapper {
 						let calleeType = type(of: world.declaration(of: callee))
 						items.append(.report(ScopeGenerator.NonSendableWrapperCapture(
 							receivedProperty: parameterProperty,
