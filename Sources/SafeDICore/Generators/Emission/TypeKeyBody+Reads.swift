@@ -36,6 +36,7 @@ extension TypeKeyLayout {
 			guard bodyReads.reads != layout.reads[body] || bodyReads.valueReads != layout.valueReads[body] else { return false }
 			layout.reads[body] = bodyReads.reads
 			layout.valueReads[body] = bodyReads.valueReads
+			GenerationWork.record(bodyReads.valueReads.count, by: .settlingValueReadsOfViews)
 			return true
 		}) else { return false }
 		escapingReads = Array(repeatedly: [String: PathValue](), count: bodies.count)
