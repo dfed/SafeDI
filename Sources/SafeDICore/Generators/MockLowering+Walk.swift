@@ -449,7 +449,30 @@ enum MockBuilderIsolation {
 				return children
 			}
 		}
-		// The attributes of the mock roots that reach each type, each spelling carried down once per type.
+		// Each reached type's `@Received` types a mock root that reaches it builds, as one that receives a type nothing above
+		// it provides promotes the type and builds it, read once. A renamed receive's type is its fulfilling property's.
+		var receivedTypesByType = [TypeDescription: [TypeDescription]]()
+		func receivedTypes(of type: TypeDescription) -> [TypeDescription] {
+			if let received = receivedTypesByType[type] {
+				return received
+			} else {
+				let received = (instantiables[type]?.dependencies ?? []).compactMap { dependency -> TypeDescription? in
+					let isPromotedWhereNothingProvidesIt = switch dependency.source {
+					case let .received(onlyIfAvailable), let .aliased(_, _, onlyIfAvailable):
+						!onlyIfAvailable
+					case .instantiated, .forwarded:
+						false
+					}
+					guard isPromotedWhereNothingProvidesIt, let receivedInstantiable = instantiables[dependency.asInstantiatedType] else { return nil }
+					return receivedInstantiable.concreteInstantiable
+				}
+				receivedTypesByType[type] = received
+				return received
+			}
+		}
+		// The attributes of the mock roots that reach each type, each spelling carried down once per type: through the
+		// children each type instantiates, and the types it receives, which a mock root that reaches it builds where nothing
+		// above provides them.
 		var callerAttributesByType = [TypeDescription: Set<String>]()
 		var reached = [(type: TypeDescription, attributes: String)]()
 		for (type, instantiable) in instantiables where type == instantiable.concreteInstantiable {
@@ -461,6 +484,7 @@ enum MockBuilderIsolation {
 			stepCount += 1
 			guard callerAttributesByType[type, default: []].insert(attributes).inserted else { continue }
 			reached += children(of: type).map { (type: $0.type, attributes: attributes) }
+			reached += receivedTypes(of: type).map { (type: $0, attributes: attributes) }
 		}
 		// What a `Sendable` wrapper, a public mock or a seam reaches among the reached types, whose generated callers do
 		// not take the mock roots' isolation.
