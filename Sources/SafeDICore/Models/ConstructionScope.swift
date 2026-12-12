@@ -51,6 +51,11 @@ struct ConstructionScope: Sendable {
 		table.interner
 	}
 
+	/// The aliases this scope generates that receive a label under that same label (`ScopeRecord.receivesOfOwnLabel`).
+	var receivesOfOwnLabel: Set<Property> {
+		record.receivesOfOwnLabel
+	}
+
 	var builtInlineSeamComment: String? {
 		record.builtInlineSeamComment
 	}
