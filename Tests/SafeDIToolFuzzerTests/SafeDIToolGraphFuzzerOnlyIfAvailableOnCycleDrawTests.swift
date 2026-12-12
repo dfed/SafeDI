@@ -172,25 +172,15 @@ struct SafeDIToolGraphFuzzerOnlyIfAvailableOnCycleDrawTests {
 		182: .rejected(causeLine: "App.swift:43:5: error: @Received property `target: S182_Target` is hidden in chain: S182_Root -> Instantiator<S182_Flow> -> S182_Target -> Instantiator<S182_Detail> -> S182_Target. `S182_Target` declares `target: (any S182_Displayable)?` with the same label, so the types below `S182_Target` receive `target: (any S182_Displayable)?` instead. Give `target: (any S182_Displayable)?` on `S182_Target` a different label to fix."),
 		191: .rejected(causeLine: "App.swift:47:5: error: @Received property `target: S191_Target` is hidden in chain: S191_Root -> Instantiator<S191_Editor> -> Instantiator<S191_Flow> -> S191_Target -> S191_Detail -> Instantiator<S191_Panel> -> S191_Target. `S191_Target` declares `target: (any S191_Displayable)?` with the same label, so the types below `S191_Target` receive `target: (any S191_Displayable)?` instead. Give `target: (any S191_Displayable)?` on `S191_Target` a different label to fix."),
 		198: .rejected(causeLine: "App.swift:33:5: error: @Received property `target: S198_Target` is hidden in chain: S198_Root -> S198_Flow -> Instantiator<S198_Target> -> Instantiator<S198_Detail> -> Instantiator<S198_Panel> -> S198_Target. `S198_Target` declares `target: (any S198_Displayable)?` with the same label, so the types below `S198_Target` receive `target: (any S198_Displayable)?` instead. Give `target: (any S198_Displayable)?` on `S198_Target` a different label to fix."),
-		// A production tree node records cannot lay out, all with `Root`'s `target` lazy: SafeDI refuses `Root`.
-		4: .rejected(causeLine: "App.swift:5:1: error: SafeDI cannot yet generate code for `S4_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		25: .rejected(causeLine: "App.swift:5:1: error: SafeDI cannot yet generate code for `S25_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		26: .rejected(causeLine: "App.swift:5:1: error: SafeDI cannot yet generate code for `S26_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		40: .rejected(causeLine: "App.swift:5:1: error: SafeDI cannot yet generate code for `S40_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		58: .rejected(causeLine: "App.swift:5:1: error: SafeDI cannot yet generate code for `S58_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		86: .rejected(causeLine: "App.swift:5:1: error: SafeDI cannot yet generate code for `S86_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		99: .rejected(causeLine: "App.swift:5:1: error: SafeDI cannot yet generate code for `S99_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		101: .rejected(causeLine: "App.swift:5:1: error: SafeDI cannot yet generate code for `S101_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		169: .rejected(causeLine: "App.swift:5:1: error: SafeDI cannot yet generate code for `S169_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 	]
 
 	// MARK: Private
 
 	private static let floorSeedCount: UInt64 = 200
-	/// Half of the 168 of the 200 the tool accepts today.
-	private static let acceptedSeedFloor = 84
+	/// Half of the 177 of the 200 the tool accepts today.
+	private static let acceptedSeedFloor = 88
 	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins").
 	private static let judgedSeedFloor = 10
 	/// The seeds that fail with a fix reverted and pass with it (`outcomes_pass_forTheSeedsThatReFindTheFixes`).
-	private static let reFindingSeeds: [UInt64] = [52, 95, 121, 147, 149]
+	private static let reFindingSeeds: [UInt64] = [4, 25, 52, 95, 121, 147, 149]
 }

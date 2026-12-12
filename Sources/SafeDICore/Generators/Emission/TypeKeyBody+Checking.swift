@@ -98,10 +98,15 @@ extension TypeKeyLayout {
 			}
 			// The call passes each cycle parameter one argument of its label (`ScopeGenerator.cycleParameterReads`).
 			for argument in record.callCycleArguments {
-				let first = normalized(pathValue(of: argument, inBody: bodies[body].parent, before: bodies[body].position))
+				// A call that passes `nil` for the label (`labelsPassedNilByCall`) hands the parameter no declaration, whatever a
+				// look-up where it is made finds, as `evaluate(_:inBody:)` and `resolution(of:atPlace:edge:)` read it.
+				func passed(atEdge edge: (parent: Int, position: Int)) -> PathValue {
+					labelsPassedNilByCall[[edge.parent, edge.position]]?.contains(argument.label) == true ? PathValue.none : normalized(pathValue(of: argument, inBody: edge.parent, before: edge.position))
+				}
+				let first = passed(atEdge: (bodies[body].parent, bodies[body].position))
 				var values = [first]
 				for edge in bodies[body].otherEdges {
-					values.append(normalized(pathValue(of: argument, inBody: edge.parent, before: edge.position)))
+					values.append(passed(atEdge: edge))
 				}
 				for closer in closersByTarget[body] ?? [] {
 					values.append(normalized(closerValue(of: argument.label, closing: closer, onPlace: body)))
