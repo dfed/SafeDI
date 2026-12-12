@@ -428,6 +428,58 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToReceiveOnlyIfAvailable_whenTypeBuildingItselfAgainSeesOnlyAnInstantiatorOfTheLabelBuiltBeforeIt() async throws {
+		// The graph of `…SeesOnlyAnInstantiatorOfTheLabel` with the root's `board` declared before its `panelBuilder`. Whether
+		// the tool refused this shape depended on the root's declaration order in some graphs, so both orders are pinned.
+		let fixture = [
+			seamFixtureType(named: "Motor", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Panel", isFinalClass: true, declarations: ["@Instantiated let board: Board", "@Instantiated let panelBuilder: Instantiator<Panel>", "@Received(onlyIfAvailable: true) let shell: Shell?"]),
+			seamFixtureType(named: "Board", isFinalClass: true, declarations: ["@Instantiated let motor: Motor", "@Instantiated let shell: Instantiator<Shell>"]),
+			seamFixtureType(named: "Shell", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let shell: Instantiator<Shell>", "@Instantiated let board: Board", "@Instantiated let panelBuilder: Instantiator<Panel>"]),
+		]
+		try await expectGeneratedTree(of: fixture, root: "Shell", equals: { _ in """
+		extension Shell {
+		    public convenience init() {
+		        func __safeDI_shell() -> Shell {
+		            let shell = Instantiator<Shell>(__safeDI_shell)
+		            let board: Board = __safeDI_board()
+		            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+		            return Shell(shell: shell, board: board, panelBuilder: panelBuilder)
+		        }
+		        func __safeDI_board() -> Board {
+		            let motor = Motor()
+		            let shell = Instantiator<Shell>(__safeDI_shell)
+		            return Board(motor: motor, shell: shell)
+		        }
+		        func __safeDI_panelBuilder() -> Panel {
+		            let board: Board = __safeDI_board()
+		            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+		            return Panel(board: board, panelBuilder: panelBuilder, shell: nil)
+		        }
+		        let shell = Instantiator<Shell>(__safeDI_shell)
+		        let board: Board = __safeDI_board()
+		        let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+		        self.init(shell: shell, board: board, panelBuilder: panelBuilder)
+		    }
+		}
+		""" }, buildsTheSameValuesAs: """
+		extension Shell {
+		    public convenience init() {
+		        func shell() -> Shell { Shell(shell: Instantiator<Shell>(shell), board: board(), panelBuilder: Instantiator<Panel>(panel)) }
+		        func panel() -> Panel { Panel(board: board(), panelBuilder: Instantiator<Panel>(panel), shell: nil) }
+		        func board() -> Board { Board(motor: Motor(), shell: Instantiator<Shell>(shell)) }
+		        self.init(shell: Instantiator<Shell>(shell), board: board(), panelBuilder: Instantiator<Panel>(panel))
+		    }
+		}
+		""", probes: [
+			DifferentialValueProbe("Shell().panelBuilder.instantiate().shell"),
+			DifferentialValueProbe("Shell().panelBuilder.instantiate().panelBuilder.instantiate().shell"),
+			DifferentialValueProbe("Shell().board.shell.instantiate().panelBuilder.instantiate().shell"),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesNearestInstantiator_whenScopeBetweenCycleClosingScopeAndClosedOnScopeDeclaresIt() async throws {
 		try await expectGeneratedTree(of: Self.instantiatorCycleFixture(t0Declares: "@Instantiated let t1Builder: Instantiator<T1>"), root: "Root", equals: """
 		extension Root {
