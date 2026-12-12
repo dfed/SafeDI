@@ -3144,6 +3144,7 @@ enum GraphFuzzerGenerator {
 			cycleMockBindingsRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.cycleMockBindingsRandomSeedMask)
 			sendableChildWithDefaultRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sendableChildWithDefaultRandomSeedMask)
 			namedCyclePollRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.namedCyclePollRandomSeedMask)
+			callerLabelRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.callerLabelRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3259,6 +3260,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingTypeBuildingItselfBesideSendableChildWithDefault(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingSendableAutoclosureBeneathNamedCycle(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingCycleMemberReadingCallersLabel(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3834,6 +3837,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingSendableAutoclosureBeneathNamedCycle`'s choices: whether a graph gains `PollRoot`'s tree, and
 		/// every shape of it.
 		private var namedCyclePollRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingCycleMemberReadingCallersLabel`'s choices: whether a graph gains `CallerLabelRoot`'s tree, and
+		/// every shape of it.
+		private var callerLabelRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -9867,6 +9873,78 @@ enum GraphFuzzerGenerator {
 
 		/// "PollCycl" in ASCII.
 		private static let namedCyclePollRandomSeedMask: UInt64 = 0x506F6C6C4379636C
+
+		// MARK: A cycle member whose place outside its cycle reads a label from its callers
+
+		/// Adds `CallerLabelRoot`'s tree, in four graphs of a hundred of the base corpus: a production root whose cycle is
+		/// built two ways, whose first member's place outside the cycle reads a label only if available that its calls hand a
+		/// declaration, so the member's one function takes the label and its construction reads that parameter
+		/// (`labelsTakenForCallsAnsweredByDeclarationByVariant`). `CallerLabelRoot` builds `callerLabelMemberBuilder`
+		/// (`CallerLabelMember`) before its `callerLabelValue`, and `callerLabelMidBuilder` (`CallerLabelMid`) after it, with
+		/// `anyCallerLabelValueBuilder`, an erased builder of `CallerLabelValue`, in an order the draw chooses around them.
+		/// `CallerLabelMember` builds `callerLabelMidBuilder`, receives `callerLabelValue` only if available and receives
+		/// `anyCallerLabelValueBuilder`; `CallerLabelMid` builds `callerLabelInnerBuilder` (`CallerLabelInner`), which builds
+		/// `callerLabelMemberBuilder` again; `CallerLabelValue` receives `callerLabelMemberBuilder`. The root's own member reads
+		/// `nil`, and the member beneath `CallerLabelInner` the root's value. A roll draws `CallerLabelMid` built by value,
+		/// and another a `CallerLabelLeaf` the member builds that receives the value only if available too. Wrappers are
+		/// `Sendable` where the graph's are, as `addingTwinsOverSharedScreen` chooses them.
+		private mutating func addingCycleMemberReadingCallersLabel(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, callerLabelRandom.percentChance(4) else { return declarations }
+			var declarations = declarations
+			let isSendable = switch sendability {
+			case .nonSendable: false
+			case .sendable: true
+			case .mixed: callerLabelRandom.percentChance(50)
+			}
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			func append(_ suffix: String, isRoot: Bool = false, additionalDeclarations: [String] = [], _ properties: [PropertyDeclaration]) {
+				var declaration = TypeDeclaration(
+					name: name(suffix),
+					instantiableArguments: isRoot ? ["isRoot: true"] : [],
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: conformances,
+				)
+				declaration.additionalDeclarations = additionalDeclarations
+				declarations.append(declaration)
+			}
+			let instantiator = isSendable ? "SendableInstantiator" : "Instantiator"
+			let erasedInstantiator = isSendable ? "SendableErasedInstantiator" : "ErasedInstantiator"
+			let valueName = name("CallerLabelValue")
+			let erasedName = name("CallerLabelAnyValue")
+			let memberBuilder = PropertyDeclaration(attribute: "@Instantiated", label: "callerLabelMemberBuilder", type: "\(instantiator)<\(name("CallerLabelMember"))>")
+			let value = PropertyDeclaration(attribute: "@Instantiated", label: "callerLabelValue", type: valueName)
+			let midBuilder = PropertyDeclaration(attribute: "@Instantiated", label: "callerLabelMidBuilder", type: "\(instantiator)<\(name("CallerLabelMid"))>")
+			let erasedValueBuilder = PropertyDeclaration(attribute: "@Instantiated(fulfilledByType: \"\(valueName)\", erasedToConcreteExistential: true)", label: "anyCallerLabelValueBuilder", type: "\(erasedInstantiator)<(), \(erasedName)>")
+			// The member before the value, and the type that builds the member again after it; the erased builder anywhere.
+			var rootProperties = [memberBuilder, value, midBuilder]
+			rootProperties.insert(erasedValueBuilder, at: callerLabelRandom.integer(in: 0...rootProperties.count))
+			append("CallerLabelRoot", isRoot: true, rootProperties)
+			let midByValue = callerLabelRandom.percentChance(30)
+			let buildsLeaf = callerLabelRandom.percentChance(40)
+			let valueReceive = PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "callerLabelValue", type: valueName + "?")
+			let memberMid = midByValue
+				? PropertyDeclaration(attribute: "@Instantiated", label: "callerLabelMid", type: name("CallerLabelMid"))
+				: midBuilder
+			var memberProperties = [memberMid, valueReceive, PropertyDeclaration(attribute: "@Received", label: "anyCallerLabelValueBuilder", type: "\(erasedInstantiator)<(), \(erasedName)>")]
+			if buildsLeaf {
+				memberProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "callerLabelLeaf", type: name("CallerLabelLeaf")))
+			}
+			append("CallerLabelMember", memberProperties)
+			append("CallerLabelMid", [PropertyDeclaration(attribute: "@Instantiated", label: "callerLabelInnerBuilder", type: "\(instantiator)<\(name("CallerLabelInner"))>")])
+			append("CallerLabelInner", [memberBuilder])
+			let erasedDeclaration = "public final class \(erasedName)\(isSendable || sendability == .sendable ? ": Sendable" : sendability == .mixed ? ": @unchecked Sendable" : "") {\n\tpublic init(_ value: \(valueName)) {\n\t\tself.value = value\n\t}\n\n\tpublic let value: \(valueName)\n}"
+			append("CallerLabelValue", additionalDeclarations: [erasedDeclaration], [PropertyDeclaration(attribute: "@Received", label: "callerLabelMemberBuilder", type: "\(instantiator)<\(name("CallerLabelMember"))>")])
+			if buildsLeaf {
+				append("CallerLabelLeaf", [valueReceive])
+			}
+			return declarations
+		}
+
+		private static let callerLabelRandomSeedMask: UInt64 = 0x43616C6C65724C62
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 

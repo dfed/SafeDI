@@ -127,6 +127,29 @@ struct NodeRecordsLayout: Sendable {
 		self.init(code: code, nodeRecords: nodeRecords)
 	}
 
+	/// The layout of `instantiable`'s code from `nodeRecords`, or, where they take a production cycle member's labels for the
+	/// calls a declaration answers (`NodeRecords.takesLabelsForCallsAnsweredByDeclaration`), from them only where the
+	/// records made again without those labels (`recordsWithoutTakingLabels`) lay the world out too, and from the records
+	/// made again where `nodeRecords` do not lay it out. Those labels make right a value the records without them read
+	/// `nil` for; they never refuse a world the records without them lay out, nor open one those records refuse, whose
+	/// refusal's mechanism stays. The second walk runs only for a world whose records take such a label.
+	/// Temporary: the per-caller table (each emitted function's cells answered per call) writes every caller's answer in
+	/// one walk, and removes this second walk and `NodeRecords.madeTakingLabelsForCallsAnsweredByDeclarationInSight(_:)`
+	/// with it; until then a world that falls back keeps the code the records without the labels write.
+	static func laidOutTakingLabelsForCallsAnsweredByDeclaration(of instantiable: Instantiable, nodeRecords: NodeRecords, recordsWithoutTakingLabels: () throws -> NodeRecords) throws -> NodeRecordsLayout {
+		guard nodeRecords.takesLabelsForCallsAnsweredByDeclaration else {
+			return try NodeRecordsLayout(of: instantiable, nodeRecords: nodeRecords)
+		}
+		let layoutWithoutTakingLabels = try NodeRecords.$takesLabelsForCallsAnsweredByDeclarationInWalk.withValueInItsOwnFrame(false) {
+			try NodeRecordsLayout(of: instantiable, nodeRecords: recordsWithoutTakingLabels())
+		}
+		do {
+			return try NodeRecordsLayout(of: instantiable, nodeRecords: nodeRecords)
+		} catch {
+			return layoutWithoutTakingLabels
+		}
+	}
+
 	/// The layout `code` writes, of a root whose records are `nodeRecords`.
 	init(code: GeneratedCode, nodeRecords: NodeRecords) {
 		self.code = code

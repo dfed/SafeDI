@@ -79,7 +79,9 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// its records take no parameter for.
 	case cycleVariantsPartitionApart
 	/// In a production world, a variant's function, which the root's body declares, calls by name a `_received` function
-	/// another body declares where its place is, out of the function's sight (`receivedFunctionCallsWritten`).
+	/// another body declares where its place is, out of the function's sight (`receivedFunctionCallsWritten`). Thrown only
+	/// by a walk whose records take a member's labels for the calls a declaration answers, which is then made again without
+	/// them (`madeTakingLabelsForCallsAnsweredByDeclarationInSight(_:)`), so no root reports it.
 	case receivedFunctionOutOfSight
 	/// A node on a cycle is built at two places whose trees close the cycle on different places above them, in a production
 	/// world whose loops of builders the per-type plan's calls do not make again, so that one place of its variant cannot stand
@@ -2546,6 +2548,7 @@ struct NodeRecords: Sendable {
 		// (`twoWaysParametersFrame(of:)`) and each call passes `nil` where its facts answer it
 		// (`MockNamesReadApart.labelsPassedNilByPinnedCalls`).
 		var labelsTakenForCallsAnsweredByDeclarationByVariant = [Set<String>](repeating: [], count: isBuiltTwoWays ? world.variantCount : 0)
+		let walkTakesLabelsForCallsAnsweredByDeclaration = Self.takesLabelsForCallsAnsweredByDeclarationInWalk
 		// A mock's cycle built two ways inside a fill's tree whose members' trees read a label only through a call that
 		// re-enters a fill (`isReenteredFill(from:edgeIndex:)`) reads, as 2.4.5's nested functions capture it, the value the
 		// place a call returns to received: a call that closes on a place above hands it nothing of the label, and one that
@@ -2648,7 +2651,7 @@ struct NodeRecords: Sendable {
 			// functions owns a mock world's cycles (`twoWaysParametersFrame(of:)`,
 			// `MockNamesReadApart.labelsPassedNilByPinnedCalls`), and a mock's construction (`mockConstruction`) reads no such
 			// parameter.
-			if !world.isMockWorld, cycleVariantIndex[Int(variant)] != nil, let cycleFacts = world.cycleFacts {
+			if walkTakesLabelsForCallsAnsweredByDeclaration, !world.isMockWorld, cycleVariantIndex[Int(variant)] != nil, let cycleFacts = world.cycleFacts {
 				var readFromParameter = Set<String>()
 				for (outside, labels) in (outsidePlaces(ofTypeFirstBuiltBy: variant) + twinsClosedOn[Int(variant)]).lazy.map({ ($0, labelsAnsweredByDeclaration(at: $0)) }) where !labels.isEmpty {
 					let parametersOfOutside = world.parameters(of: outside, arrivals: arrivals(), in: cycleFacts)
@@ -3030,9 +3033,7 @@ struct NodeRecords: Sendable {
 		// member's, while today's function for it takes each label a place between declares that its tree reads
 		// (`cycleParameters(of:)`). Where that member's function takes no such label, as where every call closes on the place
 		// outside the cycle and none on the member, the one function would capture the declaration above it, where the tree
-		// passes each call's nearest: a type the cycle builds again would read another value. The root is refused
-		// (`cycleVariantsPartitionApart`), which, with no tree left to build it from, is the error that SafeDI cannot yet
-		// generate code for it.
+		// passes each call's nearest: a type the cycle builds again would read another value. The world keeps its tree.
 		if isBuiltTwoWays {
 			for variant in 0..<Int32(world.variantCount) where variant != world.rootVariant && cycleVariantIndex[Int(variant)] == nil && !labelsDeclaredBetween[Int(variant)].isEmpty {
 				let labelsTaken = Set(entryParameters(of: variant).map(\.property.label))
@@ -4067,7 +4068,7 @@ struct NodeRecords: Sendable {
 		}
 		// A variant's function is declared beside the root's statements, so a `_received` function it calls by name that
 		// stays in another body is out of its sight, and the name finds another function or none: the tree nests the
-		// variant's function in that body, where this layout cannot. The root is refused (a `T1` built two ways inside a
+		// variant's function in that body, where this layout cannot (a `T1` built two ways inside a
 		// `Host` the root builds, whose function takes `t3` for a place outside the cycle, the root's own `_received`
 		// function of the same name too). A `_received` function that reads nothing of its body is declared beside the
 		// root's statements (`CallingFunction.isDeclaredWhereEveryFunctionIs`), in sight.
@@ -4081,105 +4082,110 @@ struct NodeRecords: Sendable {
 		// of it the function could capture, so each call passes its own (a `Host` that declares `t3` after its `T1`, inside a
 		// root that declares none; a `T4` whose function takes `t3`). A call that closes a cycle on the member hands it the
 		// body's parameter of a label the body takes and declares none of.
-		gatherReceivedFunctions(of: world.rootVariant, statements: root.children)
-		let rootFunctionsByName = Dictionary((receivedFunctionsByBody[world.rootVariant] ?? [:]).sorted { $0.key < $1.key }.map { ($0.value.name, (member: $0.key, function: $0.value)) }, uniquingKeysWith: { first, _ in first })
-		func placedVariant(of member: DeclarationID, inBodyOf body: VariantID) -> VariantID? {
-			entries[Int(body)].lazy.compactMap { entry -> VariantID? in
-				guard case let .place(placed) = entry, world.declaration(of: placed) == member else { return nil }
-				return placed
-			}.first
-		}
-		// A `_received` function that stays in another body, where a call closes a cycle on a member, makes the member's loop
-		// mates again there through the functions of the mates placed beside the member. Where such a mate's variant captures
-		// a declaration that another variant of the mate finds nothing for, the function captures it in every body that holds
-		// the closing call, while the tree's function nested in that body reads what the body sees (a `T4` beneath the root's
-		// `t2Builder`, built before the root's `t1Builder`, and beneath a `Host`, making again the root's `anyT3Builder`,
-		// whose `T3` captures that `t1Builder`, where 2.4.5's `T3` reads `nil`). The root is refused.
-		var callersByVariant: [[VariantID]]?
-		// The variants whose places hold `body`'s place, beneath any number of calls.
-		func bodiesAbove(_ body: VariantID) -> Set<VariantID> {
-			let callers = callersByVariant ?? {
-				var gathered = [[VariantID]](repeating: [], count: world.variantCount)
-				for caller in 0..<VariantID(world.variantCount) {
-					for callee in world.calls(of: caller) {
-						gathered[Int(callee)].append(caller)
+		// Only the records that take a member's labels for the calls a declaration answers keep a `_received` function in
+		// another body where a function beside the root's statements calls it; the walk is then made again without those
+		// labels (`NodeRecords.madeTakingLabelsForCallsAnsweredByDeclarationInSight`), as the records before them made it.
+		if walkTakesLabelsForCallsAnsweredByDeclaration, labelsTakenForCallsAnsweredByDeclarationByVariant.contains(where: { !$0.isEmpty }) {
+			gatherReceivedFunctions(of: world.rootVariant, statements: root.children)
+			let rootFunctionsByName = Dictionary((receivedFunctionsByBody[world.rootVariant] ?? [:]).sorted { $0.key < $1.key }.map { ($0.value.name, (member: $0.key, function: $0.value)) }, uniquingKeysWith: { first, _ in first })
+			func placedVariant(of member: DeclarationID, inBodyOf body: VariantID) -> VariantID? {
+				entries[Int(body)].lazy.compactMap { entry -> VariantID? in
+					guard case let .place(placed) = entry, world.declaration(of: placed) == member else { return nil }
+					return placed
+				}.first
+			}
+			// A `_received` function that stays in another body, where a call closes a cycle on a member, makes the member's loop
+			// mates again there through the functions of the mates placed beside the member. Where such a mate's variant captures
+			// a declaration that another variant of the mate finds nothing for, the function captures it in every body that holds
+			// the closing call, while the tree's function nested in that body reads what the body sees (a `T4` beneath the root's
+			// `t2Builder`, built before the root's `t1Builder`, and beneath a `Host`, making again the root's `anyT3Builder`,
+			// whose `T3` captures that `t1Builder`, where 2.4.5's `T3` reads `nil`).
+			var callersByVariant: [[VariantID]]?
+			// The variants whose places hold `body`'s place, beneath any number of calls.
+			func bodiesAbove(_ body: VariantID) -> Set<VariantID> {
+				let callers = callersByVariant ?? {
+					var gathered = [[VariantID]](repeating: [], count: world.variantCount)
+					for caller in 0..<VariantID(world.variantCount) {
+						for callee in world.calls(of: caller) {
+							gathered[Int(callee)].append(caller)
+						}
+					}
+					callersByVariant = gathered
+					return gathered
+				}()
+				var above = Set<VariantID>()
+				var pending = callers[Int(body)]
+				while let next = pending.popLast() {
+					if above.insert(next).inserted {
+						pending += callers[Int(next)]
 					}
 				}
-				callersByVariant = gathered
-				return gathered
-			}()
-			var above = Set<VariantID>()
-			var pending = callers[Int(body)]
-			while let next = pending.popLast() {
-				if above.insert(next).inserted {
-					pending += callers[Int(next)]
+				return above
+			}
+			// Whether `target` captures a read that the variant of its declaration another body above `body` places finds nothing
+			// for.
+			func capturesWhatAnotherBodyFindsNothingFor(_ target: VariantID, holding body: VariantID, besides bodyOfTarget: VariantID) -> Bool {
+				let mate = world.declaration(of: target)
+				let targetOutcomes = world.outcomes(of: target)
+				let otherOutcomes = bodiesAbove(body).subtracting([bodyOfTarget]).sorted().compactMap { placedVariant(of: mate, inBodyOf: $0) }.map { world.outcomes(of: $0) }
+				return (0..<world.reads(of: mate).count).contains { offset in
+					targetOutcomes[targetOutcomes.startIndex + offset] == .captured && otherOutcomes.contains { $0[$0.startIndex + offset] == .none }
 				}
 			}
-			return above
-		}
-		// Whether `target` captures a read that the variant of its declaration another body above `body` places finds nothing
-		// for.
-		func capturesWhatAnotherBodyFindsNothingFor(_ target: VariantID, holding body: VariantID, besides bodyOfTarget: VariantID) -> Bool {
-			let mate = world.declaration(of: target)
-			let targetOutcomes = world.outcomes(of: target)
-			let otherOutcomes = bodiesAbove(body).subtracting([bodyOfTarget]).sorted().compactMap { placedVariant(of: mate, inBodyOf: $0) }.map { world.outcomes(of: $0) }
-			return (0..<world.reads(of: mate).count).contains { offset in
-				targetOutcomes[targetOutcomes.startIndex + offset] == .captured && otherOutcomes.contains { $0[$0.startIndex + offset] == .none }
-			}
-		}
-		// Whether the function of `target`, which a `_received` function staying in `body` calls to make a mate again where
-		// `body` declares no `_received` function of the mate, takes as a parameter a read only if available that every call
-		// of `target` answers with a declaration, of a label `body`'s function takes no parameter for: the call passes what `body` sees,
-		// `nil`, where 2.4.5's nested function reads the declaration. A `_received` function of the mate would make the
-		// mate's own mates again for it.
-		func passesNothing(from body: VariantID, toWhatEveryCallOf target: VariantID) -> Bool {
-			let reads = world.reads(of: world.declaration(of: target))
-			let outcomes = world.outcomes(of: target)
-			let labelsBodyTakes = Set(parametersOfCall(of: body).map(\.property.label))
-			let labelsTargetTakes = Set(parametersOfCall(of: target).map(\.property.label))
-			return reads.enumerated().contains { offset, read in
-				let label = world.text(ofLabel: world.read(read).label)
-				return outcomes[outcomes.startIndex + offset] == .parameter && world.callAnswers(of: target, at: offset) == .declaration && labelsTargetTakes.contains(label) && !labelsBodyTakes.contains(label)
-			}
-		}
-		// The `_received` functions declared beside the root's statements, the root's own and those of other bodies that
-		// read nothing of their body (`CallingFunction.isDeclaredWhereEveryFunctionIs`), share one scope: another body's of
-		// the name of one of the root's, written apart from it, leaves a call by that name ambiguous. The root is refused.
-		for (body, functions) in receivedFunctionsByBody where body != world.rootVariant {
-			for function in functions.values where function.isDeclaredWhereEveryFunctionIs {
-				if let rootFunction = rootFunctionsByName[function.name]?.function, !Self.receivedFunction(function, isWrittenAs: rootFunction) {
-					throw NodeRecordRefusal.receivedFunctionOutOfSight
+			// Whether the function of `target`, which a `_received` function staying in `body` calls to make a mate again where
+			// `body` declares no `_received` function of the mate, takes as a parameter a read only if available that every call
+			// of `target` answers with a declaration, of a label `body`'s function takes no parameter for: the call passes what `body` sees,
+			// `nil`, where 2.4.5's nested function reads the declaration. A `_received` function of the mate would make the
+			// mate's own mates again for it.
+			func passesNothing(from body: VariantID, toWhatEveryCallOf target: VariantID) -> Bool {
+				let reads = world.reads(of: world.declaration(of: target))
+				let outcomes = world.outcomes(of: target)
+				let labelsBodyTakes = Set(parametersOfCall(of: body).map(\.property.label))
+				let labelsTargetTakes = Set(parametersOfCall(of: target).map(\.property.label))
+				return reads.enumerated().contains { offset, read in
+					let label = world.text(ofLabel: world.read(read).label)
+					return outcomes[outcomes.startIndex + offset] == .parameter && world.callAnswers(of: target, at: offset) == .declaration && labelsTargetTakes.contains(label) && !labelsBodyTakes.contains(label)
 				}
 			}
-		}
-		for (body, functions) in receivedFunctionsByBody where body != world.rootVariant {
-			for case let .closer(closedOn, member) in entries[Int(body)] {
-				guard let function = functions[member], !function.isDeclaredWhereEveryFunctionIs else { continue }
-				let bodyOfClosedOn = parentByVariant[closedOn] ?? world.rootVariant
-				for rebinding in function.rebindings {
-					for mate in world.madeAgain(of: closedOn) where world.property(of: mate)?.label == rebinding.property.label {
-						if let target = placedVariant(of: mate, inBodyOf: bodyOfClosedOn), capturesWhatAnotherBodyFindsNothingFor(target, holding: body, besides: bodyOfClosedOn) || functions[mate] == nil && passesNothing(from: body, toWhatEveryCallOf: target) {
-							throw NodeRecordRefusal.receivedFunctionOutOfSight
+			// The `_received` functions declared beside the root's statements, the root's own and those of other bodies that
+			// read nothing of their body (`CallingFunction.isDeclaredWhereEveryFunctionIs`), share one scope: another body's of
+			// the name of one of the root's, written apart from it, leaves a call by that name ambiguous.
+			for (body, functions) in receivedFunctionsByBody where body != world.rootVariant {
+				for function in functions.values where function.isDeclaredWhereEveryFunctionIs {
+					if let rootFunction = rootFunctionsByName[function.name]?.function, !Self.receivedFunction(function, isWrittenAs: rootFunction) {
+						throw NodeRecordRefusal.receivedFunctionOutOfSight
+					}
+				}
+			}
+			for (body, functions) in receivedFunctionsByBody where body != world.rootVariant {
+				for case let .closer(closedOn, member) in entries[Int(body)] {
+					guard let function = functions[member], !function.isDeclaredWhereEveryFunctionIs else { continue }
+					let bodyOfClosedOn = parentByVariant[closedOn] ?? world.rootVariant
+					for rebinding in function.rebindings {
+						for mate in world.madeAgain(of: closedOn) where world.property(of: mate)?.label == rebinding.property.label {
+							if let target = placedVariant(of: mate, inBodyOf: bodyOfClosedOn), capturesWhatAnotherBodyFindsNothingFor(target, holding: body, besides: bodyOfClosedOn) || functions[mate] == nil && passesNothing(from: body, toWhatEveryCallOf: target) {
+								throw NodeRecordRefusal.receivedFunctionOutOfSight
+							}
 						}
 					}
 				}
 			}
-		}
-		for (body, functions) in receivedFunctionsByBody where body != world.rootVariant {
-			let namesStayingInBody = Set(functions.values.filter { !$0.isDeclaredWhereEveryFunctionIs }.map(\.name))
-			for (member, function) in functions where !function.isDeclaredWhereEveryFunctionIs && receivedFunctionCallsWritten[body]?.contains(member) == true {
-				guard let root = rootFunctionsByName[function.name] else { throw NodeRecordRefusal.receivedFunctionOutOfSight }
-				let labelsRead = Self.labelsRead(by: function)
-				let labelsTakenAsParameters = [(member, body), (root.member, world.rootVariant)].map { member, body -> Set<String> in
-					let labelsBodyTakes: Set<String> = body == world.rootVariant ? [] : Set(parametersOfCall(of: body).map(\.property.label))
-					return if let placed = placedVariant(of: member, inBodyOf: body) {
-						Self.labelsAnsweredWithoutDeclaration(byCallOf: placed, from: body, in: world, amongLabels: labelsRead, takenByCaller: labelsBodyTakes)
-					} else {
-						labelsRead.intersection(labelsBodyTakes).subtracting(Self.labelsDeclared(by: world.declaration(of: body), in: world))
+			for (body, functions) in receivedFunctionsByBody where body != world.rootVariant {
+				let namesStayingInBody = Set(functions.values.filter { !$0.isDeclaredWhereEveryFunctionIs }.map(\.name))
+				for (member, function) in functions where !function.isDeclaredWhereEveryFunctionIs && receivedFunctionCallsWritten[body]?.contains(member) == true {
+					guard let root = rootFunctionsByName[function.name] else { throw NodeRecordRefusal.receivedFunctionOutOfSight }
+					let labelsRead = Self.labelsRead(by: function)
+					let labelsTakenAsParameters = [(member, body), (root.member, world.rootVariant)].map { member, body -> Set<String> in
+						let labelsBodyTakes: Set<String> = body == world.rootVariant ? [] : Set(parametersOfCall(of: body).map(\.property.label))
+						return if let placed = placedVariant(of: member, inBodyOf: body) {
+							Self.labelsAnsweredWithoutDeclaration(byCallOf: placed, from: body, in: world, amongLabels: labelsRead, takenByCaller: labelsBodyTakes)
+						} else {
+							labelsRead.intersection(labelsBodyTakes).subtracting(Self.labelsDeclared(by: world.declaration(of: body), in: world))
+						}
+					}.reduce(labelsRead) { $0.intersection($1) }
+					guard Self.receivedFunction(function, meansAs: root.function, callingNoneOf: namesStayingInBody.subtracting([function.name]), readingAsParameters: labelsTakenAsParameters) else {
+						throw NodeRecordRefusal.receivedFunctionOutOfSight
 					}
-				}.reduce(labelsRead) { $0.intersection($1) }
-				guard Self.receivedFunction(function, meansAs: root.function, callingNoneOf: namesStayingInBody.subtracting([function.name]), readingAsParameters: labelsTakenAsParameters) else {
-					throw NodeRecordRefusal.receivedFunctionOutOfSight
 				}
 			}
 		}
@@ -4277,6 +4283,7 @@ struct NodeRecords: Sendable {
 		declarationByVariant = (0..<Int32(world.variantCount)).map(world.declaration(of:))
 		self.onlyIfAvailableAnswers = onlyIfAvailableAnswers
 		membersReadingNoLevel = membersTakingNoLevel.isEmpty ? Self.membersReadingNoLevel(records: records, in: world, levels: mockLoopLevels) : []
+		self.takesLabelsForCallsAnsweredByDeclaration = labelsTakenForCallsAnsweredByDeclarationByVariant.contains { !$0.isEmpty }
 	}
 
 	/// The members of a mock's loops of builders taking their level (`MockLoopLevels.takingLevel`) whose every function
@@ -4313,6 +4320,30 @@ struct NodeRecords: Sendable {
 	/// it, which a second walk leaves the level out of (`init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:frontierRows:filledCalls:solvedCycleFunctionParameters:)`);
 	/// empty for a second walk and for every other world.
 	let membersReadingNoLevel: Set<DeclarationID>
+
+	/// Whether the walk takes, for a production cycle's member, the labels only if available a place outside the cycle of
+	/// its type, or a twin closed on it, reads where some call hands it a declaration
+	/// (`labelsTakenForCallsAnsweredByDeclarationByVariant`). On for every walk but the one that checks a world whose
+	/// records take such a label (`takesLabelsForCallsAnsweredByDeclaration`) against the records made without them.
+	@TaskLocal static var takesLabelsForCallsAnsweredByDeclarationInWalk = true
+
+	/// The records `makeRecords` makes, or, where they take a member's labels for the calls a declaration answers and keep a
+	/// `_received` function out of the sight of a function that calls it (`NodeRecordRefusal.receivedFunctionOutOfSight`),
+	/// the records it makes without those labels, as the records before them made every world.
+	/// Temporary, as `NodeRecordsLayout.laidOutTakingLabelsForCallsAnsweredByDeclaration` says: the per-caller table removes it.
+	static func madeTakingLabelsForCallsAnsweredByDeclarationInSight(_ makeRecords: () throws -> NodeRecords) throws -> NodeRecords {
+		do {
+			return try makeRecords()
+		} catch NodeRecordRefusal.receivedFunctionOutOfSight {
+			return try $takesLabelsForCallsAnsweredByDeclarationInWalk.withValueInItsOwnFrame(false) {
+				try makeRecords()
+			}
+		}
+	}
+	/// Whether this walk's records take such a label for some member. The records made without them must lay the world out
+	/// too (`laidOutTakingLabelsForCallsAnsweredByDeclaration`): a world they refuse stays refused, since the parameters
+	/// it takes leave the refusal's mechanism in place, beneath a check that no longer finds it.
+	let takesLabelsForCallsAnsweredByDeclaration: Bool
 
 	/// The names the root's tree declares `@escaping`, as the tree's root collects them (`ScopeGenerator.typesDeclaredEscaping`),
 	/// which a seam's own root spells its parameters with.

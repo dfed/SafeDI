@@ -62,12 +62,13 @@ extension DependencyTreeGenerator {
 		let unpassableCycleLabels = solvedCycleFunctionParameters.map { world.unpassableCycleLabelValues(of: $0) } ?? []
 		guard makesRecords else { return (nil, readersOfEveryTree, walk, unpassableCycleLabels, world, nil) }
 		switch try NodeRecords.refusingWhatRecordsThrow({ () throws -> NodeRecordsLayout? in
-			let nodeRecords = try NodeRecords(world: world, declaredTypeNames: declaredTypeNames, solvedCycleFunctionParameters: solvedCycleFunctionParameters)
+			let makeRecords = { try NodeRecords(world: world, declaredTypeNames: declaredTypeNames, solvedCycleFunctionParameters: solvedCycleFunctionParameters) }
+			let nodeRecords = try NodeRecords.madeTakingLabelsForCallsAnsweredByDeclarationInSight(makeRecords)
 			NodeRecordsObservation.cycleVariantsWalkObserver?(instantiable.concreteInstantiable.asSource, walkFindsMemberMayBeBuiltTwoWays, !nodeRecords.cycleVariants.isEmpty)
 			// A world that holds a cycle is laid out from its records, whose code a test compares with the tree's byte for
 			// byte, but only where no reader forces its tree anyway.
 			guard !holdsCycle || readersOfEveryTree.isEmpty else { return nil }
-			return try NodeRecordsLayout(of: instantiable, nodeRecords: nodeRecords)
+			return try NodeRecordsLayout.laidOutTakingLabelsForCallsAnsweredByDeclaration(of: instantiable, nodeRecords: nodeRecords, recordsWithoutTakingLabels: makeRecords)
 		}) {
 		case let .success(layout):
 			guard let layout else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)] + readersOfEveryTree, walk, unpassableCycleLabels, world, nil) }
@@ -326,8 +327,9 @@ extension DependencyTreeGenerator {
 	) async throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer]) {
 		let filledCalls = await FilledCallRecordsMemo.madeInParallel(in: world, seamTree: nil, declaredTypeNames: declaredTypeNames)
 		return switch try NodeRecords.refusingWhatRecordsThrow({
-			let nodeRecords = try NodeRecords(world: world, declaredTypeNames: declaredTypeNames, filledCalls: filledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters)
-			return try NodeRecordsLayout(of: instantiable, nodeRecords: nodeRecords)
+			let makeRecords = { try NodeRecords(world: world, declaredTypeNames: declaredTypeNames, filledCalls: filledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters) }
+			let nodeRecords = try NodeRecords.madeTakingLabelsForCallsAnsweredByDeclarationInSight(makeRecords)
+			return try NodeRecordsLayout.laidOutTakingLabelsForCallsAnsweredByDeclaration(of: instantiable, nodeRecords: nodeRecords, recordsWithoutTakingLabels: makeRecords)
 		}) {
 		case let .success(layout):
 			(forcers.isEmpty ? layout : nil, forcers)

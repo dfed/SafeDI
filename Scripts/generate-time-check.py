@@ -1633,6 +1633,29 @@ def shape_ring_receiving_labels(screens, labels=400):
     return [("App", [], source)]
 
 
+def shape_cycle_member_reading_callers_labels(families):
+    """One module: a root that holds `families` copies of one shape. In each, the root builds `memberBuilder` before its
+    `value` and `midBuilder` after it, beside an erased builder of `Value`; `Member` builds `midBuilder`, receives `value`
+    only if available and receives the erased builder; `Mid` builds `innerBuilder`, which builds `memberBuilder` again;
+    `Value` receives `memberBuilder`. The cycle is built two ways, and the member's function takes `value` for its place
+    beneath `Inner`, so each root's records are made twice: with that label and, to check them, without it."""
+    source = "import SafeDI\n\n"
+    root = []
+    for family in range(families):
+        member, mid, inner, value, erased = (f"{name}{family}" for name in ("Member", "Mid", "Inner", "Value", "AnyValue"))
+        member_builder = ("@Instantiated", f"member{family}Builder", f"Instantiator<{member}>")
+        mid_builder = ("@Instantiated", f"mid{family}Builder", f"Instantiator<{mid}>")
+        erased_builder = (f'@Instantiated(fulfilledByType: "{value}", erasedToConcreteExistential: true)', f"anyValue{family}Builder", f"ErasedInstantiator<(), {erased}>")
+        source += declaration("@Instantiable", member, [mid_builder, ("@Received(onlyIfAvailable: true)", f"value{family}", f"{value}?"), ("@Received", f"anyValue{family}Builder", f"ErasedInstantiator<(), {erased}>")])
+        source += declaration("@Instantiable", mid, [("@Instantiated", f"inner{family}Builder", f"Instantiator<{inner}>")])
+        source += declaration("@Instantiable", inner, [member_builder])
+        source += declaration("@Instantiable", value, [("@Received", f"member{family}Builder", f"Instantiator<{member}>")])
+        source += f"public final class {erased} {{\n\tpublic init(_ value: {value}) {{\n\t\tself.value = value\n\t}}\n\n\tpublic let value: {value}\n}}\n\n"
+        root += [member_builder, ("@Instantiated", f"value{family}", value), mid_builder, erased_builder]
+    source += declaration("@Instantiable(isRoot: true)", "Root", root)
+    return [("App", [], source)]
+
+
 def shape_many_roots(roots, types):
     """One module with no seam or mock: `types` screens in a binary tree of `Instantiator`s, screen i opening screens
     2i + 1 and 2i + 2, each receiving `service`, and `roots` roots that each instantiate `service` and hold an
@@ -1793,6 +1816,11 @@ GROWTH_ROWS = {
     # 7.01 times in time and 1.69 in peak memory, and a tool with the cycles lane's fold fix 0.145 s and 1.021 s (7.06;
     # 9.64 in another run, whose four layers took 0.114 s), 48.4 MB and 79.7 MB (1.65), on a four-core Linux machine.
     # The limit is that tool's with room; laying the type key's body out where it builds no place deletes it.
+    # CM is shape A of the cycle members' tests once per family: every root's records take a member's label for its calls
+    # a declaration answers, so they are made a second time without it, to check them (`NodeRecordsLayout
+    # .laidOutTakingLabelsForCallsAnsweredByDeclaration`). Both walks grow with the families alone, within the default
+    # limits. The per-caller table, which writes every caller's answer in one walk, removes the second walk.
+    "CM-cycle-members-reading-callers-labels": (lambda layers: shape_cycle_member_reading_callers_labels(10 * layers), 4, {}),
     "LST-layered-screens-opening-screen-above-over-twin-cycle": (lambda layers: shape_screens_opening_screen_above_over_twin_cycle(layers), 4, {"time": 13.0}),
     # LSH is LS inside a seam with a hole at every leaf. Its seam's own root still emits a function for each path
     # through the links up, so the code and the `.safedi` grow by a factor per layer. On a four-core Linux machine, one
