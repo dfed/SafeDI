@@ -583,6 +583,9 @@ public struct GenerationWork: Sendable {
 		/// call answers (`NodeRecords`' `joiningLabelsNoCallAnswers(to:of:in:)`): once per variant, through the per-variant
 		/// cache of `cycleParameters(of:)`, each label received only if available that the variant's tree reads from above it.
 		case joiningCycleLabelsNoCallAnswers
+		/// Finding the aliases of a scope record that receive a label under that same label (`ScopeRecord.receivesOfOwnLabel`):
+		/// one element per property the record generates, plus one, once per record of the module, when it is made.
+		case findingReceivesOfOwnLabel
 		/// Gathering what the calls inside a filled call's fills refer to by name of its fills and dispatchers
 		/// (`FillReferences.of(call:fills:dispatchers:in:memo:)`): one element per declaration of a fill's tree
 		/// visited, inside a `@Sendable` function or outside one, for each filled call whose records are made.

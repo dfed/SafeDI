@@ -1344,8 +1344,12 @@ struct NodeRecords: Sendable {
 			}
 			return nearest
 		}
+		// A receive of a label under that same label (`fulfilledByDependencyNamed:` its own label) declares nothing new: a
+		// cycle that builds its type again hands the function what that receive reads from above, as 2.4.5 does, so it is
+		// no nearest declaration of the label. Its scope's record holds such receives, found once for the module.
 		func followedProperty(of declaration: DeclarationID) -> Property? {
-			world.property(of: declaration).flatMap { followedLabels.contains($0.label) ? $0 : nil }
+			guard let property = world.property(of: declaration), followedLabels.contains(property.label), world.kind(of: declaration) != .alias || !world.scope(of: declaration).receivesOfOwnLabel.contains(property) else { return nil }
+			return property
 		}
 		func walkFromTheRoot() throws {
 			var rootNearest = [String: NearestDeclaration]()
@@ -3631,7 +3635,13 @@ struct NodeRecords: Sendable {
 					}
 				}
 				var placeOnPath = placesOnPath[callee]?.place ?? places[Int(callee)]
-				var record = placesOnPath[callee]?.record ?? records[Int(callee)]
+				// A variant placed per path is made of its record on this path where the path leads to a site of the seam's
+				// signature (`PlaceOnPath.record`).
+				var record = if let onPath = placesOnPath[callee], onPath.isOnSiteOfSignature {
+					onPath.record
+				} else {
+					records[Int(callee)]
+				}
 				// The mock root's call beneath its own type's pin passes the names apart it pins `nil`, which another call
 				// of the callee's one function passes the mock root's binding (`MockNamesReadApart.namesPassedNilByRootCall`).
 				// A production call passes `nil` for each read only if available it answers `nil` where another call of the
