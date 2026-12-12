@@ -1,7 +1,7 @@
 ---
 name: rule-checker
 description: Checks one diff against one instruction file (a CLAUDE.md or a file under .claude/rules) and lists each rule of that file the diff breaks, or says none. Started by the offer-reviewer, once per file that applies; start it with only the base, the head and the file's path.
-model: sonnet
+model: opus
 tools: Read, Grep, Glob, Bash
 ---
 
