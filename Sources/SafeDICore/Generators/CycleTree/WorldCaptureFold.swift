@@ -347,7 +347,7 @@ enum WorldCaptureFold {
 					declaredByVariant = (variant, Set(NodeRecords.labelsDeclared(by: world.declaration(of: variant), in: world)))
 				}
 				let calls = world.calls(of: variant)
-				let callee = calls[calls.startIndex + Int(key & 0xFFFF_FFFF)]
+				let callee = calls[calls.startIndex + Int(key & 0xFFFFFFFF)]
 				for parameter in world.parameters(of: callee, arrivals: arrivals, in: cycleFacts) where NodeRecords.crossesIntoSendableFunction(parameter) && !declaredByVariant.labels.contains(parameter.property.label) {
 					takingValue(parameter, into: callee)
 					takingValue(parameter, into: variant)
