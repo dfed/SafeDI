@@ -839,6 +839,11 @@ struct NodeRecords: Sendable {
 			}
 		}
 		markOptionalHomes()
+		// Which rebindings read `mock()`'s own field directly, as each loop's hand-over table says, once the optional homes
+		// and fields are known, whose rebindings read their level's argument.
+		if let enteredSlots, let whole = world.wholeWorld {
+			Self.markReadsOfMockFieldDirectly(&madeMockLoopLevels, in: whole, slots: enteredSlots)
+		}
 		// Held as a constant once made: the bodies and places below hand it to a function at every place, and a variable
 		// they capture is copied out of its box for each such call.
 		let mockLoopLevels = madeMockLoopLevels

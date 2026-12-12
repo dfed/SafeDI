@@ -102,6 +102,13 @@ public struct GenerationWork: Sendable {
 		/// asked whether its loop refuses nothing, so the step grows with the world times the members of the root's loop,
 		/// never with a module's roots alone.
 		case findingMockLoopLevelsBeneathEveryPlace
+		/// Laying out the hand-over table of a mock's loop of builders (`NodeRecords.mockLoopHandOver(ofComponent:in:)`):
+		/// one element per call edge into a member function of the loop for each value the member reads, and one per
+		/// declaration a walk up from an edge visits to the nearest declaration of a value, each walk made once per
+		/// declaration and value of the loop. Made once per loop where the world's loop levels are found, and once per loop
+		/// each time a member of it is asked whether its loop refuses nothing, so the step grows with the loop's edges times
+		/// its values, never with a module's roots alone.
+		case layingOutLoopHandOver
 		/// Making the key of a call of another module's public mock from its scope (`PublicMockCallKey(callOf:)`): one
 		/// element per place the call fills or passes up, each spelled and hashed. The driver makes one per call record and
 		/// stores it (`MockWorldsCallParts.key(ofCallOf:)`), so a root that reads the key spells none.
