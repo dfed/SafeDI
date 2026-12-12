@@ -1379,7 +1379,9 @@ extension NodeRecords {
 	/// `place`, a `_received` function's statement (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:in:)`),
 	/// with `.handedToChildrenByPlacingBody` in what its binding hands the function resolved to `handed`, the overrides of
 	/// the body that writes it: a level's overrides its member takes are that body's, as a place of the member there reads.
-	static func receivedFunctionPlace(_ place: GeneratedCode, resolvingHandedToChildrenByPlacingBodyTo handed: ValuePath, isWrittenByRootBody: Bool) -> GeneratedCode {
+	/// Each of `labelsReadFromEachBinding` its returned call reads, whose answer differs among the member's calls, is a
+	/// parameter its binding hands it in every body, the root's too (`NodeRecords.receivedFunctionArguments(of:callArguments:)`).
+	static func receivedFunctionPlace(_ place: GeneratedCode, resolvingHandedToChildrenByPlacingBodyTo handed: ValuePath, isWrittenByRootBody: Bool, labelsReadFromEachBinding: Set<String> = []) -> GeneratedCode {
 		guard case let .place(plan) = place.node, case let .alias(unresolved) = plan.record, let function = unresolved.function else { return place }
 		var record = unresolved
 		var bindingArguments = function.bindingArguments.map { $0.resolvingHandedToChildrenByPlacingBody(readingMember: { (_: String) -> ValuePath? in nil }, otherwise: handed) }
@@ -1389,12 +1391,13 @@ extension NodeRecords {
 		// call and rebindings read as a parameter of its own, under the value's label, which its binding hands it: what
 		// 2.4.5's function nested in that body captures.
 		var rebindings = function.rebindings
-		if !isWrittenByRootBody, !bindingArguments.isEmpty {
+		let takesEveryValueRead = !isWrittenByRootBody && !bindingArguments.isEmpty
+		if takesEveryValueRead || !labelsReadFromEachBinding.isEmpty {
 			let reboundLabels = Set(function.rebindings.map(\.property.label))
 			var takenLabels = Set(function.parameters.map(\.label)).union(bindingArguments.map(\.parameterName))
 			var takenValues = [PassedArgument]()
 			for read in function.rebindings.flatMap(\.cycleArguments) + function.returnedCall.cycleArguments {
-				guard case let .binding(label) = read.source, !reboundLabels.contains(label), takenLabels.insert(label).inserted else { continue }
+				guard case let .binding(label) = read.source, takesEveryValueRead || labelsReadFromEachBinding.contains(label), !reboundLabels.contains(label), takenLabels.insert(label).inserted else { continue }
 				takenValues.append(PassedArgument(parameterName: label, type: read.property.typeDescription, value: .read(read), staysOutsideSendableFunctions: read.staysOutsideSendableFunctions))
 			}
 			bindingArguments += takenValues
