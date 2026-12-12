@@ -1390,7 +1390,7 @@ private struct Rendering {
 	/// where it hands none (`argumentsBeforeSlotsSharingWalkKey(of:)`).
 	private static func slotsSharingWalkKeyText(of call: FunctionCallExprSyntax) -> String {
 		let slots = call.arguments.drop { $0.label?.text != sharingWalkKeyArgumentLabel }
-		return slots.isEmpty ? "" : ", \(sharingWalkKeyArgumentLabel): \(slots.map { $0.expression.trimmedDescription }.joined(separator: ", "))"
+		return slots.isEmpty ? "" : ", \(sharingWalkKeyArgumentLabel): \(slots.map(\.expression.trimmedDescription).joined(separator: ", "))"
 	}
 
 	/// Whether `name` is a function that enters a place by name: `entering`, or `enteringFieldFirst`, which a function
