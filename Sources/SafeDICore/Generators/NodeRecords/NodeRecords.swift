@@ -359,6 +359,9 @@ protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, N
 	/// Whether the edge at `edgeIndex` among `declaration`'s edges is a fill a call inside an enclosing call's fill passes by
 	/// name, which no record builds (`OrderedGraph.isReenteredFill`).
 	func isReenteredFill(from declaration: DeclarationID, edgeIndex: Int) -> Bool
+	/// The world's per-caller table over one function per built type and family (`TypeFactsCallerTable`), with the calls
+	/// that close its lazy cycles, from `solved` where the caller solved the cycle functions' parameters.
+	func callerTableOfOneFunctionPerTypeAndFamily(solved: TypeFactsCycleFunctionParameters?) -> TypeFactsCallerTable
 	/// Whether some fill edge of the world is re-entered (`isReenteredFill(from:edgeIndex:)`).
 	var holdsReenteredFill: Bool { get }
 	/// Whether the walk built a copy of a declaration beneath a fill (`TypeFactsGraph.holdsFillCopies`).
@@ -423,6 +426,11 @@ extension NodeRecordSources {
 extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWholeWorldFacts, NodeRecordCycleParameterSources {
 	var wholeWorld: TypeFactsGraph? {
 		self
+	}
+
+	func callerTableOfOneFunctionPerTypeAndFamily(solved: TypeFactsCycleFunctionParameters?) -> TypeFactsCallerTable {
+		let closingEdges = cycleFacts.map { solved ?? cycleFunctionParameters(in: $0) }?.closingEdges ?? []
+		return callerTable(over: .oneFunctionPerTypeAndFamily(of: self), closingEdges: closingEdges)
 	}
 
 	var loopsOfBuilders: TypeFactsGraph? {
@@ -1886,7 +1894,7 @@ struct NodeRecords: Sendable {
 			// (`MockNamesReadApart.labelsReadSeenApart`) hands each variant whose own type receives such a label the label as a
 			// parameter, which each place passes what its body sees (`cycleArguments(of:holding:at:inBodyOf:)`), as the walk
 			// writes a function per body.
-			if world.isMockWorld, world.cycleFacts == nil, !isBuiltTwoWays, variant != world.rootVariant, !labelsReadSeenApartInWorld.isEmpty, world.kind(of: world.declaration(of: variant)) != .alias {
+			if world.isMockWorld, world.cycleFacts == nil, !isBuiltTwoWays, variant != world.rootVariant, !labelsReadSeenApartInWorld.isEmpty || !isBuiltInCallersBody(variant) && !tableParameters(of: variant).isEmpty, world.kind(of: world.declaration(of: variant)) != .alias {
 				// The labels the variant's own reads see apart: its own, and those of the renames it calls, which read where it is built.
 				// A constant built in its caller's body (`isBuiltInCallersBody(_:)`) has no function: it reads the labels its calls see
 				// apart where its callers' functions answer them (`labelsReadAsCallersParameter`), so it takes none itself.
@@ -1908,13 +1916,18 @@ struct NodeRecords: Sendable {
 				for property in labelsTakenForCalleesBeneath[variant] ?? [] where !parameters.contains(where: { $0.property.label == property.label }) {
 					parameters.append(TypeFactsParameter(property: property, readsInstanceOfWrapper: false))
 				}
+				// A variant with a function of its own takes each parameter the per-caller table gives its type's function
+				// (`tableParameters(of:)`).
+				if !isBuiltInCallersBody(variant) {
+					parameters = addingTableParameters(to: parameters, of: variant)
+				}
 				parameters.sort { $0.property.label < $1.property.label }
 				cycleParametersByVariant[Int(variant)] = parameters
 				return nil
 			}
 			let labelsSeenApart = mockNamesReadApart.labelsReadSeenApart[variant] ?? []
 			let labelsAnsweredPerCall = world.isMockWorld ? labelsAnsweredApartPerCall(of: variant) : []
-			guard let cycleFacts = world.cycleFacts, !labelsDeclaredBetween[Int(variant)].isEmpty || !labelsOnlyLaterCallsDeclare[Int(variant)].isEmpty || !labelsSeenApart.isEmpty || !labelsAnsweredPerCall.isEmpty || labelsTakenForCalleesBeneath[variant] != nil || variantsBetween[Int(variant)].contains(where: { $0 != variant }) else {
+			guard let cycleFacts = world.cycleFacts, !labelsDeclaredBetween[Int(variant)].isEmpty || !labelsOnlyLaterCallsDeclare[Int(variant)].isEmpty || !labelsSeenApart.isEmpty || !labelsAnsweredPerCall.isEmpty || labelsTakenForCalleesBeneath[variant] != nil || variantsBetween[Int(variant)].contains(where: { $0 != variant }) || world.isMockWorld && !tableParameters(of: variant).isEmpty else {
 				return nil
 			}
 			// A world built two ways that closes on places built again only on members of loops of builders that make mates
@@ -1974,6 +1987,87 @@ struct NodeRecords: Sendable {
 			GenerationWork.record(work, by: .foldingTwinsLabelsTakenBetween)
 			twinsLabelsTakenBetweenByVariant[variant] = labels
 			return labels
+		}
+		// The parameters the per-caller table gives each variant's function (`TypeFactsCallerTable`), solved once for a mock's
+		// world built two ways: a read whose calls pass more than one answer, or a caller's parameter, is a parameter of every
+		// function of its type and family, as one function per type serves every place of it, and each call passes its own
+		// answer. The parameter's type is that of a declaration a call passes, optional where a call passes `nil`.
+		var tableParametersByVariant: [[TypeFactsParameter]]?
+		// The label each table parameter taken under a name apart reads (`tableParameters(of:)`).
+		var labelsOfTableParametersNamedApart = [String: String]()
+		/// `parameters` with each parameter the table gives `variant` (`tableParameters(of:)`), which takes the place of one
+		/// of the label it reads under its name apart.
+		func addingTableParameters(to parameters: [TypeFactsParameter], of variant: VariantID) -> [TypeFactsParameter] {
+			var parameters = parameters
+			for parameter in tableParameters(of: variant) where !parameters.contains(where: { $0.property.label == parameter.property.label }) {
+				if let label = labelsOfTableParametersNamedApart[parameter.property.label] {
+					parameters.removeAll { $0.property.label == label }
+				}
+				parameters.append(parameter)
+			}
+			return parameters
+		}
+		func tableParameters(of variant: VariantID) -> [TypeFactsParameter] {
+			if let tableParametersByVariant {
+				return tableParametersByVariant[Int(variant)]
+			}
+			let table = world.callerTableOfOneFunctionPerTypeAndFamily(solved: solvedCycleFunctionParameters)
+			// A cell's type is that of the dependency of its label that a declaration some call passes declares, or of the cell
+			// of the caller whose answer a call passes on,
+			// to a fixed point: each round types at least one more cell, or ends.
+			var propertyOfCell = [Int: Property]()
+			var typedACell = true
+			while typedACell {
+				typedACell = false
+				for index in 0..<world.variantCount {
+					let caller = VariantID(index)
+					for (edgeIndex, callee) in world.calls(of: caller).enumerated() {
+						for position in 0..<world.reads(of: world.declaration(of: callee)).count {
+							guard let cell = table.cell(of: callee, at: position), table.takesParameter(cell), propertyOfCell[cell] == nil else { continue }
+							let answer = table.answer(ofCall: edgeIndex, of: caller, at: position, in: world)
+							let label = world.text(ofLabel: world.read(world.reads(of: world.declaration(of: callee))[world.reads(of: world.declaration(of: callee)).startIndex + position]).label)
+							let property: Property? = if answer.kind == .declaration {
+								world.scope(of: answer.declaration).instantiable.dependencies.first { $0.property.label == label }?.property
+							} else if answer.callersPosition >= 0 {
+								table.cell(of: caller, at: Int(answer.callersPosition)).flatMap { propertyOfCell[$0] }
+							} else {
+								nil
+							}
+							guard let property else { continue }
+							propertyOfCell[cell] = property.asUnwrappedProperty
+							typedACell = true
+						}
+					}
+				}
+			}
+			var namesApartOfReceives = [String: Property]()
+			for index in 0..<world.variantCount {
+				for receive in mockNamesReadApart.receivesBoundAgain[index] where namesApartOfReceives[receive.property.label] == nil {
+					guard let nameApart = receive.nameApart, world.mockRootNames.uncoveredAutoclosureBinding(of: receive.property) != nil || mockNamesReadApart.labelsSeenApartByCalls.contains(receive.property.label) else { continue }
+					namesApartOfReceives[receive.property.label] = nameApart
+				}
+			}
+			var parameters = [[TypeFactsParameter]](repeating: [], count: world.variantCount)
+			for index in 0..<world.variantCount {
+				let variant = VariantID(index)
+				let reads = world.reads(of: world.declaration(of: variant))
+				for position in 0..<reads.count {
+					let read = world.read(reads[reads.startIndex + position])
+					guard read.label >= 0, let cell = table.cell(of: variant, at: position), let property = propertyOfCell[cell] else { continue }
+					let label = world.text(ofLabel: read.label)
+					let typeDescription = table.takesOptionalParameter(cell) && !property.typeDescription.isOptional ? TypeDescription.optional(property.typeDescription) : property.typeDescription
+					// A label a receive beneath reads under a name apart the mock root binds (`takingAutoclosureBindingsNamedApart`)
+					// is passed on under that name, so the parameter takes it.
+					let name = namesApartOfReceives[label]?.label ?? label
+					if name != label {
+						labelsOfTableParametersNamedApart[name] = label
+					}
+					guard !parameters[index].contains(where: { $0.property.label == name }) else { continue }
+					parameters[index].append(TypeFactsParameter(property: Property(label: name, typeDescription: typeDescription), readsInstanceOfWrapper: false))
+				}
+			}
+			tableParametersByVariant = parameters
+			return parameters[Int(variant)]
 		}
 		func cycleParameters(of variant: VariantID) -> [TypeFactsParameter] {
 			if let parameters = cycleParametersByVariant[Int(variant)] {
@@ -2097,6 +2191,11 @@ struct NodeRecords: Sendable {
 			if world.isMockWorld, mockLoopLevels.takingLevel.contains(world.declaration(of: variant)) {
 				let mates = Set(world.madeAgainProperties(of: variant).map(\.label))
 				parameters.removeAll { mates.contains($0.property.label) }
+			}
+			// A mock's variant with a function of its own takes each parameter the per-caller table gives its type's function
+			// (`tableParameters(of:)`).
+			if world.isMockWorld, hasFunctionOfItsOwn {
+				parameters = addingTableParameters(to: parameters, of: variant)
 			}
 			parameters = takingAutoclosureBindingsNamedApart(parameters, of: variant)
 			cycleParametersByVariant[Int(variant)] = parameters
@@ -2601,6 +2700,9 @@ struct NodeRecords: Sendable {
 					guard let type = typeReceivedOnlyIfAvailable(labeled: label) else { continue }
 					parameters.append(TypeFactsParameter(property: Property(label: label, typeDescription: .optional(type)), readsInstanceOfWrapper: false))
 				}
+			}
+			if world.isMockWorld {
+				parameters = addingTableParameters(to: parameters, of: variant)
 			}
 			if !edgeBindingParametersByVariant.isEmpty {
 				parameters.append(contentsOf: edgeBindingParametersByVariant[Int(variant)])
@@ -3742,6 +3844,8 @@ struct NodeRecords: Sendable {
 						}
 					}
 				}
+				// A `_received` function a level's body below the root writes takes the values of that body its returned call and
+				// rebindings read (`valuesTakenFromWritingBody(by:)`), which this call hands too, as the value its own place sees.
 				calls[member] = call
 			}
 			return calls
@@ -3822,7 +3926,7 @@ struct NodeRecords: Sendable {
 			fromSendableFunction.remove(variant)
 			closedOnFromSendableFunction[Int(variant)] = fromSendableFunction
 			// A loop member wrapped through a `_received` function is called by that function, which passes its parameters.
-			let takesParametersWithoutCycle = world.isMockWorld && !isBuiltTwoWays && !cycleParameters(of: variant).isEmpty && (world.cycleFacts == nil || variantsTakingLabelsSeenApartBesideCycles.contains(variant) && !body.closedOn.contains(variant))
+			let takesParametersWithoutCycle = world.isMockWorld && !isBuiltTwoWays && !cycleParameters(of: variant).isEmpty && (world.cycleFacts == nil || variantsTakingLabelsSeenApartBesideCycles.contains(variant) && !body.closedOn.contains(variant) || !body.closedOn.contains(variant) && !tableParameters(of: variant).isEmpty)
 			var callArguments = !isBuiltTwoWays && (body.closedOn.contains(variant) || takesParametersWithoutCycle) ? cycleArguments(of: variant, holding: instancePropertiesAtCall[Int(variant)], at: .firstCall(of: variant), inBodyOf: walkParent.isEmpty ? -1 : walkParent[Int(variant)]) : []
 			// A place that builds the label it reads is passed `nil` for it, as the walk passes a read beneath a declaration still
 			// being built. Every other label is read under the name apart the body of its first call sees
