@@ -7080,6 +7080,187 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
+	@Test(arguments: [
+		LabelsAnsweredApartGrowth(familyCount: 10, depth: 0, expectedWork: 100),
+		LabelsAnsweredApartGrowth(familyCount: 20, depth: 0, expectedWork: 200),
+		LabelsAnsweredApartGrowth(familyCount: 40, depth: 0, expectedWork: 400),
+		LabelsAnsweredApartGrowth(familyCount: 10, depth: 2, expectedWork: 200),
+		LabelsAnsweredApartGrowth(familyCount: 10, depth: 4, expectedWork: 300),
+		LabelsAnsweredApartGrowth(familyCount: 10, depth: 8, expectedWork: 500),
+	])
+	mutating func mock_readsEachVariantsLabelsAnsweredApartOnce_whenFamiliesOrDepthGrow(growth: LabelsAnsweredApartGrowth) async throws {
+		// Each family is the shape of `mock_passesMockRootsValueToMemberOfCycleItBuildsLazily_whenMembersCallsAnswerLabelApart`,
+		// with `depth` types between `T5` and the lazy `T1` it builds again: `T5` receives the family's `v2` only if available,
+		// which its calls answer `nil` beneath the `v2` being built and the mock's value beneath the root's lazy `T1`.
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let (_, reports) = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(swiftFileContent: [Self.labelsAnsweredApartFamilies(growth)], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			}
+		}
+		continuation.finish()
+		var work = 0
+		for await counted in stream where counted.step == .foldingLabelsCallsAnswerApart {
+			work += counted.elementCount
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		// Linear in the families and in the depth, 10 a family and 5 more a family for each type of the chain: each variant's
+		// own reads are read once, however many twins, members between and calls ask for its labels.
+		#expect(work == growth.expectedWork)
+	}
+
+	@Test(arguments: [
+		LabelsAnsweredApartGrowth(familyCount: 10, depth: 0, expectedWork: 692),
+		LabelsAnsweredApartGrowth(familyCount: 20, depth: 0, expectedWork: 1_382),
+		LabelsAnsweredApartGrowth(familyCount: 40, depth: 0, expectedWork: 2_762),
+	])
+	mutating func mock_indexesEachBodysCallsOnce_whenCallsThatPassNilInRootsBodyGrow(growth: LabelsAnsweredApartGrowth) async throws {
+		// The families of `mock_readsEachVariantsLabelsAnsweredApartOnce_whenFamiliesOrDepthGrow`: the root's body makes two
+		// calls a family, and each of them asks which labels it passes `nil`. Each body's calls are indexed by callee once,
+		// as part of folding the two-ways parameters, so that step's work grows with the calls, where finding each call's
+		// edge among its body's calls grew with their square.
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let (_, reports) = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(swiftFileContent: [Self.labelsAnsweredApartFamilies(growth)], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			}
+		}
+		continuation.finish()
+		var work = 0
+		for await counted in stream where counted.step == .foldingTwoWaysParameters {
+			work += counted.elementCount
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		// Linear in the families, 69 a family and 2 more.
+		#expect(work == growth.expectedWork)
+	}
+
+	struct LabelsAnsweredApartGrowth: CustomTestStringConvertible, Sendable {
+		let familyCount: Int
+		let depth: Int
+		/// The work counted for this growth, measured: linear in the families and in the depth.
+		let expectedWork: Int
+
+		var testDescription: String {
+			"\(familyCount) families, depth \(depth)"
+		}
+	}
+
+	private static func labelsAnsweredApartFamilies(_ growth: LabelsAnsweredApartGrowth) -> String {
+		var rootProperties = [(label: String, type: String)]()
+		var families = ""
+		for family in 0..<growth.familyCount {
+			rootProperties += [("v3x\(family)", "T3x\(family)"), ("v1x\(family)", "LazilyInstantiated<T1x\(family)>")]
+			let firstLink = growth.depth == 0 ? ("v1x\(family)", "LazilyInstantiated<T1x\(family)>") : ("link0x\(family)", "Link0x\(family)")
+			var links = ""
+			for link in 0..<growth.depth {
+				let next = link + 1 == growth.depth ? ("v1x\(family)", "LazilyInstantiated<T1x\(family)>") : ("link\(link + 1)x\(family)", "Link\(link + 1)x\(family)")
+				links += """
+				@Instantiable public final class Link\(link)x\(family): Instantiable {
+				    @Instantiated let \(next.0): \(next.1)
+				    public init(\(next.0): \(next.1)) { self.\(next.0) = \(next.0) }
+				}
+
+				"""
+			}
+			families += """
+			@Instantiable public final class T3x\(family): Instantiable {
+			    @Instantiated let v2x\(family): T2x\(family)
+			    public init(v2x\(family): T2x\(family)) { self.v2x\(family) = v2x\(family) }
+			}
+			@Instantiable public final class T2x\(family): Instantiable {
+			    @Instantiated let v1x\(family): T1x\(family)
+			    public init(v1x\(family): T1x\(family)) { self.v1x\(family) = v1x\(family) }
+			}
+			@Instantiable public final class T1x\(family): Instantiable {
+			    @Instantiated let v5Builderx\(family): Instantiator<T5x\(family)>
+			    public init(v5Builderx\(family): Instantiator<T5x\(family)>) { self.v5Builderx\(family) = v5Builderx\(family) }
+			}
+			@Instantiable public final class T5x\(family): Instantiable {
+			    @Received(onlyIfAvailable: true) let v2x\(family): T2x\(family)?
+			    @Instantiated let \(firstLink.0): \(firstLink.1)
+			    public init(v2x\(family): T2x\(family)?, \(firstLink.0): \(firstLink.1)) { self.v2x\(family) = v2x\(family); self.\(firstLink.0) = \(firstLink.0) }
+			}
+
+			""" + links
+		}
+		let declarations = rootProperties.map { "    @Instantiated let \($0.label): \($0.type)\n" }.joined()
+		let parameters = rootProperties.map { "\($0.label): \($0.type)" }.joined(separator: ", ")
+		let assignments = rootProperties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")
+		return """
+		@Instantiable(isRoot: true, generateMock: true) public final class Root: Instantiable {
+		\(declarations)    public init(\(parameters)) { \(assignments) }
+		}
+
+		""" + families
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesLabelsAnsweredApartInReceiversOrder_whenTwentyLabelsAreDeclaredInAnyOrder() async throws {
+		// `T5` receives twenty labels only if available, each of which `T3` declares and whose type builds `T1`, so every
+		// call answers each `nil` beneath that label's value being built and the mock's value beneath the root's lazy `T1`.
+		// Whatever order `T3` declares them in, `T1`'s and `T5`'s functions take all twenty in the order `T5` receives them.
+		let labels = (0..<20).map { "v2x\($0)" }
+		let receiverOrder: [String] = labels.reversed()
+		var signatures = [[String]]()
+		for permutation in 0..<6 {
+			let start = (permutation * 7) % labels.count
+			let rotated: [String] = Array(labels[start...]) + Array(labels[..<start])
+			let declarationOrder: [String] = permutation.isMultiple(of: 2) ? rotated : rotated.reversed()
+			let fixture = Self.twentyLabelsAnsweredApart(declarationOrder: declarationOrder, receiverOrder: receiverOrder)
+			let output = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			let mockLines: [String] = (output.mockFiles["Root+SafeDIMock.swift"] ?? "").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+			signatures.append(mockLines.filter { $0.hasPrefix("func __safeDI_v1(") || $0.hasPrefix("func __safeDI_v5Builder(") })
+		}
+		let parameters: String = receiverOrder.map { label in "\(label): T2x\(label.dropFirst(3))?" }.joined(separator: ", ")
+		let expected = [
+			"func __safeDI_v1(\(parameters), __safeDI_entered: __safeDI_Entered<T1.SafeDIMockConfiguration>) -> T1 {",
+			"func __safeDI_v5Builder(\(parameters), __safeDI_entered: __safeDI_Entered<T5.SafeDIMockConfiguration>) -> T5 {",
+		]
+		#expect(signatures == [[String]](repeating: expected, count: 6))
+	}
+
+	private static func twentyLabelsAnsweredApart(declarationOrder: [String], receiverOrder: [String]) -> String {
+		func type(of label: String) -> String {
+			"T2x\(label.dropFirst(3))"
+		}
+		let holders = declarationOrder.map { "    @Instantiated let \($0): \(type(of: $0))\n" }.joined()
+		let holderParameters = declarationOrder.map { "\($0): \(type(of: $0))" }.joined(separator: ", ")
+		let holderAssignments = declarationOrder.map { "self.\($0) = \($0)" }.joined(separator: "; ")
+		let receives = receiverOrder.map { "    @Received(onlyIfAvailable: true) let \($0): \(type(of: $0))?\n" }.joined()
+		let receiverParameters = receiverOrder.map { "\($0): \(type(of: $0))?" }.joined(separator: ", ")
+		let receiverAssignments = receiverOrder.map { "self.\($0) = \($0)" }.joined(separator: "; ")
+		let builtTypes = declarationOrder.sorted().map { label in
+			"""
+			@Instantiable public final class \(type(of: label)): Instantiable {
+			    @Instantiated let v1: T1
+			    public init(v1: T1) { self.v1 = v1 }
+			}
+
+			"""
+		}.joined()
+		return """
+		@Instantiable(isRoot: true, generateMock: true) public final class Root: Instantiable {
+		    @Instantiated let v3: T3
+		    @Instantiated let v1: LazilyInstantiated<T1>
+		    public init(v3: T3, v1: LazilyInstantiated<T1>) { self.v3 = v3; self.v1 = v1 }
+		}
+		@Instantiable public final class T3: Instantiable {
+		\(holders)    public init(\(holderParameters)) { \(holderAssignments) }
+		}
+		@Instantiable public final class T1: Instantiable {
+		    @Instantiated let v5Builder: Instantiator<T5>
+		    public init(v5Builder: Instantiator<T5>) { self.v5Builder = v5Builder }
+		}
+		@Instantiable public final class T5: Instantiable {
+		\(receives)    @Instantiated let v1: LazilyInstantiated<T1>
+		    public init(\(receiverParameters), v1: LazilyInstantiated<T1>) { \(receiverAssignments); self.v1 = v1 }
+		}
+
+		""" + builtTypes
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesFunctionsOwnLazyWrapperOnCycle_whenRootTakesInstanceOnlyIfAvailableAndForwardingTypeBuildsCycleAgain() async throws {
@@ -7774,6 +7955,473 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		        }
 		        let g: G = __safeDI_g(safeDIOverrides: safeDIOverrides.g)
 		        return M(g: g)
+		    }
+		}
+		#endif
+		""")
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let p = X(); return M.mock(safeDIOverrides: .init(x_P: p)).g.a.x as AnyObject? === p }()"),
+				DifferentialValueProbe("{ let x = X(); return M.mock(safeDIOverrides: .init(x_X: x)).g.x === x }()"),
+				DifferentialValueProbe("{ let x = X(); return M.mock(safeDIOverrides: .init(x_X: x)).g.a.x == nil }()"),
+				DifferentialValueProbe("{ let h = M.mock().g.h; return h.a.x as AnyObject? === h.x as AnyObject }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesRootsValueToSharedFunction_whenCallingTypeReceivesLabelInAnotherFormBesideCycle() async throws {
+		// The shape of `mock_passesRootsValueToSharedFunction_whenCallingTypeReceivesLabelInAnotherForm`, beside a cycle
+		// (`M` also builds `Z`, whose `Z2` builds `Z` again), so the world has cycle facts: `G`'s function takes `x` as a cycle
+		// parameter of `A`'s form, and `G`'s own `x` provides no form `A` reads, so the call of `A` in `G`'s body still passes the
+		// value the mock root takes for `A`'s form, as the tree passes it.
+		let fixture = [
+			"G.swift": """
+			public protocol P {}
+			@Instantiable(generateMock: true)
+			public final class M: Instantiable {
+			    public init(g: G, z: Z) {
+			        self.g = g
+			        self.z = z
+			    }
+
+			    @Instantiated let g: G
+			    @Instantiated let z: Z
+			}
+			@Instantiable(generateMock: true)
+			public final class G: Instantiable {
+			    public init(x: X?, a: A, h: H) {
+			        self.x = x
+			        self.a = a
+			        self.h = h
+			    }
+
+			    @Received(onlyIfAvailable: true) let x: X?
+			    @Instantiated let a: A
+			    @Instantiated let h: H
+			}
+			@Instantiable(generateMock: true)
+			public final class H: Instantiable {
+			    public init(x: any P, a: A) {
+			        self.x = x
+			        self.a = a
+			    }
+
+			    @Instantiated let x: any P
+			    @Instantiated let a: A
+			}
+			@Instantiable(generateMock: true)
+			public final class A: Instantiable {
+			    public init(x: (any P)?, d: D) {
+			        self.x = x
+			        self.d = d
+			    }
+
+			    @Received(onlyIfAvailable: true) let x: (any P)?
+			    @Instantiated let d: D
+			}
+			@Instantiable
+			public final class D: Instantiable {
+			    public init(w: (any P)?) {
+			        self.w = w
+			    }
+
+			    @Received(onlyIfAvailable: true) let w: (any P)?
+			}
+			@Instantiable(fulfillingAdditionalTypes: [P.self])
+			public final class X: Instantiable, P {
+			    public init() {}
+			}
+			@Instantiable
+			public final class Z: Instantiable {
+			    public init(z2: Z2) {
+			        self.z2 = z2
+			    }
+
+			    @Instantiated let z2: Z2
+			}
+			@Instantiable
+			public final class Z2: Instantiable {
+			    public init(zBuilder: Instantiator<Z>) {
+			        self.zBuilder = zBuilder
+			    }
+
+			    @Instantiated let zBuilder: Instantiator<Z>
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.refusal).allSatisfy { $0 == nil })
+		#expect(output.mockFiles["G+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension A {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            d: (((any P)?) -> D)? = nil,
+		            w: (any P)? = nil,
+		            x: (any P)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                d: d
+		            )
+		            self.w = w
+		            self.x = x
+		        }
+
+		        var d: (((any P)?) -> D)? { __safeDI_storage.d }
+		        let w: (any P)?
+		        let x: (any P)?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                d: (((any P)?) -> D)?
+		            ) {
+		                self.d = d
+		            }
+
+		            let d: (((any P)?) -> D)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> A {
+		        let w: (any P)? = safeDIOverrides.w
+		        let x: (any P)? = safeDIOverrides.x
+		        let d = if let safeDIBuilder = safeDIOverrides.d { safeDIBuilder(w) } else { D(w: w) }
+		        return A(x: x, d: d)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension A {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            d: (((any P)?) -> D)? = nil,
+		            _ safeDIBuilder: (((any P)?, D) -> A)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                d: d,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var d: (((any P)?) -> D)? { __safeDI_storage.d }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (((any P)?, D) -> A)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                d: (((any P)?) -> D)?,
+		                safeDIBuilder: (((any P)?, D) -> A)?
+		            ) {
+		                self.d = d
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let d: (((any P)?) -> D)?
+		            let safeDIBuilder: (((any P)?, D) -> A)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension G {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            a: A.SafeDIMockConfiguration = .init(),
+		            h: H.SafeDIMockConfiguration = .init(),
+		            w: (any P)? = nil,
+		            x_P: (any P)? = nil,
+		            x_X: X? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                a: a,
+		                h: h
+		            )
+		            self.w = w
+		            self.x_P = x_P
+		            self.x_X = x_X
+		        }
+
+		        var a: A.SafeDIMockConfiguration { __safeDI_storage.a }
+		        var h: H.SafeDIMockConfiguration { __safeDI_storage.h }
+		        let w: (any P)?
+		        let x_P: (any P)?
+		        let x_X: X?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                a: A.SafeDIMockConfiguration,
+		                h: H.SafeDIMockConfiguration
+		            ) {
+		                self.a = a
+		                self.h = h
+		            }
+
+		            let a: A.SafeDIMockConfiguration
+		            let h: H.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> G {
+		        let w: (any P)? = safeDIOverrides.w
+		        let x_P: (any P)? = safeDIOverrides.x_P
+		        let x_X: X? = safeDIOverrides.x_X
+		        let x: X? = x_X
+		        func __safeDI_a(x: (any P)?, safeDIOverrides: A.SafeDIMockConfiguration) -> A {
+		            let d = if let safeDIBuilder = safeDIOverrides.d { safeDIBuilder(w) } else { D(w: w) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, d) } else { A(x: x, d: d) }
+		        }
+		        let a: A = __safeDI_a(x: x_P, safeDIOverrides: safeDIOverrides.a)
+		        func __safeDI_h(safeDIOverrides: H.SafeDIMockConfiguration) -> H {
+		            let x: any P = if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder() } else { X() }
+		            let a: A = __safeDI_a(x: x, safeDIOverrides: safeDIOverrides.a)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, a) } else { H(x: x, a: a) }
+		        }
+		        let h: H = __safeDI_h(safeDIOverrides: safeDIOverrides.h)
+		        return G(x: x, a: a, h: h)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension G {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            a: A.SafeDIMockConfiguration = .init(),
+		            h: H.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((X?, A, H) -> G)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                a: a,
+		                h: h,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var a: A.SafeDIMockConfiguration { __safeDI_storage.a }
+		        var h: H.SafeDIMockConfiguration { __safeDI_storage.h }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((X?, A, H) -> G)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                a: A.SafeDIMockConfiguration,
+		                h: H.SafeDIMockConfiguration,
+		                safeDIBuilder: ((X?, A, H) -> G)?
+		            ) {
+		                self.a = a
+		                self.h = h
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let a: A.SafeDIMockConfiguration
+		            let h: H.SafeDIMockConfiguration
+		            let safeDIBuilder: ((X?, A, H) -> G)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension H {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            x: (() -> any P)? = nil,
+		            a: A.SafeDIMockConfiguration = .init(),
+		            w: (any P)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                x: x,
+		                a: a
+		            )
+		            self.w = w
+		        }
+
+		        var x: (() -> any P)? { __safeDI_storage.x }
+		        var a: A.SafeDIMockConfiguration { __safeDI_storage.a }
+		        let w: (any P)?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                x: (() -> any P)?,
+		                a: A.SafeDIMockConfiguration
+		            ) {
+		                self.x = x
+		                self.a = a
+		            }
+
+		            let x: (() -> any P)?
+		            let a: A.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> H {
+		        let w: (any P)? = safeDIOverrides.w
+		        let x: any P = if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder() } else { X() }
+		        func __safeDI_a(safeDIOverrides: A.SafeDIMockConfiguration) -> A {
+		            let d = if let safeDIBuilder = safeDIOverrides.d { safeDIBuilder(w) } else { D(w: w) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, d) } else { A(x: x, d: d) }
+		        }
+		        let a: A = __safeDI_a(safeDIOverrides: safeDIOverrides.a)
+		        return H(x: x, a: a)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension H {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            x: (() -> any P)? = nil,
+		            a: A.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((any P, A) -> H)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                x: x,
+		                a: a,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var x: (() -> any P)? { __safeDI_storage.x }
+		        var a: A.SafeDIMockConfiguration { __safeDI_storage.a }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((any P, A) -> H)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                x: (() -> any P)?,
+		                a: A.SafeDIMockConfiguration,
+		                safeDIBuilder: ((any P, A) -> H)?
+		            ) {
+		                self.x = x
+		                self.a = a
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let x: (() -> any P)?
+		            let a: A.SafeDIMockConfiguration
+		            let safeDIBuilder: ((any P, A) -> H)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension M {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            g: G.SafeDIMockConfiguration = .init(),
+		            z: Z.SafeDIMockConfiguration = .init(),
+		            w: (any P)? = nil,
+		            x_P: (any P)? = nil,
+		            x_X: X? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                g: g,
+		                z: z
+		            )
+		            self.w = w
+		            self.x_P = x_P
+		            self.x_X = x_X
+		        }
+
+		        var g: G.SafeDIMockConfiguration { __safeDI_storage.g }
+		        var z: Z.SafeDIMockConfiguration { __safeDI_storage.z }
+		        let w: (any P)?
+		        let x_P: (any P)?
+		        let x_X: X?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                g: G.SafeDIMockConfiguration,
+		                z: Z.SafeDIMockConfiguration
+		            ) {
+		                self.g = g
+		                self.z = z
+		            }
+
+		            let g: G.SafeDIMockConfiguration
+		            let z: Z.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> M {
+		        let w: (any P)? = safeDIOverrides.w
+		        let x_P: (any P)? = safeDIOverrides.x_P
+		        let x_X: X? = safeDIOverrides.x_X
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_a(x: (any P)?, safeDIOverrides: A.SafeDIMockConfiguration) -> A {
+		            let d = if let safeDIBuilder = safeDIOverrides.d { safeDIBuilder(w) } else { D(w: w) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, d) } else { A(x: x, d: d) }
+		        }
+		        func __safeDI_h(safeDIOverrides: H.SafeDIMockConfiguration) -> H {
+		            let x: any P = if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder() } else { X() }
+		            let a: A = __safeDI_a(x: x, safeDIOverrides: safeDIOverrides.a)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, a) } else { H(x: x, a: a) }
+		        }
+		        func __safeDI_g(safeDIOverrides: G.SafeDIMockConfiguration) -> G {
+		            let x: X? = x_X
+		            let a: A = __safeDI_a(x: x_P, safeDIOverrides: safeDIOverrides.a)
+		            let h: H = __safeDI_h(safeDIOverrides: safeDIOverrides.h)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, a, h) } else { G(x: x, a: a, h: h) }
+		        }
+		        let g: G = __safeDI_g(safeDIOverrides: safeDIOverrides.g)
+		        func __safeDI_z(__safeDI_entered: __safeDI_Entered<Z.SafeDIMockConfiguration>) -> Z {
+		            let z2: Z2 = __safeDI_z2(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.z2))
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(z2) } else { Z(z2: z2) }
+		        }
+		        func __safeDI_z2(__safeDI_entered: __safeDI_Entered<Z2.SafeDIMockConfiguration>) -> Z2 {
+		            let zBuilder = Instantiator<Z> { __safeDI_z(__safeDI_entered: __safeDI_entered.entering(1, Z.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(zBuilder) } else { Z2(zBuilder: zBuilder) }
+		        }
+		        let z: Z = __safeDI_z(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.z))
+		        return M(g: g, z: z)
 		    }
 		}
 		#endif

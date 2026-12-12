@@ -443,6 +443,195 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		"""])
 	}
 
+	// MARK: A label the calls of a lazy cycle's function hold in both lazy wrappers
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_takesInstanceInFunctionLazyCycleClosesOn_whenOneCallHoldsLazilyInstantiatedAndAnotherSendableLazilyInstantiated() async throws {
+		// `A` receives `tag`, which the seam's hole binds as a `LazilyInstantiated` and `B`, between `A` and the `C` that
+		// builds `A` again, declares as a `SendableLazilyInstantiated`. No one wrapper takes both, so `A`'s function takes the
+		// instance and each call passes its wrapper's `instance`, as 2.4.5 does. Inline, `Root` declares `tag` lazily.
+		let files = Self.lazyCycleCallsHoldingBothWrappersFixture(outerWrapper: "LazilyInstantiated", innerWrapper: "SendableLazilyInstantiated", isSendable: false)
+		let output = try await executeSafeDIToolTest(swiftFileContent: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_tag() -> Tag {
+			            Tag()
+			        }
+			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
+			        func __safeDI_seam() -> Seam {
+			            _ = Seam.__safeDI_Seam_304746C4E4869842.self
+			            return Seam(__safeDI_tag: tag.instance)
+			        }
+			        let seam: Seam = __safeDI_seam()
+			        self.init(tag: tag, seam: seam)
+			    }
+			}
+			""",
+			"Seam+SafeDI.swift": generatedFileHeader + """
+			extension Seam {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_tag __safeDI_tag_: @autoclosure @escaping () -> Tag) {
+			        let tag = LazilyInstantiated<Tag>(__safeDI_tag_)
+			        @inline(never) func __safeDI_a(tag: Tag) -> A {
+			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			            return A(tag: tag, bBuilder: bBuilder)
+			        }
+			        @inline(never) func __safeDI_bBuilder() -> B {
+			            let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag)
+			            let c: C = __safeDI_c(tag: tag)
+			            return B(tag: tag, c: c)
+			        }
+			        @inline(never) func __safeDI_c(tag: SendableLazilyInstantiated<Tag>) -> C {
+			            let a: A = __safeDI_a(tag: tag.instance)
+			            return C(a: a)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_tag() -> Tag {
+			            Tag()
+			        }
+			        let a: A = __safeDI_a(tag: tag.instance)
+			        self.init(a: a)
+			    }
+			}
+
+			extension Seam {
+			    public enum __safeDI_Seam_304746C4E4869842 {}
+			}
+			""",
+		])
+		let inlineOutput = try await executeSafeDIToolTest(swiftFileContent: inlineFixture(files), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(inlineOutput.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_tag() -> Tag {
+			            Tag()
+			        }
+			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
+			        func __safeDI_a(tag: Tag) -> A {
+			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			            return A(tag: tag, bBuilder: bBuilder)
+			        }
+			        func __safeDI_bBuilder() -> B {
+			            let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag_)
+			            let c: C = __safeDI_c(tag: tag)
+			            return B(tag: tag, c: c)
+			        }
+			        func __safeDI_c(tag: SendableLazilyInstantiated<Tag>) -> C {
+			            let a: A = __safeDI_a(tag: tag.instance)
+			            return C(a: a)
+			        }
+			        @Sendable nonisolated func __safeDI_tag_() -> Tag {
+			            Tag()
+			        }
+			        func __safeDI_seam() -> Seam {
+			            let a: A = __safeDI_a(tag: tag.instance)
+			            return Seam(a: a)
+			        }
+			        let seam: Seam = __safeDI_seam()
+			        self.init(tag: tag, seam: seam)
+			    }
+			}
+			""",
+		])
+		try await expectSeamBuildsInlineValues(of: files, seamOutput: output, inlineOutput: inlineOutput, filesToDelete: &filesToDelete)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_takesInstanceInFunctionLazyCycleClosesOn_whenOneCallHoldsSendableLazilyInstantiatedAndAnotherLazilyInstantiated() async throws {
+		// The mirror: the seam's hole is bound as a `SendableLazilyInstantiated`, since `A`'s function is `@Sendable`, and `B`
+		// declares `tag` as a `LazilyInstantiated`. `A`'s function takes the instance, as 2.4.5's does. Inline, `Root`
+		// declares `tag` as a `SendableLazilyInstantiated`.
+		let files = Self.lazyCycleCallsHoldingBothWrappersFixture(outerWrapper: "SendableLazilyInstantiated", innerWrapper: "LazilyInstantiated", isSendable: true)
+		let output = try await executeSafeDIToolTest(swiftFileContent: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        @Sendable nonisolated func __safeDI_tag() -> Tag {
+			            Tag()
+			        }
+			        let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag)
+			        func __safeDI_seam() -> Seam {
+			            _ = Seam.__safeDI_Seam_7263341C211B1A00.self
+			            return Seam(__safeDI_tag: tag.instance)
+			        }
+			        let seam: Seam = __safeDI_seam()
+			        self.init(tag: tag, seam: seam)
+			    }
+			}
+			""",
+			"Seam+SafeDI.swift": generatedFileHeader + """
+			extension Seam {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_tag __safeDI_tag_: @autoclosure @escaping @Sendable () -> Tag) {
+			        let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag_)
+			        @inline(never) @Sendable nonisolated func __safeDI_a(tag: Tag) -> A {
+			            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
+			            return A(tag: tag, bBuilder: bBuilder)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_bBuilder() -> B {
+			            let tag = LazilyInstantiated<Tag>(__safeDI_tag)
+			            let c: C = __safeDI_c(tag: tag)
+			            return B(tag: tag, c: c)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_c(tag: LazilyInstantiated<Tag>) -> C {
+			            let a: A = __safeDI_a(tag: tag.instance)
+			            return C(a: a)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_tag() -> Tag {
+			            Tag()
+			        }
+			        let a: A = __safeDI_a(tag: tag.instance)
+			        self.init(a: a)
+			    }
+			}
+
+			extension Seam {
+			    public enum __safeDI_Seam_7263341C211B1A00 {}
+			}
+			""",
+		])
+		let inlineOutput = try await executeSafeDIToolTest(swiftFileContent: inlineFixture(files), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(inlineOutput.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        @Sendable nonisolated func __safeDI_tag() -> Tag {
+			            Tag()
+			        }
+			        let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag)
+			        @Sendable nonisolated func __safeDI_a(tag: Tag) -> A {
+			            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
+			            return A(tag: tag, bBuilder: bBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_bBuilder() -> B {
+			            let tag = LazilyInstantiated<Tag>(__safeDI_tag)
+			            let c: C = __safeDI_c(tag: tag)
+			            return B(tag: tag, c: c)
+			        }
+			        @Sendable nonisolated func __safeDI_c(tag: LazilyInstantiated<Tag>) -> C {
+			            let a: A = __safeDI_a(tag: tag.instance)
+			            return C(a: a)
+			        }
+			        func __safeDI_seam() -> Seam {
+			            let a: A = __safeDI_a(tag: tag.instance)
+			            return Seam(a: a)
+			        }
+			        let seam: Seam = __safeDI_seam()
+			        self.init(tag: tag, seam: seam)
+			    }
+			}
+			""",
+		])
+		try await expectSeamBuildsInlineValues(of: files, seamOutput: output, inlineOutput: inlineOutput, filesToDelete: &filesToDelete)
+	}
+
 	// MARK: An onlyIfAvailable alias of a label the function a lazy cycle closes on takes
 
 	@Test
@@ -3797,6 +3986,30 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		"public final class AnyT3 {\n    public init(_ value: T3) { self.value = value }\n    public let value: T3\n}",
 		"public final class AnyT5 {\n    public init(_ value: T5) { self.value = value }\n    public let value: T5\n}",
 	]
+
+	/// `Root`, which declares `tag` as an `outerWrapper` and builds the seam `Seam`; `Seam` builds `A`, which receives `tag`
+	/// and builds `B` through an instantiator, `Sendable` where `isSendable`; `B` declares `tag` again as an `innerWrapper` and
+	/// builds `C`, which builds `A` again. `Tag` is stamped, so the values show when each `Tag` is created.
+	private static func lazyCycleCallsHoldingBothWrappersFixture(outerWrapper: String, innerWrapper: String, isSendable: Bool) -> [String] {
+		let sendable = isSendable ? ", Sendable" : ""
+		let instantiator = isSendable ? "SendableInstantiator" : "Instantiator"
+		return [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let tag: \(outerWrapper)<Tag>", "@Instantiated let seam: Seam"]),
+			seamFixtureType(named: "Seam", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let a: A"], conformances: sendable),
+			seamFixtureType(named: "A", isFinalClass: true, declarations: ["@Received let tag: Tag", "@Instantiated let bBuilder: \(instantiator)<B>"], conformances: sendable),
+			seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Instantiated let tag: \(innerWrapper)<Tag>", "@Instantiated let c: C"]),
+			seamFixtureType(named: "C", isFinalClass: true, declarations: ["@Instantiated let a: A"]),
+			"""
+			@Instantiable
+			public final class Tag: Instantiable, Sendable {
+			    public init() {}
+
+			    \(DifferentialValueCreationStamp.property(counterNamed: "Stamp"))
+			}
+
+			""" + DifferentialValueCreationStamp.counterDeclaration(named: "Stamp"),
+		]
+	}
 
 	/// `files` named as `executeSafeDIToolTest` names them, after the type each declares.
 	private static func fixtureFiles(_ files: [String]) -> [String: String] {
