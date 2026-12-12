@@ -446,6 +446,58 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 		#expect(steps == [100: 100, 200: 200, 400: 400])
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_answersEachPublicMockNodesExtractionStartOnce_whenPublicMockBuildsAChainOfSendableBuildersEachBuildingTheNext() async throws {
+		// Where each node of a public mock's world starts the extraction its overrides are read in is answered once per
+		// world, each walk up the parents read by every node beneath it. Asking each node, and each parent of a node, again
+		// climbed its chain up to the root, so the steps grew with the square of the depth.
+		var steps = [Int: Int]()
+		for depth in [100, 200, 400] {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: Self.sendableBuilderChain(depth: depth, rootAttribute: "@Instantiable(generateMock: .public)", rootDeclaration: "public struct Root: Instantiable", tagParameter: nil),
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					// The output's size grows with the depth; its compiling is checked by the mock suites' small graphs.
+					skipCompileVerification: true,
+				)
+			}
+			for work in workTotals.recorded where work.step == .answeringPublicMockActorExtractionStarts {
+				steps[depth, default: 0] += work.elementCount
+			}
+		}
+		let (shallow, middle, deep) = try (#require(steps[100]), #require(steps[200]), #require(steps[400]))
+		#expect(shallow > 0)
+		#expect(deep - middle == 2 * (middle - shallow))
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_climbsToActorArgumentOncePerNode_whenActorWhoseMockIsGeneratedIsSentAChainOfTypesEachTakingSendableAutoclosureDefault() async throws {
+		// Whether each node of an internal mock's world is built for an actor's argument is answered once per node, every
+		// node a walk up the first parents climbs answered with it. Asking each node again climbed its chain up to the actor,
+		// so the steps grew with the square of the depth.
+		var steps = [Int: Int]()
+		for depth in [100, 200, 400] {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: Self.sendableBuilderChain(depth: depth, rootAttribute: "@Instantiable(generateMock: true)", rootDeclaration: "public actor Root: Instantiable", tagParameter: "tag: @autoclosure @escaping @Sendable () -> String = \"tag\""),
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					// The output's size grows with the depth; its compiling is checked by the mock suites' small graphs.
+					skipCompileVerification: true,
+				)
+			}
+			for work in workTotals.recorded where work.step == .climbingToActorArgument {
+				steps[depth, default: 0] += work.elementCount
+			}
+		}
+		#expect(steps == [100: 100, 200: 200, 400: 400])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -558,6 +610,43 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 
 	/// The source of `Root`, whose generated mock builds `width` children, each a `SendableInstantiator<Leaf>` built in a
 	/// `@Sendable` function that captures its overrides local, and of `Leaf`, which builds a `Detail`.
+	/// The source of `Root`, declared as `rootDeclaration` with `rootAttribute`, which instantiates `Worker0`, and of
+	/// `depth` workers, `Sendable` classes each of which instantiates the next but the last, taking `tagParameter`, where given, first.
+	/// Under a root that is a struct, each worker is built through a `SendableInstantiator`, in a `@Sendable` function;
+	/// under an actor, in line, for the actor's argument.
+	private static func sendableBuilderChain(depth: Int, rootAttribute: String, rootDeclaration: String, tagParameter: String?) -> [String] {
+		let isActor = rootDeclaration.contains("actor")
+		func propertyType(ofWorker index: Int) -> String {
+			isActor ? "Worker\(index)" : "SendableInstantiator<Worker\(index)>"
+		}
+		var swiftFileContent = [
+			"""
+			\(rootAttribute)
+			\(rootDeclaration) {
+			    public init(worker0: \(propertyType(ofWorker: 0))) {
+			        self.worker0 = worker0
+			    }
+
+			    @Instantiated let worker0: \(propertyType(ofWorker: 0))
+			}
+			""",
+		]
+		for index in 0..<depth {
+			let parameters = [tagParameter, index + 1 < depth ? "worker\(index + 1): \(propertyType(ofWorker: index + 1))" : nil].compactMap(\.self).joined(separator: ", ")
+			let nextWorkerDeclaration = index + 1 < depth ? "\n    @Instantiated let worker\(index + 1): \(propertyType(ofWorker: index + 1))" : ""
+			swiftFileContent.append("""
+			@Instantiable
+			public final class Worker\(index): Instantiable, Sendable {
+			    public init(\(parameters)) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+			\(nextWorkerDeclaration)
+			}
+			""")
+		}
+		return swiftFileContent
+	}
+
 	private static func rootBuildingSendableBuilders(width: Int) -> [String] {
 		let labels = (0..<width).map { "leafBuilder\($0)" }
 		return [

@@ -51,7 +51,7 @@ extension NodeRecords {
 
 	/// Whether `declaration`, a node of a public mock's world built for an actor's argument, is built in a function of its
 	/// own: it builds a child, is a wrapper, or reads a field of its configuration.
-	private static func publicMockActorNodeHasFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+	static func publicMockActorNodeHasFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		!world.edges(from: declaration).isEmpty || world.kind(of: declaration) != .constant || !mockConfigurationFieldArguments(of: declaration, in: world).isEmpty
 	}
 
@@ -59,7 +59,13 @@ extension NodeRecords {
 	/// where it is read in none: the topmost node above it built for an actor's argument whose parent is not, where that
 	/// node has a function of its own; but the start of the `@Sendable` function's extraction it is built in, where it is
 	/// built in one (`publicMockSendableExtractionStart(of:in:)`).
+	///
+	/// A whole world answers every declaration once ahead of its walk (`publicMockActorExtractionStartAnswers(in:)`), which
+	/// this reads where it has; the walk up the parents below answers a world asked before that.
 	static func publicMockActorExtractionStart(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> DeclarationID? {
+		if let answers = (world as? TypeFactsGraph)?.publicMockActorExtractionStartAnswers {
+			return answers[Int(declaration)]
+		}
 		guard world.mockRootNames.publicMock != nil, declaration != world.rootDeclaration else { return nil }
 		guard isBuiltForPublicMockActorArgument(declaration, in: world) else {
 			return publicMockSendableExtractionStart(of: declaration, in: world)
@@ -83,6 +89,17 @@ extension NodeRecords {
 		// hands the node's one function the locals of its own path (`isBuiltAlongEachParentsPath(_:in:besideRoot:)`).
 		let isBuiltInSendableExtractionBesideOtherParent = start == declaration && !world.hasExactlyOneParent(start) && world.parents(of: start).contains(where: { $0.parent != world.rootDeclaration && publicMockSendableExtractionStart(of: $0.parent, in: world) != nil })
 		return !isBuiltInSendableExtractionBesideOtherParent && publicMockActorNodeHasFunction(start, in: world) ? start : nil
+	}
+
+	/// `publicMockActorExtractionStart(of:in:)` for every declaration of `world`, by declaration, found in time linear in the
+	/// world's declarations and parent edges: each of the walks up the parents that function takes, which a node asked of
+	/// each parent of a node of several parents would take again, is answered once for each declaration and read by every
+	/// declaration beneath it (`GenerationWork.Step.answeringPublicMockActorExtractionStarts`).
+	static func publicMockActorExtractionStartAnswers(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [DeclarationID?] {
+		var answers = PublicMockActorExtractionStartAnswers(declarationCount: world.declarationCount)
+		let starts = (0..<Int32(world.declarationCount)).map { answers.start(of: $0, in: world) }
+		GenerationWork.record(answers.steps, by: .answeringPublicMockActorExtractionStarts)
+		return starts
 	}
 
 	/// The node that starts the extraction a `@Sendable` function of a public mock's world reads `declaration`'s overrides
@@ -235,34 +252,18 @@ extension NodeRecords {
 	}
 
 	/// Whether `declaration`, a node of an internal mock's world built for the argument of an actor the mock builds with its
-	/// initializer (`isBuiltForActorArgument(_:in:)`), reads a configuration of the `Sendable` form, as a type built beneath an
-	/// actor does (`TypeFactsSendableConfigurations`): its function is handed that configuration, which a `@Sendable`
-	/// `@autoclosure` of a field read of it may capture, as the walk's read of the field of the local it binds the actor's
-	/// overrides into does. A node of that form beneath a `Sendable` wrapper rather than an actor is built in a `@Sendable`
-	/// function whose parent reads the fields into locals the function does not read, so it keeps the walk. A public mock's
-	/// node is built by its type's construction function (`isBuiltByPublicConstructionFunction(_:in:)`).
-	static func readsSendableFormOfItsConfiguration(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+	/// initializer (`FilledCallRecordsMemo.isBuiltForActorArgument(_:in:)`), reads a configuration of the `Sendable` form, as
+	/// a type built beneath an actor does (`TypeFactsSendableConfigurations`): its function is handed that configuration,
+	/// which a `@Sendable` `@autoclosure` of a field read of it may capture, as the walk's read of the field of the local it
+	/// binds the actor's overrides into does. A node of that form beneath a `Sendable` wrapper rather than an actor is built
+	/// in a `@Sendable` function whose parent reads the fields into locals the function does not read, so it keeps the walk.
+	/// A public mock's node is built by its type's construction function (`isBuiltByPublicConstructionFunction(_:in:)`).
+	static func readsSendableFormOfItsConfiguration(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, filledCalls: inout FilledCallRecordsMemo) -> Bool {
 		world.isMockWorld
 			&& world.mockRootNames.publicMock == nil
 			&& world.construction(of: declaration) != .publicMockCall
-			&& isBuiltForActorArgument(declaration, in: world)
 			&& world.mockRootNames.sendableConfigurationTypeNames.contains(world.scope(of: declaration).instantiable.concreteInstantiable.asSource)
-	}
-
-	/// Whether `declaration`, a node of an internal mock's world, is sent to an actor the mock builds with its initializer
-	/// (`NodeRecordParentFacts.isSentToActor(_:)`), or its first parent is a node other than the root, built in line, that
-	/// is: what the actor's argument is built from, whose function is handed its configuration in the `Sendable` form too.
-	/// Asked up the node's first parents, as `isBuiltForPublicMockActorArgument(_:in:)` asks a public mock's.
-	private static func isBuiltForActorArgument(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		// Every accepted cycle holds a deferred hop, which is no constant, so the walk up the first parents ends.
-		var node = declaration
-		while true {
-			if world.isSentToActor(node) {
-				return true
-			}
-			guard let firstParent = world.parents(of: node).first?.parent, firstParent != world.rootDeclaration, world.kind(of: firstParent) == .constant else { return false }
-			node = firstParent
-		}
+			&& filledCalls.isBuiltForActorArgument(declaration, in: world)
 	}
 
 	/// Whether a public mock builds `declaration`'s node with its type's construction function, which takes each field of
@@ -925,5 +926,152 @@ extension NodeRecords {
 			}
 		}
 		return locals
+	}
+}
+
+/// What `NodeRecords.publicMockActorExtractionStartAnswers(in:)` has found of a public mock's world so far: each walk up
+/// the parents `NodeRecords.publicMockActorExtractionStart(of:in:)` takes, answered once for each declaration on it.
+private struct PublicMockActorExtractionStartAnswers {
+	init(declarationCount: Int) {
+		isBuiltForArgument = [Bool?](repeating: nil, count: declarationCount)
+		argumentTop = [DeclarationID?](repeating: nil, count: declarationCount)
+		sendableClimb = [SendableClimb?](repeating: nil, count: declarationCount)
+	}
+
+	/// The declarations and parent edges the walks read, counted for `GenerationWork`.
+	private(set) var steps = 0
+
+	/// `NodeRecords.publicMockActorExtractionStart(of:in:)`'s answer for `declaration`.
+	mutating func start(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> DeclarationID? {
+		steps += 1
+		guard world.mockRootNames.publicMock != nil, declaration != world.rootDeclaration else { return nil }
+		let sendableStart = sendableExtractionStart(of: declaration, in: world)
+		guard isBuiltForArgument(declaration, in: world) else { return sendableStart }
+		// The actor's extraction starts at the top of the chain of first parents built for its argument; a `@Sendable`
+		// function's extraction starts above that chain where its start is not on it (`isBuiltForArgument` and the same top).
+		let start = argumentTop(of: declaration, in: world)
+		if let sendableStart, sendableStart != declaration, !(isBuiltForArgument(sendableStart, in: world) && argumentTop(of: sendableStart, in: world) == start) {
+			return sendableStart
+		}
+		steps += world.parents(of: declaration).count
+		let isBuiltInSendableExtractionBesideOtherParent = start == declaration && !world.hasExactlyOneParent(start) && world.parents(of: start).contains(where: { $0.parent != world.rootDeclaration && sendableExtractionStart(of: $0.parent, in: world) != nil })
+		return !isBuiltInSendableExtractionBesideOtherParent && NodeRecords.publicMockActorNodeHasFunction(start, in: world) ? start : nil
+	}
+
+	/// `NodeRecords.isBuiltForPublicMockActorArgument(_:in:)` of each declaration, found once.
+	private var isBuiltForArgument: [Bool?]
+	/// The top of the chain of first parents built for an actor's argument above each declaration that is.
+	private var argumentTop: [DeclarationID?]
+	/// What the walk up each declaration's one parent finds above it (`SendableClimb`).
+	private var sendableClimb: [SendableClimb?]
+
+	/// What a walk of `NodeRecords.publicMockSendableExtractionStart(of:in:)` finds from a declaration up to the root, the
+	/// declaration included, where the declaration is not the one asked about: the outermost node built in a `@Sendable`
+	/// function, or none, where every node up to the root has one parent and none meets the walk again or calls another
+	/// module's public mock; or that the walk finds no start.
+	private enum SendableClimb: Equatable {
+		case reachesRoot(outermostSendable: DeclarationID?)
+		case findsNoStart
+	}
+
+	private mutating func isBuiltForArgument(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		// Every accepted cycle holds a deferred hop, which is no constant, so the walk up the first parents ends.
+		var path = [DeclarationID]()
+		var node = declaration
+		var answer = false
+		while true {
+			if let known = isBuiltForArgument[Int(node)] {
+				answer = known
+				break
+			} else {
+				path.append(node)
+				let parents = world.parents(of: node)
+				steps += parents.count
+				guard !parents.contains(where: { NodeRecords.isActorBuiltWithInitializer($0.parent, in: world) }) else {
+					answer = true
+					break
+				}
+				guard let firstParent = parents.first?.parent, firstParent != world.rootDeclaration, world.kind(of: firstParent) == .constant else { break }
+				node = firstParent
+			}
+		}
+		for node in path {
+			isBuiltForArgument[Int(node)] = answer
+		}
+		return answer
+	}
+
+	/// The top of the chain of first parents from `declaration`, which is built for an actor's argument, each built for it too.
+	private mutating func argumentTop(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> DeclarationID {
+		var path = [DeclarationID]()
+		var node = declaration
+		var top: DeclarationID
+		while true {
+			if let known = argumentTop[Int(node)] {
+				top = known
+				break
+			} else {
+				path.append(node)
+				steps += 1
+				guard let parent = world.parents(of: node).first?.parent, parent != world.rootDeclaration, isBuiltForArgument(parent, in: world) else {
+					top = node
+					break
+				}
+				node = parent
+			}
+		}
+		for node in path {
+			argumentTop[Int(node)] = top
+		}
+		return top
+	}
+
+	/// `NodeRecords.publicMockSendableExtractionStart(of:in:)`'s answer for `declaration`.
+	private mutating func sendableExtractionStart(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> DeclarationID? {
+		guard declaration != world.rootDeclaration, world.hasExactlyOneParent(declaration), let parent = world.parents(of: declaration).first?.parent else { return nil }
+		// The declaration asked about may be a call of another module's public mock, which starts no extraction itself.
+		let ownStart = NodeRecords.isBuiltInSendableFunction(declaration, in: world) && world.construction(of: declaration) != .publicMockCall ? declaration : nil
+		switch climb(from: parent, in: world) {
+		case let .reachesRoot(outermostSendable):
+			guard let start = outermostSendable ?? ownStart, !world.edges(from: start).isEmpty else { return nil }
+			return start
+		case .findsNoStart:
+			return nil
+		}
+	}
+
+	/// What the walk up one parent at a time from `declaration` finds (`SendableClimb`).
+	private mutating func climb(from declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> SendableClimb {
+		var path = [DeclarationID]()
+		var onPath = Set<DeclarationID>()
+		var node = declaration
+		var found: SendableClimb
+		while true {
+			if let known = sendableClimb[Int(node)] {
+				found = known
+				break
+			} else if node == world.rootDeclaration {
+				found = .reachesRoot(outermostSendable: nil)
+				break
+			} else {
+				steps += 1
+				// A path that meets a declaration again is on a cycle, whose nodes have no one path to name their locals by; a
+				// call of another module's public mock reads its own override, so no extraction reaches through it.
+				guard onPath.insert(node).inserted, world.hasExactlyOneParent(node), world.construction(of: node) != .publicMockCall, let parent = world.parents(of: node).first?.parent else {
+					found = .findsNoStart
+					break
+				}
+				path.append(node)
+				node = parent
+			}
+		}
+		// Each node of the path, from the top down, finds what its parent found, or itself where nothing above is `@Sendable`.
+		for node in path.reversed() {
+			if case let .reachesRoot(outermostSendable) = found, outermostSendable == nil, NodeRecords.isBuiltInSendableFunction(node, in: world) {
+				found = .reachesRoot(outermostSendable: node)
+			}
+			sendableClimb[Int(node)] = found
+		}
+		return found
 	}
 }

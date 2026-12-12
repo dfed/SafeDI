@@ -104,8 +104,8 @@ extension NodeRecords {
 		// of them from a configuration, passes none
 		// (`leavesSendableAutoclosuresToTheirDefaults(_:in:)`).
 		// So is one of an internal mock whose configuration takes the `Sendable` form, as beneath an actor
-		// (`readsSendableFormOfItsConfiguration(_:in:)`): the autoclosure captures the configuration its function is handed.
-		if declaration != world.rootDeclaration, let construction = mockConstructionFunction(of: declaration, in: world), passesSendableAutoclosureNoRecordMakes(construction, given: instantiable.dependencies), !(leavesSendableAutoclosuresToTheirDefaults(declaration, in: world) || startsSendableAutoclosureExtraction(declaration, in: world) || handsSendableAutoclosureFieldsToItsFunction(declaration, in: world) || isBuiltByPublicConstructionFunction(declaration, in: world) || isBuiltInSendableFunction(declaration, in: world) || readsSendableFormOfItsConfiguration(declaration, in: world)) {
+		// (`readsSendableFormOfItsConfiguration(_:in:filledCalls:)`): the autoclosure captures the configuration its function is handed.
+		if declaration != world.rootDeclaration, let construction = mockConstructionFunction(of: declaration, in: world), passesSendableAutoclosureNoRecordMakes(construction, given: instantiable.dependencies), !(leavesSendableAutoclosuresToTheirDefaults(declaration, in: world) || startsSendableAutoclosureExtraction(declaration, in: world) || handsSendableAutoclosureFieldsToItsFunction(declaration, in: world) || isBuiltByPublicConstructionFunction(declaration, in: world) || isBuiltInSendableFunction(declaration, in: world) || readsSendableFormOfItsConfiguration(declaration, in: world, filledCalls: &filledCalls)) {
 			refusals.append(.mockDefaultValuedParameter)
 		}
 		// A child the mock root names apart reads the root's field under that name, where every read of its label is one

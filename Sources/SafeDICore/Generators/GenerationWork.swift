@@ -685,6 +685,14 @@ public struct GenerationWork: Sendable {
 		/// (`NodeRecords.capturedOverridesLocalNames(in:taken:)`), which every other node's local is named apart from: each
 		/// child of the root once, as a whole mock world answers its nodes ahead of its walk.
 		case findingCapturedOverridesLocals
+		/// Answering where each node of a public mock's world starts the extraction its overrides are read in
+		/// (`NodeRecords.publicMockActorExtractionStartAnswers(in:)`): each declaration, each parent edge the walks up its
+		/// parents read, and each node those walks climb, once per world, as a whole mock world answers its nodes ahead of
+		/// its walk.
+		case answeringPublicMockActorExtractionStarts
+		/// Climbing an internal mock's node's first parents to learn whether it is built for an actor's argument
+		/// (`FilledCallRecordsMemo.isBuiltForActorArgument(_:in:)`): each node once per world.
+		case climbingToActorArgument
 		/// Walking a mock world's variants for the configurations its mock writes
 		/// (`NodeRecords.mockConfigurationItems(in:frontier:handWrittenMockDefaultParameters:)`): each place the walk enters,
 		/// once per state it enters the place in. Entered once per path, a world of nested cycles, whose variants share their

@@ -398,6 +398,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.climbingToSendableNodeHandedItsConfiguration: Unit(of: .world, asserting: .noInteraction),
 		.findingAncestorsBuiltInSendableFunction: Unit(of: .world, asserting: .noInteraction),
 		.findingCapturedOverridesLocals: Unit(of: .world, asserting: .noInteraction),
+		.answeringPublicMockActorExtractionStarts: Unit(of: .world, asserting: .noInteraction),
+		.climbingToActorArgument: Unit(of: .world, asserting: .noInteraction),
 		.askingConfigurationFieldArgument: Unit(of: .world, asserting: .noInteraction),
 		.collectingImportsOfLaidOutRoots: Unit(of: .world, asserting: .noInteraction),
 		.collectingImportsOfHostedRows: Unit(of: .record, asserting: .flatInRoots),

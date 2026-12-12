@@ -591,6 +591,10 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 			reachedInsideSendableFunctionAnswers = builtInsideSendableFunctionAnswers
 			reachedBeneathActorArgumentOrCycleAnswers = builtInsideSendableFunctionAnswers
 		}
+		// The root, which the fold above does not ask, may be an actor whose argument starts an extraction.
+		if mockRootNames.publicMock != nil {
+			publicMockActorExtractionStartAnswers = NodeRecords.publicMockActorExtractionStartAnswers(in: self)
+		}
 	}
 
 	private func parentsAcrossSharedGraph(of declaration: DeclarationID) -> MockWorldsSharedGraph.ParentsAcrossSharedGraph? {

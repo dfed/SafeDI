@@ -302,6 +302,7 @@ struct TypeFactsGraph: Sendable {
 		var reachedInsideSendableFunctionAnswers = [Bool]()
 		var reachedBeneathActorArgumentOrCycleAnswers = [Bool]()
 		var takenNodeNames: Set<String>?
+		var publicMockActorExtractionStartAnswers: [DeclarationID?]?
 		var capturedOverridesLocalNames: Set<String>?
 		var variants: TypeFactsVariants
 		var oneFunctionGroups: [[Int]]
@@ -895,6 +896,14 @@ struct TypeFactsGraph: Sendable {
 	var takenNodeNames: Set<String>? {
 		get { storage.fields.takenNodeNames }
 		set { changeFields { $0.takenNodeNames = newValue } }
+	}
+
+	/// The node that starts the extraction each declaration's overrides are read in
+	/// (`NodeRecords.publicMockActorExtractionStart(of:in:)`), by declaration, found once ahead of a walk of a public mock's
+	/// whole world (`answerOverridesLocalParentChains()`); `nil` until then, or for any other world.
+	var publicMockActorExtractionStartAnswers: [DeclarationID?]? {
+		get { storage.fields.publicMockActorExtractionStartAnswers }
+		set { changeFields { $0.publicMockActorExtractionStartAnswers = newValue } }
 	}
 
 	/// The locals of the root's children that capture their own (`NodeRecords.capturedOverridesLocalNames(in:taken:)`),

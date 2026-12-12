@@ -1387,8 +1387,45 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
+	/// Whether `declaration`, a node of an internal mock's world, is sent to an actor the mock builds with its initializer
+	/// (`NodeRecordParentFacts.isSentToActor(_:)`), or its first parent is a node other than the root, built in line, that
+	/// is: what the actor's argument is built from, whose function is handed its configuration in the `Sendable` form too.
+	/// Asked up the node's first parents, as `NodeRecords.isBuiltForPublicMockActorArgument(_:in:)` asks a public mock's,
+	/// and answered for every node the walk climbs, so a chain of such nodes, each asked, is climbed once
+	/// (`GenerationWork.Step.climbingToActorArgument`).
+	mutating func isBuiltForActorArgument(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		if isBuiltForActorArgumentByDeclaration.isEmpty {
+			isBuiltForActorArgumentByDeclaration = [Bool?](repeating: nil, count: world.declarationCount)
+		}
+		// Every accepted cycle holds a deferred hop, which is no constant, so the walk up the first parents ends.
+		var path = [DeclarationID]()
+		var node = declaration
+		var answer = false
+		while true {
+			if let known = isBuiltForActorArgumentByDeclaration[Int(node)] {
+				answer = known
+				break
+			} else {
+				path.append(node)
+				guard !world.isSentToActor(node) else {
+					answer = true
+					break
+				}
+				guard let firstParent = world.parents(of: node).first?.parent, firstParent != world.rootDeclaration, world.kind(of: firstParent) == .constant else { break }
+				node = firstParent
+			}
+		}
+		GenerationWork.record(path.count, by: .climbingToActorArgument)
+		for node in path {
+			isBuiltForActorArgumentByDeclaration[Int(node)] = answer
+		}
+		return answer
+	}
+
 	/// The sources of the world's fills' caller reads, made the first time a filled call's records are (`FillCallerSources`).
 	private var callerSources: FillCallerSources?
+	/// `isBuiltForActorArgument(_:in:)` of each declaration it has answered, by declaration; empty until it is first asked.
+	private var isBuiltForActorArgumentByDeclaration = [Bool?]()
 	private var seamCallRoutes: SeamCallRoutes?
 	/// What the world's answers of fill findings read of its routes, made the first time a filled call's records ask.
 	private var findingRoutes: FillFindingsFromFacts.Routes?
