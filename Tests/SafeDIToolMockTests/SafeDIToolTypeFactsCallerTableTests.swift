@@ -61,8 +61,8 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 		#expect(table == [
 			"C v2 Other: [mock root] no parameter",
 			"Mid v2 T2: [nil] no parameter",
-			"T1 v2 T2: [nil, H as h: H, caller’s parameter] optional parameter\n  from Mid: caller’s own v2 T2\n  from T5: caller’s parameter\n  closing from T1: caller’s parameter",
-			"T5 v2 T2: [nil, H as h: H, caller’s parameter] optional parameter\n  from H: H as h: H\n  from T1: caller’s parameter\n  closing from T5: caller’s parameter",
+			"T1 v2 T2: [nil, H as h: H] optional parameter\n  from Mid: caller’s own v2 T2\n  from T5: caller’s parameter\n  closing from T1: caller’s parameter",
+			"T5 v2 T2: [nil, H as h: H] optional parameter\n  from H: H as h: H\n  from T1: caller’s parameter\n  closing from T5: caller’s parameter",
 		])
 	}
 
@@ -80,12 +80,12 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 		])
 		#expect(table == [
 			"Root v2 T2: [mock root] no parameter",
-			"T5 v3 T3: [mock root, Root, caller’s parameter] parameter\n  from Root: Root\n  from T1: caller’s parameter\n  closing from T5: caller’s parameter",
-			"T5 v2 T2: [nil, mock root, caller’s parameter] optional parameter\n  from Root: caller’s own v2 T2\n  from T1: caller’s parameter\n  closing from T5: caller’s parameter",
-			"T3 v3 T3: [mock root] no parameter",
-			"T1 v3 T3: [mock root, Root, caller’s parameter] parameter\n  from T5: caller’s parameter\n  from T2: caller’s own v3 T3\n  closing from T1: caller’s parameter",
-			"T1 v2 T2: [nil, mock root, caller’s parameter] optional parameter\n  from T5: caller’s parameter\n  from T2: caller’s own v2 T2\n  closing from T1: caller’s parameter",
-			"T2 v3 T3: [mock root] no parameter",
+			"T5 v3 T3: [nil, T3 as v3: T3] optional parameter\n  from Root: T3 as v3: T3\n  from T1: caller’s parameter\n  closing from T5: caller’s parameter",
+			"T5 v2 T2: [nil, mock root] optional parameter\n  from Root: caller’s own v2 T2\n  from T1: caller’s parameter\n  closing from T5: caller’s parameter",
+			"T3 v3 T3: [nil] no parameter",
+			"T1 v3 T3: [nil, T3 as v3: T3] optional parameter\n  from T5: caller’s parameter\n  from T2: caller’s own v3 T3\n  closing from T1: caller’s parameter",
+			"T1 v2 T2: [nil, mock root] optional parameter\n  from T5: caller’s parameter\n  from T2: caller’s own v2 T2\n  closing from T1: caller’s parameter",
+			"T2 v3 T3: [nil] no parameter",
 			"T2 v2 T2: [nil] no parameter",
 		])
 	}
@@ -105,9 +105,9 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 		#expect(table == [
 			"C v2 T2: [mock root] no parameter",
 			"Mid v2 T2: [mock root] no parameter",
-			"T5 v2 T2: [nil, mock root, H as h: H, caller’s parameter] optional parameter\n  from H: H as h: H\n  from Mid: caller’s own v2 T2\n  from T1: caller’s parameter\n  closing from T5: caller’s parameter",
+			"T5 v2 T2: [nil, mock root, H as h: H] optional parameter\n  from H: H as h: H\n  from Mid: caller’s own v2 T2\n  from T1: caller’s parameter\n  closing from T5: caller’s parameter",
 			"T2 v2 T2: [nil] no parameter",
-			"T1 v2 T2: [nil, mock root, H as h: H, caller’s parameter] optional parameter\n  from T5: caller’s parameter\n  from T2: caller’s own v2 T2\n  closing from T1: caller’s parameter",
+			"T1 v2 T2: [nil, mock root, H as h: H] optional parameter\n  from T5: caller’s parameter\n  from T2: caller’s own v2 T2\n  closing from T1: caller’s parameter",
 		])
 	}
 
@@ -124,8 +124,8 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 		])
 		#expect(table == [
 			"C v2 T2: [mock root] no parameter",
-			"T1 v2 T2: [nil, mock root, caller’s parameter] optional parameter\n  from C: caller’s own v2 T2\n  from T5: caller’s parameter\n  closing from T1: caller’s parameter",
-			"T5 v2 T2: [nil, mock root, caller’s parameter] optional parameter\n  from T1: caller’s parameter\n  from T2: caller’s own v2 T2\n  closing from T5: caller’s parameter",
+			"T1 v2 T2: [nil, mock root] optional parameter\n  from C: caller’s own v2 T2\n  from T5: caller’s parameter\n  closing from T1: caller’s parameter",
+			"T5 v2 T2: [nil, mock root] optional parameter\n  from T1: caller’s parameter\n  from T2: caller’s own v2 T2\n  closing from T5: caller’s parameter",
 			"T2 v2 T2: [nil] no parameter",
 		])
 	}
@@ -143,9 +143,9 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 		])
 		#expect(table == [
 			"Root v2 T2: [mock root] no parameter",
-			"T1 v2 T2: [nil, mock root, caller’s parameter] optional parameter\n  from Root: caller’s own v2 T2\n  from T2: caller’s own v2 T2\n  from T5: caller’s parameter\n  closing from T1: caller’s parameter",
+			"T1 v2 T2: [nil, mock root] optional parameter\n  from Root: caller’s own v2 T2\n  from T2: caller’s own v2 T2\n  from T5: caller’s parameter\n  closing from T1: caller’s parameter",
 			"T2 v2 T2: [nil] no parameter",
-			"T5 v2 T2: [nil, mock root, caller’s parameter] optional parameter\n  from T1: caller’s parameter",
+			"T5 v2 T2: [nil, mock root] optional parameter\n  from T1: caller’s parameter",
 		])
 	}
 
@@ -162,9 +162,10 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 		])
 		#expect(table == [
 			"T0 t3 T3: [mock root] no parameter",
-			"T3 t3 T3: [nil, mock root, Holder as holderBuilder: Instantiator<Holder>, caller’s parameter] optional parameter\n  from T0: caller’s own t3 T3\n  from Holder: nil\n  from Holder: Holder as holderBuilder: Instantiator<Holder>\n  from T2: caller’s parameter\n  closing from T3: caller’s parameter",
-			"T2 t3 T3: [nil, mock root, Holder as holderBuilder: Instantiator<Holder>, caller’s parameter] optional parameter\n  from T3: caller’s parameter\n  re-entering from T2: caller’s parameter\n  closing from T2: caller’s parameter",
-			"T4 t3 T3: [nil, mock root, Holder as holderBuilder: Instantiator<Holder>, caller’s parameter] optional parameter\n  from T2: caller’s parameter",
+			"T3 t3 T3: [nil, mock root, Holder as holderBuilder: Instantiator<Holder>] optional parameter\n  from T0: caller’s own t3 T3\n  from Holder: nil\n  from Holder: Holder as holderBuilder: Instantiator<Holder>\n  from T2: caller’s parameter\n  closing from T3: caller’s parameter",
+			"T2 t3 T3: [nil, mock root, Holder as holderBuilder: Instantiator<Holder>] optional parameter\n  from T3: caller’s parameter\n  re-entering from T2: caller’s parameter\n  closing from T2: caller’s parameter",
+			"T4 t2Builder Instantiator<T2>: [T2 as t2Builder: Instantiator<T2>] no parameter",
+			"T4 t3 T3: [nil, mock root, Holder as holderBuilder: Instantiator<Holder>] optional parameter\n  from T2: caller’s parameter",
 		])
 	}
 
@@ -223,8 +224,8 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			""",
 		])
 		#expect(table == [
-			"T6 @Sendable t1 Unbuildable: [declarations, caller’s parameter] parameter\n  from T3: T3\n  from T3: T3 as anyT3Builder: SendableErasedInstantiator<(), AnyT3>\n  closing from T6: caller’s parameter",
-			"T1 @Sendable t1 Unbuildable: [declarations, caller’s parameter] parameter\n  from T6: caller’s parameter\n  re-entering from T1: caller’s parameter",
+			"T6 @Sendable t1 Unbuildable: [declarations] parameter\n  from T3: T3\n  from T3: T3 as anyT3Builder: SendableErasedInstantiator<(), AnyT3>\n  closing from T6: caller’s parameter",
+			"T1 @Sendable t1 Unbuildable: [declarations] parameter\n  from T6: caller’s parameter\n  re-entering from T1: caller’s parameter",
 		])
 	}
 
@@ -265,9 +266,9 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 		#expect(table == [
 			"S9601368_Root2 t5 S9601368_T0: [nil] no parameter",
 			"S9601368_T5 t5 S9601368_T0: [nil, S9601368_T2 as t2Builder: Instantiator<S9601368_T2>] optional parameter\n  from S9601368_Root2: caller’s own t5 S9601368_T0\n  from S9601368_T0: caller’s own t5 S9601368_T0 | S9601368_T5",
-			"S9601368_T4 t5 S9601368_T0: [nil, S9601368_T2 as t2Builder: Instantiator<S9601368_T2>, caller’s parameter] optional parameter\n  from S9601368_T5: caller’s parameter\n  closing from S9601368_T4: caller’s parameter",
-			"S9601368_T3 t5 S9601368_T0: [nil, S9601368_T2 as t2Builder: Instantiator<S9601368_T2>, caller’s parameter] optional parameter\n  from S9601368_T4: caller’s parameter\n  from S9601368_T2: nil\n  closing from S9601368_T3: caller’s parameter",
-			"S9601368_T1 t5 S9601368_T0: [nil, S9601368_T2 as t2Builder: Instantiator<S9601368_T2>, caller’s parameter] optional parameter\n  from S9601368_T3: caller’s parameter",
+			"S9601368_T4 t5 S9601368_T0: [nil, S9601368_T2 as t2Builder: Instantiator<S9601368_T2>] optional parameter\n  from S9601368_T5: caller’s parameter\n  closing from S9601368_T4: caller’s parameter",
+			"S9601368_T3 t5 S9601368_T0: [nil, S9601368_T2 as t2Builder: Instantiator<S9601368_T2>] optional parameter\n  from S9601368_T4: caller’s parameter\n  from S9601368_T2: nil\n  closing from S9601368_T3: caller’s parameter",
+			"S9601368_T1 t5 S9601368_T0: [nil, S9601368_T2 as t2Builder: Instantiator<S9601368_T2>] optional parameter\n  from S9601368_T3: caller’s parameter",
 			"S9601368_T0 t5 S9601368_T0 | S9601368_T5: [S9601368_T2 as t2Builder: Instantiator<S9601368_T2>] no parameter",
 			"S9601368_T6 t5 S9601368_T5: [S9601368_T2 as t2Builder: Instantiator<S9601368_T2>] no parameter",
 		])
@@ -321,7 +322,7 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			"Screen tag: [mock root, Holder as holder: Holder] parameter\n  from Root: caller’s own tag\n  from Holder: Holder as holder: Holder",
 			"Screen service: [mock root] no parameter",
 			"Holder service: [mock root] no parameter",
-			"DefaultService tag Tag: [mock root, Holder as holder: Holder, caller’s parameter] parameter\n  from Screen: caller’s parameter",
+			"DefaultService tag Tag: [mock root, Holder as holder: Holder] parameter\n  from Screen: caller’s parameter",
 		])
 	}
 
@@ -387,17 +388,18 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			"Wrapper filter: [nil] no parameter",
 			"AppFilter wrapper Wrapper: [Mid as mid: Mid] no parameter",
 			"Service userService: [nil] no parameter",
-			"Service filter: [nil, Mid as mid: Mid, caller’s parameter] optional parameter\n  from Holder: caller’s parameter\n  from Wrapper: caller’s own filter",
-			"DefaultUserService filter any FilterProtocol: [nil, Mid as mid: Mid, caller’s parameter] optional parameter\n  from Service: caller’s parameter",
-			"Cache filter any FilterProtocol: [nil, Mid as mid: Mid, caller’s parameter] optional parameter\n  from DefaultUserService: caller’s parameter",
+			"Service filter: [nil, Mid as mid: Mid] optional parameter\n  from Holder: caller’s parameter\n  from Wrapper: caller’s own filter",
+			"DefaultUserService filter any FilterProtocol: [nil, Mid as mid: Mid] optional parameter\n  from Service: caller’s parameter",
+			"Cache filter any FilterProtocol: [nil, Mid as mid: Mid] optional parameter\n  from DefaultUserService: caller’s parameter",
 		])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func callerTable_answersLoopMemberSharedApartByTheEnteredPlace_whenAnotherParentBuildsItOffTheLoop() async throws {
+	mutating func callerTable_answersLoopMemberSharedApartWithoutParameter_whenAnotherParentBuildsItOffTheLoop() async throws {
 		// The root's `A` and `B` are a loop of builders; `Other` builds `A` without `B`, so `A` is a member its parents' loops
-		// make again apart, and a re-entry of it is answered by the place the run entered.
+		// make again apart. The variant inside the loop makes `B` again in its own body, so only the variants outside it read
+		// `bBuilder`, which the root's `bBuilder` answers: no parameter.
 		let table = try await callerTable(ofProductionRoot: "Root", in: [
 			type("Root", root: true, ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>", "@Instantiated let other: Other"]),
 			type("Other", ["@Instantiated let aBuilder: Instantiator<A>"]),
@@ -405,9 +407,8 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			type("B", ["@Received let aBuilder: Instantiator<A>"]),
 		])
 		#expect(table == [
-			"A bBuilder Instantiator<B>: [declarations, entered place] parameter\n  from Root: A as aBuilder: Instantiator<A>\n  re-entering from B: entered place\n  from Other: caller’s own bBuilder Instantiator<B>",
-			"B aBuilder Instantiator<A>: [B as bBuilder: Instantiator<B>] no parameter",
-			"Other bBuilder Instantiator<B>: [Root] no parameter",
+			"A bBuilder Instantiator<B>: [B as bBuilder: Instantiator<B>] no parameter",
+			"Other bBuilder Instantiator<B>: [B as bBuilder: Instantiator<B>] no parameter",
 		])
 	}
 
@@ -484,8 +485,7 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			""",
 		])
 		#expect(table == [
-			"Screen peerBuilder Instantiator<Peer>: [declarations, caller’s parameter, entered place] parameter\n  from Root: Screen as screenBuilder: Instantiator<Screen>\n  re-entering from Peer: entered place\n  from Flow: Screen as screenBuilder: Instantiator<Screen>\n  from Mid: caller’s own peerBuilder Instantiator<Peer>\n  closing from Screen: caller’s parameter",
-			"Peer screenBuilder Instantiator<Screen>: [Peer as peerBuilder: Instantiator<Peer>] no parameter",
+			"Screen peerBuilder Instantiator<Peer>: [Flow as flowBuilder: Instantiator<Flow>] no parameter",
 			"Mid peerBuilder Instantiator<Peer>: [Flow as flowBuilder: Instantiator<Flow>] no parameter",
 		])
 	}
@@ -528,10 +528,8 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			""",
 		])
 		#expect(table == [
-			"Panel gadget Gadget: [declarations, caller’s parameter] parameter\n  from Hub: Hub as hub: Hub\n  re-entering from Badge: Hub as hub: Hub\n  from Hub: Hub as hubBuilder: Instantiator<Hub>\n  closing from Panel: caller’s parameter",
-			"Panel badgeBuilder Instantiator<Badge>: [Panel as panelBuilder: Instantiator<Panel>] no parameter",
+			"Panel gadget Gadget: [declarations] parameter\n  from Hub: Hub as hub: Hub\n  re-entering from Badge: Hub as hub: Hub\n  from Hub: Hub as hubBuilder: Instantiator<Hub>\n  closing from Panel: caller’s parameter",
 			"Badge gadget: [declarations] parameter\n  from Hub: Hub as hub: Hub\n  re-entering from Panel: Hub as hub: Hub\n  from Hub: Hub as hubBuilder: Instantiator<Hub>",
-			"Badge panelBuilder Instantiator<Panel>: [Badge as badgeBuilder: Instantiator<Badge>] no parameter",
 		])
 	}
 
@@ -572,10 +570,8 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			""",
 		])
 		#expect(table == [
-			"Panel @Sendable gadget Gadget: [declarations, caller’s parameter] parameter\n  from Hub: Hub as hub: Hub\n  re-entering from Badge: Hub as hub: Hub\n  from Hub: Hub as hubBuilder: SendableInstantiator<Hub>\n  closing from Panel: caller’s parameter",
-			"Panel @Sendable badgeBuilder SendableInstantiator<Badge>: [Panel as panelBuilder: SendableInstantiator<Panel>] no parameter",
+			"Panel @Sendable gadget Gadget: [declarations] parameter\n  from Hub: Hub as hub: Hub\n  re-entering from Badge: Hub as hub: Hub\n  from Hub: Hub as hubBuilder: SendableInstantiator<Hub>\n  closing from Panel: caller’s parameter",
 			"Badge @Sendable gadget: [declarations] parameter\n  from Hub: Hub as hub: Hub\n  re-entering from Panel: Hub as hub: Hub\n  from Hub: Hub as hubBuilder: SendableInstantiator<Hub>",
-			"Badge @Sendable panelBuilder SendableInstantiator<Panel>: [Badge as badgeBuilder: SendableInstantiator<Badge>] no parameter",
 		])
 	}
 
@@ -609,8 +605,8 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 		])
 		#expect(table == [
 			"Root tag Tag: [mock root] no parameter",
-			"A tag Tag: [mock root, C as c: C, caller’s parameter] parameter\n  from Root: caller’s own tag Tag\n  from B: caller’s parameter\n  from C: C as c: C\n  closing from A: caller’s parameter",
-			"B tag Tag: [mock root, C as c: C, caller’s parameter] parameter\n  from A: caller’s parameter\n  closing from B: caller’s parameter",
+			"A tag Tag: [mock root, C as c: C] parameter\n  from Root: caller’s own tag Tag\n  from B: caller’s parameter\n  from C: C as c: C\n  closing from A: caller’s parameter",
+			"B tag Tag: [mock root, C as c: C] parameter\n  from A: caller’s parameter\n  closing from B: caller’s parameter",
 		])
 	}
 
@@ -628,8 +624,8 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			type("Token", []),
 		])
 		#expect(table == [
-			"Mid token Instantiator<Token>: [Root] no parameter",
-			"Mid token Token: [mock root] no parameter",
+			"Mid token Instantiator<Token>: [Token as token: Instantiator<Token>] no parameter",
+			"Mid token Token: [nil] no parameter",
 			"Leaf token Token: [nil] no parameter",
 		])
 	}
@@ -652,9 +648,9 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 		#expect(table == [
 			"C v2 Other: [mock root] no parameter",
 			"Mid v2 T2: [nil] no parameter",
-			"T1 v2 T2: [nil, H as h: H, caller’s parameter] optional parameter\n  from Mid: caller’s own v2 T2\n  closing from T1: caller’s parameter",
-			"T5 v2 T2: [nil, H as h: H, caller’s parameter] optional parameter\n  from H: H as h: H\n  from T1: caller’s parameter\n  closing from T5: caller’s parameter",
-			"T1 v2 T2: [nil, H as h: H, caller’s parameter] optional parameter\n  from T5: caller’s parameter",
+			"T1 v2 T2: [nil, H as h: H] optional parameter\n  from Mid: caller’s own v2 T2\n  closing from T1: caller’s parameter",
+			"T5 v2 T2: [nil, H as h: H] optional parameter\n  from H: H as h: H\n  from T1: caller’s parameter\n  closing from T5: caller’s parameter",
+			"T1 v2 T2: [nil, H as h: H] optional parameter\n  from T5: caller’s parameter",
 		])
 	}
 
@@ -714,7 +710,7 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 		for layerCount in [4, 8, 16] {
 			work[layerCount] = try await callerTableWork(ofMockRoot: "Root", in: Self.layers(layerCount: layerCount, labelCount: 4))
 		}
-		#expect(work == [4: 639, 8: 1_227, 16: 2_403])
+		#expect(work == [4: 584, 8: 1_108, 16: 2_156])
 		let four = try #require(work[4])
 		let eight = try #require(work[8])
 		let sixteen = try #require(work[16])
@@ -729,7 +725,7 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 		for labelCount in [4, 8, 16] {
 			work[labelCount] = try await callerTableWork(ofMockRoot: "Root", in: Self.layers(layerCount: 8, labelCount: labelCount))
 		}
-		#expect(work == [4: 1_227, 8: 2_393, 16: 4_725])
+		#expect(work == [4: 1_108, 8: 2_154, 16: 4_246])
 		let four = try #require(work[4])
 		let eight = try #require(work[8])
 		let sixteen = try #require(work[16])
@@ -737,9 +733,468 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 		#expect(Double(sixteen) <= 2.2 * Double(eight))
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callerTable_answersEachClosingCallOnce_whenOneCloserHasParentsThatDouble() async throws {
+		// `T5`'s lazy `v1` builds `T1` again, closing a cycle on it, and `T1` builds `T5` through each of `parentCount`
+		// parents: one closer reached from every parent. The closing call is joined once, so the work grows with the parents
+		// and never with their square.
+		var work = [Int: Int]()
+		for parentCount in [8, 16, 32] {
+			let parents = (0..<parentCount).map { type("P\($0)", ["@Instantiated let v5Builder: Instantiator<T5>"]) }
+			work[parentCount] = try await callerTableWork(ofMockRoot: "Root", in: [
+				type("Root", root: true, mock: true, ["@Instantiated let v1: T1"]),
+				type("T1", (0..<parentCount).map { "@Instantiated let p\($0): P\($0)" }),
+				type("T5", ["@Received(onlyIfAvailable: true) let v2: T2?", "@Instantiated let v1: LazilyInstantiated<T1>"]),
+				type("T2", []),
+			] + parents)
+		}
+		#expect(work == [8: 205, 16: 357, 32: 661])
+		let eight = try #require(work[8])
+		let sixteen = try #require(work[16])
+		let thirtyTwo = try #require(work[32])
+		#expect(Double(sixteen) <= 2.2 * Double(eight))
+		#expect(Double(thirtyTwo) <= 2.2 * Double(sixteen))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callerTable_answersEachBuilderOfPublicMock_whenCycleMemberReceivesBuildersADeclarationBesideItDeclares() async throws {
+		// Row 151: `X` declares `cBuilder` and `dBuilder` beside `B`, whose `C` receives both, and `D` receives `cBuilder`.
+		let table = try await callerTable(ofMockRoot: "Root", in: [
+			"""
+			import SafeDI
+			@Instantiable(generateMock: .public)
+			public final class Root: Instantiable {
+			    public init(b: B, x: X) {
+			        self.b = b
+			        self.x = x
+			    }
+			    @Instantiated let b: B
+			    @Instantiated let x: X
+			}
+			""",
+			"""
+			import SafeDI
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(c: C) {
+			        self.c = c
+			    }
+			    @Instantiated let c: C
+			}
+			""",
+			"""
+			import SafeDI
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(cBuilder: Instantiator<C>, dBuilder: Instantiator<D>) {
+			        self.cBuilder = cBuilder
+			        self.dBuilder = dBuilder
+			    }
+			    @Received let cBuilder: Instantiator<C>
+			    @Received let dBuilder: Instantiator<D>
+			}
+			""",
+			"""
+			import SafeDI
+			@Instantiable
+			public final class X: Instantiable {
+			    public init(cBuilder: Instantiator<C>, dBuilder: Instantiator<D>) {
+			        self.cBuilder = cBuilder
+			        self.dBuilder = dBuilder
+			    }
+			    @Instantiated let cBuilder: Instantiator<C>
+			    @Instantiated let dBuilder: Instantiator<D>
+			}
+			""",
+			"""
+			import SafeDI
+			@Instantiable
+			public final class D: Instantiable {
+			    public init(cBuilder: Instantiator<C>) {
+			        self.cBuilder = cBuilder
+			    }
+			    @Received let cBuilder: Instantiator<C>
+			}
+			""",
+		])
+		#expect(table == [
+			"B cBuilder Instantiator<C>: [C as cBuilder: Instantiator<C>] no parameter",
+			"B dBuilder Instantiator<D>: [D as dBuilder: Instantiator<D>] no parameter",
+			"C cBuilder Instantiator<C>: [C as cBuilder: Instantiator<C>] no parameter",
+			"C dBuilder Instantiator<D>: [D as dBuilder: Instantiator<D>] no parameter",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callerTable_answersLabelNamedApartByType_whenMockRootDeclaresItInAnotherForm() async throws {
+		// Row 226: the mock root declares `apartValue` as `S41_ApartLegacy`, and the logger it receives reads it only if
+		// available as `SendableLazilyInstantiated<S41_ApartValue>?` and renamed as `S41_ApartValue`, which the tracker
+		// beside it declares.
+		let table = try await callerTable(ofMockRoot: "S41_ApartScreen", in: [
+			"""
+			@Instantiable
+			public final class S41_ApartValue: Instantiable, Sendable {
+				public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class S41_ApartTracker: Instantiable, Sendable {
+				public init(apartValue: SendableLazilyInstantiated<S41_ApartValue>) {
+					self.apartValue = apartValue
+				}
+
+				@Instantiated let apartValue: SendableLazilyInstantiated<S41_ApartValue>
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class S41_ApartScreen: Instantiable, Sendable {
+				public init(apartValue: S41_ApartLegacy, apartLogger: S41_ApartLogger, apartTracker: S41_ApartTracker) {
+					self.apartValue = apartValue
+					self.apartLogger = apartLogger
+					self.apartTracker = apartTracker
+				}
+
+				@Instantiated let apartValue: S41_ApartLegacy
+				@Received let apartLogger: S41_ApartLogger
+				@Received let apartTracker: S41_ApartTracker
+			}
+			""",
+			"""
+			@Instantiable
+			public final class S41_ApartLogger: Instantiable, Sendable {
+				public init(apartValue: SendableLazilyInstantiated<S41_ApartValue>?, apartRenamed: S41_ApartValue) {
+					self.apartValue = apartValue
+					self.apartRenamed = apartRenamed
+				}
+
+				@Received(onlyIfAvailable: true) let apartValue: SendableLazilyInstantiated<S41_ApartValue>?
+				@Received(fulfilledByDependencyNamed: "apartValue", ofType: S41_ApartValue.self) let apartRenamed: S41_ApartValue
+			}
+			""",
+			"""
+			@Instantiable
+			public final class S41_ApartLegacy: Instantiable, Sendable {
+				public init() {}
+			}
+			""",
+		])
+		#expect(table == [
+			"S41_ApartScreen apartLogger S41_ApartLogger: [mock root] no parameter",
+			"S41_ApartScreen apartTracker S41_ApartTracker: [mock root] no parameter",
+			"S41_ApartLogger apartValue S41_ApartValue: [S41_ApartScreen] no parameter",
+			"S41_ApartLogger apartValue SendableLazilyInstantiated<S41_ApartValue>: [S41_ApartScreen] no parameter",
+			"S41_ApartLogger apartValue: [S41_ApartScreen] no parameter",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callerTable_givesNoCellToReadOfMemberMadeAgain_whenPromotionMakesCycleOfInstantiators() async throws {
+		// `Third`'s mock promotes `firstBuilder`, whose `First` promotes `secondBuilder`, whose `Second` promotes
+		// `thirdBuilder`: a loop of builders. Each member's function makes its mate again in its own body, so its read of
+		// the mate's label is answered there and no call passes it: no cell, and no parameter.
+		let table = try await callerTable(ofMockRoot: "Third", in: cycleOfInstantiatorsFiles())
+		#expect(table == [
+			"Third firstBuilder Instantiator<First>: [mock root] no parameter",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callerTable_givesNoCellToReadOfMemberMadeAgain_whenCycleOfInstantiatorsIsDeclaredInAnotherOrder() async throws {
+		// The graph of `callerTable_givesNoCellToReadOfMemberMadeAgain_whenPromotionMakesCycleOfInstantiators` with its files and each type's declarations in reverse order: the same table.
+		let table = try await callerTable(ofMockRoot: "Third", in: Self.reordered(cycleOfInstantiatorsFiles()))
+		#expect(table == [
+			"Third firstBuilder Instantiator<First>: [mock root] no parameter",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callerTable_answersAliasBeneathSiblingsBuilderWithTheSiblingsLabel_whenReceiverForwardsLabelOfItsOwn() async throws {
+		// Row 190 in production: `T4` forwards a `t3` of its own and receives `T5`'s `t6Builder` only if available. A `T6` built
+		// through it is `T5`'s, whose alias reads `T5`'s `t3`, never `T4`'s, as 2.4.5's `__safeDI_t6Builder(t3:)` in `T5`'s
+		// function does.
+		let table = try await callerTable(ofProductionRoot: "Root", in: [
+			type("Root", root: true, ["@Instantiated let t5Builder: Instantiator<T5>"]),
+			type("T5", ["@Forwarded let t3: T3", "@Instantiated let t4Builder: Instantiator<T4>", "@Instantiated let t6Builder: Instantiator<T6>"]),
+			type("T4", ["@Forwarded let t3: T3", "@Received(onlyIfAvailable: true) let t6Builder: Instantiator<T6>?"]),
+			type("T6", [#"@Received(fulfilledByDependencyNamed: "t3", ofType: T3.self) let renamed: T3"#]),
+			type("T3", []),
+		])
+		#expect(table == [
+			"T4 t6Builder Instantiator<T6>: [T5 as t5Builder: Instantiator<T5>] no parameter",
+			"T6 t3 T3: [T5 as t5Builder: Instantiator<T5>] no parameter",
+			"T6 t3: [T5 as t5Builder: Instantiator<T5>] no parameter",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callerTable_takesNoParameterForReadOfMockRootsType_whenBuilderOfItsTypeCallsItself() async throws {
+		// `Child`'s mock root reads `service` from the mock, and its `selfBuilder` builds a `Child` whose `selfBuilder` calls
+		// its own function again. The mock root's body is no function, so the builder's function shares none of its reads,
+		// and the builder's call of itself hands its cell only its own answer: no parameter, as 2.4.5 captures `service`.
+		let table = try await callerTable(ofMockRoot: "Child", in: selfBuilderFiles())
+		#expect(table == [
+			"Child service Service: [mock root] no parameter",
+			"Child service Service: [Service as service: Service] no parameter",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callerTable_takesNoParameterForReadOfMockRootsType_whenSelfBuilderIsDeclaredInAnotherOrder() async throws {
+		// The graph of `callerTable_takesNoParameterForReadOfMockRootsType_whenBuilderOfItsTypeCallsItself` with its files and each type's declarations in reverse order: the same table.
+		let table = try await callerTable(ofMockRoot: "Child", in: Self.reordered(selfBuilderFiles()))
+		#expect(table == [
+			"Child service Service: [mock root] no parameter",
+			"Child service Service: [Service as service: Service] no parameter",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callerTable_takesNoParameterForReadOfAliasMadeAgain_whenTypeBuildsItsOwnAliasFromInstantiator() async throws {
+		// `Leaf` receives `leafBuilderAlias` only if available, which its function makes again from its own builder: the read
+		// is answered in its body, so no call of `Leaf` passes it.
+		let table = try await callerTable(ofMockRoot: "Root", in: ownAliasFiles())
+		#expect(table == [
+			"Child leafBuilder Instantiator<Leaf>: [Child as child: Child] no parameter",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callerTable_takesNoParameterForReadOfAliasMadeAgain_whenOwnAliasIsDeclaredInAnotherOrder() async throws {
+		// The graph of `callerTable_takesNoParameterForReadOfAliasMadeAgain_whenTypeBuildsItsOwnAliasFromInstantiator` with its files and each type's declarations in reverse order: the same table.
+		let table = try await callerTable(ofMockRoot: "Root", in: Self.reordered(ownAliasFiles()))
+		#expect(table == [
+			"Child leafBuilder Instantiator<Leaf>: [Child as child: Child] no parameter",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callerTable_takesNoParameterForLoopMateEveryCallPassesAlike_whenSecondLoopOfBuildersSitsInsideCycleOfWorldBuiltTwoWays() async throws {
+		// `T3` is built in two loops and is one function; every call passes it the root's `t1Builder`, directly or through
+		// the caller's own one answer, so its cell holds one declaration and takes no parameter.
+		let table = try await callerTable(ofMockRoot: "Root", in: loopsBuiltTwoWaysFiles())
+		#expect(table == [
+			"T3 t1Builder Instantiator<T1>: [T1 as t1Builder: Instantiator<T1>] no parameter",
+			"T0 t1Builder Instantiator<T1>: [T1 as t1Builder: Instantiator<T1>] no parameter",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callerTable_takesNoParameterForLoopMateEveryCallPassesAlike_whenLoopsAreDeclaredInAnotherOrder() async throws {
+		// The graph of `callerTable_takesNoParameterForLoopMateEveryCallPassesAlike_whenSecondLoopOfBuildersSitsInsideCycleOfWorldBuiltTwoWays` with its files and each type's declarations in reverse order: the same table.
+		let table = try await callerTable(ofMockRoot: "Root", in: Self.reordered(loopsBuiltTwoWaysFiles()))
+		#expect(table == [
+			"T3 t1Builder Instantiator<T1>: [T1 as t1Builder: Instantiator<T1>] no parameter",
+			"T0 t1Builder Instantiator<T1>: [T1 as t1Builder: Instantiator<T1>] no parameter",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callerTable_passesNilFromMockRootsBody_whenMockTakesNoValueOfTheLabel() async throws {
+		// Tier omissions' D-3 graph: the mock root `T0` reads no `t3` from above, so `mock()` takes none, and a call from its
+		// body that no declaration answers passes `nil`; the lazy `t3` the root declares answers the calls beneath it.
+		let table = try await callerTable(ofMockRoot: "T0", in: mockTakesNoLabelFiles())
+		#expect(table == [
+			"T3 t3 T3: [nil, T3 as t3: LazilyInstantiated<T3>] optional parameter\n  from T0: nil\n  from T2: caller’s parameter",
+			"T2 t3 T3: [nil, T3 as t3: LazilyInstantiated<T3>] optional parameter\n  from T0: T3 as t3: LazilyInstantiated<T3>\n  from T3: caller’s parameter\n  re-entering from T2: T3 as t3: LazilyInstantiated<T3>\n  closing from T2: caller’s parameter",
+			"T4 t2Builder Instantiator<T2>: [T2 as t2Builder: Instantiator<T2>] no parameter",
+			"T4 t3 T3: [nil, T3 as t3: LazilyInstantiated<T3>] optional parameter\n  from T2: caller’s parameter",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callerTable_passesNilFromMockRootsBody_whenGraphIsDeclaredInAnotherOrder() async throws {
+		// The graph of `callerTable_passesNilFromMockRootsBody_whenMockTakesNoValueOfTheLabel` with its files and each type's
+		// declarations in reverse order: the same cells, listed in the order of the functions' first variants.
+		let table = try await callerTable(ofMockRoot: "T0", in: Self.reordered(mockTakesNoLabelFiles()))
+		#expect(table == [
+			"T2 t3 T3: [nil, T3 as t3: LazilyInstantiated<T3>] optional parameter\n  from T0: T3 as t3: LazilyInstantiated<T3>\n  re-entering from T2: T3 as t3: LazilyInstantiated<T3>\n  from T3: caller’s parameter\n  closing from T2: caller’s parameter",
+			"T3 t3 T3: [nil, T3 as t3: LazilyInstantiated<T3>] optional parameter\n  from T0: nil\n  from T2: caller’s parameter",
+			"T4 t2Builder Instantiator<T2>: [T2 as t2Builder: Instantiator<T2>] no parameter",
+			"T4 t3 T3: [nil, T3 as t3: LazilyInstantiated<T3>] optional parameter\n  from T2: caller’s parameter",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callerTable_answersReentryOfLoopMemberSharedApartByTheEnteredPlace_whenMembersReadLabelFromAbove() async throws {
+		// The loop of `A` and `B` of `callerTable_answersLoopMemberSharedApartWithoutParameter_whenAnotherParentBuildsItOffTheLoop`,
+		// whose members also read `tag` only if available, which the root declares: `B`'s re-entry of `A`, a member its
+		// parents' loops make again apart, is answered by the place the run entered.
+		let table = try await callerTable(ofProductionRoot: "Root", in: [
+			type("Root", root: true, ["@Instantiated let tag: Tag", "@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>", "@Instantiated let other: Other"]),
+			type("Other", ["@Instantiated let aBuilder: Instantiator<A>"]),
+			type("A", ["@Received let bBuilder: Instantiator<B>", "@Received(onlyIfAvailable: true) let tag: Tag?"]),
+			type("B", ["@Received let aBuilder: Instantiator<A>", "@Received(onlyIfAvailable: true) let tag: Tag?"]),
+			type("Tag", []),
+		])
+		#expect(table == [
+			"A tag Tag: [Tag as tag: Tag, entered place] parameter\n  from Root: Tag as tag: Tag\n  re-entering from B: entered place\n  from Other: caller’s own tag Tag",
+			"A bBuilder Instantiator<B>: [B as bBuilder: Instantiator<B>] no parameter",
+			"B tag Tag: [Tag as tag: Tag] no parameter",
+			"Other bBuilder Instantiator<B>: [B as bBuilder: Instantiator<B>] no parameter",
+			"Other tag Tag: [Tag as tag: Tag] no parameter",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callerTable_answersReadOfCallersOwnLabelWithTheCaller_whenReceiverBeneathItReadsItsBuilder() async throws {
+		// `B` receives `aBuilder`, which `A` is built as: beneath the root's `aBuilder` the call from `A` passes `A`'s own
+		// label on, whose value is that `A`'s declaration, and `Other` passes its own `aBuilder`: two declarations.
+		let table = try await callerTable(ofProductionRoot: "Root", in: [
+			type("Root", root: true, ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let other: Other"]),
+			type("Other", ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let b: B"]),
+			type("A", ["@Instantiated let b: B"]),
+			type("B", ["@Received let aBuilder: Instantiator<A>"]),
+		])
+		#expect(table == [
+			"B aBuilder Instantiator<A>: [declarations] parameter\n  from A: A as aBuilder: Instantiator<A>\n  from Other: Other as other: Other",
+		])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `files` in reverse order, each with its property declarations in reverse order: a permutation of a graph that
+	/// changes no answer.
+	private static func reordered(_ files: [String]) -> [String] {
+		files.reversed().map { file in
+			var lines = file.components(separatedBy: "\n")
+			let declarationLines = lines.indices.filter { lines[$0].trimmingCharacters(in: .whitespaces).hasPrefix("@Instantiated") || lines[$0].trimmingCharacters(in: .whitespaces).hasPrefix("@Received") || lines[$0].trimmingCharacters(in: .whitespaces).hasPrefix("@Forwarded") }
+			let reversedDeclarations = declarationLines.map { lines[$0] }.reversed()
+			for (index, line) in zip(declarationLines, reversedDeclarations) {
+				lines[index] = line
+			}
+			return lines.joined(separator: "\n")
+		}
+	}
+
+	/// The files of `callerTable_givesNoCellToReadOfMemberMadeAgain_whenPromotionMakesCycleOfInstantiators`.
+	private func cycleOfInstantiatorsFiles() -> [String] {
+		[
+			type("First", mock: true, ["@Received let secondBuilder: Instantiator<Second>"]),
+			type("Second", mock: true, ["@Received let thirdBuilder: Instantiator<Third>"]),
+			type("Third", mock: true, ["@Received let firstBuilder: Instantiator<First>"]),
+		]
+	}
+
+	/// The files of `callerTable_takesNoParameterForReadOfMockRootsType_whenBuilderOfItsTypeCallsItself`.
+	private func selfBuilderFiles() -> [String] {
+		[
+			type("Root", root: true, mock: true, ["@Instantiated let service: Service", "@Instantiated let childBuilder: Instantiator<Child>"]),
+			type("Child", mock: true, ["@Instantiated let selfBuilder: Instantiator<Child>", "@Received let service: Service"]),
+			type("Service", mock: true, []),
+		]
+	}
+
+	/// The files of `callerTable_takesNoParameterForReadOfAliasMadeAgain_whenTypeBuildsItsOwnAliasFromInstantiator`.
+	private func ownAliasFiles() -> [String] {
+		[
+			type("Root", root: true, mock: true, ["@Instantiated let child: Child"]),
+			type("Child", ["@Instantiated let leafBuilder: Instantiator<Leaf>", #"@Received(fulfilledByDependencyNamed: "leafBuilder", ofType: Instantiator<Leaf>.self, onlyIfAvailable: true) let leafBuilderAlias: Instantiator<Leaf>?"#]),
+			type("Leaf", ["@Received(onlyIfAvailable: true) let leafBuilderAlias: Instantiator<Leaf>?"]),
+		]
+	}
+
+	/// The files of `callerTable_takesNoParameterForLoopMateEveryCallPassesAlike_whenSecondLoopOfBuildersSitsInsideCycleOfWorldBuiltTwoWays`.
+	private func loopsBuiltTwoWaysFiles() -> [String] {
+		[
+			"""
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class Root: Instantiable {
+			    public init(t1Builder: Instantiator<T1>, t3Builder: Instantiator<T3>, otherT3Builder: Instantiator<T3>, t7Builder: Instantiator<T7>, t8Builder: Instantiator<T8>) {
+			        self.t1Builder = t1Builder
+			        self.t3Builder = t3Builder
+			        self.otherT3Builder = otherT3Builder
+			        self.t7Builder = t7Builder
+			        self.t8Builder = t8Builder
+			    }
+			    @Instantiated let t1Builder: Instantiator<T1>
+			    @Instantiated let t3Builder: Instantiator<T3>
+			    @Instantiated let otherT3Builder: Instantiator<T3>
+			    @Instantiated let t7Builder: Instantiator<T7>
+			    @Instantiated let t8Builder: Instantiator<T8>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class T0: Instantiable {
+			    public init(t3Builder: Instantiator<T3>) {
+			        self.t3Builder = t3Builder
+			    }
+			    @Instantiated let t3Builder: Instantiator<T3>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class T1: Instantiable {
+			    public init(t3Builder: Instantiator<T3>) {
+			        self.t3Builder = t3Builder
+			    }
+			    @Received let t3Builder: Instantiator<T3>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class T3: Instantiable {
+			    public init(t0Builder: Instantiator<T0>, t1Builder: Instantiator<T1>) {
+			        self.t0Builder = t0Builder
+			        self.t1Builder = t1Builder
+			    }
+			    @Instantiated let t0Builder: Instantiator<T0>
+			    @Received let t1Builder: Instantiator<T1>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class T7: Instantiable {
+			    public init(t8Builder: Instantiator<T8>, t9Builder: Instantiator<T9>) {
+			        self.t8Builder = t8Builder
+			        self.t9Builder = t9Builder
+			    }
+			    @Received let t8Builder: Instantiator<T8>
+			    @Instantiated let t9Builder: Instantiator<T9>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class T8: Instantiable {
+			    public init(t7Builder: Instantiator<T7>) {
+			        self.t7Builder = t7Builder
+			    }
+			    @Received let t7Builder: Instantiator<T7>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class T9: Instantiable {
+			    public init(t7Builder: Instantiator<T7>, t8Builder: Instantiator<T8>) {
+			        self.t7Builder = t7Builder
+			        self.t8Builder = t8Builder
+			    }
+			    @Instantiated let t7Builder: Instantiator<T7>
+			    @Instantiated let t8Builder: Instantiator<T8>
+			}
+			""",
+		]
+	}
 
 	/// A public final class `name` with a memberwise initializer of `declarations`.
 	private func type(_ name: String, root: Bool = false, mock: Bool = false, _ declarations: [String]) -> String {
@@ -827,5 +1282,42 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 		}
 		files.append(make("Leaf", receives))
 		return files
+	}
+
+	/// The files of `callerTable_passesNilFromMockRootsBody_whenMockTakesNoValueOfTheLabel` (tier omissions' D-3 graph).
+	private func mockTakesNoLabelFiles() -> [String] {
+		[
+			"""
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class T0: Instantiable {
+				public init(t3: LazilyInstantiated<T3>, t2Builder: Instantiator<T2>) { self.t3 = t3; self.t2Builder = t2Builder }
+				@Instantiated let t3: LazilyInstantiated<T3>
+				@Instantiated let t2Builder: Instantiator<T2>
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class T2: Instantiable {
+				public init(t4Builder: Instantiator<T4>, t3Builder: Instantiator<T3>) { self.t4Builder = t4Builder; self.t3Builder = t3Builder }
+				@Instantiated let t4Builder: Instantiator<T4>
+				@Instantiated let t3Builder: Instantiator<T3>
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class T3: Instantiable {
+				public init(t2Builder: Instantiator<T2>) { self.t2Builder = t2Builder }
+				@Instantiated let t2Builder: Instantiator<T2>
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class T4: Instantiable {
+				public init(t3: T3?, t2Builder: Instantiator<T2>) { self.t3 = t3; self.t2Builder = t2Builder }
+				@Received(onlyIfAvailable: true) let t3: T3?
+				@Received let t2Builder: Instantiator<T2>
+			}
+			""",
+		]
 	}
 }

@@ -30,14 +30,17 @@ struct TypeFactsCallerFunctions: Sendable {
 	}
 
 	/// One function per built type and family: a type is generated once per world, and its `@Sendable` form a second time
-	/// at most. Functions are numbered in the order of their first variant.
+	/// at most. The root's variant is a function of its own: the root's body is no generated function, so a builder of the
+	/// root's type beneath it never shares the body's reads. Functions are numbered in the order of their first variant.
 	static func oneFunctionPerTypeAndFamily(of world: some TypeFactsWorld) -> TypeFactsCallerFunctions {
 		var functionByKey = [Int64: Int32]()
 		var functionOfVariant = [Int32]()
 		functionOfVariant.reserveCapacity(world.variantCount)
+		let root = world.rootCount > 0 ? Int(world.rootVariant(0)) : -1
 		for index in 0..<world.variantCount {
 			let variant = VariantID(index)
-			let key = Int64(world.builtType(of: world.declaration(of: variant)).raw) << 8 | Int64(world.family(of: variant).rawValue)
+			// The family takes eight bits, which its few cases fit; the root's key is -1, which no type's is.
+			let key = index == root ? -1 : Int64(world.builtType(of: world.declaration(of: variant)).raw) << 8 | Int64(world.family(of: variant).rawValue)
 			if let function = functionByKey[key] {
 				functionOfVariant.append(function)
 			} else {
@@ -97,9 +100,9 @@ struct TypeFactsCallerAnswer: Hashable, Sendable {
 /// Each cell, one per (function, label, form), holds the kinds of answer its calls pass and the one declaration they pass, or
 /// that they pass several. Each call seeds its callee's cells: `nil`, the mock root's value or a declaration, from the
 /// call's source and the mock root's pins. A source the caller passes through makes the callee's cell depend on the
-/// caller's: it is offered the caller's kinds and declaration, and the caller's parameter where the caller's function
-/// takes one. A cell takes a parameter where its calls pass more than one kind or declaration, the caller's parameter or a
-/// place only the run decides; the parameter is optional where any call passes `nil`. Every edge joins one changed-cell
+/// caller's: it is offered the caller's kinds and declaration, which are the values the caller's parameter carries where
+/// it takes one. A cell takes a parameter where its calls pass more than one kind or declaration, or a place only the run
+/// decides; the parameter is optional where any call passes `nil`. Every edge joins one changed-cell
 /// worklist, the calls' sources, the loop re-entries' (`TypeFactsWorld.madeAgainCalls(of:)`) and the calls that close a lazy
 /// cycle on a function (`TypeFactsCycleFunctionParameters.closingEdges`), which hand the closer's cells to every variant of
 /// the declaration they close on through one cell per (declaration, read), so that no edge pairs two declarations'
@@ -111,7 +114,7 @@ struct TypeFactsCallerAnswer: Hashable, Sendable {
 /// call may answer apart.
 ///
 /// A cell's kinds and declaration only grow, and what a cell offers grows with them, so the fixed point is the least one
-/// whatever order the worklist visits cells in. Each cell changes at most seven times (five kinds, then a declaration,
+/// whatever order the worklist visits cells in. Each cell changes at most six times (four kinds, then a declaration,
 /// then several), so the work is linear in the cells and the sources of the calls; no key holds a path.
 ///
 /// Nothing reads the table yet. It holds two bytes and four per cell, and a map from each (variant, read) to its cell, for
@@ -120,6 +123,11 @@ struct TypeFactsCallerTable: Sendable {
 	/// Per (variant, read position), the cell of the variant's function for that read, -1 for a read whose channel carries
 	/// no value.
 	let cellOfRead: [Int32]
+	/// Per (variant, read position), the declaration that answers the read inside the variant's own function, -1 for any
+	/// other read: the variant's own declaration for its read of its own label, which its parent binds to it, and the member
+	/// it makes again for a read of the label it rebinds the member as (`TypeFactsWorld.madeAgain(of:)`). No call answers
+	/// such a read, so it has no cell.
+	let localDeclarationOfRead: [Int32]
 	/// Per variant, where its reads begin in `cellOfRead`, with one more entry for the end.
 	let readOffsets: [Int32]
 	/// Per cell, the function and the read it is of.
@@ -170,8 +178,11 @@ struct TypeFactsCallerTable: Sendable {
 	/// one and else the caller's own one answer.
 	func answer(ofCall edgeIndex: Int, of variant: VariantID, at position: Int, in world: some TypeFactsWorld) -> TypeFactsCallerAnswer {
 		let source = world.sources(ofCall: edgeIndex, of: variant)
+		let callees = world.calls(of: variant)
+		let reads = world.reads(of: world.declaration(of: callees[callees.startIndex + edgeIndex]))
 		return answer(
 			passing: source[source.startIndex + position],
+			ofLabel: world.read(reads[reads.startIndex + position]).label,
 			from: variant,
 			isPinned: world.sourceIsPinned(ofCall: edgeIndex, of: variant, at: position),
 			callerIsRoot: variant == world.rootVariant(0),
@@ -187,7 +198,8 @@ struct TypeFactsCallerTable: Sendable {
 			return TypeFactsCallerAnswer(kind: .enteredPlace, declaration: -1, callersPosition: -1)
 		}
 		let source = world.sources(ofMadeAgainCall: index, of: variant)
-		return answer(passing: source[source.startIndex + position], from: variant, isPinned: false, callerIsRoot: variant == world.rootVariant(0))
+		let reads = world.reads(of: world.declaration(of: callees[callees.startIndex + index]))
+		return answer(passing: source[source.startIndex + position], ofLabel: world.read(reads[reads.startIndex + position]).label, from: variant, isPinned: false, callerIsRoot: variant == world.rootVariant(0))
 	}
 
 	/// What a call by `closer` that closes a lazy cycle (`TypeFactsCycleFunctionParameters.closingEdges`) passes the read of
@@ -198,26 +210,41 @@ struct TypeFactsCallerTable: Sendable {
 		return TypeFactsCallerAnswer(kind: callerTakesParameter ? .callersParameter : [], declaration: -1, callersPosition: Int32(position))
 	}
 
-	/// The answer a call by `caller` passes from `source`, the one function every kind of call answers through.
-	private func answer(passing source: AnswerSource, from caller: VariantID, isPinned: Bool, callerIsRoot: Bool) -> TypeFactsCallerAnswer {
+	/// The answer a call by `caller` passes from `source`, the one function every kind of call answers through. A source the
+	/// caller passes through from a read its own function answers (`localDeclarationOfRead`) is that declaration.
+	private func answer(passing source: AnswerSource, ofLabel label: Int32, from caller: VariantID, isPinned: Bool, callerIsRoot: Bool) -> TypeFactsCallerAnswer {
 		switch source.kind {
 		case .none:
-			return TypeFactsCallerAnswer(kind: callerIsRoot && rootTakesMockValues && !isPinned ? .mockRootValue : .nilValue, declaration: -1, callersPosition: -1)
+			return TypeFactsCallerAnswer(kind: callerIsRoot && rootTakesMockValues && !isPinned && labelsMockTakes.contains(label) ? .mockRootValue : .nilValue, declaration: -1, callersPosition: -1)
 		case .bound:
-			return TypeFactsCallerAnswer(kind: .declaration, declaration: source.payload, callersPosition: -1)
+			return TypeFactsCallerAnswer(kind: .declaration, declaration: Self.declaration(binding: label, as: source.payload, rootChildren: rootChildByLabel), callersPosition: -1)
 		case .passedThrough:
 			guard !isPinned else { return TypeFactsCallerAnswer(kind: .nilValue, declaration: -1, callersPosition: -1) }
-			let callerTakesParameter = cell(of: caller, at: Int(source.payload)).map { takesParameter($0) } ?? false
-			return TypeFactsCallerAnswer(kind: callerTakesParameter ? .callersParameter : [], declaration: -1, callersPosition: source.payload)
+			guard let callerCell = cell(of: caller, at: Int(source.payload)) else {
+				return TypeFactsCallerAnswer(kind: .declaration, declaration: localDeclarationOfRead[Int(readOffsets[Int(caller)]) + Int(source.payload)], callersPosition: -1)
+			}
+			return TypeFactsCallerAnswer(kind: takesParameter(callerCell) ? .callersParameter : [], declaration: -1, callersPosition: source.payload)
 		}
 	}
 
 	/// Whether the root's body takes values `mock()` is passed.
 	let rootTakesMockValues: Bool
+	/// The labels the root reads from above, which `mock()` takes: a call from the root's body that no declaration
+	/// answers passes the mock root's value of such a label, and `nil` for any other.
+	let labelsMockTakes: Set<Int32>
+	/// The child the root (declaration 0) builds as each label: a mock root binds every label its tree reads at its own
+	/// edges, naming itself, where the value of a label it builds is that child's.
+	let rootChildByLabel: [Int32: DeclarationID]
+
+	/// The declaration whose value a binding of `label` by `declaration` is: the root's child built as the label where the
+	/// root binds it, and else `declaration`.
+	static func declaration(binding label: Int32, as declaration: DeclarationID, rootChildren: [Int32: DeclarationID]) -> DeclarationID {
+		declaration == 0 ? rootChildren[label] ?? declaration : declaration
+	}
 
 	static func takesParameter(kinds: TypeFactsCallerAnswerKinds, declaration: Int32) -> Bool {
 		let values = kinds.intersection(.values)
-		return kinds.contains(.callersParameter) || kinds.contains(.enteredPlace) || declaration == -2 || values.rawValue.nonzeroBitCount > 1
+		return kinds.contains(.enteredPlace) || declaration == -2 || values.rawValue.nonzeroBitCount > 1
 	}
 }
 
@@ -301,6 +328,7 @@ extension TypeFactsGraph {
 		}
 		var cellByKey = [CellKey: Int32]()
 		var cellOfRead = [Int32]()
+		var localDeclarationOfRead = [Int32]()
 		var readOffsets: [Int32] = [0]
 		var cellFunctions = [Int32]()
 		var cellReads = [ReadID]()
@@ -309,12 +337,25 @@ extension TypeFactsGraph {
 			let variant = VariantID(index)
 			let function = functions.functionOfVariant[index]
 			let declaration = declaration(of: variant)
+			let madeAgainMembers = madeAgain(of: variant)
+			let madeAgainLabels = madeAgainLabels(of: variant)
 			for readID in reads(of: declaration) {
 				work += 1
-				guard let readKey = readKey(readID, of: declaration) else {
+				let label = read(readID).label
+				work += madeAgainLabels.count
+				// A read of a label the variant rebinds a member it makes again as is answered by that member in its own body.
+				if let index = madeAgainLabels.firstIndex(of: label), read(readID).channel.carriesValue {
 					cellOfRead.append(-1)
+					localDeclarationOfRead.append(madeAgainMembers[madeAgainMembers.startIndex + (index - madeAgainLabels.startIndex)])
 					continue
 				}
+				guard let readKey = readKey(readID, of: declaration) else {
+					cellOfRead.append(-1)
+					// The variant's read of its own value is its own binding; every other read without a key carries no value.
+					localDeclarationOfRead.append(read(readID).channel.carriesValue ? declaration : -1)
+					continue
+				}
+				localDeclarationOfRead.append(-1)
 				let key = CellKey(function: function, read: readKey)
 				if let cell = cellByKey[key] {
 					cellOfRead.append(cell)
@@ -352,6 +393,8 @@ extension TypeFactsGraph {
 			return Int32(kinds.count - 1)
 		}
 		func depend(_ dependent: Int32, on cell: Int32) {
+			// A call that passes a cell its own answer, as a function calling itself does, changes nothing.
+			guard dependent != cell else { return }
 			dependentCells.append(dependent)
 			nextDependent.append(firstDependent[Int(cell)])
 			firstDependent[Int(cell)] = Int32(dependentCells.count - 1)
@@ -376,7 +419,24 @@ extension TypeFactsGraph {
 		}
 
 		let rootTakesMockValues = forMockGeneration
+		// The child the root builds as each label, whose value a binding of the label by the root is.
+		// A label two children of the root are built as, which a mock root names apart by type, keeps the root's binding:
+		// -1 here, so the answer stays the root's.
+		var rootChildByLabelText = [String: DeclarationID]()
+		for child in hasRoot ? edges(from: 0) : [] {
+			work += 1
+			if let label = graph.nodes[Int(child)].property?.label {
+				rootChildByLabelText[label] = rootChildByLabelText[label] == nil ? child : -1
+			}
+		}
+		// By the world's label ID, filled as the root's bindings are met, so the answers read it without the label's text.
+		var rootChildByLabel = [Int32: DeclarationID]()
 		let root = hasRoot ? Int(rootVariant(0)) : -1
+		var labelsMockTakes = Set<Int32>()
+		for readID in root >= 0 ? reads(of: declaration(of: VariantID(root))) : [] where read(readID).label >= 0 {
+			work += 1
+			labelsMockTakes.insert(read(readID).label)
+		}
 		/// Seeds `callee`'s cells from a call's sources, made by `caller`; `isPinned` gives whether the source at a position
 		/// is pinned.
 		func seed(caller: Int, callee: Int, sources: ArraySlice<AnswerSource>, isPinned: (_ position: Int) -> Bool, entersPlace: Bool) {
@@ -389,9 +449,16 @@ extension TypeFactsGraph {
 				}
 				switch source.kind {
 				case .none:
-					offer(caller == root && rootTakesMockValues && !isPinned(position) ? .mockRootValue : .nilValue, declaration: -1, to: calleeCell)
+					let calleeReads = reads(of: declaration(of: VariantID(callee)))
+					let label = read(calleeReads[calleeReads.startIndex + position]).label
+					offer(caller == root && rootTakesMockValues && !isPinned(position) && labelsMockTakes.contains(label) ? .mockRootValue : .nilValue, declaration: -1, to: calleeCell)
 				case .bound:
-					offer(.declaration, declaration: source.payload, to: calleeCell)
+					let calleeReads = reads(of: declaration(of: VariantID(callee)))
+					let label = read(calleeReads[calleeReads.startIndex + position]).label
+					if source.payload == 0, label >= 0, rootChildByLabel[label] == nil, let child = rootChildByLabelText[labelTexts[Int(label)]], child >= 0 {
+						rootChildByLabel[label] = child
+					}
+					offer(.declaration, declaration: TypeFactsCallerTable.declaration(binding: label, as: source.payload, rootChildren: rootChildByLabel), to: calleeCell)
 				case .passedThrough:
 					let callerCell = cell(of: caller, at: Int(source.payload))
 					if isPinned(position) {
@@ -400,6 +467,9 @@ extension TypeFactsGraph {
 					} else if callerCell >= 0 {
 						work += 1
 						depend(calleeCell, on: callerCell)
+					} else {
+						// A read the caller's own function answers (`TypeFactsCallerTable.localDeclarationOfRead`).
+						offer(.declaration, declaration: localDeclarationOfRead[Int(readOffsets[caller]) + Int(source.payload)], to: calleeCell)
 					}
 				}
 			}
@@ -452,9 +522,10 @@ extension TypeFactsGraph {
 					}
 					for variant in variantsByDeclaration[closingEdge.function, default: []] {
 						for (position, readID) in closedOnReads.enumerated() {
-							guard let readKey = readKey(readID, of: closingEdge.function), let closedOnCell = made[readKey] else { continue }
+							let variantCell = cell(of: Int(variant), at: position)
+							guard variantCell >= 0, let readKey = readKey(readID, of: closingEdge.function), let closedOnCell = made[readKey] else { continue }
 							work += 1
-							depend(cell(of: Int(variant), at: position), on: closedOnCell)
+							depend(variantCell, on: closedOnCell)
 						}
 					}
 					closedOnCellsByDeclaration[closingEdge.function] = made
@@ -464,7 +535,12 @@ extension TypeFactsGraph {
 					for (position, readID) in reads(of: closingEdge.closer).enumerated() {
 						guard let readKey = readKey(readID, of: closingEdge.closer), let closedOnCell = closedOnCells[readKey] else { continue }
 						work += 1
-						depend(closedOnCell, on: cell(of: Int(variant), at: position))
+						// A read the closer's own function answers is answered in the closed-on function's body too, which is
+						// the same function built again: the closing call passes it nothing.
+						let variantCell = cell(of: Int(variant), at: position)
+						if variantCell >= 0 {
+							depend(closedOnCell, on: variantCell)
+						}
 					}
 				}
 			}
@@ -472,10 +548,9 @@ extension TypeFactsGraph {
 
 		while let cell = changed.popLast() {
 			isQueued[Int(cell)] = false
-			var offered = kinds[Int(cell)]
-			if TypeFactsCallerTable.takesParameter(kinds: offered, declaration: declarations[Int(cell)]), Int(cell) < variantCellCount {
-				offered.insert(.callersParameter)
-			}
+			// A cell hands its dependents the values it holds, which its parameter carries where it takes one: a caller's
+			// parameter adds no value of its own, so a loop of calls that hand one declaration around takes no parameter.
+			let offered = kinds[Int(cell)]
 			let declaration = declarations[Int(cell)]
 			var dependent = firstDependent[Int(cell)]
 			while dependent >= 0 {
@@ -486,6 +561,7 @@ extension TypeFactsGraph {
 
 		return TypeFactsCallerTable(
 			cellOfRead: cellOfRead,
+			localDeclarationOfRead: localDeclarationOfRead,
 			readOffsets: readOffsets,
 			cellFunctions: cellFunctions,
 			cellReads: cellReads,
@@ -498,6 +574,8 @@ extension TypeFactsGraph {
 			functions: functions,
 			work: work,
 			rootTakesMockValues: rootTakesMockValues,
+			labelsMockTakes: labelsMockTakes,
+			rootChildByLabel: rootChildByLabel,
 		)
 	}
 }
