@@ -179,10 +179,12 @@ struct TypeFactsCallerTable: Sendable {
 	func answer(ofCall edgeIndex: Int, of variant: VariantID, at position: Int, in world: some TypeFactsWorld) -> TypeFactsCallerAnswer {
 		let source = world.sources(ofCall: edgeIndex, of: variant)
 		let callees = world.calls(of: variant)
-		let reads = world.reads(of: world.declaration(of: callees[callees.startIndex + edgeIndex]))
+		let callee = callees[callees.startIndex + edgeIndex]
+		let reads = world.reads(of: world.declaration(of: callee))
 		return answer(
 			passing: source[source.startIndex + position],
 			ofLabel: world.read(reads[reads.startIndex + position]).label,
+			keyed: cell(of: callee, at: position).map { cellKeys[$0] },
 			from: variant,
 			isPinned: world.sourceIsPinned(ofCall: edgeIndex, of: variant, at: position),
 			callerIsRoot: variant == world.rootVariant(0),
@@ -198,8 +200,9 @@ struct TypeFactsCallerTable: Sendable {
 			return TypeFactsCallerAnswer(kind: .enteredPlace, declaration: -1, callersPosition: -1)
 		}
 		let source = world.sources(ofMadeAgainCall: index, of: variant)
-		let reads = world.reads(of: world.declaration(of: callees[callees.startIndex + index]))
-		return answer(passing: source[source.startIndex + position], ofLabel: world.read(reads[reads.startIndex + position]).label, from: variant, isPinned: false, callerIsRoot: variant == world.rootVariant(0))
+		let callee = callees[callees.startIndex + index]
+		let reads = world.reads(of: world.declaration(of: callee))
+		return answer(passing: source[source.startIndex + position], ofLabel: world.read(reads[reads.startIndex + position]).label, keyed: cell(of: callee, at: position).map { cellKeys[$0] }, from: variant, isPinned: false, callerIsRoot: variant == world.rootVariant(0))
 	}
 
 	/// What a call by `closer` that closes a lazy cycle (`TypeFactsCycleFunctionParameters.closingEdges`) passes the read of
@@ -210,14 +213,15 @@ struct TypeFactsCallerTable: Sendable {
 		return TypeFactsCallerAnswer(kind: callerTakesParameter ? .callersParameter : [], declaration: -1, callersPosition: Int32(position))
 	}
 
-	/// The answer a call by `caller` passes from `source`, the one function every kind of call answers through. A source the
-	/// caller passes through from a read its own function answers (`localDeclarationOfRead`) is that declaration.
-	private func answer(passing source: AnswerSource, ofLabel label: Int32, from caller: VariantID, isPinned: Bool, callerIsRoot: Bool) -> TypeFactsCallerAnswer {
+	/// The answer a call by `caller` passes from `source` to the callee's read of `label`, keyed `readKey`, `nil` for a read
+	/// with no cell, the one function every kind of call answers through. A source the caller passes through from a read
+	/// its own function answers (`localDeclarationOfRead`) is that declaration.
+	private func answer(passing source: AnswerSource, ofLabel label: Int32, keyed readKey: TypeFactsCallerReadKey?, from caller: VariantID, isPinned: Bool, callerIsRoot: Bool) -> TypeFactsCallerAnswer {
 		switch source.kind {
 		case .none:
 			return TypeFactsCallerAnswer(kind: callerIsRoot && rootTakesMockValues && !isPinned && labelsMockTakes.contains(label) ? .mockRootValue : .nilValue, declaration: -1, callersPosition: -1)
 		case .bound:
-			return TypeFactsCallerAnswer(kind: .declaration, declaration: Self.declaration(binding: label, as: source.payload, rootChildren: rootChildByLabel), callersPosition: -1)
+			return TypeFactsCallerAnswer(kind: .declaration, declaration: Self.declaration(binding: readKey, as: source.payload, rootChildren: rootChildByReadKey), callersPosition: -1)
 		case .passedThrough:
 			guard !isPinned else { return TypeFactsCallerAnswer(kind: .nilValue, declaration: -1, callersPosition: -1) }
 			guard let callerCell = cell(of: caller, at: Int(source.payload)) else {
@@ -232,14 +236,16 @@ struct TypeFactsCallerTable: Sendable {
 	/// The labels the root reads from above, which `mock()` takes: a call from the root's body that no declaration
 	/// answers passes the mock root's value of such a label, and `nil` for any other.
 	let labelsMockTakes: Set<Int32>
-	/// The child the root (declaration 0) builds as each label: a mock root binds every label its tree reads at its own
-	/// edges, naming itself, where the value of a label it builds is that child's.
-	let rootChildByLabel: [Int32: DeclarationID]
+	/// The child the root (declaration 0) builds as each read's label in a form the read takes, by the read's key: a mock
+	/// root binds every label its tree reads at its own edges, naming itself, where the value of a label it builds is that
+	/// child's.
+	let rootChildByReadKey: [TypeFactsCallerReadKey: DeclarationID]
 
-	/// The declaration whose value a binding of `label` by `declaration` is: the root's child built as the label where the
-	/// root binds it, and else `declaration`.
-	static func declaration(binding label: Int32, as declaration: DeclarationID, rootChildren: [Int32: DeclarationID]) -> DeclarationID {
-		declaration == 0 ? rootChildren[label] ?? declaration : declaration
+	/// The declaration whose value a binding by `declaration` of the read keyed `readKey` is: the root's child built as
+	/// the read's label in its form where the root binds it, and else `declaration`.
+	static func declaration(binding readKey: TypeFactsCallerReadKey?, as declaration: DeclarationID, rootChildren: [TypeFactsCallerReadKey: DeclarationID]) -> DeclarationID {
+		guard declaration == 0, let readKey else { return declaration }
+		return rootChildren[readKey] ?? declaration
 	}
 
 	static func takesParameter(kinds: TypeFactsCallerAnswerKinds, declaration: Int32) -> Bool {
@@ -419,18 +425,34 @@ extension TypeFactsGraph {
 		}
 
 		let rootTakesMockValues = forMockGeneration
-		// The child the root builds as each label, whose value a binding of the label by the root is.
-		// A label two children of the root are built as, which a mock root names apart by type, keeps the root's binding:
-		// -1 here, so the answer stays the root's.
-		var rootChildByLabelText = [String: DeclarationID]()
+		// The children the root builds as each label, in the order of its edges, whose value a binding of the label by the
+		// root is.
+		var rootChildrenByLabelText = [String: [(declaration: DeclarationID, property: Property)]]()
 		for child in hasRoot ? edges(from: 0) : [] {
 			work += 1
-			if let label = graph.nodes[Int(child)].property?.label {
-				rootChildByLabelText[label] = rootChildByLabelText[label] == nil ? child : -1
+			if let property = graph.nodes[Int(child)].property {
+				rootChildrenByLabelText[property.label, default: []].append((child, property))
 			}
 		}
-		// By the world's label ID, filled as the root's bindings are met, so the answers read it without the label's text.
-		var rootChildByLabel = [Int32: DeclarationID]()
+		// By the read's key, filled as the root's bindings are met, so the answers read it without the label's text: the one
+		// child built as the label, or the one of the children built as it, which a mock root names apart by type, that
+		// provides a form the read takes (`CycleParameter.forms(providedBy:)`). Where no one child does, the answer stays
+		// the root's binding.
+		var rootChildByReadKey = [TypeFactsCallerReadKey: DeclarationID]()
+		var readKeysMatched = Set<TypeFactsCallerReadKey>()
+		func matchRootChild(of readKey: TypeFactsCallerReadKey) {
+			guard readKeysMatched.insert(readKey).inserted, let children = rootChildrenByLabelText[labelTexts[Int(readKey.label)]] else { return }
+			// A read of a channel that carries no form (an alias's) takes the child built as its label where only one is.
+			let readForms = readKey.form < 0 ? [] : forms[Int(readKey.form)]
+			let providing = readForms.isEmpty ? children : children.filter { child in
+				work += 1
+				let provided = CycleParameter.forms(providedBy: child.property)
+				return readForms.contains(where: provided.contains)
+			}
+			if providing.count == 1 {
+				rootChildByReadKey[readKey] = providing[0].declaration
+			}
+		}
 		let root = hasRoot ? Int(rootVariant(0)) : -1
 		var labelsMockTakes = Set<Int32>()
 		for readID in root >= 0 ? reads(of: declaration(of: VariantID(root))) : [] where read(readID).label >= 0 {
@@ -453,12 +475,11 @@ extension TypeFactsGraph {
 					let label = read(calleeReads[calleeReads.startIndex + position]).label
 					offer(caller == root && rootTakesMockValues && !isPinned(position) && labelsMockTakes.contains(label) ? .mockRootValue : .nilValue, declaration: -1, to: calleeCell)
 				case .bound:
-					let calleeReads = reads(of: declaration(of: VariantID(callee)))
-					let label = read(calleeReads[calleeReads.startIndex + position]).label
-					if source.payload == 0, label >= 0, rootChildByLabel[label] == nil, let child = rootChildByLabelText[labelTexts[Int(label)]], child >= 0 {
-						rootChildByLabel[label] = child
+					let readKey = cellKeys[Int(calleeCell)]
+					if source.payload == 0, readKey.label >= 0 {
+						matchRootChild(of: readKey)
 					}
-					offer(.declaration, declaration: TypeFactsCallerTable.declaration(binding: label, as: source.payload, rootChildren: rootChildByLabel), to: calleeCell)
+					offer(.declaration, declaration: TypeFactsCallerTable.declaration(binding: readKey, as: source.payload, rootChildren: rootChildByReadKey), to: calleeCell)
 				case .passedThrough:
 					let callerCell = cell(of: caller, at: Int(source.payload))
 					if isPinned(position) {
@@ -575,7 +596,7 @@ extension TypeFactsGraph {
 			work: work,
 			rootTakesMockValues: rootTakesMockValues,
 			labelsMockTakes: labelsMockTakes,
-			rootChildByLabel: rootChildByLabel,
+			rootChildByReadKey: rootChildByReadKey,
 		)
 	}
 }

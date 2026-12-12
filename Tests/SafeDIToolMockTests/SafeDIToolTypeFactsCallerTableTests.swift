@@ -710,7 +710,7 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 		for layerCount in [4, 8, 16] {
 			work[layerCount] = try await callerTableWork(ofMockRoot: "Root", in: Self.layers(layerCount: layerCount, labelCount: 4))
 		}
-		#expect(work == [4: 584, 8: 1_108, 16: 2_156])
+		#expect(work == [4: 586, 8: 1_110, 16: 2_158])
 		let four = try #require(work[4])
 		let eight = try #require(work[8])
 		let sixteen = try #require(work[16])
@@ -725,7 +725,7 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 		for labelCount in [4, 8, 16] {
 			work[labelCount] = try await callerTableWork(ofMockRoot: "Root", in: Self.layers(layerCount: 8, labelCount: labelCount))
 		}
-		#expect(work == [4: 1_108, 8: 2_154, 16: 4_246])
+		#expect(work == [4: 1_110, 8: 2_158, 16: 4_254])
 		let four = try #require(work[4])
 		let eight = try #require(work[8])
 		let sixteen = try #require(work[16])
@@ -832,62 +832,14 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 	mutating func callerTable_answersLabelNamedApartByType_whenMockRootDeclaresItInAnotherForm() async throws {
 		// Row 226: the mock root declares `apartValue` as `S41_ApartLegacy`, and the logger it receives reads it only if
 		// available as `SendableLazilyInstantiated<S41_ApartValue>?` and renamed as `S41_ApartValue`, which the tracker
-		// beside it declares.
-		let table = try await callerTable(ofMockRoot: "S41_ApartScreen", in: [
-			"""
-			@Instantiable
-			public final class S41_ApartValue: Instantiable, Sendable {
-				public init() {}
-			}
-			""",
-			"""
-			@Instantiable
-			public final class S41_ApartTracker: Instantiable, Sendable {
-				public init(apartValue: SendableLazilyInstantiated<S41_ApartValue>) {
-					self.apartValue = apartValue
-				}
-
-				@Instantiated let apartValue: SendableLazilyInstantiated<S41_ApartValue>
-			}
-			""",
-			"""
-			@Instantiable(generateMock: true)
-			public final class S41_ApartScreen: Instantiable, Sendable {
-				public init(apartValue: S41_ApartLegacy, apartLogger: S41_ApartLogger, apartTracker: S41_ApartTracker) {
-					self.apartValue = apartValue
-					self.apartLogger = apartLogger
-					self.apartTracker = apartTracker
-				}
-
-				@Instantiated let apartValue: S41_ApartLegacy
-				@Received let apartLogger: S41_ApartLogger
-				@Received let apartTracker: S41_ApartTracker
-			}
-			""",
-			"""
-			@Instantiable
-			public final class S41_ApartLogger: Instantiable, Sendable {
-				public init(apartValue: SendableLazilyInstantiated<S41_ApartValue>?, apartRenamed: S41_ApartValue) {
-					self.apartValue = apartValue
-					self.apartRenamed = apartRenamed
-				}
-
-				@Received(onlyIfAvailable: true) let apartValue: SendableLazilyInstantiated<S41_ApartValue>?
-				@Received(fulfilledByDependencyNamed: "apartValue", ofType: S41_ApartValue.self) let apartRenamed: S41_ApartValue
-			}
-			""",
-			"""
-			@Instantiable
-			public final class S41_ApartLegacy: Instantiable, Sendable {
-				public init() {}
-			}
-			""",
-		])
+		// beside it declares and the mock root promotes. The root's binding of each form is the child that provides it, the
+		// promoted lazy value, as 2.4.5 passes `apartValue_S41_ApartValue`; the alias's read, of no form, keeps the root's.
+		let table = try await callerTable(ofMockRoot: "S41_ApartScreen", in: apartValueFiles())
 		#expect(table == [
 			"S41_ApartScreen apartLogger S41_ApartLogger: [mock root] no parameter",
 			"S41_ApartScreen apartTracker S41_ApartTracker: [mock root] no parameter",
-			"S41_ApartLogger apartValue S41_ApartValue: [S41_ApartScreen] no parameter",
-			"S41_ApartLogger apartValue SendableLazilyInstantiated<S41_ApartValue>: [S41_ApartScreen] no parameter",
+			"S41_ApartLogger apartValue S41_ApartValue: [S41_ApartValue as apartValue: SendableLazilyInstantiated<S41_ApartValue>] no parameter",
+			"S41_ApartLogger apartValue SendableLazilyInstantiated<S41_ApartValue>: [S41_ApartValue as apartValue: SendableLazilyInstantiated<S41_ApartValue>] no parameter",
 			"S41_ApartLogger apartValue: [S41_ApartScreen] no parameter",
 		])
 	}
@@ -1065,6 +1017,21 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 		])
 		#expect(table == [
 			"B aBuilder Instantiator<A>: [declarations] parameter\n  from A: A as aBuilder: Instantiator<A>\n  from Other: Other as other: Other",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callerTable_answersLabelNamedApartByType_whenGraphIsDeclaredInAnotherOrder() async throws {
+		// The graph of `callerTable_answersLabelNamedApartByType_whenMockRootDeclaresItInAnotherForm` with its files and each
+		// type's declarations in reverse order: the same cells.
+		let table = try await callerTable(ofMockRoot: "S41_ApartScreen", in: Self.reordered(apartValueFiles()))
+		#expect(table == [
+			"S41_ApartScreen apartTracker S41_ApartTracker: [mock root] no parameter",
+			"S41_ApartScreen apartLogger S41_ApartLogger: [mock root] no parameter",
+			"S41_ApartLogger apartValue S41_ApartValue: [S41_ApartValue as apartValue: SendableLazilyInstantiated<S41_ApartValue>] no parameter",
+			"S41_ApartLogger apartValue SendableLazilyInstantiated<S41_ApartValue>: [S41_ApartValue as apartValue: SendableLazilyInstantiated<S41_ApartValue>] no parameter",
+			"S41_ApartLogger apartValue: [S41_ApartScreen] no parameter",
 		])
 	}
 
@@ -1282,6 +1249,60 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 		}
 		files.append(make("Leaf", receives))
 		return files
+	}
+
+	/// The files of `callerTable_answersLabelNamedApartByType_whenMockRootDeclaresItInAnotherForm` (row 226).
+	private func apartValueFiles() -> [String] {
+		[
+			"""
+			@Instantiable
+			public final class S41_ApartValue: Instantiable, Sendable {
+				public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class S41_ApartTracker: Instantiable, Sendable {
+				public init(apartValue: SendableLazilyInstantiated<S41_ApartValue>) {
+					self.apartValue = apartValue
+				}
+
+				@Instantiated let apartValue: SendableLazilyInstantiated<S41_ApartValue>
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class S41_ApartScreen: Instantiable, Sendable {
+				public init(apartValue: S41_ApartLegacy, apartLogger: S41_ApartLogger, apartTracker: S41_ApartTracker) {
+					self.apartValue = apartValue
+					self.apartLogger = apartLogger
+					self.apartTracker = apartTracker
+				}
+
+				@Instantiated let apartValue: S41_ApartLegacy
+				@Received let apartLogger: S41_ApartLogger
+				@Received let apartTracker: S41_ApartTracker
+			}
+			""",
+			"""
+			@Instantiable
+			public final class S41_ApartLogger: Instantiable, Sendable {
+				public init(apartValue: SendableLazilyInstantiated<S41_ApartValue>?, apartRenamed: S41_ApartValue) {
+					self.apartValue = apartValue
+					self.apartRenamed = apartRenamed
+				}
+
+				@Received(onlyIfAvailable: true) let apartValue: SendableLazilyInstantiated<S41_ApartValue>?
+				@Received(fulfilledByDependencyNamed: "apartValue", ofType: S41_ApartValue.self) let apartRenamed: S41_ApartValue
+			}
+			""",
+			"""
+			@Instantiable
+			public final class S41_ApartLegacy: Instantiable, Sendable {
+				public init() {}
+			}
+			""",
+		]
 	}
 
 	/// The files of `callerTable_passesNilFromMockRootsBody_whenMockTakesNoValueOfTheLabel` (tier omissions' D-3 graph).

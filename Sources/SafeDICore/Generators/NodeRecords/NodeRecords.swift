@@ -1915,10 +1915,13 @@ struct NodeRecords: Sendable {
 		// caller's, answers what its calls see apart (corpus seed 4465's `S4465_T3`). In a world with a cycle a configured
 		// constant still reads what its calls see apart where its callers' functions answer it, as one that is not: the cycle's
 		// functions take the label as a parameter, which no function of the constant's own would be handed (corpus seed 757's
-		// `S757_Cycle4Reader`).
+		// `S757_Cycle4Reader`). A fill's construction is built in the fill's body whether or not it is configured, since it reads
+		// no override, so it has no function of its own either: each call of the fill passes the fill's body its values, and
+		// no place in that body takes one again (two places of `Panel`'s public mock sharing the fill of a type with a
+		// default-valued parameter).
 		func isBuiltInCallersBody(_ variant: VariantID) -> Bool {
 			let declaration = world.declaration(of: variant)
-			return world.kind(of: declaration) == .constant && world.calls(of: variant).isEmpty && !(world.isMockWorld && world.cycleFacts == nil && Self.isConfigured(declaration, in: world))
+			return world.kind(of: declaration) == .constant && world.calls(of: variant).isEmpty && !(world.isMockWorld && world.cycleFacts == nil && Self.isConfigured(declaration, in: world) && world.construction(of: declaration) != .fill)
 		}
 		// Where a production function takes the wrapper that answers a read of its value, today's tree takes the value, and
 		// so do the records while they are compared with the tree's: the generator's form, as check 35 projects it in
