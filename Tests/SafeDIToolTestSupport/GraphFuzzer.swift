@@ -2774,10 +2774,14 @@ enum GraphFuzzerGenerator {
 
 	/// The known-right path of a `generateMockPublic` graph: the corpus's for its seed
 	/// (`knownRightPublicMockFixture(forSeed:storingEveryParameter:)`), or, for a graph of another draw, which declares every
-	/// type `public`, `fixture` with every `generateMock: .public` turned into `true`.
+	/// type `public`, `fixture` with every `generateMock: .public` turned into `true` and every initializer `public`, as the
+	/// corpus's known-right path declares them: an internal initializer (`GraphFuzzerFillDraw.callsPublicMockOnly`) is
+	/// there so that a mock in another module calls the public mock, which the known-right path builds inline.
 	static func knownRightPublicMockFixture(of fixture: GraphFuzzerFixture, storingEveryParameter: Bool = false) -> GraphFuzzerFixture {
 		guard isCorpusDraw(fixture) else {
-			return GraphFuzzerFixture(seed: fixture.seed, swiftFileContent: fixture.swiftFileContent.map { $0.replacingOccurrences(of: "generateMock: .public", with: "generateMock: true") })
+			return GraphFuzzerFixture(seed: fixture.seed, swiftFileContent: fixture.swiftFileContent.map {
+				$0.replacingOccurrences(of: "generateMock: .public", with: "generateMock: true").replacingOccurrences(of: "\n\tinit(", with: "\n\tpublic init(")
+			})
 		}
 		return knownRightPublicMockFixture(forSeed: fixture.seed, storingEveryParameter: storingEveryParameter)
 	}
