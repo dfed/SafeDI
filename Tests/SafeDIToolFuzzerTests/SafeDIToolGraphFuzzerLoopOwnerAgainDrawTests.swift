@@ -54,7 +54,7 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 		// `_received` function returns its call, `AgainRoot`'s code called a function it never declared: the tool accepted
 		// the graph, and the compile failed.
 		let drawingSeeds = (0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount)).lazy.filter { seed in
-			GraphFuzzerGenerator.fixture(forSeed: seed).swiftFileContent.joined(separator: "\n").contains("S\(seed)_AgainRoot")
+			Self.drawsAgainRoot(GraphFuzzerGenerator.fixture(forSeed: seed))
 		}
 		var seeds = [UInt64]()
 		for seed in drawingSeeds where seeds.count < 4 {
@@ -74,7 +74,9 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 				try? FileManager.default.removeItem(at: file)
 			} }
 			let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-			#expect(output.generatedFiles?.values.contains { $0.contains("extension S\(seed)_AgainRoot") } == true)
+			// Which file holds the root's extension follows the fixture's files, so its declaration line is looked for whole.
+			let generatedLines = (output.generatedFiles ?? [:]).values.flatMap { $0.split(separator: "\n").map(String.init) }
+			#expect(generatedLines.firstIndex(of: "extension S\(seed)_AgainRoot {") != nil)
 		}
 	}
 
@@ -82,6 +84,11 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 	private static let pinnedDrawnCount = 126
 	/// How many of them have `AgainOwner` receive `againValue` too.
 	private static let pinnedOwnerReceivingValueCount = 65
+
+	/// Whether the fixture draws `AgainRoot`'s tree, as the corpus counts the feature.
+	private static func drawsAgainRoot(_ fixture: GraphFuzzerFixture) -> Bool {
+		GraphFuzzerFeature.features(of: fixture).isSuperset(of: [.loopOwnerBuiltAgainWithValueOfItsOwn])
+	}
 
 	/// Whether the tool generates code for the fixture the way the compile test runs it, without compiling the output.
 	private static func toolAccepts(_ fixture: GraphFuzzerFixture) async throws -> Bool {
@@ -106,9 +113,8 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 	private static func drawnCounts() -> (drawn: Int, ownerReceivingValue: Int) {
 		var drawn = 0
 		var ownerReceivingValue = 0
-		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
-			let source = GraphFuzzerGenerator.fixture(forSeed: seed).swiftFileContent.joined(separator: "\n")
-			guard source.contains("S\(seed)_AgainRoot") else { continue }
+		for (seed, fixture) in (0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount)).lazy.map({ ($0, GraphFuzzerGenerator.fixture(forSeed: $0)) }) where Self.drawsAgainRoot(fixture) {
+			let source = fixture.swiftFileContent.joined(separator: "\n")
 			drawn += 1
 			if source.components(separatedBy: "@Received let againValue: S\(seed)_AgainValue").count > 2 {
 				ownerReceivingValue += 1
