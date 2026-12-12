@@ -73,7 +73,7 @@ extension NodeRecords {
 	static func renameRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
-		in world: some NodeRecordVariantFacts,
+		in world: some NodeRecordVariantFacts & NodeRecordParentFacts,
 		answers: OnlyIfAvailableAnswers,
 		rootWrapperInstances: Set<Property>,
 		autoclosureCall: String? = nil,
@@ -96,8 +96,11 @@ extension NodeRecords {
 		// A rename of a wrapper a mock binds around an instance it takes, or of a value a mock root names apart, reads it by
 		// that name, as the walk reads it (`mockNamesReadApart(in:)`).
 		// A rename of the root's level reads a fulfilling label the root names apart by its name apart, as the walk reads it
-		// (`MockLowering.rootLevelBindingNames(of:besideNamesTaken:)`).
-		let fulfillingNameApart = isOnRootsLevel ? world.rootLevelNames.nameApart(of: renamedProperty) : nil
+		// (`MockLowering.rootLevelBindingNames(of:besideNamesTaken:)`), except a child of the level the root's place binds
+		// under its label, since another parent builds it in line (`rootPlaceBindsLabelBesideNameApart(_:in:)`): the rename
+		// reads that binding by the label.
+		let fulfillingIsBoundUnderLabel = isOnRootsLevel && world.edges(from: world.rootDeclaration).contains { world.property(of: $0) == renamedProperty && rootPlaceBindsLabelBesideNameApart($0, in: world) }
+		let fulfillingNameApart = isOnRootsLevel && !fulfillingIsBoundUnderLabel ? world.rootLevelNames.nameApart(of: renamedProperty) : nil
 		// A rename of the wrapper itself is bound from the wrapper; only one of its value reads the instance. A rename that
 		// keeps its label reads the label past its own declaration, so its key names what it renames, as any rename's does.
 		guard let fulfillingKeyIsLazyWrapper = fulfillingKeyIsLazyWrapper(declaration, variant: variant, in: world) else { throw .lazy }
