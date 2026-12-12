@@ -1344,8 +1344,30 @@ struct NodeRecords: Sendable {
 			}
 			return nearest
 		}
+		// The receives of each type of a label under that same label, found in one pass over the type's properties the first
+		// time an alias of the type with a followed label is asked about.
+		var receivesOfOwnLabelByType = [TypeID: Set<Property>]()
+		// A receive of a label under that same label (`fulfilledByDependencyNamed:` its own label) declares nothing new: a
+		// cycle that builds its type again hands the function what that receive reads from above, as 2.4.5 does, so it is
+		// no nearest declaration of the label.
 		func followedProperty(of declaration: DeclarationID) -> Property? {
-			world.property(of: declaration).flatMap { followedLabels.contains($0.label) ? $0 : nil }
+			guard let property = world.property(of: declaration), followedLabels.contains(property.label) else { return nil }
+			guard world.kind(of: declaration) == .alias else { return property }
+			let scope = world.scope(of: declaration)
+			let receivesOfOwnLabel: Set<Property>
+			if let found = receivesOfOwnLabelByType[scope.concreteTypeID] {
+				receivesOfOwnLabel = found
+			} else {
+				var found = Set<Property>()
+				for case let .aliased(aliasProperty, fulfillingProperty, _, _, _) in scope.propertiesToGenerate where fulfillingProperty.label == aliasProperty.label {
+					found.insert(aliasProperty)
+				}
+				GenerationWork.record(scope.propertiesToGenerate.count + 1, by: .findingReceivesOfOwnLabel)
+				receivesOfOwnLabelByType[scope.concreteTypeID] = found
+				receivesOfOwnLabel = found
+			}
+			guard !receivesOfOwnLabel.contains(property) else { return nil }
+			return property
 		}
 		func walkFromTheRoot() throws {
 			var rootNearest = [String: NearestDeclaration]()
@@ -3100,14 +3122,24 @@ struct NodeRecords: Sendable {
 				// where the body places it.
 				var callsByDeclaration = [DeclarationID: (madeAgain: [(member: DeclarationID, rebound: Property)], placed: VariantID?)]()
 				var members = [DeclarationID]()
+				// A production rename among the mates made again (a receive `fulfilledByDependencyNamed:` a member's label) is
+				// left out: a rename makes no `.built` record, so no `_received` function of its own (`makesBuiltRecord(_:of:in:)`),
+				// and the function of the member it renames binds it at its own top. So is a member's own entry under a label
+				// other than its own, the rename of it that its function binds the same way.
+				func leavingRenamesOut(_ madeAgain: [(member: DeclarationID, rebound: Property)], of declaration: DeclarationID) -> [(member: DeclarationID, rebound: Property)] {
+					guard !world.isMockWorld else { return madeAgain }
+					GenerationWork.record(madeAgain.count + 1, by: .leavingRenamesOutOfMatesMadeAgain)
+					return madeAgain.filter { kinds[Int($0.member)] != .rename && !($0.member == declaration && $0.rebound.label != world.property(of: declaration)?.label) }
+				}
 				for entry in entries[Int(parent)] {
 					switch entry {
 					case let .place(placed):
 						let declaration = world.declaration(of: placed)
-						guard loopMembers.contains(declaration) else { continue }
+						// A production rename is bound to the member it renames, never wrapped itself.
+						guard loopMembers.contains(declaration), world.isMockWorld || kinds[Int(declaration)] != .rename else { continue }
 						let labels = Set(parametersOfCall(of: placed).map(\.property.label))
 						let madeAgain = zip(world.madeAgain(of: placed), world.madeAgainProperties(of: placed)).filter { labels.contains($0.1.label) }.map { (member: $0.0, rebound: $0.1) }
-						callsByDeclaration[declaration] = (madeAgain, placed)
+						callsByDeclaration[declaration] = (leavingRenamesOut(madeAgain, of: declaration), placed)
 						if !madeAgain.isEmpty {
 							members.append(declaration)
 						}
@@ -3131,7 +3163,7 @@ struct NodeRecords: Sendable {
 						if madeAgain.isEmpty {
 							madeAgain = zip(world.madeAgain(of: callee), world.madeAgainProperties(of: callee)).filter { labels.contains($0.1.label) }.map { (member: $0.0, rebound: $0.1) }
 						}
-						callsByDeclaration[declaration] = (madeAgain, nil)
+						callsByDeclaration[declaration] = (leavingRenamesOut(madeAgain, of: declaration), nil)
 						if !madeAgain.isEmpty {
 							members.append(declaration)
 						}
