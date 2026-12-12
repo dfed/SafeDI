@@ -395,10 +395,11 @@ extension NodeRecords {
 		/// places the members of another loop the root is home to, which neither receives nor is a field of its own
 		/// configuration. Each such level hands the struct made of its own fields, `nil` for each field it lacks.
 		var plainStructFieldsLackedByLevel = [DeclarationID: Set<String>]()
-		/// The levels of `plainStructFieldsLackedByLevel` that may be entered left out
-		/// (`MockEnteredSlots.mayBeEnteredLeftOutByDeclaration`): each hands `nil` for every field where it was, so that the
-		/// members it places are made with no override, as 2.4.5's walk makes them beneath the edge left out, rather than
-		/// from the empty configuration it was entered with, whose defaults the walk does not make.
+		/// The levels other than the mock root of a loop handed a struct of its fields (`plainStructByLevel`) that may be
+		/// entered left out (`MockEnteredSlots.mayBeEnteredLeftOutByDeclaration`), those that lack a field
+		/// (`plainStructFieldsLackedByLevel`) or none: each hands `nil` for every field where it was, so that the members it
+		/// places are made with no override, as 2.4.5's walk makes them beneath the edge left out, rather than from the empty
+		/// configuration it was entered with, whose defaults the walk does not make and every member made again would share.
 		var plainStructLevelsMayBeEnteredLeftOut = Set<DeclarationID>()
 	}
 
@@ -805,8 +806,9 @@ extension NodeRecords {
 			} else if let level, mockLoopLevel(level, leavesOutMemberLabeled: label, in: world) {
 				// The field is optional where configured (`SendableLoopStruct.Field.isNilWhereLeftOut`), so no configuration is made here.
 				segments.append(mockLoopLeftOutFieldValue(of: field.member, level: level, in: world, levels: levels) ?? .text("nil"))
-			} else if let level, levels.plainStructLevelsMayBeEnteredLeftOut.contains(level) {
-				// The field is `nil` where `level` was entered left out (`MockLoopLevels.plainStructLevelsMayBeEnteredLeftOut`).
+			} else if let level, levels.plainStructLevelsMayBeEnteredLeftOut.contains(level), field.isNilWhereLeftOut || field.type.isOptional {
+				// The field is `nil` where `level` was entered left out (`MockLoopLevels.plainStructLevelsMayBeEnteredLeftOut`),
+				// unless it is a configuration that a member taking no places entered reads.
 				segments.append(.text("\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredIsLeftOutMemberName) ? nil : "))
 				segments.append(.value(.member(label.spelledAsMemberDeclarationName, of: .handedToChildrenByPlacingBody)))
 			} else {
@@ -842,8 +844,9 @@ extension NodeRecords {
 		      let component = levels.componentByMember[member]
 		else { return nil }
 		// A level that lacks a field of its loop's struct hands the struct made of its own fields
-		// (`MockLoopLevels.plainStructFieldsLackedByLevel`).
-		if levels.plainStructFieldsLackedByLevel[level] != nil, let plainStruct = levels.plainStructByLevel[home] {
+		// (`MockLoopLevels.plainStructFieldsLackedByLevel`), and so does one that may be entered left out, each field `nil`
+		// where it was (`MockLoopLevels.plainStructLevelsMayBeEnteredLeftOut`).
+		if levels.plainStructFieldsLackedByLevel[level] != nil || levels.plainStructLevelsMayBeEnteredLeftOut.contains(level), let plainStruct = levels.plainStructByLevel[home] {
 			return mockLoopPlainStructValue(plainStruct, placedBy: level, component: Set(component), in: world, levels: levels)
 		}
 		guard component.contains(where: { mockConfigurationLeavesOut($0, builtBy: level, in: world) && !mockConfigurationLeavesOut($0, builtBy: home, in: world) })
@@ -1205,7 +1208,9 @@ extension NodeRecords {
 			// A member read here takes no places entered, and its struct field is `nil` where left out
 			// (`SendableLoopStruct.Field.isNilWhereLeftOut`) only beside a member that takes them (the branch above): no test
 			// or fuzzer corpus graph draws a loop of plain members whose field is optional for a member taking none, so such a
-			// field is read as it was before it could be optional. A field optional only because a level of another loop of a
+			// field is read as it was before it could be optional. A level entered left out hands such a member's field as its
+			// configuration holds it, a deliberate gap (`MockLoopLevels.plainStructLevelsMayBeEnteredLeftOut`, set in
+			// `NodeRecords.init`'s `markOptionalHomes`). A field optional only because a level of another loop of a
 			// home other than the mock root hands `nil` (`SendableLoopStruct.Field.isNilAtLevelsOfOtherLoops`) is read with
 			// `?? .init()`, whose fallback never runs: nothing beneath that level reads the field
 			// (`mockLoopPlainStructValue(_:placedBy:component:in:levels:)`). That `nil` is a deliberate difference from 2.4.5,

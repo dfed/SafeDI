@@ -825,6 +825,28 @@ struct NodeRecords: Sendable {
 					let homesLacked = Set(lackedByLevel.keys.flatMap { level in
 						madeMockLoopLevels.loopLevelsByMember.compactMap { member, memberLevels in memberLevels.contains(level) ? madeMockLoopLevels.homeLevelByMember[member] : nil }
 					})
+					// So does every other level of such a loop but the mock root that may be entered left out, for its own loop's
+					// fields: those of the empty configuration it was entered with hold defaults made once, which every member made
+					// again of them would share. Only the field of a member that takes the places entered is made optional, which
+					// such a member reads as entered left out where it is `nil`; a configured member that takes none still reads the
+					// level's configuration there, a deliberate gap, as the read of its field
+					// (`mockLoopRebindingArguments`) takes it as it was before it could be optional.
+					var membersNilWhereLevelLeftOut = Set<DeclarationID>()
+					for (member, home) in madeMockLoopLevels.homeLevelByMember where madeMockLoopLevels.takingLevel.contains(member) && madeMockLoopLevels.plainStructByLevel[home] != nil {
+						for level in madeMockLoopLevels.loopLevelsByMember[member, default: []] where level != world.rootDeclaration && enteredSlots.mayBeEnteredLeftOutByDeclaration[Int(level)] {
+							madeMockLoopLevels.plainStructLevelsMayBeEnteredLeftOut.insert(level)
+							membersNilWhereLevelLeftOut.formUnion(madeMockLoopLevels.componentByMember[member] ?? [])
+						}
+					}
+					for home in Set(membersNilWhereLevelLeftOut.compactMap { madeMockLoopLevels.homeLevelByMember[$0] }).subtracting(homesLacked) {
+						guard var plainStruct = madeMockLoopLevels.plainStructByLevel[home] else { continue }
+						plainStruct.fields = plainStruct.fields.map { field in
+							var field = field
+							field.isNilWhereLeftOut = field.isNilWhereLeftOut || membersNilWhereLevelLeftOut.contains(field.member) && Self.isConfigured(field.member, in: whole) && Self.takesMockEnteredPlaces(field.member, in: enteredSlots)
+							return field
+						}
+						madeMockLoopLevels.plainStructByLevel[home] = plainStruct
+					}
 					for home in homesLacked {
 						guard var plainStruct = madeMockLoopLevels.plainStructByLevel[home] else { continue }
 						plainStruct.fields = plainStruct.fields.map { field in
@@ -3717,9 +3739,12 @@ struct NodeRecords: Sendable {
 				// A member of the root's loop that the root binds nowhere (`declaresOnlyItsFunction`) is bound by every other
 				// level that builds it, as the walk binds it there. A member wrapped through its `_received` function stays
 				// unbound: the function's statement after it binds the wrapper.
+				// The place is a plan node of its own: the layout reads a node's binding from one of its places, and the root's
+				// place, the record's first parent's where the root is its first parent, binds nothing.
 				var bindsMemberTheRootBindsNowhere = false
 				if variant != world.rootVariant, mockReceivedFunctionPlaces[world.declaration(of: callee)] == nil, case var .built(built) = record, built.declaresOnlyItsFunction {
 					built.declaresOnlyItsFunction = false
+					built.node = PlanNode()
 					record = .built(built)
 					bindsMemberTheRootBindsNowhere = true
 				}

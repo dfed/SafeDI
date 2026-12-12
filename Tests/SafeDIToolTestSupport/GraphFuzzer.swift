@@ -2681,6 +2681,12 @@ enum GraphFuzzerGenerator {
 	/// as capturing nothing; on in the draw's own rolls, which generate and compile `NilRoot`'s code.
 	@TaskLocal static var drawsCallPassingNilToSendableCycleFunction = false
 
+	/// Whether a graph may gain `LevelLoopRoot`'s tree (`addingLoopLevelOfAnotherType`). Off in the corpora, whose graphs
+	/// drew no `LevelLoopRoot` until a loop's level of another type than its home that may be entered left out hands its
+	/// members `nil` for each field there, and binds a member its home only makes again; on in the draw's own rolls, which
+	/// lay `LevelLoopRoot`'s mock out and compare its values.
+	@TaskLocal static var drawsLoopLevelOfAnotherType = false
+
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
 	///   default-valued parameters of a type's initializer, and the parameters of an extension's `instantiate(…)`,
@@ -3150,6 +3156,7 @@ enum GraphFuzzerGenerator {
 			sendableChildWithDefaultRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sendableChildWithDefaultRandomSeedMask)
 			namedCyclePollRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.namedCyclePollRandomSeedMask)
 			nilCycleCallRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nilCycleCallRandomSeedMask)
+			loopLevelRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.loopLevelRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3267,6 +3274,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingSendableAutoclosureBeneathNamedCycle(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingCallPassingNilToSendableCycleFunction(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingLoopLevelOfAnotherType(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3845,6 +3854,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingCallPassingNilToSendableCycleFunction`'s choices: whether a graph gains `NilRoot`'s tree, and
 		/// every shape of it.
 		private var nilCycleCallRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingLoopLevelOfAnotherType`'s choices: whether a graph gains `LevelLoopRoot`'s tree, and every shape
+		/// of that tree.
+		private var loopLevelRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -9924,6 +9936,57 @@ enum GraphFuzzerGenerator {
 
 		/// "NilCycle" in ASCII.
 		private static let nilCycleCallRandomSeedMask: UInt64 = 0x4E696C4379636C65
+
+		// MARK: A loop of builders a level of another type builds
+
+		/// Adds, to one base corpus graph of non-`Sendable` types in ten, `LevelLoopRoot`'s tree: a loop of builders whose home
+		/// is `LevelLoopRoot`, declared with `generateMock: true`, and which `LevelLoopLevel`, a level of another type, builds
+		/// too, so the mock hands the loop's members a struct of each level's fields. `LevelLoopMember` receives
+		/// `levelLoopMateBuilder` and takes a `LevelLoopStamp` defaulted to a new one; `LevelLoopMate` receives
+		/// `levelLoopMemberBuilder`. Half the time `LevelLoopRoot` builds only the mate, so its mock promotes the member's
+		/// builder, which the root then only makes again beneath the mate, while the level builds both; and half the time the
+		/// root reaches the level only through `LevelLoopReturn`, which the level builds again, so the configurations leave the
+		/// level out and it is entered left out. Each type's properties are in an order of their own. `loopLevelRandom` draws
+		/// only for this pass, after every other, and only in the base corpus.
+		private mutating func addingLoopLevelOfAnotherType(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability == .nonSendable, loopLevelRandom.percentChance(10), GraphFuzzerGenerator.drawsLoopLevelOfAnotherType else { return declarations }
+			var declarations = declarations
+			let prefix = prefix
+			func builder(_ name: String) -> PropertyDeclaration {
+				PropertyDeclaration(attribute: "@Instantiated", label: "levelLoop\(name)Builder", type: "Instantiator<\(prefix)LevelLoop\(name)>")
+			}
+			func append(_ name: String, arguments: [String] = [], _ properties: [PropertyDeclaration], defaultValuedParameters: [ParameterDeclaration] = [], additionalDeclarations: [String] = []) {
+				var properties = properties
+				// Each type's properties in an order of their own, so that no order the walk relies on is always drawn.
+				for index in properties.indices.reversed() {
+					properties.swapAt(index, loopLevelRandom.integer(in: 0...index))
+				}
+				var declaration = TypeDeclaration(name: "\(prefix)\(name)", instantiableArguments: arguments, properties: properties, declaresHelperTypes: false)
+				declaration.defaultValuedParameters = defaultValuedParameters
+				declaration.additionalDeclarations = additionalDeclarations
+				declarations.append(declaration)
+			}
+			let rootBuildsOnlyMate = loopLevelRandom.percentChance(50)
+			let levelIsEnteredLeftOut = loopLevelRandom.percentChance(50)
+			var rootProperties = rootBuildsOnlyMate ? [builder("Mate")] : [builder("Member"), builder("Mate")]
+			rootProperties.append(builder(levelIsEnteredLeftOut ? "Return" : "Level"))
+			append("LevelLoopRoot", arguments: ["generateMock: true"], rootProperties)
+			append("LevelLoopLevel", [builder("Member"), builder("Mate")] + (levelIsEnteredLeftOut ? [builder("Return")] : []))
+			if levelIsEnteredLeftOut {
+				append("LevelLoopReturn", [builder("Level")])
+			}
+			append(
+				"LevelLoopMember",
+				[PropertyDeclaration(attribute: "@Received", label: "levelLoopMateBuilder", type: "Instantiator<\(prefix)LevelLoopMate>")],
+				defaultValuedParameters: [ParameterDeclaration(name: "stamp", type: "\(prefix)LevelLoopStamp", defaultValue: "\(prefix)LevelLoopStamp()")],
+				additionalDeclarations: ["public final class \(prefix)LevelLoopStamp {\n\tpublic init() {}\n}"],
+			)
+			append("LevelLoopMate", [PropertyDeclaration(attribute: "@Received", label: "levelLoopMemberBuilder", type: "Instantiator<\(prefix)LevelLoopMember>")])
+			return declarations
+		}
+
+		/// "LoopLevl" in ASCII.
+		private static let loopLevelRandomSeedMask: UInt64 = 0x4C6F6F704C65766C
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
