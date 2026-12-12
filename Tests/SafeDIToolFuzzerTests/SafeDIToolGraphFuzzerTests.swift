@@ -1321,6 +1321,24 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	@Test
+	func corpusAcceptedFeatureCounts_holdAtLeastTenGraphs_forReceiveBeneathItsOwnDeclarationInCycle() {
+		// A receive only if available inside a cycle built both beneath its own label's declaration and elsewhere
+		// (`addingReceiveBeneathItsOwnDeclarationInCycle`) stands in for unit tests of what each call of the cycle's shared
+		// function reads only while it lands in at least ten graphs the tool accepts, which the corpus runs pin exactly.
+		#expect(Self.corpusAcceptedFeatureCounts[.receiveBeneathItsOwnDeclarationInCycle, default: 0] >= Self.gatingDrawJudgedGraphFloor)
+	}
+
+	@Test
+	func seamCorpusAcceptedDrawFeatureCounts_holdAtLeastTenGraphs_forOwnSeamReadBeneathItsOwnDeclarationInCycle() {
+		// A seam whose cycle reads a label only if available beneath the label's own declaration
+		// (`addingSeamParameterReadBeneathItsOwnDeclarationInCycle`) stands in for unit tests of the seam's own root only while
+		// it lands in at least ten graphs the tool accepts, which the corpus runs pin exactly.
+		for feature in GraphFuzzerSeamDrawFeature.allCases where feature.isOwnDeclarationReadShape {
+			#expect(Self.seamCorpusAcceptedDrawFeatureCounts[feature, default: 0] >= Self.gatingDrawJudgedGraphFloor, "\(feature.rawValue) is pinned in fewer than ten accepted graphs")
+		}
+	}
+
+	@Test
 	func acceptedDrawFeatureCounts_holdAtLeastTenGraphs_forTheAliasSpellingRoll() {
 		// An existential's rename naming the protocol without `any` in `ofType:`, met before every other receive of the value,
 		// stands in for unit tests of how a seam and a mock spell a value their tree's receivers spell apart only while it
@@ -7871,7 +7889,7 @@ struct SafeDIToolGraphFuzzerTests {
 		omittedValueGraphCount: seamCorpusOmittedValueGraphCount,
 		errorMarkers: seamCorpusErrorMarkers,
 		errorGraphCounts: seamCorpusErrorGraphCounts,
-		drawFeaturesCountedWhenAccepted: Set(GraphFuzzerSeamDrawFeature.allCases.filter { $0.isTwinShape || $0.isAliasSpellingRollShape || $0.isCycleParameterShape || $0.isForwardedLabelAcrossSeamCallShape || $0.isRetentionShape || $0.isErasurePlaceShape || $0.isForwardingPlaceShape || $0.isPassedUpPlaceReadingPassingSeamsValueShape || $0.isFixedSeamCallDefectShape || $0.isOptionalPlaceShape || $0.isReadThroughViewShape || $0.isSeamCallReachedOnTwoPathsShape || $0.isSendableFillKeptInItsCallShape || $0.isRootDispatcherHandingCallersValueShape || $0.isSharedFillBodyShape || $0.isScreenPlaceShape || $0.isLazyRouteShape }),
+		drawFeaturesCountedWhenAccepted: Set(GraphFuzzerSeamDrawFeature.allCases.filter { $0.isTwinShape || $0.isAliasSpellingRollShape || $0.isCycleParameterShape || $0.isForwardedLabelAcrossSeamCallShape || $0.isRetentionShape || $0.isErasurePlaceShape || $0.isForwardingPlaceShape || $0.isPassedUpPlaceReadingPassingSeamsValueShape || $0.isFixedSeamCallDefectShape || $0.isOptionalPlaceShape || $0.isReadThroughViewShape || $0.isSeamCallReachedOnTwoPathsShape || $0.isSendableFillKeptInItsCallShape || $0.isRootDispatcherHandingCallersValueShape || $0.isSharedFillBodyShape || $0.isScreenPlaceShape || $0.isLazyRouteShape || $0.isOwnDeclarationReadShape }),
 		acceptedDrawFeatureCounts: seamCorpusAcceptedDrawFeatureCounts,
 		readTwinGraphCount: seamCorpusReadTwinGraphCount,
 		retentionCounts: seamCorpusRetentionCounts,
@@ -8647,6 +8665,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.twinsOverSharedScreenThemeInSameForm: 67,
 		.twinsOverSharedScreenThemeInMixedForms: 70,
 		.twinsOverSharedScreenThemeInMixedFormsInsideSendableBuilder: 49,
+		.ownSeamReadBeneathItsOwnDeclarationInCycle: 242,
 	]
 
 	/// Seeds in `0..<seamCorpusSeedCount` whose graphs fail today. The 1 000-seed run of this corpus found that each
