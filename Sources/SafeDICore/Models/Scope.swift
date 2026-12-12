@@ -1073,6 +1073,7 @@ struct SeamHoles: Sendable {
 		passedUpHolesBySite = [:]
 		valuesBindingsByPath = [:]
 		valuesBindingsByEdge = [:]
+		scopeEnumByType = [:]
 		memberCallsInsideFunctionByPath = [:]
 		innerScopesByCall = [:]
 		carriedStructsByCall = [:]
@@ -1301,6 +1302,7 @@ struct SeamHoles: Sendable {
 			}
 		}
 		self.valuesBindingsByEdge = valuesBindingsByEdge
+		self.scopeEnumByType = scopeEnumByType
 		self.namesBoundForBuilders = namesBoundForBuilders
 		namesBoundForDeferredParameters = Set(parameters.filter(\.isDeferred).map(\.internalName))
 		namesBoundBySeam = GenerationWork.Shared(namesBoundForBuilders.union(namesBoundForDeferredParameters))
@@ -1638,6 +1640,32 @@ struct SeamHoles: Sendable {
 	private let passedUpHolesBySite: [SeamSignature.Hole.Site: SeamSignature.Hole]
 	private let valuesBindingsByPath: [[Property]: [ValuesBinding]]
 	private let valuesBindingsByEdge: [[Property]: [ValuesBinding]]
+	/// The seam's own enums by the type each declares, the first of a type where two declare one.
+	private let scopeEnumByType: [TypeDescription: SeamSignature.ScopeEnum]
+
+	/// The binding, under `bindingName`, of the struct the member of the case `caseName` returns, called on the builder
+	/// struct `levelType` bound as `parentName`: what a route through that case would bind, where no route through it binds
+	/// it. `nil` where `levelType` is no builder struct of the seam's own enums that holds such a case, or the case's member
+	/// is a carrier's.
+	func valuesBinding(onLevel levelType: TypeDescription, caseName: String, parentName: String, bindingName: String) -> ValuesBinding? {
+		guard case let .nested(name, enumType, generics) = levelType, name == ReservedName.builderStructTypeName, generics.count == 1,
+		      ReservedName.seamCarrier(ofEnum: enumType) == nil,
+		      let enumCase = scopeEnumByType[enumType]?.cases.first(where: { $0.name == caseName }),
+		      let memberValuesTypeName = enumCase.memberValuesTypeName,
+		      let heldEnumType = SeamSignature.ScopeEnum.heldEnumType(of: enumCase),
+		      ReservedName.seamCarrier(ofEnum: heldEnumType) == nil
+		else { return nil }
+		let member = SeamSignature.Hole.RouteStep.Member(
+			bindingName: bindingName,
+			valuesType: .nested(name: memberValuesTypeName, parentType: enumType, generics: []),
+			fields: enumCase.values?.fields ?? [],
+			levelType: ReservedName.levelType(ofEnum: heldEnumType, built: generics[0]),
+			bindingPathLength: 0,
+			isCalledInsideFunction: false,
+		)
+		return ValuesBinding(member: member, parentName: parentName, caseName: caseName, isLetChild: false)
+	}
+
 	private let memberCallsInsideFunctionByPath: [[Property]: [ValuesBinding]]
 	private let innerScopesByCall: [RouteCall: [SeamSignature.Hole.RouteStep.InnerScope]]
 	private let carriedStructsByCall: [RouteCall: [String: String]]

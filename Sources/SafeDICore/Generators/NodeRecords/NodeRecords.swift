@@ -2345,6 +2345,27 @@ struct NodeRecords: Sendable {
 				return binding.renamed(to: name)
 			}
 		}
+		// A mock world whose cycle has one type that owns a hole hands each place its scope builder as the place's carriers
+		// (`MockEnteredSlot.mockEnteredCarriersDeclaration()`), as 2.4.5 binds it in the function it declares
+		// for the place: a function of a type that carries one reads its own place's, and a call hands the member call its
+		// edge binds, unmade, which a new place makes when first read and a place entered before ignores. A lap that closes on
+		// a place above then reads that place's builder, whichever type's function the lap left from. Each function then
+		// takes no payload and no maker. A world with several owners, or a form of the places other than the plain one, keeps
+		// the payloads its calls pass (`foldEdgeBindingParameters()`).
+		let carriers = Self.carriedPayloads(
+			isBuiltTwoWays: isBuiltTwoWays,
+			bindsHolesPayloads: bindsHolesPayloads,
+			hoistsLoopMembers: !seamLoops.hoistedMembers.isEmpty,
+			kinds: kinds,
+			entries: entries,
+			cycleVariants: cycleVariants,
+			cycleVariantIndex: cycleVariantIndex,
+			edgeBindings: edgeBindings(of:inBodyOf:),
+			slots: enteredSlots,
+			seamHoles: seamHoles,
+			rootVariant: world.rootVariant,
+			in: world,
+		)
 		var edgeBindingParametersByVariant = [[TypeFactsParameter]](repeating: [], count: isBuiltTwoWays && bindsHolesPayloads ? world.variantCount : 0)
 		var payloadMakersByVariant = [[SeamPayloadMaker]](repeating: [], count: isBuiltTwoWays && bindsHolesPayloads ? world.variantCount : 0)
 		// Every maker, in the order the variants that make their payloads first take them: a caller that cannot make a
@@ -2512,7 +2533,9 @@ struct NodeRecords: Sendable {
 				}
 			}
 		}
-		foldEdgeBindingParameters()
+		if carriers == nil {
+			foldEdgeBindingParameters()
+		}
 		// A place outside the cycle of a world laid out by index because a cycle is opened in both families, whose type no
 		// member shares, is one function for every place of its variant, where today's tree writes one in each body that
 		// builds it. Where it makes a mate of its loop of builders again, the one function would read the mate's `_received`
@@ -3406,6 +3429,12 @@ struct NodeRecords: Sendable {
 					children.append(.indented(place, by: indentation))
 				}
 			}
+			// A function of a type whose places carry a level binds its place's under the names its body reads the level by.
+			if cycleVariantIndex[Int(variant)] != nil, let carriers {
+				for place in carriers.carriersBindings(of: variant, in: world) {
+					children.append(.indented(place, by: indentation))
+				}
+			}
 			// Each child's declaration and place before it is indented, which a filled call's fills are built from.
 			var childPlaces = [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)]()
 			var escaping = Set<TypeDescription>()
@@ -3434,7 +3463,10 @@ struct NodeRecords: Sendable {
 			func placeCallIntoCycle(_ entry: BodyEntry, at entryIndex: Int, callingVariant index: Int) throws {
 				let callee = cycleVariants[index]
 				let makers = payloadMakersByVariant.isEmpty ? [] : payloadMakersByVariant[Int(variant)]
-				for binding in edgeBindings(of: entry, inBodyOf: variant) {
+				// A call of a type whose places carry a level hands its edge's binding with the place instead of binding it
+				// (`MockCarriedPayloads.carrying(_:carriers:carriersType:)`).
+				let carriersType = carriers?.carriersType(of: world.declaration(of: cycleVariants[index]), in: world)
+				for binding in carriersType == nil ? edgeBindings(of: entry, inBodyOf: variant) : [] {
 					if let maker = makers.first(where: { $0.binding.bindingName == binding.bindingName }) {
 						children.append(.indented(maker.bindingPlace(readingInstancesOf: instancePropertiesInBody(of: variant)), by: indentation))
 					} else {
@@ -3472,6 +3504,18 @@ struct NodeRecords: Sendable {
 					let reads = Self.cycleArguments(of: captured, lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 }.map { argument in call.map { argumentPassingNilWhereNothingIsAvailable(argument, at: $0, inBodyOf: variant, parameters: twoWaysParameters(of:)) } ?? argument }
 					let handed = Self.capturedValuesHanded(reads: reads, captured: captured, byCallerCapturing: cycleVariantIndex[Int(variant)] != nil ? capturedParameters(of: variant) ?? [] : [], building: builtDeclaration, from: world.declaration(of: variant), in: world)
 					closer.passedArguments = [Self.capturedPlacesArgument(slot: index, captured: captured, handed: handed, takesPlaces: cycleVariantIndex[Int(variant)] != nil)]
+					record = .closer(closer)
+				}
+				// A call of a type whose places carry a level hands the level its edge binds with the place it enters
+				// (`MockCarriedPayloads`).
+				if let carriers, let carriersType, case var .closer(closer) = record {
+					guard let binding = edgeBindings(of: entry, inBodyOf: variant).first ?? seamHoles.flatMap({ carriers.unboundCarriers(of: callee, from: variant, in: world, seamHoles: $0) }),
+					      let value = MockCarriedPayloads.carriersValue(of: binding, readingInstancesOf: instancePropertiesInBody(of: variant))
+					else { throw NodeRecordRefusal.notLaidOut }
+					for (index, argument) in closer.passedArguments.enumerated() where argument.parameterName == ReservedName.mockEnteredPlacesParameterName {
+						guard let carrying = MockCarriedPayloads.carrying(argument, carriers: value, carriersType: carriersType) else { throw NodeRecordRefusal.notLaidOut }
+						closer.passedArguments[index] = carrying
+					}
 					record = .closer(closer)
 				}
 				// A mock's call of a member of a loop of builders hands the member's function its level's overrides, as a call
@@ -3932,6 +3976,9 @@ struct NodeRecords: Sendable {
 				if let captured = capturedParameters(of: variant) {
 					built.passedArguments = [Self.capturedPlacesArgument(slot: cycleVariantIndex[Int(variant)] ?? 0, captured: captured, handed: [], takesPlaces: true)]
 				}
+				if let carriers {
+					built.passedArguments = carriers.carryingParameters(built.passedArguments, of: variant, in: world)
+				}
 				cycleVariantRecordsMade.append(CycleVariantRecord(record: built, isInSendableFamily: isInSendableFamily, parameters: twoWaysParameters(of: variant).map(\.property)))
 			}
 			return cycleVariantRecordsMade
@@ -4117,7 +4164,11 @@ struct NodeRecords: Sendable {
 				[CycleVariantRecord(record: sendableRecord, isInSendableFamily: true, labels: [], answers: [])]
 			} else {
 				try cycleVariants.map { variant in
-					guard case let .built(built) = records[Int(variant)] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+					guard case var .built(built) = records[Int(variant)] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+					// A function of a type whose places carry a level takes the places with their carriers.
+					if let carriers {
+						built.passedArguments = carriers.carryingParameters(built.passedArguments, of: variant, in: world)
+					}
 					let parameters = twoWaysParameters(of: variant).map(\.property)
 					// The plan's function takes these, which the fold of `@Sendable` captures reads a call that closes on it as passing.
 					functionParametersByVariant[Int(variant)] = parameters
@@ -4152,8 +4203,10 @@ struct NodeRecords: Sendable {
 		loopLevelsTypesInTree = seamLoops.loopLevelsTypes
 		mockLoopSendableStructDeclarations = mockLoopLevels.sendableStructByLevel.sorted(by: { $0.key < $1.key }).flatMap(\.value.declaration)
 			+ mockLoopLevels.plainStructByLevel.sorted(by: { $0.key < $1.key }).flatMap(\.value.declaration)
-		mockEnteredPlacesUse = enteredSlots.flatMap { $0.slots.isEmpty ? nil : $0.use }
+		var enteredPlacesUse = enteredSlots.flatMap { $0.slots.isEmpty ? nil : $0.use }
 			?? (capturedLabelsByVariant.isEmpty ? nil : MockEnteredPlacesUse(entersNearest: false, passes: false, leavesOut: false, readsFieldBeforeNearest: false, sharesWalkKeys: false, slotCount: cycleVariants.count))
+		enteredPlacesUse?.carriesHolePayloads = carriers != nil
+		mockEnteredPlacesUse = enteredPlacesUse
 		mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable = enteredSlots.flatMap { Self.mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in: world, slots: $0) }
 		self.kinds = kinds
 		bodyEntries = world.isMockWorld ? entries : []
@@ -4222,7 +4275,7 @@ struct NodeRecords: Sendable {
 
 	/// The index among `cycleVariantIndex`'s variants of the variant `entry` builds or closes on, or `nil` where it builds
 	/// a place of its own.
-	private static func calledVariant(of entry: BodyEntry, cycleVariantIndex: [Int?]) -> Int? {
+	static func calledVariant(of entry: BodyEntry, cycleVariantIndex: [Int?]) -> Int? {
 		switch entry {
 		case let .place(callee), let .closer(closingOn: callee, building: _):
 			cycleVariantIndex[Int(callee)]
