@@ -209,6 +209,132 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresTheMembersFunctionBesideTheReceivedFunctionThatReturnsItsCall_whenTheMemberBuildsTheLoopsOwnerAgainWithAValueOfItsOwn() async throws {
+		// `Middle` holds a loop of builders, `Profile` and `Followers`, and `Profile` builds a `Middle` again beside a `token`
+		// of its own, so the loop is built twice and its `Followers` read a `token` each build binds apart: the root's in
+		// the root's `Middle`, the `Profile`'s own in the `Middle` each `Profile` builds. The root's `_received` function
+		// returns a call of the `Profile` function, which is declared beside it, as 2.4.5 declares it, and the inner loop's
+		// functions take the `Profile`'s `token` from their callers. Each `Followers` reads the `token` 2.4.5's reads. Where
+		// the spelling differs from 2.4.5's: 2.4.5 nests the inner `Middle` and its loop inside the `Profile` function, which
+		// they capture the `token` of, and names the outer loop's functions as the inner one's; here they are declared beside
+		// it, take the `token` as a parameter, and the outer loop's functions are named apart with `_`.
+		let output = try await executeSafeDIToolTest(swiftFileContent: Self.loopBuiltAgainBesideAValueOfItsOwn(middleReceivesToken: false), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        let token = Token()
+			        func __safeDI_middle() -> Middle {
+			            func __safeDI_profileBuilder(followersBuilder: Instantiator<Followers>) -> Profile {
+			                let token = Token()
+			                let middleBuilder = Instantiator<Middle> {
+			                    __safeDI_middleBuilder(token: token)
+			                }
+			                return Profile(followersBuilder: followersBuilder, token: token, middleBuilder: middleBuilder)
+			            }
+			            func __safeDI_middleBuilder(token: Token) -> Middle {
+			                let profileBuilder = Instantiator<Profile> {
+			                    __safeDI_profileBuilder_received(token: token)
+			                }
+			                let followersBuilder = Instantiator<Followers> {
+			                    __safeDI_followersBuilder(token: token)
+			                }
+			                return Middle(profileBuilder: profileBuilder, followersBuilder: followersBuilder)
+			            }
+			            func __safeDI_profileBuilder_received(token: Token) -> Profile {
+			                let followersBuilder = Instantiator<Followers> {
+			                    __safeDI_followersBuilder(token: token)
+			                }
+			                return __safeDI_profileBuilder(followersBuilder: followersBuilder)
+			            }
+			            func __safeDI_followersBuilder(token: Token) -> Followers {
+			                let profileBuilder = Instantiator<Profile> {
+			                    __safeDI_profileBuilder_received(token: token)
+			                }
+			                return Followers(profileBuilder: profileBuilder, token: token)
+			            }
+			            func __safeDI_profileBuilder_received_() -> Profile {
+			                let followersBuilder = Instantiator<Followers>(__safeDI_followersBuilder_)
+			                return __safeDI_profileBuilder(followersBuilder: followersBuilder)
+			            }
+			            let profileBuilder = Instantiator<Profile>(__safeDI_profileBuilder_received_)
+			            func __safeDI_followersBuilder_() -> Followers {
+			                let profileBuilder = Instantiator<Profile>(__safeDI_profileBuilder_received_)
+			                return Followers(profileBuilder: profileBuilder, token: token)
+			            }
+			            let followersBuilder = Instantiator<Followers>(__safeDI_followersBuilder_)
+			            return Middle(profileBuilder: profileBuilder, followersBuilder: followersBuilder)
+			        }
+			        let middle: Middle = __safeDI_middle()
+			        self.init(middle: middle, token: token)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresTheMembersFunctionBesideTheReceivedFunctionThatReturnsItsCall_whenTheLoopsOwnerReceivesTheValueTheMemberBuildsAgain() async throws {
+		// As above, with `Middle` receiving `token` too: the root's `Middle` reads the root's, and each `Middle` a `Profile`
+		// builds reads that `Profile`'s, as 2.4.5's do.
+		let output = try await executeSafeDIToolTest(swiftFileContent: Self.loopBuiltAgainBesideAValueOfItsOwn(middleReceivesToken: true), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        let token = Token()
+			        func __safeDI_middle() -> Middle {
+			            func __safeDI_profileBuilder(followersBuilder: Instantiator<Followers>) -> Profile {
+			                let token = Token()
+			                let middleBuilder = Instantiator<Middle> {
+			                    __safeDI_middleBuilder(token: token)
+			                }
+			                return Profile(followersBuilder: followersBuilder, token: token, middleBuilder: middleBuilder)
+			            }
+			            func __safeDI_middleBuilder(token: Token) -> Middle {
+			                let profileBuilder = Instantiator<Profile> {
+			                    __safeDI_profileBuilder_received(token: token)
+			                }
+			                let followersBuilder = Instantiator<Followers> {
+			                    __safeDI_followersBuilder(token: token)
+			                }
+			                return Middle(profileBuilder: profileBuilder, followersBuilder: followersBuilder, token: token)
+			            }
+			            func __safeDI_profileBuilder_received(token: Token) -> Profile {
+			                let followersBuilder = Instantiator<Followers> {
+			                    __safeDI_followersBuilder(token: token)
+			                }
+			                return __safeDI_profileBuilder(followersBuilder: followersBuilder)
+			            }
+			            func __safeDI_followersBuilder(token: Token) -> Followers {
+			                let profileBuilder = Instantiator<Profile> {
+			                    __safeDI_profileBuilder_received(token: token)
+			                }
+			                return Followers(profileBuilder: profileBuilder, token: token)
+			            }
+			            func __safeDI_profileBuilder_received_() -> Profile {
+			                let followersBuilder = Instantiator<Followers>(__safeDI_followersBuilder_)
+			                return __safeDI_profileBuilder(followersBuilder: followersBuilder)
+			            }
+			            let profileBuilder = Instantiator<Profile>(__safeDI_profileBuilder_received_)
+			            func __safeDI_followersBuilder_() -> Followers {
+			                let profileBuilder = Instantiator<Profile>(__safeDI_profileBuilder_received_)
+			                return Followers(profileBuilder: profileBuilder, token: token)
+			            }
+			            let followersBuilder = Instantiator<Followers>(__safeDI_followersBuilder_)
+			            return Middle(profileBuilder: profileBuilder, followersBuilder: followersBuilder, token: token)
+			        }
+			        let middle: Middle = __safeDI_middle()
+			        self.init(middle: middle, token: token)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_rebindsBuilderInsideItsOwnFunction_whenTypeReceivesBuilderThatBuildsIt() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
 			Self.type("Root", attributes: "(isRoot: true)", "@Instantiated let nodeBuilder: Instantiator<Node>"),
@@ -3296,6 +3422,19 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 		let code = try #require(output.generatedFiles?["Root+SafeDI.swift"])
 		let renamedCode = try #require(renamedOutput.generatedFiles?["Root+SafeDI.swift"])
 		#expect(renamedCode.split(separator: "\n").sorted() == renamed(code).split(separator: "\n").sorted())
+	}
+
+	/// A root that builds `Middle` and a `Token`; `Middle` builds `Profile` and `Followers`, which receive each other's
+	/// builders, and `Followers` receives `token`; `Profile` builds a `Token` and a `Middle` of its own. Where
+	/// `middleReceivesToken` is set, `Middle` receives `token` too.
+	private static func loopBuiltAgainBesideAValueOfItsOwn(middleReceivesToken: Bool) -> [String] {
+		[
+			type("Token", []),
+			type("Root", attributes: "(isRoot: true)", "@Instantiated let middle: Middle", "@Instantiated let token: Token"),
+			type("Middle", ["@Instantiated let profileBuilder: Instantiator<Profile>", "@Instantiated let followersBuilder: Instantiator<Followers>"] + (middleReceivesToken ? ["@Received let token: Token"] : [])),
+			type("Profile", "@Received let followersBuilder: Instantiator<Followers>", "@Instantiated let token: Token", "@Instantiated let middleBuilder: Instantiator<Middle>"),
+			type("Followers", "@Received let profileBuilder: Instantiator<Profile>", "@Received let token: Token"),
+		]
 	}
 
 	/// `aBuilder` and `bBuilder` receive each other, and `A` receives `cBuilder` only if available; `cBuilder` waits on `v`,

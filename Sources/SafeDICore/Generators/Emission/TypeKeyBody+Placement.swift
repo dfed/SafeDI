@@ -79,13 +79,26 @@ extension TypeKeyLayout {
 	/// out to the first that is no such call: where the call is made in the bodies that declare it. Each member of the class
 	/// is spelled at its own statement, and the members' declaring bodies can be of several classes (a `_received` function
 	/// the root declares and one a place inside it declares, alike in what they read), so every member's statement counts.
+	///
+	/// Where functions are nested as the path key nests them (`declaresLoopMembersAsThePathKeyDoes`), the call that a
+	/// function declared where every function is (`isHoistedCallingFunctionClass`) returns is made, for placement, where
+	/// that function is declared (`placementOwner`, `placementIndex`): the function writes that call as the value it
+	/// returns, after its statements (`spelledCallingFunction`), so a function placed before it would be written nowhere.
+	/// The function it calls is declared beside it instead, as 2.4.5 declares a loop member's function beside the
+	/// member's `_received` function, and takes what it reads of each build from its callers. Without the nesting every
+	/// function is declared in the root's body, at the index `position(inBodyOf:reaching:)` reads out of the function
+	/// already, so the call stays where it is.
 	func declaringSites(of site: CallSite) -> Set<CallSite> {
-		// Each member's declaring body is its parent, which the walk reached first, so the walk ends.
+		// Each member's declaring body is its parent, which the walk reached first, so the walk ends. A function declared
+		// where every function is calls the function its call returns, so its component finishes after that function's and
+		// is placed first (`computePlacement()`): its own placement is set, and its body is never the site's again.
 		var sites = Set<CallSite>()
 		var pending = [site]
 		while let next = pending.popLast() {
 			if isCallingFunctionClass(next.owner) {
 				pending.append(contentsOf: membersByClass[next.owner].map { member in CallSite(owner: classByBody[bodies[member].parent], index: bodies[member].position) })
+			} else if declaresLoopMembersAsThePathKeyDoes, isHoistedCallingFunctionClass(next.owner), next.index == statements(ofClass: next.owner).count - 1, placementOwner[next.owner] >= 0 {
+				pending.append(CallSite(owner: placementOwner[next.owner], index: placementIndex[next.owner]))
 			} else {
 				sites.insert(next)
 			}
@@ -103,6 +116,44 @@ extension TypeKeyLayout {
 			(current, index) = (placementOwner[current], placementIndex[current])
 		}
 		return index
+	}
+
+	/// Whether the spelling writes the function of every class `computePlacement()` places exactly once: each such class is
+	/// declared at one site (`hoistedFunctions` or `attachedFunction`), the site is a statement its body's spelling writes
+	/// (`spelledStatements`: a root's statement after its outer declarations, and a statement before the value returned by
+	/// a function a place written as text declares, `spelledCallingFunction`), and that body is written too: the root's, or
+	/// a placed class's whose own site is written. A layout that fails it would call a function it never declares, or
+	/// declare one twice, so the root is refused (`TypeKeyRefusal.functionNotWrittenOnce`) rather than written. A function a
+	/// place written as text declares at its statement (`isCallingFunctionClass`) is spelled there and never placed, and
+	/// no function is placed in its body (`declaringSites(of:)`), so a site in its body reads as written nowhere. The
+	/// module's pass of rows writes no root's statements, only each row's function (`spelledRootStatements`), so it is not
+	/// checked. Each class is settled once, so the work grows with the classes and the sites placed.
+	func writesEveryPlacedFunctionOnce() -> Bool {
+		guard !isModulePass else { return true }
+		var sitesByClass = [[CallSite]](repeatedly: [], count: membersByClass.count)
+		for (site, functions) in hoistedFunctions {
+			for function in functions {
+				sitesByClass[function].append(site)
+			}
+		}
+		for (site, function) in attachedFunction {
+			sitesByClass[function].append(site)
+		}
+		// Whether each class's body is written, once settled. A body met again while it is being settled would be placed
+		// inside itself, which no written body is, so it reads as not written meanwhile.
+		var isBodyWritten = [Bool?](repeatedly: nil, count: membersByClass.count)
+		func isWritten(body owner: Int) -> Bool {
+			guard owner != 0, isBodyWritten[owner] == nil else { return owner == 0 || isBodyWritten[owner] == true }
+			isBodyWritten[owner] = false
+			let written = sitesByClass[owner].count == 1 && sitesByClass[owner].allSatisfy { site in
+				let statementCount = statements(ofClass: site.owner).count
+				let writtenCount = callingFunction(ofClass: site.owner) == nil ? statementCount : statementCount - 1
+				return (site.owner != 0 || site.index >= outerDeclarationCount) && site.index < writtenCount && isWritten(body: site.owner)
+			}
+			isBodyWritten[owner] = written
+			return written
+		}
+		return membersByClass.indices.dropFirst().allSatisfy { owner in isCallingFunctionClass(owner) || isWritten(body: owner) }
 	}
 
 	/// The statements of a class's body, which every member's body shares: its first member's, or the root's.
