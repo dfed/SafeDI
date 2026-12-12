@@ -4656,7 +4656,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 	}
 
 	#if os(Linux)
-		@Test
+		@Test(.timeLimit(.minutes(2)))
 		@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 		func query_finishesEveryRun_whenFourPublicMockWorldQueriesRunFiftyTimesInParallel() async throws {
 			// Swift 6.2.3 on Linux spun forever in `AsyncStream._Storage.next()`, in `removeFirst()` asking
