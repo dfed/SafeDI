@@ -244,8 +244,9 @@ struct SpelledFillKey: Hashable, Sendable {
 	private let typesDeclaredEscaping: Set<TypeDescription>
 }
 
-/// The functions the fills of the first root of each shared call spell, which the driver collects in its serial phase
-/// and stores (`MockWorldsCallParts.store(fillFunctionCode:for:of:)`): set only while those roots are lowered.
+/// The functions the fills of the first root of each shared call spell, which each such root's lowering returns
+/// (`MockLoweringRecords.spelledFills`) and the driver stores in its serial phase, in the roots' order
+/// (`MockWorldsCallParts.store(fillFunctionCode:for:of:)`).
 enum SpelledFillRecording {
 	/// One thing a first root spelled: a fill's function, every statement its call declares before its guard, or the record
 	/// of its call's place.
@@ -254,8 +255,6 @@ enum SpelledFillRecording {
 		case closedCall(ClosedCallKey, statements: [GeneratedCode])
 		case placeRecord(FilledCallPlaceKey, record: AliasPlaceRecord)
 	}
-
-	@TaskLocal static var continuation: AsyncStream<Spelling>.Continuation?
 }
 
 extension MockWorldsCallParts {
