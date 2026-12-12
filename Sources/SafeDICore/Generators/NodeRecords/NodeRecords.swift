@@ -306,6 +306,9 @@ protocol NodeRecordCycleParameterSources {
 	/// `placeCycleParameters(in:)` from the parameters of the functions lazy cycles close on that the caller already solved
 	/// (`TypeFactsGraph.cycleFunctionParameters(in:)`), so that a world's cycle functions are solved once.
 	func placeCycleParameters(of solved: TypeFactsCycleFunctionParameters) -> TypeFactsVariantCycleParameters
+	/// The parameters of the functions the world's lazy cycles close on (`TypeFactsGraph.cycleFunctionParameters(in:)`),
+	/// which the records solve once for both `placeCycleParameters(of:)` and the per-caller table.
+	func cycleFunctionParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsCycleFunctionParameters
 	/// Whether no declaration's subtree receives anything from above it, fills included: then no function a cycle closes on
 	/// receives a label from above its place, every function's parameters are empty, and none is solved. Linear in the
 	/// world's declarations and their received rows.
@@ -1051,6 +1054,11 @@ struct NodeRecords: Sendable {
 			path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)?,
 		) -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: BuiltPlaceRecord?) {
 			var record = madeRecord
+			// A mock's place carries the labels the per-caller table says its function takes, which its layout passes.
+			if world.isMockWorld, case var .built(built) = record {
+				built.labelsTheCallerTableTakes = Set(tableParameters(of: variant).map(\.property.label))
+				record = .built(built)
+			}
 			// A member wrapped through a `_received` function declares only its builder function: the statement after it, which
 			// declares that function, binds the member's wrapper.
 			// Only a member whose record is `.built` is named for one (`makesBuiltRecord(_:of:in:)`).
@@ -1774,6 +1782,8 @@ struct NodeRecords: Sendable {
 			!twinsClosedOn[variant].isEmpty && !makesMatesAgain(VariantID(variant))
 		}
 		var solvedPlaceParameters: TypeFactsVariantCycleParameters?
+		// The world's cycle functions' parameters, solved once (`NodeRecordCycleParameterSources.cycleFunctionParameters(in:)`).
+		var solvedFunctionParameters = solvedCycleFunctionParameters
 		var receivesNothingFromAbove: Bool?
 		func placeParameters(of variant: VariantID, in cycleFacts: TypeFactsCycleFacts) -> [TypeFactsParameter] {
 			// A world where nothing is received from above solves no function's parameters, all of which are empty: solving
@@ -1784,7 +1794,9 @@ struct NodeRecords: Sendable {
 			guard !receivesNothing else { return [] }
 			// The cycle functions a caller already solved for the world's labels are not solved again: a world laid out from its
 			// records then solved them twice, the costliest step of a root whose twins partition its variants apart.
-			let solved = solvedPlaceParameters ?? solvedCycleFunctionParameters.map { world.placeCycleParameters(of: $0) } ?? world.placeCycleParameters(in: cycleFacts)
+			let functions = solvedFunctionParameters ?? world.cycleFunctionParameters(in: cycleFacts)
+			solvedFunctionParameters = functions
+			let solved = solvedPlaceParameters ?? world.placeCycleParameters(of: functions)
 			solvedPlaceParameters = solved
 			return solved.parameters(of: variant).map { TypeFactsParameter(property: $0.parameter.property, readsInstanceOfWrapper: false) }
 		}
@@ -1993,6 +2005,19 @@ struct NodeRecords: Sendable {
 		// function of its type and family, as one function per type serves every place of it, and each call passes its own
 		// answer. The parameter's type is that of a declaration a call passes, optional where a call passes `nil`.
 		var tableParametersByVariant: [[TypeFactsParameter]]?
+		// The world's per-caller table over one function per built type and family, solved once: the functions' parameters
+		// (`tableParameters(of:)`) and the calls' arguments read the same instance.
+		var callerTable: TypeFactsCallerTable?
+		func solvedCallerTable() -> TypeFactsCallerTable {
+			if let callerTable {
+				return callerTable
+			}
+			let functions = solvedFunctionParameters ?? world.cycleFacts.map { world.cycleFunctionParameters(in: $0) }
+			solvedFunctionParameters = functions
+			let table = world.callerTableOfOneFunctionPerTypeAndFamily(solved: functions)
+			callerTable = table
+			return table
+		}
 		// The label each table parameter taken under a name apart reads (`tableParameters(of:)`).
 		var labelsOfTableParametersNamedApart = [String: String]()
 		/// `parameters` with each parameter the table gives `variant` (`tableParameters(of:)`), which takes the place of one
@@ -2011,7 +2036,12 @@ struct NodeRecords: Sendable {
 			if let tableParametersByVariant {
 				return tableParametersByVariant[Int(variant)]
 			}
-			let table = world.callerTableOfOneFunctionPerTypeAndFamily(solved: solvedCycleFunctionParameters)
+			// A world where nothing is received from above takes no parameter of any function (`cycleParameters(of:)`).
+			guard !(receivesNothingFromAbove ?? world.receivesNothingFromAbove) else {
+				tableParametersByVariant = [[TypeFactsParameter]](repeating: [], count: world.variantCount)
+				return []
+			}
+			let table = solvedCallerTable()
 			// A cell's type is that of the dependency of its label that a declaration some call passes declares, or of the cell
 			// of the caller whose answer a call passes on,
 			// to a fixed point: each round types at least one more cell, or ends.

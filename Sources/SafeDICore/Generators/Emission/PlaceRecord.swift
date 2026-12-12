@@ -146,6 +146,11 @@ struct BuiltPlaceRecord: Sendable {
 	/// that function is not beneath it (`NodeRecords.MockNamesReadApart.namesPassedNilByRootCall`). Its function takes each as
 	/// a parameter, and the call resolves each to none.
 	var labelsCallPassesNil: Set<String> = []
+	/// The labels the per-caller table says the place's function takes as parameters (`TypeFactsCallerTable`), each named as
+	/// the function's parameter is: a read whose calls pass more than one answer, or a caller's parameter. The layout's
+	/// function of the place passes each and captures every other read (`TypeKeyLayout.computeOutcomes()`). `nil` for a place
+	/// of a world no table is solved for.
+	var labelsTheCallerTableTakes: Set<String>?
 	/// A line written before this place, which another place's target leads with: the guard line of a call of another
 	/// module's public mock, written before the local its parent binds the call's override closure to, as the walk writes
 	/// it (`NodeRecords`' bound place). `nil` for every other place.

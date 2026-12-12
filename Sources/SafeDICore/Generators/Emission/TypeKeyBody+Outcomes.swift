@@ -115,7 +115,29 @@ extension TypeKeyLayout {
 	mutating func computeOutcomes() {
 		rootStatementsCapturedByVariant = rootStatementsCapturedByVariants()
 		outcomes = [[String: ReadOutcome]](repeatedly: [String: ReadOutcome](), count: membersByClass.count)
-		for owner in membersByClass.indices.dropFirst() {
+		// A class whose places carry the per-caller table's labels (`BuiltPlaceRecord.labelsTheCallerTableTakes`) takes the
+		// labels the table says, as the places' records do, and captures every other read where its function is declared,
+		// outer functions first, so that a capture reads the outcomes of the functions declaring it.
+		var classesTheTableSettles = Set<Int>()
+		for owner in membersByClass.indices.dropFirst().sorted(by: { (placementDepth[$0], $0) < (placementDepth[$1], $1) }) {
+			let tables = membersByClass[owner].compactMap { bodies[$0].record?.labelsTheCallerTableTakes }
+			guard !tables.isEmpty else { continue }
+			classesTheTableSettles.insert(owner)
+			let taken = tables.reduce(into: Set<String>()) { $0.formUnion($1) }
+			for label in reads[membersByClass[owner][0]] {
+				guard !taken.contains(label) else {
+					outcomes[owner][label] = .passed
+					continue
+				}
+				let declarations = declarationSites(ofClass: owner).map { typeLookUp(label, inClass: $0.owner, before: $0.index) }
+				outcomes[owner][label] = if let first = declarations.first, first != .none, declarations.allSatisfy({ $0 == first }) {
+					.captured(first)
+				} else {
+					ReadOutcome.none
+				}
+			}
+		}
+		for owner in membersByClass.indices.dropFirst() where !classesTheTableSettles.contains(owner) {
 			guard let variant = membersByClass[owner].first(where: { variantBodies.contains($0) }) else { continue }
 			for label in reads[membersByClass[owner][0]] {
 				// Every label a variant of the per-type plan reads from above is a parameter of its body
@@ -151,7 +173,7 @@ extension TypeKeyLayout {
 				}
 			}
 		}
-		for owner in membersByClass.indices.dropFirst().sorted(by: { (placementDepth[$0], $0) < (placementDepth[$1], $1) }) where !membersByClass[owner].contains(where: { variantBodies.contains($0) }) {
+		for owner in membersByClass.indices.dropFirst().sorted(by: { (placementDepth[$0], $0) < (placementDepth[$1], $1) }) where !classesTheTableSettles.contains(owner) && !membersByClass[owner].contains(where: { variantBodies.contains($0) }) {
 			for label in reads[membersByClass[owner][0]] {
 				var values = [PathValue]()
 				for member in membersByClass[owner] {
