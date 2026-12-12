@@ -46,7 +46,7 @@ extension TypeKeyLayout {
 				continue
 			}
 			if !pushedItsPlaces {
-				let pending = placesWithoutNumber(in: current.children)
+				let pending = GeneratedCode.builtPlaceRecords(in: current.children, numberedOtherThan: shapeNumbersByNode)
 				guard pending.isEmpty else {
 					stack[stack.count - 1].pushedItsPlaces = true
 					stack.append(contentsOf: pending.map { (record: $0, pushedItsPlaces: false) })
@@ -87,32 +87,6 @@ extension TypeKeyLayout {
 		return shapeCount - 1
 	}
 
-	/// The records of the places built by a function of their own in a body's code that have no number yet.
-	private func placesWithoutNumber(in codes: [GeneratedCode]) -> [BuiltPlaceRecord] {
-		var pending = [BuiltPlaceRecord]()
-		// In the order `bodyShape(of:)` reads the code, so the places' numbers are given in the order they were.
-		var stack = Array(codes.reversed())
-		while let code = stack.popLast() {
-			switch code.node {
-			case .text:
-				break
-			case let .sequence(children), let .lines(children):
-				stack.append(contentsOf: children.reversed())
-			case let .indented(child, _), let .rootFunction(_, child), let .sendableFunction(child), let .omittingRootFunctions(child, _):
-				stack.append(child)
-			case let .place(plan):
-				if case let .built(built) = plan.record {
-					if shapeNumbersByNode[built.node] == nil {
-						pending.append(built)
-					}
-				} else {
-					stack.append(plan.code)
-				}
-			}
-		}
-		return pending
-	}
-
 	/// A plan node given a number of a shape of its own: the record of the first node of the shape, and its shape once it
 	/// was made.
 	struct NumberedNode {
@@ -138,7 +112,7 @@ extension TypeKeyLayout {
 	}
 
 	/// The pieces of a body's code, each place built by a function of its own taken by its number, which every such place
-	/// has (`placesWithoutNumber(in:)`).
+	/// has (`GeneratedCode.builtPlaceRecords(in:numberedOtherThan:)`).
 	private func bodyShape(of codes: [GeneratedCode]) -> [ShapePiece] {
 		var pieces = [ShapePiece]()
 		var stack = codes.reversed().map { ShapeStep.code($0) }
