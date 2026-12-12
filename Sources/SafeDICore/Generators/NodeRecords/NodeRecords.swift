@@ -3368,6 +3368,10 @@ struct NodeRecords: Sendable {
 			// Where the locals of the loop members' overrides go: before the first member.
 			var loopBindingsIndex: Int?
 			var loopBindings = [GeneratedCode]()
+			// Where the body places the first member of a loop it is home to through the member's `_received` function, before
+			// anything sets `loopBindingsIndex`: the loop's locals and struct go before it, since its function, or one it
+			// calls, may read them (2.4.5 binds them before the loop's functions).
+			var firstMemberFunctionIndex: Int?
 			// The labels of the root's places, whose override locals the root binds where it binds a loop's struct.
 			var labelsPlacedByRoot = Set<String>()
 			// Each kind of entry is placed by a function of its own, so that the stack beneath a place holds no other kind's
@@ -3417,7 +3421,7 @@ struct NodeRecords: Sendable {
 				}
 				// A mock's call of a member of a loop of builders hands the member's function its level's overrides, as a call
 				// that closes a cycle on it does.
-				if enteredSlots != nil, case var .closer(call) = record, let level = Self.mockCloserLevelArgument(closingOn: world.declaration(of: callee), variant: callee, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) ?? Self.mockCarriedLevelArgument(recordMaker.carriedLoopLevelByDeclaration[world.declaration(of: callee)]?.argument, handedBy: world.declaration(of: variant), in: world, slots: enteredSlots) {
+				if enteredSlots != nil, case var .closer(call) = record, let level = Self.mockCloserLevelArgument(closingOn: world.declaration(of: callee), variant: callee, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) ?? Self.mockCarriedLevelArgument(recordMaker.carriedLoopLevelByDeclaration[world.declaration(of: callee)], handedBy: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) {
 					call.passedArguments.append(level)
 					record = .closer(call)
 				}
@@ -3447,6 +3451,9 @@ struct NodeRecords: Sendable {
 				// A member of a loop of builders wrapped through a `_received` function hands its wrapper that function, which
 				// makes the mates the variant makes again and then calls the variant's function.
 				if case let .closer(call) = record, let rebindings = receivedFunctionRebindingsByBody[variant]?[builtDeclaration], let name = receivedFunctionNames[variant]?[builtDeclaration] {
+					if firstMemberFunctionIndex == nil, loopBindingsIndex == nil, mockLoopLevels.homeLevelByMember[builtDeclaration] == world.declaration(of: variant) {
+						firstMemberFunctionIndex = children.count
+					}
 					children.append(.indented(Self.receivedFunctionPlace(
 						of: builtDeclaration,
 						property: call.property,
@@ -3487,7 +3494,7 @@ struct NodeRecords: Sendable {
 				// A mock's call that closes a cycle on a member of a loop of builders hands the member's function the level
 				// that function was handed, which the bodies around the call take under the same name: a closer is no level
 				// of the member (`mockLoopLevelsByMember(ofComponent:in:)`).
-				if enteredSlots != nil, case var .closer(record) = closer, let level = Self.mockCloserLevelArgument(closingOn: closedOnDeclaration, variant: callee, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) ?? Self.mockCarriedLevelArgument(recordMaker.carriedLoopLevelByDeclaration[closedOnDeclaration]?.argument, handedBy: world.declaration(of: variant), in: world, slots: enteredSlots) {
+				if enteredSlots != nil, case var .closer(record) = closer, let level = Self.mockCloserLevelArgument(closingOn: closedOnDeclaration, variant: callee, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) ?? Self.mockCarriedLevelArgument(recordMaker.carriedLoopLevelByDeclaration[closedOnDeclaration], handedBy: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) {
 					record.passedArguments.append(level)
 					closer = .closer(record)
 				}
@@ -3724,7 +3731,7 @@ struct NodeRecords: Sendable {
 				loopBindings += structBindings.map { binding in
 					.indented(.place(PlacePlan(code: .empty, record: .built(binding.resolvingHandedToChildrenByPlacingBody(to: overrides)))), by: indentation)
 				}
-				children.insert(contentsOf: loopBindings, at: loopBindingsIndex)
+				children.insert(contentsOf: loopBindings, at: min(firstMemberFunctionIndex ?? loopBindingsIndex, loopBindingsIndex))
 			}
 			return (children, childPlaces, escaping, fromSendableFunction, closedOn)
 		}
