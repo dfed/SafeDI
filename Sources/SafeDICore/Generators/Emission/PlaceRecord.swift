@@ -517,8 +517,8 @@ struct AliasPlaceRecord: Sendable {
 	/// The record's fields, in one box, so that a copy of the record retains the box only; a change of a field makes a new box.
 	private var fields: AliasPlaceRecordFields
 
-	init(property: Property, fulfillingProperty: Property?, text: String, reads: [PlaceRead]? = nil, otherBindings: [Property] = [], readsOnlyIfAvailable: Bool = false, bindsNil: Bool = false, textBoundToNil: String? = nil, textReadingDeclaredWrapper: String? = nil, textInsideSendableFunctions: String? = nil, textReadingNonOptionalWrapper: String? = nil, textReadingValue: String? = nil, textReadingOptionalValue: String? = nil, textReadingOptionalWrapper: String? = nil, calledFunctionNames: [String] = [], declaredFunctionNames: [String] = [], calledRootFunctionNames: [String] = [], listsEveryRootFunctionOfPlan: Bool = false, keptFunctionNames: [String] = [], call: InPlaceCall? = nil, function: CallingFunction? = nil, bindsNothing: Bool = false) {
-		fields = AliasPlaceRecordFields(property: property, fulfillingProperty: fulfillingProperty, text: text, reads: reads, otherBindings: otherBindings, textBoundToNil: textBoundToNil, textReadingDeclaredWrapper: textReadingDeclaredWrapper, textInsideSendableFunctions: textInsideSendableFunctions, textReadingNonOptionalWrapper: textReadingNonOptionalWrapper, textReadingValue: textReadingValue, textReadingOptionalValue: textReadingOptionalValue, textReadingOptionalWrapper: textReadingOptionalWrapper, calledFunctionNames: calledFunctionNames, declaredFunctionNames: declaredFunctionNames, calledRootFunctionNames: calledRootFunctionNames, keptFunctionNames: keptFunctionNames, call: call, function: function)
+	init(property: Property, fulfillingProperty: Property?, text: String, reads: [PlaceRead]? = nil, otherBindings: [Property] = [], readsOnlyIfAvailable: Bool = false, bindsNil: Bool = false, textBoundToNil: String? = nil, textReadingDeclaredWrapper: String? = nil, textInsideSendableFunctions: String? = nil, textReadingNonOptionalWrapper: String? = nil, textReadingValue: String? = nil, textReadingOptionalValue: String? = nil, textReadingOptionalWrapper: String? = nil, calledFunctionNames: [String] = [], declaredFunctionNames: [String] = [], calledRootFunctionNames: [String] = [], listsEveryRootFunctionOfPlan: Bool = false, call: InPlaceCall? = nil, function: CallingFunction? = nil, bindsNothing: Bool = false) {
+		fields = AliasPlaceRecordFields(property: property, fulfillingProperty: fulfillingProperty, text: text, reads: reads, otherBindings: otherBindings, textBoundToNil: textBoundToNil, textReadingDeclaredWrapper: textReadingDeclaredWrapper, textInsideSendableFunctions: textInsideSendableFunctions, textReadingNonOptionalWrapper: textReadingNonOptionalWrapper, textReadingValue: textReadingValue, textReadingOptionalValue: textReadingOptionalValue, textReadingOptionalWrapper: textReadingOptionalWrapper, calledFunctionNames: calledFunctionNames, declaredFunctionNames: declaredFunctionNames, calledRootFunctionNames: calledRootFunctionNames, call: call, function: function)
 		self.readsOnlyIfAvailable = readsOnlyIfAvailable
 		self.bindsNil = bindsNil
 		self.listsEveryRootFunctionOfPlan = listsEveryRootFunctionOfPlan
@@ -548,7 +548,7 @@ struct AliasPlaceRecord: Sendable {
 	/// The labels the text binds besides `property`, which code after it may read.
 	var otherBindings: [Property] {
 		get { fields.otherBindings }
-		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: newValue, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: fields.textReadingValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: fields.calledRootFunctionNames, keptFunctionNames: fields.keptFunctionNames, call: fields.call, function: fields.function) }
+		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: newValue, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: fields.textReadingValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: fields.calledRootFunctionNames, call: fields.call, function: fields.function) }
 	}
 
 	/// Whether the rename reads `fulfillingProperty` only if available where the path key binds it optionally, so the
@@ -568,7 +568,7 @@ struct AliasPlaceRecord: Sendable {
 	/// (`checkEveryRead`). `nil` for a rename with no fulfilling label, a required one, or one called as an autoclosure.
 	var textBoundToNil: String? {
 		get { fields.textBoundToNil }
-		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: fields.otherBindings, textBoundToNil: newValue, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: fields.textReadingValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: fields.calledRootFunctionNames, keptFunctionNames: fields.keptFunctionNames, call: fields.call, function: fields.function) }
+		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: fields.otherBindings, textBoundToNil: newValue, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: fields.textReadingValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: fields.calledRootFunctionNames, call: fields.call, function: fields.function) }
 	}
 
 	/// The text of a rename that reads a lazy wrapper's instance through the optional parameter of its function, which a call
@@ -577,7 +577,7 @@ struct AliasPlaceRecord: Sendable {
 	/// (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for every other rename.
 	var textReadingDeclaredWrapper: String? {
 		get { fields.textReadingDeclaredWrapper }
-		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: fields.otherBindings, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: newValue, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: fields.textReadingValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: fields.calledRootFunctionNames, keptFunctionNames: fields.keptFunctionNames, call: fields.call, function: fields.function) }
+		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: fields.otherBindings, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: newValue, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: fields.textReadingValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: fields.calledRootFunctionNames, call: fields.call, function: fields.function) }
 	}
 
 	/// The text of a mock's property nothing fulfills, bound to `nil`, for a place in a `@Sendable` function, as the walk
@@ -587,7 +587,7 @@ struct AliasPlaceRecord: Sendable {
 	/// `@Sendable` (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other place.
 	var textInsideSendableFunctions: String? {
 		get { fields.textInsideSendableFunctions }
-		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: fields.otherBindings, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: newValue, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: fields.textReadingValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: fields.calledRootFunctionNames, keptFunctionNames: fields.keptFunctionNames, call: fields.call, function: fields.function) }
+		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: fields.otherBindings, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: newValue, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: fields.textReadingValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: fields.calledRootFunctionNames, call: fields.call, function: fields.function) }
 	}
 
 	/// The text of a rename that reads a lazy wrapper's instance through the optional parameter a function takes from its
@@ -596,7 +596,7 @@ struct AliasPlaceRecord: Sendable {
 	/// reach takes it non-optional (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other rename.
 	var textReadingNonOptionalWrapper: String? {
 		get { fields.textReadingNonOptionalWrapper }
-		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: fields.otherBindings, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: newValue, textReadingValue: fields.textReadingValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: fields.calledRootFunctionNames, keptFunctionNames: fields.keptFunctionNames, call: fields.call, function: fields.function) }
+		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: fields.otherBindings, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: newValue, textReadingValue: fields.textReadingValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: fields.calledRootFunctionNames, call: fields.call, function: fields.function) }
 	}
 
 	/// The text of a rename whose `text` reads a lazy wrapper's instance, reading its fulfilling label as a value instead,
@@ -606,14 +606,14 @@ struct AliasPlaceRecord: Sendable {
 	/// (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other rename.
 	var textReadingValue: String? {
 		get { fields.textReadingValue }
-		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: fields.otherBindings, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: newValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: fields.calledRootFunctionNames, keptFunctionNames: fields.keptFunctionNames, call: fields.call, function: fields.function) }
+		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: fields.otherBindings, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: newValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: fields.calledRootFunctionNames, call: fields.call, function: fields.function) }
 	}
 
 	/// `textReadingValue` for a place where the look-up finds the label declared as an optional value, where an erased
 	/// rename maps the value (`(x as X?).map { … }`) and so spells it otherwise; `nil` where the two spell alike.
 	var textReadingOptionalValue: String? {
 		get { fields.textReadingOptionalValue }
-		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: fields.otherBindings, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: fields.textReadingValue, textReadingOptionalValue: newValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: fields.calledRootFunctionNames, keptFunctionNames: fields.keptFunctionNames, call: fields.call, function: fields.function) }
+		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: fields.otherBindings, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: fields.textReadingValue, textReadingOptionalValue: newValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: fields.calledRootFunctionNames, call: fields.call, function: fields.function) }
 	}
 
 	/// The text of a rename whose `text` reads a non-optional lazy wrapper's instance, reading it through the optional
@@ -622,7 +622,7 @@ struct AliasPlaceRecord: Sendable {
 	/// (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other rename.
 	var textReadingOptionalWrapper: String? {
 		get { fields.textReadingOptionalWrapper }
-		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: fields.otherBindings, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: fields.textReadingValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: newValue, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: fields.calledRootFunctionNames, keptFunctionNames: fields.keptFunctionNames, call: fields.call, function: fields.function) }
+		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: fields.otherBindings, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: fields.textReadingValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: newValue, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: fields.calledRootFunctionNames, call: fields.call, function: fields.function) }
 	}
 
 	/// The names of the functions the text calls, compared as text: where sharing would name a callee apart, the engine
@@ -635,33 +635,26 @@ struct AliasPlaceRecord: Sendable {
 	/// that body or around it takes. A call of one of them is not among `calledFunctionNames`.
 	var declaredFunctionNames: [String] {
 		get { fields.declaredFunctionNames }
-		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: fields.otherBindings, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: fields.textReadingValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: newValue, calledRootFunctionNames: fields.calledRootFunctionNames, keptFunctionNames: fields.keptFunctionNames, call: fields.call, function: fields.function) }
+		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: fields.otherBindings, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: fields.textReadingValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: newValue, calledRootFunctionNames: fields.calledRootFunctionNames, call: fields.call, function: fields.function) }
 	}
 
 	/// The names of the root functions the text calls (`RootFunctionRecord`), which the text does not declare: the root
 	/// declares them, from the place's plan, and nothing renames them, so none is among `calledFunctionNames`.
 	var calledRootFunctionNames: [String] {
 		get { fields.calledRootFunctionNames }
-		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: fields.otherBindings, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: fields.textReadingValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: newValue, keptFunctionNames: fields.keptFunctionNames, call: fields.call, function: fields.function) }
+		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: fields.otherBindings, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: fields.textReadingValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: newValue, call: fields.call, function: fields.function) }
 	}
 
 	/// Whether `calledRootFunctionNames` lists every root function the place's plan reaches, in the order a walk of the
 	/// plan reaches them (`RootFunctionHoisting.names(in:)`), so that a walk of code holding the place takes
 	/// the list rather than reading the plan again.
 	var listsEveryRootFunctionOfPlan: Bool
-	/// The names of the functions a seam call's text declares inside its builder function: the fills and dispatchers it
-	/// keeps in place rather than leaving to the root, and the level functions a builder argument's closure declares
-	/// (`LevelsWithoutScope`). The text calls them where it declares them, so nothing outside the text
-	/// reads them, and none is among `declaredFunctionNames` or `calledFunctionNames`.
-	var keptFunctionNames: [String] {
-		fields.keptFunctionNames
-	}
 
 	/// The call the engine spells where the place is written, in place of `text`, which it equals; `nil` where the engine
 	/// writes `text`.
 	var call: InPlaceCall? {
 		get { fields.call }
-		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: fields.otherBindings, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: fields.textReadingValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: fields.calledRootFunctionNames, keptFunctionNames: fields.keptFunctionNames, call: newValue, function: fields.function) }
+		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: fields.otherBindings, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: fields.textReadingValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: fields.calledRootFunctionNames, call: newValue, function: fields.function) }
 	}
 
 	/// The function the place declares before its binding, which is among `declaredFunctionNames` and which the binding
@@ -670,7 +663,7 @@ struct AliasPlaceRecord: Sendable {
 	/// spells.
 	var function: CallingFunction? {
 		get { fields.function }
-		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: fields.otherBindings, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: fields.textReadingValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: fields.calledRootFunctionNames, keptFunctionNames: fields.keptFunctionNames, call: fields.call, function: newValue) }
+		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: fields.otherBindings, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: fields.textReadingValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: fields.calledRootFunctionNames, call: fields.call, function: newValue) }
 	}
 
 	/// Whether the place declares its function and binds no wrapper around it: no statement after it reads the wrapper,
@@ -696,11 +689,10 @@ private final class AliasPlaceRecordFields: Sendable {
 	let calledFunctionNames: [String]
 	let declaredFunctionNames: [String]
 	let calledRootFunctionNames: [String]
-	let keptFunctionNames: [String]
 	let call: InPlaceCall?
 	let function: CallingFunction?
 
-	init(property: Property, fulfillingProperty: Property?, text: String, reads: [PlaceRead]?, otherBindings: [Property], textBoundToNil: String?, textReadingDeclaredWrapper: String?, textInsideSendableFunctions: String?, textReadingNonOptionalWrapper: String?, textReadingValue: String?, textReadingOptionalValue: String?, textReadingOptionalWrapper: String?, calledFunctionNames: [String], declaredFunctionNames: [String], calledRootFunctionNames: [String], keptFunctionNames: [String], call: InPlaceCall?, function: CallingFunction?) {
+	init(property: Property, fulfillingProperty: Property?, text: String, reads: [PlaceRead]?, otherBindings: [Property], textBoundToNil: String?, textReadingDeclaredWrapper: String?, textInsideSendableFunctions: String?, textReadingNonOptionalWrapper: String?, textReadingValue: String?, textReadingOptionalValue: String?, textReadingOptionalWrapper: String?, calledFunctionNames: [String], declaredFunctionNames: [String], calledRootFunctionNames: [String], call: InPlaceCall?, function: CallingFunction?) {
 		self.property = property
 		self.fulfillingProperty = fulfillingProperty
 		self.text = text
@@ -716,7 +708,6 @@ private final class AliasPlaceRecordFields: Sendable {
 		self.calledFunctionNames = calledFunctionNames
 		self.declaredFunctionNames = declaredFunctionNames
 		self.calledRootFunctionNames = calledRootFunctionNames
-		self.keptFunctionNames = keptFunctionNames
 		self.call = call
 		self.function = function
 	}
