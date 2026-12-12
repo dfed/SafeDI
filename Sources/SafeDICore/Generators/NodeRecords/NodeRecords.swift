@@ -4283,7 +4283,7 @@ struct NodeRecords: Sendable {
 		declarationByVariant = (0..<Int32(world.variantCount)).map(world.declaration(of:))
 		self.onlyIfAvailableAnswers = onlyIfAvailableAnswers
 		membersReadingNoLevel = membersTakingNoLevel.isEmpty ? Self.membersReadingNoLevel(records: records, in: world, levels: mockLoopLevels) : []
-		self.takesLabelsForCallsAnsweredByDeclaration = labelsTakenForCallsAnsweredByDeclarationByVariant.contains { !$0.isEmpty }
+		takesLabelsForCallsAnsweredByDeclaration = labelsTakenForCallsAnsweredByDeclarationByVariant.contains { !$0.isEmpty }
 	}
 
 	/// The members of a mock's loops of builders taking their level (`MockLoopLevels.takingLevel`) whose every function
@@ -4340,6 +4340,7 @@ struct NodeRecords: Sendable {
 			}
 		}
 	}
+
 	/// Whether this walk's records take such a label for some member. The records made without them must lay the world out
 	/// too (`laidOutTakingLabelsForCallsAnsweredByDeclaration`): a world they refuse stays refused, since the parameters
 	/// it takes leave the refusal's mechanism in place, beneath a check that no longer finds it.
