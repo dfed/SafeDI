@@ -593,21 +593,26 @@ struct OnlyIfAvailableAnswers: Sendable {
 						for (label, bindings) in existingContext where calleeContext[label].map({ Self.isHidden(bindings) != Self.isHidden($0) }) ?? false {
 							labelsOneCallAnswers.insert(label)
 							let hiddenBindings = Self.isHidden(bindings) ? bindings : calleeContext[label] ?? []
-							if hiddenBindings.contains(where: \.isHiddenByScopeBeingBuilt) {
+							if hiddenBindings.contains(where: \.isHiddenByScopeBeingBuilt) || !FillInnerScopes.isInsideFill(world.declaration(of: callee), in: world) {
 								labelsSeenHiddenAtOneCall.insert(label)
 							}
 						}
-						// A scope still being built around one call hides the label from it. Off every cycle the type key resolves
-						// the label to none at that call, as the statement building the scope hides its own label while it is built
-						// (`TypeKeyLayout.resolution(of:atPlace:edge:)`), and the variant's function takes it as a parameter. In a
-						// world with a cycle the variant's one function can be hoisted where the call that sees the label is made,
-						// so a read beneath it would find the declaration the walk's copy passes `nil` for at the other call
-						// (corpus seed 21). There each such label is taken from the calls as a parameter: by the function, or the
-						// caller's function it is called in, or by every function that reads it, which each call passes its own
-						// answer (`labelsAnsweredPerCall`), whether the calls answer a read `nil` at some calls and a value at others
-						// or one way at all of them (graph fuzzer seed 8034638, where 2.4.5 writes each call's answer). A callee whose
-						// tree reads no such label from above, which a place of its tree declares before any read, is passed none, so
-						// where its function is written does not matter (`takesAsParameters(_:_:in:)`).
+						// A scope still being built around one call, or a sibling of it built after it, hides the label from it. Off
+						// every cycle the type key resolves the label to none at that call, as the statement building the scope hides
+						// its own label while it is built (`TypeKeyLayout.resolution(of:atPlace:edge:)`) and a later sibling hides
+						// the declarations above it (`hidesDeclarationsAboveLaterOnes`), and the variant's function takes it as a
+						// parameter. In a world with a cycle the variant's one function can be hoisted where the call that sees the
+						// label is made, so a read beneath it would find the declaration the walk's copy passes `nil` for at the
+						// other call (corpus seed 21; a sibling built after the call: area seed A-7). There each such label is taken
+						// from the calls as a parameter: by the function, or the caller's function it is called in, or by every
+						// function that reads it, which each call passes its own answer (`labelsAnsweredPerCall`), whether the calls
+						// answer a read `nil` at some calls and a value at others or one way at all of them (graph fuzzer seed
+						// 8034638, where 2.4.5 writes each call's answer). Inside a fill, only a scope being built counts: a call
+						// there that re-enters a fill's functions reads the fill's own binding of the label, which a later sibling
+						// of the cycle's call does not hide, and a parameter of the cycle's function would shadow it (reentry
+						// seeds of the re-entered fill draw). A callee whose tree reads no such label from above, which a
+						// place of its tree declares before any read, is passed none, so where its function is written does not
+						// matter (`takesAsParameters(_:_:in:)`).
 						if holdsCycle {
 							for label in labelsSeenHiddenAtOneCall.sorted() where !Self.takesAsParameters([label], callee, in: world) && !Self.takesAsParameter(label, variant, in: world) && !Self.answersNilAtEveryCall(label, callee, in: world) {
 								labelsAnsweredPerCall.insert(label)
