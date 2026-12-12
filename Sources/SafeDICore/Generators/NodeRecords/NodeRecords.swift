@@ -1483,6 +1483,13 @@ struct NodeRecords: Sendable {
 								}
 							}
 						}
+						// A production call of the variant's one function from another body passes `nil` where the nearest declaration
+						// it sees is still being built, as the tree's call does there, though the first call's body saw another
+						// (`argumentPassingNilWhereNothingIsAvailable(_:at:inBodyOf:parameters:)`): the call made beneath a type's lazy
+						// declaration of a label the root declares too, whose look-up from the root's body would find the root's.
+						if !followedLabels.isEmpty, !world.isMockWorld {
+							nearestDeclarations[.laterCall(inBodyOf: top.variant, entry: stack[stack.count - 1].entries.count)] = top.nearestFollowedDeclarations
+						}
 						stack[stack.count - 1].entries.append(.place(callee))
 						if !followedLabels.isEmpty {
 							if let property = followedProperty(of: world.declaration(of: callee)) {
@@ -3457,7 +3464,7 @@ struct NodeRecords: Sendable {
 				// A place several bodies share records what is available at its first call only, which this body's call
 				// need not be: another body's call keeps its arguments.
 				let (builtDeclaration, call): (DeclarationID, CallIntoCycle?) = switch entry {
-				case let .place(placed): (world.declaration(of: placed), followedLabels.isEmpty || walkParent[Int(placed)] == variant ? .firstCall(of: placed) : nil)
+				case let .place(placed): (world.declaration(of: placed), followedLabels.isEmpty || walkParent[Int(placed)] == variant ? .firstCall(of: placed) : world.isMockWorld ? nil : .laterCall(inBodyOf: variant, entry: entryIndex))
 				case let .closer(closingOn: _, building: declaration): (declaration, .closer(inBodyOf: variant, entry: entryIndex))
 				}
 				// Each call passes `nil` where nothing is available to it, as a call of a function a cycle closes on passes
@@ -4308,6 +4315,9 @@ struct NodeRecords: Sendable {
 		case closer(inBodyOf: VariantID, entry: Int)
 		/// A later place of a mock's variant on a cycle, whose one function the first call's place makes.
 		case laterPlace(inBodyOf: VariantID, entry: Int)
+		/// A production call of a variant on a cycle from a body other than its first call's, which the variant's one function
+		/// serves too.
+		case laterCall(inBodyOf: VariantID, entry: Int)
 	}
 
 	/// A place `init(world:seamTree:seamHoles:declaredTypeNames:)`'s walk is making: its variant, its node's edges in build
