@@ -1085,7 +1085,7 @@ struct MockProgramRun {
 				}
 				let found = places[place]
 				if handedType == nil || found.configuredType == nil || found.configuredType == handedType {
-					let configuration = try found.isLeftOut ? evaluate(arguments[1].value, in: scope) : found.configured
+					let configuration = try found.isLeftOut && base.isLeftOut ? evaluate(arguments[1].value, in: scope) : found.configured
 					return .entered(internEntered(MockProgramEntered(configuration: configuration, top: place, isLeftOut: found.isLeftOut)))
 				}
 			}
