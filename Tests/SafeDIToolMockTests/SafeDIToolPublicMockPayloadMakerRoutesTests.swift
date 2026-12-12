@@ -1486,11 +1486,6 @@ struct SafeDIToolPublicMockPayloadMakerRoutesTests: ~Copyable {
 		#expect(Double(work[16, default: 0]) <= 2.25 * Double(work[8, default: 0]), "\(work)")
 	}
 
-	// MARK: Private
-
-	private var filesToDelete: [URL]
-
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsMockRootsCarrierMaker_whenLoopThatTakesTheMakerNeverReachesAFunctionThatBindsItsCarrier() async throws {
@@ -1773,6 +1768,304 @@ struct SafeDIToolPublicMockPayloadMakerRoutesTests: ~Copyable {
 		""")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_makesHandedOnCarrierMakerAfterItsSource_whenCallMakesTheSourceFromAMakerTakenLater() async throws {
+		// `A` builds `B` by value and `Engine`, `B` builds `C`, `C` builds `A` and itself, and the mock root builds `C` and
+		// `A` by value. `A`'s call of `B` makes the closure of `C`'s carrier, the source, and the closure of `A`'s carrier
+		// made through it, which `B` takes first: the closure made through the source is placed after the source's own.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"public final class Engine {}",
+				Self.type(named: "A", attribute: "@Instantiable", properties: [("b", "B"), ("engine", "Engine")]),
+				Self.type(named: "B", attribute: "@Instantiable", properties: [("c", "Instantiator<C>")]),
+				Self.type(named: "C", attribute: "@Instantiable", properties: [("a", "Instantiator<A>"), ("c", "Instantiator<C>")]),
+				Self.type(named: "Two", attribute: "@Instantiable(generateMock: .public)", properties: [("c", "C"), ("a", "A")]),
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		).generatedFiles
+		#expect(output?["Two+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Two {
+		    nonisolated public enum SafeDIMockScope_Engine {
+		        nonisolated public struct c_Values {}
+
+		        nonisolated public struct a_Values {
+		            public let c: C
+		        }
+
+		        nonisolated public enum C_Scope {
+		            nonisolated public struct a_Values {}
+
+		            nonisolated public struct c_Values {
+		                public let a: Instantiator<A>
+		            }
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let a: (a_Values) -> SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<__safeDI_Built>
+		                public let c: (c_Values) -> SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(a: @escaping (a_Values) -> SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<__safeDI_Built>, c: @escaping (c_Values) -> SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.a = a
+		                    self.c = c
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                    self.init(a: { _ in .init(__safeDI_noScope: __safeDI_builder) }, c: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		                }
+		            }
+		        }
+
+		        nonisolated public enum A_Scope {
+		            nonisolated public struct b_Values {}
+
+		            nonisolated public struct engine_Values {
+		                public let b: B
+		            }
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let b: (b_Values) -> SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<__safeDI_Built>
+		                public let engine: (engine_Values) -> __safeDI_Built
+
+		                public init(b: @escaping (b_Values) -> SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<__safeDI_Built>, engine: @escaping (engine_Values) -> __safeDI_Built) {
+		                    self.b = b
+		                    self.engine = engine
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                    self.init(b: { _ in .init(__safeDI_noScope: __safeDI_builder) }, engine: { _ in __safeDI_builder() })
+		                }
+		            }
+		        }
+
+		        nonisolated public enum B_Scope {
+		            nonisolated public struct c_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let c: (c_Values) -> SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(c: @escaping (c_Values) -> SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.c = c
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                    self.init(c: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let c: (c_Values) -> SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<__safeDI_Built>
+		            public let a: (a_Values) -> SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<__safeDI_Built>
+
+		            public init(c: @escaping (c_Values) -> SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<__safeDI_Built>, a: @escaping (a_Values) -> SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                self.c = c
+		                self.a = a
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                self.init(c: { _ in .init(__safeDI_noScope: __safeDI_builder) }, a: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		            }
+		        }
+		    }
+
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            c: __safeDI_C_MockConfiguration = .init(),
+		            a: __safeDI_A_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                c: c,
+		                a: a
+		            )
+		        }
+
+		        public var c: __safeDI_C_MockConfiguration { __safeDI_storage.c }
+		        public var a: __safeDI_A_MockConfiguration { __safeDI_storage.a }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                c: __safeDI_C_MockConfiguration,
+		                a: __safeDI_A_MockConfiguration
+		            ) {
+		                self.c = c
+		                self.a = a
+		            }
+
+		            let c: __safeDI_C_MockConfiguration
+		            let a: __safeDI_A_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        engineBuilder: @escaping () -> Engine,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Two {
+		        Two.__safeDI_mock(engineBuilder: .init(__safeDI_noScope: engineBuilder), safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        engineBuilder __safeDI_engineBuilder: Two.SafeDIMockScope_Engine.__safeDI_Builder<Engine>,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Two {
+		        final class __safeDI_Made<Configuration> {
+		            init(_ make: @escaping () -> Configuration) {
+		                self.make = make
+		            }
+		            lazy var configuration: Configuration = make()
+		            let make: () -> Configuration
+		        }
+		        struct __safeDI_Configured<Configuration> {
+		            let made: __safeDI_Made<Configuration>
+		        }
+		        final class __safeDI_Place {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: Any
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        struct __safeDI_Entered<Configuration> {
+		            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+		                self.init(made: __safeDI_Made(configuration), top: top)
+		            }
+		            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+		                self.made = made
+		                self.top = top
+		            }
+		            let made: __safeDI_Made<Configuration>
+		            var configuration: Configuration { made.configuration }
+		            let top: __safeDI_Place?
+		            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.made
+		            }
+		            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(made: found.made, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
+		                }
+		                let made = __safeDI_Made(handed)
+		                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+		            }
+		            func enteringNearest<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		                let made = __safeDI_Made(handed)
+		                return .init(made: made, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(made: made), above: top))
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        let __safeDI_engineBuilder_c = __safeDI_engineBuilder.c(SafeDIMockScope_Engine.c_Values())
+		        func __safeDI_a(__safeDI_engineBuilder_a_: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_engineBuilder_c__make: (() -> SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>)?, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
+		            let __safeDI_engineBuilder_a__make: () -> SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine> = { () in __safeDI_engineBuilder_a_ }
+		            let b: B = __safeDI_b(__safeDI_engineBuilder_c__make: __safeDI_engineBuilder_c__make, __safeDI_engineBuilder_a__make: __safeDI_engineBuilder_a__make, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b))
+		            let engine: Engine = __safeDI_engineBuilder_a_.engine(SafeDIMockScope_Engine.A_Scope.engine_Values(b: b))
+		            return A.__safeDI_init(b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        func __safeDI_b(__safeDI_engineBuilder_c__make: (() -> SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>)?, __safeDI_engineBuilder_a__make: @escaping () -> SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
+		            let __safeDI_engineBuilder_c_ = __safeDI_engineBuilder_c__make.map { make in make() }
+		            let __safeDI_engineBuilder_a__make: () -> SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine> = __safeDI_engineBuilder_c_.map { __safeDI_engineBuilder_c_ in { () in __safeDI_engineBuilder_c_.a(SafeDIMockScope_Engine.C_Scope.a_Values()) } } ?? __safeDI_engineBuilder_a__make
+		            let c = Instantiator<C> { __safeDI_c_(__safeDI_engineBuilder_a__make: __safeDI_engineBuilder_a__make, __safeDI_engineBuilder_c__make: __safeDI_engineBuilder_c__make, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.c, nearestOfType: true)) }
+		            return B.__safeDI_init(c: c, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        func __safeDI_c_(__safeDI_engineBuilder_a__make: @escaping () -> SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_engineBuilder_c__make: (() -> SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>)?, __safeDI_entered: __safeDI_Entered<__safeDI_C_MockConfiguration>) -> C {
+		            let __safeDI_engineBuilder_a_ = __safeDI_engineBuilder_a__make()
+		            let a = Instantiator<A> { __safeDI_a(__safeDI_engineBuilder_a_: __safeDI_engineBuilder_a_, __safeDI_engineBuilder_c__make: __safeDI_engineBuilder_c__make, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration(), nearestOfType: true)) }
+		            let c = Instantiator<C> { __safeDI_c_(__safeDI_engineBuilder_a__make: __safeDI_engineBuilder_a__make, __safeDI_engineBuilder_c__make: __safeDI_engineBuilder_c__make, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_C_MockConfiguration(), nearestOfType: true)) }
+		            return C.__safeDI_init(a: a, c: c, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        func __safeDI_c(__safeDI_entered: __safeDI_Entered<__safeDI_C_MockConfiguration>) -> C {
+		            let __safeDI_engineBuilder_a_ = __safeDI_engineBuilder_c.a(SafeDIMockScope_Engine.C_Scope.a_Values())
+		            let a = Instantiator<A> { __safeDI_a(__safeDI_engineBuilder_a_: __safeDI_engineBuilder_a_, __safeDI_engineBuilder_c__make: nil, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration(), nearestOfType: true)) }
+		            let __safeDI_engineBuilder_c_ = __safeDI_engineBuilder_c.c(SafeDIMockScope_Engine.C_Scope.c_Values(a: a))
+		            let __safeDI_engineBuilder_a__make: () -> SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine> = { () in __safeDI_engineBuilder_c_.a(SafeDIMockScope_Engine.C_Scope.a_Values()) }
+		            let __safeDI_engineBuilder_c__make: () -> SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine> = { () in __safeDI_engineBuilder_c_ }
+		            let c = Instantiator<C> { __safeDI_c_(__safeDI_engineBuilder_a__make: __safeDI_engineBuilder_a__make, __safeDI_engineBuilder_c__make: __safeDI_engineBuilder_c__make, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_C_MockConfiguration(), nearestOfType: true)) }
+		            return C.__safeDI_init(a: a, c: c, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        let c: C = __safeDI_c(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.c))
+		        let __safeDI_engineBuilder_a = __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values(c: c))
+		        func __safeDI_a_(__safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
+		            let __safeDI_engineBuilder_b = __safeDI_engineBuilder_a.b(SafeDIMockScope_Engine.A_Scope.b_Values())
+		            let __safeDI_engineBuilder_c__make: () -> SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine> = { () in __safeDI_engineBuilder_b.c(SafeDIMockScope_Engine.B_Scope.c_Values()) }
+		            let __safeDI_engineBuilder_a__makeThrough: () -> SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine> = { () in let __safeDI_engineBuilder_c_ = __safeDI_engineBuilder_c__make(); return __safeDI_engineBuilder_c_.a(SafeDIMockScope_Engine.C_Scope.a_Values()) }
+		            let b: B = __safeDI_b(__safeDI_engineBuilder_c__make: __safeDI_engineBuilder_c__make, __safeDI_engineBuilder_a__make: __safeDI_engineBuilder_a__makeThrough, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b))
+		            let engine: Engine = __safeDI_engineBuilder_a.engine(SafeDIMockScope_Engine.A_Scope.engine_Values(b: b))
+		            return A.__safeDI_init(b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        let a: A = __safeDI_a_(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.a))
+		        return Two(c: c, a: a)
+		    }
+		}
+
+		extension Two {
+		    public enum __safeDI_Two_mock_E798C17B4E619034 {}
+		}
+		#endif
+		""")
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func generatedFiles(twoBuildsXFirst: Bool, xBuildsTwoFirst: Bool) async throws -> [String: String]? {
 		let xProperties = xBuildsTwoFirst ? [("two", "Instantiator<Two>"), ("engine", "Engine")] : [("engine", "Engine"), ("two", "Instantiator<Two>")]
 		let twoProperties = twoBuildsXFirst ? [("x", "Instantiator<X>"), ("z", "Instantiator<Z>")] : [("z", "Instantiator<Z>"), ("x", "Instantiator<X>")]

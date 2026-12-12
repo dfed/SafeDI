@@ -1079,6 +1079,7 @@ struct SeamHoles: Sendable {
 		namesBoundForBuilders = []
 		namesBoundForDeferredParameters = []
 		holdsLoopPayloadsInBoxes = false
+		holeCount = 0
 		namesBoundBySeam = GenerationWork.Shared([])
 		carrierValues = SeamCarrierValues()
 		carrierSitesByPath = [:]
@@ -1108,6 +1109,7 @@ struct SeamHoles: Sendable {
 
 	init(seamType: TypeDescription, holes: [SeamSignature.Hole], builders: [SeamSignature.Builder], parameters: [SeamSignature.Parameter] = [], callRoutes: [SeamSignature.CallRoute] = [], routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]] = [:], scopeEnums: [SeamSignature.ScopeEnum] = [], holdsLoopPayloadsInBoxes: Bool = false) {
 		self.holdsLoopPayloadsInBoxes = holdsLoopPayloadsInBoxes
+		holeCount = Set(holes.map(\.builderLabel)).count
 		self.callRoutes = callRoutes
 		var routeCases = [RouteCase]()
 		var routeCaseIndexByCall = [RouteCall: Int]()
@@ -1530,6 +1532,8 @@ struct SeamHoles: Sendable {
 	/// binds each payload in a `let` of its own, a deliberate gap: its payloads were never builder structs, and nothing in
 	/// its extension would declare the class.
 	let holdsLoopPayloadsInBoxes: Bool
+	/// How many builders fill the tree's holes, one for each hole whatever the number of its sites.
+	let holeCount: Int
 	/// `namesBoundForBuilders` and `namesBoundForDeferredParameters`, joined once for every scope of the tree to share: the
 	/// payloads' names grow with the tree, so a join for each scope grew with the square of the tree.
 	let namesBoundBySeam: GenerationWork.Shared<Set<String>>

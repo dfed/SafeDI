@@ -811,10 +811,9 @@ extension NodeRecords {
 
 		/// The place in a calling body that makes `source`'s closure for a call of the function that makes `source`'s payload
 		/// and hands on this maker where its route passes `source`'s closure `nil`: this maker's closure made from `source`'s,
-		/// which that function reads only where it is given no closure of `source`. `nil` where `source`'s closure takes
-		/// values, which this body does not hold.
-		func closurePlace(madeThrough source: SeamPayloadMaker) -> GeneratedCode? {
-			guard source.binding.fields.isEmpty else { return nil }
+		/// which that function reads only where it is given no closure of `source`, which takes no values
+		/// (`foldOptionalPayloadMakers()`).
+		func closurePlace(madeThrough source: SeamPayloadMaker) -> GeneratedCode {
 			let parameters = binding.fields.map(\.property.asSource)
 			let line = "let \(throughName): \(parameter.property.typeDescription.asSource) = { (\(parameters.joined(separator: ", "))) in let \(madeFromName) = \(source.name)(); return \(binding.expression(readingInstancesOf: [])) }"
 			let reads = [PlaceRead(argumentLabel: source.name, label: source.name, property: Property(label: source.name, typeDescription: .simple(name: source.name)), source: .binding(label: source.name))]
