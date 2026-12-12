@@ -962,6 +962,25 @@ def shape_only_if_available_cycles_in_seam(cycles):
     return [("Feature", [], source)]
 
 
+def shape_sendable_closer_through_plain_chain(depth):
+    """One module: the root `CloserRoot` builds `CloserTarget` by value and `CloserFirst` through an `Instantiator`;
+    `CloserFirst` opens a chain of `depth` links, each building the next through a plain `Instantiator`, whose last builds
+    `CloserLast`. `CloserLast` holds a `SendableLazilyInstantiated<CloserTarget>`, a closer on the root's place through the
+    whole chain of plain functions, and a `SendableInstantiator<CloserTarget>`, a place of the closer's type in a `@Sendable`
+    function. `CloserTarget` builds `CloserFirst` again, so the chain is a cycle. The walk's pass over the frames between the
+    closer and the place it closes on (`NodeRecords`, `closedOnBySendableCloser`) and the types it records as built in a
+    `@Sendable` function (`typesBuiltInSendableFunction`) both follow the chain's depth."""
+    source = "import SafeDI\n\n"
+    source += declaration("@Instantiable(isRoot: true)", "CloserRoot", [("@Instantiated", "target", "CloserTarget"), ("@Instantiated", "firstBuilder", "Instantiator<CloserFirst>")], conformances="Instantiable, @unchecked Sendable")
+    source += declaration("@Instantiable", "CloserFirst", [("@Received(onlyIfAvailable: true)", "target", "CloserTarget?"), ("@Instantiated", "link0Builder", "Instantiator<CloserLink0>")], conformances="Instantiable, @unchecked Sendable")
+    for link in range(depth):
+        next_name = f"CloserLink{link + 1}" if link + 1 < depth else "CloserLast"
+        source += declaration("@Instantiable", f"CloserLink{link}", [("@Instantiated", f"link{link + 1}Builder", f"Instantiator<{next_name}>")], conformances="Instantiable, @unchecked Sendable")
+    source += declaration("@Instantiable", "CloserLast", [("@Instantiated", "target", "SendableLazilyInstantiated<CloserTarget>"), ("@Instantiated", "targetBuilder", "SendableInstantiator<CloserTarget>")], conformances="Instantiable, @unchecked Sendable")
+    source += declaration("@Instantiable", "CloserTarget", [("@Instantiated", "firstBuilder", "Instantiator<CloserFirst>")], conformances="Instantiable, @unchecked Sendable")
+    return [("Feature", [], source)]
+
+
 def shape_public_mock_seam_chain(depth, fan=3):
     """Modules `M{depth-1}` up to `M0`, then `App`, each depending on every module beneath it. Each module declares
     `fan` seams with public mocks, `F{k}_{j}`, each receiving `service`, instantiating `any Api` (which only `LiveApi`
@@ -2002,6 +2021,9 @@ GROWTH_ROWS = {
     # OIA: a seam holding many cycles whose members see a label only if available in two forms, in other orders. The
     # walk that answers reads only if available never ended here before its merge of a member's call contexts only grew;
     # a run that does not end fails the row at the time limit.
+    # SCP: a `@Sendable` closer on the root's place through a chain of plain functions, beside a place of its type built in a
+    # `@Sendable` function (row 240's shape); the closer's pass over the frames between follows the chain's depth.
+    "SCP-sendable-closer-through-plain-chain": (lambda depth: shape_sendable_closer_through_plain_chain(depth), (40, 80), {}),
     "OIA-only-if-available-cycles-in-seam": (lambda cycles: shape_only_if_available_cycles_in_seam(cycles), (20, 40), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # FL: layers of seam fills, each holding two calls of the next seam, beneath a fill made `@Sendable` by reference
     # (`shape_fill_layers_holding_two_seam_calls`). A decision that kept a seam call's fills where the call is spelled
