@@ -19,7 +19,6 @@
 // SOFTWARE.
 
 import Foundation
-import Foundation
 import Testing
 
 /// The "root builders sharing one loop function" draw: a production root, `Root`, holding builders of one or more copies
