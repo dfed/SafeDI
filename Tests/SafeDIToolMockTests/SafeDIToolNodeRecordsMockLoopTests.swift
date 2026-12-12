@@ -13051,7 +13051,6 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
-
 	@Test
 	mutating func mock_makesMembersAgainWithNoOverride_whenLevelOfAnotherTypeHandingLoopsStructIsEnteredLeftOut() async throws {
 		// `Hub`'s mock is home to the loop of `screenBuilder` and `peerBuilder`, and hands its members a struct of their
