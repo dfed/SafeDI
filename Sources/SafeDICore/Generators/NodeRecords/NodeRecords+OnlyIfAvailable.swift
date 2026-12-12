@@ -475,6 +475,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 							}
 						}
 					}
+					// A call beneath a node that declares the label again sees no pin of it, so it holds an entry of none: a variant
+					// other calls reach beneath a pin is then pinned only at those calls (`pins(of:among:)`), not at every call.
+					for label in pinsByVariant[Int(variant)].keys where declaredLabels.contains(label) {
+						if pinsByVariant[Int(callee)][label, default: []].insert([]).inserted {
+							calleeIsReadAgain = true
+						}
+					}
 				}
 				var receivesAboveCallee = onlyIfAvailableReceivesAboveByVariant[Int(variant)]
 				for edge in edges {
