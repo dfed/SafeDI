@@ -2681,6 +2681,11 @@ enum GraphFuzzerGenerator {
 	/// as capturing nothing; on in the draw's own rolls, which generate and compile `NilRoot`'s code.
 	@TaskLocal static var drawsCallPassingNilToSendableCycleFunction = false
 
+	/// Whether a graph may gain `ArgShop`'s tree (`addingSendableBuilderBeneathPublicMockActorArgument`). Off in the corpora,
+	/// whose graphs drew no `ArgShop` until a `@Sendable` builder function built for a public mock's actor's argument read the
+	/// locals of the actor's extraction; on in the draw's own rolls, which generate and compile `ArgShop`'s mock.
+	@TaskLocal static var drawsSendableBuilderBeneathPublicMockActorArgument = false
+
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
 	///   default-valued parameters of a type's initializer, and the parameters of an extension's `instantiate(…)`,
@@ -3150,6 +3155,7 @@ enum GraphFuzzerGenerator {
 			sendableChildWithDefaultRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sendableChildWithDefaultRandomSeedMask)
 			namedCyclePollRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.namedCyclePollRandomSeedMask)
 			nilCycleCallRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nilCycleCallRandomSeedMask)
+			actorArgumentSendableRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.actorArgumentSendableRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3267,6 +3273,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingSendableAutoclosureBeneathNamedCycle(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingCallPassingNilToSendableCycleFunction(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingSendableBuilderBeneathPublicMockActorArgument(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3845,6 +3853,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingCallPassingNilToSendableCycleFunction`'s choices: whether a graph gains `NilRoot`'s tree, and
 		/// every shape of it.
 		private var nilCycleCallRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingSendableBuilderBeneathPublicMockActorArgument`'s choices: whether a graph gains `ArgShop`'s tree,
+		/// and every shape of it.
+		private var actorArgumentSendableRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -9924,6 +9935,63 @@ enum GraphFuzzerGenerator {
 
 		/// "NilCycle" in ASCII.
 		private static let nilCycleCallRandomSeedMask: UInt64 = 0x4E696C4379636C65
+
+		// MARK: A `@Sendable` builder function built for a public mock's actor's argument
+
+		/// The base corpus's draw of a `@Sendable` builder function built for the argument of an actor a public mock builds.
+		/// `ArgShop` (`generateMock: .public`) builds `ArgInventory`, an actor, by value or through a `SendableInstantiator`
+		/// or a `SendableLazilyInstantiated`, and may build `ArgItem` through a `SendableInstantiator` of its own, in either
+		/// order. `ArgInventory`'s argument `ArgShelf` builds `ArgItem` through a `SendableInstantiator` or a
+		/// `SendableLazilyInstantiated`; `ArgItem` builds `ArgPrice`, and each takes `timeout: Int` with a default. The
+		/// function building `ArgItem` beneath `ArgShelf` is inside the actor's extraction, which `ArgShelf` starts; a mock that
+		/// starts its extraction in a body with no overrides refuses `ArgShop`, which 2.4.5 lays out.
+		/// `actorArgumentSendableRandom` draws only for this pass, after every other, and only in the base corpus.
+		private mutating func addingSendableBuilderBeneathPublicMockActorArgument(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability == .mixed, actorArgumentSendableRandom.percentChance(10), GraphFuzzerGenerator.drawsSendableBuilderBeneathPublicMockActorArgument else { return declarations }
+			var declarations = declarations
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			func declaration(_ suffix: String, arguments: [String] = [], _ properties: [PropertyDeclaration], timeout: String? = nil) -> TypeDeclaration {
+				var declaration = TypeDeclaration(
+					name: name(suffix),
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: ["@unchecked Sendable"],
+				)
+				if let timeout {
+					declaration.defaultValuedParameters = [ParameterDeclaration(name: "timeout", type: "Int", defaultValue: timeout)]
+				}
+				return declaration
+			}
+			let inventory: PropertyDeclaration = switch actorArgumentSendableRandom.integer(in: 0...2) {
+			case 0:
+				PropertyDeclaration(attribute: "@Instantiated", label: "argInventory", type: name("ArgInventory"))
+			case 1:
+				PropertyDeclaration(attribute: "@Instantiated", label: "argInventoryBuilder", type: "SendableInstantiator<\(name("ArgInventory"))>")
+			default:
+				PropertyDeclaration(attribute: "@Instantiated", label: "argInventory", type: "SendableLazilyInstantiated<\(name("ArgInventory"))>")
+			}
+			var shopProperties = [inventory]
+			if actorArgumentSendableRandom.percentChance(50) {
+				let itemBuilder = PropertyDeclaration(attribute: "@Instantiated", label: "argItemBuilder", type: "SendableInstantiator<\(name("ArgItem"))>")
+				shopProperties.insert(itemBuilder, at: actorArgumentSendableRandom.percentChance(50) ? 0 : 1)
+			}
+			let shelfWrapper = actorArgumentSendableRandom.percentChance(50) ? "SendableInstantiator" : "SendableLazilyInstantiated"
+			declarations.append(declaration("ArgShop", arguments: ["generateMock: .public"], shopProperties))
+			var inventoryDeclaration = declaration("ArgInventory", [PropertyDeclaration(attribute: "@Instantiated", label: "argShelf", type: name("ArgShelf"))])
+			inventoryDeclaration.isActor = true
+			inventoryDeclaration.additionalConformances = []
+			declarations.append(inventoryDeclaration)
+			declarations.append(declaration("ArgShelf", [PropertyDeclaration(attribute: "@Instantiated", label: "argItem", type: "\(shelfWrapper)<\(name("ArgItem"))>")]))
+			declarations.append(declaration("ArgItem", [PropertyDeclaration(attribute: "@Instantiated", label: "argPrice", type: name("ArgPrice"))], timeout: "30"))
+			declarations.append(declaration("ArgPrice", [], timeout: "1"))
+			return declarations
+		}
+
+		/// "ArgSendb" in ASCII.
+		private static let actorArgumentSendableRandomSeedMask: UInt64 = 0x41726753656E6462
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
