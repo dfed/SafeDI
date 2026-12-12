@@ -1345,8 +1345,11 @@ extension NodeRecords {
 			// is rebound under that name, which the receives and renames in the function read, as the walk rebinds it.
 			closer.rebindsRenameAs = rebound.label == property.label || nameApart != nil ? nil : namesApartSeen[rebound.label]?[rebound.typeDescription].map { Property(label: $0, typeDescription: rebound.typeDescription) } ?? rebound
 			// A member a public mock's root promotes reads first the wrapper `mock()` takes, wherever it is made again, as the
-			// root's own binding of it does (`BuiltPlaceRecord.wrapperValueTriedFirst`).
-			if let publicMock = world.mockRootNames.publicMock, publicMock.promotedProperties.contains(declaredProperty), world.edges(from: world.rootDeclaration).contains(member) {
+			// root's own binding of it does (`BuiltPlaceRecord.wrapperValueTriedFirst`). But a member that makes itself again in
+			// its own function does not: the root's binding calls that function only where `mock()` was passed no wrapper, and
+			// another place the function builds, as one a builder of the member's type declared beneath it makes, binds its own
+			// wrapper, which 2.4.5 hands the receives beneath that place.
+			if let publicMock = world.mockRootNames.publicMock, publicMock.promotedProperties.contains(declaredProperty), world.edges(from: world.rootDeclaration).contains(member), member != declaration {
 				closer.wrapperValueTriedFirst = publicMock.promotedParameterNames[declaredProperty] ?? property.label
 			}
 			if let level {
