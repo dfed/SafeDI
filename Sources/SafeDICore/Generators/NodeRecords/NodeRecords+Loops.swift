@@ -1108,9 +1108,10 @@ extension NodeRecords {
 			// them. A world whose calls read their own field first, or look up the nearest of their type, reads the places
 			// above (`MockEnteredSlots.readsFieldBeforeNearest`, `MockEnteredSlot.nearestOfTypeSlotName`), and so does a member
 			// of the root's own type that another body builds too: 2.4.5 builds the root's type again with the overrides of the
-			// nearest place of that type around it (2.4.5's `AncestorOverridePath.own`), which the places above find. A member of another
-			// type repeats no type above it in the root's tree, so 2.4.5 builds it from the root's own field whatever other
-			// body builds it, and the places entered between the root and the body that rebinds it are not its own.
+			// nearest place of that type around it, which the places above find. A member of another type reads the root's own
+			// field wherever the path entered no place of its type, and the nearest such place where it did: the places are
+			// handed on only where the path entered the member's own place, so the places entered between the root and the
+			// body that rebinds it, which are not its own, are never handed to its tree.
 			let slot = mockEnteredSlot(of: member, in: slots)
 			let entersFromRoot = levels.homeLevelByMember[member] == world.rootDeclaration && declaration != world.rootDeclaration && handsMockEnteredPlaces(from: declaration, to: member, in: slots) && !slots.readsFieldBeforeNearest && slot != nil && slot?.nearestOfTypeSlotName == nil && (world.scope(of: member).instantiable.concreteInstantiable != world.scope(of: world.rootDeclaration).instantiable.concreteInstantiable || world.parents(of: member).allSatisfy { $0.parent == world.rootDeclaration || $0.parent == member })
 			let held: ValuePath = if entersFromRoot {
