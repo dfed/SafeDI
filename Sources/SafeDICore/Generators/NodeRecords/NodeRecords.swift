@@ -436,14 +436,7 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 
 	func callerTableOfOneFunctionPerTypeAndFamily(solved: TypeFactsCycleFunctionParameters?) -> TypeFactsCallerTable {
 		let closingEdges = cycleFacts.map { solved ?? cycleFunctionParameters(in: $0) }?.closingEdges ?? []
-		var functions = TypeFactsCallerFunctions.oneFunctionPerTypeAndFamily(of: self)
-		if hasRoot {
-			// The mock root’s own variant is no builder function: its body answers its reads (until the table keys it apart itself).
-			var functionOfVariant = functions.functionOfVariant
-			functionOfVariant[Int(rootVariant(0))] = Int32(functions.count)
-			functions = TypeFactsCallerFunctions(functionOfVariant: functionOfVariant, count: functions.count + 1)
-		}
-		return callerTable(over: functions, closingEdges: closingEdges)
+		return callerTable(over: TypeFactsCallerFunctions.oneFunctionPerTypeAndFamily(of: self), closingEdges: closingEdges)
 	}
 
 	var loopsOfBuilders: TypeFactsGraph? {
@@ -2124,14 +2117,10 @@ struct NodeRecords: Sendable {
 			for index in 0..<world.variantCount {
 				let variant = VariantID(index)
 				let reads = world.reads(of: world.declaration(of: variant))
-				// A label the variant's own function binds again, making a member of its loop again, is answered there, not by a
-				// caller.
-				let labelsMadeAgain = Set(world.madeAgainProperties(of: variant).map(\.label))
 				for position in 0..<reads.count {
 					let read = world.read(reads[reads.startIndex + position])
 					guard read.label >= 0, let cell = table.cell(of: variant, at: position), let property = propertyOfCell[cell] else { continue }
 					let label = world.text(ofLabel: read.label)
-					guard !labelsMadeAgain.contains(label) else { continue }
 					// A read only if available takes the optional form, as its receive does, whatever its calls pass: the mock root's
 					// value of such a label is its optional override (renameOfRenameBuiltBeforeItsFulfillingRename's `Relay`).
 					let isReadOnlyIfAvailable = read.channel == .optionalValue || read.channel == .optional
