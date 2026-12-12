@@ -394,7 +394,7 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_readsMockTreeReachAsMuchAtEveryDepth_whenEachFeatureOfAChainHasAGeneratedMockAndInstantiatesTheNext() async throws {
 		// A feature's mock root that is a candidate is made from its type's declaration in the mock worlds' rows graph, which
 		// holds no cycle and no twin, so its reach is not walked; only the roots named from their worlds read one, as many
@@ -402,8 +402,8 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 		// of the depth.
 		var steps = [Int: Int]()
 		for depth in [25, 50, 100] {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let count = GenerationWorkCount(of: [.readingMockTreeNamesReach])
+			try await GenerationWork.$observer.withValue(count.observer) {
 				_ = try await executeSafeDIToolTest(
 					swiftFileContent: Self.mockOfMockChain(depth: depth),
 					buildSwiftOutputDirectory: true,
@@ -412,16 +412,13 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 					skipCompileVerification: true,
 				)
 			}
-			continuation.finish()
-			for await work in stream where work.step == .readingMockTreeNamesReach {
-				steps[depth, default: 0] += work.elementCount
-			}
+			steps[depth] = count.elementCount
 		}
 		#expect(steps == [25: 7, 50: 7, 100: 7])
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_walksBeneathEachMockedTypeOncePerModule_whenEachFeatureOfAChainHasAGeneratedMockAndInstantiatesTheNext() async throws {
 		// Whether the hand-written mocks a mock root's tree calls take only parameters the generated call passes is checked
 		// once per record in the module: a record an earlier root's walk reached is checked where this root's tree builds it,
@@ -429,8 +426,8 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 		// the steps grew with the square of the depth.
 		var steps = [Int: Int]()
 		for depth in [25, 50, 100] {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let count = GenerationWorkCount(of: [.checkingHandWrittenMocksOfMockTree])
+			try await GenerationWork.$observer.withValue(count.observer) {
 				_ = try await executeSafeDIToolTest(
 					swiftFileContent: Self.mockOfMockChain(depth: depth),
 					buildSwiftOutputDirectory: true,
@@ -441,10 +438,7 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 					activeCompilationConditions: ["DEBUG"],
 				)
 			}
-			continuation.finish()
-			for await work in stream where work.step == .checkingHandWrittenMocksOfMockTree {
-				steps[depth, default: 0] += work.elementCount
-			}
+			steps[depth] = count.elementCount
 		}
 		// About three visits per feature: each root's mock root and the child it builds, and each feature's record walked
 		// once; the last feature builds no child.
