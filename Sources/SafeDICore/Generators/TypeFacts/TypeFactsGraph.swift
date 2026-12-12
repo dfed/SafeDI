@@ -1919,6 +1919,35 @@ struct TypeFactsGraph: Sendable {
 					rootDeclarationByLabel[label] = (declaration.property, declaration.id, CycleParameter.spelledForms(providedBy: declaration.property))
 				}
 			}
+			// By node, the labels whose receives only if available at or beneath it no declaration of the world can answer: the
+			// label is declared, but in no form any of them reads, so each is passed `nil` wherever it is built, as 2.4.5 passes
+			// it. A call into the node hands such a read none rather than its caller's answer, which a receive of the label
+			// above the node of another type can read (`binding(at:of:)`). A production world's only: a mock root hands its
+			// tree its own value of every such read, and a fill's field is a declaration only its own call sees.
+			var labelsNoDeclarationAnswers = [Set<Int32>]()
+			if hasRoot, !rootHandsValues {
+				var declaredPropertiesByLabel = [Int32: Set<Int32>]()
+				for declarations in declarationsByLabelByDistinctScope {
+					for (label, declared) in declarations {
+						for declaration in declared where declaration.worldProperty >= 0 {
+							declaredPropertiesByLabel[label, default: []].insert(declaration.worldProperty)
+						}
+					}
+				}
+				for (label, declaration) in rootDeclarationByLabel {
+					declaredPropertiesByLabel[label, default: []].insert(declaration.id)
+				}
+				let fieldLabels = Set(fillFields.map(\.label))
+				labelsNoDeclarationAnswers = onlyIfAvailableReceivesByLabel.map { receivesByLabel in
+					var labels = Set<Int32>()
+					for (label, receives) in receivesByLabel where !fieldLabels.contains(label) {
+						guard let declared = declaredPropertiesByLabel[label], !declared.contains(where: { property in receives.contains { propertyFacts.provides(property, aFormReadBy: $0) } }) else { continue }
+						labels.insert(label)
+					}
+					return labels
+				}
+			}
+			self.labelsNoDeclarationAnswers = labelsNoDeclarationAnswers
 			// Rule A's second stage: `nil` passes through an optional wrapper parameter as well as through the declared form's,
 			// so where no answer in the declared form reaches a read and a wrapper of its value does, `nil` keys with the
 			// wrapper (the lazy one where both kinds reach), and its call shares that wrapper's function. What reaches a read is
@@ -2264,6 +2293,9 @@ struct TypeFactsGraph: Sendable {
 						"\(read.channel.name) \(formsText(of: place))"
 					}
 					return VariantBinding(answer: answer(text: text, beingBuilt: true, keyText: keyText, kind: place.propertyType, property: placeID), declaration: Int32(node))
+				} else if read.channel == .optional || read.channel == .optionalValue, !labelsNoDeclarationAnswers.isEmpty, labelsNoDeclarationAnswers[Int(edgeTargets[edge])].contains(read.label) {
+					// The caller's answer, which a receive above of another type than every one beneath reads, is none here.
+					return VariantBinding(answer: -1, declaration: Int32(node))
 				} else {
 					return nil
 				}
@@ -2509,6 +2541,10 @@ struct TypeFactsGraph: Sendable {
 
 		/// Whether each node is a call that fills a place, or reaches one through its edges (`optionalParameterKeyFillingCall`).
 		private let reachesFillingCall: [Bool]
+
+		/// By node, the labels of its receives only if available at or beneath it that no declaration of the world answers;
+		/// empty for every world but a production one.
+		private let labelsNoDeclarationAnswers: [Set<Int32>]
 
 		/// What each public mock of another module built inline binds of its places' builders, by node and label: whether its
 		/// places read `mock()`'s builder (`TypeFactsInlinePlaceBuilderReads.answersByBinder`). Empty in every world that
