@@ -2681,6 +2681,11 @@ enum GraphFuzzerGenerator {
 	/// as capturing nothing; on in the draw's own rolls, which generate and compile `NilRoot`'s code.
 	@TaskLocal static var drawsCallPassingNilToSendableCycleFunction = false
 
+	/// Whether a graph may gain `NilCloserRoot`'s tree (`addingLoopCloserOverNilReceiveBelowForwardedLabel`). Off in the
+	/// corpora, whose graphs drew no `NilCloserRoot` until a loop's closer handed the function it calls only the labels that
+	/// function reads a value of; on in the draw's own rolls, which generate `NilCloserRoot`'s code and compare its values.
+	@TaskLocal static var drawsLoopCloserOverNilReceiveBelowForwardedLabel = false
+
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
 	///   default-valued parameters of a type's initializer, and the parameters of an extension's `instantiate(…)`,
@@ -3150,6 +3155,7 @@ enum GraphFuzzerGenerator {
 			sendableChildWithDefaultRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sendableChildWithDefaultRandomSeedMask)
 			namedCyclePollRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.namedCyclePollRandomSeedMask)
 			nilCycleCallRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nilCycleCallRandomSeedMask)
+			nilCloserRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nilCloserRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3267,6 +3273,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingSendableAutoclosureBeneathNamedCycle(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingCallPassingNilToSendableCycleFunction(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingLoopCloserOverNilReceiveBelowForwardedLabel(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3845,6 +3853,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingCallPassingNilToSendableCycleFunction`'s choices: whether a graph gains `NilRoot`'s tree, and
 		/// every shape of it.
 		private var nilCycleCallRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingLoopCloserOverNilReceiveBelowForwardedLabel`'s choices: whether a graph gains `NilCloserRoot`'s
+		/// tree, and every shape of it.
+		private var nilCloserRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -9924,6 +9935,70 @@ enum GraphFuzzerGenerator {
 
 		/// "NilCycle" in ASCII.
 		private static let nilCycleCallRandomSeedMask: UInt64 = 0x4E696C4379636C65
+
+		// MARK: A loop closer over a receive of another type only if available, below a forwarded label of its name
+
+		/// The base corpus's draw of a loop of builders whose closer calls a function that reads a label only as `nil`, below a
+		/// type that forwards the label as another type. `NilCloserRoot` (`isRoot: true`) builds `NilCloserHub` by value,
+		/// lazily or through an `Instantiator`; `NilCloserHub` builds `NilCloserReader` and `NilCloserMate`, each through an
+		/// `Instantiator` or a builder erased to a concrete existential; `NilCloserMate` builds `NilCloserHub` again, closing a
+		/// loop; `NilCloserReader` builds `NilCloserHub` again and `NilCloserForwarder`, and receives `nilCloserHub` only if
+		/// available as a `NilCloserReader?`, which no declaration gives, so it is always `nil`; `NilCloserForwarder` forwards
+		/// `nilCloserHub` as the `NilCloserHub` it is, and builds `NilCloserReader` again. Each type's properties are in an
+		/// order of their own. `nilCloserRandom` draws only for this pass, after every other, and only in the base corpus's
+		/// graphs of types that are not `Sendable`.
+		private mutating func addingLoopCloserOverNilReceiveBelowForwardedLabel(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability == .nonSendable, nilCloserRandom.percentChance(10), GraphFuzzerGenerator.drawsLoopCloserOverNilReceiveBelowForwardedLabel else { return declarations }
+			var declarations = declarations
+			let prefix = prefix
+			func append(_ name: String, arguments: [String] = [], _ properties: [PropertyDeclaration], additionalDeclarations: [String] = []) {
+				var properties = properties
+				// Each type's properties in an order of their own, so that no order the layout relies on is always drawn.
+				for index in properties.indices.reversed() {
+					properties.swapAt(index, nilCloserRandom.integer(in: 0...index))
+				}
+				var declaration = TypeDeclaration(name: "\(prefix)\(name)", instantiableArguments: arguments, properties: properties, declaresHelperTypes: false)
+				declaration.additionalDeclarations = additionalDeclarations
+				declarations.append(declaration)
+			}
+			func builder(_ name: String, label: String) -> PropertyDeclaration {
+				PropertyDeclaration(attribute: "@Instantiated", label: "\(label)Builder", type: "Instantiator<\(prefix)\(name)>")
+			}
+			// A builder through an `Instantiator`, or erased to `AnyName`, which `erasedNames` collects to declare.
+			var erasedNames = Set<String>()
+			func entry(_ name: String, label: String) -> PropertyDeclaration {
+				guard nilCloserRandom.percentChance(50) else { return builder(name, label: label) }
+				erasedNames.insert(name)
+				let erasedLabel = "any" + label.prefix(1).uppercased() + label.dropFirst()
+				return PropertyDeclaration(attribute: "@Instantiated(fulfilledByType: \"\(prefix)\(name)\", erasedToConcreteExistential: true)", label: "\(erasedLabel)Builder", type: "ErasedInstantiator<(), \(prefix)Any\(name)>")
+			}
+			let rootEdge = switch nilCloserRandom.integer(in: 0...2) {
+			case 0: PropertyDeclaration(attribute: "@Instantiated", label: "nilCloserHub", type: "\(prefix)NilCloserHub")
+			case 1: PropertyDeclaration(attribute: "@Instantiated", label: "lazyNilCloserHub", type: "LazilyInstantiated<\(prefix)NilCloserHub>")
+			default: builder("NilCloserHub", label: "nilCloserHub")
+			}
+			let hubProperties = [entry("NilCloserReader", label: "nilCloserReader"), entry("NilCloserMate", label: "nilCloserMate")]
+			func erasedDeclarations(of name: String) -> [String] {
+				guard erasedNames.contains(name) else { return [] }
+				return ["public final class \(prefix)Any\(name) {\n\tpublic init(_ value: \(prefix)\(name)) {\n\t\tself.value = value\n\t}\n\n\tpublic let value: \(prefix)\(name)\n}"]
+			}
+			append("NilCloserRoot", arguments: ["isRoot: true"], [rootEdge])
+			append("NilCloserHub", hubProperties)
+			append("NilCloserMate", [builder("NilCloserHub", label: "nilCloserHub")], additionalDeclarations: erasedDeclarations(of: "NilCloserMate"))
+			append("NilCloserReader", [
+				builder("NilCloserHub", label: "nilCloserHub"),
+				builder("NilCloserForwarder", label: "nilCloserForwarder"),
+				PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "nilCloserHub", type: "\(prefix)NilCloserReader?"),
+			], additionalDeclarations: erasedDeclarations(of: "NilCloserReader"))
+			append("NilCloserForwarder", [
+				PropertyDeclaration(attribute: "@Forwarded", label: "nilCloserHub", type: "\(prefix)NilCloserHub"),
+				builder("NilCloserReader", label: "nilCloserReader"),
+			])
+			return declarations
+		}
+
+		/// "NilClose" in ASCII.
+		private static let nilCloserRandomSeedMask: UInt64 = 0x4E696C436C6F7365
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
