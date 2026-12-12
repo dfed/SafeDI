@@ -33,9 +33,10 @@ Answer each question with yes, no, or does not apply, and one sentence of eviden
    Check the claim against the diff. A named seed with no oracle and no corpus is not a claim. A reason that section does not list is not a reason. Docs, diagnostic wording, tests and CI need nothing.
 2. **Values.** Does the change alter a value, or the order of creation, that generated code produces? If the change shows that its graphs' values equal the comparison release's in both modes (the release its tests and the fuzzer's base comparison compare with), this passes with no further run. Only a change that asks to accept a value that differs from the comparison release must also show the newest release's output on that graph beside its own, and say why the new value is right.
 3. **Every changed line runs.** For each added or changed line under `Sources/` and `Plugins/`, is there a test in the change, or already in the tree, whose input reaches it? Name the test for each new branch. A branch the author calls unreachable must be removed, or come with the failing test or the file and line of the rejection that proves it.
-4. **Growth.** Does the change add a loop, a walk, a memo key, a collection or a recursion in the generator? If so, it names what the work grows with, and adds a growth row in `Scripts/generate-time-check.py` or a counted step with a test that fails when the work grows faster. Work per root, seam or mock root that walks the world beneath it fails. No growth row's limit rises and no debt is added.
+4. **Growth.** Read every loop, walk, memo key, collection and recursion the change adds to the generator. Can its work grow faster than linearly in what one world declares, calls and writes, or with a product of two dimensions of a project, or by a factor with each layer? Does work per root, seam or mock root walk the world beneath it? Does a growth row's limit rise, or debt get added? Any of these is a "no". Judge this from the code alone, whether or not the change measures it.
 5. **Determinism.** Does any order of a `Set`, a `Dictionary` or a task group reach output, a diagnostic or a choice among candidates?
 6. **Tests are tests.** Written through the pipeline with input the macro accepts, full `==` comparison, one behavior each, a title its assertions verify. No test skipped, disabled or loosened to pass.
+7. **Growth is shown.** If the change adds iteration (question 4 found a loop, walk, memo key, collection or recursion), does it name what the work grows with and add a growth row in `Scripts/generate-time-check.py`, or a counted step with a test that fails when the work grows faster? A change that adds none answers "does not apply".
 
 A "no" on any question is a FAIL. Do not weigh a failure against the change's value, and do not pass a change on a promise of a later one.
 
@@ -54,6 +55,7 @@ lines under Sources and Plugins: <added> added, <removed> removed
 4 growth: ...
 5 determinism: ...
 6 tests: ...
+7 growth is shown: ...
 to pass: <for a FAIL, what the author must add or change, one line for each failed question>
 ```
 
