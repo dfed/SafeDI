@@ -30,10 +30,12 @@ extension TypeKeyLayout {
 		let dependents = dependentsOfBodies()
 		postOrder = postOrderOfViews()
 		reads = Array(repeatedly: [], count: bodies.count)
+		valueReads = Array(repeatedly: [], count: bodies.count)
 		guard settle(dependents: dependents, recompute: { layout, body in
 			let bodyReads = layout.readsOfBody(body)
-			guard bodyReads != layout.reads[body] else { return false }
-			layout.reads[body] = bodyReads
+			guard bodyReads.reads != layout.reads[body] || bodyReads.valueReads != layout.valueReads[body] else { return false }
+			layout.reads[body] = bodyReads.reads
+			layout.valueReads[body] = bodyReads.valueReads
 			return true
 		}) else { return false }
 		escapingReads = Array(repeatedly: [String: PathValue](), count: bodies.count)
@@ -257,22 +259,37 @@ extension TypeKeyLayout {
 		return Self.lastPosition(in: bodies[body].positionsByLabel[label], before: aliasIndex) != nil
 	}
 
-	/// The labels `body`'s statements read from outside it: each read the body does not answer (`bodyAnswers`). A
-	/// label-keeping rename (`let x = x`) reads its label before binding it, so its read stays one from outside.
-	func readsOfBody(_ body: Int) -> [String] {
+	/// The labels `body`'s statements read from outside it: each read the body does not answer (`bodyAnswers`), and those
+	/// of them some read reads a value of, which a read whose source is `nil` does not. A label-keeping rename (`let x = x`)
+	/// reads its label before binding it, so its read stays one from outside.
+	func readsOfBody(_ body: Int) -> (reads: [String], valueReads: Set<String>) {
 		if let skeleton = skeletonsByBody[body] {
-			return skeleton.reads
+			// A row the module's pass laid out lists no source of its reads: each counts as reading a value.
+			return (skeleton.reads, Set(skeleton.reads))
 		}
 		var seen = Set<String>()
 		var list = [String]()
-		var variantCallSiteReads = [String]()
-		func add(_ label: String, readByAliasAt aliasIndex: Int? = nil) {
-			if !bodyAnswers(label, inBody: body, readByAliasAt: aliasIndex), seen.insert(label).inserted {
+		var labelsReadAsValues = Set<String>()
+		var variantCallSiteReads = [(label: String, readsValue: Bool)]()
+		func add(_ label: String, readByAliasAt aliasIndex: Int? = nil, readsValue: Bool) {
+			guard !bodyAnswers(label, inBody: body, readByAliasAt: aliasIndex) else { return }
+			if seen.insert(label).inserted {
 				list.append(label)
+			}
+			if readsValue {
+				labelsReadAsValues.insert(label)
+			}
+		}
+		func addRead(_ read: PlaceRead) {
+			add(read.label, readsValue: read.source != .nil)
+		}
+		func addReads(of view: Int) {
+			for label in reads[view] {
+				add(label, readsValue: valueReads[view].contains(label))
 			}
 		}
 		for argument in bodies[body].record?.constructionReads ?? [] {
-			add(argument.label)
+			addRead(argument)
 		}
 		for (index, statement) in bodies[body].statements.enumerated() {
 			switch statement {
@@ -280,17 +297,15 @@ extension TypeKeyLayout {
 				// A place that declares only its function makes no call of it: what its function takes as cycle parameters, the
 				// functions that call it pass.
 				for label in reads[child] where bodies[child].record?.declaresOnlyItsFunction != true || !bodies[child].cycleParameterLabels.contains(label) {
-					add(label)
+					add(label, readsValue: valueReads[child].contains(label))
 				}
-				for argument in callSiteReads(ofCallOf: child, at: index, inBody: body) {
-					add(argument.label)
-				}
+				callSiteReads(ofCallOf: child, at: index, inBody: body).forEach(addRead)
 			case let .inline(record):
-				record.constructionReads.forEach { add($0.label) }
+				record.constructionReads.forEach(addRead)
 			case let .closer(record, target):
 				if record.targetVariant == nil {
-					record.callSiteReads.forEach { add($0.label) }
-					reads[target].forEach { add($0) }
+					record.callSiteReads.forEach(addRead)
+					addReads(of: target)
 				} else {
 					// A call of a variant of the per-type plan stands where today's tree builds the child or closes the cycle;
 					// it reads what the variant's body reads, in the body's order, as a built child does. A call of the body's
@@ -298,26 +313,27 @@ extension TypeKeyLayout {
 					// function takes its parameters in the order today's walk of its body first meets them
 					// (`inOrderTheBodyFirstReceives`) rather than in the order a call's arguments settled on a pass before.
 					if target != body {
-						reads[target].forEach { add($0) }
+						addReads(of: target)
 					}
 					// A cycle argument is read only where the variant called reads its parameter: the reads start empty and
 					// settle on the least set, so a label the members of a loop only hand one another, which no statement of
 					// theirs reads, is no parameter of theirs (a seam's run struct bound between the loop's places).
-					variantCallSiteReads += record.cycleArguments.filter { reads[target].contains($0.argumentLabel) }.map(\.label)
-					variantCallSiteReads += record.passedArguments.flatMap(\.value.reads).map(\.label)
+					variantCallSiteReads += record.cycleArguments.filter { reads[target].contains($0.argumentLabel) }.map { (label: $0.label, readsValue: $0.source != .nil) }
+					variantCallSiteReads += record.passedArguments.flatMap(\.value.reads).map { (label: $0.label, readsValue: $0.source != .nil) }
 				}
 			case let .alias(record):
 				if let fulfillingProperty = record.fulfillingProperty {
-					add(fulfillingProperty.label, readByAliasAt: index)
+					add(fulfillingProperty.label, readByAliasAt: index, readsValue: true)
 				}
-				record.listedReads.forEach { add($0.label, readByAliasAt: index) }
+				record.listedReads.forEach { add($0.label, readByAliasAt: index, readsValue: $0.source != .nil) }
 			case let .function(record, function):
-				reads[function].forEach { add($0) }
-				record.listedReads.forEach { add($0.label) }
+				addReads(of: function)
+				record.listedReads.forEach(addRead)
 			}
 		}
-		variantCallSiteReads.forEach { add($0) }
-		return list.filter { !bodies[body].forwardedLabels.contains($0) }
+		variantCallSiteReads.forEach { add($0.label, readsValue: $0.readsValue) }
+		let forwardedLabels = bodies[body].forwardedLabels
+		return (list.filter { !forwardedLabels.contains($0) }, labelsReadAsValues.subtracting(forwardedLabels))
 	}
 
 	/// Where the reads `readsOfBody` lists escape `body`: a label a rename reads before a binding of it keeps the value
@@ -386,9 +402,10 @@ extension TypeKeyLayout {
 		// A closer passes the function it calls each label that function reads and takes as no cycle parameter, which the
 		// path key's function captures from above the loop: where the body's own reads of the label read `nil`, as a receive
 		// only if available of another type does, the label escapes with the declaration the closer passes, so the body's
-		// function takes it from its calls.
+		// function takes it from its calls. A label the function reads only as `nil` (`valueReads`), as where its one read is
+		// that same receive, is passed nothing: the declaration above may be of a type that answers none of its reads.
 		for case let (index, .closer(_, target)) in statements.enumerated() {
-			for label in reads[target] where escaping[label] == PathValue.none && !bodies[target].cycleParameterLabels.contains(label) {
+			for label in reads[target] where escaping[label] == PathValue.none && !bodies[target].cycleParameterLabels.contains(label) && valueReads[target].contains(label) {
 				// A declaration of the body's own escapes it nowhere: a closer that builds its own body again (a type's
 				// instantiator of itself) passes the body's own declaration, which the body's reads, made while it is being
 				// built, never read.
