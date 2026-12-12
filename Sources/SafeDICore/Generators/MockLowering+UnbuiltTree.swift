@@ -823,7 +823,7 @@ extension ScopeGenerator {
 			// A public mock's own hole sites are bound from the builders `mock()` takes, as the walk's records bind them
 			// (`lowerMockRootWithTree(of:context:worldRoot:)`).
 			mockRootHoles: root.inputs.mockBuilders.flatMap { builders in
-				builders.holes.isEmpty ? nil : SeamHoles(seamType: instantiable.concreteInstantiable, holes: builders.holes, builders: builders.builders, callRoutes: builders.callRoutes, routeMembersBySite: builders.routeMembersBySite)
+				builders.holes.isEmpty ? nil : SeamHoles(seamType: instantiable.concreteInstantiable, holes: builders.holes, builders: builders.builders, callRoutes: builders.callRoutes, routeMembersBySite: builders.routeMembersBySite, scopeEnums: builders.scopeEnums)
 			},
 			refused: refused,
 		)
