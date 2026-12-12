@@ -178,6 +178,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// In a mock's world with a cycle, the labels a scope being built around one call of a variant hides whose calls answer
 		// each read of them only if available `nil` or a value: each call passes its own answer (`labelsAnsweredPerCall`).
 		var labelsAnsweredPerCall = Set<String>()
+		var labelsAnsweredPerCallAcrossVariants = Set<String>()
 		// Per variant of a rename only if available bound from a declaration, its caller's variant and its fulfilling label.
 		var renameCallerByVariant = [(caller: VariantID, label: String)?](repeating: nil, count: world.variantCount)
 		var receivesReadingRootWrappersInstanceByVariant = [Set<Property>](repeating: [], count: world.variantCount)
@@ -189,6 +190,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			self.unavailablePropertiesAnsweredByNothingByVariant = unavailablePropertiesAnsweredByNothingByVariant
 			self.renameBindingByVariant = renameBindingByVariant
 			self.labelsAnsweredPerCall = labelsAnsweredPerCall
+			self.labelsAnsweredPerCallAcrossVariants = labelsAnsweredPerCallAcrossVariants
 			self.receivesReadingRootWrappersInstanceByVariant = receivesReadingRootWrappersInstanceByVariant
 			self.optionalWrappersInstancesReadByVariant = optionalWrappersInstancesReadByVariant
 			variantsPinningReceiveByVariant = []
@@ -812,13 +814,16 @@ struct OnlyIfAvailableAnswers: Sendable {
 				}
 			}
 		}
-		// Two calls of one type in a mock's world with a cycle can land on two of its variants, each called once, which the
-		// type key writes as one function: one call sees a label only hidden by a scope being built around it, the other sees
-		// a declaration of it, the mock root's override included (graph fuzzer row 176: `T3`, built beneath the mock root's
-		// `v1` and beneath `T4`'s `v1` being built). No variant is called both ways, so the walk above compares no two of its
-		// calls; the label is answered per call all the same, under the conditions it is answered so where one variant's
-		// calls differ. One pass over the variants' contexts: linear in the variants times the labels their contexts hold.
-		if world.isMockWorld, holdsCycle {
+		// Two calls of one declaration in a mock's world with a cycle can land on two of its variants, which the type key may
+		// write as one function: one sees a label only hidden by a scope being built around it, another sees a declaration
+		// of it, the mock root's override included (`mock_passesOverriddenWrapperToTypeBuiltBeneathItsOwnSendableBuilder_…`:
+		// `Basket`, built beneath `Order`'s lazy `basket`, where the mock root's `order` is seen, and beneath `Courier`'s
+		// lazy `order` being built, which hides it). The walk above compares only two calls of one variant, so it misses
+		// this; the label is answered per call here too, unless a variant's tree takes it as a parameter already, which
+		// its calls pass each their own, or every variant answers it `nil` at every call. One pass over the variants'
+		// contexts, then for each label seen both ways a look at its variants' reads: linear in the variants times the
+		// labels their contexts hold, times the declaration's reads.
+		if holdsCycle {
 			var seenByDeclaration = [DeclarationID: [String: LabelSeenByVariantsOfOneDeclaration]]()
 			for (variant, context) in contextByVariant.enumerated() {
 				guard let context else { continue }
@@ -834,6 +839,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					&& !seen.variants.allSatisfy({ Self.answersNilAtEveryCall(label, $0, in: world) })
 				{
 					labelsAnsweredPerCall.insert(label)
+					labelsAnsweredPerCallAcrossVariants.insert(label)
 				}
 			}
 		}
@@ -919,6 +925,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		self.unavailablePropertiesAnsweredByNothingByVariant = unavailablePropertiesAnsweredByNothingByVariant
 		self.renameBindingByVariant = renameBindingByVariant
 		self.labelsAnsweredPerCall = labelsAnsweredPerCall
+		self.labelsAnsweredPerCallAcrossVariants = labelsAnsweredPerCallAcrossVariants
 		self.receivesReadingRootWrappersInstanceByVariant = receivesReadingRootWrappersInstanceByVariant
 		self.optionalWrappersInstancesReadByVariant = optionalWrappersInstancesReadByVariant
 		// The callee a pin the mock root makes after it binds the label moves to binds `nil` for every call of it, where each
@@ -1403,6 +1410,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		unavailablePropertiesAnsweredByNothingByVariant = []
 		renameBindingByVariant = []
 		labelsAnsweredPerCall = []
+		labelsAnsweredPerCallAcrossVariants = []
 		// A row holds no column by variant, which `rootWrappersInstancesRead(by:)` reads as no wrapper's instance read.
 		receivesReadingRootWrappersInstanceByVariant = []
 		optionalWrappersInstancesReadByVariant = []
@@ -1477,6 +1485,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// a scope being built hides it from (`NodeRecords.labelsPassedNil(byCallOf:from:in:amongLabels:)`). Empty in any other
 	/// world.
 	let labelsAnsweredPerCall: Set<String>
+	/// Of `labelsAnsweredPerCall`, those that two variants of one declaration answer apart, one seeing the label only hidden
+	/// by a scope being built around its call and another seeing its declaration, where no variant's calls differ: the
+	/// answers of the variants built alike are folded for these labels on a cycle too
+	/// (`NodeRecords.answersOfVariantsBuiltAlike`).
+	let labelsAnsweredPerCallAcrossVariants: Set<String>
 	/// By variant, the receives only if available that only some calls of it are beneath a pin of, with the variants whose
 	/// required receives pin them; empty where the world follows no label.
 	private let variantsPinningReceiveByVariant: [[Property: Set<VariantID>]]

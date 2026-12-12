@@ -283,7 +283,8 @@ extension TypeKeyLayout {
 				// beneath the scope that hides the label and a place closing on the function both read none of it, so they
 				// stay alike.
 				let childCallSiteReads = callSiteReads(ofCallOf: child, at: index, inBody: body)
-				for label in reads[child] where (bodies[child].record?.declaresOnlyItsFunction != true || !bodies[child].cycleParameterLabels.contains(label)) && !Self.passesNil(toCycleParameter: label, of: bodies[child], in: childCallSiteReads) {
+				let labelsPassedNilHere = Self.cycleParametersPassedNil(to: bodies[child], by: childCallSiteReads)
+				for label in reads[child] where (bodies[child].record?.declaresOnlyItsFunction != true || !bodies[child].cycleParameterLabels.contains(label)) && !labelsPassedNilHere.contains(label) {
 					add(label)
 				}
 				for argument in childCallSiteReads where argument.source != .nil {
@@ -295,11 +296,14 @@ extension TypeKeyLayout {
 				if record.targetVariant == nil {
 					// An argument the closing call passes `nil` reads nothing above the call, and the target's read of that cycle
 					// parameter is the argument's: a closer beneath the scope that hides the label reads none of it, so a body
-					// whose own `@Sendable` builder holds the closer captures no value it may not (graph fuzzer row 176).
+					// whose own `@Sendable` builder holds the closer captures no value it may not
+					// (`mock_passesOverriddenWrapperToTypeBuiltBeneathItsOwnSendableBuilder_…`: `Basket`'s closer beneath
+					// `Courier`'s `order` being built).
 					for argument in record.callSiteReads where argument.source != .nil {
 						add(argument.label)
 					}
-					for label in reads[target] where !Self.passesNil(toCycleParameter: label, of: bodies[target], in: record.callSiteReads) {
+					let labelsPassedNilHere = Self.cycleParametersPassedNil(to: bodies[target], by: record.callSiteReads)
+					for label in reads[target] where !labelsPassedNilHere.contains(label) {
 						add(label)
 					}
 				} else {
@@ -331,10 +335,10 @@ extension TypeKeyLayout {
 		return list.filter { !bodies[body].forwardedLabels.contains($0) }
 	}
 
-	/// Whether `callSiteReads`, the reads of a call of `view`, pass `label`, one of `view`'s cycle parameters, `nil`.
-	/// Linear in the call's arguments.
-	static func passesNil(toCycleParameter label: String, of view: Body, in callSiteReads: [PlaceRead]) -> Bool {
-		view.cycleParameterLabels.contains(label) && callSiteReads.contains { $0.argumentLabel == label && $0.source == .nil }
+	/// The cycle parameters of `view` that `callSiteReads`, the reads of one call of it, pass `nil`: once per call, linear
+	/// in the call's arguments.
+	static func cycleParametersPassedNil(to view: Body, by callSiteReads: [PlaceRead]) -> Set<String> {
+		Set(callSiteReads.lazy.filter { $0.source == .nil && view.cycleParameterLabels.contains($0.argumentLabel) }.map(\.argumentLabel))
 	}
 
 	/// Where the reads `readsOfBody` lists escape `body`: a label a rename reads before a binding of it keeps the value
@@ -373,7 +377,7 @@ extension TypeKeyLayout {
 				for (label, value) in escapingReads[child].sorted(by: { $0.key < $1.key }) where !passedNil.contains(label) {
 					note(label, value)
 				}
-				for argument in callSiteReads(ofCallOf: child, at: index, inBody: body) {
+				for argument in callSiteReads(ofCallOf: child, at: index, inBody: body) where argument.source != .nil {
 					note(argument.label, pathValue(of: argument, inBody: body, before: index))
 				}
 			case let .inline(record):

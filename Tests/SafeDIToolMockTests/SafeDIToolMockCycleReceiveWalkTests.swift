@@ -988,7 +988,7 @@ struct SafeDIToolMockCycleReceiveWalkTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_passesOverriddenWrapperToTypeBuiltBeneathItsOwnSendableBuilder_whenTwoCallsOfTheTypeLandOnVariantsSeeingTheLabelApart() async throws {
+	mutating func mock_passesOverriddenWrapperToTypeBuiltBeneathItsOwnSendableBuilder_whenTheTypeIsAlsoBuiltBeneathTheLabelBeingBuilt() async throws {
 		// `Order`'s mock builds `Basket` beneath its own lazy `basket`, where the mock root's `order` override declares the
 		// lazy `order` `Basket` receives only if available, and again beneath `Courier`'s lazy `order` being built, which
 		// hides it. The two calls land on two variants of `Basket` that one function serves, inside `courierBuilder`'s
@@ -1059,9 +1059,11 @@ struct SafeDIToolMockCycleReceiveWalkTests: ~Copyable {
 			}
 			""",
 		]
-		// The world's capture fold finds a capture of the override inside `courierBuilder`'s function, which the tree's check
-		// clears, as 2.4.5 compiles the mock: the fold does not see `Courier`'s `order` being built hide the override. Its
-		// owner fixes the fold and deletes this known issue, which fails once the oracle records it no longer.
+		// The world's capture fold (`WorldCaptureFold`) finds a capture of the override inside `courierBuilder`'s function,
+		// which the tree's check clears: the fold does not see `Courier`'s `order` being built hide the override. The fold
+		// is the side that is wrong, as this test's compile of the mock and its probe show: no `@Sendable` function captures
+		// the wrapper, as 2.4.5's mock captures none. The oracle records the same issue before this mock was fixed. The
+		// fold's fix deletes this known issue, which fails once the oracle no longer records it.
 		var outputFilesToDelete = [URL]()
 		var recordedOutput: TestOutput?
 		try await withKnownIssue("The world's capture fold finds a capture the tree's check clears") {
