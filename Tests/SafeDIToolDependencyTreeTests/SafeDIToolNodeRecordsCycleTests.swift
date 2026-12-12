@@ -3275,6 +3275,121 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(workByFamilyCount == [100, 200, 400, 800])
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsEachTypesReceivesOfOwnLabelOnce_whenRootHoldsGrowingNumberOfCyclesThroughTypeReceivingItsOwnLabel() async throws {
+		// Each family is the shape of `generate_passesWhatReceiveOfOwnLabelReads_whenCycleBuildsTypeAgainBeneathItsErasedReceiveOfThatLabel`:
+		// `Screen` receives `screen` only if available under its own label, and its `Detail` builds it again, so every body
+		// of the cycle's functions asks whether that receive is a nearest declaration of the label.
+		var workByFamilyCount = [Int]()
+		var laidOutByFamilyCount = [[Bool]]()
+		for familyCount in [50, 100, 200, 400] {
+			let (work, reports) = try await Self.countingWork(of: .findingReceivesOfOwnLabel, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.ownLabelReceiveFamilies(count: familyCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			workByFamilyCount.append(work)
+			laidOutByFamilyCount.append(reports.map(\.isLaidOutFromNodeRecords))
+		}
+		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
+		// Linear in the families: each `Screen`'s two properties are read once, however many bodies ask about its receive.
+		#expect(workByFamilyCount == [150, 300, 600, 1_200])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_leavesRenamesOutOfEachCallOnce_whenRootHoldsGrowingNumberOfLoopsWhoseMemberReceivesItsRename() async throws {
+		// Each family is the shape of `generate_bindsRenameOfLoopMemberToMembersOwnFunction_whenRootAndLoopBothBuildMemberThatReceivesItsRenameOnlyIfAvailable`:
+		// `Loop` receives `Child`'s rename of its builder only if available, which each call of `Loop` in the loop makes again.
+		var workByFamilyCount = [Int]()
+		var laidOutByFamilyCount = [[Bool]]()
+		for familyCount in [50, 100, 200, 400] {
+			let (work, reports) = try await Self.countingWork(of: .leavingRenamesOutOfMatesMadeAgain, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.renamedLoopMemberFamilies(count: familyCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			workByFamilyCount.append(work)
+			laidOutByFamilyCount.append(reports.map(\.isLaidOutFromNodeRecords))
+		}
+		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
+		// Linear in the families: each placed member's call lists what it makes again once.
+		#expect(workByFamilyCount == [200, 400, 800, 1_600])
+	}
+
+	/// A root that builds `count` families of a cycle `Screen -> Detail -> Screen` beneath a `Flow` and beside the root's
+	/// own `Screen`, whose `Screen` receives its own label only if available, erased.
+	private static func ownLabelReceiveFamilies(count: Int) -> String {
+		var rootProperties = [(label: String, type: String)]()
+		var families = "public protocol Displayable {}\n"
+		for family in 0..<count {
+			rootProperties.append((label: "flowx\(family)", type: "Flowx\(family)"))
+			rootProperties.append((label: "screenx\(family)", type: "Screenx\(family)"))
+			families += """
+			@Instantiable public final class Flowx\(family): Instantiable {
+			    @Instantiated let screenBuilder: Instantiator<Screenx\(family)>
+			    public init(screenBuilder: Instantiator<Screenx\(family)>) { self.screenBuilder = screenBuilder }
+			}
+			@Instantiable public final class Screenx\(family): Instantiable, Displayable {
+			    @Instantiated let detailBuilder: Instantiator<Detailx\(family)>
+			    @Received(fulfilledByDependencyNamed: "screenx\(family)", ofType: Screenx\(family).self, onlyIfAvailable: true) let screenx\(family): (any Displayable)?
+			    public init(detailBuilder: Instantiator<Detailx\(family)>, screenx\(family): (any Displayable)?) { self.detailBuilder = detailBuilder; self.screenx\(family) = screenx\(family) }
+			}
+			@Instantiable public final class Detailx\(family): Instantiable {
+			    @Instantiated let screenBuilder: Instantiator<Screenx\(family)>
+			    public init(screenBuilder: Instantiator<Screenx\(family)>) { self.screenBuilder = screenBuilder }
+			}
+
+			"""
+		}
+		return Self.root(holding: rootProperties) + families
+	}
+
+	/// A root that instantiates each of `rootProperties`.
+	private static func root(holding rootProperties: [(label: String, type: String)]) -> String {
+		let declarations = rootProperties.map { "    @Instantiated let \($0.label): \($0.type)\n" }.joined()
+		let parameters = rootProperties.map { "\($0.label): \($0.type)" }.joined(separator: ", ")
+		let assignments = rootProperties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")
+		return """
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		\(declarations)    public init(\(parameters)) { \(assignments) }
+		}
+
+		"""
+	}
+
+	/// A root that builds `count` families of a loop `Loop -> Child -> Loop` beside its own `Loop`, whose `Child` renames
+	/// its builder of `Loop`, which `Loop` receives only if available.
+	private static func renamedLoopMemberFamilies(count: Int) -> String {
+		var rootProperties = [(label: String, type: String)]()
+		var families = ""
+		for family in 0..<count {
+			rootProperties.append((label: "childx\(family)", type: "Childx\(family)"))
+			rootProperties.append((label: "loopBuilderx\(family)", type: "Instantiator<Loopx\(family)>"))
+			families += """
+			@Instantiable public final class Childx\(family): Instantiable {
+			    @Instantiated let loopBuilderx\(family): Instantiator<Loopx\(family)>
+			    @Received(fulfilledByDependencyNamed: "loopBuilderx\(family)", ofType: Instantiator<Loopx\(family)>.self) let loopBuilderAliasx\(family): Instantiator<Loopx\(family)>
+			    public init(loopBuilderx\(family): Instantiator<Loopx\(family)>, loopBuilderAliasx\(family): Instantiator<Loopx\(family)>) { self.loopBuilderx\(family) = loopBuilderx\(family); self.loopBuilderAliasx\(family) = loopBuilderAliasx\(family) }
+			}
+			@Instantiable public final class Loopx\(family): Instantiable {
+			    @Instantiated let childBuilderx\(family): Instantiator<Childx\(family)>
+			    @Received(onlyIfAvailable: true) let loopBuilderAliasx\(family): Instantiator<Loopx\(family)>?
+			    public init(childBuilderx\(family): Instantiator<Childx\(family)>, loopBuilderAliasx\(family): Instantiator<Loopx\(family)>?) { self.childBuilderx\(family) = childBuilderx\(family); self.loopBuilderAliasx\(family) = loopBuilderAliasx\(family) }
+			}
+
+			"""
+		}
+		return Self.root(holding: rootProperties) + families
+	}
+
 	/// A root that builds `count` families of a cycle `Screen -> Flow -> Detail -> Screen`, whose `Flow` forwards
 	/// `mark: Mark?` and whose `Detail` receives `mark: Stamp?` only if available. Each `Detail` builds its `Screen` as the
 	/// root's property of it, so its call closes the cycle on the root's place.

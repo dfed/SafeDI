@@ -1344,11 +1344,29 @@ struct NodeRecords: Sendable {
 			}
 			return nearest
 		}
+		// The receives of each type of a label under that same label, found in one pass over the type's properties the first
+		// time an alias of the type with a followed label is asked about.
+		var receivesOfOwnLabelByType = [TypeID: Set<Property>]()
 		// A receive of a label under that same label (`fulfilledByDependencyNamed:` its own label) declares nothing new: a
 		// cycle that builds its type again hands the function what that receive reads from above, as 2.4.5 does, so it is
 		// no nearest declaration of the label.
 		func followedProperty(of declaration: DeclarationID) -> Property? {
-			guard let property = world.property(of: declaration), followedLabels.contains(property.label), world.kind(of: declaration) != .alias || Self.renamedProperty(of: declaration, in: world)?.label != property.label else { return nil }
+			guard let property = world.property(of: declaration), followedLabels.contains(property.label) else { return nil }
+			guard world.kind(of: declaration) == .alias else { return property }
+			let scope = world.scope(of: declaration)
+			let receivesOfOwnLabel: Set<Property>
+			if let found = receivesOfOwnLabelByType[scope.concreteTypeID] {
+				receivesOfOwnLabel = found
+			} else {
+				var found = Set<Property>()
+				for case let .aliased(aliasProperty, fulfillingProperty, _, _, _) in scope.propertiesToGenerate where fulfillingProperty.label == aliasProperty.label {
+					found.insert(aliasProperty)
+				}
+				GenerationWork.record(scope.propertiesToGenerate.count + 1, by: .findingReceivesOfOwnLabel)
+				receivesOfOwnLabelByType[scope.concreteTypeID] = found
+				receivesOfOwnLabel = found
+			}
+			guard !receivesOfOwnLabel.contains(property) else { return nil }
 			return property
 		}
 		func walkFromTheRoot() throws {
@@ -3109,7 +3127,9 @@ struct NodeRecords: Sendable {
 				// and the function of the member it renames binds it at its own top. So is a member's own entry under a label
 				// other than its own, the rename of it that its function binds the same way.
 				func leavingRenamesOut(_ madeAgain: [(member: DeclarationID, rebound: Property)], of declaration: DeclarationID) -> [(member: DeclarationID, rebound: Property)] {
-					world.isMockWorld ? madeAgain : madeAgain.filter { kinds[Int($0.member)] != .rename && !($0.member == declaration && $0.rebound.label != world.property(of: declaration)?.label) }
+					guard !world.isMockWorld else { return madeAgain }
+					GenerationWork.record(madeAgain.count + 1, by: .leavingRenamesOutOfMatesMadeAgain)
+					return madeAgain.filter { kinds[Int($0.member)] != .rename && !($0.member == declaration && $0.rebound.label != world.property(of: declaration)?.label) }
 				}
 				for entry in entries[Int(parent)] {
 					switch entry {

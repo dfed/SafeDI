@@ -577,6 +577,15 @@ public struct GenerationWork: Sendable {
 		/// call answers (`NodeRecords`' `joiningLabelsNoCallAnswers(to:of:in:)`): once per variant, through the per-variant
 		/// cache of `cycleParameters(of:)`, each label received only if available that the variant's tree reads from above it.
 		case joiningCycleLabelsNoCallAnswers
+		/// Finding the receives of a type of a label under that same label (`fulfilledByDependencyNamed:` its own label), which
+		/// declare nothing new to the nearest declarations a cycle's function reads (`NodeRecords`' `followedProperty(of:)`):
+		/// one element per property of each type one of whose aliases has a label a cycle follows, plus one, once per type
+		/// and world.
+		case findingReceivesOfOwnLabel
+		/// Leaving the renames out of what a production call of a loop member makes again (`NodeRecords`'
+		/// `leavingRenamesOut(_:of:)`): one element per member made again that the call's labels pass, plus one, for each
+		/// placed member of a loop of a body built two ways.
+		case leavingRenamesOutOfMatesMadeAgain
 		/// Gathering what the calls inside a filled call's fills refer to by name of its fills and dispatchers
 		/// (`FillReferences.of(call:fills:dispatchers:in:memo:)`): one element per declaration of a fill's tree
 		/// visited, inside a `@Sendable` function or outside one, for each filled call whose records are made.
