@@ -1,3 +1,4 @@
+import Foundation // R162HACK
 // Distributed under the MIT License
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -812,9 +813,18 @@ struct NodeRecords: Sendable {
 					for level in lackedByLevel.keys where enteredSlots.mayBeEnteredLeftOutByDeclaration[Int(level)] {
 						madeMockLoopLevels.plainStructLevelsMayBeEnteredLeftOut.insert(level)
 					}
-					let homesLacked = Set(lackedByLevel.keys.flatMap { level in
+					var homesLacked = Set(lackedByLevel.keys.flatMap { level in
 						madeMockLoopLevels.loopLevelsByMember.compactMap { member, memberLevels in memberLevels.contains(level) ? madeMockLoopLevels.homeLevelByMember[member] : nil }
 					})
+					if ProcessInfo.processInfo.environment["R162HACK"] != nil {
+						for (member, memberLevels) in madeMockLoopLevels.loopLevelsByMember {
+							guard let home = madeMockLoopLevels.homeLevelByMember[member], madeMockLoopLevels.plainStructByLevel[home] != nil else { continue }
+							for level in memberLevels where level != world.rootDeclaration && level != home && enteredSlots.mayBeEnteredLeftOutByDeclaration[Int(level)] {
+								madeMockLoopLevels.plainStructLevelsMayBeEnteredLeftOut.insert(level)
+								homesLacked.insert(home)
+							}
+						}
+					}
 					for home in homesLacked {
 						guard var plainStruct = madeMockLoopLevels.plainStructByLevel[home] else { continue }
 						plainStruct.fields = plainStruct.fields.map { field in
@@ -3011,6 +3021,7 @@ struct NodeRecords: Sendable {
 					}
 				}
 				receivedFunctionRebindingsByBody[closer.parent, default: [:]][closer.declaration] = rebindings
+				if ProcessInfo.processInfo.environment["R162DBG"] != nil { FileHandle.standardError.write("DBG closer decl=\(closer.declaration) parent=\(closer.parent) callee=\(closer.callee) taking=\(mockLoopLevels.takingLevel.contains(closer.declaration)) arg=\(String(describing: world.isMockWorld ? Self.mockLoopLevelArgument(of: closer.declaration, variant: closer.callee, in: world, loopsOfBuilders: world.loopsOfBuilders, levels: mockLoopLevels)?.parameterName : nil))\n".data(using: .utf8)!) }
 				if world.isMockWorld, mockLoopLevels.takingLevel.contains(closer.declaration), Self.mockLoopLevelArgument(of: closer.declaration, variant: closer.callee, in: world, loopsOfBuilders: world.loopsOfBuilders, levels: mockLoopLevels) == nil {
 					receivedFunctionsTakingNoLevelByBody[closer.parent, default: []].insert(closer.declaration)
 				}
@@ -3024,6 +3035,7 @@ struct NodeRecords: Sendable {
 				// Each call of a member of the body's loops: what it makes again whose label its call passes, and its variant
 				// where the body places it.
 				var callsByDeclaration = [DeclarationID: (madeAgain: [(member: DeclarationID, rebound: Property)], placed: VariantID?)]()
+				var closedOnByDeclaration = [DeclarationID: VariantID]()
 				var members = [DeclarationID]()
 				for entry in entries[Int(parent)] {
 					switch entry {
@@ -3057,6 +3069,7 @@ struct NodeRecords: Sendable {
 							madeAgain = zip(world.madeAgain(of: callee), world.madeAgainProperties(of: callee)).filter { labels.contains($0.1.label) }.map { (member: $0.0, rebound: $0.1) }
 						}
 						callsByDeclaration[declaration] = (madeAgain, nil)
+						closedOnByDeclaration[declaration] = callee
 						if !madeAgain.isEmpty {
 							members.append(declaration)
 						}
@@ -3099,7 +3112,8 @@ struct NodeRecords: Sendable {
 					let callsFunctionTakingMates = takesLevel && call.placed.flatMap { placed in
 						cycleVariantIndex[Int(placed)] == nil ? cycleVariantsByConcreteType[world.scope(of: declaration).instantiable.concreteInstantiable]?.first : nil
 					}.map { !mockLoopLevels.takingLevel.contains(world.declaration(of: $0)) } ?? false
-					let madeAgain = takesLevel && !callsFunctionTakingMates ? [] : call.madeAgain
+					let closesOnFunctionTakingMates = ProcessInfo.processInfo.environment["R162FIX6"] != nil && takesLevel && call.placed == nil && closedOnByDeclaration[declaration].map { Self.mockLoopLevelArgument(of: declaration, variant: $0, in: world, loopsOfBuilders: world.loopsOfBuilders, levels: mockLoopLevels) == nil } == true
+					let madeAgain = takesLevel && !callsFunctionTakingMates && !closesOnFunctionTakingMates ? [] : call.madeAgain
 					// A mate the body wraps through no `_received` function of its own, which the root's body wraps through one,
 					// is made again through the root's: its own function can take its own wrapper as a parameter, which a
 					// rebinding of it would have nothing to pass for, where today's tree calls the root's function, which makes
@@ -3125,6 +3139,13 @@ struct NodeRecords: Sendable {
 								rebindings[index].passedArguments = Self.mockLoopRebindingArguments(of: member, level: levelArgument, readingLevelAs: levelArgument.value, reboundIn: declaration, in: world, levels: mockLoopLevels, slots: enteredSlots)
 							}
 						}
+						for (index, (member, _)) in madeAgain.enumerated() where closesOnFunctionTakingMates && member != declaration && receivedFunctionNames[parent]?[member] != nil {
+							var arguments = Self.mockCallArguments(to: member, labeled: rebindings[index].property.label, from: .body(of: parentDeclaration, slots: enteredSlots), bodyValues: [], in: world).passed
+							if let levelArgument = Self.mockLoopLevelArgument(of: member, variant: callsByDeclaration[member]?.placed, in: world, loopsOfBuilders: world.loopsOfBuilders, levels: mockLoopLevels) {
+								arguments.append(PassedArgument(parameterName: levelArgument.parameterName, type: levelArgument.type, value: levelArgument.value.resolvingHandedToChildrenByPlacingBody(to: Self.mockOverridesOfChildren(of: parentDeclaration, in: world, slots: enteredSlots)), staysOutsideSendableFunctions: levelArgument.staysOutsideSendableFunctions))
+							}
+							rebindings[index].passedArguments = arguments
+						}
 						for (index, (member, _)) in madeAgain.enumerated() where receivedFunctionNames[parent]?[member] == nil || member == declaration {
 							let label = rebindings[index].property.label
 							let closing = Self.mockArgumentsOfCallClosingOn(member, labeled: label, from: parentDeclaration, in: world, levels: mockLoopLevels, slots: enteredSlots)
@@ -3134,6 +3155,10 @@ struct NodeRecords: Sendable {
 						}
 					}
 					receivedFunctionRebindingsByBody[parent, default: [:]][declaration] = rebindings
+					if ProcessInfo.processInfo.environment["R162DBG"] != nil { FileHandle.standardError.write("DBG wrap parent=\(parent) decl=\(declaration) placed=\(String(describing: call.placed)) taking=\(mockLoopLevels.takingLevel.contains(declaration)) arg=\(String(describing: world.isMockWorld ? Self.mockLoopLevelArgument(of: declaration, variant: call.placed, in: world, loopsOfBuilders: world.loopsOfBuilders, levels: mockLoopLevels)?.parameterName : nil))\n".data(using: .utf8)!) }
+					if ProcessInfo.processInfo.environment["R162FIX6"] != nil, world.isMockWorld, mockLoopLevels.takingLevel.contains(declaration), Self.mockLoopLevelArgument(of: declaration, variant: call.placed ?? closedOnByDeclaration[declaration], in: world, loopsOfBuilders: world.loopsOfBuilders, levels: mockLoopLevels) == nil {
+						receivedFunctionsTakingNoLevelByBody[parent, default: []].insert(declaration)
+					}
 				}
 			}
 		}
@@ -3388,7 +3413,7 @@ struct NodeRecords: Sendable {
 				}
 				// A mock's call of a member of a loop of builders hands the member's function its level's overrides, as a call
 				// that closes a cycle on it does.
-				if enteredSlots != nil, case var .closer(call) = record, let level = Self.mockCloserLevelArgument(closingOn: world.declaration(of: callee), variant: callee, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) ?? Self.mockCarriedLevelArgument(recordMaker.carriedLoopLevelByDeclaration[world.declaration(of: callee)]?.argument, handedBy: world.declaration(of: variant), in: world, slots: enteredSlots) {
+				if enteredSlots != nil, case var .closer(call) = record, let level = Self.mockCloserLevelArgument(closingOn: world.declaration(of: callee), variant: callee, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) ?? Self.r162RootOnlyMemberArgument(of: world.declaration(of: callee), closedFrom: world.declaration(of: variant), carried: recordMaker.carriedLoopLevelByDeclaration[world.declaration(of: callee)]?.argument, in: world, levels: mockLoopLevels, slots: enteredSlots) ?? Self.r162CarrierStructArgument(recordMaker.carriedLoopLevelByDeclaration[world.declaration(of: callee)], handedBy: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) ?? Self.mockCarriedLevelArgument(recordMaker.carriedLoopLevelByDeclaration[world.declaration(of: callee)]?.argument, handedBy: world.declaration(of: variant), in: world, slots: enteredSlots) {
 					call.passedArguments.append(level)
 					record = .closer(call)
 				}
@@ -3458,7 +3483,7 @@ struct NodeRecords: Sendable {
 				// A mock's call that closes a cycle on a member of a loop of builders hands the member's function the level
 				// that function was handed, which the bodies around the call take under the same name: a closer is no level
 				// of the member (`mockLoopLevelsByMember(ofComponent:in:)`).
-				if enteredSlots != nil, case var .closer(record) = closer, let level = Self.mockCloserLevelArgument(closingOn: closedOnDeclaration, variant: callee, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) ?? Self.mockCarriedLevelArgument(recordMaker.carriedLoopLevelByDeclaration[closedOnDeclaration]?.argument, handedBy: world.declaration(of: variant), in: world, slots: enteredSlots) {
+				if enteredSlots != nil, case var .closer(record) = closer, let level = Self.mockCloserLevelArgument(closingOn: closedOnDeclaration, variant: callee, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) ?? Self.r162RootOnlyMemberArgument(of: closedOnDeclaration, closedFrom: world.declaration(of: variant), carried: recordMaker.carriedLoopLevelByDeclaration[closedOnDeclaration]?.argument, in: world, levels: mockLoopLevels, slots: enteredSlots) ?? Self.r162CarrierStructArgument(recordMaker.carriedLoopLevelByDeclaration[closedOnDeclaration], handedBy: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) ?? Self.mockCarriedLevelArgument(recordMaker.carriedLoopLevelByDeclaration[closedOnDeclaration]?.argument, handedBy: world.declaration(of: variant), in: world, slots: enteredSlots) {
 					record.passedArguments.append(level)
 					closer = .closer(record)
 				}
@@ -3591,7 +3616,8 @@ struct NodeRecords: Sendable {
 				if let levelValue {
 					record = Self.mockLoopRecord(record, handingLevelValue: levelValue, of: world.declaration(of: callee), levels: mockLoopLevels)
 				}
-				record = Self.mockLoopPlaceCarriedLevelValue(record, carrier: recordMaker.carriedLoopLevelByDeclaration[world.declaration(of: callee)], placedBy: world.declaration(of: variant), levels: mockLoopLevels)
+				if ProcessInfo.processInfo.environment["R162DBG"] != nil, case let .built(b) = record, let a = b.passedArguments.first(where: { $0.parameterName.hasSuffix("loopConfiguration") }) { FileHandle.standardError.write("DBG place body=\(world.property(of: world.declaration(of: variant))?.label ?? "root")#\(world.declaration(of: variant)) callee=\(world.property(of: world.declaration(of: callee))?.label ?? "?")#\(world.declaration(of: callee)) value=\(a.value) carrier=\(recordMaker.carriedLoopLevelByDeclaration[world.declaration(of: callee)] != nil)\n".data(using: .utf8)!) }
+				record = Self.mockLoopPlaceCarriedLevelValue(record, carrier: recordMaker.carriedLoopLevelByDeclaration[world.declaration(of: callee)], placedBy: world.declaration(of: variant), in: world, levels: mockLoopLevels)
 				if let placeLevelValue = Self.mockLoopPlaceLevelValue(of: world.declaration(of: callee), placedBy: world.declaration(of: variant), carriedLevel: recordMaker.carriedLoopLevelByDeclaration[world.declaration(of: variant)]?.argument, in: world, levels: mockLoopLevels) {
 					record = Self.mockLoopRecord(record, handingPlaceLevelValue: placeLevelValue.value, replacingOnlyHandedOverrides: placeLevelValue.replacesOnlyHandedOverrides, of: world.declaration(of: callee), levels: mockLoopLevels)
 				}
@@ -3883,7 +3909,7 @@ struct NodeRecords: Sendable {
 				// again by the `_received` function that calls it (`receivedFunctionRebindingsByBody`).
 				labelsTakenAsParameters: isBuiltTwoWays && cycleVariantIndex[Int(variant)] != nil && !world.isMockWorld && makesMatesAgain(variant) ? Set(twoWaysParameters(of: variant).map(\.property.label)) : [],
 				rebindingCalls: try rebindingCalls(of: variant),
-				rebindingCallsTakingNoLevel: parentByVariant[variant].flatMap { receivedFunctionsTakingNoLevelByBody[$0] } ?? [],
+				rebindingCallsTakingNoLevel: { let r = parentByVariant[variant].flatMap { receivedFunctionsTakingNoLevelByBody[$0] } ?? []; if ProcessInfo.processInfo.environment["R162DBG"] != nil { FileHandle.standardError.write("DBG place variant=\(variant) decl=\(declaration) parent=\(String(describing: parentByVariant[variant])) noLevel=\(r) rebindingCalls=\(((try? rebindingCalls(of: variant)) ?? [:]).keys.sorted())\n".data(using: .utf8)!) }; return r }(),
 				callCycleArguments: (isBuiltTwoWays
 					? Self.cycleArguments(of: entryParameters, lazilyInstantiatedInstanceProperties: answeringDeclarations.lazilyInstantiatedInstanceProperties(readBy: variant))
 					: receivedFunction == nil ? callArguments : []).filter { $0.label != ownLabel } + structsTaken.map(Self.structRead),
