@@ -113,6 +113,40 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func typeFacts_foldsSendableFunctionsBeneathFillsInWorkLinearInCalls_whenFillsNestCallsOfSeamsDeep() async throws {
+		// `Root` calls `Seam0`, whose place `Impl0` fills by calling `Seam1`, and so on, n calls deep, each place built in a
+		// `SendableInstantiator`: every node beneath the first fill is beneath a fill and inside a `@Sendable` function, and
+		// the fold enters each node at most twice, so its work grows with the calls. A fold per fill, or per path, would grow
+		// with n².
+		var work = [Int]()
+		for depth in [8, 32] {
+			var core = [String]()
+			var app = [String]()
+			for index in 0..<depth {
+				core.append("public protocol Place\(index) {}")
+				core.append(seamFixtureType(named: "Seam\(index)", isSeam: true, declarations: ["@Instantiated let place\(index): SendableInstantiator<any Place\(index)>"]))
+				let declarations = index + 1 < depth ? ["@Instantiated let seam\(index + 1): Seam\(index + 1)"] : []
+				app.append(SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Impl\(index)", fulfilling: "Place\(index)", declarations: declarations))
+			}
+			app.append(seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let seam0: Seam0"]))
+			let modules = SafeDIToolSeamBuilderParameterTests.modules(feature: core, app: app)
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			continuation.finish()
+			var count = 0
+			for await step in stream where step.step == .foldingSendableFunctionsBeneathFills {
+				count += step.elementCount
+			}
+			work.append(count)
+		}
+		// Each call adds its fill edge and the two edges beneath it, but the deepest: the fold grows with the calls.
+		#expect(work == [22, 94])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func typeFacts_marksNodeSendable_whenFillBuildsFunctionCycleClosedInsideSendableInstantiatorRefersTo() async throws {
 		// `Desk`'s fill of `parcel` builds `Alpha` through a plain `alphaBuilder`, whose function a cycle closing inside
 		// `Beta`'s `SendableInstantiator` refers to, which makes it `@Sendable`: the edge into `Alpha` opens no `@Sendable`
