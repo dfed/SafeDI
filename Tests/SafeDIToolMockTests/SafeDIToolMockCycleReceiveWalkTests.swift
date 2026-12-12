@@ -986,6 +986,271 @@ struct SafeDIToolMockCycleReceiveWalkTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesOverriddenWrapperToTypeBuiltBeneathItsOwnSendableBuilder_whenTheTypeIsAlsoBuiltBeneathTheLabelBeingBuilt() async throws {
+		// `Order`'s mock builds `Basket` beneath its own lazy `basket`, where the mock root's `order` override declares the
+		// lazy `order` `Basket` receives only if available, and again beneath `Courier`'s lazy `order` being built, which
+		// hides it. The two calls land on two variants of `Basket` that one function serves, inside `courierBuilder`'s
+		// `@Sendable` closure: the function takes the wrapper, the mock root passes its own and the hidden call `nil`, as
+		// 2.4.5's mock does, and no `@Sendable` closure captures the wrapper.
+		let fixture = [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Shop: Instantiable, @unchecked Sendable {
+			    public init(orderBuilder: Instantiator<Order>, shelf: Shelf, basket: LazilyInstantiated<Basket>) {
+			        self.orderBuilder = orderBuilder
+			        self.shelf = shelf
+			        self.basket = basket
+			    }
+			    @Instantiated let orderBuilder: Instantiator<Order>
+			    @Instantiated let shelf: Shelf
+			    @Instantiated let basket: LazilyInstantiated<Basket>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Shelf: Instantiable, @unchecked Sendable {
+			    public init(orderBuilder: Instantiator<Order>?) {
+			        self.orderBuilder = orderBuilder
+			    }
+			    @Received(onlyIfAvailable: true) let orderBuilder: Instantiator<Order>?
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class Order: Instantiable, @unchecked Sendable {
+			    public init(basket: LazilyInstantiated<Basket>) {
+			        self.basket = basket
+			    }
+			    @Instantiated let basket: LazilyInstantiated<Basket>
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class Basket: Instantiable, @unchecked Sendable {
+			    public init(courierBuilder: SendableInstantiator<Courier>, order: LazilyInstantiated<Order>?) {
+			        self.courierBuilder = courierBuilder
+			        self.order = order
+			    }
+			    @Instantiated let courierBuilder: SendableInstantiator<Courier>
+			    @Received(onlyIfAvailable: true) let order: LazilyInstantiated<Order>?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Courier: Instantiable, @unchecked Sendable {
+			    public init(order: LazilyInstantiated<Order>, basket: Basket?) {
+			        self.order = order
+			        self.basket = basket
+			    }
+			    @Instantiated let order: LazilyInstantiated<Order>
+			    @Received(onlyIfAvailable: true) let basket: Basket?
+			}
+			""",
+			"""
+			public func orderReachesBaskets() -> String {
+			    let given = Order.mock()
+			    let order = Order.mock(safeDIOverrides: .init(order: given))
+			    let basket = order.basket.instance
+			    let beneathOverride = basket.order?.instance === given
+			    let beneathCourier = basket.courierBuilder.instantiate().order.instance.basket.instance.order == nil
+			    return "\\(beneathOverride) \\(beneathCourier)"
+			}
+			""",
+		]
+		// The world's capture fold (`WorldCaptureFold`) finds a capture of the override inside `courierBuilder`'s function,
+		// which the tree's check clears: the fold does not see `Courier`'s `order` being built hide the override. The fold
+		// is the side that is wrong, as this test's compile of the mock and its probe show: no `@Sendable` function captures
+		// the wrapper, as 2.4.5's mock captures none. The oracle records the same issue before this mock was fixed. The
+		// fold's fix deletes this known issue, which fails once the oracle no longer records it.
+		var outputFilesToDelete = [URL]()
+		var recordedOutput: TestOutput?
+		try await withKnownIssue("The world's capture fold finds a capture the tree's check clears") {
+			recordedOutput = try await executeSafeDIToolTest(
+				swiftFileContent: fixture,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &outputFilesToDelete,
+			)
+		} matching: { issue in
+			issue.comments.contains { $0.rawValue == "The fold clears the Sendable capture check of the mock of Order, whose world finds a capture" }
+		}
+		filesToDelete += outputFilesToDelete
+		let output = try #require(recordedOutput)
+		#expect(output.mockFiles["Order+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Order {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            basket: Basket.SafeDIMockConfiguration = .init(),
+		            order: Order? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                basket: basket
+		            )
+		            self.order = order
+		        }
+
+		        var basket: Basket.SafeDIMockConfiguration { __safeDI_storage.basket }
+		        let order: Order?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                basket: Basket.SafeDIMockConfiguration
+		            ) {
+		                self.basket = basket
+		            }
+
+		            let basket: Basket.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Order {
+		        let order: Order? = safeDIOverrides.order
+		        let order_lazilyInstantiated = order.map { instance in LazilyInstantiated<Order> { instance } }
+		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		        }
+		        nonisolated final class __safeDI_Place: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: found.configuration, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        @Sendable nonisolated func __safeDI_basket(order_lazilyInstantiated: LazilyInstantiated<Order>?, __safeDI_entered: __safeDI_Entered<Basket.SafeDIMockConfiguration>) -> Basket {
+		            let courierBuilder = SendableInstantiator<Courier> { __safeDI_courierBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.courierBuilder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(courierBuilder, order_lazilyInstantiated) } else { Basket(courierBuilder: courierBuilder, order: order_lazilyInstantiated) }
+		        }
+		        @Sendable nonisolated func __safeDI_courierBuilder(__safeDI_entered: __safeDI_Entered<Courier.SafeDIMockConfiguration>) -> Courier {
+		            let order = LazilyInstantiated<Order> { __safeDI_order(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.order)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(order, nil) } else { Courier(order: order, basket: nil) }
+		        }
+		        @Sendable nonisolated func __safeDI_order(__safeDI_entered: __safeDI_Entered<Order.SafeDIMockConfiguration>) -> Order {
+		            let basket = LazilyInstantiated<Basket> {
+		                __safeDI_basket(order_lazilyInstantiated: nil, __safeDI_entered: __safeDI_entered.entering(0, Basket.SafeDIMockConfiguration()))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(basket) } else { Order(basket: basket) }
+		        }
+		        let basket = LazilyInstantiated<Basket> {
+		            __safeDI_basket(order_lazilyInstantiated: order_lazilyInstantiated, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.basket))
+		        }
+		        return Order(basket: basket)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Order {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            _ safeDIBuilder: (@Sendable (LazilyInstantiated<Basket>) -> Order)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (LazilyInstantiated<Basket>) -> Order)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                safeDIBuilder: (@Sendable (LazilyInstantiated<Basket>) -> Order)?
+		            ) {
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let safeDIBuilder: (@Sendable (LazilyInstantiated<Basket>) -> Order)?
+		        }
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Order+SafeDIMock.swift"] ?? "")")
+		let fixtureFiles = Dictionary(uniqueKeysWithValues: fixture.enumerated().map { ("File\($0.offset).swift", $0.element) })
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			probes: [DifferentialValueProbe("orderReachesBaskets()")],
+			filesToDelete: &filesToDelete,
+		)
+		if compileVerificationIsEnabled {
+			#expect(description == "probe orderReachesBaskets()\nString \"true true\"\n")
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

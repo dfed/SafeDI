@@ -279,18 +279,33 @@ extension TypeKeyLayout {
 			case let .built(child):
 				// A place that declares only its function makes no call of it: what its function takes as cycle parameters, the
 				// functions that call it pass.
-				for label in reads[child] where bodies[child].record?.declaresOnlyItsFunction != true || !bodies[child].cycleParameterLabels.contains(label) {
+				// A cycle parameter the call passes `nil` reads nothing above the call, as a closer's does: a place built
+				// beneath the scope that hides the label and a place closing on the function both read none of it, so they
+				// stay alike.
+				let childCallSiteReads = callSiteReads(ofCallOf: child, at: index, inBody: body)
+				let labelsPassedNilHere = Self.cycleParametersPassedNil(to: bodies[child], by: childCallSiteReads)
+				for label in reads[child] where (bodies[child].record?.declaresOnlyItsFunction != true || !bodies[child].cycleParameterLabels.contains(label)) && !labelsPassedNilHere.contains(label) {
 					add(label)
 				}
-				for argument in callSiteReads(ofCallOf: child, at: index, inBody: body) {
+				for argument in childCallSiteReads where argument.source != .nil {
 					add(argument.label)
 				}
 			case let .inline(record):
 				record.constructionReads.forEach { add($0.label) }
 			case let .closer(record, target):
 				if record.targetVariant == nil {
-					record.callSiteReads.forEach { add($0.label) }
-					reads[target].forEach { add($0) }
+					// An argument the closing call passes `nil` reads nothing above the call, and the target's read of that cycle
+					// parameter is the argument's: a closer beneath the scope that hides the label reads none of it, so a body
+					// whose own `@Sendable` builder holds the closer captures no value it may not
+					// (`mock_passesOverriddenWrapperToTypeBuiltBeneathItsOwnSendableBuilder_…`: `Basket`'s closer beneath
+					// `Courier`'s `order` being built).
+					for argument in record.callSiteReads where argument.source != .nil {
+						add(argument.label)
+					}
+					let labelsPassedNilHere = Self.cycleParametersPassedNil(to: bodies[target], by: record.callSiteReads)
+					for label in reads[target] where !labelsPassedNilHere.contains(label) {
+						add(label)
+					}
 				} else {
 					// A call of a variant of the per-type plan stands where today's tree builds the child or closes the cycle;
 					// it reads what the variant's body reads, in the body's order, as a built child does. A call of the body's
@@ -318,6 +333,12 @@ extension TypeKeyLayout {
 		}
 		variantCallSiteReads.forEach { add($0) }
 		return list.filter { !bodies[body].forwardedLabels.contains($0) }
+	}
+
+	/// The cycle parameters of `view` that `callSiteReads`, the reads of one call of it, pass `nil`: once per call, linear
+	/// in the call's arguments.
+	static func cycleParametersPassedNil(to view: Body, by callSiteReads: [PlaceRead]) -> Set<String> {
+		Set(callSiteReads.lazy.filter { $0.source == .nil && view.cycleParameterLabels.contains($0.argumentLabel) }.map(\.argumentLabel))
 	}
 
 	/// Where the reads `readsOfBody` lists escape `body`: a label a rename reads before a binding of it keeps the value
@@ -356,7 +377,7 @@ extension TypeKeyLayout {
 				for (label, value) in escapingReads[child].sorted(by: { $0.key < $1.key }) where !passedNil.contains(label) {
 					note(label, value)
 				}
-				for argument in callSiteReads(ofCallOf: child, at: index, inBody: body) {
+				for argument in callSiteReads(ofCallOf: child, at: index, inBody: body) where argument.source != .nil {
 					note(argument.label, pathValue(of: argument, inBody: body, before: index))
 				}
 			case let .inline(record):
@@ -364,7 +385,7 @@ extension TypeKeyLayout {
 					note(argument.label, pathValue(of: argument, inBody: body, before: index))
 				}
 			case let .closer(record, _):
-				for argument in record.callSiteReads {
+				for argument in record.callSiteReads where argument.source != .nil {
 					note(argument.label, pathValue(of: argument, inBody: body, before: index))
 				}
 			case let .alias(record):
