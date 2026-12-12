@@ -2681,6 +2681,12 @@ enum GraphFuzzerGenerator {
 	/// as capturing nothing; on in the draw's own rolls, which generate and compile `NilRoot`'s code.
 	@TaskLocal static var drawsCallPassingNilToSendableCycleFunction = false
 
+	/// Whether a graph may gain `OutTop`'s tree (`addingNodeBeneathEdgeConfigurationsLeaveOut`). Off in the corpora, whose
+	/// graphs drew no `OutTop` until a node built only beneath an edge the configurations leave out, whose type another node
+	/// configured, took no override its parent was not handed; on in the draw's own rolls, which lay `OutTop`'s mock out and
+	/// compare its values.
+	@TaskLocal static var drawsNodeBeneathEdgeConfigurationsLeaveOut = false
+
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
 	///   default-valued parameters of a type's initializer, and the parameters of an extension's `instantiate(…)`,
@@ -3150,6 +3156,7 @@ enum GraphFuzzerGenerator {
 			sendableChildWithDefaultRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sendableChildWithDefaultRandomSeedMask)
 			namedCyclePollRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.namedCyclePollRandomSeedMask)
 			nilCycleCallRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nilCycleCallRandomSeedMask)
+			leftOutEdgeRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.leftOutEdgeRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3267,6 +3274,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingSendableAutoclosureBeneathNamedCycle(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingCallPassingNilToSendableCycleFunction(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingNodeBeneathEdgeConfigurationsLeaveOut(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3845,6 +3854,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingCallPassingNilToSendableCycleFunction`'s choices: whether a graph gains `NilRoot`'s tree, and
 		/// every shape of it.
 		private var nilCycleCallRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingNodeBeneathEdgeConfigurationsLeaveOut`'s choices: whether a graph gains `OutTop`'s tree, and
+		/// every shape of it.
+		private var leftOutEdgeRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -9924,6 +9936,51 @@ enum GraphFuzzerGenerator {
 
 		/// "NilCycle" in ASCII.
 		private static let nilCycleCallRandomSeedMask: UInt64 = 0x4E696C4379636C65
+
+		// MARK: A node beneath an edge the configurations leave out whose type another node configures
+
+		/// The base corpus's draw of a node built only beneath an edge the mock configurations leave out, whose type a node
+		/// the mock's overrides reach is built as too. `OutTop` (`generateMock: true`) builds `OutMid`, which builds
+		/// `OutLoop` and `OutLeaf`; `OutLoop` builds `OutTop` again through an `Instantiator`, closing the cycle, and
+		/// `OutHolder`, which builds another `OutLeaf` under its own label. The types' names put the cycle's edge the
+		/// configurations leave out between `OutMid` and `OutLoop`, so `OutTop.mock()`'s overrides reach `OutMid`'s `OutLeaf`
+		/// and no configuration reaches `OutHolder`'s, which the walk builds with no override. Each edge but the one that
+		/// closes the cycle is a value or an `Instantiator`, and each type's properties are in an order of their own.
+		/// `leftOutEdgeRandom` draws only for this pass, after every other, and only in the base corpus's graphs of types
+		/// that are not `Sendable`.
+		private mutating func addingNodeBeneathEdgeConfigurationsLeaveOut(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability == .nonSendable, leftOutEdgeRandom.percentChance(10), GraphFuzzerGenerator.drawsNodeBeneathEdgeConfigurationsLeaveOut else { return declarations }
+			var declarations = declarations
+			let prefix = prefix
+			func append(_ name: String, arguments: [String] = [], _ properties: [PropertyDeclaration]) {
+				var properties = properties
+				// Each type's properties in an order of their own, so that no order the walk relies on is always drawn.
+				for index in properties.indices.reversed() {
+					properties.swapAt(index, leftOutEdgeRandom.integer(in: 0...index))
+				}
+				declarations.append(TypeDeclaration(name: "\(prefix)\(name)", instantiableArguments: arguments, properties: properties, declaresHelperTypes: false))
+			}
+			func built(_ name: String, label: String, byBuilder: Bool) -> PropertyDeclaration {
+				byBuilder
+					? PropertyDeclaration(attribute: "@Instantiated", label: "\(label)Builder", type: "Instantiator<\(prefix)\(name)>")
+					: PropertyDeclaration(attribute: "@Instantiated", label: label, type: "\(prefix)\(name)")
+			}
+			append("OutTop", arguments: ["generateMock: true"], [built("OutMid", label: "outMid", byBuilder: leftOutEdgeRandom.percentChance(50))])
+			append("OutMid", [
+				built("OutLoop", label: "outLoop", byBuilder: leftOutEdgeRandom.percentChance(50)),
+				built("OutLeaf", label: "outLeaf", byBuilder: leftOutEdgeRandom.percentChance(50)),
+			])
+			append("OutLoop", [
+				built("OutTop", label: "outTop", byBuilder: true),
+				built("OutHolder", label: "outHolder", byBuilder: leftOutEdgeRandom.percentChance(50)),
+			])
+			append("OutHolder", [built("OutLeaf", label: "innerOutLeaf", byBuilder: leftOutEdgeRandom.percentChance(80))])
+			append("OutLeaf", [])
+			return declarations
+		}
+
+		/// "LeftOutE" in ASCII.
+		private static let leftOutEdgeRandomSeedMask: UInt64 = 0x4C6566744F757445
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
