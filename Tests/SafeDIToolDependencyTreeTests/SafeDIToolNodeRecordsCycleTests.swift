@@ -2914,7 +2914,8 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	/// `Page` receives `cardBuilder` and builds `Hub`, which makes `Card` and, behind an erased builder, `Panel`, which
 	/// makes `Page` again; `Card` receives `pageBuilder` only if available as an alias. `Page`'s function takes
 	/// `cardBuilder`, and the call that makes `Card` again at the root goes through `Card`'s `_received` function, which
-	/// passes no `cardBuilder`: that call reads nothing of the place's parameter, so the root lays out.
+	/// passes no `cardBuilder`: that call reads nothing of the place's parameter, so the root lays out. `Panel`'s call,
+	/// which closes on the root's `pageBuilder`, makes `Page` again through the root body's `_received` function.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootFromNodeRecords_whenCallMakingLoopMemberAgainPassesNoLabelItsPlaceTakes() async throws {

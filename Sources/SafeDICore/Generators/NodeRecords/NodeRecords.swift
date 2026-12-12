@@ -3164,12 +3164,13 @@ struct NodeRecords: Sendable {
 			guard !twoWaysCallerHandsAnotherDeclaration else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 		}
 		func wrapMatesMadeAgainThroughReceivedFunctions() throws {
+			var twoWaysLoopBodies = [TwoWaysLoopBody]()
 			for parent in [world.rootVariant] + postOrder where isBuiltTwoWays {
 				let parentDeclaration = world.declaration(of: parent)
 				let loopMembers = Set(world.edgeFacts(from: parentDeclaration).filter { $0.loop >= 0 }.map(\.child))
 				// Each call of a member of the body's loops: what it makes again whose label its call passes, and its variant
 				// where the body places it.
-				var callsByDeclaration = [DeclarationID: (madeAgain: [(member: DeclarationID, rebound: Property)], placed: VariantID?)]()
+				var callsByDeclaration = [DeclarationID: TwoWaysLoopCall]()
 				var members = [DeclarationID]()
 				for entry in entries[Int(parent)] {
 					switch entry {
@@ -3178,7 +3179,7 @@ struct NodeRecords: Sendable {
 						guard loopMembers.contains(declaration) else { continue }
 						let labels = Set(parametersOfCall(of: placed).map(\.property.label))
 						let madeAgain = zip(world.madeAgain(of: placed), world.madeAgainProperties(of: placed)).filter { labels.contains($0.1.label) }.map { (member: $0.0, rebound: $0.1) }
-						callsByDeclaration[declaration] = (madeAgain, placed)
+						callsByDeclaration[declaration] = TwoWaysLoopCall(madeAgain: madeAgain, placed: placed)
 						if !madeAgain.isEmpty {
 							members.append(declaration)
 						}
@@ -3199,10 +3200,17 @@ struct NodeRecords: Sendable {
 						// holds nothing, so either one builds the same values from the same function and captures. A mate made again
 						// is always a builder: a loop of received values through a `LazilyInstantiated` is a dependency cycle
 						// validation rejects (`DependencyTreeGenerator+Errors.swift`, "A lazily instantiated dependency is created once").
+						// Such a mate is a member of the loop of the body that places the closed-on member, which wraps it through a
+						// `_received` function where its function takes cycle parameters too: the call's `_received` function makes it
+						// again through that function, which hands the mate's function what the mate's place reads there, as the
+						// tree's function makes the mate again with its own mates. The bare function would be handed what the body
+						// holding the call sees, `nil` where it builds the label around the call.
+						var madeAgainOfClosedOn: VariantID?
 						if madeAgain.isEmpty {
 							madeAgain = zip(world.madeAgain(of: callee), world.madeAgainProperties(of: callee)).filter { labels.contains($0.1.label) }.map { (member: $0.0, rebound: $0.1) }
+							madeAgainOfClosedOn = callee
 						}
-						callsByDeclaration[declaration] = (madeAgain, nil)
+						callsByDeclaration[declaration] = TwoWaysLoopCall(madeAgain: madeAgain, placed: nil, madeAgainOfClosedOn: madeAgainOfClosedOn)
 						if !madeAgain.isEmpty {
 							members.append(declaration)
 						}
@@ -3234,7 +3242,15 @@ struct NodeRecords: Sendable {
 						parentByVariant[placed] = parent
 					}
 				}
-				for declaration in members {
+				twoWaysLoopBodies.append(TwoWaysLoopBody(parent: parent, members: members, callsByDeclaration: callsByDeclaration))
+			}
+			// Every body claims its `_received` functions before any body's rebindings name them, so a call's `_received` function
+			// can name the functions of the body that places the member it closes on, whichever body the walk reaches first.
+			for body in twoWaysLoopBodies {
+				let parent = body.parent
+				let parentDeclaration = world.declaration(of: parent)
+				let callsByDeclaration = body.callsByDeclaration
+				for declaration in body.members {
 					guard let call = callsByDeclaration[declaration] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 					// A mock's member that takes its level's overrides makes its mates again from them at the top of its own function,
 					// which takes none of them (`cycleParameters(of:)`): its `_received` function makes none again. But a place outside
@@ -3295,8 +3311,20 @@ struct NodeRecords: Sendable {
 					// rebinding of it would have nothing to pass for, where today's tree calls the root's function, which makes
 					// the root's builders again at its top (graph fuzzer seed 30000495). Only a mate whose label no other
 					// type declares on a chain down to the body: a chain beneath another declaration of it makes that
+					// The mates a call closing on another body's member makes again are that member's, which the tree's function makes
+					// again in the body that places it: each is named from that body's `_received` functions where it holds one, since
+					// a function of the body holding the call would hand the mate what that body sees. A mock world names them from
+					// the body holding the call alone, as before: the arguments a mock's rebinding is handed below are computed for
+					// the calls of that body, and no mock test reaches a call that makes another body's mates again (a mock lays such a
+					// loop out in levels and writes no `_received` function for it), so none is computed for the other body's.
 					// declaration's mates again, which the root's function would not (`rootReceivedFunctionNames(of:madeAgainIn:)`).
-					var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: rootNames.merging(receivedFunctionNames[parent] ?? [:]) { $1 }, in: world)
+					var names = rootNames.merging(receivedFunctionNames[parent] ?? [:]) { $1 }
+					if !world.isMockWorld, let closedOnBody = call.madeAgainOfClosedOn.flatMap({ parentByVariant[$0] }) {
+						for (member, name) in receivedFunctionNames[closedOnBody] ?? [:] {
+							names[member] = name
+						}
+					}
+					var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: names, in: world)
 					// A call of a seam among the mates is made again through its own function, declared where its place is in the body.
 					for (index, (member, _)) in madeAgain.enumerated() where !world.isMockWorld && kinds[Int(member)] == .seamCall {
 						rebindings[index].callsFunctionDeclaredWhereItsPlaceIs = true
@@ -3306,6 +3334,8 @@ struct NodeRecords: Sendable {
 					// named apart (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:bindsNothing:in:)`):
 					// the same values, as each level of the recursion closes on the same call.
 					if let enteredSlots {
+						// Only a mock world has entered slots, and it names every mate from this body alone (above), so a mate with no
+						// name in this body is made again through its bare function here.
 						// A mate such a member makes again through a `_received` function of its own that takes its level's overrides is
 						// handed the level its place in the body is handed.
 						for (index, (member, _)) in madeAgain.enumerated() where callsFunctionTakingMates && member != declaration && receivedFunctionNames[parent]?[member] != nil {
@@ -4397,6 +4427,25 @@ struct NodeRecords: Sendable {
 		case closer(inBodyOf: VariantID, entry: Int)
 		/// A later place of a mock's variant on a cycle, whose one function the first call's place makes.
 		case laterPlace(inBodyOf: VariantID, entry: Int)
+	}
+
+	/// A call of a member of a body's loops in a world built two ways: the mates it makes again whose labels its call passes,
+	/// its variant where the body places it, and, where it closes a cycle and makes again the mates of the member it closes
+	/// on, that member's variant, whose body wraps those mates. Lives while `init(world:seamTree:seamHoles:declaredTypeNames:)`
+	/// names the `_received` functions.
+	private struct TwoWaysLoopCall {
+		var madeAgain: [(member: DeclarationID, rebound: Property)]
+		var placed: VariantID?
+		var madeAgainOfClosedOn: VariantID?
+	}
+
+	/// A body of a world built two ways that wraps members of its loops through `_received` functions: the members, in the
+	/// order it names them, and their calls. Held from the walk that names every body's functions until each body's
+	/// rebindings are made, so a rebinding can name a function of another body.
+	private struct TwoWaysLoopBody {
+		let parent: VariantID
+		let members: [DeclarationID]
+		let callsByDeclaration: [DeclarationID: TwoWaysLoopCall]
 	}
 
 	/// A place `init(world:seamTree:seamHoles:declaredTypeNames:)`'s walk is making: its variant, its node's edges in build
