@@ -3339,40 +3339,12 @@ struct NodeRecords: Sendable {
 				return foldedLabelsAnsweredByVariantsBuiltAlike
 			}
 			var labels = [BuiltAlike: Set<WorldLabelID>]()
-			// A label one variant built alike reads as the instance of a lazily instantiated wrapper that one of its parents
-			// does not declare is one the cycle tree hands that variant as the instance, read at the call, in a function of
-			// its own; where a call of the same variants passes only `nil` for it, one function serving both would take the
-			// wrapper and read its instance later, so no call passes `nil` for it, and a world that needs one is not laid out.
-			// A parent that does not declare the wrapper stands in for the cycle tree's own rule (which answers the label
-			// as the instance unless the variant takes it optionally); it is a proxy, judged by the graphs it keeps. A wrapper
-			// a scope only forwards, and no scope of the world instantiates, is not one the cycle tree answers so; one that a
-			// place instantiates and another only forwards counts as instantiated on both paths, which errs toward refusing.
-			var propertiesReadAsInstances = [BuiltAlike: Set<Property>]()
-			var labelsPassedOnlyNil = [BuiltAlike: Set<String>]()
-			var propertiesDeclared = Set<Property>()
 			for variant in 0..<Int32(world.variantCount) {
 				let declaration = world.declaration(of: variant)
 				guard let key = builtAlike(variant) else { continue }
-				for (position, read) in world.reads(of: declaration).enumerated() {
-					let answers = world.callAnswers(of: variant, at: position)
-					if answers == .nilValue {
-						labelsPassedOnlyNil[key, default: []].insert(world.text(ofLabel: world.read(read).label))
-					} else if !answers.subtracting(.nilValue).isEmpty {
-						labels[key, default: []].insert(world.read(read).label)
-					}
+				for (position, read) in world.reads(of: declaration).enumerated() where !world.callAnswers(of: variant, at: position).subtracting(.nilValue).isEmpty {
+					labels[key, default: []].insert(world.read(read).label)
 				}
-				let parentsDeclarations = world.parents(of: declaration).map { world.scope(of: $0.parent).declaredLazilyInstantiatedInstanceProperties }
-				for parent in world.parents(of: declaration) {
-					let scope = world.scope(of: parent.parent)
-					propertiesDeclared.formUnion(scope.declaredLazilyInstantiatedInstanceProperties.subtracting(scope.forwardedLazilyInstantiatedInstanceProperties))
-				}
-				for property in answeringDeclarations.lazilyInstantiatedInstanceProperties(readBy: variant) where parentsDeclarations.contains(where: { !$0.contains(property) }) {
-					propertiesReadAsInstances[key, default: []].insert(property)
-				}
-			}
-			for (key, instanceProperties) in propertiesReadAsInstances {
-				let instanceLabelsPassedNil = Set(instanceProperties.intersection(propertiesDeclared).map(\.label)).intersection(labelsPassedOnlyNil[key] ?? [])
-				labels[key] = labels[key]?.filter { !instanceLabelsPassedNil.contains(world.text(ofLabel: $0)) }
 			}
 			foldedLabelsAnsweredByVariantsBuiltAlike = labels
 			return labels
