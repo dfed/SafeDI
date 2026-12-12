@@ -390,8 +390,7 @@ extension DependencyTreeGenerator {
 
 	/// The extension that declares `instantiable`'s generated initializer, its body laid out from `body`, node records'
 	/// root body; empty for a root with nothing to build, for which the tree generates nothing too; `nil` where the engine
-	/// cannot lay out every statement of the body. Throws `NodeRecordRefusal.notLaidOut` where the type key refuses the
-	/// body, and `NodeRecordRefusal.functionNotWrittenOnce` where it refuses it for a function it would leave unwritten.
+	/// cannot lay out every statement of the body.
 	static func laidOutRootCode(of instantiable: Instantiable, body: [GeneratedCode], cycleVariants: [CycleVariantRecord] = []) throws -> GeneratedCode? {
 		guard let rootInitializer = try ScopeGenerator.rootInitializer(of: instantiable) else { return .empty }
 		let hoisting = RootFunctionHoisting.hoisting(ofNodeRecordsBody: body)
@@ -402,16 +401,9 @@ extension DependencyTreeGenerator {
 		}
 		// A statement the engine cannot lay out would be copied as its text, which a node records place does not hold, so
 		// every loop of builders is laid out, as a mock's are, where the tree keeps the path key's body for one written once.
-		guard body.allSatisfy(\.statementsAreLaidOutByTypeKey) else { return nil }
-		let laidOut = TypeKeyBody.layOut(ofRootBody: body, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, hoisting: hoisting)
-		// A layout that would leave a function unwritten names its own kind, so that the root's error tells it from every
-		// other layout the engine refuses.
-		let refusal: NodeRecordRefusal = if case .failure(.functionNotWrittenOnce) = laidOut {
-			.functionNotWrittenOnce
-		} else {
-			.notLaidOut
-		}
-		guard case let .success(statements) = laidOut else { throw refusal }
+		guard body.allSatisfy(\.statementsAreLaidOutByTypeKey),
+		      let statements = TypeKeyBody.statements(ofRootBody: body, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, hoisting: hoisting)
+		else { return nil }
 		return rootInitializer.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim)))
 	}
 

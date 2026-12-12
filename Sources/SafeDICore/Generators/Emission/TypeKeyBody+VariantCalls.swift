@@ -107,9 +107,6 @@ enum TypeKeyRefusal: Error, Hashable, Sendable {
 	case loopWrittenOnce
 	/// A function has no place every call of it sees (`computePlacement`).
 	case functionNotPlaced
-	/// A function placed where no spelling writes it, or at two sites (`writesEveryPlacedFunctionOnce`): the root's code
-	/// would call a function it does not declare.
-	case functionNotWrittenOnce
 	/// A loop member declared as the path key declares it, or a function that reaches one a place written as text
 	/// declares, calls a function that captures what the root binds after its statement
 	/// (`keepsCapturesOfLoopMembersDeclaredAsThePathKeyDoes`).
