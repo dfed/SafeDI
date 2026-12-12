@@ -1,1 +1,1 @@
-running 1: 1 parts, 0 macbuilds, 0 values; load 15/18/30 on 18 cores
+running 1: 1 parts, 0 macbuilds, 0 values; load 9/16/28 on 18 cores
