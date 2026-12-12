@@ -703,13 +703,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 			Dependency.sendableLazilyInstantiatedType
 		}
 		var forms = Set<Property>()
-		// A receive that reads no form any declaration of the world provides, as a receive only if available of a type
-		// nothing declares under its label, reads `nil` wherever it is built, so it types no parameter: counted, it would leave
-		// no one form that passes every receive, and the function would take no parameter for the receives a declaration does
-		// answer. A mock root's world answers every receive only if available with the mock's own value
-		// (`TypeFactsMockRootPins`), so none is unanswerable there.
-		let skipsUnanswerable = !forMockGeneration
-		for received in receives.received.columns(inRow: Int(declaration)) where propertyFacts.labels[Int(received)] == label && (!skipsUnanswerable || propertyFacts.formsRead(by: received).contains(where: formsProvidedByDeclarations.contains)) {
+		for received in receives.received.columns(inRow: Int(declaration)) where propertyFacts.labels[Int(received)] == label {
 			forms.insert(propertyTable[Int(received)])
 		}
 		var requiredForms = Set<Property>()

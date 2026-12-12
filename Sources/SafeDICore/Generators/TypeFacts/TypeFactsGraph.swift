@@ -361,9 +361,6 @@ struct TypeFactsGraph: Sendable {
 		let passUps: [TypeFactsPassUp]
 		let fillHandedMemos: [TypeFactsHandedMemo]
 		var propertyFacts: TypeFactsPropertyFacts
-		/// The forms some declaration the world binds provides (`TypeFactsPropertyFacts.formsProvided(by:)`): a receive only
-		/// if available that reads none of them reads `nil` wherever it is built.
-		var formsProvidedByDeclarations = Set<Int32>()
 		var readTable: TypeFactsSharedValues<Read>
 		let readIDs: [Int32]
 		var labelTexts: TypeFactsSharedValues<String>
@@ -618,7 +615,6 @@ struct TypeFactsGraph: Sendable {
 			let rootDeclarationIDs = rootDeclarations.map { (property: $0, id: ids.id(of: $0)) }
 			let answeredPropertyFacts = ids.hasPropertiesWithoutFacts ? ids.propertyFacts(comparesForms: comparesForms) : propertyFacts
 			self.propertyFacts = answeredPropertyFacts
-			formsProvidedByDeclarations = TypeFactsGraph.formsProvided(byBindings: bindings, rootDeclarations: rootDeclarationIDs.map(\.id), propertyFacts: answeredPropertyFacts)
 			let published = PublishedIDs(&ids)
 			propertyTable = published.propertyTable
 			typeIDs = published.typeIDs
@@ -1445,7 +1441,6 @@ struct TypeFactsGraph: Sendable {
 		var world = self
 		world.changeFields { fields in
 			fields.propertyFacts = propertyFacts
-			fields.formsProvidedByDeclarations = TypeFactsGraph.formsProvided(byBindings: fields.bindings, rootDeclarations: rootDeclarationIDs.map(\.id), propertyFacts: propertyFacts)
 			fields.propertyTable = published.propertyTable
 			fields.typeIDs = published.typeIDs
 			fields.labelIDs = published.labelIDs
@@ -3017,23 +3012,6 @@ struct TypeFactsGraph: Sendable {
 
 	var propertyFacts: TypeFactsPropertyFacts {
 		storage.fields.propertyFacts
-	}
-
-	var formsProvidedByDeclarations: Set<Int32> {
-		storage.fields.formsProvidedByDeclarations
-	}
-
-	/// The forms the world's declarations provide: each binding's, and each declaration a seam's own root is handed.
-	/// One pass over the bindings, which the world holds once per node and label bound.
-	static func formsProvided(byBindings bindings: [TypeFactsWorldBinding], rootDeclarations: [Int32], propertyFacts: TypeFactsPropertyFacts) -> Set<Int32> {
-		var forms = Set<Int32>()
-		for binding in bindings where binding.property >= 0 {
-			forms.formUnion(propertyFacts.formsProvided(by: binding.property))
-		}
-		for property in rootDeclarations where property >= 0 {
-			forms.formUnion(propertyFacts.formsProvided(by: property))
-		}
-		return forms
 	}
 
 	/// Each read ID's read.
