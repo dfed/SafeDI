@@ -3260,7 +3260,8 @@ struct NodeRecords: Sendable {
 			// wrapper and read its instance later, so no call passes `nil` for it, and a world that needs one is not laid out.
 			// A parent that does not declare the wrapper stands in for the cycle tree's own rule (which answers the label
 			// as the instance unless the variant takes it optionally); it is a proxy, judged by the graphs it keeps. A wrapper
-			// a scope only forwards, and no scope of the world instantiates, is not one the cycle tree answers so.
+			// a scope only forwards, and no scope of the world instantiates, is not one the cycle tree answers so; one that a
+			// place instantiates and another only forwards counts as instantiated on both paths, which errs toward refusing.
 			var propertiesReadAsInstances = [BuiltAlike: Set<Property>]()
 			var labelsPassedOnlyNil = [BuiltAlike: Set<String>]()
 			var propertiesDeclared = Set<Property>()
