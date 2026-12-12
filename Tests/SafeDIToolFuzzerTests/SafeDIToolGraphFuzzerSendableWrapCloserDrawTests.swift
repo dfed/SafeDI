@@ -68,12 +68,13 @@ struct SafeDIToolGraphFuzzerSendableWrapCloserDrawTests {
 		#expect(accepted >= 10)
 	}
 
-	@Test(arguments: [UInt64(6), 21, 47, 69, 88, 123, 131, 156, 171, 257, 481])
+	@Test(arguments: [UInt64(6), 21, 47, 69, 88, 123, 131, 141, 156, 171, 257, 341, 481, 592])
 	func generate_compilesWrapRoot_whenSendableLazyWrapperClosesOnFunctionItsLoopShares(seed: UInt64) async throws {
 		// The tool generates `WrapRoot`'s tree, as 2.4.5 does, and every generated file compiles. Line 45ff0b354 leaves the
 		// shared function plain, and its code does not compile, in 126 of the 305 drawn graphs, among them these seeds
-		// of three shapes: 123, 171 and 257 draw 102725's; 21, 69 and 88 100202's; 6, 156 and 481 row 173's. Seeds 47 and
-		// 131 draw row 240's (306002), which the line also compiles.
+		// of three shapes: 123, 171 and 257 draw 102725's; 21, 69 and 88 100202's; 6, 156 and 481 row 173's. Seeds 47, 131,
+		// 141, 341 and 592 draw row 240's (306002) with `WrapT1` a class whose builder of `WrapT2` is plain: the line compiles
+		// those, and the tool refuses them when the closer marks a place of a type it builds in a `@Sendable` function.
 		let fixture = GraphFuzzerGenerator.$drawsSendableLazyWrapperClosingOnSharedFunction.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
 		#expect(fixture.swiftFileContent.joined(separator: "\n").contains("S\(seed)_WrapRoot"))
 		var files = [String: String]()

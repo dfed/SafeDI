@@ -5060,6 +5060,100 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromNodeRecords_whenSendableLazyWrapperClosesThroughPlainFunctionsOnPlaceWhoseTypeIsBuiltInSendableFunction() async throws {
+		// `T2`’s `SendableLazilyInstantiated<T3>` closes on the root’s `v1`, above it, through plain functions only, while
+		// `v1Builder` builds `T3` in a `@Sendable` function, so `T3`’s one function is `@Sendable` already. The closer marks
+		// nothing itself: marking the root’s `v1` would put it in a class apart from `v1Builder`’s `T3`, which reads `v1`
+		// otherwise, and refuse the root, which 2.4.5 generates.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [
+				"""
+				@Instantiable(isRoot: true)
+				public final class T0: Instantiable, @unchecked Sendable {
+				    public init(v1: T3, v2Builder: Instantiator<T1>) {
+				        self.v1 = v1
+				        self.v2Builder = v2Builder
+				    }
+
+				    @Instantiated public let v1: T3
+				    @Instantiated public let v2Builder: Instantiator<T1>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class T1: Instantiable, @unchecked Sendable {
+				    public init(v1: T3?, t2Builder: Instantiator<T2>) {
+				        self.v1 = v1
+				        self.t2Builder = t2Builder
+				    }
+
+				    @Received(onlyIfAvailable: true) public let v1: T3?
+				    @Instantiated public let t2Builder: Instantiator<T2>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class T2: Instantiable, @unchecked Sendable {
+				    public init(v1: SendableLazilyInstantiated<T3>, v1Builder: SendableInstantiator<T3>) {
+				        self.v1 = v1
+				        self.v1Builder = v1Builder
+				    }
+
+				    @Instantiated public let v1: SendableLazilyInstantiated<T3>
+				    @Instantiated public let v1Builder: SendableInstantiator<T3>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class T3: Instantiable, @unchecked Sendable {
+				    public init(v2Builder: Instantiator<T1>) {
+				        self.v2Builder = v2Builder
+				    }
+
+				    @Instantiated public let v2Builder: Instantiator<T1>
+				}
+				""",
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(try #require(output.generatedFiles?["T0+SafeDI.swift"]) == generatedFileHeader + """
+		extension T0 {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_v1() -> T3 {
+		            let v2Builder = Instantiator<T1> {
+		                __safeDI_v2Builder(v1: nil)
+		            }
+		            return T3(v2Builder: v2Builder)
+		        }
+		        @Sendable nonisolated func __safeDI_v2Builder(v1: T3?) -> T1 {
+		            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+		            return T1(v1: v1, t2Builder: t2Builder)
+		        }
+		        @Sendable nonisolated func __safeDI_t2Builder() -> T2 {
+		            let v1 = SendableLazilyInstantiated<T3>(__safeDI_v1)
+		            let v1Builder = SendableInstantiator<T3> {
+		                __safeDI_v1Builder(v1: v1)
+		            }
+		            return T2(v1: v1, v1Builder: v1Builder)
+		        }
+		        @Sendable nonisolated func __safeDI_v1Builder(v1: SendableLazilyInstantiated<T3>) -> T3 {
+		            let v2Builder = Instantiator<T1> {
+		                __safeDI_v2Builder(v1: v1.instance)
+		            }
+		            return T3(v2Builder: v2Builder)
+		        }
+		        let v1: T3 = __safeDI_v1()
+		        let v2Builder = Instantiator<T1> {
+		            __safeDI_v2Builder(v1: v1)
+		        }
+		        self.init(v1: v1, v2Builder: v2Builder)
+		    }
+		}
+		""")
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
 	mutating func generate_makesFunctionSendable_whenSendableLazyWrapperOfTypeInItsOwnLoopClosesOnFunctionNotAboveIt() async throws {
 		// `T1`’s `SendableLazilyInstantiated<T2>` closes on the root’s `v1`, whose function `T1`’s does not call from above it:
 		// the two are built alike, so share one function, which the closer refers to from a `@Sendable` closure. That function
