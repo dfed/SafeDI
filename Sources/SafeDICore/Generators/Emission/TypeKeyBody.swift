@@ -78,50 +78,6 @@ enum TypeKeyBody {
 		functionNamesCallsReferTo: Set<String> = [],
 		reenteredCalls: [String: AliasPlaceRecord] = [:],
 	) -> [GeneratedCode]? {
-		switch layOut(
-			ofRootBody: rootBody,
-			outerDeclarations: outerDeclarations,
-			namesInScope: namesInScope,
-			rootPassedArgumentNames: rootPassedArgumentNames,
-			laysOutEveryLoop: laysOutEveryLoop,
-			hidesDeclarationsAboveLaterOnes: hidesDeclarationsAboveLaterOnes,
-			declaresLoopMembersAsThePathKeyDoes: declaresLoopMembersAsThePathKeyDoes,
-			nestsFunctionsWhereNoLoopIs: nestsFunctionsWhereNoLoopIs,
-			nestsLoopMembersWhereReadsResolveOtherwise: nestsLoopMembersWhereReadsResolveOtherwise,
-			hoisting: hoisting,
-			indentation: indentation,
-			variants: variants,
-			functionsDeclaredOutside: functionsDeclaredOutside,
-			functionNamesCallsReferTo: functionNamesCallsReferTo,
-			reenteredCalls: reenteredCalls,
-		) {
-		case let .success(statements):
-			statements
-		case .failure:
-			nil
-		}
-	}
-
-	/// The statements `statements(ofRootBody:…)` lays out, with the same parameters, or the stage of the layout that kept
-	/// the path key's body: a production root laid out from node records names the stage where it would leave a function
-	/// unwritten (`DependencyTreeGenerator.laidOutRootCode(of:body:cycleVariants:)`).
-	static func layOut(
-		ofRootBody rootBody: [GeneratedCode],
-		outerDeclarations: [Property] = [],
-		namesInScope: Set<String> = [],
-		rootPassedArgumentNames: Set<String> = [],
-		laysOutEveryLoop: Bool = false,
-		hidesDeclarationsAboveLaterOnes: Bool = false,
-		declaresLoopMembersAsThePathKeyDoes: Bool = false,
-		nestsFunctionsWhereNoLoopIs: Bool = false,
-		nestsLoopMembersWhereReadsResolveOtherwise: Bool = false,
-		hoisting: RootFunctionHoisting.Hoisting? = nil,
-		indentation: String = rootStatementIndentation,
-		variants: [CycleVariantRecord] = [],
-		functionsDeclaredOutside: Set<String> = [],
-		functionNamesCallsReferTo: Set<String> = [],
-		reenteredCalls: [String: AliasPlaceRecord] = [:],
-	) -> Result<[GeneratedCode], TypeKeyRefusal> {
 		var layout = TypeKeyLayout()
 		layout.functionNamesCallsReferTo = functionNamesCallsReferTo
 		layout.reenteredCalls = reenteredCalls
@@ -136,11 +92,14 @@ enum TypeKeyBody {
 		let given = nestsLoopMembersWhereReadsResolveOtherwise && laysOutEveryLoop ? layout : nil
 		let result = layOut(rootBody, in: &layout, laysOutEveryLoop: laysOutEveryLoop, declaresLoopMembersAsThePathKeyDoes: declaresLoopMembersAsThePathKeyDoes, nestsFunctionsWhereNoLoopIs: nestsFunctionsWhereNoLoopIs, hoisting: hoisting, indentation: indentation)
 		switch (result, given) {
+		case let (.success(statements), _):
+			return statements
 		case var (.failure(.readResolvesOtherwise), nested?):
 			nested.nestsEveryFunctionAsThePathKeyDoes = true
-			return layOut(rootBody, in: &nested, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, nestsFunctionsWhereNoLoopIs: true, hoisting: hoisting, indentation: indentation)
-		case (.success, _), (.failure, _):
-			return result
+			guard case let .success(statements) = layOut(rootBody, in: &nested, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, nestsFunctionsWhereNoLoopIs: true, hoisting: hoisting, indentation: indentation) else { return nil }
+			return statements
+		case (.failure, _):
+			return nil
 		}
 	}
 
@@ -225,7 +184,6 @@ enum TypeKeyBody {
 		layout.declaresLoopMembersAsThePathKeyDoes = declaresLoopMembersAsThePathKeyDoes && (!laysOutLoops || nestsFunctionsWhereNoLoopIs && layout.loopRebindingBodies.isEmpty || layout.nestsEveryFunctionAsThePathKeyDoes)
 		guard laysOutEveryLoop || laysOutLoops else { return .failure(.loopWrittenOnce) }
 		guard layout.computePlacement() else { return .failure(.functionNotPlaced) }
-		guard layout.writesEveryPlacedFunctionOnce() else { return .failure(.functionNotWrittenOnce) }
 		layout.placeLeafDescendants()
 		layout.computeOutcomes()
 		guard layout.variantsCaptureTheRootStatementsTheyRead() else { return .failure(.variantReadsLabelItTakesNoParameterOf) }
