@@ -3150,6 +3150,8 @@ enum GraphFuzzerGenerator {
 			sendableChildWithDefaultRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sendableChildWithDefaultRandomSeedMask)
 			namedCyclePollRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.namedCyclePollRandomSeedMask)
 			nilCycleCallRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nilCycleCallRandomSeedMask)
+			ownDeclarationRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.ownDeclarationRandomSeedMask)
+			ownSeamDeclarationRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.ownSeamDeclarationRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3267,6 +3269,10 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingSendableAutoclosureBeneathNamedCycle(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingCallPassingNilToSendableCycleFunction(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingReceiveBeneathItsOwnDeclarationInCycle(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingSeamParameterReadBeneathItsOwnDeclarationInCycle(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3845,6 +3851,12 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingCallPassingNilToSendableCycleFunction`'s choices: whether a graph gains `NilRoot`'s tree, and
 		/// every shape of it.
 		private var nilCycleCallRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingReceiveBeneathItsOwnDeclarationInCycle`'s choices: whether a graph gains `OwnRoot`'s tree, and
+		/// every shape of it.
+		private var ownDeclarationRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingSeamParameterReadBeneathItsOwnDeclarationInCycle`'s choices: whether a graph gains `OwnSeam`'s
+		/// tree, and every shape of it.
+		private var ownSeamDeclarationRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -9924,6 +9936,114 @@ enum GraphFuzzerGenerator {
 
 		/// "NilCycle" in ASCII.
 		private static let nilCycleCallRandomSeedMask: UInt64 = 0x4E696C4379636C65
+
+		// MARK: A receive only if available beneath its own label's declaration, in a cycle
+
+		/// The base corpus's draw of a receive only if available of `ownStore` inside a cycle whose types are built both
+		/// beneath `OwnRoot`'s `ownStore`, while it is being built, where 2.4.5 reads `nil`, and elsewhere, where it reads a
+		/// declaration: the type key shares one function between those calls and hands each its own answer. One of three
+		/// shapes: `OwnReader`'s cycle through `OwnStep` and the actor `OwnWorker` built beneath `OwnStore` and by the root's
+		/// `ownReaderBuilder` (the root's call passes the root's `ownStore`); `OwnStore` built again by the lazy `ownStore`
+		/// and by `ownStoreBuilder` of `OwnCache` beneath the actor `OwnReader` (the lazy wrapper's call passes `nil`); or
+		/// `OwnReader`'s rename of `ownStore` built beneath `OwnStore`, in the `@Sendable` copy `OwnPanel`'s lazy `ownStore`
+		/// builds, and by `OwnFlow`'s `ownReaderBuilder`. `OwnRoot`'s properties come in either order.
+		/// `ownDeclarationRandom` draws only for this pass, after every other, and only in the base corpus.
+		private mutating func addingReceiveBeneathItsOwnDeclarationInCycle(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability == .mixed, ownDeclarationRandom.percentChance(10) else { return declarations }
+			var declarations = declarations
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			func append(_ suffix: String, arguments: [String] = [], isActor: Bool = false, _ properties: [PropertyDeclaration]) {
+				var declaration = TypeDeclaration(
+					name: name(suffix),
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: isActor ? [] : ["@unchecked Sendable"],
+				)
+				declaration.isActor = isActor
+				declarations.append(declaration)
+			}
+			func property(_ label: String, _ type: String, _ attribute: String = "@Instantiated") -> PropertyDeclaration {
+				PropertyDeclaration(attribute: attribute, label: label, type: type)
+			}
+			let receive = property("ownStore", "\(name("OwnStore"))?", "@Received(onlyIfAvailable: true)")
+			func rootProperties(_ first: PropertyDeclaration, _ second: PropertyDeclaration) -> [PropertyDeclaration] {
+				ownDeclarationRandom.percentChance(75) ? [first, second] : [second, first]
+			}
+			switch ownDeclarationRandom.next() % 3 {
+			case 0:
+				append("OwnRoot", arguments: ["isRoot: true"], rootProperties(property("ownStore", name("OwnStore")), property("ownReaderBuilder", "Instantiator<\(name("OwnReader"))>")))
+				append("OwnStore", [property("ownReaderBuilder", "Instantiator<\(name("OwnReader"))>")])
+				append("OwnReader", [receive, property("ownStepBuilder", "SendableInstantiator<\(name("OwnStep"))>")])
+				append("OwnStep", [property("ownWorkerBuilder", "SendableInstantiator<\(name("OwnWorker"))>"), property("ownStore", name("OwnStore"), "@Forwarded")])
+				append("OwnWorker", isActor: true, [property("ownReaderBuilder", "Instantiator<\(name("OwnReader"))>")])
+			case 1:
+				append("OwnRoot", arguments: ["isRoot: true"], [property("ownStore", name("OwnStore"))])
+				append("OwnStore", [property("ownReaderBuilder", "Instantiator<\(name("OwnReader"))>")])
+				append("OwnReader", isActor: true, [receive, property("ownCacheBuilder", "SendableInstantiator<\(name("OwnCache"))>")])
+				append("OwnCache", rootProperties(property("ownStore", "SendableLazilyInstantiated<\(name("OwnStore"))>"), property("ownStoreBuilder", "SendableInstantiator<\(name("OwnStore"))>")))
+			default:
+				append("OwnRoot", arguments: ["isRoot: true"], rootProperties(property("ownFlow", "LazilyInstantiated<\(name("OwnFlow"))>"), property("ownStore", name("OwnStore"))))
+				append("OwnPanel", [property("ownStore", "SendableLazilyInstantiated<\(name("OwnStore"))>")])
+				append("OwnFlow", [property("ownPanel", "SendableLazilyInstantiated<\(name("OwnPanel"))>"), property("ownReaderBuilder", "Instantiator<\(name("OwnReader"))>")])
+				append("OwnReader", [property("ownCurrentStore", "\(name("OwnStore"))?", "@Received(fulfilledByDependencyNamed: \"ownStore\", ofType: \(name("OwnStore")).self, onlyIfAvailable: true)")])
+				append("OwnStore", [property("ownReader", name("OwnReader"))])
+			}
+			return declarations
+		}
+
+		/// "OwnDecl." in ASCII.
+		private static let ownDeclarationRandomSeedMask: UInt64 = 0x4F776E4465636C2E
+
+		/// The seam corpus's draw of a seam's deferred parameter read only if available inside a cycle that a type with the
+		/// parameter's label builds again while it is being built: `OwnSeam` (`generateDependencyTree: true`) builds `ownAuth`
+		/// and `OwnLeft`, which builds `ownToken`, both `OwnValue`s; `OwnValue` builds `OwnDetail` through an instantiator,
+		/// `OwnDetail` builds `OwnMid`, and `OwnMid`'s lazy `ownAuth` closes the cycle. Either `OwnMid`'s `OwnReader` receives
+		/// `ownToken` only if available, or `OwnDetail` renames it only if available. `ownToken` is no declaration above
+		/// `ownAuth`, so the seam takes it as a deferred parameter, which the cycle beneath `ownAuth` reads, while the copy
+		/// beneath `OwnLeft`'s `ownToken` reads `nil`, as 2.4.5 does: the cycle's functions take the parameter's optional memo.
+		/// `OwnSeam`'s properties come in either order. `ownSeamDeclarationRandom` draws only for this pass, after every other
+		/// that runs before a graph is split, and only where every type need not be `Sendable`.
+		private mutating func addingSeamParameterReadBeneathItsOwnDeclarationInCycle(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			// Every roll is made before any is read, so that each draws as it does whatever the others draw.
+			let isDrawn = ownSeamDeclarationRandom.percentChance(15)
+			let readsThroughRename = ownSeamDeclarationRandom.percentChance(50)
+			let buildsLeftFirst = ownSeamDeclarationRandom.percentChance(25)
+			guard features.contains(.generateDependencyTree), sendability != .sendable, isDrawn else { return declarations }
+			var declarations = declarations
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			func append(_ suffix: String, arguments: [String] = [], _ properties: [PropertyDeclaration]) {
+				declarations.append(TypeDeclaration(name: name(suffix), instantiableArguments: arguments, properties: properties, declaresHelperTypes: false, additionalConformances: conformances))
+			}
+			func property(_ label: String, _ type: String, _ attribute: String = "@Instantiated") -> PropertyDeclaration {
+				PropertyDeclaration(attribute: attribute, label: label, type: type)
+			}
+			let auth = property("ownAuth", name("OwnValue"))
+			let left = property("ownLeft", name("OwnLeft"))
+			append("OwnSeam", arguments: ["generateDependencyTree: true"], buildsLeftFirst ? [left, auth] : [auth, left])
+			append("OwnLeft", [property("ownToken", name("OwnValue"))])
+			append("OwnValue", [property("ownDetailBuilder", "Instantiator<\(name("OwnDetail"))>")])
+			if readsThroughRename {
+				append("OwnDetail", [
+					property("ownCurrentToken", "\(name("OwnValue"))?", "@Received(fulfilledByDependencyNamed: \"ownToken\", ofType: \(name("OwnValue")).self, onlyIfAvailable: true)"),
+					property("ownMid", name("OwnMid")),
+				])
+				append("OwnMid", [property("ownAuth", "LazilyInstantiated<\(name("OwnValue"))>")])
+			} else {
+				append("OwnDetail", [property("ownMid", name("OwnMid"))])
+				append("OwnMid", [property("ownAuth", "LazilyInstantiated<\(name("OwnValue"))>"), property("ownReader", name("OwnReader"))])
+				append("OwnReader", [property("ownToken", "\(name("OwnValue"))?", "@Received(onlyIfAvailable: true)")])
+			}
+			return declarations
+		}
+
+		/// "OwnSeam." in ASCII.
+		private static let ownSeamDeclarationRandomSeedMask: UInt64 = 0x4F776E5365616D2E
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
