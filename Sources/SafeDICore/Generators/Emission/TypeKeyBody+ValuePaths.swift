@@ -381,12 +381,12 @@ extension TypeKeyLayout {
 			construction = constructionValue.resultWrapper.map { "\($0.asSource)(\(value))" } ?? value
 		}
 		for alternative in record.alternatives.reversed() {
-			guard let spelled = spelledAlternative(alternative, of: record, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, erasingKeptCallTo: keptCallErasure, inClass: owner, before: index) else { return nil }
-			if spelled.conditions.isEmpty {
-				construction = spelled.value
+			guard let (conditions, value) = spelledAlternative(alternative, of: record, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, erasingKeptCallTo: keptCallErasure, inClass: owner, before: index) else { return nil }
+			if conditions.isEmpty {
+				construction = value
 			} else {
 				let otherwise = construction.hasPrefix("if ") ? construction : "{ \(construction) }"
-				construction = "if \(spelled.conditions.joined(separator: ", ")) { \(spelled.value) } else \(otherwise)"
+				construction = "if \(conditions.joined(separator: ", ")) { \(value) } else \(otherwise)"
 			}
 		}
 		return construction
