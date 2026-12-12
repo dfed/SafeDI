@@ -4039,7 +4039,7 @@ extension GraphFuzzerToolRuns {
 		guard knownRightOutcome != nil, case let .accepted(generatedFiles, _) = firstOutcome else { return nil }
 		let findings = GraphFuzzerOracle.declarationsWiderThanNamedTypes(
 			in: generatedFiles,
-			typeAccess: GraphFuzzerGenerator.narrowerTypeAccess(forSeed: fixture.seed, features: [.generateMockPublic]),
+			typeAccess: GraphFuzzerGenerator.narrowerTypeAccess(of: fixture),
 		)
 		guard !findings.isEmpty else { return nil }
 		return GraphFuzzerFailure(seed: fixture.seed, kind: .publicMockDeclarationWiderThanNamedType, details: "\(findings.joined(separator: "\n"))\nThis graph:\n\(firstOutcome.description)")
@@ -4137,8 +4137,8 @@ extension GraphFuzzerOracle {
 	///   value is released, as for a graph with a hole.
 	static func publicMockValueGraph(of runs: GraphFuzzerToolRuns, judgesRetention: Bool = false) -> DifferentialValueGraph? {
 		guard case let .accepted(featureFiles, _) = runs.firstOutcome, case let .accepted(knownRightFiles, _) = runs.knownRightOutcome else { return nil }
-		let storingFixture = GraphFuzzerGenerator.fixture(forSeed: runs.fixture.seed, features: [.generateMockPublic], storingEveryParameter: true)
-		let knownRightFixture = GraphFuzzerGenerator.knownRightPublicMockFixture(forSeed: runs.fixture.seed, storingEveryParameter: true)
+		let storingFixture = GraphFuzzerGenerator.storingFixture(of: runs.fixture)
+		let knownRightFixture = GraphFuzzerGenerator.knownRightPublicMockFixture(of: runs.fixture, storingEveryParameter: true)
 		return DifferentialValueGraph(
 			name: "seed \(runs.fixture.seed)",
 			feature: DifferentialValuePath(fixture: storingFixture, generatedFiles: featureFiles),
