@@ -43,6 +43,8 @@ actor TypeFactsModuleSet {
 	struct View: Sendable {
 		/// The world the root builds: every declaration it reaches, and their facts.
 		let world: TypeFactsGraph
+		/// The module ID of each value and declaration the world gives an ID of its own (`TypeFactsModuleIDs`).
+		let moduleIDs: TypeFactsWorldModuleIDs
 	}
 
 	/// The module's IDs, which mean one value in every world of the set.
@@ -87,22 +89,18 @@ actor TypeFactsModuleSet {
 				seeds: nil,
 				recordFacts: &recordFacts,
 			)
-			let view = View(world: world)
+			let view = View(world: world, moduleIDs: moduleIDs.moduleIDs(of: world))
 			TypeFactsModuleReadsObservation.worldReadsObserver?(world.worldReadsElementCount)
-			// What a world hands the module is read only by the worlds built after it, and by a test's observers, which
-			// compare what a later world folds with it, so the last world hands nothing on (`handsOnToLaterWorlds`).
-			let moduleIDsObserver = TypeFactsModuleIDsObservation.observer
-			if handsOnToLaterWorlds || moduleIDsObserver != nil || TypeFactsModuleReadsObservation.observer != nil || TypeFactsModuleReadsObservation.heldObserver != nil || TypeFactsModuleGraphObservation.observer != nil {
-				let worldModuleIDs = moduleIDs.moduleIDs(of: world)
-				// The clean declarations' rows, by the module's IDs, which the module holds once (`TypeFactsModuleReads`).
-				let held = recordFacts.tables.columns[forMockGeneration ? 1 : 0].reads.elementCount
-				recordFacts.tables.columns[forMockGeneration ? 1 : 0].reads.take(rowsOf: world)
-				GenerationWork.record(recordFacts.tables.columns[forMockGeneration ? 1 : 0].reads.elementCount - held, by: .holdingModuleReadColumns)
-				// Each declaration's declared edges, which the module holds once (`TypeFactsModuleGraph`).
-				let heldEdges = recordFacts.tables.columns[forMockGeneration ? 1 : 0].graph.elementCount
-				recordFacts.tables.columns[forMockGeneration ? 1 : 0].graph.take(edgesOf: world, moduleIDs: worldModuleIDs)
-				GenerationWork.record(recordFacts.tables.columns[forMockGeneration ? 1 : 0].graph.elementCount - heldEdges, by: .holdingModuleGraphColumns)
-				moduleIDsObserver?(TypeFactsModuleIDsObservation(world: world, moduleIDs: worldModuleIDs))
+			// The clean declarations' rows, by the module's IDs, which the module holds once (`TypeFactsModuleReads`).
+			let held = recordFacts.tables.columns[forMockGeneration ? 1 : 0].reads.elementCount
+			recordFacts.tables.columns[forMockGeneration ? 1 : 0].reads.take(rowsOf: world)
+			GenerationWork.record(recordFacts.tables.columns[forMockGeneration ? 1 : 0].reads.elementCount - held, by: .holdingModuleReadColumns)
+			// Each declaration's declared edges, which the module holds once (`TypeFactsModuleGraph`).
+			let heldEdges = recordFacts.tables.columns[forMockGeneration ? 1 : 0].graph.elementCount
+			recordFacts.tables.columns[forMockGeneration ? 1 : 0].graph.take(edgesOf: world, moduleIDs: view.moduleIDs)
+			GenerationWork.record(recordFacts.tables.columns[forMockGeneration ? 1 : 0].graph.elementCount - heldEdges, by: .holdingModuleGraphColumns)
+			if let observer = TypeFactsModuleIDsObservation.observer {
+				observer(TypeFactsModuleIDsObservation(world: world, moduleIDs: view.moduleIDs))
 			}
 			if holds {
 				viewsByRoot[Key(scope: scope, forMockGeneration: forMockGeneration)] = Entry(record: scope.identity, view: view)
@@ -118,12 +116,6 @@ actor TypeFactsModuleSet {
 			}
 			return TypeFactsModuleSet(moduleIDs: moduleIDs.frozen())
 		}
-
-		/// Whether a world built after the next one can read what the next hands the module: its rows, its declared edges and
-		/// its module IDs. The driver clears it before the last root's world of a module without seams, whose trees come
-		/// from the roots alone (`DependencyTreeGenerator.rootTrees`), so that the freeze after it drops nothing that world
-		/// took the work to hand on.
-		var handsOnToLaterWorlds = true
 
 		private var viewsByRoot = [Key: Entry]()
 		/// The module IDs of every world built here, given as each is built.
