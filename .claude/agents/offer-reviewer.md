@@ -76,4 +76,4 @@ lines under Sources and Plugins: <added> added, <removed> removed
 to pass: <for a FAIL, what the author must add or change, one line for each failed question>
 ```
 
-If your brief names a file for the verdict, write the same text there. Say what you could not check, and why, under the question it belongs to; an unchecked question is a "no" unless the diff makes it "does not apply".
+If your brief names a file for the verdict, write the same text there. Questions 2 and 3 are answered from evidence, never from a run of your own: do not run the comparison release or a coverage report. Evidence counts only when it was made on the exact head and covers the graphs or the lines that head changes. When it is missing, made on another commit, or covers only part, answer `no - not shown: <the run that is missing>`. When it names a value that differs, answer `no - wrong value: <the graph>`; when it names a line no test reaches, answer `no - unrun line: <path>:<line>`. "Could not check" is not an answer to any question: answer from what the diff and the evidence show, and say `no - not shown: <what is missing>` when they do not show it.
