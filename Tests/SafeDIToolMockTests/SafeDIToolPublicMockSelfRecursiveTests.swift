@@ -1752,7 +1752,7 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 			        let __safeDI_featureBuilder__featureBuilder_stamp = safeDIOverrides.featureBuilder.stamp
 			        let __safeDI_featureBuilder__safeDIBuilder = safeDIOverrides.featureBuilder.safeDIBuilder
 			        @Sendable nonisolated func __safeDI_featureBuilder() -> Feature {
-			            let featureBuilder = if let featureBuilder { featureBuilder } else { SendableInstantiator<Feature>(__safeDI_featureBuilder) }
+			            let featureBuilder = SendableInstantiator<Feature>(__safeDI_featureBuilder)
 			            let part: Part = __safeDI_part(featureBuilder: featureBuilder, safeDIBuilder: __safeDI_featureBuilder__featureBuilder_part_safeDIBuilder, stamp: __safeDI_featureBuilder__featureBuilder_part_stamp)
 			            return Feature.__safeDI_init(part: part, stamp: __safeDI_featureBuilder__featureBuilder_stamp(), safeDIBuilder: __safeDI_featureBuilder__safeDIBuilder)
 			        }
@@ -3047,7 +3047,7 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 			        let __safeDI_featureBuilder__safeDIBuilder = safeDIOverrides.featureBuilder.safeDIBuilder
 			        @Sendable nonisolated func __safeDI_featureBuilder() -> Feature {
 			            let __safeDI_apiSendableBuilder_featureBuilder = __safeDI_apiSendableBuilder.featureBuilder(SafeDISendableMockScope_Api.featureBuilder_Values())
-			            let featureBuilder = if let featureBuilder { featureBuilder } else { SendableInstantiator<Feature>(__safeDI_featureBuilder) }
+			            let featureBuilder = SendableInstantiator<Feature>(__safeDI_featureBuilder)
 			            let token = if let safeDIBuilder = __safeDI_featureBuilder__featureBuilder_token_safeDIBuilder { safeDIBuilder() } else { Token() }
 			            let __safeDI_apiSendableBuilder_part = __safeDI_apiSendableBuilder_featureBuilder.part(SafeDIMockScope_Api.part_Values(token: token, featureBuilder: featureBuilder))
 			            let part: Part = __safeDI_part(featureBuilder: featureBuilder, __safeDI_apiSendableBuilder_part: __safeDI_apiSendableBuilder_part, safeDIOverrides: __safeDI_featureBuilder__featureBuilder_part_safeDIBuilder)

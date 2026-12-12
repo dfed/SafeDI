@@ -771,7 +771,7 @@ struct SafeDIToolPublicMockRecordsDeclarationTests: ~Copyable {
 		        let __safeDI_nodeBuilder__nodeBuilder_link_safeDIBuilder = safeDIOverrides.nodeBuilder.link
 		        let __safeDI_nodeBuilder__safeDIBuilder = safeDIOverrides.nodeBuilder.safeDIBuilder
 		        @Sendable nonisolated func __safeDI_nodeBuilder() -> Node {
-		            let nodeBuilder = if let nodeBuilder { nodeBuilder } else { SendableInstantiator<Node>(__safeDI_nodeBuilder) }
+		            let nodeBuilder = SendableInstantiator<Node>(__safeDI_nodeBuilder)
 		            let token = if let safeDIBuilder = __safeDI_nodeBuilder__nodeBuilder_token_safeDIBuilder { safeDIBuilder() } else { Token() }
 		            let link = if let safeDIBuilder = __safeDI_nodeBuilder__nodeBuilder_link_safeDIBuilder { safeDIBuilder(nodeBuilder) } else { Link(nodeBuilder: nodeBuilder) }
 		            return Node.__safeDI_init(token: token, link: link, safeDIBuilder: __safeDI_nodeBuilder__safeDIBuilder)
