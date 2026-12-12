@@ -750,20 +750,19 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 	// MARK: Tests – work
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_resolvesWhatPublicMocksModuleSeesOncePerWalk_whenInlineBuiltPublicMockHoldsManyPlaces() async throws {
 		// `G`, built inline by `Root`'s mock, holds one place beside `api` or twenty: the walk of the places built inline
 		// asked at each scope beneath `G` whether `Feat` sees its type, and resolved what `Feat` sees again each time.
 		var resolutions = [Int]()
 		for leafCount in [1, 20] {
 			let modules = Self.modules(rootAttribute: "@Instantiable(generateMock: true)", leafCountOfG: leafCount)
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [modules] in
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) { [modules] in
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			}
-			continuation.finish()
 			var resolved = 0
-			for await work in stream where work.step == .resolvingWhatAPublicMocksModuleSees {
+			for work in workTotals.recorded where work.step == .resolvingWhatAPublicMocksModuleSees {
 				resolved += work.elementCount
 			}
 			resolutions.append(resolved)
@@ -772,20 +771,19 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsInlinePlaceBuildersInWorkLinearInDeclarations_whenInlineBuiltPublicMockHoldsManyLeaves() async throws {
 		// `G`, built inline by `Root`'s mock and labeling its place apart from `F`'s, holds five, ten or twenty leaves beside
 		// it: the records find the builder `G`'s place reads in one walk of the root's world, each edge and declaration once.
 		var workPerLeaf = [Double]()
 		for leafCount in [5, 10, 20] {
 			let modules = Self.modules(rootAttribute: "@Instantiable(generateMock: true)", leafCountOfG: leafCount, gLabel: "service")
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [modules] in
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) { [modules] in
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			}
-			continuation.finish()
 			var work = 0
-			for await counted in stream where counted.step == .findingInlinePlaceBuildersOfMockRoot {
+			for counted in workTotals.recorded where counted.step == .findingInlinePlaceBuildersOfMockRoot {
 				work += counted.elementCount
 			}
 			workPerLeaf.append(Double(work) / Double(leafCount))
