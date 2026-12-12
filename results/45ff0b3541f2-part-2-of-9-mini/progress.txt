@@ -19,3 +19,4 @@
 13:16:06Z building
 13:17:06Z building
 13:18:06Z building
+13:18:47Z started: 40 suites
