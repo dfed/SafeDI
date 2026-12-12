@@ -93,8 +93,11 @@ extension NodeRecords {
 		// a fill on a cycle of the mock, and a node of the cycle a fill builds called from outside the places, are handed a
 		// new configuration. A node of the cycle called from a function that takes the places reads its field of that
 		// function's configuration, as the walk does: beneath a place of the root, the node of the parent's type entered
-		// nearest holds the root's overrides, and inside the fill none is entered, so the field is a new one there.
-		let isHandedByFill = world.construction(of: parent) == .fill || world.construction(of: declaration) == .fill && !takesMockEnteredPlaces(parent, in: slots)
+		// nearest holds the root's overrides, and inside the fill none is entered, so the field is a new one there. So is a
+		// node a declaration built only beneath a fill calls from outside the places: the places it hands are `mock()`'s own,
+		// which carry no fill's leaving out.
+		let isHandedByFill = world.construction(of: parent) == .fill
+			|| (world.construction(of: declaration) == .fill || slots.isBuiltOnlyBeneathFillByDeclaration[Int(parent)]) && !takesMockEnteredPlaces(parent, in: slots)
 		let configuration: ValuePath = if leavesOut || parentHoldsNoMembers || isHandedByFill {
 			none
 		} else if let local = publicMockEnteredConfigurationLocal(of: declaration, handedBy: parent, in: world, slots: slots) {
@@ -252,13 +255,15 @@ extension NodeRecords {
 			mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)
 		}
 		let value: ValuePath = if slots.readsFieldBeforeNearest, mockEnteredSlot(of: declaration, in: slots) != nil {
-			// Its own field before the nearest of its type (`MockEnteredSlots.readsFieldBeforeNearest`).
+			// Its own field before the nearest of its type (`MockEnteredSlots.readsFieldBeforeNearest`), unless a place of a
+			// slot the walk keys as this one is entered above (`MockEnteredSlots.slotsSharingWalkKeyBySlot`).
 			.callHanding(
 				ReservedName.mockEnteringFieldFirstFunctionName,
 				of: entered,
 				slot: Int(slots.slotIndexByDeclaration[Int(declaration)]),
 				value: configuration,
 				flags: ownFieldLeftOut ? [ReservedName.mockEnteringOwnFieldLeftOutArgumentLabel] : [],
+				slots: slots.slotsSharingWalkKey(with: declaration).map { (ReservedName.mockEnteringSharingWalkKeyArgumentLabel, $0) },
 			)
 		} else if let slot = mockEnteredSlot(of: declaration, in: slots) {
 			.callHanding(
@@ -430,11 +435,12 @@ extension NodeRecords {
 			}
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}
-		// The root's body hands such a node the members of its own configuration. A node built in a `@Sendable` wrapper reads
-		// them in the wrapper's closure, which cannot capture the configuration, which is not `Sendable`: the root binds each
-		// member to a local before it, as the node's first parent's body binds those it hands its function
+		// The root's body, or a plain parent's outside every extraction, hands such a node the members of the configuration
+		// it holds (`handsMembersOfOwnConfiguration(_:in:)`). A node built in a `@Sendable` wrapper reads them in the
+		// wrapper's closure, which cannot capture the configuration, which is not `Sendable`: the body binds each member to a
+		// local before it, as the node's first parent's body binds those it hands its function
 		// (`publicMockSendableLocals(of:labeled:in:)`).
-		if parent == world.rootDeclaration, let values = publicMockRootHandedFields(to: declaration, in: world, overrides: overrides) {
+		if handsMembersOfOwnConfiguration(parent, in: world), let values = publicMockRootHandedFields(to: declaration, in: world, overrides: overrides) {
 			var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
 			guard built.isSendable, let label = world.property(of: declaration)?.label else {
 				built.passedArguments = zip(built.passedArguments, values).map { argument, value in

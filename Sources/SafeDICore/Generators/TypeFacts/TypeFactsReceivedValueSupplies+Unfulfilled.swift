@@ -112,10 +112,11 @@ private struct UnfulfilledLabelWalk {
 		var receivable: Set<Property>
 	}
 
-	/// A declaration built with `state` and the functions above it that take the label as a parameter, by the declaration
-	/// each builds.
+	/// A declaration built beneath the members of its group `membersAbove`, with `state` and the functions above it that
+	/// take the label as a parameter, by the declaration each builds.
 	struct Visit: Hashable {
 		let declaration: Int32
+		let membersAbove: [Int32]
 		let state: LabelState
 		let functions: [Int32: Int32]
 	}
@@ -288,15 +289,16 @@ private struct UnfulfilledLabelWalk {
 		let graph = facts.graph
 		let nodes = graph.nodes
 		var frames = [Frame]()
-		// The declaration of each cycle identity on the path.
+		// The declaration of each cycle identity on the path, and the members of each cycle group on it, outermost first.
 		var declarationsOnPathByCycle = [CycleID: Int32]()
+		var membersOnPathByGroup = [Int32: [Int32]]()
 
-		/// Enters `declaration`'s visit in `incoming`, beneath the functions `functions`; returns its ID, and whether it takes
-		/// the label as a parameter.
-		func enter(_ declaration: Int32, incoming: LabelState, functions: [Int32: Int32]) -> (id: Int32, takesLabel: Bool) {
-			let visit = Visit(declaration: declaration, state: incoming, functions: functions)
+		/// Enters `declaration`'s visit beneath the members of its group `membersAbove`, in `incoming`, beneath the functions
+		/// `functions`; returns its ID, and whether it takes the label as a parameter.
+		func enter(_ declaration: Int32, membersAbove: [Int32], incoming: LabelState, functions: [Int32: Int32]) -> (id: Int32, takesLabel: Bool) {
+			let visit = Visit(declaration: declaration, membersAbove: membersAbove, state: incoming, functions: functions)
 			let node = nodes[Int(declaration)]
-			let parameter = cycleParameters?.parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration))
+			let parameter = cycleParameters?.parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: membersAbove))
 				.first { $0.parameter.property.label == label }
 			if let id = visitIDs[visit] {
 				return (id, parameter != nil)
@@ -349,14 +351,20 @@ private struct UnfulfilledLabelWalk {
 			}
 			frames.append(Frame(declaration: declaration, body: body, beneath: beneath, bindsLabel: bindsLabel, functions: bodyFunctions, edges: graph.edgeIndices(from: Int(declaration))))
 			declarationsOnPathByCycle[facts.cycle(of: declaration)] = declaration
+			if let group = cycleParameters?.cycleGroups[Int(declaration)], group >= 0 {
+				membersOnPathByGroup[group, default: []].append(declaration)
+			}
 			return (id, parameter != nil)
 		}
 
-		_ = enter(0, incoming: LabelState(nearest: .none, absents: [], receivable: []), functions: [:])
+		_ = enter(0, membersAbove: [], incoming: LabelState(nearest: .none, absents: [], receivable: []), functions: [:])
 		while let frame = frames.last {
 			guard let edge = frame.edges.first else {
 				frames.removeLast()
 				declarationsOnPathByCycle[facts.cycle(of: frame.declaration)] = nil
+				if let group = cycleParameters?.cycleGroups[Int(frame.declaration)], group >= 0 {
+					membersOnPathByGroup[group]?.removeLast()
+				}
 				continue
 			}
 			frames[frames.count - 1].edges = frame.edges.dropFirst()
@@ -388,7 +396,8 @@ private struct UnfulfilledLabelWalk {
 						recordCall(of: function, passing: frame.state(beneath: edge))
 					}
 				} else {
-					let (function, takesLabel) = enter(child, incoming: frame.state(beneath: edge), functions: frame.functions)
+					let membersAbove = cycleParameters.map { $0.placeMembers(of: child, in: membersOnPathByGroup[$0.cycleGroups[Int(child)], default: []], in: facts) } ?? []
+					let (function, takesLabel) = enter(child, membersAbove: membersAbove, incoming: frame.state(beneath: edge), functions: frame.functions)
 					if takesLabel {
 						recordCall(of: function, passing: frame.state(beneath: edge))
 					}

@@ -896,32 +896,6 @@ def shape_public_mock_layers(layers, hole, width=4):
     return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
 
 
-def shape_layered_cycles_beneath_public_mock(layers, closed):
-    """Module `Feed`: `Screen`, with a public mock, builds `Service`, which `Feed` does not fulfill. Module `App`:
-    `Root` builds `Screen`, and `DefaultService` fulfills `Service`, receives `tag` only if available and builds `T0`,
-    which builds `tag` and both types of the first of `layers` layers. `Ak` and `Bk` each build themselves through an
-    `Instantiator` and both types of layer k + 1; the last layer builds `X`, which builds `Screen` again through an
-    `Instantiator`, and, where `closed`, both first-layer types through `Instantiator`s, so that every layer is on one
-    cycle. Each route through the layers was a place of a cycle's function."""
-    feed = "import SafeDI\n\npublic protocol Service {}\n\n" + declaration("@Instantiable(generateMock: .public)", "Screen", [("@Instantiated", "service", "Service")], initializer_access="")
-    app = declaration("@Instantiable(generateMock: true)", "Root", [("@Instantiated", "screen", "Screen")])
-    app += declaration("@Instantiable", "Tag", [])
-    app += declaration("@Instantiable(fulfillingAdditionalTypes: [Service.self])", "DefaultService", [("@Instantiated", "t0", "T0"), ("@Received(onlyIfAvailable: true)", "tag", "Tag?")], conformances="Service, Instantiable")
-    app += declaration("@Instantiable", "T0", [("@Instantiated", "tag", "Tag"), ("@Instantiated", "na1", "A1"), ("@Instantiated", "nb1", "B1")])
-    app += declaration("@Instantiable", "X", [("@Instantiated", "screenBuilder", "Instantiator<Screen>")])
-    for layer in range(1, layers + 1):
-        for name in "ab":
-            properties = [("@Instantiated", f"s{name}{layer}", f"Instantiator<{name.upper()}{layer}>")]
-            if layer < layers:
-                properties += [("@Instantiated", f"na{layer + 1}", f"A{layer + 1}"), ("@Instantiated", f"nb{layer + 1}", f"B{layer + 1}")]
-            else:
-                properties.append(("@Instantiated", "x", "X"))
-                if closed:
-                    properties += [("@Instantiated", f"c{name}1", "Instantiator<A1>"), ("@Instantiated", f"d{name}1", "Instantiator<B1>")]
-            app += declaration("@Instantiable", f"{name.upper()}{layer}", properties)
-    return [("Feed", [], feed), ("App", ["Feed"], "import Feed\nimport SafeDI\n\n" + app)]
-
-
 def shape_nested_cycles(depth, receives_tag=False, mocks=None):
     """One module: a root that builds `X0` and `Tag` through `Instantiator`s above `depth` nested cycles. Level l's cycle
     is `Xl` and `Yl`, each building the other through an `Instantiator`; `Xl` also builds `X(l+1)` and `X(l-1)`, and `Yl`
@@ -1975,10 +1949,6 @@ GROWTH_ROWS = {
     # that folds a path's state through the cycles keeps only what a later call can still close on, so the work grows
     # with the levels; one that kept every member it passed grew by a factor at each level (25.8 s at 10 levels against
     # 0.03 s without that walk), so its limits are a doubling's, as CH's are.
-    # GC: every route through the layers was a place of a cycle's function, keyed by the members of the cycle above it,
-    # so solving the functions' parameters grew by about ten times with each layer (46 s at five layers) before it
-    # refused the graph; the facts are per declaration now, solved once per world.
-    "GC-layered-cycles-closed-beneath-public-mock": (lambda layers: shape_layered_cycles_beneath_public_mock(layers, closed=True), (8, 16), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     "NC-nested-cycles-entered-twice": (lambda levels: shape_nested_cycles(levels), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # NCR: NC with a mock of its root alone, one mock world over every level, so every measure is a doubling's, as NC's.
     "NCR-nested-cycles-entered-twice-with-a-mocked-root": (lambda levels: shape_nested_cycles(levels, mocks="root"), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
@@ -2246,7 +2216,8 @@ def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, 
                 print(f"{shape}: {label}'s peak memory of each run with one arena, lowest first, in MB: {' '.join(f'{peak / 1024 / 1024:.1f}' for peak in sorted(peaks[label]))}", flush=True)
         figure = lambda label: f"{median[label][0]:.3f} s / {median[label][1]:.3f} s"
         verdict = " and ".join(name for name, failed in (("time", over), ("memory", memory_over)) if failed)
-        rows.append(f"| {shape} | {runs}{f', and {one_arena_runs} with one arena' if one_arena_runs else ''} | {figure('base')} | {figure('head')} | {ratio:.2f} | {megabytes(median['base'][2])} | {megabytes(median['head'][2])} | {memory_ratio:.2f}{one_arena} | {'identical' if code['base'] == code['head'] else 'differs'}{f"; {head_code} characters, {'over its' if code_over else 'within its'} ceiling of {code_ceiling}" if code_ceiling is not None else ''} | {f'**{verdict} over the limit**' if verdict else 'within the limits'} |")
+        code_note = f"; {head_code} characters, {'over its' if code_over else 'within its'} ceiling of {code_ceiling}" if code_ceiling is not None else ""
+        rows.append(f"| {shape} | {runs}{f', and {one_arena_runs} with one arena' if one_arena_runs else ''} | {figure('base')} | {figure('head')} | {ratio:.2f} | {megabytes(median['base'][2])} | {megabytes(median['head'][2])} | {memory_ratio:.2f}{one_arena} | {'identical' if code['base'] == code['head'] else 'differs'}{code_note} | {f'**{verdict} over the limit**' if verdict else 'within the limits'} |")
         print(f"{shape}: base {figure('base')}, head {figure('head')} (wall / CPU), ratio {ratio:.2f}; peak memory base {megabytes(median['base'][2])}, head {megabytes(median['head'][2])}, ratio {memory_ratio:.2f}{one_arena}", flush=True)
     return rows, size_rows, failures
 

@@ -76,9 +76,12 @@ struct TypeFactsCallerAnswerKinds: OptionSet, Hashable, Sendable {
 	static let values: TypeFactsCallerAnswerKinds = [.nilValue, .mockRootValue, .declaration, .enteredPlace]
 }
 
-/// What one call of a generated function passes one of its reads (`TypeFactsCallerTable.answer(ofCall:of:at:in:)`).
+/// What one call of a generated function passes one of its reads: a call of the caller's body
+/// (`TypeFactsCallerTable.answer(ofCall:of:at:in:)`), a loop re-entry (`answer(ofMadeAgainCall:of:at:in:)`) or a call that
+/// closes a lazy cycle (`answer(ofClosingCallBy:at:)`).
 struct TypeFactsCallerAnswer: Hashable, Sendable {
-	/// The one kind of answer the call passes: `nilValue`, `mockRootValue`, `declaration` or `callersParameter`; empty where
+	/// The one kind of answer the call passes: `nilValue`, `mockRootValue`, `declaration`, `callersParameter` or
+	/// `enteredPlace`; empty where
 	/// the call passes the caller's own one answer to its read at `callersPosition`, which every call of the caller passes
 	/// alike.
 	let kind: TypeFactsCallerAnswerKinds
@@ -91,7 +94,7 @@ struct TypeFactsCallerAnswer: Hashable, Sendable {
 /// One table per world of what each call of each generated function passes each read the function makes from outside,
 /// solved once to a fixed point over a set of functions fixed before it (`TypeFactsCallerFunctions`).
 ///
-/// Each cell, one per (function, read), holds the kinds of answer its calls pass and the one declaration they pass, or
+/// Each cell, one per (function, label, form), holds the kinds of answer its calls pass and the one declaration they pass, or
 /// that they pass several. Each call seeds its callee's cells: `nil`, the mock root's value or a declaration, from the
 /// call's source and the mock root's pins. A source the caller passes through makes the callee's cell depend on the
 /// caller's: it is offered the caller's kinds and declaration, and the caller's parameter where the caller's function
@@ -101,6 +104,11 @@ struct TypeFactsCallerAnswer: Hashable, Sendable {
 /// cycle on a function (`TypeFactsCycleFunctionParameters.closingEdges`), which hand the closer's cells to every variant of
 /// the declaration they close on through one cell per (declaration, read), so that no edge pairs two declarations'
 /// variants.
+///
+/// A read's form is the forms its declaration's subtree receives the label in under the read's channel, each unwrapped, so
+/// that `T` and `T?` are one form: a required receive's for a read of the value, a receive only if available's for the
+/// optional channels (`TypeFactsCallerTable.forms`). Two reads of one label in different forms are two cells, which a
+/// call may answer apart.
 ///
 /// A cell's kinds and declaration only grow, and what a cell offers grows with them, so the fixed point is the least one
 /// whatever order the worklist visits cells in. Each cell changes at most seven times (five kinds, then a declaration,
@@ -117,6 +125,14 @@ struct TypeFactsCallerTable: Sendable {
 	/// Per cell, the function and the read it is of.
 	let cellFunctions: [Int32]
 	let cellReads: [ReadID]
+	/// Per cell, its key within its function: the label (or the channel of a read of no label) and the form.
+	let cellKeys: [TypeFactsCallerReadKey]
+	/// Per form ID, the forms it stands for, unwrapped and sorted; a read of a channel that carries no form has form -1.
+	let forms: [[Property]]
+	/// The declarations a loop re-entry of which enters a place only the run decides (`TypeFactsWorld.loopMembersSharedApart`).
+	let membersSharedApart: Set<DeclarationID>
+	/// Per closed-on declaration, its cell for each key, which the closers' cells feed and every variant's cells depend on.
+	let closedOnCells: [DeclarationID: [TypeFactsCallerReadKey: Int32]]
 	/// Per cell, the kinds of answer its calls pass.
 	let kinds: [TypeFactsCallerAnswerKinds]
 	/// Per cell, the declaration its calls pass, -1 for none and -2 for more than one.
@@ -143,22 +159,56 @@ struct TypeFactsCallerTable: Sendable {
 		takesParameter(cell) && kinds[cell].contains(.nilValue)
 	}
 
+	/// The forms of `cell`'s read, unwrapped: the type of the value each call passes it.
+	func forms(ofCell cell: Int) -> [Property] {
+		let form = cellKeys[cell].form
+		return form < 0 ? [] : forms[Int(form)]
+	}
+
 	/// What `variant`'s call at `edgeIndex` passes its callee's read at `position`, once the table is solved: the answer its
 	/// source gives, and for a source the caller passes through, the caller's parameter where the caller's function takes
 	/// one and else the caller's own one answer.
 	func answer(ofCall edgeIndex: Int, of variant: VariantID, at position: Int, in world: some TypeFactsWorld) -> TypeFactsCallerAnswer {
 		let source = world.sources(ofCall: edgeIndex, of: variant)
-		let pinned = world.sourceIsPinned(ofCall: edgeIndex, of: variant, at: position)
-		switch source[source.startIndex + position].kind {
+		return answer(
+			passing: source[source.startIndex + position],
+			from: variant,
+			isPinned: world.sourceIsPinned(ofCall: edgeIndex, of: variant, at: position),
+			callerIsRoot: variant == world.rootVariant(0),
+		)
+	}
+
+	/// What `variant`'s loop re-entry at `index` (`TypeFactsWorld.madeAgainCalls(of:)`) passes its callee's read at
+	/// `position`: the place it enters where the callee is a member its parents' loops make again apart, and else what its
+	/// source gives, as a call's does.
+	func answer(ofMadeAgainCall index: Int, of variant: VariantID, at position: Int, in world: some TypeFactsWorld) -> TypeFactsCallerAnswer {
+		let callees = world.madeAgainCalls(of: variant)
+		guard !membersSharedApart.contains(world.declaration(of: callees[callees.startIndex + index])) else {
+			return TypeFactsCallerAnswer(kind: .enteredPlace, declaration: -1, callersPosition: -1)
+		}
+		let source = world.sources(ofMadeAgainCall: index, of: variant)
+		return answer(passing: source[source.startIndex + position], from: variant, isPinned: false, callerIsRoot: variant == world.rootVariant(0))
+	}
+
+	/// What a call by `closer` that closes a lazy cycle (`TypeFactsCycleFunctionParameters.closingEdges`) passes the read of
+	/// the closed-on function its read at `position` is keyed alike to: the closer's parameter where its function takes
+	/// one, and else its own one answer.
+	func answer(ofClosingCallBy closer: VariantID, at position: Int) -> TypeFactsCallerAnswer {
+		let callerTakesParameter = cell(of: closer, at: position).map { takesParameter($0) } ?? false
+		return TypeFactsCallerAnswer(kind: callerTakesParameter ? .callersParameter : [], declaration: -1, callersPosition: Int32(position))
+	}
+
+	/// The answer a call by `caller` passes from `source`, the one function every kind of call answers through.
+	private func answer(passing source: AnswerSource, from caller: VariantID, isPinned: Bool, callerIsRoot: Bool) -> TypeFactsCallerAnswer {
+		switch source.kind {
 		case .none:
-			return TypeFactsCallerAnswer(kind: variant == world.rootVariant(0) && rootTakesMockValues && !pinned ? .mockRootValue : .nilValue, declaration: -1, callersPosition: -1)
+			return TypeFactsCallerAnswer(kind: callerIsRoot && rootTakesMockValues && !isPinned ? .mockRootValue : .nilValue, declaration: -1, callersPosition: -1)
 		case .bound:
-			return TypeFactsCallerAnswer(kind: .declaration, declaration: source[source.startIndex + position].payload, callersPosition: -1)
+			return TypeFactsCallerAnswer(kind: .declaration, declaration: source.payload, callersPosition: -1)
 		case .passedThrough:
-			let callersPosition = source[source.startIndex + position].payload
-			guard !pinned else { return TypeFactsCallerAnswer(kind: .nilValue, declaration: -1, callersPosition: -1) }
-			let callerTakesParameter = cell(of: variant, at: Int(callersPosition)).map { takesParameter($0) } ?? false
-			return TypeFactsCallerAnswer(kind: callerTakesParameter ? .callersParameter : [], declaration: -1, callersPosition: callersPosition)
+			guard !isPinned else { return TypeFactsCallerAnswer(kind: .nilValue, declaration: -1, callersPosition: -1) }
+			let callerTakesParameter = cell(of: caller, at: Int(source.payload)).map { takesParameter($0) } ?? false
+			return TypeFactsCallerAnswer(kind: callerTakesParameter ? .callersParameter : [], declaration: -1, callersPosition: source.payload)
 		}
 	}
 
@@ -171,6 +221,13 @@ struct TypeFactsCallerTable: Sendable {
 	}
 }
 
+/// What a read is keyed by within its function's cells (`TypeFactsCallerTable`): its label, or `-1 - channel` for a read
+/// of no label, and its form, -1 for a channel that carries none.
+struct TypeFactsCallerReadKey: Hashable, Sendable {
+	let label: Int32
+	let form: Int32
+}
+
 extension TypeFactsGraph {
 	/// The per-caller table of the world over `functions` (`TypeFactsCallerTable`), with the calls that close lazy cycles
 	/// that `cycleFunctionParameters` lists, where the world has any.
@@ -181,20 +238,73 @@ extension TypeFactsGraph {
 		// The label each declaration is built as, whose read of its own value is its own binding, which no caller passes.
 		let ownLabels = graph.nodes.map(\.property?.label)
 		work += ownLabels.count
-		/// What a read of `declaration` is keyed by in the table: its label, or its channel for a read of no label; `nil` for
-		/// a read that carries no value, or the declaration's read of its own value.
-		func readKey(_ readID: ReadID, of declaration: DeclarationID) -> Int32? {
+		// Each form once, by its unwrapped forms in sorted order.
+		var forms = [[Property]]()
+		var formIDs = [[Property]: Int32]()
+		/// Per declaration met, the form of each label its subtree receives: what its required receives take, and what its
+		/// receives only if available take.
+		var formsByDeclaration = [DeclarationID: [Int32: (required: Int32, onlyIfAvailable: Int32)]]()
+		func formID(of properties: Set<Property>) -> Int32 {
+			let sorted = properties.sorted()
+			if let id = formIDs[sorted] {
+				return id
+			}
+			let id = Int32(forms.count)
+			formIDs[sorted] = id
+			forms.append(sorted)
+			return id
+		}
+		func labelForms(of declaration: DeclarationID) -> [Int32: (required: Int32, onlyIfAvailable: Int32)] {
+			if let labelForms = formsByDeclaration[declaration] {
+				return labelForms
+			}
+			var required = [Int32: Set<Property>]()
+			var onlyIfAvailable = [Int32: Set<Property>]()
+			var requiredColumns = Set<Int32>()
+			for column in receives.required.columns(inRow: Int(declaration)) {
+				work += 1
+				requiredColumns.insert(Int32(column))
+				required[Int32(propertyFacts.labels[Int(column)]), default: []].insert(propertyTable[Int(column)].asUnwrappedProperty)
+			}
+			for column in receives.received.columns(inRow: Int(declaration)) where !requiredColumns.contains(Int32(column)) {
+				work += 1
+				onlyIfAvailable[Int32(propertyFacts.labels[Int(column)]), default: []].insert(propertyTable[Int(column)].asUnwrappedProperty)
+			}
+			var labelForms = [Int32: (required: Int32, onlyIfAvailable: Int32)]()
+			for label in Set(required.keys).union(onlyIfAvailable.keys).sorted() {
+				labelForms[label] = (required[label].map(formID(of:)) ?? -1, onlyIfAvailable[label].map(formID(of:)) ?? -1)
+			}
+			formsByDeclaration[declaration] = labelForms
+			return labelForms
+		}
+		/// What a read of `declaration` is keyed by in the table: its label, or its channel for a read of no label, and its
+		/// form; `nil` for a read that carries no value, or the declaration's read of its own value.
+		func readKey(_ readID: ReadID, of declaration: DeclarationID) -> TypeFactsCallerReadKey? {
 			let read = read(readID)
 			guard read.channel.carriesValue, read.channel != .value || labelTexts[Int(read.label)] != ownLabels[Int(declaration)] else { return nil }
-			return read.label >= 0 ? read.label : -1 - Int32(read.channel.rawValue)
+			guard read.label >= 0 else { return TypeFactsCallerReadKey(label: -1 - Int32(read.channel.rawValue), form: -1) }
+			let form: Int32 = switch read.channel {
+			case .value:
+				labelForms(of: declaration)[read.label]?.required ?? -1
+			case .optional, .optionalValue:
+				labelForms(of: declaration)[read.label]?.onlyIfAvailable ?? -1
+			case .alias, .madeAgain, .mock, .carrier, .fill, .family, .override, .inlinePlaceBuilder:
+				-1
+			}
+			return TypeFactsCallerReadKey(label: read.label, form: form)
 		}
 
-		// One cell per (function, label), in the order of the variants and their reads.
-		var cellByKey = [Int64: Int32]()
+		// One cell per (function, label, form), in the order of the variants and their reads.
+		struct CellKey: Hashable {
+			let function: Int32
+			let read: TypeFactsCallerReadKey
+		}
+		var cellByKey = [CellKey: Int32]()
 		var cellOfRead = [Int32]()
 		var readOffsets: [Int32] = [0]
 		var cellFunctions = [Int32]()
 		var cellReads = [ReadID]()
+		var cellKeys = [TypeFactsCallerReadKey]()
 		for index in 0..<variantCount {
 			let variant = VariantID(index)
 			let function = functions.functionOfVariant[index]
@@ -205,7 +315,7 @@ extension TypeFactsGraph {
 					cellOfRead.append(-1)
 					continue
 				}
-				let key = Int64(function) << 32 | Int64(UInt32(bitPattern: readKey))
+				let key = CellKey(function: function, read: readKey)
 				if let cell = cellByKey[key] {
 					cellOfRead.append(cell)
 				} else {
@@ -213,6 +323,7 @@ extension TypeFactsGraph {
 					cellByKey[key] = cell
 					cellFunctions.append(function)
 					cellReads.append(readID)
+					cellKeys.append(readKey)
 					cellOfRead.append(cell)
 				}
 			}
@@ -305,6 +416,8 @@ extension TypeFactsGraph {
 			}
 		}
 		let membersSharedApart = Set(loopMembersSharedApart)
+		// The cells of each declaration closed on, by read key, made and fed to its variants when first met.
+		var closedOnCellsByDeclaration = [DeclarationID: [TypeFactsCallerReadKey: Int32]]()
 		for caller in 0..<variantCount {
 			let variant = VariantID(caller)
 			for (edgeIndex, callee) in calls(of: variant).enumerated() {
@@ -324,14 +437,12 @@ extension TypeFactsGraph {
 				work += 1
 				variantsByDeclaration[declaration(of: VariantID(index)), default: []].append(Int32(index))
 			}
-			// The cells of each declaration closed on, by read key, made and fed to its variants when first met.
-			var closedOnCellsByDeclaration = [DeclarationID: [Int32: Int32]]()
 			for closingEdge in closingEdges {
-				let closedOnCells: [Int32: Int32]
+				let closedOnCells: [TypeFactsCallerReadKey: Int32]
 				if let existing = closedOnCellsByDeclaration[closingEdge.function] {
 					closedOnCells = existing
 				} else {
-					var made = [Int32: Int32]()
+					var made = [TypeFactsCallerReadKey: Int32]()
 					let closedOnReads = reads(of: closingEdge.function)
 					for readID in closedOnReads {
 						work += 1
@@ -378,6 +489,10 @@ extension TypeFactsGraph {
 			readOffsets: readOffsets,
 			cellFunctions: cellFunctions,
 			cellReads: cellReads,
+			cellKeys: cellKeys,
+			forms: forms,
+			membersSharedApart: membersSharedApart,
+			closedOnCells: closedOnCellsByDeclaration,
 			kinds: Array(kinds.prefix(variantCellCount)),
 			declarations: Array(declarations.prefix(variantCellCount)),
 			functions: functions,
@@ -398,7 +513,7 @@ extension TypeFactsReport {
 
 	/// The world's per-caller table, solved where a test asks (`TypeFactsGraph.callerTable(over:closingEdges:)`): a line per
 	/// cell that some call reaches, in the order of the functions and then of their reads, spelling the function's type
-	/// (and `@Sendable` for its `@Sendable` form), the read, the kinds of answer its calls pass, the declaration they pass, and
+	/// (and `@Sendable` for its `@Sendable` form), the read and its form, the kinds of answer its calls pass, the declaration they pass, and
 	/// whether the function takes the read as a parameter; and the work the solve did.
 	public func callerTable(over functions: CallerTableFunctions = .oneFunctionPerTypeAndFamily) -> (lines: [String], work: Int) {
 		let callerFunctions = switch functions {
@@ -421,6 +536,11 @@ extension TypeFactsReport {
 			let read = graph.read(readID)
 			return read.label >= 0 ? graph.labelTexts[Int(read.label)] : read.channel.name
 		}
+		/// A cell's read as the table keys it, with its form where it has one.
+		func name(ofCell cell: Int) -> String {
+			let forms = table.forms(ofCell: cell).map(\.typeDescription.asSource)
+			return forms.isEmpty ? name(ofRead: table.cellReads[cell]) : "\(name(ofRead: table.cellReads[cell])) \(forms.joined(separator: " | "))"
+		}
 		/// The kinds of answer `kinds` holds as the table spells them, with `declaration` for a declaration's.
 		func names(of cellKinds: TypeFactsCallerAnswerKinds, declaration: Int32) -> String {
 			var kinds = [String]()
@@ -441,22 +561,46 @@ extension TypeFactsReport {
 			}
 			return kinds.joined(separator: ", ")
 		}
-		// What each call passes a read whose function takes it as a parameter, each answer once per cell, in call order.
+		// What each call passes a read whose function takes it as a parameter, each answer once per cell, in call order: the
+		// calls of each caller's body, then its loop re-entries, then the calls that close a lazy cycle.
 		var callAnswersByCell = [Int: [String]]()
+		func add(_ answer: TypeFactsCallerAnswer, by caller: VariantID, as call: String, to cell: Int) {
+			let callerType = graph.graph.nodes[Int(graph.declaration(of: caller))].scope.instantiable.concreteInstantiable.asSource
+			let description = answer.kind.isEmpty
+				? "caller’s own \(name(ofCell: Int(table.cell(of: caller, at: Int(answer.callersPosition)) ?? cell)))"
+				: names(of: answer.kind, declaration: answer.declaration)
+			let line = "  \(call) \(callerType): \(description)"
+			if !callAnswersByCell[cell, default: []].contains(line) {
+				callAnswersByCell[cell, default: []].append(line)
+			}
+		}
 		for index in 0..<graph.variantCount {
 			let caller = VariantID(index)
-			let callerType = graph.graph.nodes[Int(graph.declaration(of: caller))].scope.instantiable.concreteInstantiable.asSource
-			let callerReads = graph.reads(of: graph.declaration(of: caller))
 			for (edgeIndex, callee) in graph.calls(of: caller).enumerated() {
 				for position in 0..<graph.reads(of: graph.declaration(of: callee)).count {
 					guard let cell = table.cell(of: callee, at: position), table.takesParameter(cell) else { continue }
-					let answer = table.answer(ofCall: edgeIndex, of: caller, at: position, in: graph)
-					let description = answer.kind.isEmpty
-						? "caller’s own \(name(ofRead: callerReads[callerReads.startIndex + Int(answer.callersPosition)]))"
-						: names(of: answer.kind, declaration: answer.declaration)
-					let line = "  from \(callerType): \(description)"
-					if !callAnswersByCell[cell, default: []].contains(line) {
-						callAnswersByCell[cell, default: []].append(line)
+					add(table.answer(ofCall: edgeIndex, of: caller, at: position, in: graph), by: caller, as: "from", to: cell)
+				}
+			}
+			for (index, callee) in graph.madeAgainCalls(of: caller).enumerated() {
+				for position in 0..<graph.reads(of: graph.declaration(of: callee)).count {
+					guard let cell = table.cell(of: callee, at: position), table.takesParameter(cell) else { continue }
+					add(table.answer(ofMadeAgainCall: index, of: caller, at: position, in: graph), by: caller, as: "re-entering from", to: cell)
+				}
+			}
+		}
+		for closingEdge in closingEdges {
+			guard let closedOnCells = table.closedOnCells[closingEdge.function] else { continue }
+			for index in 0..<graph.variantCount where graph.declaration(of: VariantID(index)) == closingEdge.closer {
+				let closer = VariantID(index)
+				for position in 0..<graph.reads(of: closingEdge.closer).count {
+					guard let closerCell = table.cell(of: closer, at: position), closedOnCells[table.cellKeys[closerCell]] != nil else { continue }
+					// Each variant of the closed-on declaration reads the closed-on cell's answers.
+					for calleeIndex in 0..<graph.variantCount where graph.declaration(of: VariantID(calleeIndex)) == closingEdge.function {
+						for calleePosition in 0..<graph.reads(of: closingEdge.function).count {
+							guard let cell = table.cell(of: VariantID(calleeIndex), at: calleePosition), table.cellKeys[cell] == table.cellKeys[closerCell], table.takesParameter(cell) else { continue }
+							add(table.answer(ofClosingCallBy: closer, at: position), by: closer, as: "closing from", to: cell)
+						}
 					}
 				}
 			}
@@ -469,7 +613,7 @@ extension TypeFactsReport {
 			let parameter = table.takesOptionalParameter(cell) ? "optional parameter" : table.takesParameter(cell) ? "parameter" : "no parameter"
 			let family = graph.family(of: variant) == .sendable ? " @Sendable" : ""
 			let type = graph.graph.nodes[Int(graph.declaration(of: variant))].scope.instantiable.concreteInstantiable.asSource
-			lines.append((function, cell, (["\(type)\(family) \(name(ofRead: table.cellReads[cell])): [\(kinds.joined(separator: ", "))] \(parameter)"] + callAnswersByCell[cell, default: []]).joined(separator: "\n")))
+			lines.append((function, cell, (["\(type)\(family) \(name(ofCell: cell)): [\(kinds.joined(separator: ", "))] \(parameter)"] + callAnswersByCell[cell, default: []]).joined(separator: "\n")))
 		}
 		return (lines.sorted { ($0.function, $0.cell) < ($1.function, $1.cell) }.map(\.line), table.work)
 	}

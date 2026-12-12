@@ -384,27 +384,40 @@ public enum RootFunctionHoisting {
 
 	/// The root functions `codes` hold outside every other root function, once per name, in the order `names(in:)` reaches
 	/// them, each as the code that holds it, with the root functions its own plan holds.
+	/// A function reached inside a `@Sendable` function is kept as reached inside one (`GeneratedCode.sendableFunction(_:)`),
+	/// whether that is where its name is first reached or where it is reached again, so the root, which reads only the one
+	/// kept, declares it `@Sendable` as every call of it needs: two calls of one seam in a fill's tree, one of them in a
+	/// `Sendable` wrapper's function, name one dispatcher.
 	static func outermostRootFunctions(in codes: [GeneratedCode]) -> [GeneratedCode] {
 		var rootFunctions = [GeneratedCode]()
-		var seenNames = Set<String>()
-		var work = Array(codes.reversed())
+		// The position in `rootFunctions` of each name kept, and whether it is kept as reached inside a `@Sendable` function.
+		var keptByName = [String: (index: Int, isInsideSendableFunction: Bool)]()
+		var work = codes.reversed().map { (code: $0, isInsideSendableFunction: false) }
 		var levelsRead = 0
-		while let code = work.popLast() {
+		while let (code, isInsideSendableFunction) = work.popLast() {
 			levelsRead += 1
 			switch code.node {
 			case let .sequence(pieces), let .lines(pieces):
-				work.append(contentsOf: pieces.reversed())
+				work.append(contentsOf: pieces.reversed().map { ($0, isInsideSendableFunction) })
 			case let .indented(inner, _),
-			     let .omittingRootFunctions(inner, _),
-			     let .sendableFunction(inner):
-				work.append(inner)
+			     let .omittingRootFunctions(inner, _):
+				work.append((inner, isInsideSendableFunction))
+			case let .sendableFunction(inner):
+				work.append((inner, true))
 			case let .place(plan) where plan.code.holdsRootFunction:
-				work.append(plan.code)
+				work.append((plan.code, isInsideSendableFunction))
 			case .text, .place:
 				break
 			case let .rootFunction(record, _):
-				if seenNames.insert(record.name).inserted {
-					rootFunctions.append(code)
+				let isReachedInsideSendableFunction = isInsideSendableFunction || record.isSendable
+				if let kept = keptByName[record.name] {
+					if isReachedInsideSendableFunction, !kept.isInsideSendableFunction {
+						rootFunctions[kept.index] = .sendableFunction(rootFunctions[kept.index])
+						keptByName[record.name] = (kept.index, true)
+					}
+				} else {
+					keptByName[record.name] = (rootFunctions.count, isReachedInsideSendableFunction)
+					rootFunctions.append(isInsideSendableFunction && !record.isSendable ? .sendableFunction(code) : code)
 				}
 			}
 		}

@@ -59,10 +59,10 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			type("Other", []),
 		])
 		#expect(table == [
-			"C v2: [mock root] no parameter",
-			"Mid v2: [nil] no parameter",
-			"T1 v2: [nil, H as h: H, caller’s parameter] optional parameter\n  from Mid: caller’s own v2\n  from T5: caller’s parameter",
-			"T5 v2: [nil, H as h: H, caller’s parameter] optional parameter\n  from H: H as h: H\n  from T1: caller’s parameter",
+			"C v2 Other: [mock root] no parameter",
+			"Mid v2 T2: [nil] no parameter",
+			"T1 v2 T2: [nil, H as h: H, caller’s parameter] optional parameter\n  from Mid: caller’s own v2 T2\n  from T5: caller’s parameter\n  closing from T1: caller’s parameter",
+			"T5 v2 T2: [nil, H as h: H, caller’s parameter] optional parameter\n  from H: H as h: H\n  from T1: caller’s parameter\n  closing from T5: caller’s parameter",
 		])
 	}
 
@@ -79,14 +79,14 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			type("T5", ["@Received(onlyIfAvailable: true) let v3: T3?", "@Received(onlyIfAvailable: true) let v2: T2?", "@Instantiated let v1: LazilyInstantiated<T1>"]),
 		])
 		#expect(table == [
-			"Root v2: [mock root] no parameter",
-			"T5 v3: [mock root, Root, caller’s parameter] parameter\n  from Root: Root\n  from T1: caller’s parameter",
-			"T5 v2: [nil, mock root, caller’s parameter] optional parameter\n  from Root: caller’s own v2\n  from T1: caller’s parameter",
-			"T3 v3: [mock root] no parameter",
-			"T1 v3: [mock root, Root, caller’s parameter] parameter\n  from T5: caller’s parameter\n  from T2: caller’s own v3",
-			"T1 v2: [nil, mock root, caller’s parameter] optional parameter\n  from T5: caller’s parameter\n  from T2: caller’s own v2",
-			"T2 v3: [mock root] no parameter",
-			"T2 v2: [nil] no parameter",
+			"Root v2 T2: [mock root] no parameter",
+			"T5 v3 T3: [mock root, Root, caller’s parameter] parameter\n  from Root: Root\n  from T1: caller’s parameter\n  closing from T5: caller’s parameter",
+			"T5 v2 T2: [nil, mock root, caller’s parameter] optional parameter\n  from Root: caller’s own v2 T2\n  from T1: caller’s parameter\n  closing from T5: caller’s parameter",
+			"T3 v3 T3: [mock root] no parameter",
+			"T1 v3 T3: [mock root, Root, caller’s parameter] parameter\n  from T5: caller’s parameter\n  from T2: caller’s own v3 T3\n  closing from T1: caller’s parameter",
+			"T1 v2 T2: [nil, mock root, caller’s parameter] optional parameter\n  from T5: caller’s parameter\n  from T2: caller’s own v2 T2\n  closing from T1: caller’s parameter",
+			"T2 v3 T3: [mock root] no parameter",
+			"T2 v2 T2: [nil] no parameter",
 		])
 	}
 
@@ -103,11 +103,11 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			type("T2", ["@Instantiated let v1: T1"]),
 		])
 		#expect(table == [
-			"C v2: [mock root] no parameter",
-			"Mid v2: [mock root] no parameter",
-			"T5 v2: [nil, mock root, H as h: H, caller’s parameter] optional parameter\n  from H: H as h: H\n  from Mid: caller’s own v2\n  from T1: caller’s parameter",
-			"T2 v2: [nil] no parameter",
-			"T1 v2: [nil, mock root, H as h: H, caller’s parameter] optional parameter\n  from T5: caller’s parameter\n  from T2: caller’s own v2",
+			"C v2 T2: [mock root] no parameter",
+			"Mid v2 T2: [mock root] no parameter",
+			"T5 v2 T2: [nil, mock root, H as h: H, caller’s parameter] optional parameter\n  from H: H as h: H\n  from Mid: caller’s own v2 T2\n  from T1: caller’s parameter\n  closing from T5: caller’s parameter",
+			"T2 v2 T2: [nil] no parameter",
+			"T1 v2 T2: [nil, mock root, H as h: H, caller’s parameter] optional parameter\n  from T5: caller’s parameter\n  from T2: caller’s own v2 T2\n  closing from T1: caller’s parameter",
 		])
 	}
 
@@ -123,10 +123,10 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			type("T2", ["@Instantiated let v5Builder: Instantiator<T5>"]),
 		])
 		#expect(table == [
-			"C v2: [mock root] no parameter",
-			"T1 v2: [nil, mock root, caller’s parameter] optional parameter\n  from C: caller’s own v2\n  from T5: caller’s parameter",
-			"T5 v2: [nil, mock root, caller’s parameter] optional parameter\n  from T1: caller’s parameter\n  from T2: caller’s own v2",
-			"T2 v2: [nil] no parameter",
+			"C v2 T2: [mock root] no parameter",
+			"T1 v2 T2: [nil, mock root, caller’s parameter] optional parameter\n  from C: caller’s own v2 T2\n  from T5: caller’s parameter\n  closing from T1: caller’s parameter",
+			"T5 v2 T2: [nil, mock root, caller’s parameter] optional parameter\n  from T1: caller’s parameter\n  from T2: caller’s own v2 T2\n  closing from T5: caller’s parameter",
+			"T2 v2 T2: [nil] no parameter",
 		])
 	}
 
@@ -142,10 +142,10 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			type("T3", ["@Instantiated let v2: T2"]),
 		])
 		#expect(table == [
-			"Root v2: [mock root] no parameter",
-			"T1 v2: [nil, mock root, caller’s parameter] optional parameter\n  from Root: caller’s own v2\n  from T2: caller’s own v2\n  from T5: caller’s parameter",
-			"T2 v2: [nil] no parameter",
-			"T5 v2: [nil, mock root, caller’s parameter] optional parameter\n  from T1: caller’s parameter",
+			"Root v2 T2: [mock root] no parameter",
+			"T1 v2 T2: [nil, mock root, caller’s parameter] optional parameter\n  from Root: caller’s own v2 T2\n  from T2: caller’s own v2 T2\n  from T5: caller’s parameter\n  closing from T1: caller’s parameter",
+			"T2 v2 T2: [nil] no parameter",
+			"T5 v2 T2: [nil, mock root, caller’s parameter] optional parameter\n  from T1: caller’s parameter",
 		])
 	}
 
@@ -161,10 +161,10 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			type("T4", mock: true, ["@Received(onlyIfAvailable: true) let t3: T3?", "@Received let t2Builder: Instantiator<T2>"]),
 		])
 		#expect(table == [
-			"T0 t3: [mock root] no parameter",
-			"T3 t3: [nil, mock root, Holder as holderBuilder: Instantiator<Holder>, caller’s parameter] optional parameter\n  from T0: caller’s own t3\n  from Holder: nil\n  from Holder: Holder as holderBuilder: Instantiator<Holder>\n  from T2: caller’s parameter",
-			"T2 t3: [nil, mock root, Holder as holderBuilder: Instantiator<Holder>, caller’s parameter] optional parameter\n  from T3: caller’s parameter",
-			"T4 t3: [nil, mock root, Holder as holderBuilder: Instantiator<Holder>, caller’s parameter] optional parameter\n  from T2: caller’s parameter",
+			"T0 t3 T3: [mock root] no parameter",
+			"T3 t3 T3: [nil, mock root, Holder as holderBuilder: Instantiator<Holder>, caller’s parameter] optional parameter\n  from T0: caller’s own t3 T3\n  from Holder: nil\n  from Holder: Holder as holderBuilder: Instantiator<Holder>\n  from T2: caller’s parameter\n  closing from T3: caller’s parameter",
+			"T2 t3 T3: [nil, mock root, Holder as holderBuilder: Instantiator<Holder>, caller’s parameter] optional parameter\n  from T3: caller’s parameter\n  re-entering from T2: caller’s parameter\n  closing from T2: caller’s parameter",
+			"T4 t3 T3: [nil, mock root, Holder as holderBuilder: Instantiator<Holder>, caller’s parameter] optional parameter\n  from T2: caller’s parameter",
 		])
 	}
 
@@ -223,8 +223,8 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			""",
 		])
 		#expect(table == [
-			"T6 @Sendable t1: [declarations, caller’s parameter] parameter\n  from T3: T3\n  from T3: T3 as anyT3Builder: SendableErasedInstantiator<(), AnyT3>",
-			"T1 @Sendable t1: [declarations, caller’s parameter] parameter\n  from T6: caller’s parameter",
+			"T6 @Sendable t1 Unbuildable: [declarations, caller’s parameter] parameter\n  from T3: T3\n  from T3: T3 as anyT3Builder: SendableErasedInstantiator<(), AnyT3>\n  closing from T6: caller’s parameter",
+			"T1 @Sendable t1 Unbuildable: [declarations, caller’s parameter] parameter\n  from T6: caller’s parameter\n  re-entering from T1: caller’s parameter",
 		])
 	}
 
@@ -263,13 +263,13 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			""",
 		])
 		#expect(table == [
-			"S9601368_Root2 t5: [nil] no parameter",
-			"S9601368_T5 t5: [nil, S9601368_T2 as t2Builder: Instantiator<S9601368_T2>] optional parameter\n  from S9601368_Root2: caller’s own t5\n  from S9601368_T0: caller’s own t5",
-			"S9601368_T4 t5: [nil, S9601368_T2 as t2Builder: Instantiator<S9601368_T2>, caller’s parameter] optional parameter\n  from S9601368_T5: caller’s parameter",
-			"S9601368_T3 t5: [nil, S9601368_T2 as t2Builder: Instantiator<S9601368_T2>, caller’s parameter] optional parameter\n  from S9601368_T4: caller’s parameter\n  from S9601368_T2: nil",
-			"S9601368_T1 t5: [nil, S9601368_T2 as t2Builder: Instantiator<S9601368_T2>, caller’s parameter] optional parameter\n  from S9601368_T3: caller’s parameter",
-			"S9601368_T0 t5: [S9601368_T2 as t2Builder: Instantiator<S9601368_T2>] no parameter",
-			"S9601368_T6 t5: [S9601368_T2 as t2Builder: Instantiator<S9601368_T2>] no parameter",
+			"S9601368_Root2 t5 S9601368_T0: [nil] no parameter",
+			"S9601368_T5 t5 S9601368_T0: [nil, S9601368_T2 as t2Builder: Instantiator<S9601368_T2>] optional parameter\n  from S9601368_Root2: caller’s own t5 S9601368_T0\n  from S9601368_T0: caller’s own t5 S9601368_T0 | S9601368_T5",
+			"S9601368_T4 t5 S9601368_T0: [nil, S9601368_T2 as t2Builder: Instantiator<S9601368_T2>, caller’s parameter] optional parameter\n  from S9601368_T5: caller’s parameter\n  closing from S9601368_T4: caller’s parameter",
+			"S9601368_T3 t5 S9601368_T0: [nil, S9601368_T2 as t2Builder: Instantiator<S9601368_T2>, caller’s parameter] optional parameter\n  from S9601368_T4: caller’s parameter\n  from S9601368_T2: nil\n  closing from S9601368_T3: caller’s parameter",
+			"S9601368_T1 t5 S9601368_T0: [nil, S9601368_T2 as t2Builder: Instantiator<S9601368_T2>, caller’s parameter] optional parameter\n  from S9601368_T3: caller’s parameter",
+			"S9601368_T0 t5 S9601368_T0 | S9601368_T5: [S9601368_T2 as t2Builder: Instantiator<S9601368_T2>] no parameter",
+			"S9601368_T6 t5 S9601368_T5: [S9601368_T2 as t2Builder: Instantiator<S9601368_T2>] no parameter",
 		])
 	}
 
@@ -321,7 +321,7 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			"Screen tag: [mock root, Holder as holder: Holder] parameter\n  from Root: caller’s own tag\n  from Holder: Holder as holder: Holder",
 			"Screen service: [mock root] no parameter",
 			"Holder service: [mock root] no parameter",
-			"DefaultService tag: [mock root, Holder as holder: Holder, caller’s parameter] parameter\n  from Screen: caller’s parameter",
+			"DefaultService tag Tag: [mock root, Holder as holder: Holder, caller’s parameter] parameter\n  from Screen: caller’s parameter",
 		])
 	}
 
@@ -385,11 +385,11 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			"Holder filter: [nil, Mid as mid: Mid] optional parameter\n  from Other: caller’s own filter\n  from Mid: Mid as mid: Mid",
 			"Wrapper userService: [nil] no parameter",
 			"Wrapper filter: [nil] no parameter",
-			"AppFilter wrapper: [Mid as mid: Mid] no parameter",
+			"AppFilter wrapper Wrapper: [Mid as mid: Mid] no parameter",
 			"Service userService: [nil] no parameter",
 			"Service filter: [nil, Mid as mid: Mid, caller’s parameter] optional parameter\n  from Holder: caller’s parameter\n  from Wrapper: caller’s own filter",
-			"DefaultUserService filter: [nil, Mid as mid: Mid, caller’s parameter] optional parameter\n  from Service: caller’s parameter",
-			"Cache filter: [nil, Mid as mid: Mid, caller’s parameter] optional parameter\n  from DefaultUserService: caller’s parameter",
+			"DefaultUserService filter any FilterProtocol: [nil, Mid as mid: Mid, caller’s parameter] optional parameter\n  from Service: caller’s parameter",
+			"Cache filter any FilterProtocol: [nil, Mid as mid: Mid, caller’s parameter] optional parameter\n  from DefaultUserService: caller’s parameter",
 		])
 	}
 
@@ -405,9 +405,9 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			type("B", ["@Received let aBuilder: Instantiator<A>"]),
 		])
 		#expect(table == [
-			"A bBuilder: [declarations, entered place] parameter\n  from Root: A as aBuilder: Instantiator<A>\n  from Other: caller’s own bBuilder",
-			"B aBuilder: [B as bBuilder: Instantiator<B>] no parameter",
-			"Other bBuilder: [Root] no parameter",
+			"A bBuilder Instantiator<B>: [declarations, entered place] parameter\n  from Root: A as aBuilder: Instantiator<A>\n  re-entering from B: entered place\n  from Other: caller’s own bBuilder Instantiator<B>",
+			"B aBuilder Instantiator<A>: [B as bBuilder: Instantiator<B>] no parameter",
+			"Other bBuilder Instantiator<B>: [Root] no parameter",
 		])
 	}
 
@@ -484,9 +484,9 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			""",
 		])
 		#expect(table == [
-			"Screen peerBuilder: [declarations, caller’s parameter, entered place] parameter\n  from Root: Screen as screenBuilder: Instantiator<Screen>\n  from Flow: Screen as screenBuilder: Instantiator<Screen>\n  from Mid: caller’s own peerBuilder",
-			"Peer screenBuilder: [Peer as peerBuilder: Instantiator<Peer>] no parameter",
-			"Mid peerBuilder: [Flow as flowBuilder: Instantiator<Flow>] no parameter",
+			"Screen peerBuilder Instantiator<Peer>: [declarations, caller’s parameter, entered place] parameter\n  from Root: Screen as screenBuilder: Instantiator<Screen>\n  re-entering from Peer: entered place\n  from Flow: Screen as screenBuilder: Instantiator<Screen>\n  from Mid: caller’s own peerBuilder Instantiator<Peer>\n  closing from Screen: caller’s parameter",
+			"Peer screenBuilder Instantiator<Screen>: [Peer as peerBuilder: Instantiator<Peer>] no parameter",
+			"Mid peerBuilder Instantiator<Peer>: [Flow as flowBuilder: Instantiator<Flow>] no parameter",
 		])
 	}
 
@@ -528,10 +528,10 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			""",
 		])
 		#expect(table == [
-			"Panel gadget: [declarations, caller’s parameter] parameter\n  from Hub: Hub as hub: Hub\n  from Hub: Hub as hubBuilder: Instantiator<Hub>",
-			"Panel badgeBuilder: [Panel as panelBuilder: Instantiator<Panel>] no parameter",
-			"Badge gadget: [declarations] parameter\n  from Hub: Hub as hub: Hub\n  from Hub: Hub as hubBuilder: Instantiator<Hub>",
-			"Badge panelBuilder: [Badge as badgeBuilder: Instantiator<Badge>] no parameter",
+			"Panel gadget Gadget: [declarations, caller’s parameter] parameter\n  from Hub: Hub as hub: Hub\n  re-entering from Badge: Hub as hub: Hub\n  from Hub: Hub as hubBuilder: Instantiator<Hub>\n  closing from Panel: caller’s parameter",
+			"Panel badgeBuilder Instantiator<Badge>: [Panel as panelBuilder: Instantiator<Panel>] no parameter",
+			"Badge gadget: [declarations] parameter\n  from Hub: Hub as hub: Hub\n  re-entering from Panel: Hub as hub: Hub\n  from Hub: Hub as hubBuilder: Instantiator<Hub>",
+			"Badge panelBuilder Instantiator<Panel>: [Badge as badgeBuilder: Instantiator<Badge>] no parameter",
 		])
 	}
 
@@ -572,10 +572,10 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			""",
 		])
 		#expect(table == [
-			"Panel @Sendable gadget: [declarations, caller’s parameter] parameter\n  from Hub: Hub as hub: Hub\n  from Hub: Hub as hubBuilder: SendableInstantiator<Hub>",
-			"Panel @Sendable badgeBuilder: [Panel as panelBuilder: SendableInstantiator<Panel>] no parameter",
-			"Badge @Sendable gadget: [declarations] parameter\n  from Hub: Hub as hub: Hub\n  from Hub: Hub as hubBuilder: SendableInstantiator<Hub>",
-			"Badge @Sendable panelBuilder: [Badge as badgeBuilder: SendableInstantiator<Badge>] no parameter",
+			"Panel @Sendable gadget Gadget: [declarations, caller’s parameter] parameter\n  from Hub: Hub as hub: Hub\n  re-entering from Badge: Hub as hub: Hub\n  from Hub: Hub as hubBuilder: SendableInstantiator<Hub>\n  closing from Panel: caller’s parameter",
+			"Panel @Sendable badgeBuilder SendableInstantiator<Badge>: [Panel as panelBuilder: SendableInstantiator<Panel>] no parameter",
+			"Badge @Sendable gadget: [declarations] parameter\n  from Hub: Hub as hub: Hub\n  re-entering from Panel: Hub as hub: Hub\n  from Hub: Hub as hubBuilder: SendableInstantiator<Hub>",
+			"Badge @Sendable panelBuilder SendableInstantiator<Panel>: [Badge as badgeBuilder: SendableInstantiator<Badge>] no parameter",
 		])
 	}
 
@@ -590,8 +590,8 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			type("Token", []),
 		])
 		#expect(table == [
-			"Root token: [mock root] no parameter",
-			"Leaf token: [nil] no parameter",
+			"Root token Instantiator<Token>: [mock root] no parameter",
+			"Leaf token Token: [nil] no parameter",
 		])
 	}
 
@@ -608,9 +608,9 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			type("Tag", []),
 		])
 		#expect(table == [
-			"Root tag: [mock root] no parameter",
-			"A tag: [mock root, C as c: C, caller’s parameter] parameter\n  from Root: caller’s own tag\n  from B: caller’s parameter\n  from C: C as c: C",
-			"B tag: [mock root, C as c: C, caller’s parameter] parameter\n  from A: caller’s parameter",
+			"Root tag Tag: [mock root] no parameter",
+			"A tag Tag: [mock root, C as c: C, caller’s parameter] parameter\n  from Root: caller’s own tag Tag\n  from B: caller’s parameter\n  from C: C as c: C\n  closing from A: caller’s parameter",
+			"B tag Tag: [mock root, C as c: C, caller’s parameter] parameter\n  from A: caller’s parameter\n  closing from B: caller’s parameter",
 		])
 	}
 
@@ -618,9 +618,9 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func callerTable_passesNilThroughThePin_whenTypeBetweenRequiresLabelInAnotherForm() async throws {
 		// `Mid` requires `token: Instantiator<Token>` and passes the label on to `Leaf`, which reads `token: Token?`: the pin
-		// makes the call pass `nil` whatever `Mid` holds. `Mid`’s cell joins the required read the root’s promoted `token`
-		// answers with the read only if available that the mock root’s value answers, so it lists two answers for one value:
-		// a cell is per label, not per form (per-caller-unsettled item 1).
+		// makes the call pass `nil` whatever `Mid` holds. `Mid`’s two reads of `token` are in two forms, so two cells: the
+		// required read the root’s promoted `token` answers, and the read only if available the mock root’s value answers.
+		// Neither takes a parameter.
 		let table = try await callerTable(ofMockRoot: "Root", in: [
 			type("Root", root: true, mock: true, ["@Instantiated let mid: Mid"]),
 			type("Mid", ["@Received let token: Instantiator<Token>", "@Instantiated let leaf: Leaf"]),
@@ -628,8 +628,9 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			type("Token", []),
 		])
 		#expect(table == [
-			"Mid token: [mock root, Root] parameter\n  from Root: Root\n  from Root: mock root",
-			"Leaf token: [nil] no parameter",
+			"Mid token Instantiator<Token>: [Root] no parameter",
+			"Mid token Token: [mock root] no parameter",
+			"Leaf token Token: [nil] no parameter",
 		])
 	}
 
@@ -649,11 +650,11 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			type("Other", []),
 		])
 		#expect(table == [
-			"C v2: [mock root] no parameter",
-			"Mid v2: [nil] no parameter",
-			"T1 v2: [nil] no parameter",
-			"T5 v2: [nil, H as h: H, caller’s parameter] optional parameter\n  from H: H as h: H\n  from T1: caller’s own v2\n  from T1: caller’s parameter",
-			"T1 v2: [nil, H as h: H, caller’s parameter] optional parameter\n  from T5: caller’s parameter",
+			"C v2 Other: [mock root] no parameter",
+			"Mid v2 T2: [nil] no parameter",
+			"T1 v2 T2: [nil, H as h: H, caller’s parameter] optional parameter\n  from Mid: caller’s own v2 T2\n  closing from T1: caller’s parameter",
+			"T5 v2 T2: [nil, H as h: H, caller’s parameter] optional parameter\n  from H: H as h: H\n  from T1: caller’s parameter\n  closing from T5: caller’s parameter",
+			"T1 v2 T2: [nil, H as h: H, caller’s parameter] optional parameter\n  from T5: caller’s parameter",
 		])
 	}
 
@@ -689,16 +690,16 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 			}.sorted()
 		}
 		#expect(canonical[0] == [
-			"Holder11 token: [mock root] no parameter",
-			"Holder14 token: [mock root] no parameter",
-			"Holder17 token: [mock root] no parameter",
-			"Holder2 token: [mock root] no parameter",
-			"Holder20 token: [mock root] no parameter",
-			"Holder23 token: [mock root] no parameter",
-			"Holder5 token: [mock root] no parameter",
-			"Holder8 token: [mock root] no parameter",
-			"Leaf token: [mock root, declarations] parameter\n  from Holder0: Holder0 as holder0: Holder0\n  from Holder10: Holder10 as holder10: Holder10\n  from Holder11: caller’s own token\n  from Holder12: Holder12 as holder12: Holder12\n  from Holder13: Holder13 as holder13: Holder13\n  from Holder14: caller’s own token\n  from Holder15: Holder15 as holder15: Holder15\n  from Holder16: Holder16 as holder16: Holder16\n  from Holder17: caller’s own token\n  from Holder18: Holder18 as holder18: Holder18\n  from Holder19: Holder19 as holder19: Holder19\n  from Holder1: Holder1 as holder1: Holder1\n  from Holder20: caller’s own token\n  from Holder21: Holder21 as holder21: Holder21\n  from Holder22: Holder22 as holder22: Holder22\n  from Holder23: caller’s own token\n  from Holder2: caller’s own token\n  from Holder3: Holder3 as holder3: Holder3\n  from Holder4: Holder4 as holder4: Holder4\n  from Holder5: caller’s own token\n  from Holder6: Holder6 as holder6: Holder6\n  from Holder7: Holder7 as holder7: Holder7\n  from Holder8: caller’s own token\n  from Holder9: Holder9 as holder9: Holder9",
-			"Root token: [mock root] no parameter",
+			"Holder11 token Token: [mock root] no parameter",
+			"Holder14 token Token: [mock root] no parameter",
+			"Holder17 token Token: [mock root] no parameter",
+			"Holder2 token Token: [mock root] no parameter",
+			"Holder20 token Token: [mock root] no parameter",
+			"Holder23 token Token: [mock root] no parameter",
+			"Holder5 token Token: [mock root] no parameter",
+			"Holder8 token Token: [mock root] no parameter",
+			"Leaf token Token: [mock root, declarations] parameter\n  from Holder0: Holder0 as holder0: Holder0\n  from Holder10: Holder10 as holder10: Holder10\n  from Holder11: caller’s own token Token\n  from Holder12: Holder12 as holder12: Holder12\n  from Holder13: Holder13 as holder13: Holder13\n  from Holder14: caller’s own token Token\n  from Holder15: Holder15 as holder15: Holder15\n  from Holder16: Holder16 as holder16: Holder16\n  from Holder17: caller’s own token Token\n  from Holder18: Holder18 as holder18: Holder18\n  from Holder19: Holder19 as holder19: Holder19\n  from Holder1: Holder1 as holder1: Holder1\n  from Holder20: caller’s own token Token\n  from Holder21: Holder21 as holder21: Holder21\n  from Holder22: Holder22 as holder22: Holder22\n  from Holder23: caller’s own token Token\n  from Holder2: caller’s own token Token\n  from Holder3: Holder3 as holder3: Holder3\n  from Holder4: Holder4 as holder4: Holder4\n  from Holder5: caller’s own token Token\n  from Holder6: Holder6 as holder6: Holder6\n  from Holder7: Holder7 as holder7: Holder7\n  from Holder8: caller’s own token Token\n  from Holder9: Holder9 as holder9: Holder9",
+			"Root token Token: [mock root] no parameter",
 		])
 		#expect(Set(canonical).count == 1)
 	}
@@ -713,7 +714,7 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 		for layerCount in [4, 8, 16] {
 			work[layerCount] = try await callerTableWork(ofMockRoot: "Root", in: Self.layers(layerCount: layerCount, labelCount: 4))
 		}
-		#expect(work == [4: 601, 8: 1_157, 16: 2_269])
+		#expect(work == [4: 639, 8: 1_227, 16: 2_403])
 		let four = try #require(work[4])
 		let eight = try #require(work[8])
 		let sixteen = try #require(work[16])
@@ -728,7 +729,7 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 		for labelCount in [4, 8, 16] {
 			work[labelCount] = try await callerTableWork(ofMockRoot: "Root", in: Self.layers(layerCount: 8, labelCount: labelCount))
 		}
-		#expect(work == [4: 1_157, 8: 2_253, 16: 4_445])
+		#expect(work == [4: 1_227, 8: 2_393, 16: 4_725])
 		let four = try #require(work[4])
 		let eight = try #require(work[8])
 		let sixteen = try #require(work[16])
