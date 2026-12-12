@@ -2291,6 +2291,35 @@ struct NodeRecords: Sendable {
 				guard labelsTodaysFunctionTakesOnlyIfAvailable(of: variant).isSubset(of: labelsTaken) else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
 			}
 		}
+		// The places each member of a public mock's cycle built two ways is handed, holding the structs of holes' routes it
+		// reads (`MockRouteChain`): where 2.4.5 returns to a place above, a struct its edge binds would be a new route's.
+		// Only in a plain world whose cycles hold no loop of builders, twin, `@Sendable` function or call of a seam or of
+		// another module's public mock, whose calls keep handing the structs their edges bind.
+		var routeChains = [VariantID: MockRouteChain]()
+		func findRouteChains() {
+			guard world.isMockWorld, isBuiltTwoWays, bindsHolesPayloads, let seamHoles, !seamHoles.makesMemberCallsInsideFunctions, let enteredSlots, !enteredSlots.placesMustBeSendable, !enteredSlots.handsPlacesToSendableFunction, mockLoopLevels.homeLevelByMember.isEmpty, !kinds.contains(.sendable), !kinds.contains(.seamCall), !kinds.contains(.publicMockCall), twinsClosedOn.allSatisfy(\.isEmpty), cycleVariants.allSatisfy({ world.madeAgain(of: $0).isEmpty }) else { return }
+			var callsByCallee = [VariantID: [MemberCall]]()
+			for caller in 0..<Int32(world.variantCount) {
+				for entry in entries[Int(caller)] {
+					guard let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex), let property = calledProperty(of: entry) else { continue }
+					callsByCallee[cycleVariants[index], default: []].append(MemberCall(caller: caller, bindings: edgeBindingsMade(by: entry, inBodyOf: caller), property: property))
+				}
+			}
+			// The names of the structs each member's body reads: what its edges' bindings are made of.
+			func namesRead(by variant: VariantID) -> Set<String> {
+				Set(entries[Int(variant)].flatMap { edgeBindingsMade(by: $0, inBodyOf: variant).map(\.memberCall.parentName) })
+			}
+			routeChains = Self.mockRouteChains(
+				of: cycleVariants,
+				callsByCallee: callsByCallee,
+				namesRead: namesRead(by:),
+				slot: { variant in
+					let slot = enteredSlots.slotIndexByDeclaration[Int(world.declaration(of: variant))]
+					return slot < 0 ? nil : Int(slot)
+				},
+				memberBinding: seamHoles.valuesBinding(callingMemberOf:on:),
+			)
+		}
 		// The parameters of the function of `variant`, a variant of the per-type plan where a member of a cycle is built two
 		// ways: a read the facts fold to a parameter (`TypeFactsWorld.parameters(of:arrivals:)`), optional where some call
 		// passes `nil`, so that one function serves a call that finds the value and one that finds it still being built,
@@ -2305,13 +2334,22 @@ struct NodeRecords: Sendable {
 		// that each bind it under their own property's name), so `edgeBindings` renames a call's binding to the name the
 		// called function's own bindings read it under.
 		func nodeEdgeBindings(of entry: BodyEntry, inBodyOf variant: VariantID) -> [SeamHoles.ValuesBinding] {
-			guard isBuiltTwoWays, bindsHolesPayloads, let seamHoles else { return [] }
+			// A member handed the places that hold its structs binds them of those places, never of its callers' edges.
+			guard routeChains.isEmpty || Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex).map({ routeChains[cycleVariants[$0]] == nil }) ?? true else { return [] }
+			return edgeBindingsMade(by: entry, inBodyOf: variant)
+		}
+		// The bindings the edge of `entry` in `variant`'s body makes, as the seam's tree binds them.
+		func edgeBindingsMade(by entry: BodyEntry, inBodyOf variant: VariantID) -> [SeamHoles.ValuesBinding] {
+			guard isBuiltTwoWays, bindsHolesPayloads, let seamHoles, let property = calledProperty(of: entry) else { return [] }
+			return seamHoles.valuesBindings(onEdgeFrom: world.property(of: world.declaration(of: variant)), to: property)
+		}
+		// The property the call or place of `entry` builds.
+		func calledProperty(of entry: BodyEntry) -> Property? {
 			let calledDeclaration: DeclarationID = switch entry {
 			case let .place(placed): world.declaration(of: placed)
 			case let .closer(closingOn: _, building: declaration): declaration
 			}
-			guard let property = world.property(of: calledDeclaration) else { return [] }
-			return seamHoles.valuesBindings(onEdgeFrom: world.property(of: world.declaration(of: variant)), to: property)
+			return world.property(of: calledDeclaration)
 		}
 		// The name each function of the per-type plan reads a payload of a type under: the name its own body's bindings make
 		// their payloads from, where a call into it binds a payload of that type under it.
@@ -2335,6 +2373,7 @@ struct NodeRecords: Sendable {
 				}
 			}
 		}
+		findRouteChains()
 		namePayloadsReadByFunctions()
 		func edgeBindings(of entry: BodyEntry, inBodyOf variant: VariantID) -> [SeamHoles.ValuesBinding] {
 			let bindings = nodeEdgeBindings(of: entry, inBodyOf: variant)
@@ -3400,6 +3439,11 @@ struct NodeRecords: Sendable {
 		func body(of variant: VariantID, placesOnPath: [VariantID: PlaceOnPath] = [:]) throws -> (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>) {
 			let indentation = variant == world.rootVariant ? TypeKeyBody.rootStatementIndentation : ScopeGenerator.standardIndent
 			var children = [GeneratedCode]()
+			// A member handed the places that hold its structs binds them first, of the place its function returned to or
+			// entered (`MockRouteChain`).
+			for place in routeChains[variant]?.structBindings() ?? [] {
+				children.append(.indented(place, by: indentation))
+			}
 			// A place that captures labels binds them first, of the place its function returned to or entered.
 			if cycleVariantIndex[Int(variant)] != nil, let captured = capturedParameters(of: variant) {
 				for place in Self.capturedLabelBindings(of: captured, declaredBy: world.declaration(of: variant), in: world) {
@@ -3496,6 +3540,22 @@ struct NodeRecords: Sendable {
 					})
 				} else {
 					false
+				}
+				// A call of a member handed the places that hold its structs enters its place, or returns to it
+				// (`MockRouteChain`).
+				if let chain = routeChains[callee], case var .closer(call) = record {
+					let edgeBindings = edgeBindingsMade(by: entry, inBodyOf: variant)
+					let handing: [SeamHoles.ValuesBinding]? = if !edgeBindings.isEmpty {
+						edgeBindings
+					} else if variant == callee {
+						nil
+					} else if let seamHoles, let property = calledProperty(of: entry) {
+						(routeChains[variant]?.bindings ?? []).compactMap { seamHoles.valuesBinding(callingMemberOf: property, on: $0) }
+					} else {
+						[]
+					}
+					call.passedArguments.append(chain.argument(callerHoldsPlaces: routeChains[variant] != nil, handing: handing, readingInstancesOf: instancePropertiesInBody(of: variant)))
+					record = .closer(call)
 				}
 				// A body that takes no places binds the configuration the call hands a `@Sendable` function to a local before
 				// it, as before a place of the node (`mockPlace(_:record:of:builtBy:in:slots:)`), unless the call binds nothing, whose
@@ -4127,6 +4187,12 @@ struct NodeRecords: Sendable {
 					// builds it inside one, as the facts fold it over every call (`TypeFactsGraph.sendableMarks(of:graph:edgeOpens:oneFunctionGroups:initiallyMarked:)`)
 					// and today's tree's plan marks its body (`VariantBodies.isSendable(_:)`).
 					let isInSendableFamily = try ownSendableMark(of: variant)
+					// A member handed the places that hold its structs takes them after its other arguments (`MockRouteChain`).
+					if let chain = routeChains[variant] {
+						var withRoutes = built
+						withRoutes.passedArguments.append(chain.parameter)
+						return CycleVariantRecord(record: withRoutes, isInSendableFamily: isInSendableFamily, parameters: parameters)
+					}
 					guard let captured = capturedParameters(of: variant) else {
 						return CycleVariantRecord(record: built, isInSendableFamily: isInSendableFamily, parameters: parameters)
 					}

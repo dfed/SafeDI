@@ -1073,6 +1073,7 @@ struct SeamHoles: Sendable {
 		passedUpHolesBySite = [:]
 		valuesBindingsByPath = [:]
 		valuesBindingsByEdge = [:]
+		nestedMembersByCall = [:]
 		memberCallsInsideFunctionByPath = [:]
 		innerScopesByCall = [:]
 		carriedStructsByCall = [:]
@@ -1106,7 +1107,7 @@ struct SeamHoles: Sendable {
 		carrierSitesByPath.isEmpty ? nil : carrierSitesByPath[sitePath]
 	}
 
-	init(seamType: TypeDescription, holes: [SeamSignature.Hole], builders: [SeamSignature.Builder], parameters: [SeamSignature.Parameter] = [], callRoutes: [SeamSignature.CallRoute] = [], routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]] = [:], scopeEnums: [SeamSignature.ScopeEnum] = [], holdsLoopPayloadsInBoxes: Bool = false) {
+	init(seamType: TypeDescription, holes: [SeamSignature.Hole], builders: [SeamSignature.Builder], parameters: [SeamSignature.Parameter] = [], callRoutes: [SeamSignature.CallRoute] = [], routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]] = [:], scopeEnums: [SeamSignature.ScopeEnum] = [], holdsLoopPayloadsInBoxes: Bool = false, publicMockEnums: [SeamSignature.ScopeEnum] = []) {
 		self.holdsLoopPayloadsInBoxes = holdsLoopPayloadsInBoxes
 		self.callRoutes = callRoutes
 		var routeCases = [RouteCase]()
@@ -1128,6 +1129,21 @@ struct SeamHoles: Sendable {
 				scopeEnumByType[type] = scopeEnum
 			}
 		}
+		// Each plain case nested by type of a public mock's enums, by its builder struct and its property.
+		var nestedMembersByCall = [NestedMemberCall: (member: SeamSignature.Hole.RouteStep.Member, caseName: String)]()
+		for scopeEnum in publicMockEnums where !scopeEnum.key.isSendable {
+			let type = SeamSignature.ScopeEnum.nestedType(named: scopeEnum.typeName, in: scopeEnum.rootTypeName)
+			let builtType = scopeEnum.key.holeType.builtType
+			let level = ReservedName.levelType(ofEnum: type, built: builtType).asSource
+			for enumCase in scopeEnum.cases {
+				guard case let .nested(_, heldEnumType, _) = enumCase.kind, let memberValuesTypeName = enumCase.memberValuesTypeName else { continue }
+				nestedMembersByCall[NestedMemberCall(level: level, caseName: enumCase.name)] = (
+					member: SeamSignature.Hole.RouteStep.Member(bindingName: "", valuesType: .nested(name: memberValuesTypeName, parentType: type, generics: []), fields: enumCase.values?.fields ?? [], levelType: ReservedName.levelType(ofEnum: heldEnumType, built: builtType), bindingPathLength: 0, isCalledInsideFunction: false),
+					caseName: enumCase.name,
+				)
+			}
+		}
+		self.nestedMembersByCall = nestedMembersByCall
 		// Whether the member of the case `caseName`, handed `memberValuesType`, nested in the case's enum, is a carrier's
 		// `let` child, read, not called.
 		func isLetChild(ofCaseNamed caseName: String, handed memberValuesType: TypeDescription) -> Bool {
@@ -1571,6 +1587,23 @@ struct SeamHoles: Sendable {
 		valuesBindingsByEdge.isEmpty ? [] : valuesBindingsByEdge[parent.map { [$0, property] } ?? [property], default: []]
 	}
 
+	/// The struct the member of the plain case nested by type of `property` returns, called on `parent`, a struct a public
+	/// mock's tree binds of the builder struct the case's member is in, whether or not the tree makes that call: `nil`
+	/// where the struct's enum has no such case. A function of the per-type plan that enters
+	/// a new place along an edge the seam's tree binds nothing on makes it, as 2.4.5 would where a place beneath read it
+	/// (`MockRouteChain`).
+	func valuesBinding(callingMemberOf property: Property, on parent: ValuesBinding) -> ValuesBinding? {
+		nestedMembersByCall[NestedMemberCall(level: parent.boundType.asSource, caseName: property.label.spelledAsIdentifier)].map { found in
+			ValuesBinding(member: found.member, parentName: parent.bindingName, caseName: found.caseName, isLetChild: false)
+		}
+	}
+
+	/// A member of a builder struct, by the struct's type, as the seam's extension spells it, and the member's case.
+	private struct NestedMemberCall: Hashable {
+		let level: String
+		let caseName: String
+	}
+
 	/// Whether any builder function of the seam's tree makes a member call at its top (`memberCallsInsideFunction(at:)`).
 	var makesMemberCallsInsideFunctions: Bool {
 		!memberCallsInsideFunctionByPath.isEmpty
@@ -1638,6 +1671,7 @@ struct SeamHoles: Sendable {
 	private let passedUpHolesBySite: [SeamSignature.Hole.Site: SeamSignature.Hole]
 	private let valuesBindingsByPath: [[Property]: [ValuesBinding]]
 	private let valuesBindingsByEdge: [[Property]: [ValuesBinding]]
+	private let nestedMembersByCall: [NestedMemberCall: (member: SeamSignature.Hole.RouteStep.Member, caseName: String)]
 	private let memberCallsInsideFunctionByPath: [[Property]: [ValuesBinding]]
 	private let innerScopesByCall: [RouteCall: [SeamSignature.Hole.RouteStep.InnerScope]]
 	private let carriedStructsByCall: [RouteCall: [String: String]]

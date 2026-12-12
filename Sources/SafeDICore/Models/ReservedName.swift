@@ -79,6 +79,9 @@ public enum ReservedName: Hashable, Sendable {
 	/// The name of the argument through which a function on a cycle of a generated mock's tree takes its configuration
 	/// with the places the functions above it entered, and of the value `mock()` binds with none entered.
 	public static let mockEnteredPlacesParameterName = "__safeDI_entered"
+	/// The name of the argument through which a function on a cycle of a public mock's tree built two ways takes the
+	/// places entered above it that hold the structs of holes' routes (`MockRouteChain`).
+	static let mockRoutesParameterName = "__safeDI_routes"
 	/// The name of the root declaration that stands for the overrides the body that places a node record hands its
 	/// children (`ValuePath.handedToChildrenByPlacingBody`), which that body resolves before anything is spelled: no
 	/// generated code declares or spells it.

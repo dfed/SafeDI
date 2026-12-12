@@ -573,6 +573,11 @@ public struct GenerationWork: Sendable {
 		/// binds (`NodeRecords.edgeBindings(of:inBodyOf:)`): one element per body entry of each variant, plus, per call, its
 		/// edge's bindings times the callee's edge parameters found so far, once per world that binds holes' payloads.
 		case foldingEdgeBindingParameters
+		/// Handing a public mock's cycle functions built two ways the places entered above them that hold the structs of
+		/// holes' routes (`NodeRecords.mockRouteChains(of:callsByCallee:namesRead:slot:memberBinding:)`): one element per call
+		/// of each member and per binding its edge makes, per caller of each member found to take the places, and, per call
+		/// along an edge that binds nothing, per struct its caller holds.
+		case routingHoleStructsThroughEnteredPlaces
 		/// Joining to the facts' parameters of each variant's function a cycle closes on the labels today's tree takes that no
 		/// call answers (`NodeRecords`' `joiningLabelsNoCallAnswers(to:of:in:)`): once per variant, through the per-variant
 		/// cache of `cycleParameters(of:)`, each label received only if available that the variant's tree reads from above it.
