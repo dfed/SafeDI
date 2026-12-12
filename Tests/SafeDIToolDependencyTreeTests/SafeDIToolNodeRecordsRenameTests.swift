@@ -1764,9 +1764,158 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_bindsRenameOnlyIfAvailableToNilInSendableBuilder_whenBuilderDeclaresFulfillingLabelAfterReader() async throws {
+		// `Session`, built by a `SendableInstantiator`, builds `cache` before `store`, which `Cache` renames only if available:
+		// 2.4.5 binds the rename to `nil` there, while the root's own `cache`, built after the root's `store`, reads that
+		// `store`. The `@Sendable` function of `Session`'s `cache` is declared in the root's body after the root's `store`,
+		// and still reads `nil`, since no call of it provides `store`.
+		let (output, reports) = try await Self.observingRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.renameInSendableBuilderFixtureFiles(rootDeclarations: [
+				"@Instantiated let cache: Cache",
+				"@Instantiated let sessionBuilder: SendableInstantiator<Session>",
+				"@Instantiated let store: Store",
+			]), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.generatedFiles?["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        let store = Store(cache: nil)
+		        func __safeDI_cache() -> Cache {
+		            let storeIfAny: Store? = store // Declared as Cache.storeIfAny
+		            return Cache(storeIfAny: storeIfAny)
+		        }
+		        let cache: Cache = __safeDI_cache()
+		        @Sendable nonisolated func __safeDI_cache_() -> Cache {
+		            let storeIfAny: Store? = nil // Declared as Cache.storeIfAny
+		            return Cache(storeIfAny: storeIfAny)
+		        }
+		        @Sendable nonisolated func __safeDI_sessionBuilder() -> Session {
+		            let cache: Cache = __safeDI_cache_()
+		            let store = Store(cache: cache)
+		            return Session(store: store, cache: cache)
+		        }
+		        let sessionBuilder = SendableInstantiator<Session>(__safeDI_sessionBuilder)
+		        self.init(cache: cache, sessionBuilder: sessionBuilder, store: store)
+		    }
+		}
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_bindsRenameOnlyIfAvailableToNilInSendableBuilder_whenRootDeclaresBuilderAfterFulfillingLabel() async throws {
+		// As above, with the root declaring `sessionBuilder` last: the generated body is the same but for the initializer's
+		// arguments.
+		let (output, reports) = try await Self.observingRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.renameInSendableBuilderFixtureFiles(rootDeclarations: [
+				"@Instantiated let cache: Cache",
+				"@Instantiated let store: Store",
+				"@Instantiated let sessionBuilder: SendableInstantiator<Session>",
+			]), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.generatedFiles?["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        let store = Store(cache: nil)
+		        func __safeDI_cache() -> Cache {
+		            let storeIfAny: Store? = store // Declared as Cache.storeIfAny
+		            return Cache(storeIfAny: storeIfAny)
+		        }
+		        let cache: Cache = __safeDI_cache()
+		        @Sendable nonisolated func __safeDI_cache_() -> Cache {
+		            let storeIfAny: Store? = nil // Declared as Cache.storeIfAny
+		            return Cache(storeIfAny: storeIfAny)
+		        }
+		        @Sendable nonisolated func __safeDI_sessionBuilder() -> Session {
+		            let cache: Cache = __safeDI_cache_()
+		            let store = Store(cache: cache)
+		            return Session(store: store, cache: cache)
+		        }
+		        let sessionBuilder = SendableInstantiator<Session>(__safeDI_sessionBuilder)
+		        self.init(cache: cache, store: store, sessionBuilder: sessionBuilder)
+		    }
+		}
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_bindsRenameOnlyIfAvailableToNilInSendableBuilder_whenSendableLazyWrapperBuildsTheBody() async throws {
+		// As above, with `Session` held as a `SendableLazilyInstantiated`.
+		let (output, reports) = try await Self.observingRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.renameInSendableBuilderFixtureFiles(rootDeclarations: [
+				"@Instantiated let cache: Cache",
+				"@Instantiated let session: SendableLazilyInstantiated<Session>",
+				"@Instantiated let store: Store",
+			]), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.generatedFiles?["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        let store = Store(cache: nil)
+		        func __safeDI_cache() -> Cache {
+		            let storeIfAny: Store? = store // Declared as Cache.storeIfAny
+		            return Cache(storeIfAny: storeIfAny)
+		        }
+		        let cache: Cache = __safeDI_cache()
+		        @Sendable nonisolated func __safeDI_cache_() -> Cache {
+		            let storeIfAny: Store? = nil // Declared as Cache.storeIfAny
+		            return Cache(storeIfAny: storeIfAny)
+		        }
+		        @Sendable nonisolated func __safeDI_session() -> Session {
+		            let cache: Cache = __safeDI_cache_()
+		            let store = Store(cache: cache)
+		            return Session(store: store, cache: cache)
+		        }
+		        let session = SendableLazilyInstantiated<Session>(__safeDI_session)
+		        self.init(cache: cache, session: session, store: store)
+		    }
+		}
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// The fixture of the `generate_bindsRenameOnlyIfAvailableToNilInSendableBuilder_…` tests: `Root` declares
+	/// `rootDeclarations`, which build `Cache`, `Store` and, in a `@Sendable` builder, `Session`. `Session` builds `cache`
+	/// before `store`, since `Store` receives `cache` only if available, and `Cache` renames `store` only if available.
+	private static func renameInSendableBuilderFixtureFiles(rootDeclarations: [String]) -> [String: String] {
+		[
+			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: rootDeclarations),
+			"Session.swift": seamFixtureType(named: "Session", isFinalClass: true, declarations: ["@Instantiated let store: Store", "@Instantiated let cache: Cache"]),
+			"Store.swift": seamFixtureType(named: "Store", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let cache: Cache?"]),
+			"Cache.swift": seamFixtureType(named: "Cache", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "store", ofType: Store.self, onlyIfAvailable: true) let storeIfAny: Store?"#]),
+		]
+	}
+
+	/// The output of `body` and what node records report of each root it generates, laid out as a build lays it out.
+	private static func observingRoots<Output>(
+		filesToDelete: inout [URL],
+		_ body: (inout [URL]) async throws -> Output,
+	) async throws -> (Output, [NodeRecordsReport]) {
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await body(&filesMade)
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream {
+			reports.append(report)
+		}
+		return (output, reports)
+	}
 
 	/// The fixture of `generate_laysOutSeamsOwnRootAsTheTreeWritesIt_whenTwoPathsHandARenamesLabelOneAsAnOptionalDeferredParametersInstance`.
 	private static let labelKeepingRenameFixtureFiles = [

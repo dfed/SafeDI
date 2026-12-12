@@ -64,6 +64,44 @@ struct SafeDIToolGraphFuzzerReadReviewDrawTests {
 	}
 
 	@Test
+	func baseCorpus_drawsRenameInSendableBuilderDeclaringItsLabelLater_inPinnedNumberOfGraphs() {
+		// The draw is deterministic, so a change in its share is a reviewed diff.
+		var drawn = 0
+		var builtLazily = 0
+		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
+			let source = GraphFuzzerGenerator.$drawsReadReviewFinds.withValue(true) {
+				GraphFuzzerGenerator.fixture(forSeed: seed).swiftFileContent.joined(separator: "\n")
+			}
+			guard source.contains("_SendRenameRoot") else { continue }
+			drawn += 1
+			if source.contains("let sendRenameSession: SendableLazilyInstantiated") {
+				builtLazily += 1
+			}
+		}
+		#expect(drawn == 258)
+		#expect(builtLazily == 127)
+	}
+
+	@Test(arguments: [UInt64(58), 64, 99, 109])
+	func generate_laysOutRootBindingSessionsRenameToNil_whenSendableBuilderDeclaresRenamedLabelAfterReader(seed: UInt64) async throws {
+		// 2.4.5 binds the rename in `SendRenameSession`'s `@Sendable` function to `nil`, and lays the root out; so must the line.
+		let fixture = GraphFuzzerGenerator.$drawsReadReviewFinds.withValue(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
+		#expect(fixture.swiftFileContent.joined(separator: "\n").contains("S\(seed)_SendRenameRoot"))
+		var files = [String: String]()
+		for (index, content) in fixture.swiftFileContent.enumerated() {
+			files[String(format: "F%03d.swift", index)] = content
+		}
+		var filesToDelete = [URL]()
+		defer { for file in filesToDelete {
+			try? FileManager.default.removeItem(at: file)
+		} }
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let root = output.generatedFiles?.values.first { $0.contains("extension S\(seed)_SendRenameRoot") } ?? ""
+		#expect(root.contains("let sendRenameStoreIfAny: S\(seed)_SendRenameStore? = nil"))
+		#expect(root.contains("let sendRenameStoreIfAny: S\(seed)_SendRenameStore? = sendRenameStore"))
+	}
+
+	@Test
 	func baseCorpus_drawsOnlyIfAvailableReadOnTwoRoutesOneBeneathItsProvider_inPinnedNumberOfGraphs() {
 		// The draw is deterministic, so a change in its share is a reviewed diff.
 		var drawn = 0

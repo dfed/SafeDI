@@ -3165,6 +3165,7 @@ enum GraphFuzzerGenerator {
 			declarerAndReceiverRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.declarerAndReceiverRandomSeedMask)
 			lazyRenameRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.lazyRenameRandomSeedMask)
 			holeRenameRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.holeRenameRandomSeedMask)
+			sendableBuilderRenameRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sendableBuilderRenameRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3296,6 +3297,7 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingOnlyIfAvailableReaderBeneathDeclarerAndReceiver(to: finalDeclarations)
 			finalDeclarations = addingLazyRenameReadBeforeAndAfterItsValue(to: finalDeclarations)
 			finalDeclarations = addingOnlyIfAvailableRenameInsideHoleFill(to: finalDeclarations)
+			finalDeclarations = addingRenameInSendableBuilderDeclaringItsLabelLater(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3894,6 +3896,8 @@ enum GraphFuzzerGenerator {
 		private var lazyRenameRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingOnlyIfAvailableRenameInsideHoleFill`'s choices.
 		private var holeRenameRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingRenameInSendableBuilderDeclaringItsLabelLater`'s choices.
+		private var sendableBuilderRenameRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -10516,6 +10520,61 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let holeRenameRandomSeedMask: UInt64 = 0x486F6C6552656E61
+
+		// MARK: An only-if-available rename in a `@Sendable` builder that declares the renamed label after it
+
+		/// The base corpus's draw, in about one graph of eight with `Sendable` types when read-review finds are drawn, of a
+		/// rename only if available read in a `@Sendable` builder whose body declares the renamed label after the reader,
+		/// beside the root's own reader, which reads the root's declaration. `SendRenameRoot`, a root, declares, in a drawn
+		/// order, `sendRenameCache: SendRenameCache`, `sendRenameStore: SendRenameStore`, and `SendRenameSession` built
+		/// through a `SendableInstantiator`, or half the time a `SendableLazilyInstantiated`. `SendRenameSession` declares
+		/// `sendRenameStore` and `sendRenameCache`; `SendRenameStore` receives `sendRenameCache` only if available, so each
+		/// body builds its cache first, and `SendRenameCache` renames `sendRenameStore` only if available. 2.4.5 binds the
+		/// session's rename to `nil` and the root's to the root's store; a type key that reads the root's store in the
+		/// session's `@Sendable` function, where no call provides the label, refuses the root. `sendableBuilderRenameRandom` draws only for this pass,
+		/// after every other, and only in the base corpus.
+		private mutating func addingRenameInSendableBuilderDeclaringItsLabelLater(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, helperTypesAreSendable, sendableBuilderRenameRandom.percentChance(12), GraphFuzzerGenerator.drawsReadReviewFinds else { return declarations }
+			var declarations = declarations
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			func append(_ suffix: String, arguments: [String] = [], _ properties: [PropertyDeclaration]) {
+				declarations.append(TypeDeclaration(
+					name: name(suffix),
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: conformances,
+				))
+			}
+			let session = sendableBuilderRenameRandom.percentChance(50)
+				? PropertyDeclaration(attribute: "@Instantiated", label: "sendRenameSession", type: "SendableLazilyInstantiated<\(name("SendRenameSession"))>")
+				: PropertyDeclaration(attribute: "@Instantiated", label: "sendRenameSessionBuilder", type: "SendableInstantiator<\(name("SendRenameSession"))>")
+			var rootProperties = [
+				PropertyDeclaration(attribute: "@Instantiated", label: "sendRenameCache", type: name("SendRenameCache")),
+				PropertyDeclaration(attribute: "@Instantiated", label: "sendRenameStore", type: name("SendRenameStore")),
+			]
+			rootProperties.insert(session, at: sendableBuilderRenameRandom.integer(in: 0...2))
+			if sendableBuilderRenameRandom.percentChance(50) {
+				rootProperties.swapAt(rootProperties.firstIndex { $0.label == "sendRenameCache" } ?? 0, rootProperties.firstIndex { $0.label == "sendRenameStore" } ?? 0)
+			}
+			append("SendRenameRoot", arguments: ["isRoot: true"], rootProperties)
+			append("SendRenameSession", [
+				PropertyDeclaration(attribute: "@Instantiated", label: "sendRenameStore", type: name("SendRenameStore")),
+				PropertyDeclaration(attribute: "@Instantiated", label: "sendRenameCache", type: name("SendRenameCache")),
+			])
+			append("SendRenameStore", [
+				PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "sendRenameCache", type: "\(name("SendRenameCache"))?"),
+			])
+			append("SendRenameCache", [
+				PropertyDeclaration(attribute: "@Received(fulfilledByDependencyNamed: \"sendRenameStore\", ofType: \(name("SendRenameStore")).self, onlyIfAvailable: true)", label: "sendRenameStoreIfAny", type: "\(name("SendRenameStore"))?"),
+			])
+			return declarations
+		}
+
+		private static let sendableBuilderRenameRandomSeedMask: UInt64 = 0x53656E6452656E61
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
