@@ -282,6 +282,49 @@ struct SafeDIToolNodeRecordsMockValuePathTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Top+SafeDIMock.swift"] ?? "")")
 	}
 
+	/// The fold of whether some parent of each declaration holds a configuration or takes the entered places
+	/// (`GenerationWork.Step.foldingParentsOfEnteredSlots`), in `leafBeneathHolderTypes` with `holderCount` holders
+	/// beside `Loop`'s, each of which builds `Leaf` beneath the edge the configurations leave out. Each holder adds two
+	/// parent edges, `Loop`'s to it and its own to `Leaf`, and a place of `Leaf` beside the others, so the fold's work
+	/// grows by two for each holder added, as the parent edges do, never with the square of `Leaf`'s parents.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_foldsParentsOfEachDeclarationOncePerWorld_whenManyParentsBeneathEdgeConfigurationsLeaveOutBuildOneType() async throws {
+		var workByHolderCount = [Int: [Int]]()
+		for holderCount in [1, 2, 4, 8] {
+			let holders = (0..<holderCount).map { "holder\($0)" }
+			let loop = """
+			@Instantiable
+			public final class Loop: Instantiable, Marked {
+			    public init(topBuilder: Instantiator<Top>, holder: Holder, \(holders.map { "\($0): Holder" }.joined(separator: ", "))) {
+			        self.topBuilder = topBuilder
+			        self.holder = holder
+			\(holders.map { "        self.\($0) = \($0)" }.joined(separator: "\n"))
+			    }
+			    @Instantiated let topBuilder: Instantiator<Top>
+			    @Instantiated let holder: Holder
+			\(holders.map { "    @Instantiated let \($0): Holder" }.joined(separator: "\n"))
+			    public var marker = ""
+			}
+			"""
+			let types = Self.leafBeneathHolderTypes.map { $0.contains("class Loop:") ? loop : $0 }
+			let workLog = GenerationWorkLog(of: [.foldingParentsOfEnteredSlots])
+			let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await GenerationWork.$observer.withValue(workLog.observer) {
+					try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Top.swift": types.joined(separator: "\n\n"), "Marked.swift": Self.markedFile], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+				}
+			}
+			#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+			workByHolderCount[holderCount] = workLog.recorded.filter { $0.step == .foldingParentsOfEnteredSlots }.map(\.elementCount)
+		}
+		let oneHolder = try #require(workByHolderCount[1])
+		// The fold runs once for the one world whose cycles enter places, whatever the holders.
+		#expect(oneHolder.count == 1)
+		for holderCount in [2, 4, 8] {
+			#expect(workByHolderCount[holderCount] == oneHolder.map { $0 + 2 * (holderCount - 1) }, "\(workByHolderCount)")
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
