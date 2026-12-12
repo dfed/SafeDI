@@ -800,12 +800,15 @@ extension TypeKeyLayout {
 	}
 
 	/// The declaration the place of view `body` at `edge`, a statement of its parent that builds it, resolves `label` to:
+	/// `.none` where that call passes `nil` for the label (`labelsPassedNilByCall`), whatever a look-up there finds, else
 	/// what that binding passes a cycle parameter, else `.none` where every read of the label inside the view reads `nil`,
 	/// else the nearest declaration at that binding, which every read of it inside the view resolves to. Whether every
 	/// read is `nil` is the view's own, so the same at each of its edges: the view's key holds which of its labels resolve
 	/// to none.
 	func resolution(of label: String, atPlace body: Int, edge: (parent: Int, position: Int)) -> PathValue {
-		if bodies[body].cycleParameterLabels.contains(label) {
+		if labelsPassedNilByCall[[edge.parent, edge.position]]?.contains(label) == true {
+			.none
+		} else if bodies[body].cycleParameterLabels.contains(label) {
 			// A call that passes a name apart for the parameter (`namesRead(byCallOf:)`) names the parameter by its argument label.
 			bodies[body].record.flatMap { record in record.callCycleArguments.first(where: { $0.label == label }) ?? record.callCycleArguments.first(where: { $0.argumentLabel == label }) }.map {
 				cycleArgumentValue(of: nameSeen(by: $0, atEdge: edge) == $0.label ? $0 : PlaceRead(argumentLabel: $0.argumentLabel, label: $0.argumentLabel, property: Property(label: $0.argumentLabel, typeDescription: $0.property.typeDescription), source: .binding(label: $0.argumentLabel), staysOutsideSendableFunctions: $0.staysOutsideSendableFunctions), atEdge: edge)
