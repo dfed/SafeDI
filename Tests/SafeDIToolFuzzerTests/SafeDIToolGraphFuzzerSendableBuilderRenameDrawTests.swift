@@ -57,12 +57,13 @@ struct SafeDIToolGraphFuzzerSendableBuilderRenameDrawTests {
 		// function, `nil`. A graph whose other types the tool rejects is not this draw's to judge; a refusal ("cannot yet
 		// generate") fails the test. Not compiled, so the run stays short; seed 64 below compiles.
 		var judged = [UInt64]()
-		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) where judged.count < 10 {
+		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) where judged.count < Self.acceptedGraphFloor {
 			let source = Self.source(forSeed: seed)
 			guard Self.drawsSendableBuilderRename(source, seed: seed), let root = try await Self.generatedRoot(forSeed: seed, compiling: false) else { continue }
 			#expect(root == Self.rootAs245WritesIt(source, seed: seed), "seed \(seed)")
 			judged.append(seed)
 		}
+		#expect(judged.count == Self.acceptedGraphFloor)
 		#expect(judged == [64, 99, 121, 187, 204, 206, 212, 219, 277, 304])
 	}
 
@@ -77,6 +78,9 @@ struct SafeDIToolGraphFuzzerSendableBuilderRenameDrawTests {
 	}
 
 	// MARK: Private
+
+	/// The number of the draw's graphs the tool accepts that the layout test judges.
+	private static let acceptedGraphFloor = 10
 
 	private static func source(forSeed seed: UInt64) -> String {
 		fixture(forSeed: seed).swiftFileContent.joined(separator: "\n")
