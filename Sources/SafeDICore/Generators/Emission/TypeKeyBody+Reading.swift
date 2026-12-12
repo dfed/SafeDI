@@ -410,10 +410,14 @@ extension TypeKeyLayout {
 	}
 
 	/// The body of the nearest enclosing place, from `body` outward, whose function is named `name`, or the root's body
-	/// where none is.
+	/// where none is. A variant's body is no such place: a closer that rebinds no member of a loop of builders, the only
+	/// kind this looks up, calls a variant of the per-type plan by index (`ClosingPlaceRecord.targetVariant`), and the
+	/// variant's function, declared in the root's body, is named by the layout, so the record's name, its label's, can be
+	/// the name of the place a closer in it closes on, such as a lazy property of the root's of that label. A member of a
+	/// loop rebinds its own variant's function by name (`resolvedFunction(named:from:)`).
 	func enclosingFunction(named name: String, from body: Int) -> Int {
 		var target = body
-		while target != 0, bodies[target].record?.functionName != name {
+		while target != 0, variantBodies.contains(target) || bodies[target].record?.functionName != name {
 			target = bodies[target].parent
 		}
 		return target
