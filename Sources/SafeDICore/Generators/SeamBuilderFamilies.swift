@@ -89,6 +89,9 @@ extension DependencyTreeGenerator {
 		/// A public mock's place graph, and each own place's case in it, which its plan stores beside `holes`.
 		var places = SeamSignature.Places(levels: [], cases: [])
 		var caseIndexBySite = [SeamSignature.Hole.Site: Int]()
+		/// A public mock's `@Sendable` builders whose `mock()` also takes the plain builder 2.4.5's took, unread
+		/// (`sendableBuildersMockAlsoTakesPlain(of:in:)`).
+		var sendableBuildersMockAlsoTakesPlain = Set<SeamSignature.ScopeEnum.Key>()
 	}
 
 	/// What the scope types a seam or a public mock declares for its builders are named by, and how its builders spell them.

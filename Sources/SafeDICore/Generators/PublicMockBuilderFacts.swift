@@ -127,14 +127,35 @@ extension DependencyTreeGenerator {
 			builders.caseIndexBySite = holes.caseIndexBySite
 			return builders
 		}
-		let builders = shapedBuilders(namedApartFrom: [])
+		var builders = shapedBuilders(namedApartFrom: [])
+		builders.sendableBuildersMockAlsoTakesPlain = Self.sendableBuildersMockAlsoTakesPlain(of: builders.builders, mockedType: instantiable.concreteInstantiable, in: world)
 		// The builders follow every other parameter, and each tier's are named apart from the parameters it takes, as the
 		// tree's build names them (`buildMockRootTree`).
 		let otherParameters = Self.publicMockOfWorld(of: instantiable, unbuilt: unbuilt, builders: builders, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts)
 			.ownPlan.plan.parameters.filter { $0.builder == nil }.map { (label: $0.name, access: $0.access) }
-		let buildersNamedApart = shapedBuilders(namedApartFrom: otherParameters)
+		var buildersNamedApart = shapedBuilders(namedApartFrom: otherParameters)
+		buildersNamedApart.sendableBuildersMockAlsoTakesPlain = builders.sendableBuildersMockAlsoTakesPlain
 		try throwIfPublicMockBuildersPlacesForwardOtherValues(of: instantiable, places: holes.holes, builders: buildersNamedApart)
 		return buildersNamedApart.builders.map(SeamSignature.CallShape.Builder.init) == builders.builders.map(SeamSignature.CallShape.Builder.init) ? builders : buildersNamedApart
+	}
+
+	/// The keys of the `@Sendable` builders in `builders` whose hole type 2.4.5's `mock()` also took a plain builder for,
+	/// which the mock does not read: those of a public mock whose tree builds the mocked type again in a plain function on a
+	/// cycle that closes through a `Sendable` wrapper, which a call that closes the cycle marks `@Sendable` on another path
+	/// (`TypeFactsWorld.isMadeSendableByClosingCall(_:)`). 2.4.5's tree handed its root's holes the plain builders there,
+	/// where this tree builds every hole in the `@Sendable` family. `mock()` takes each plain builder as 2.4.5's did, so that
+	/// a call written against it compiles, and passes it nowhere; the function only generated code calls does not take it.
+	static func sendableBuildersMockAlsoTakesPlain(of builders: [SeamSignature.Builder], mockedType: TypeDescription, in world: TypeFactsGraph) -> Set<SeamSignature.ScopeEnum.Key> {
+		let rootVariant = world.rootVariant(0)
+		let buildsMockedTypeAgainInMarkedPlainFunction = (0..<VariantID(world.variantCount)).contains { variant in
+			variant != rootVariant
+				&& world.family(of: variant) == .plain
+				&& world.isMadeSendableByClosingCall(variant)
+				&& world.scope(of: world.declaration(of: variant)).instantiable.concreteInstantiable == mockedType
+		}
+		guard buildsMockedTypeAgainInMarkedPlainFunction else { return [] }
+		let plainHoleTypes = Set(builders.lazy.filter { !$0.enumKey.isSendable }.map(\.enumKey.holeType))
+		return Set(builders.lazy.filter { $0.enumKey.isSendable && !plainHoleTypes.contains($0.enumKey.holeType) }.map(\.enumKey))
 	}
 
 	/// Whether a call of another module's public mock in `world` passes a place up, whose builder the public mock takes

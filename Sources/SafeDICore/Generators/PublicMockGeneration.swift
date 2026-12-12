@@ -394,6 +394,9 @@ struct PublicMockPlan: Sendable {
 	/// The mock's place graph, while the tests observe it, and each of `holes`' case in it: -1 for a place a call passes up.
 	var places = SeamSignature.Places(levels: [], cases: [])
 	var caseIndexByHole = [Int]()
+	/// The `@Sendable` builders before each of which `mock()` takes the plain builder of their hole type, unread, as
+	/// 2.4.5's did (`DependencyTreeGenerator.sendableBuildersMockAlsoTakesPlain(of:in:)`).
+	var sendableBuildersMockAlsoTakesPlain = Set<SeamSignature.ScopeEnum.Key>()
 
 	/// The parameters the tier at `tier` takes, under that tier's names.
 	func parameters(ofTier tier: AccessLevel) -> [PublicMockParameter] {
@@ -738,6 +741,7 @@ extension ScopeGenerator {
 		plan.holes = holes
 		plan.builders = builders
 		plan.scopeEnums = shapedBuilders?.scopeEnums ?? []
+		plan.sendableBuildersMockAlsoTakesPlain = shapedBuilders?.sendableBuildersMockAlsoTakesPlain ?? []
 		return plan
 	}
 
@@ -850,6 +854,10 @@ extension ScopeGenerator {
 		return modulesByLabel
 	}
 
+	/// The end of a `@Sendable` builder's label, where its plain builder's ends in `Builder`
+	/// (`DependencyTreeGenerator.sendableBuilderLabel(ofStem:)`).
+	static let sendableBuilderLabelSuffix = "SendableBuilder"
+
 	/// The tiers of a public mock: the `mock()` of each tier of `plan`, widest first, all carrying `attributesPrefix`, each
 	/// followed by the tier's `__safeDI_mock`, which `mock()` calls and which only generated code calls otherwise. The
 	/// narrowest tier's `__safeDI_mock` body is `narrowestBody`; each wider tier's calls the next narrower one's, passing
@@ -892,7 +900,7 @@ extension ScopeGenerator {
 			// such builder as a closure that takes nothing and wraps it in the struct.
 			let takesBuilderStruct = parameters.contains { $0.builder?.takesBuilderStruct == true }
 			/// The lines that declare the tier's function named `functionName`, each parameter spelled by `spelling`.
-			func appendSignature(functionName: String, omittingJoinedBuilders: Bool = false, takesBuilderStructs: Bool = false, spelling: (PublicMockParameter) -> String) {
+			func appendSignature(functionName: String, omittingJoinedBuilders: Bool = false, takesBuilderStructs: Bool = false, unreadPlainBuilder: (PublicMockParameter) -> String? = { _ in nil }, spelling: (PublicMockParameter) -> String) {
 				let declarationPrefix = "\(accessPrefix)static func \(functionName)("
 				// `mock()` takes no parameter of its own for an optional builder joined to a required one, which it passes on.
 				let parameters = omittingJoinedBuilders ? parameters.filter { $0.joinedBuilder == nil } : parameters
@@ -902,18 +910,24 @@ extension ScopeGenerator {
 					lines.append("\(declarationPrefix)) -> \(returnType) {")
 				} else {
 					lines.append(declarationPrefix)
-					lines.append(parameters.map { parameter in
+					lines.append(parameters.flatMap { parameter in
 						// The function only generated code calls takes a builder's struct, so its default is the struct of the builder
 						// `mock()` defaults to.
 						let defaultSource = takesBuilderStructs && parameter.defaultKind == .nilBuilder
 							? ".init(\(ReservedName.noScopeArgumentLabel): \(ReservedName.nilBuilderSource))"
 							: parameter.defaultSource
-						return "\(bodyIndent)\(spelling(parameter))\(defaultSource.map { " = \($0)" } ?? "")"
+						return (unreadPlainBuilder(parameter).map { ["\(bodyIndent)\($0)"] } ?? [])
+							+ ["\(bodyIndent)\(spelling(parameter))\(defaultSource.map { " = \($0)" } ?? "")"]
 					}.joined(separator: ",\n"))
 					lines.append("\(indent)) -> \(returnType) {")
 				}
 			}
-			appendSignature(functionName: InstantiableVisitor.mockMethodName, omittingJoinedBuilders: true) { parameter in
+			appendSignature(functionName: InstantiableVisitor.mockMethodName, omittingJoinedBuilders: true, unreadPlainBuilder: { parameter in
+				// The plain builder 2.4.5's `mock()` took beside this `@Sendable` one, which nothing reads.
+				guard let builder = parameter.builder, plan.sendableBuildersMockAlsoTakesPlain.contains(builder.enumKey), parameter.name.hasSuffix(Self.sendableBuilderLabelSuffix), case let .attributed(closure, specifiers, attributes) = builder.readableParameterType else { return nil }
+				let label = "\(parameter.name.dropLast(Self.sendableBuilderLabelSuffix.count))Builder"
+				return "\(label.spelledAsArgumentLabel): \(TypeDescription.attributed(closure, specifiers: specifiers, attributes: attributes.filter { $0 != "Sendable" }).asSource)"
+			}) { parameter in
 				if let builder = parameter.builder, builder.takesBuilderStruct {
 					"\(parameter.name.spelledAsArgumentLabel): \(builder.readableParameterType.asSource)"
 				} else {
