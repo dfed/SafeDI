@@ -384,8 +384,8 @@ public enum RootFunctionHoisting {
 
 	/// The root functions `codes` hold outside every other root function, once per name, in the order `names(in:)` reaches
 	/// them, each as the code that holds it, with the root functions its own plan holds.
-	/// A function of one name reached again inside a `@Sendable` function, or `@Sendable` itself, where the one kept was
-	/// neither is kept as reached inside one (`GeneratedCode.sendableFunction(_:)`), so the root, which reads only the one
+	/// A function reached inside a `@Sendable` function is kept as reached inside one (`GeneratedCode.sendableFunction(_:)`),
+	/// whether that is where its name is first reached or where it is reached again, so the root, which reads only the one
 	/// kept, declares it `@Sendable` as every call of it needs: two calls of one seam in a fill's tree, one of them in a
 	/// `Sendable` wrapper's function, name one dispatcher.
 	static func outermostRootFunctions(in codes: [GeneratedCode]) -> [GeneratedCode] {
@@ -417,7 +417,7 @@ public enum RootFunctionHoisting {
 					}
 				} else {
 					keptByName[record.name] = (rootFunctions.count, isReachedInsideSendableFunction)
-					rootFunctions.append(code)
+					rootFunctions.append(isInsideSendableFunction && !record.isSendable ? .sendableFunction(code) : code)
 				}
 			}
 		}

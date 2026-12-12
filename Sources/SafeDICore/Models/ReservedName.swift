@@ -236,6 +236,10 @@ public enum ReservedName: Hashable, Sendable {
 	static let mockEnteringFieldFirstFunctionName = "enteringFieldFirst"
 	/// The label under which that function is told that the configuration it is handed is not its node's own field.
 	static let mockEnteringOwnFieldLeftOutArgumentLabel = "ownFieldLeftOut"
+	/// The label under which that function is handed the other slots whose nodes the walk keys as the call's node
+	/// (`MockLowering.cycleNodeKey(of:builtAs:)`): a place of one of them entered above makes the node one that repeats a
+	/// node around it, which reads the nearest configuration of its type.
+	static let mockEnteringSharingWalkKeyArgumentLabel = "sharingWalkKeyWith"
 	/// The function a call of a function on no cycle hands the function its value with, where its configuration is the
 	/// nearest of its type for a place entered beneath it.
 	static let mockEnteringNearestFunctionName = "enteringNearest"
