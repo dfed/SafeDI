@@ -1196,34 +1196,18 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_reportsValueBoundOutsideSendableFunction_whenSendableInstantiatorTangleBuildsTypeAgainBeneathTypeThatDeclaresValue() async {
+	mutating func generate_fillReadsMarkTheCycleParameterBindsInsideSendableFunction_whenSendableInstantiatorTangleBuildsTypeAgainBeneathTypeThatDeclaresValue() async throws {
 		// The tangle of the graph fuzzer's seed 605 through a `SendableInstantiator`: the `T` that `C` builds again reads
-		// `C`'s `mark` inline, which `C` declares outside the `@Sendable` function that builds that `T`.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `mark: Mark?`, which `C` declares outside the `@Sendable` function that builds `tBuilder: SendableInstantiator<T>`, and SafeDI hands the builder for `T`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Forwarded let mark: Mark` on `T`, so that function binds it, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["C.swift"]):8:5: note: `C` declares `mark: Mark` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: SafeDIToolSeamBuilderParameterTests.modules(
-					feature: [
-						"public protocol Api {}",
-						seamFixtureType(named: "Mark", declarations: []),
-						seamFixtureType(named: "MarkReader", declarations: ["@Received(onlyIfAvailable: true) public let mark: Mark?"]),
-						seamFixtureType(named: "T", declarations: ["@Instantiated public let reader: MarkReader", "@Instantiated public let cBuilder: Instantiator<C>", "@Instantiated public let api: any Api"]),
-						seamFixtureType(named: "C", declarations: ["@Instantiated public let mark: Mark", "@Instantiated public let tBuilder: SendableInstantiator<T>"]),
-						seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let tBuilder: SendableInstantiator<T>", "@Instantiated public let cBuilder: Instantiator<C>"]),
-					],
-					app: [
-						SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Received(onlyIfAvailable: true) public let mark: Mark?"]),
-						seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let hub: Hub"]),
-					],
-				),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
+		// `C`'s `mark`. `T`'s builder function takes `mark` as the parameter the cycle passes, so the `@Sendable` function that
+		// builds it binds `mark`, and the fill reads it there, as the same graph built inline does.
+		try await expectSendableTangleBuildsInlineValues(reversesFileNames: false)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesSameCodeAndValues_whenSendableInstantiatorTangleFilesAreInReverseOrder() async throws {
+		// As above, with `Feature`'s files in the reverse order: the same code, and the same values.
+		try await expectSendableTangleBuildsInlineValues(reversesFileNames: true)
 	}
 
 	@Test
@@ -1712,6 +1696,194 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			ModuleFixture(name: "Middle", packageName: "Other", swiftFileContent: ["import Feature\n\n" + seamFixtureType(named: "Mid", isSeam: true, declarations: ["@Instantiated public let tag: Tag", "@Instantiated public let hub: Hub", "@Instantiated public let hub2: Hub2"])], dependencies: ["Feature"]),
 			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [liveApi, root].map { "import Feature\nimport Middle\n\n" + $0 }, dependencies: ["Feature", "Middle"]),
 		]
+	}
+
+	/// The tangle of the graph fuzzer's seed 605, with a `Sendable` `Mark`, its `Feature` files in declaration order or
+	/// the reverse, and `LiveApi` in `App`, where it fills `Hub`'s hole, or in `Feature`, where the tree is built inline.
+	private static func sendableTangleModules(reversesFileNames: Bool, fulfillerInFeature: Bool) -> [ModuleFixture] {
+		let liveApi = SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Received(onlyIfAvailable: true) public let mark: Mark?"])
+		var feature = [
+			"public protocol Api {}",
+			seamFixtureType(named: "Mark", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+			seamFixtureType(named: "MarkReader", declarations: ["@Received(onlyIfAvailable: true) public let mark: Mark?"]),
+			seamFixtureType(named: "T", declarations: ["@Instantiated public let reader: MarkReader", "@Instantiated public let cBuilder: Instantiator<C>", "@Instantiated public let api: any Api"]),
+			seamFixtureType(named: "C", declarations: ["@Instantiated public let mark: Mark", "@Instantiated public let tBuilder: SendableInstantiator<T>"]),
+			seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let tBuilder: SendableInstantiator<T>", "@Instantiated public let cBuilder: Instantiator<C>"]),
+		]
+		var app = [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let hub: Hub"])]
+		if fulfillerInFeature {
+			feature.append(liveApi)
+		} else {
+			app.insert(liveApi, at: 0)
+		}
+		var featureFiles = [String: String]()
+		for (offset, file) in feature.enumerated() {
+			let number = reversesFileNames ? feature.count - offset : offset + 1
+			featureFiles["File\(number).swift"] = file
+		}
+		let appFiles: [String] = app.map { "import Feature\n\n" + $0 }
+		return [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [], swiftFileContentByFilePath: featureFiles),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: appFiles, dependencies: ["Feature"]),
+		]
+	}
+
+	/// Expects the seam build of `sendableTangleModules(reversesFileNames:fulfillerInFeature:)` to write the code below and
+	/// to build the values its inline build builds: the `mark` each `T`'s reader and fill read, `nil` for the `T` `Hub`
+	/// builds and `C`'s for each `T` a `C` builds again.
+	private mutating func expectSendableTangleBuildsInlineValues(reversesFileNames: Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+		let modules = Self.sendableTangleModules(reversesFileNames: reversesFileNames, fulfillerInFeature: false)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["Feature"]?.generatedFiles["Feature.swift"] == generatedFileHeader + """
+		extension Hub {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiCarrier_T<__safeDI_Built> {
+		        public let cBuilder: (Mark?, MarkReader) -> __safeDI_ApiCarrier_C<__safeDI_Built>
+		        public let api: (Mark?, MarkReader, Instantiator<C>) -> __safeDI_Built
+
+		        public init(cBuilder: @escaping (Mark?, MarkReader) -> __safeDI_ApiCarrier_C<__safeDI_Built>, api: @escaping (Mark?, MarkReader, Instantiator<C>) -> __safeDI_Built) {
+		            self.cBuilder = cBuilder
+		            self.api = api
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiCarrier_C<__safeDI_Built> {
+		        public let tBuilder: (Mark) -> __safeDI_ApiCarrier_T<__safeDI_Built>
+
+		        public init(tBuilder: @escaping (Mark) -> __safeDI_ApiCarrier_T<__safeDI_Built>) {
+		            self.tBuilder = tBuilder
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiSendableCarrier<__safeDI_Built>: Sendable {
+		        public let tBuilder: @Sendable () -> __safeDI_ApiCarrier_T<__safeDI_Built>
+		        public let tBuilder_Sendable: __safeDI_ApiSendableCarrier_T<__safeDI_Built>
+		        public let cBuilder: @Sendable () -> __safeDI_ApiCarrier_C<__safeDI_Built>
+		        public let cBuilder_Sendable: __safeDI_ApiSendableCarrier_C<__safeDI_Built>
+
+		        public init(tBuilder: @escaping @Sendable () -> __safeDI_ApiCarrier_T<__safeDI_Built>, tBuilder_Sendable: __safeDI_ApiSendableCarrier_T<__safeDI_Built>, cBuilder: @escaping @Sendable () -> __safeDI_ApiCarrier_C<__safeDI_Built>, cBuilder_Sendable: __safeDI_ApiSendableCarrier_C<__safeDI_Built>) {
+		            self.tBuilder = tBuilder
+		            self.tBuilder_Sendable = tBuilder_Sendable
+		            self.cBuilder = cBuilder
+		            self.cBuilder_Sendable = cBuilder_Sendable
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiSendableCarrier_T<__safeDI_Built>: Sendable {
+		        public let cBuilder_Sendable: @Sendable () -> __safeDI_ApiSendableCarrier_C<__safeDI_Built>
+
+		        public init(cBuilder_Sendable: @escaping @Sendable () -> __safeDI_ApiSendableCarrier_C<__safeDI_Built>) {
+		            self.cBuilder_Sendable = cBuilder_Sendable
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiSendableCarrier_C<__safeDI_Built>: Sendable {
+		        public let tBuilder: @Sendable () -> __safeDI_ApiCarrier_T<__safeDI_Built>
+		        public let tBuilder_Sendable: @Sendable () -> __safeDI_ApiSendableCarrier_T<__safeDI_Built>
+
+		        public init(tBuilder: @escaping @Sendable () -> __safeDI_ApiCarrier_T<__safeDI_Built>, tBuilder_Sendable: @escaping @Sendable () -> __safeDI_ApiSendableCarrier_T<__safeDI_Built>) {
+		            self.tBuilder = tBuilder
+		            self.tBuilder_Sendable = tBuilder_Sendable
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public init(__safeDI_mark __safeDI_mark_: @autoclosure @escaping @Sendable () -> Mark?, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
+		        let mark = SendableLazilyInstantiated<Mark?>(__safeDI_mark_)
+		        @inline(never) @Sendable nonisolated func __safeDI_tBuilder(mark: Mark?) -> T {
+		            let __safeDI_apiSendableBuilder_tBuilder = __safeDI_apiSendableBuilder.tBuilder()
+		            let reader = MarkReader(mark: mark)
+		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		            let api: any Api = __safeDI_apiSendableBuilder_tBuilder.api(mark, reader, cBuilder)
+		            return T(reader: reader, cBuilder: cBuilder, api: api)
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_cBuilder() -> C {
+		            let mark = Mark()
+		            let tBuilder = SendableInstantiator<T> {
+		                __safeDI_tBuilder(mark: mark)
+		            }
+		            return C(mark: mark, tBuilder: tBuilder)
+		        }
+		        let tBuilder = SendableInstantiator<T> {
+		            __safeDI_tBuilder(mark: mark.instance)
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_cBuilder_() -> C {
+		            let __safeDI_apiSendableBuilder_cBuilder_Sendable = __safeDI_apiSendableBuilder.cBuilder_Sendable
+		            let mark = Mark()
+		            let tBuilder = SendableInstantiator<T> {
+		                __safeDI_tBuilder_(__safeDI_apiSendableBuilder_cBuilder_Sendable: __safeDI_apiSendableBuilder_cBuilder_Sendable, mark: mark)
+		            }
+		            return C(mark: mark, tBuilder: tBuilder)
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_tBuilder_(__safeDI_apiSendableBuilder_cBuilder_Sendable: __safeDI_ApiSendableCarrier_C<any Api>, mark: Mark) -> T {
+		            let __safeDI_apiSendableBuilder_tBuilder = __safeDI_apiSendableBuilder_cBuilder_Sendable.tBuilder()
+		            let reader = MarkReader(mark: mark)
+		            let cBuilder = Instantiator<C>(__safeDI_cBuilder_)
+		            let api: any Api = __safeDI_apiSendableBuilder_tBuilder.api(mark, reader, cBuilder)
+		            return T(reader: reader, cBuilder: cBuilder, api: api)
+		        }
+		        let cBuilder = Instantiator<C>(__safeDI_cBuilder_)
+		        self.init(tBuilder: tBuilder, cBuilder: cBuilder)
+		    }
+		}
+
+		extension Hub {
+		    public enum __safeDI_Hub_F852FE4759938DA2 {}
+		}
+		""", sourceLocation: sourceLocation)
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder_Hub() -> Hub.__safeDI_ApiSendableCarrier<any Api> {
+		            .init(tBuilder: { __safeDI_apiBuilder_Hub_T_Scope() }, tBuilder_Sendable: __safeDI_apiSendableBuilder_Hub_T_Scope(), cBuilder: { __safeDI_apiBuilder_Hub_C_Scope() }, cBuilder_Sendable: __safeDI_apiSendableBuilder_Hub_C_Scope())
+		        }
+		        @Sendable nonisolated func __safeDI_apiBuilder_Hub_T_Scope() -> Hub.__safeDI_ApiCarrier_T<any Api> {
+		            .init(
+		                cBuilder: { values_mark, values_reader in __safeDI_apiBuilder_Hub_C_Scope() },
+		                api: { scope_mark, scope_reader, scope_cBuilder in
+		                    let mark = scope_mark
+		                    let api: any Api = LiveApi(mark: mark)
+		                    return api
+		                }
+		            )
+		        }
+		        @Sendable nonisolated func __safeDI_apiBuilder_Hub_C_Scope() -> Hub.__safeDI_ApiCarrier_C<any Api> {
+		            .init(tBuilder: { values_mark in __safeDI_apiBuilder_Hub_T_Scope() })
+		        }
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder_Hub_T_Scope() -> Hub.__safeDI_ApiSendableCarrier_T<any Api> {
+		            .init(cBuilder_Sendable: { __safeDI_apiSendableBuilder_Hub_C_Scope() })
+		        }
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder_Hub_C_Scope() -> Hub.__safeDI_ApiSendableCarrier_C<any Api> {
+		            .init(tBuilder: { __safeDI_apiBuilder_Hub_T_Scope() }, tBuilder_Sendable: { __safeDI_apiSendableBuilder_Hub_T_Scope() })
+		        }
+		        func __safeDI_hub() -> Hub {
+		            _ = Hub.__safeDI_Hub_F852FE4759938DA2.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Hub(__safeDI_mark: nil, __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_Hub())
+		        }
+		        let hub: Hub = __safeDI_hub()
+		        self.init(hub: hub)
+		    }
+		}
+		""", sourceLocation: sourceLocation)
+		guard compileVerificationIsEnabled else { return }
+		let inlineModules = Self.sendableTangleModules(reversesFileNames: reversesFileNames, fulfillerInFeature: true)
+		let inlineOutput = try await executeSafeDIToolMultiModuleTest(modules: inlineModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		try await expectDifferentialValuesAgree(
+			feature: SafeDIToolSeamBuilderParameterTests.differentialValuePath(of: output, modules: modules),
+			knownRight: SafeDIToolSeamBuilderParameterTests.differentialValuePath(of: inlineOutput, modules: inlineModules),
+			probes: [DifferentialValueProbe(#"{ () -> [String] in let hub = Root().hub; let t = hub.tBuilder.instantiate(); let tBuiltAgain = t.cBuilder.instantiate().tBuilder.instantiate(); let tOfC = hub.cBuilder.instantiate().tBuilder.instantiate(); let tOfCBuiltAgain = tOfC.cBuilder.instantiate().tBuilder.instantiate(); return [t, tBuiltAgain, tOfC, tOfCBuiltAgain].map { "\($0.reader.mark == nil) \(($0.api as! LiveApi).mark == nil) \($0.reader.mark === ($0.api as! LiveApi).mark)" } }()"#)],
+			filesToDelete: &filesToDelete,
+			sourceLocation: sourceLocation,
+		)
 	}
 
 	/// `Hub`, a seam of `Feature` that receives `tag` and builds `A`'s place `api` in a `SendableInstantiator`, and `D`, which

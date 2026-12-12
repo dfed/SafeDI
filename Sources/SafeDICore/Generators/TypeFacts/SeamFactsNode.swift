@@ -146,10 +146,6 @@ final class SeamFactsNode: SeamShapingNode {
 		let world: TypeFactsGraph
 		let rootVariant: VariantID
 		let cycleParameters: SeamPlacesCycleParameters
-		/// The declarations of the route to the scope whose children are being found, root first: what decides the place of
-		/// a function a cycle closes on (`TypeFactsVariantCycleParameters.placeMembers(of:in:in:)`). A fill's own scope adds
-		/// none, as what it builds is a callee of the call's declaration.
-		var declarationsAbove = [DeclarationID]()
 		/// Each key's children, by edge index for a scope of its own, or the one child a fill builds.
 		var childrenByKey = [SeamRouteKey: [SeamFactsNode]]()
 
@@ -201,14 +197,14 @@ final class SeamFactsNode: SeamShapingNode {
 			)
 		}
 
-		/// What the builder function of a property's scope that builds `variant` beneath `declarationsAbove` binds at its top:
-		/// the parameters its place's function takes where a lazy cycle closes on it, and the members of loops it makes
+		/// What the builder function of a property's scope that builds `variant` binds at its top: the parameters its
+		/// declaration's function takes where a lazy cycle closes on it, and the members of loops it makes
 		/// again. A scope that closes a cycle declares no function.
 		func builderFunction(of variant: VariantID, closesCycle: Bool) -> BuilderFunction {
 			guard !closesCycle else { return BuilderFunction(closesCycle: true) }
 			let declaration = world.declaration(of: variant)
 			let parameters = cycleParameters.solved.map { solved in
-				solved.parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: solved.placeMembers(of: declaration, in: declarationsAbove, in: world)))
+				solved.parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration))
 			} ?? []
 			return BuilderFunction(
 				cycleParameters: parameters.map { parameter in
@@ -230,9 +226,6 @@ final class SeamFactsNode: SeamShapingNode {
 			while let top = frames.indices.last {
 				guard frames[top].nextChild < frames[top].routeChildren.count else {
 					let frame = frames.removeLast()
-					if frame.key.fillEdge < 0 {
-						declarationsAbove.removeLast()
-					}
 					children = frame.childByEdge.keys.sorted().compactMap { frame.childByEdge[$0] }
 					childrenByKey[frame.key] = children
 					continue
@@ -268,9 +261,6 @@ final class SeamFactsNode: SeamShapingNode {
 		/// The frame of `key`'s scope, its declaration on the route above the scopes beneath it.
 		private mutating func enterChildren(of key: SeamRouteKey) -> ChildrenFrame {
 			let routeChildren = walk.children(of: key)
-			if key.fillEdge < 0 {
-				declarationsAbove.append(world.declaration(of: key.variant))
-			}
 			return ChildrenFrame(key: key, routeChildren: routeChildren)
 		}
 

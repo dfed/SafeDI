@@ -88,7 +88,7 @@ struct SeamAssembledPlaces {
 				break
 			}
 		}
-		return variantCycleParameters.parameterLabelsAtEachPlace(along: declarations + [drafts.world.declaration(of: hole.level.variant)], in: drafts.world)
+		return variantCycleParameters.parameterLabelsAtEachPlace(along: declarations + [drafts.world.declaration(of: hole.level.variant)])
 	}
 }
 
