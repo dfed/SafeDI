@@ -1675,7 +1675,11 @@ extension NodeRecords {
 	/// `mock()`'s own overrides inside it.
 	private static func mockFunctionTakesOverridesUnderRootName(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> Bool {
 		let overrides = mockOverridesOfChildren(of: declaration, in: world, slots: slots)
-		let base = if case let .memberRead(_, of: base) = overrides { base } else { overrides }
+		let base = if case let .memberRead(_, of: base) = overrides {
+			base
+		} else {
+			overrides
+		}
 		return base == .passedArgument(ReservedName.mockOverridesParameterName)
 	}
 
