@@ -5415,7 +5415,9 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		            let leafBuilder = Instantiator<Leaf> {
 		                __safeDI_leafBuilder(top: top, middleBuilder: middleBuilder)
 		            }
-		            let topBuilder = Instantiator<Top> { __safeDI_topBuilder(top: top, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.topBuilder, nearestOfType: true)) }
+		            let topBuilder = Instantiator<Top> {
+		                __safeDI_topBuilder(top: top, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.topBuilder, nearestOfType: true))
+		            }
 		            return Middle(leafBuilder: leafBuilder, topBuilder: topBuilder)
 		        }
 		        func __safeDI_topBuilder(top: LazilyInstantiated<Top>?, __safeDI_entered: __safeDI_Entered<Top.SafeDIMockConfiguration>) -> Top {
@@ -5430,8 +5432,12 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		        func __safeDI_middleBuilder_received(__safeDI_entered: __safeDI_Entered<Middle.SafeDIMockConfiguration>, top: LazilyInstantiated<Top>?) -> Middle {
 		            __safeDI_middleBuilder(top: top, __safeDI_entered: __safeDI_entered)
 		        }
-		        let top = LazilyInstantiated<Top> { __safeDI_top(top: nil, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.top)) }
-		        let topBuilder = Instantiator<Top> { __safeDI_top(top: top, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.topBuilder, nearestOfType: true)) }
+		        let top = LazilyInstantiated<Top> {
+		            __safeDI_top(top: nil, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.top))
+		        }
+		        let topBuilder = Instantiator<Top> {
+		            __safeDI_top(top: top, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.topBuilder, nearestOfType: true))
+		        }
 		        return Root(top: top, topBuilder: topBuilder)
 		    }
 		}
@@ -5567,7 +5573,9 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		            let leafBuilder = Instantiator<Leaf> {
 		                __safeDI_leafBuilder(top: top, middleBuilder: middleBuilder)
 		            }
-		            let againBuilder = Instantiator<Top> { __safeDI_againBuilder(top: top, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.againBuilder, nearestOfType: true)) }
+		            let againBuilder = Instantiator<Top> {
+		                __safeDI_againBuilder(top: top, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.againBuilder, nearestOfType: true))
+		            }
 		            return Middle(leafBuilder: leafBuilder, againBuilder: againBuilder)
 		        }
 		        func __safeDI_againBuilder(top: LazilyInstantiated<Top>?, __safeDI_entered: __safeDI_Entered<Top.SafeDIMockConfiguration>) -> Top {
@@ -5582,8 +5590,12 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		        func __safeDI_middleBuilder_received(__safeDI_entered: __safeDI_Entered<Middle.SafeDIMockConfiguration>, top: LazilyInstantiated<Top>?) -> Middle {
 		            __safeDI_middleBuilder(top: top, __safeDI_entered: __safeDI_entered)
 		        }
-		        let top = LazilyInstantiated<Top> { __safeDI_top(top: nil, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.top)) }
-		        let topBuilder = Instantiator<Top> { __safeDI_top(top: top, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.topBuilder)) }
+		        let top = LazilyInstantiated<Top> {
+		            __safeDI_top(top: nil, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.top))
+		        }
+		        let topBuilder = Instantiator<Top> {
+		            __safeDI_top(top: top, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.topBuilder))
+		        }
 		        return Root(top: top, topBuilder: topBuilder)
 		    }
 		}
@@ -5726,7 +5738,9 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		            let leafBuilder = Instantiator<Leaf> {
 		                __safeDI_leafBuilder(top: top, middleBuilder: middleBuilder)
 		            }
-		            let topBuilder = Instantiator<Top> { __safeDI_topBuilder(top: top, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.topBuilder, nearestOfType: true)) }
+		            let topBuilder = Instantiator<Top> {
+		                __safeDI_topBuilder(top: top, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.topBuilder, nearestOfType: true))
+		            }
 		            return Middle(leafBuilder: leafBuilder, topBuilder: topBuilder)
 		        }
 		        func __safeDI_topBuilder(top: LazilyInstantiated<Top>?, __safeDI_entered: __safeDI_Entered<Top.SafeDIMockConfiguration>) -> Top {
@@ -5741,9 +5755,15 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		        func __safeDI_middleBuilder_received(__safeDI_entered: __safeDI_Entered<Middle.SafeDIMockConfiguration>, top: LazilyInstantiated<Top>?) -> Middle {
 		            __safeDI_middleBuilder(top: top, __safeDI_entered: __safeDI_entered)
 		        }
-		        let top = LazilyInstantiated<Top> { __safeDI_top(top: nil, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.top)) }
-		        let topBuilder = Instantiator<Top> { __safeDI_top(top: top, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.topBuilder, nearestOfType: true)) }
-		        let otherTopBuilder = Instantiator<Top> { __safeDI_top(top: top, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.otherTopBuilder)) }
+		        let top = LazilyInstantiated<Top> {
+		            __safeDI_top(top: nil, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.top))
+		        }
+		        let topBuilder = Instantiator<Top> {
+		            __safeDI_top(top: top, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.topBuilder, nearestOfType: true))
+		        }
+		        let otherTopBuilder = Instantiator<Top> {
+		            __safeDI_top(top: top, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.otherTopBuilder))
+		        }
 		        return Root(top: top, topBuilder: topBuilder, otherTopBuilder: otherTopBuilder)
 		    }
 		}
@@ -5879,7 +5899,9 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		            let leafBuilder = Instantiator<Leaf> {
 		                __safeDI_leafBuilder(top: top, middleBuilder: middleBuilder)
 		            }
-		            let topBuilder = Instantiator<Top> { __safeDI_topBuilder(top: top, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.topBuilder, nearestOfType: true)) }
+		            let topBuilder = Instantiator<Top> {
+		                __safeDI_topBuilder(top: top, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.topBuilder, nearestOfType: true))
+		            }
 		            return Middle(leafBuilder: leafBuilder, topBuilder: topBuilder)
 		        }
 		        func __safeDI_topBuilder(top: LazilyInstantiated<Top>?, __safeDI_entered: __safeDI_Entered<Top.SafeDIMockConfiguration>) -> Top {
@@ -5894,8 +5916,12 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		        func __safeDI_middleBuilder_received(__safeDI_entered: __safeDI_Entered<Middle.SafeDIMockConfiguration>, top: LazilyInstantiated<Top>?) -> Middle {
 		            __safeDI_middleBuilder(top: top, __safeDI_entered: __safeDI_entered)
 		        }
-		        let top = LazilyInstantiated<Top> { __safeDI_top(top: nil, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.top)) }
-		        let topBuilder = Instantiator<Top> { __safeDI_top(top: top, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.topBuilder, nearestOfType: true)) }
+		        let top = LazilyInstantiated<Top> {
+		            __safeDI_top(top: nil, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.top))
+		        }
+		        let topBuilder = Instantiator<Top> {
+		            __safeDI_top(top: top, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.topBuilder, nearestOfType: true))
+		        }
 		        return Root(topBuilder: topBuilder, top: top)
 		    }
 		}

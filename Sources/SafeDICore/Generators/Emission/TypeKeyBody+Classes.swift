@@ -347,10 +347,7 @@ extension TypeKeyLayout {
 			}
 			// A read that resolves to a forwarded property or a cycle parameter is left to the outcomes, which refuse a class
 			// whose members' reads resolve otherwise (`computeOutcomes`).
-			// A read the function takes as a parameter its binding hands it (`CallingFunction.passedParameters`) is what each
-			// member's binding reads where it stands, which the binding's class keys, so it keeps no member apart.
-			let passedParameterLabels = Set(bodies[body].callingFunction?.passedParameters.map(\.label) ?? [])
-			for (position, label) in reads[body].enumerated() where bodies[body].callingFunction != nil && !passedParameterLabels.contains(label) {
+			for (position, label) in reads[body].enumerated() where bodies[body].callingFunction != nil {
 				if case let .statement(declaringBody, index) = resolution(of: label, atPlace: body) {
 					key.append(contentsOf: [position, previous[declaringBody], index])
 				}

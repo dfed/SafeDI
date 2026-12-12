@@ -3889,6 +3889,13 @@ struct NodeRecords: Sendable {
 		// paths are placed once for each path, after the rest (`placesOfHolesOnSeveralPaths`).
 		let holesOnSeveralPaths = Self.holesPlacedOnSeveralPaths(entries: entries, postOrder: postOrder, kinds: kinds, seamCallsPlacedPerPath: seamCallRoutes.callsPlacedPerPath, in: world)
 		let isPlacedPerPath = Self.variantsPlacedPerPath(holesOnSeveralPaths: holesOnSeveralPaths, entries: entries, postOrder: postOrder, in: world)
+		/// The variant of `member` that `parent`'s body places first, which its `_received` function serves.
+		func placeOfMember(_ member: DeclarationID, inBodyOf parent: VariantID) -> VariantID? {
+			for case let .place(placed) in entries[Int(parent)] where world.declaration(of: placed) == member {
+				return placed
+			}
+			return nil
+		}
 		// The calls `variant`'s function makes of the members of its loop it makes again at its top, by declaration, where a
 		// call by name would find no function: a member its parent wraps calls its `_received` function.
 		func rebindingCalls(of variant: VariantID) throws -> [DeclarationID: ClosingPlaceRecord] {
@@ -3942,8 +3949,19 @@ struct NodeRecords: Sendable {
 						}
 					}
 				}
-				// A `_received` function a level's body below the root writes takes the values of that body its returned call and
-				// rebindings read (`valuesTakenFromWritingBody(by:)`), which this call hands too, as the value its own place sees.
+				// A `_received` function takes each label the per-caller table gives the member's function from each binding of it
+				// (`receivedFunctionArguments(of:callArguments:)`), which this call hands too, as the name its own body sees: the
+				// variant's own declaration or parameter of the label, as the member's place there would read it (row 214 A: a
+				// mate's rebinding passed no `gadget` to the `_received` function that takes it).
+				if let placed = placeOfMember(member, inBodyOf: parent) {
+					let reboundLabels = Set(rebindings.map(\.property.label))
+					let labelsTaken = world.isMockWorld ? Set(tableParameters(of: placed).map(\.property.label)) : []
+					for parameter in cycleParameters(of: placed) where labelsTaken.contains(parameter.property.label) && !reboundLabels.contains(parameter.property.label) && !call.passedArguments.contains(where: { $0.parameterName == parameter.property.label }) {
+						let property = parameter.property
+						let read = PlaceRead(argumentLabel: property.label, label: property.label, property: property, source: .binding(label: property.label))
+						call.passedArguments.append(PassedArgument(parameterName: property.label, type: property.typeDescription, value: .read(read), staysOutsideSendableFunctions: false))
+					}
+				}
 				calls[member] = call
 			}
 			return calls
@@ -4025,13 +4043,13 @@ struct NodeRecords: Sendable {
 		}
 
 		// The arguments a loop member's `_received` function hands the member's function. In a mock, the member's one function
-		// serves every call of it, and a label whose answer differs among those calls (`labelsOnlyLaterCallsDeclare`) is read,
-		// not passed what its first call sees: the one `_received` function takes it as a parameter, which each body's binding
-		// of it hands (`receivedFunctionPlace(_:resolvingHandedToChildrenByPlacingBodyTo:isWrittenByRootBody:labelsReadFromEachBinding:)`),
+		// serves every call of it, and a label the per-caller table gives that function as a parameter
+		// (`tableParameters(of:)`) is read, not passed what its first call sees: the one `_received` function takes
+		// it as a parameter, which each body's binding of it hands (`receivedFunctionPlace(_:resolvingHandedToChildrenByPlacingBodyTo:isWrittenByRootBody:labelsReadFromEachBinding:)`),
 		// so each parent's place hands its own nearest declaration, the first parent's included, and the functions above it
 		// take the label from their callers in turn: a call made where the label is still being built hands `nil`.
 		func receivedFunctionArguments(of variant: VariantID, callArguments: [PlaceRead]) -> (arguments: [PlaceRead], labelsReadFromEachBinding: Set<String>) {
-			let labelsAnsweredApart = world.isMockWorld ? labelsOnlyLaterCallsDeclare[Int(variant)] : []
+			let labelsAnsweredApart = world.isMockWorld ? Set(tableParameters(of: variant).map(\.property.label)) : []
 			guard !labelsAnsweredApart.isEmpty else { return (callArguments, []) }
 			let argumentsRead = cycleArgumentsRead(of: variant, holding: instancePropertiesAtCall[Int(variant)], inBodyOf: walkParent[Int(variant)])
 			let arguments = zip(callArguments, argumentsRead).map { argument, read in
