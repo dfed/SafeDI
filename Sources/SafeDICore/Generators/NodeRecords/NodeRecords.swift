@@ -1543,6 +1543,24 @@ struct NodeRecords: Sendable {
 		// The variants on a cycle, each the body of one function of the per-type plan, by its index among them.
 		var cycleVariantIndex = [Int?](repeating: nil, count: world.variantCount)
 		var cycleVariants = [VariantID]()
+		// Whether a lazy wrapper that is not `Sendable` crosses into a `@Sendable` function of a world built two ways: a member
+		// built in one takes a wrapper whose instance its tree reads (`crossesIntoSendableFunction(_:)`). Only such a world's
+		// functions take that wrapper's value (`valueForm(of:)`); every other world's take what the plan keeps. Asked once the
+		// cycle's variants are indexed.
+		var crossesIntoSendableFunctionMemo: Bool?
+		func worldCrossesIntoSendableFunction() -> Bool {
+			if let crossesIntoSendableFunctionMemo {
+				return crossesIntoSendableFunctionMemo
+			}
+			let crosses = isBuiltTwoWays && world.cycleFacts.map { cycleFacts in
+				cycleVariants.contains { variant in
+					Self.buildsInSendableFunction(world.declaration(of: variant), in: world)
+						&& world.parameters(of: variant, arrivals: arrivals(), in: cycleFacts).contains(where: Self.crossesIntoSendableFunction)
+				}
+			} ?? false
+			crossesIntoSendableFunctionMemo = crosses
+			return crosses
+		}
 		func indexCycleVariants() throws {
 			if isBuiltTwoWays {
 				// A loop of builders makes its members again inside its members' functions, which the plan lays out as every other
@@ -2530,7 +2548,7 @@ struct NodeRecords: Sendable {
 			GenerationWork.record(world.reads(of: world.declaration(of: variant)).count, by: .foldingTwoWaysParameters)
 			var parameters = world.cycleFacts.map { cycleFacts -> [TypeFactsParameter] in
 				let parameters = world.parameters(of: variant, arrivals: arrivals(), in: cycleFacts)
-				guard cycleVariantIndex[Int(variant)] != nil else { return parameters }
+				guard cycleVariantIndex[Int(variant)] != nil, worldCrossesIntoSendableFunction() else { return parameters }
 				return takingValuesHandedIntoSendableBuilders(Self.buildsInSendableFunction(world.declaration(of: variant), in: world) ? parameters.map(Self.valueForm(of:)) : parameters, by: variant, in: cycleFacts)
 			} ?? []
 			// A mock's function built two ways takes a label a type between it and a call that closes on it, or a type whose
@@ -2773,11 +2791,14 @@ struct NodeRecords: Sendable {
 					continue
 				}
 				instancePropertiesAtCall[Int(variant)] = atCall
-				instancePropertiesAtTwoWaysCall[Int(variant)] = applying(parametersInScope, to: answeringDeclarations.lazilyInstantiatedInstanceProperties(readBy: variant))
+				if worldCrossesIntoSendableFunction() {
+					instancePropertiesAtTwoWaysCall[Int(variant)] = applying(parametersInScope, to: answeringDeclarations.lazilyInstantiatedInstanceProperties(readBy: variant))
+				}
 				isResolved[Int(variant)] = true
 				var parametersInFunction = parametersInScope
-				// A function of a world built two ways takes its type's one function's parameters, which hide what is above.
-				for parameter in isBuiltTwoWays ? (cycleVariantIndex[Int(variant)] == nil ? entryParameters(of: variant) : twoWaysParameters(of: variant)) : cycleParameters(of: variant) {
+				// A function of a world built two ways where a wrapper crosses into a `@Sendable` function takes its type's one
+				// function's parameters, which hide what is above.
+				for parameter in isBuiltTwoWays && worldCrossesIntoSendableFunction() ? (cycleVariantIndex[Int(variant)] == nil ? entryParameters(of: variant) : twoWaysParameters(of: variant)) : cycleParameters(of: variant) {
 					parametersInFunction[parameter.property.label] = parameter
 				}
 				// Rule 3: a variant keyed with a wrapper where some call passes `nil` takes the optional wrapper, which its own
@@ -3909,7 +3930,7 @@ struct NodeRecords: Sendable {
 				rebindingCalls: try rebindingCalls(of: variant),
 				rebindingCallsTakingNoLevel: parentByVariant[variant].flatMap { receivedFunctionsTakingNoLevelByBody[$0] } ?? [],
 				callCycleArguments: (isBuiltTwoWays
-					? Self.cycleArguments(of: entryParameters, lazilyInstantiatedInstanceProperties: instancePropertiesAtTwoWaysCall[Int(variant)])
+					? Self.cycleArguments(of: entryParameters, lazilyInstantiatedInstanceProperties: worldCrossesIntoSendableFunction() ? instancePropertiesAtTwoWaysCall[Int(variant)] : answeringDeclarations.lazilyInstantiatedInstanceProperties(readBy: variant))
 					: receivedFunction == nil ? callArguments : []).filter { $0.label != ownLabel } + structsTaken.map(Self.structRead),
 				instanceProperties: instancePropertiesInFunction[Int(variant)],
 				receivedFunction: receivedFunction,

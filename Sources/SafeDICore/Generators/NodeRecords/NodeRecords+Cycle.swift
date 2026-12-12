@@ -52,17 +52,18 @@ extension NodeRecords {
 	/// label, passes it: the wrapper is still being built, as 2.4.6's call inside it passes `nil`
 	/// (`LazilyInstantiated<T2> { __safeDI_v2(v2: nil) }`).
 	static func passingNil(ofLabelBeingBuilt builtProperty: Property, for argument: PlaceRead) -> PlaceRead {
-		guard argument.label == builtProperty.label, argument.property.typeDescription.isOptional, builtProperty.propertyType.isLazilyInstantiated else { return argument }
+		guard argument.label == builtProperty.label, argument.property.typeDescription.isOptional, !argument.property.asUnwrappedProperty.propertyType.isLazilyInstantiated, builtProperty.propertyType.isLazilyInstantiated else { return argument }
 		return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
 	}
 
-	/// Whether `parameter` is a lazy wrapper that is not `Sendable`, which no call may capture into a `@Sendable` function: a
+	/// Whether `parameter` is a lazy wrapper that is not `Sendable` whose instance the function's tree reads, which no call may
+	/// capture into a `@Sendable` function: a
 	/// function built inside one, or that hands the label to a call made inside one, takes the wrapper's value instead
 	/// (`valueForm(of:)`), which each call reads at the call, as 2.4.6 writes such a function (`__safeDI_v1(v2: v2.instance)`,
 	/// and `nil` beneath the label being built). The records' functions built two ways and the mock's capture fold take it so.
 	static func crossesIntoSendableFunction(_ parameter: TypeFactsParameter) -> Bool {
 		let wrapper = parameter.property.asUnwrappedProperty
-		return wrapper.propertyType.isLazilyInstantiated && wrapper.propertyType.isNonSendableWrapper
+		return parameter.readsInstanceOfWrapper && wrapper.propertyType.isLazilyInstantiated && wrapper.propertyType.isNonSendableWrapper
 	}
 
 	/// `parameter`'s value, where it crosses into a `@Sendable` function (`crossesIntoSendableFunction(_:)`), optional where the
