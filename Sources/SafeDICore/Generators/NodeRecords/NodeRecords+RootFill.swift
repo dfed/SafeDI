@@ -1512,6 +1512,13 @@ struct FillCallerSources {
 			callee = caller
 		}
 		guard source.kind == .bound else { return nil }
+		// A member of a loop of builders makes its loop's wrappers again at the top of its function, its own label's
+		// included, which answers a read of the label beneath it before anything its parent binds (the world's
+		// `madeAgainAnswer`): the fill reads that rebinding, which a function hoisted beneath the member takes as its
+		// parameter of the label, as 2.4.5's fill reads it.
+		guard !world.answerIsMadeAgain[Int(source.answer)] else {
+			return world.propertyTable[Int(world.answerProperties[Int(source.answer)])]
+		}
 		// The declaration that binds the read: a property its scope builds, else one its type receives or forwards.
 		let binder = source.payload
 		let number = ownDeclarations.number(ofLabel: label)

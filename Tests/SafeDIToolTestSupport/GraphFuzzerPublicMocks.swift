@@ -860,6 +860,10 @@ struct GraphFuzzerPublicMockDraw {
 			var sharedCallRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockSharedCallCallerFormsRandomSeedMask)
 			drawCallerValueFormsOfSharedCall(random: &sharedCallRandom)
 		}
+		if Self.drawsFillReadingCallersLoopMember {
+			var loopFillRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockLoopFillRandomSeedMask)
+			drawFillReadingCallersLoopMember(random: &loopFillRandom)
+		}
 	}
 
 	/// The files of the graph, each beginning with its module's marker: as drawn, or, for the known-right path of the
@@ -1057,6 +1061,12 @@ struct GraphFuzzerPublicMockDraw {
 	/// Whether the draw adds `drawCallerValueFormsOfSharedCall`'s types. The corpus draws none, so that its pins stand;
 	/// `SafeDIToolGraphFuzzerSharedCallCallerFormsTests` switches it on for the seeds it names.
 	@TaskLocal static var drawsCallerValueFormsOfSharedCall = false
+	/// Draws only a call of a public mock whose fill reads a loop of builders the caller is built in
+	/// (`drawFillReadingCallersLoopMember`), where `drawsFillReadingCallersLoopMember` is on.
+	static let publicMockLoopFillRandomSeedMask: UInt64 = 0x7075626D6B6C666C
+	/// Whether the draw adds `drawFillReadingCallersLoopMember`'s types. The corpus draws none, so that its pins stand;
+	/// `SafeDIToolGraphFuzzerFillReadingLoopMemberTests` switches it on for the seeds it names.
+	@TaskLocal static var drawsFillReadingCallersLoopMember = false
 	/// What begins the comment in `T6`'s file that holds its hand-written caller's call, after the caller's module:
 	/// `// publicMockCaller in FuzzOther: S1_T6.mock(s1_HoleBuilder: …)`. `GraphFuzzerOracle.addingPublicMockCallers` reads it.
 	static let publicMockCallerMarker = "// publicMockCaller in "
@@ -3478,6 +3488,59 @@ struct GraphFuzzerPublicMockDraw {
 		app.mockGeneration = "true"
 		app.properties = [Property(attribute: "@Instantiated", label: "splitScreen", type: screen.name)]
 		files.append(File(module: consumerModules[consumerModuleRoll % consumerModules.count], declarations: [Self.renderer(of: app)]))
+	}
+
+	/// A call of a public mock whose fill reads a loop of builders its caller is built in, in two graphs in five:
+	/// `LoopFillCall`, a `.public` type of the declaring module with an `internal` initializer, holds a place of
+	/// `LoopFillApi`, which `LoopFillLive`, in a consumer module, fills. `LoopFillLive` builds `LoopFillHelper` through an
+	/// `Instantiator`, one draw in three beneath `LoopFillMiddle`, which receives `loopFillLive` too; `LoopFillHelper`
+	/// builds `LoopFillCall` and receives `loopFillLive`, required or, one draw in three, only if available, so that the
+	/// fill's tree reads it of the call's caller. `LoopFillRoot`, a mocked consumer, builds `loopFillLive` and
+	/// `loopFillCall`, in either order: a loop of one builder, an `Instantiator`, or in half the `Sendable` graphs a
+	/// `SendableInstantiator`, whose member makes itself again at the top of its function, which the fill reads, in a
+	/// function hoisted beneath the member where the wrapper is `Sendable`. Every roll is made before any is read.
+	private mutating func drawFillReadingCallersLoopMember(random: inout GraphFuzzerRandomNumberGenerator) {
+		let drawsShape = random.percentChance(40)
+		let isSendableWrapper = random.percentChance(50)
+		let routesThroughMiddle = random.integer(in: 0...2) == 0
+		let receivesOnlyIfAvailable = random.integer(in: 0...2) == 0
+		let buildsCallFirst = random.percentChance(50)
+		let consumerModuleRoll = random.integer(in: 0...1)
+		let consumerModules = consumerModules
+		guard drawsShape, !consumerModules.isEmpty, !hasDifferingMockCondition else { return }
+		let conformances = isSendableGraph ? ["@unchecked Sendable"] : []
+		let apiName = name("LoopFillApi")
+		var call = InstantiableClass(name: name("LoopFillCall"), conformances: conformances)
+		call.mockGeneration = ".public"
+		// An `internal` initializer, which no consumer module can call, so that the consumer's mock calls the public mock.
+		call.initializerAccess = .internal
+		call.properties = [Property(attribute: "@Instantiated", label: "loopFillApi", type: "any \(apiName)")]
+		var live = InstantiableClass(name: name("LoopFillLive"), conformances: [apiName] + conformances)
+		live.arguments = ["fulfillingAdditionalTypes: [\(apiName).self]"]
+		let wrapperType = isSendableWrapper && isSendableGraph ? "SendableInstantiator<\(live.name)>" : "Instantiator<\(live.name)>"
+		let liveProperty = Property(attribute: "@Instantiated", label: "loopFillLive", type: wrapperType)
+		let receivedLive = receivesOnlyIfAvailable
+			? Property(attribute: "@Received(onlyIfAvailable: true)", label: "loopFillLive", type: GraphFuzzerSpelling.optionalForm(of: wrapperType))
+			: Property(attribute: "@Received", label: "loopFillLive", type: wrapperType)
+		var helper = InstantiableClass(name: name("LoopFillHelper"), conformances: conformances)
+		helper.properties = [Property(attribute: "@Instantiated", label: "loopFillCall", type: call.name), receivedLive]
+		var consumerDeclarations: [(Rendering) -> String]
+		if routesThroughMiddle {
+			var middle = InstantiableClass(name: name("LoopFillMiddle"), conformances: conformances)
+			middle.properties = [Property(attribute: "@Instantiated", label: "loopFillHelper", type: helper.name), Property(attribute: "@Received", label: "loopFillLive", type: wrapperType)]
+			live.properties = [Property(attribute: "@Instantiated", label: "loopFillMiddleBuilder", type: "Instantiator<\(middle.name)>")]
+			consumerDeclarations = [Self.renderer(of: live), Self.renderer(of: middle), Self.renderer(of: helper)]
+		} else {
+			live.properties = [Property(attribute: "@Instantiated", label: "loopFillHelperBuilder", type: "Instantiator<\(helper.name)>")]
+			consumerDeclarations = [Self.renderer(of: live), Self.renderer(of: helper)]
+		}
+		var root = InstantiableClass(name: name("LoopFillRoot"), conformances: conformances)
+		root.mockGeneration = "true"
+		let callProperty = Property(attribute: "@Instantiated", label: "loopFillCall", type: call.name)
+		root.properties = buildsCallFirst ? [callProperty, liveProperty] : [liveProperty, callProperty]
+		consumerDeclarations.append(Self.renderer(of: root))
+		files.append(File(module: .seamModule, declarations: [protocolDeclaration(apiName), Self.renderer(of: call)]))
+		files.append(File(module: consumerModules[consumerModuleRoll % consumerModules.count], declarations: consumerDeclarations))
 	}
 
 	/// A ring of types that pass to one another the answer to whether a value is handed, read by a call of a public mock, in
