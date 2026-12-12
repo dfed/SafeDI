@@ -24,21 +24,27 @@
 /// fill binds is a declaration of the seam, which the module reaches. A receive of a label in no form these answer reads
 /// `nil` wherever it is built, so it types no parameter of the functions that build it. Made once per module by its driver,
 /// so the work grows with what the module's types declare, never with its roots (`GenerationWork.Step.collectingProvidersOfLabels`);
-/// each receive asks it by lookup.
+/// each receive asks it by lookup. The module's driver makes it before the production roots' worlds and hands it to each
+/// through the module set's record store (`TypeFactsRecordFacts.ByRecord.labelProviders`), so it lives until the store
+/// and the last production root's world built from it are released, at the end of the module's run.
 struct TypeFactsLabelProviders: Sendable {
 	init(of instantiables: [Instantiable]) {
 		var forms = Set<Property>()
 		var dependenciesRead = 0
 		for instantiable in instantiables {
+			// Each forwarded property with its by-value form (`Instantiable.forwardedReceivableProperties`), and each
+			// declared or aliased one with its by-value form (`Dependency.receivableProperties`).
+			for property in instantiable.forwardedReceivableProperties {
+				forms.formUnion(CycleParameter.forms(providedBy: property))
+			}
 			for dependency in instantiable.dependencies {
 				dependenciesRead += 1
 				switch dependency.source {
-				case .instantiated, .forwarded, .aliased:
-					forms.formUnion(CycleParameter.forms(providedBy: dependency.property))
-					if let instanceProperty = dependency.lazilyInstantiatedInstanceProperty {
-						forms.formUnion(CycleParameter.forms(providedBy: instanceProperty))
+				case .instantiated, .aliased:
+					for property in dependency.receivableProperties {
+						forms.formUnion(CycleParameter.forms(providedBy: property))
 					}
-				case .received:
+				case .forwarded, .received:
 					break
 				}
 			}

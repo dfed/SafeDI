@@ -628,7 +628,8 @@ struct SafeDIToolUnanswerableReceiveParameterTests: ~Copyable {
 	mutating func generate_passesTheSeamsFieldToAReceiveOnlyIfAvailableInsideItsFill_whenOnlyTheSeamDeclaresTheLabel() async throws {
 		// `Y` receives `reader` only if available, and no type of `App` declares it: `Hub`'s fill binds it from the seam's
 		// field, a declaration of `Hub` the module reaches, so the receive is answerable. `Y` built beneath the fill reads
-		// the field, and `Y` built beneath `Root`'s own `X` reads `nil`.
+		// the field, and `Y` built beneath `Root`'s own `X` reads `nil`. The provider set comes from the types each
+		// integration hands the tool, so both are judged.
 		let feature = [
 			"public protocol Api {}",
 			seamFixtureType(named: "TagReader", isFinalClass: true, declarations: []),
@@ -645,6 +646,54 @@ struct SafeDIToolUnanswerableReceiveParameterTests: ~Copyable {
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
 			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: app.map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
 		]
+		let pluginOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+		#expect(pluginOutput.modules["App"]?.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_apiBuilder_Hub_api(_ scope_reader: TagReader) -> any Api {
+			            let reader = scope_reader
+			            func __safeDI_api() -> LiveApi {
+			                func __safeDI_x() -> X {
+			                    func __safeDI_yBuilder() -> Y {
+			                        let xBuilder = Instantiator<X>(__safeDI_x)
+			                        return Y(reader: reader, xBuilder: xBuilder)
+			                    }
+			                    let yBuilder = Instantiator<Y>(__safeDI_yBuilder)
+			                    return X(yBuilder: yBuilder)
+			                }
+			                let x: X = __safeDI_x()
+			                return LiveApi(x: x)
+			            }
+			            let api: any Api = __safeDI_api()
+			            return api
+			        }
+			        func __safeDI_apiBuilder_Hub() -> Hub.__safeDI_ApiCarrier<any Api> {
+			            .init(api: { scope_reader in __safeDI_apiBuilder_Hub_api(scope_reader) })
+			        }
+			        func __safeDI_hub() -> Hub {
+			            _ = Hub.__safeDI_Hub_E6CBCF9E4C3B8861.self // If this line does not compile, add the SafeDI plugin to the target that declares Hub.
+			            return Hub(__safeDI_apiBuilder: __safeDI_apiBuilder_Hub())
+			        }
+			        let hub: Hub = __safeDI_hub()
+			        func __safeDI_x() -> X {
+			            let yBuilder = Instantiator<Y>(__safeDI_yBuilder)
+			            return X(yBuilder: yBuilder)
+			        }
+			        func __safeDI_yBuilder() -> Y {
+			            let xBuilder = Instantiator<X>(__safeDI_x)
+			            return Y(reader: nil, xBuilder: xBuilder)
+			        }
+			        let x: X = __safeDI_x()
+			        self.init(hub: hub, x: x)
+			    }
+			}
+			""",
+		])
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(output.modules["App"]?.generatedFiles == [
 			"App.swift": generatedFileHeader + """
@@ -715,6 +764,54 @@ struct SafeDIToolUnanswerableReceiveParameterTests: ~Copyable {
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
 			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: app.map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
 		]
+		let pluginOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+		#expect(pluginOutput.modules["App"]?.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_apiBuilder_Hub_api(_ scope_reader: TagReader) -> any Api {
+			            let reader = scope_reader
+			            func __safeDI_api() -> LiveApi {
+			                func __safeDI_x() -> X {
+			                    func __safeDI_yBuilder() -> Y {
+			                        let xBuilder = Instantiator<X>(__safeDI_x)
+			                        return Y(xBuilder: xBuilder, reader: reader)
+			                    }
+			                    let yBuilder = Instantiator<Y>(__safeDI_yBuilder)
+			                    return X(yBuilder: yBuilder)
+			                }
+			                let x: X = __safeDI_x()
+			                return LiveApi(x: x)
+			            }
+			            let api: any Api = __safeDI_api()
+			            return api
+			        }
+			        func __safeDI_apiBuilder_Hub() -> Hub.__safeDI_ApiCarrier<any Api> {
+			            .init(api: { scope_reader in __safeDI_apiBuilder_Hub_api(scope_reader) })
+			        }
+			        func __safeDI_hub() -> Hub {
+			            _ = Hub.__safeDI_Hub_E6CBCF9E4C3B8861.self // If this line does not compile, add the SafeDI plugin to the target that declares Hub.
+			            return Hub(__safeDI_apiBuilder: __safeDI_apiBuilder_Hub())
+			        }
+			        let hub: Hub = __safeDI_hub()
+			        func __safeDI_x() -> X {
+			            let yBuilder = Instantiator<Y>(__safeDI_yBuilder)
+			            return X(yBuilder: yBuilder)
+			        }
+			        func __safeDI_yBuilder() -> Y {
+			            let xBuilder = Instantiator<X>(__safeDI_x)
+			            return Y(xBuilder: xBuilder, reader: nil)
+			        }
+			        let x: X = __safeDI_x()
+			        self.init(hub: hub, x: x)
+			    }
+			}
+			""",
+		])
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(output.modules["App"]?.generatedFiles == [
 			"App.swift": generatedFileHeader + """
