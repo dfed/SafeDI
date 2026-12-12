@@ -955,8 +955,11 @@ extension NodeRecords {
 		      levels.sendableStructByLevel[home] == nil
 		else { return nil }
 		guard component.contains(where: { levels.loopLevelsByMember[$0]?.contains(level) == true }) else {
-			// Only a body whose function takes the level's overrides hands them on (`mockLoopLevelCarriers(entries:in:levels:slots:)`).
-			guard carriedLevel?.parameterName == parameterName else { return nil }
+			// Only a body whose function takes the level's overrides hands them on (`mockLoopLevelCarriers(entries:in:levels:slots:)`),
+			// as a member's own function does that takes them (`MockLoopLevels.takingLevel`), whose body places a mate the
+			// level builds too: the configuration that body hands its children is of the member's own type.
+			let takesLevelAsMember = levels.takingLevel.contains(level) && !levels.membersTakingNoLevel.contains(level) && levels.homeLevelByMember[level].flatMap { levels.parameterNameByLevel[$0] } == parameterName
+			guard carriedLevel?.parameterName == parameterName || takesLevelAsMember else { return nil }
 			return (.passedArgument(parameterName), false)
 		}
 		guard levels.plainStructByLevel[home] == nil,
@@ -1111,7 +1114,24 @@ extension NodeRecords {
 			// override, so the member it configures is not left out, even where `declaration` was entered left out: the walk's
 			// copy of `declaration` nested in the level's function reaches the member's builder function that reads the level's
 			// field. The places are handed on with the mark cleared.
-			let held: ValuePath = if !leavesOut, slots.mayBeEnteredLeftOutByDeclaration[Int(declaration)], handsMockEnteredPlaces(from: declaration, to: member, in: slots) {
+			// A member of the root's loops is made again as 2.4.5 makes it, by the function the root declares, which reads none
+			// of the places entered between the root and the function that rebinds it: a place entered there under a slot the
+			// member's tree enters again would hand that tree its configuration. So the places are handed on from the
+			// member's own place where the path entered it, and otherwise from none entered, as `mock()`'s own body hands
+			// them. A world whose calls read their own field first, or look up the nearest of their type, reads the places
+			// above (`MockEnteredSlots.readsFieldBeforeNearest`, `MockEnteredSlot.nearestOfTypeSlotName`), and so does a member
+			// another body builds too: a receive beneath that body reads the one it builds, under its places.
+			let slot = mockEnteredSlot(of: member, in: slots)
+			let entersFromRoot = levels.homeLevelByMember[member] == world.rootDeclaration && declaration != world.rootDeclaration && handsMockEnteredPlaces(from: declaration, to: member, in: slots) && !slots.readsFieldBeforeNearest && slot != nil && slot?.nearestOfTypeSlotName == nil && world.parents(of: member).allSatisfy { $0.parent == world.rootDeclaration || $0.parent == member }
+			let held: ValuePath = if entersFromRoot {
+				.spliced([
+					.text("\(mockEnteredPlacesDeclarationForm(handedTo: member, in: slots).enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): (), top: "),
+					.value(.member("top", of: handed)),
+					.text("?.has(\(slots.slotIndexByDeclaration[Int(member)])) == true ? "),
+					.value(.member("top", of: handed)),
+					.text(" : nil)"),
+				])
+			} else if !leavesOut, slots.mayBeEnteredLeftOutByDeclaration[Int(declaration)], handsMockEnteredPlaces(from: declaration, to: member, in: slots) {
 				.spliced([
 					.text("\(mockEnteredPlacesDeclarationForm(handedTo: member, in: slots).enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): (), top: "),
 					.value(.member("top", of: handed)),
@@ -1741,7 +1761,7 @@ extension NodeRecords {
 			     .implicitMemberCall:
 				false
 			case let .memberRead(_, base):
-				readsRootDeclaration(base.value)
+				readsRootDeclaration(base)
 			case let .call(_, value, _, _):
 				readsRootDeclaration(value)
 			case let .spliced(segments):
