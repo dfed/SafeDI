@@ -601,7 +601,11 @@ extension TypeKeyLayout {
 		var reboundTypes = [String: TypeDescription]()
 		for code in call.statementsBeforeLeadingStatement {
 			if case let .closer(closer)? = code.placeRecord {
-				guard let rebinding = spelledRebinding(closer, inClass: owner, at: index) else { return nil }
+				// A rebinding of the call's own builder calls the function it begins, which its name resolves to inside it, as Swift
+				// resolves it, wherever the call is written: a fill that builds the call again declares no place of that
+				// function's name around it (`NodeRecords.filledSeamCallRecord`).
+				let rebindsOwnFunction = closer.closedOnFunctionName == record.functionName && closer.rebindsLoopMember && closer.cycleArguments.isEmpty && closer.passedArguments.isEmpty
+				guard let rebinding = rebindsOwnFunction ? Self.spelledRebinding(closer, callingInPlace: call) : spelledRebinding(closer, inClass: owner, at: index) else { return nil }
 				statements.append(.indented(.text(rebinding), by: ScopeGenerator.standardIndent))
 				reboundTypes[closer.boundProperty.label] = closer.boundProperty.typeDescription
 			} else {
