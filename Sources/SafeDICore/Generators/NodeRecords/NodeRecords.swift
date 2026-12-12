@@ -3274,7 +3274,7 @@ struct NodeRecords: Sendable {
 			// takes such a label only where its body reads it (`labelsTakenForCalleesBeneath`), so its body may have no such name,
 			// and the call passes what the mock root names apart, as the walk does.
 			let callingVariantIsRoot = callingVariant < 0 || callingVariant == world.rootVariant
-			if !callingVariantIsRoot, world.cycleFacts != nil, cycleParameters(of: callingVariant).contains(where: { $0.property.label == argument.label && ScopeGenerator.provides($0.property, aFormReadBy: argument.property) }) {
+			if !callingVariantIsRoot, world.cycleFacts != nil, !callingTypeDeclaresLabelInAnotherForm, cycleParameters(of: callingVariant).contains(where: { $0.property.label == argument.label && ScopeGenerator.provides($0.property, aFormReadBy: argument.property) }) {
 				return argument
 			}
 			// The root's body sees a lazy wrapper `mock()` makes of a value it takes under the wrapper's name apart: a call there
