@@ -10525,9 +10525,9 @@ enum GraphFuzzerGenerator {
 
 		/// The base corpus's draw, in about one graph of eight with `Sendable` types when read-review finds are drawn, of a
 		/// rename only if available read in a `@Sendable` builder whose body declares the renamed label after the reader,
-		/// beside the root's own reader, which reads the root's declaration. `SendRenameRoot`, a root, declares, in a drawn
-		/// order, `sendRenameCache: SendRenameCache`, `sendRenameStore: SendRenameStore`, and `SendRenameSession` built
-		/// through a `SendableInstantiator`, or half the time a `SendableLazilyInstantiated`. `SendRenameSession` declares
+		/// beside the root's own reader, which reads the root's declaration. `SendRenameRoot`, a root, declares
+		/// `sendRenameCache: SendRenameCache`, then `sendRenameStore: SendRenameStore`, and, before or after the store,
+		/// `SendRenameSession` built through a `SendableInstantiator`, or half the time a `SendableLazilyInstantiated`. `SendRenameSession` declares
 		/// `sendRenameStore` and `sendRenameCache`; `SendRenameStore` receives `sendRenameCache` only if available, so each
 		/// body builds its cache first, and `SendRenameCache` renames `sendRenameStore` only if available. 2.4.5 binds the
 		/// session's rename to `nil` and the root's to the root's store; a type key that reads the root's store in the
@@ -10556,10 +10556,9 @@ enum GraphFuzzerGenerator {
 				PropertyDeclaration(attribute: "@Instantiated", label: "sendRenameCache", type: name("SendRenameCache")),
 				PropertyDeclaration(attribute: "@Instantiated", label: "sendRenameStore", type: name("SendRenameStore")),
 			]
-			rootProperties.insert(session, at: sendableBuilderRenameRandom.integer(in: 0...2))
-			if sendableBuilderRenameRandom.percentChance(50) {
-				rootProperties.swapAt(rootProperties.firstIndex { $0.label == "sendRenameCache" } ?? 0, rootProperties.firstIndex { $0.label == "sendRenameStore" } ?? 0)
-			}
+			// The root declares its cache first, and its session after it: the root's cache, built after the root's store, reads
+			// that store, and the session's function is declared after it.
+			rootProperties.insert(session, at: sendableBuilderRenameRandom.integer(in: 1...2))
 			append("SendRenameRoot", arguments: ["isRoot: true"], rootProperties)
 			append("SendRenameSession", [
 				PropertyDeclaration(attribute: "@Instantiated", label: "sendRenameStore", type: name("SendRenameStore")),

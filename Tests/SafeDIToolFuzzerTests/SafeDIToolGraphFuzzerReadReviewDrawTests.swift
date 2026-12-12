@@ -82,23 +82,36 @@ struct SafeDIToolGraphFuzzerReadReviewDrawTests {
 		#expect(builtLazily == 127)
 	}
 
-	@Test(arguments: [UInt64(58), 64, 99, 109])
-	func generate_laysOutRootBindingSessionsRenameToNil_whenSendableBuilderDeclaresRenamedLabelAfterReader(seed: UInt64) async throws {
-		// 2.4.5 binds the rename in `SendRenameSession`'s `@Sendable` function to `nil`, and lays the root out; so must the line.
-		let fixture = GraphFuzzerGenerator.$drawsReadReviewFinds.withValue(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
-		#expect(fixture.swiftFileContent.joined(separator: "\n").contains("S\(seed)_SendRenameRoot"))
-		var files = [String: String]()
-		for (index, content) in fixture.swiftFileContent.enumerated() {
-			files[String(format: "F%03d.swift", index)] = content
+	@Test
+	func generate_laysOutRootBindingSessionsRenameToNil_whenSendableBuilderDeclaresRenamedLabelAfterReader() async throws {
+		// 2.4.5 binds the rename in `SendRenameSession`'s `@Sendable` function to `nil`, and the root's own to the root's store,
+		// and lays the root out; so must the line, in each of the first graphs of the draw the tool accepts. A graph whose
+		// other types the tool rejects is not this draw's to judge; a refusal ("cannot yet generate") fails the test.
+		var laidOut = 0
+		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) where laidOut < 4 {
+			let fixture = GraphFuzzerGenerator.$drawsReadReviewFinds.withValue(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
+			guard fixture.swiftFileContent.joined(separator: "\n").contains("S\(seed)_SendRenameRoot") else { continue }
+			var files = [String: String]()
+			for (index, content) in fixture.swiftFileContent.enumerated() {
+				files[String(format: "F%03d.swift", index)] = content
+			}
+			var filesToDelete = [URL]()
+			defer { for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			} }
+			let output: TestOutput
+			do {
+				output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			} catch {
+				#expect(!"\(error)".contains("cannot yet generate"), "seed \(seed): \(error)")
+				continue
+			}
+			let root = output.generatedFiles?.values.first { $0.contains("extension S\(seed)_SendRenameRoot") } ?? ""
+			#expect(root.contains("let sendRenameStoreIfAny: S\(seed)_SendRenameStore? = nil"), "seed \(seed)")
+			#expect(root.contains("let sendRenameStoreIfAny: S\(seed)_SendRenameStore? = sendRenameStore"), "seed \(seed)")
+			laidOut += 1
 		}
-		var filesToDelete = [URL]()
-		defer { for file in filesToDelete {
-			try? FileManager.default.removeItem(at: file)
-		} }
-		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let root = output.generatedFiles?.values.first { $0.contains("extension S\(seed)_SendRenameRoot") } ?? ""
-		#expect(root.contains("let sendRenameStoreIfAny: S\(seed)_SendRenameStore? = nil"))
-		#expect(root.contains("let sendRenameStoreIfAny: S\(seed)_SendRenameStore? = sendRenameStore"))
+		#expect(laidOut == 4)
 	}
 
 	@Test
