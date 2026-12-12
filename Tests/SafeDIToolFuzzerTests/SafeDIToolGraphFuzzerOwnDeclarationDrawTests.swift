@@ -74,14 +74,18 @@ struct SafeDIToolGraphFuzzerOwnDeclarationDrawTests {
 		#expect(drawnByShape == ["reader": 126, "rename": 116])
 	}
 
-	@Test(arguments: [UInt64(3)])
+	@Test(arguments: [(UInt64(3), "reader"), (91, "rename")])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func toolRuns_acceptGraphWithEveryOraclePassing_whenSeamParameterIsReadBeneathItsOwnDeclarationInCycle(seed: UInt64) async throws {
-		// Seed 3 rolls `OwnReader`'s receive; seeds 5, 10, 43, 44 and 57, which draw `OwnSeam` too, are rejected for other
-		// types of their graphs. The seam's tree reads its deferred `ownToken` in the cycle beneath `ownAuth` and `nil` in the copy beneath
-		// `OwnLeft`'s `ownToken`, as 2.4.5 does, and every oracle of the seam corpus passes.
+	func toolRuns_acceptGraphWithEveryOraclePassing_whenSeamParameterIsReadBeneathItsOwnDeclarationInCycle(seed: UInt64, shape: String) async throws {
+		// Seed 3 rolls `OwnReader`'s receive and seed 91 `OwnDetail`'s rename; each is refused ("seam own root tree (not
+		// laid out)") with the type key's change reverted. Seeds 5, 10, 43, 44, 57, 81, 95, 106, 127, 137 and 139, which draw
+		// `OwnSeam` too, are rejected for other types of their graphs; seeds 131, 153 and 165 are accepted with the change
+		// reverted too, so they roll nothing it changed. The seam's tree reads its deferred `ownToken` in the cycle beneath
+		// `ownAuth` and `nil` in the copy beneath `OwnLeft`'s `ownToken`, as 2.4.5 does, and every oracle of the seam corpus passes.
 		let fixture = GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateDependencyTree])
-		#expect(fixture.swiftFileContent.contains { $0.contains("_OwnSeam") })
+		let source = fixture.swiftFileContent.joined(separator: "\n")
+		#expect(source.contains("_OwnSeam"))
+		#expect((source.contains("_OwnReader") ? "reader" : "rename") == shape)
 		let runs = try await GraphFuzzerOracle.toolRuns(of: fixture, renamings: [])
 		guard case .accepted = runs.firstOutcome else {
 			Issue.record("Seed \(seed)’s graph is not accepted:\n\(runs.firstOutcome.description)")
