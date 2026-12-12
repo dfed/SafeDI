@@ -115,9 +115,20 @@ extension TypeKeyLayout {
 	mutating func computeOutcomes() {
 		rootStatementsCapturedByVariant = rootStatementsCapturedByVariants()
 		outcomes = [[String: ReadOutcome]](repeatedly: [String: ReadOutcome](), count: membersByClass.count)
+		// A class whose places carry the per-caller table's labels (`BuiltPlaceRecord.labelsTheCallerTableTakes`) takes every
+		// label the table says, as the places' records do: each call passes its own answer.
+		let labelsTheTableTakes = membersByClass.map { members in
+			members.reduce(into: Set<String>()) { taken, member in
+				taken.formUnion(bodies[member].record?.labelsTheCallerTableTakes ?? [])
+			}
+		}
 		for owner in membersByClass.indices.dropFirst() {
 			guard let variant = membersByClass[owner].first(where: { variantBodies.contains($0) }) else { continue }
 			for label in reads[membersByClass[owner][0]] {
+				guard !labelsTheTableTakes[owner].contains(label) else {
+					outcomes[owner][label] = .passed
+					continue
+				}
 				// Every label a variant of the per-type plan reads from above is a parameter of its body
 				// (`CycleVariantRecord.parameters`), or one its body was built with `nil` for, which it reads as `nil`
 				// (`variantsReadOnlyTheirCycleParameters`). Its function captures a parameter every call passes one statement of
@@ -153,6 +164,10 @@ extension TypeKeyLayout {
 		}
 		for owner in membersByClass.indices.dropFirst().sorted(by: { (placementDepth[$0], $0) < (placementDepth[$1], $1) }) where !membersByClass[owner].contains(where: { variantBodies.contains($0) }) {
 			for label in reads[membersByClass[owner][0]] {
+				guard !labelsTheTableTakes[owner].contains(label) else {
+					outcomes[owner][label] = .passed
+					continue
+				}
 				var values = [PathValue]()
 				for member in membersByClass[owner] {
 					// A view's places can resolve a label to other declarations outside it, alike in kind and type, each of
