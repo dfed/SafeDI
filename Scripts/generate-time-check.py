@@ -1782,6 +1782,25 @@ def shape_lazy_alias_cycle_of_actors(rows):
     return [("Feature", [], source)]
 
 
+def shape_mock_roots_over_lazy_alias_cycle(roots, rows=8):
+    """One module: `roots` mock roots over one lazy alias cycle of actors (`shape_lazy_alias_cycle_of_actors`, with `rows`
+    rows). `Root` builds each `MockI`; each `MockI`, with a generated mock, builds `Screen` and `store`, as LAC's `Root`
+    does, so each mock root's world holds the cycle and the module's types grow with the mock roots. `roots` is the
+    number of mock roots: a pass over the module's types in each mock root's world grows with its square, while what each
+    world folds over its calls built in `@Sendable` functions follows that world's own walk."""
+    alias = ('@Received(fulfilledByDependencyNamed: "store", ofType: Store.self, onlyIfAvailable: true)', "alias", "Store?")
+    source = "import SafeDI\n\n" + declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", f"mock{root:03d}", f"Mock{root:03d}") for root in range(roots)])
+    for root in range(roots):
+        source += declaration("@Instantiable(generateMock: true)", f"Mock{root:03d}", [("@Instantiated", "screen", "Screen"), ("@Instantiated", "store", "LazilyInstantiated<Store>")])
+    source += declaration("@Instantiable", "Store", [("@Instantiated", "screen", "LazilyInstantiated<Screen>")]).replace("public final class Store:", "public actor Store:")
+    source += declaration("@Instantiable", "Screen", [("@Instantiated", "rowBuilder", "SendableInstantiator<Row000>")])
+    source += declaration("@Instantiable", "Cell", [("@Instantiated", "store", "LazilyInstantiated<Store>")])
+    for row in range(rows):
+        following = ("@Instantiated", "next", f"SendableInstantiator<Row{row + 1:03d}>") if row + 1 < rows else ("@Instantiated", "cell", "Cell")
+        source += declaration("@Instantiable", f"Row{row:03d}", [alias, following]).replace(f"public final class Row{row:03d}:", f"public actor Row{row:03d}:")
+    return [("Feature", [], source)]
+
+
 def shape_closer_chain(links):
     """One module, rows 34's loop made longer: `CloseRoot` builds `CloseT2`; `CloseT2` builds `CloseT5` through an
     `Instantiator` and `CloseT1` through an erased builder (`CloseAnyT1` wraps it); `CloseT1` builds `CloseT4` through an
@@ -1826,6 +1845,9 @@ GROWTH_ROWS = {
     # CLC: rows 34's loop, whose closer must hand on a label a read beneath its target needs, with a longer chain of
     # bodies between the target and the read. The chain doubles; the walk over its bodies' escaping reads follows it.
     "CLC-closer-label-chain": (lambda links: shape_closer_chain(links), (40, 80), {}),
+    # LMR: mock roots over LAC's cycle, each mock root's world holding the cycle. The mock roots double; each world's fold
+    # over its calls built in `@Sendable` functions reads its own walk, so the work grows with them and no faster.
+    "LMR-mock-roots-over-lazy-alias-cycle": (lambda roots: shape_mock_roots_over_lazy_alias_cycle(roots), (40, 80), {}),
     "P-seam-hole-at-every-screen": (lambda layers: shape_p(layers), 6, {"time": 13.0, "memory": 5.5, "size": 12.5}),
     "L-label-declared-again": (lambda layers: shape_l(layers), 9, {}),
     "K-mock-at-every-screen": (lambda layers: shape_k(layers), 6, {"time": 6.5, "code": 10.5}),

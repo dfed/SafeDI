@@ -240,6 +240,10 @@ enum WorldCaptureFold {
 		func callKey(_ variant: VariantID, _ edgeIndex: Int) -> Int64 {
 			Int64(variant) << 32 | Int64(edgeIndex)
 		}
+		// The calls of a member of a cycle that builds in a `@Sendable` function, by `callKey`, found in the same walk: what a
+		// mock's world folds into the value form of a wrapper crossing into such a function, below, without a pass of its own
+		// over the world's variants.
+		var callsIntoSendableCycleMember = [Int64]()
 		if (0..<Int32(world.declarationCount)).contains(where: world.isOnCycle) {
 			// The variant on the walk's stack of each cycle identity (the property and the concrete type built): a call of one
 			// being built calls its function, as today's tree closes the cycle on that place, whichever variant it reaches.
@@ -263,6 +267,9 @@ enum WorldCaptureFold {
 				let edgeIndex = top.order[top.next]
 				let calls = world.calls(of: top.variant)
 				let callee = calls[calls.startIndex + edgeIndex]
+				if world.isOnCycle(world.declaration(of: callee)), NodeRecords.buildsInSendableFunction(world.declaration(of: callee), in: world) {
+					callsIntoSendableCycleMember.append(callKey(top.variant, edgeIndex))
+				}
 				if let closedOn = variantOnStack[world.cycle(of: world.declaration(of: callee))] {
 					closedOnVariantByCall[callKey(top.variant, edgeIndex)] = closedOn
 				} else if !isVisited[Int(callee)] {
@@ -332,13 +339,18 @@ enum WorldCaptureFold {
 					parameters[Int(variant)].append(value)
 				}
 			}
-			for variant in 0..<Int32(world.variantCount) {
-				let declared = Set(NodeRecords.labelsDeclared(by: world.declaration(of: variant), in: world))
-				for callee in world.calls(of: variant) where world.isOnCycle(world.declaration(of: callee)) && NodeRecords.buildsInSendableFunction(world.declaration(of: callee), in: world) {
-					for parameter in world.parameters(of: callee, arrivals: arrivals, in: cycleFacts) where NodeRecords.crossesIntoSendableFunction(parameter) && !declared.contains(parameter.property.label) {
-						takingValue(parameter, into: callee)
-						takingValue(parameter, into: variant)
-					}
+			// In the order of the variants and of each one's calls, which the parameters' order follows.
+			var declaredByVariant = (variant: VariantID(-1), labels: Set<String>())
+			for key in callsIntoSendableCycleMember.sorted() {
+				let variant = VariantID(truncatingIfNeeded: key >> 32)
+				if declaredByVariant.variant != variant {
+					declaredByVariant = (variant, Set(NodeRecords.labelsDeclared(by: world.declaration(of: variant), in: world)))
+				}
+				let calls = world.calls(of: variant)
+				let callee = calls[calls.startIndex + Int(key & 0xFFFF_FFFF)]
+				for parameter in world.parameters(of: callee, arrivals: arrivals, in: cycleFacts) where NodeRecords.crossesIntoSendableFunction(parameter) && !declaredByVariant.labels.contains(parameter.property.label) {
+					takingValue(parameter, into: callee)
+					takingValue(parameter, into: variant)
 				}
 			}
 			return parameters
