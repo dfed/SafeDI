@@ -541,6 +541,146 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 		}
 	}
 
+	/// `Root` instantiates `service`, which nothing fulfills, and `Holder`, which builds `Root` again beneath its own
+	/// `service`, a builder of itself. That declaration hides `mock()`'s binding of the override from the `Root` built
+	/// beneath it, so `mock()` binds the override apart, and every place of `service` binds it from that name, as 2.4.5
+	/// binds `mock()`'s value again there: the records lay the root out, and its values equal the walk's.
+	@Test
+	mutating func mock_bindsOverrideApart_whenAnotherDeclarationOfItsLabelHidesUnavailableDependencyFromTypeDeclaringIt() async throws {
+		let fixture = [
+			"Root.swift": """
+			public protocol Service: AnyObject {}
+
+			public final class ServiceStub: Service {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(service: Service?, holder: Holder) {
+			        self.service = service
+			        self.holder = holder
+			    }
+			    @Instantiated(onlyIfAvailable: true) public let service: Service?
+			    @Instantiated public let holder: Holder
+			}
+			""",
+			"Holder.swift": """
+			@Instantiable
+			public final class Holder: Instantiable {
+			    public init(service: Instantiator<Holder>, rootBuilder: Instantiator<Root>) {
+			        self.service = service
+			        self.rootBuilder = rootBuilder
+			    }
+			    @Instantiated public let service: Instantiator<Holder>
+			    @Instantiated public let rootBuilder: Instantiator<Root>
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            holder: Holder.SafeDIMockConfiguration = .init(),
+		            service: Service? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                holder: holder
+		            )
+		            self.service = service
+		        }
+
+		        var holder: Holder.SafeDIMockConfiguration { __safeDI_storage.holder }
+		        let service: Service?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                holder: Holder.SafeDIMockConfiguration
+		            ) {
+		                self.holder = holder
+		            }
+
+		            let holder: Holder.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let service_Service: Service? = safeDIOverrides.service
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        let service: Service? = service_Service
+		        func __safeDI_holder(__safeDI_entered: __safeDI_Entered<Holder.SafeDIMockConfiguration>) -> Holder {
+		            let service = Instantiator<Holder> { __safeDI_holder(__safeDI_entered: __safeDI_entered.entering(1, Holder.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            let rootBuilder = Instantiator<Root> { __safeDI_rootBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.rootBuilder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(service, rootBuilder) } else { Holder(service: service, rootBuilder: rootBuilder) }
+		        }
+		        func __safeDI_rootBuilder(__safeDI_entered: __safeDI_Entered<Root.SafeDIMockConfiguration>) -> Root {
+		            let service: Service? = service_Service
+		            let holder: Holder = __safeDI_holder(__safeDI_entered: __safeDI_entered.entering(0, Holder.SafeDIMockConfiguration(), nearestOfType: true))
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(service, holder) } else { Root(service: service, holder: holder) }
+		        }
+		        let holder: Holder = __safeDI_holder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.holder, nearestOfType: true))
+		        return Root(service: service, holder: holder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            _ safeDIBuilder: ((Service?, Holder) -> Root)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Service?, Holder) -> Root)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                safeDIBuilder: ((Service?, Holder) -> Root)?
+		            ) {
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let safeDIBuilder: ((Service?, Holder) -> Root)?
+		        }
+		    }
+		}
+		#endif
+		""")
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe("Root.mock(safeDIOverrides: .init(service: ServiceStub())).holder.rootBuilder.instantiate().holder.service.instantiate().rootBuilder.instantiate()"),
+				DifferentialValueProbe(name: "service read beneath the holder", expression: "{ let service = ServiceStub(); let root = Root.mock(safeDIOverrides: .init(service: service)); return root.service === service && root.holder.rootBuilder.instantiate().service === service && root.holder.service.instantiate().rootBuilder.instantiate().service === service }()", knownRightExpression: "true"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsNilAsTheWalkWritesIt_whenOnlySendableFunctionBuildsTypeThatDeclaresUnavailableDependency() async throws {

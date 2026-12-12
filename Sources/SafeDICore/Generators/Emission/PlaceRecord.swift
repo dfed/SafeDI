@@ -75,7 +75,9 @@ struct PlaceRead: Hashable, Sendable {
 
 /// A place that builds `property`.
 struct BuiltPlaceRecord: Sendable {
-	let property: Property
+	/// The property the place binds: a mock root's own place of a child it names apart binds the name apart where another
+	/// parent's place of the same record binds the label (`NodeRecords.rootPlaceKeepsNameApart(_:in:)`).
+	var property: Property
 	let isErased: Bool
 	let concreteType: TypeDescription
 	/// Whether the built type is declared through an extension, which decides how its bindings are annotated.
@@ -346,6 +348,20 @@ struct AliasPlaceRecord: Sendable {
 	/// look-up finds the label declared non-optional: a `@Sendable` copy of the function that only calls handing the wrapper
 	/// reach takes it non-optional (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other rename.
 	var textReadingNonOptionalWrapper: String?
+	/// The text of a rename whose `text` reads a lazy wrapper's instance, reading its fulfilling label as a value instead,
+	/// for a place where the type key's look-up finds the label declared as a value: a cycle member's function that takes
+	/// the label as a value, as it does where one call holds the wrapper and another the value
+	/// (`TypeKeyLayout.parameterType(combining:)`), as 2.4.6 writes it there
+	/// (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other rename.
+	var textReadingValue: String?
+	/// `textReadingValue` for a place where the look-up finds the label declared as an optional value, where an erased
+	/// rename maps the value (`(x as X?).map { … }`) and so spells it otherwise; `nil` where the two spell alike.
+	var textReadingOptionalValue: String?
+	/// The text of a rename whose `text` reads a non-optional lazy wrapper's instance, reading it through the optional
+	/// instead (`x?.instance`), for a place where the type key's look-up finds the wrapper declared optional: a cycle
+	/// member's function that takes the wrapper optionally, as it does where a call passes `nil`
+	/// (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other rename.
+	var textReadingOptionalWrapper: String?
 	/// The names of the functions the text calls, compared as text: where sharing would name a callee apart, the engine
 	/// rewrites the name in the text or keeps the place one per path, never assuming the name stays.
 	var calledFunctionNames = [String]()
@@ -474,8 +490,11 @@ indirect enum ValuePath: Hashable, Sendable {
 	case read(PlaceRead)
 	/// A passed argument of the enclosing function, by its parameter's name, which the function is handed on every call.
 	case passedArgument(String)
-	/// The member `name` of a value (`member(_:of:)`).
-	case memberRead(String, of: ValuePathBase)
+	/// The members `names` of a value read one after another, the member read of the value first (`member(_:of:)`). The
+	/// value is never itself a member read and `names` is never empty: a mock's override of a node reads a member of its
+	/// parent's, so a chain of member reads is as deep as the mock's tree, and held flat it is compared, hashed, walked and
+	/// released in a loop, where a member read of a member read recursed once per member.
+	case memberRead([String], of: ValuePath)
 	/// A call of the member `name` of a value, spelled `<value>.<name>(<argumentsWrapper>(<label>: <source>, …))`, or
 	/// `<value>.<name>(<label>: <source>, …)` where `argumentsWrapper` is `nil`: each argument a read the engine checks.
 	case call(String, of: ValuePath, arguments: [PlaceRead], argumentsWrapper: TypeDescription?)
@@ -494,7 +513,15 @@ indirect enum ValuePath: Hashable, Sendable {
 extension ValuePath {
 	/// The member `name` of `base`.
 	static func member(_ name: String, of base: ValuePath) -> ValuePath {
-		.memberRead(name, of: ValuePathBase(base))
+		members([name], of: base)
+	}
+
+	/// The members `names` of `base` read one after another, the member read of `base` first: `base` itself where `names`
+	/// is empty, and the one chain of a member read of `base`'s members where `base` is a member read.
+	static func members(_ names: [String], of base: ValuePath) -> ValuePath {
+		guard !names.isEmpty else { return base }
+		guard case let .memberRead(baseNames, value) = base else { return .memberRead(names, of: base) }
+		return .memberRead(baseNames + names, of: value)
 	}
 
 	/// The overrides the body that builds a record's node hands its children, before the body is known: a record reads
@@ -527,32 +554,6 @@ extension ValuePath {
 	static func choice(byMember flag: String, of value: ValuePath, whenSet: ValuePath, otherwise: ValuePath) -> ValuePath {
 		.spliced([.value(.member(flag, of: value)), .text(" ? "), .value(whenSet), .text(" : "), .value(otherwise)])
 	}
-}
-
-/// The value a member of a value path is read from. A mock's override of a node reads a member of its parent's, so a
-/// path is as deep as the mock's tree, and an indirect case would release each level from within the release of the one
-/// above it, which a concurrency thread's stack cannot hold for a tree thousands of types deep: the base holds its value in
-/// a `DeferredReleaseSlot`, which releases one level at a time.
-final class ValuePathBase: Hashable, Sendable {
-	init(_ value: ValuePath) {
-		slot = DeferredReleaseSlot([value])
-	}
-
-	/// The value the member is read from.
-	var value: ValuePath {
-		// The slot holds the one value `init` stores until the base is released.
-		slot.value[0]
-	}
-
-	static func == (lhs: ValuePathBase, rhs: ValuePathBase) -> Bool {
-		lhs === rhs || lhs.value == rhs.value
-	}
-
-	func hash(into hasher: inout Hasher) {
-		hasher.combine(value)
-	}
-
-	private let slot: DeferredReleaseSlot<[ValuePath]>
 }
 
 /// A segment of a spliced value (`ValuePath.spliced`).
@@ -620,6 +621,11 @@ struct ConstructionAlternative: Sendable {
 	/// construction's arguments: each made of text and of the values the closure is called with at other positions, such as
 	/// a function over a function the place declares, which the construction is passed a struct of.
 	var argumentsMadeOfOtherArguments = [Int: [CalledArgumentPiece]]()
+	/// Whether the closure is tried before the place's body builds anything, where the alternative is the construction's
+	/// first: a builder a public mock's caller hands a place built inline replaces the place whole, so a function that
+	/// builds the place returns the builder's value before it builds the place's children, as the mock's caller tries the
+	/// builder where it makes the place's instantiator (`NodeRecords.readingInlinePlaceBuilder(_:of:variant:in:)`).
+	var isTriedBeforeChildren = false
 
 	enum Use: Hashable, Sendable {
 		/// Called with the values of the construction's arguments, by position.

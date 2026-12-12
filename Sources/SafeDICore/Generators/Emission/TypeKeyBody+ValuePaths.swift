@@ -100,7 +100,7 @@ extension ValuePath {
 		case let .read(read):
 			[read]
 		case let .memberRead(_, base):
-			base.value.reads
+			base.reads
 		case let .call(_, value, arguments, _):
 			value.reads + arguments
 		case let .implicitMemberCall(_, arguments):
@@ -121,7 +121,7 @@ extension ValuePath {
 		     .implicitMemberCall:
 			[]
 		case let .memberRead(_, base):
-			base.value.declaredFunctionNames
+			base.declaredFunctionNames
 		case let .call(_, value, _, _):
 			value.declaredFunctionNames
 		case let .spliced(segments):
@@ -149,7 +149,7 @@ extension ValuePath {
 		case let .passedArgument(name):
 			[name]
 		case let .memberRead(_, base):
-			base.value.passedArgumentNames
+			base.passedArgumentNames
 		case let .call(_, value, _, _):
 			value.passedArgumentNames
 		case let .spliced(segments):
@@ -321,8 +321,8 @@ extension TypeKeyLayout {
 			return spelledValue(of: read, inClass: owner, before: index)
 		case let .emptyInitialization(type):
 			return "\(type.asSource)()"
-		case let .memberRead(name, base):
-			return spelledValuePath(base.value, inClass: owner, before: index).map { "\($0).\(name)" }
+		case let .memberRead(names, base):
+			return spelledValuePath(base, inClass: owner, before: index).map { "\($0).\(names.joined(separator: "."))" }
 		case let .call(name, value, arguments, argumentsWrapper):
 			guard let receiver = spelledValuePath(value, inClass: owner, before: index) else { return nil }
 			var spelledArguments = [String]()
@@ -381,49 +381,7 @@ extension TypeKeyLayout {
 			construction = constructionValue.resultWrapper.map { "\($0.asSource)(\(value))" } ?? value
 		}
 		for alternative in record.alternatives.reversed() {
-			guard let closure = spelledValuePath(alternative.closure, inClass: owner, before: index) else { return nil }
-			var conditions = [String]()
-			if let bindingName = alternative.bindingName {
-				conditions.append(bindingName == closure ? "let \(bindingName)" : "let \(bindingName) = \(closure)")
-			} else if case .constructionWhenSet = alternative.use {
-				conditions.append(closure)
-			}
-			for absent in alternative.requiresAbsent {
-				guard let value = spelledValuePath(absent, inClass: owner, before: index) else { return nil }
-				conditions.append("\(value) == nil")
-			}
-			let callee = alternative.bindingName ?? closure
-			guard let valuesAsRead = alternative.positionsCalledWithArgumentAsRead.isEmpty ? argumentValues : argumentValuesAsRead(alternative.positionsCalledWithArgumentAsRead) else { return nil }
-			var calledWith = valuesAsRead
-			for (position, pieces) in alternative.argumentsMadeOfOtherArguments {
-				var value = ""
-				for piece in pieces {
-					switch piece {
-					case let .text(text):
-						value += text
-					case let .argument(at: other):
-						value += valuesAsRead[other]
-					}
-				}
-				calledWith[position] = value
-			}
-			let result = switch alternative.use {
-			case .calledWithConstructionArguments:
-				"\(callee)(\(calledWith.joined(separator: ", ")))"
-			case .calledWithNoArguments:
-				"\(callee)()"
-			case let .calledWithArguments(positions):
-				"\(callee)(\(positions.map { calledWith[$0] }.joined(separator: ", ")))"
-			case let .calledWithTupleOfArguments(positions):
-				"\(callee)((\(positions.map { "\(record.arguments[$0].label): \(calledWith[$0])" }.joined(separator: ", "))))"
-			case .boundValue:
-				callee
-			case let .wrapped(wrapperType):
-				"\(wrapperType.spelledForConstruction)(\(callee))"
-			case let .constructionWhenSet(positions):
-				Self.spelledCall(of: record, keeping: positions.map { (calledWith[$0], record.arguments[$0]) }, erasedTo: keptCallErasure)
-			}
-			let value = alternative.resultWrapper.map { "\($0.asSource)(\(result))" } ?? result
+			guard let (conditions, value) = spelledAlternative(alternative, of: record, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, erasingKeptCallTo: keptCallErasure, inClass: owner, before: index) else { return nil }
 			if conditions.isEmpty {
 				construction = value
 			} else {
@@ -432,6 +390,68 @@ extension TypeKeyLayout {
 			}
 		}
 		return construction
+	}
+
+	/// The conditions under which `alternative`, one of `record`'s, gives the place's value, each spelled, and the value it
+	/// gives, read at `index` of `owner`'s body; `nil` where a value it reads is not spelled there.
+	func spelledAlternative(_ alternative: ConstructionAlternative, of record: BuiltPlaceRecord, argumentValues: [String], argumentValuesAsRead: (Set<Int>) -> [String]?, erasingKeptCallTo keptCallErasure: TypeDescription?, inClass owner: Int, before index: Int) -> (conditions: [String], value: String)? {
+		guard let closure = spelledValuePath(alternative.closure, inClass: owner, before: index) else { return nil }
+		var conditions = [String]()
+		if let bindingName = alternative.bindingName {
+			conditions.append(bindingName == closure ? "let \(bindingName)" : "let \(bindingName) = \(closure)")
+		} else if case .constructionWhenSet = alternative.use {
+			conditions.append(closure)
+		}
+		for absent in alternative.requiresAbsent {
+			guard let value = spelledValuePath(absent, inClass: owner, before: index) else { return nil }
+			conditions.append("\(value) == nil")
+		}
+		let callee = alternative.bindingName ?? closure
+		guard let valuesAsRead = alternative.positionsCalledWithArgumentAsRead.isEmpty ? argumentValues : argumentValuesAsRead(alternative.positionsCalledWithArgumentAsRead) else { return nil }
+		var calledWith = valuesAsRead
+		for (position, pieces) in alternative.argumentsMadeOfOtherArguments {
+			var value = ""
+			for piece in pieces {
+				switch piece {
+				case let .text(text):
+					value += text
+				case let .argument(at: other):
+					value += valuesAsRead[other]
+				}
+			}
+			calledWith[position] = value
+		}
+		let result = switch alternative.use {
+		case .calledWithConstructionArguments:
+			"\(callee)(\(calledWith.joined(separator: ", ")))"
+		case .calledWithNoArguments:
+			"\(callee)()"
+		case let .calledWithArguments(positions):
+			"\(callee)(\(positions.map { calledWith[$0] }.joined(separator: ", ")))"
+		case let .calledWithTupleOfArguments(positions):
+			"\(callee)((\(positions.map { "\(record.arguments[$0].label): \(calledWith[$0])" }.joined(separator: ", "))))"
+		case .boundValue:
+			callee
+		case let .wrapped(wrapperType):
+			"\(wrapperType.spelledForConstruction)(\(callee))"
+		case let .constructionWhenSet(positions):
+			Self.spelledCall(of: record, keeping: positions.map { (calledWith[$0], record.arguments[$0]) }, erasedTo: keptCallErasure)
+		}
+		return (conditions, alternative.resultWrapper.map { "\($0.asSource)(\(result))" } ?? result)
+	}
+
+	/// The statement a body writes before the statements that build `record`'s children where the construction's first
+	/// alternative is tried before them (`ConstructionAlternative.isTriedBeforeChildren`): `if <conditions> { return
+	/// <value> }`, read at the body's start. `nil` where it has no such alternative, or the alternative reads a value the
+	/// body's start does not spell, which leaves it to the construction.
+	func spelledReturnBeforeChildren(of record: BuiltPlaceRecord, argumentValues: [String], erasingKeptCallTo keptCallErasure: TypeDescription?, inClass owner: Int) -> String? {
+		guard let alternative = record.alternatives.first,
+		      alternative.isTriedBeforeChildren,
+		      alternative.positionsCalledWithArgumentAsRead.isEmpty,
+		      let (conditions, value) = spelledAlternative(alternative, of: record, argumentValues: argumentValues, argumentValuesAsRead: { _ in nil }, erasingKeptCallTo: keptCallErasure, inClass: owner, before: 0),
+		      !conditions.isEmpty
+		else { return nil }
+		return "if \(conditions.joined(separator: ", ")) { return \(value) }"
 	}
 }
 
@@ -521,9 +541,9 @@ struct StructuralKeyParts {
 		var node: Node
 		reading: while true {
 			switch current {
-			case let .memberRead(name, base):
-				members.append(name)
-				current = base.value
+			case let .memberRead(names, base):
+				members = names
+				current = base
 			case let .rootDeclaration(name):
 				node = .rootDeclaration(name)
 				break reading
@@ -566,10 +586,10 @@ struct StructuralKeyParts {
 		return id(of: node, beneath: members)
 	}
 
-	/// The id of `node` read through `members`, the read nearest the node last.
+	/// The id of `node` read through `members`, the read nearest the node first.
 	private mutating func id(of node: Node, beneath members: [String]) -> Int {
 		var id = id(of: node)
-		for member in members.reversed() {
+		for member in members {
 			id = self.id(of: .member(name: member, base: id))
 		}
 		return id

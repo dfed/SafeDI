@@ -5250,100 +5250,23 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        nonisolated struct __safeDI_SendableConfigured<Configuration: Sendable>: Sendable {
-		            let configuration: Configuration
-		        }
-		        nonisolated final class __safeDI_SendablePlace: Sendable {
-		            let slot: Int?
-		            let isNearestOfType: Bool
-		            let configured: any Sendable
-		            let above: __safeDI_SendablePlace?
-		            let jump: __safeDI_SendablePlace?
-		            let nearestOfTypeAbove: __safeDI_SendablePlace?
-		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_SendablePlace]
-		            let depth: Int
-		            let isLeftOut: Bool
-		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, isLeftOut: Bool, above: __safeDI_SendablePlace?) {
-		                self.slot = slot
-		                self.isNearestOfType = isNearestOfType
-		                self.configured = configured
-		                self.above = above
-		                self.isLeftOut = isLeftOut
-		                let depthAbove = above?.depth ?? 0
-		                let near = above?.jump
-		                let nearDepth = near?.depth ?? 0
-		                depth = depthAbove + 1
-		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                nearestOfTypeAbove = nearestAbove
-		                configuredType = ObjectIdentifier(type(of: configured))
-		                if isNearestOfType, let nearestAbove {
-		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		                    nearestOfEachTypeAbove = nearestOfEachType
-		                } else {
-		                    nearestOfEachTypeAbove = [:]
-		                }
-		                let word = slot.map { $0 >> 6 } ?? -1
-		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		            }
-		            func has(_ slot: Int) -> Bool {
-		                let bit: UInt64 = 1 << UInt64(slot & 63)
-		                switch slot >> 6 {
-		                case 0: return entered0 & bit != 0
-		                default: return false
-		                }
-		            }
-		        }
-		        nonisolated struct __safeDI_SendableEntered<Configuration: Sendable>: Sendable {
-		            let configuration: Configuration
-		            var top: __safeDI_SendablePlace?
-		            var isLeftOut = false
-		            var leavingOut: __safeDI_SendableEntered<Configuration> { .init(configuration: configuration, top: top, isLeftOut: true) }
-		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
-		                let type = ObjectIdentifier(__safeDI_SendableConfigured<Handed>.self)
-		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                if let candidate = place, candidate.configuredType != type {
-		                    place = candidate.nearestOfEachTypeAbove[type]
-		                }
-		                guard let place, let found = place.configured as? __safeDI_SendableConfigured<Handed>, !place.isLeftOut else { return nil }
-		                return found.configuration
-		            }
-		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_SendableEntered<Handed> {
-		                if var place = top, place.has(slot) {
-		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                        place = next
-		                    }
-		                    if let found = place.configured as? __safeDI_SendableConfigured<Handed> {
-		                        return .init(configuration: place.isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
-		                    }
-		                }
-		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(configuration: nearest, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: true, configured: __safeDI_SendableConfigured(configuration: nearest), isLeftOut: false, above: top))
-		                }
-		                let configuration = handed()
-		                return .init(configuration: configuration, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_SendableConfigured(configuration: configuration), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
-		            }
-		            func passing<Handed: Sendable>(_ handed: Handed) -> __safeDI_SendableEntered<Handed> {
-		                .init(configuration: handed, top: top, isLeftOut: isLeftOut)
-		            }
-		        }
-		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
 		        func __safeDI_screenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
 		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Screen.SafeDIMockConfiguration())) }
 		            let __safeDI_leafBuilder__overrides = __safeDI_entered.isLeftOut ? Leaf.SafeDIMockConfiguration() : __safeDI_entered.configuration.leafBuilder
-		            let leafBuilder = SendableInstantiator<Leaf> { __safeDI_leafBuilder(__safeDI_entered: __safeDI_enteredSendable.passing(__safeDI_leafBuilder__overrides)) }
+		            let __safeDI_leafBuilder__isLeftOut = __safeDI_entered.isLeftOut
+		            let leafBuilder = SendableInstantiator<Leaf> {
+		                __safeDI_leafBuilder(safeDIOverrides: __safeDI_leafBuilder__overrides, __safeDI_isLeftOut: __safeDI_leafBuilder__isLeftOut)
+		            }
 		            return if __safeDI_entered.isLeftOut { Screen(screenBuilder: screenBuilder, leafBuilder: leafBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, leafBuilder) } else { Screen(screenBuilder: screenBuilder, leafBuilder: leafBuilder) }
 		        }
-		        @Sendable nonisolated func __safeDI_leafBuilder(__safeDI_entered: __safeDI_SendableEntered<Leaf.SafeDIMockConfiguration>) -> Leaf {
-		            if __safeDI_entered.isLeftOut { Leaf() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.count()) } else { Leaf(count: __safeDI_entered.configuration.count()) }
+		        @Sendable nonisolated func __safeDI_leafBuilder(safeDIOverrides: Leaf.SafeDIMockConfiguration, __safeDI_isLeftOut: Bool) -> Leaf {
+		            if __safeDI_isLeftOut { Leaf() } else if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.count()) } else { Leaf(count: safeDIOverrides.count()) }
 		        }
 		        let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.screenBuilder)) }
 		        let __safeDI_leafBuilder__overrides = safeDIOverrides.leafBuilder
-		        let leafBuilder = SendableInstantiator<Leaf> { __safeDI_leafBuilder(__safeDI_entered: __safeDI_enteredSendable.passing(__safeDI_leafBuilder__overrides)) }
+		        let leafBuilder = SendableInstantiator<Leaf> {
+		            __safeDI_leafBuilder(safeDIOverrides: __safeDI_leafBuilder__overrides, __safeDI_isLeftOut: false)
+		        }
 		        return Screen(screenBuilder: screenBuilder, leafBuilder: leafBuilder)
 		    }
 		}
@@ -5582,9 +5505,6 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		            func enteringNearest<Handed: Sendable>(_ handed: Handed) -> __safeDI_Entered<Handed> {
 		                .init(configuration: handed, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(configuration: handed), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
 		            }
-		            func passing<Handed: Sendable>(_ handed: Handed) -> __safeDI_Entered<Handed> {
-		                .init(configuration: handed, top: top, isLeftOut: isLeftOut)
-		            }
 		        }
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        @Sendable nonisolated func __safeDI_ringBuilder(__safeDI_entered: __safeDI_Entered<Ring.SafeDIMockConfiguration>) -> Ring {
@@ -5793,6 +5713,1705 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 				DifferentialValueProbe("{ let home = Home.mock(); return home.panel.tile === home.tile }()"),
 				DifferentialValueProbe("Home.mock().panel.lazyTile.instance.badgeBuilder != nil"),
 				DifferentialValueProbe("Home.mock().badgeBuilder.instantiate().tile == nil"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesFunctionsOwnLazyWrapperOnCycle_whenRootTakesInstanceOnlyIfAvailableAndForwardingTypeBuildsCycleAgain() async throws {
+		// `T1` receives `lazyT4: SendableLazilyInstantiated<T4>?` only if available, which `mock()` takes as an optional
+		// `T4` and wraps apart (`lazyT4_sendableLazilyInstantiated`). `T1` is built again on the cycle `T1 -> T2 -> T4 ->
+		// T1`, and `T5`, beneath `T4`, forwards a `lazyT4` of its own and builds `T4` again through `T3`. Every function
+		// on the cycle takes the wrapper, the root's calls pass the wrapper it made, and the calls inside a function
+		// pass the function's own parameter, so the `T1` built beneath a `T5` holds the wrapper that `T5` forwarded.
+		let fixture = [
+			"T1.swift": """
+			@Instantiable(generateMock: true)
+			public final class T1: Instantiable, Sendable {
+			    public init(t2Builder: SendableInstantiator<T2>, lazyT4: SendableLazilyInstantiated<T4>?) {
+			        self.t2Builder = t2Builder
+			        self.lazyT4 = lazyT4
+			    }
+
+			    @Instantiated let t2Builder: SendableInstantiator<T2>
+			    @Received(onlyIfAvailable: true) let lazyT4: SendableLazilyInstantiated<T4>?
+			}
+			public final class AnyT1: Sendable {
+			    public init(_ value: T1) { self.value = value }
+			    public let value: T1
+			}
+			""",
+			"T2.swift": """
+			@Instantiable
+			public final class T2: Instantiable, Sendable {
+			    public init(t4Builder: SendableInstantiator<T4>) {
+			        self.t4Builder = t4Builder
+			    }
+
+			    @Instantiated let t4Builder: SendableInstantiator<T4>
+			}
+			""",
+			"T3.swift": """
+			@Instantiable
+			public final class T3: Instantiable, Sendable {
+			    public init(t4Builder: SendableInstantiator<T4>) {
+			        self.t4Builder = t4Builder
+			    }
+
+			    @Instantiated let t4Builder: SendableInstantiator<T4>
+			}
+			""",
+			"T4.swift": """
+			@Instantiable
+			public final class T4: Instantiable, Sendable {
+			    public init(t5Builder: SendableInstantiator<T5>, anyT1Builder: SendableErasedInstantiator<(), AnyT1>) {
+			        self.t5Builder = t5Builder
+			        self.anyT1Builder = anyT1Builder
+			    }
+
+			    @Instantiated let t5Builder: SendableInstantiator<T5>
+			    @Instantiated(fulfilledByType: "T1", erasedToConcreteExistential: true) let anyT1Builder: SendableErasedInstantiator<(), AnyT1>
+			}
+			""",
+			"T5.swift": """
+			@Instantiable
+			public final class T5: Instantiable, Sendable {
+			    public init(lazyT4: SendableLazilyInstantiated<T4>, t6Builder: SendableInstantiator<T3>) {
+			        self.lazyT4 = lazyT4
+			        self.t6Builder = t6Builder
+			    }
+
+			    @Forwarded let lazyT4: SendableLazilyInstantiated<T4>
+			    @Instantiated let t6Builder: SendableInstantiator<T3>
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["T1+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension T1 {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            t2Builder: T2.SafeDIMockConfiguration = .init(),
+		            lazyT4: T4? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                t2Builder: t2Builder
+		            )
+		            self.lazyT4 = lazyT4
+		        }
+
+		        var t2Builder: T2.SafeDIMockConfiguration { __safeDI_storage.t2Builder }
+		        let lazyT4: T4?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                t2Builder: T2.SafeDIMockConfiguration
+		            ) {
+		                self.t2Builder = t2Builder
+		            }
+
+		            let t2Builder: T2.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> T1 {
+		        let lazyT4: T4? = safeDIOverrides.lazyT4
+		        let lazyT4_sendableLazilyInstantiated = lazyT4.map { instance in SendableLazilyInstantiated<T4> { instance } }
+		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		        }
+		        nonisolated final class __safeDI_Place: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: found.configuration, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        let __safeDI_t2Builder__overrides = safeDIOverrides.t2Builder
+		        @Sendable nonisolated func __safeDI_t2Builder(lazyT4: SendableLazilyInstantiated<T4>?, __safeDI_entered: __safeDI_Entered<T2.SafeDIMockConfiguration>) -> T2 {
+		            let t4Builder = SendableInstantiator<T4> {
+		                __safeDI_t4Builder(lazyT4: lazyT4, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.t4Builder))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t4Builder) } else { T2(t4Builder: t4Builder) }
+		        }
+		        @Sendable nonisolated func __safeDI_t4Builder(lazyT4: SendableLazilyInstantiated<T4>?, __safeDI_entered: __safeDI_Entered<T4.SafeDIMockConfiguration>) -> T4 {
+		            let t5Builder = SendableInstantiator<T5> { __safeDI_t5Builder(lazyT4: $0, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.t5Builder)) }
+		            let anyT1Builder = SendableErasedInstantiator<(), AnyT1> {
+		                __safeDI_anyT1Builder(lazyT4: lazyT4, __safeDI_entered: __safeDI_entered.entering(4, T1.SafeDIMockConfiguration()))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t5Builder, anyT1Builder) } else { T4(t5Builder: t5Builder, anyT1Builder: anyT1Builder) }
+		        }
+		        @Sendable nonisolated func __safeDI_t5Builder(lazyT4: SendableLazilyInstantiated<T4>, __safeDI_entered: __safeDI_Entered<T5.SafeDIMockConfiguration>) -> T5 {
+		            let t6Builder = SendableInstantiator<T3> { __safeDI_t6Builder(lazyT4: lazyT4, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.t6Builder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(lazyT4, t6Builder) } else { T5(lazyT4: lazyT4, t6Builder: t6Builder) }
+		        }
+		        @Sendable nonisolated func __safeDI_t6Builder(lazyT4: SendableLazilyInstantiated<T4>, __safeDI_entered: __safeDI_Entered<T3.SafeDIMockConfiguration>) -> T3 {
+		            let t4Builder = SendableInstantiator<T4> {
+		                __safeDI_t4Builder(lazyT4: lazyT4, __safeDI_entered: __safeDI_entered.entering(1, T4.SafeDIMockConfiguration()))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t4Builder) } else { T3(t4Builder: t4Builder) }
+		        }
+		        @Sendable nonisolated func __safeDI_anyT1Builder(lazyT4: SendableLazilyInstantiated<T4>?, __safeDI_entered: __safeDI_Entered<T1.SafeDIMockConfiguration>) -> AnyT1 {
+		            let t2Builder = SendableInstantiator<T2> {
+		                __safeDI_t2Builder(lazyT4: lazyT4, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.t2Builder))
+		            }
+		            return AnyT1(T1(t2Builder: t2Builder, lazyT4: lazyT4))
+		        }
+		        let t2Builder = SendableInstantiator<T2> {
+		            __safeDI_t2Builder(lazyT4: lazyT4_sendableLazilyInstantiated, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_t2Builder__overrides))
+		        }
+		        return T1(t2Builder: t2Builder, lazyT4: lazyT4_sendableLazilyInstantiated)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension T1 {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            t2Builder: T2.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: (@Sendable (SendableInstantiator<T2>, SendableLazilyInstantiated<T4>?) -> T1)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                t2Builder: t2Builder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var t2Builder: T2.SafeDIMockConfiguration { __safeDI_storage.t2Builder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (SendableInstantiator<T2>, SendableLazilyInstantiated<T4>?) -> T1)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                t2Builder: T2.SafeDIMockConfiguration,
+		                safeDIBuilder: (@Sendable (SendableInstantiator<T2>, SendableLazilyInstantiated<T4>?) -> T1)?
+		            ) {
+		                self.t2Builder = t2Builder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let t2Builder: T2.SafeDIMockConfiguration
+		            let safeDIBuilder: (@Sendable (SendableInstantiator<T2>, SendableLazilyInstantiated<T4>?) -> T1)?
+		        }
+		    }
+		}
+		#endif
+		""")
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("T1.mock().lazyT4 == nil"),
+				DifferentialValueProbe("{ let t4 = T4(t5Builder: SendableInstantiator<T5> { _ in fatalError() }, anyT1Builder: SendableErasedInstantiator<(), AnyT1> { fatalError() }); return T1.mock(safeDIOverrides: .init(lazyT4: t4)).lazyT4?.instance === t4 }()"),
+				DifferentialValueProbe("{ let t4 = T4(t5Builder: SendableInstantiator<T5> { _ in fatalError() }, anyT1Builder: SendableErasedInstantiator<(), AnyT1> { fatalError() }); return T1.mock(safeDIOverrides: .init(lazyT4: t4)).t2Builder.instantiate().t4Builder.instantiate().anyT1Builder.instantiate().value.lazyT4?.instance === t4 }()"),
+				DifferentialValueProbe("{ let t4 = T1.mock().t2Builder.instantiate().t4Builder.instantiate(); let wrapper = SendableLazilyInstantiated<T4> { t4 }; return t4.t5Builder.instantiate(wrapper).t6Builder.instantiate().t4Builder.instantiate().anyT1Builder.instantiate().value.lazyT4 === wrapper }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesRootsValueToSharedFunction_whenCallingTypeReceivesLabelInAnotherForm() async throws {
+		// `G` receives `x: X?` only if available, and builds `A`, which receives `x: (any P)?` only if available, and `H`,
+		// which builds its own `x: any P` and an `A` of its own. The function `A`'s calls share takes `x`, and `G`'s body
+		// declares its own `x` of another type, which provides no form `A` reads: the call of `A` in `G`'s body passes the
+		// value the mock root takes for `A`'s form, not `G`'s `x`, as the tree passes it.
+		let fixture = [
+			"G.swift": """
+			public protocol P {}
+			@Instantiable(generateMock: true)
+			public final class M: Instantiable {
+			    public init(g: G) {
+			        self.g = g
+			    }
+
+			    @Instantiated let g: G
+			}
+			@Instantiable(generateMock: true)
+			public final class G: Instantiable {
+			    public init(x: X?, a: A, h: H) {
+			        self.x = x
+			        self.a = a
+			        self.h = h
+			    }
+
+			    @Received(onlyIfAvailable: true) let x: X?
+			    @Instantiated let a: A
+			    @Instantiated let h: H
+			}
+			@Instantiable(generateMock: true)
+			public final class H: Instantiable {
+			    public init(x: any P, a: A) {
+			        self.x = x
+			        self.a = a
+			    }
+
+			    @Instantiated let x: any P
+			    @Instantiated let a: A
+			}
+			@Instantiable(generateMock: true)
+			public final class A: Instantiable {
+			    public init(x: (any P)?, d: D) {
+			        self.x = x
+			        self.d = d
+			    }
+
+			    @Received(onlyIfAvailable: true) let x: (any P)?
+			    @Instantiated let d: D
+			}
+			@Instantiable
+			public final class D: Instantiable {
+			    public init(w: (any P)?) {
+			        self.w = w
+			    }
+
+			    @Received(onlyIfAvailable: true) let w: (any P)?
+			}
+			@Instantiable(fulfillingAdditionalTypes: [P.self])
+			public final class X: Instantiable, P {
+			    public init() {}
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.refusal).allSatisfy { $0 == nil })
+		#expect(output.mockFiles["G+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension A {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            d: (((any P)?) -> D)? = nil,
+		            w: (any P)? = nil,
+		            x: (any P)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                d: d
+		            )
+		            self.w = w
+		            self.x = x
+		        }
+
+		        var d: (((any P)?) -> D)? { __safeDI_storage.d }
+		        let w: (any P)?
+		        let x: (any P)?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                d: (((any P)?) -> D)?
+		            ) {
+		                self.d = d
+		            }
+
+		            let d: (((any P)?) -> D)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> A {
+		        let w: (any P)? = safeDIOverrides.w
+		        let x: (any P)? = safeDIOverrides.x
+		        let d = if let safeDIBuilder = safeDIOverrides.d { safeDIBuilder(w) } else { D(w: w) }
+		        return A(x: x, d: d)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension A {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            d: (((any P)?) -> D)? = nil,
+		            _ safeDIBuilder: (((any P)?, D) -> A)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                d: d,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var d: (((any P)?) -> D)? { __safeDI_storage.d }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (((any P)?, D) -> A)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                d: (((any P)?) -> D)?,
+		                safeDIBuilder: (((any P)?, D) -> A)?
+		            ) {
+		                self.d = d
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let d: (((any P)?) -> D)?
+		            let safeDIBuilder: (((any P)?, D) -> A)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension G {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            a: A.SafeDIMockConfiguration = .init(),
+		            h: H.SafeDIMockConfiguration = .init(),
+		            w: (any P)? = nil,
+		            x_P: (any P)? = nil,
+		            x_X: X? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                a: a,
+		                h: h
+		            )
+		            self.w = w
+		            self.x_P = x_P
+		            self.x_X = x_X
+		        }
+
+		        var a: A.SafeDIMockConfiguration { __safeDI_storage.a }
+		        var h: H.SafeDIMockConfiguration { __safeDI_storage.h }
+		        let w: (any P)?
+		        let x_P: (any P)?
+		        let x_X: X?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                a: A.SafeDIMockConfiguration,
+		                h: H.SafeDIMockConfiguration
+		            ) {
+		                self.a = a
+		                self.h = h
+		            }
+
+		            let a: A.SafeDIMockConfiguration
+		            let h: H.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> G {
+		        let w: (any P)? = safeDIOverrides.w
+		        let x_P: (any P)? = safeDIOverrides.x_P
+		        let x_X: X? = safeDIOverrides.x_X
+		        let x: X? = x_X
+		        func __safeDI_a(x: (any P)?, safeDIOverrides: A.SafeDIMockConfiguration) -> A {
+		            let d = if let safeDIBuilder = safeDIOverrides.d { safeDIBuilder(w) } else { D(w: w) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, d) } else { A(x: x, d: d) }
+		        }
+		        let a: A = __safeDI_a(x: x_P, safeDIOverrides: safeDIOverrides.a)
+		        func __safeDI_h(safeDIOverrides: H.SafeDIMockConfiguration) -> H {
+		            let x: any P = if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder() } else { X() }
+		            let a: A = __safeDI_a(x: x, safeDIOverrides: safeDIOverrides.a)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, a) } else { H(x: x, a: a) }
+		        }
+		        let h: H = __safeDI_h(safeDIOverrides: safeDIOverrides.h)
+		        return G(x: x, a: a, h: h)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension G {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            a: A.SafeDIMockConfiguration = .init(),
+		            h: H.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((X?, A, H) -> G)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                a: a,
+		                h: h,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var a: A.SafeDIMockConfiguration { __safeDI_storage.a }
+		        var h: H.SafeDIMockConfiguration { __safeDI_storage.h }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((X?, A, H) -> G)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                a: A.SafeDIMockConfiguration,
+		                h: H.SafeDIMockConfiguration,
+		                safeDIBuilder: ((X?, A, H) -> G)?
+		            ) {
+		                self.a = a
+		                self.h = h
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let a: A.SafeDIMockConfiguration
+		            let h: H.SafeDIMockConfiguration
+		            let safeDIBuilder: ((X?, A, H) -> G)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension H {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            x: (() -> any P)? = nil,
+		            a: A.SafeDIMockConfiguration = .init(),
+		            w: (any P)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                x: x,
+		                a: a
+		            )
+		            self.w = w
+		        }
+
+		        var x: (() -> any P)? { __safeDI_storage.x }
+		        var a: A.SafeDIMockConfiguration { __safeDI_storage.a }
+		        let w: (any P)?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                x: (() -> any P)?,
+		                a: A.SafeDIMockConfiguration
+		            ) {
+		                self.x = x
+		                self.a = a
+		            }
+
+		            let x: (() -> any P)?
+		            let a: A.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> H {
+		        let w: (any P)? = safeDIOverrides.w
+		        let x: any P = if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder() } else { X() }
+		        func __safeDI_a(safeDIOverrides: A.SafeDIMockConfiguration) -> A {
+		            let d = if let safeDIBuilder = safeDIOverrides.d { safeDIBuilder(w) } else { D(w: w) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, d) } else { A(x: x, d: d) }
+		        }
+		        let a: A = __safeDI_a(safeDIOverrides: safeDIOverrides.a)
+		        return H(x: x, a: a)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension H {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            x: (() -> any P)? = nil,
+		            a: A.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((any P, A) -> H)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                x: x,
+		                a: a,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var x: (() -> any P)? { __safeDI_storage.x }
+		        var a: A.SafeDIMockConfiguration { __safeDI_storage.a }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((any P, A) -> H)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                x: (() -> any P)?,
+		                a: A.SafeDIMockConfiguration,
+		                safeDIBuilder: ((any P, A) -> H)?
+		            ) {
+		                self.x = x
+		                self.a = a
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let x: (() -> any P)?
+		            let a: A.SafeDIMockConfiguration
+		            let safeDIBuilder: ((any P, A) -> H)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension M {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            g: G.SafeDIMockConfiguration = .init(),
+		            w: (any P)? = nil,
+		            x_P: (any P)? = nil,
+		            x_X: X? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                g: g
+		            )
+		            self.w = w
+		            self.x_P = x_P
+		            self.x_X = x_X
+		        }
+
+		        var g: G.SafeDIMockConfiguration { __safeDI_storage.g }
+		        let w: (any P)?
+		        let x_P: (any P)?
+		        let x_X: X?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                g: G.SafeDIMockConfiguration
+		            ) {
+		                self.g = g
+		            }
+
+		            let g: G.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> M {
+		        let w: (any P)? = safeDIOverrides.w
+		        let x_P: (any P)? = safeDIOverrides.x_P
+		        let x_X: X? = safeDIOverrides.x_X
+		        func __safeDI_a(x: (any P)?, safeDIOverrides: A.SafeDIMockConfiguration) -> A {
+		            let d = if let safeDIBuilder = safeDIOverrides.d { safeDIBuilder(w) } else { D(w: w) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, d) } else { A(x: x, d: d) }
+		        }
+		        func __safeDI_h(safeDIOverrides: H.SafeDIMockConfiguration) -> H {
+		            let x: any P = if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder() } else { X() }
+		            let a: A = __safeDI_a(x: x, safeDIOverrides: safeDIOverrides.a)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, a) } else { H(x: x, a: a) }
+		        }
+		        func __safeDI_g(safeDIOverrides: G.SafeDIMockConfiguration) -> G {
+		            let x: X? = x_X
+		            let a: A = __safeDI_a(x: x_P, safeDIOverrides: safeDIOverrides.a)
+		            let h: H = __safeDI_h(safeDIOverrides: safeDIOverrides.h)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, a, h) } else { G(x: x, a: a, h: h) }
+		        }
+		        let g: G = __safeDI_g(safeDIOverrides: safeDIOverrides.g)
+		        return M(g: g)
+		    }
+		}
+		#endif
+		""")
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let p = X(); return M.mock(safeDIOverrides: .init(x_P: p)).g.a.x as AnyObject? === p }()"),
+				DifferentialValueProbe("{ let x = X(); return M.mock(safeDIOverrides: .init(x_X: x)).g.x === x }()"),
+				DifferentialValueProbe("{ let x = X(); return M.mock(safeDIOverrides: .init(x_X: x)).g.a.x == nil }()"),
+				DifferentialValueProbe("{ let h = M.mock().g.h; return h.a.x as AnyObject? === h.x as AnyObject }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesRootsValueToSharedFunction_whenCallingTypeHasNoDependencyOfLabel() async throws {
+		// `G` builds `A`, which receives `x: (any P)?` only if available, and `H`, which builds its own `x: any P` and an `A`
+		// of its own; `G` has no `x`, and a sibling `Q` receives `x: X?`, so `mock()` takes both forms apart. The function
+		// `A`'s calls share takes `x`, and the call of `A` in `G`'s function passes the value the mock root takes for `A`'s
+		// form, as the tree passes it: `G`'s body has no `x` of its own.
+		let fixture = [
+			"FuzzApp.swift": """
+			public protocol P {}
+			@Instantiable(generateMock: true)
+			public final class M: Instantiable {
+			    public init(g: G, q: Q) {
+			        self.g = g
+			        self.q = q
+			    }
+			    @Instantiated let g: G
+			    @Instantiated let q: Q
+			}
+			@Instantiable(generateMock: true)
+			public final class G: Instantiable {
+			    public init(a: A, h: H) {
+			        self.a = a
+			        self.h = h
+			    }
+			    @Instantiated let a: A
+			    @Instantiated let h: H
+			}
+			@Instantiable(generateMock: true)
+			public final class H: Instantiable {
+			    public init(x: any P, a: A) {
+			        self.x = x
+			        self.a = a
+			    }
+			    @Instantiated let x: any P
+			    @Instantiated let a: A
+			}
+			@Instantiable(generateMock: true)
+			public final class A: Instantiable {
+			    public init(x: (any P)?, d: D) {
+			        self.x = x
+			        self.d = d
+			    }
+			    @Received(onlyIfAvailable: true) let x: (any P)?
+			    @Instantiated let d: D
+			}
+			@Instantiable
+			public final class D: Instantiable {
+			    public init(w: (any P)?) {
+			        self.w = w
+			    }
+			    @Received(onlyIfAvailable: true) let w: (any P)?
+			}
+			@Instantiable(fulfillingAdditionalTypes: [P.self])
+			public final class X: Instantiable, P { public init() {} }
+			@Instantiable(generateMock: true)
+			public final class Q: Instantiable {
+			    public init(x: X?) {
+			        self.x = x
+			    }
+			    @Received(onlyIfAvailable: true) let x: X?
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.refusal).allSatisfy { $0 == nil })
+		#expect(output.mockFiles["FuzzApp+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension A {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            d: (((any P)?) -> D)? = nil,
+		            w: (any P)? = nil,
+		            x: (any P)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                d: d
+		            )
+		            self.w = w
+		            self.x = x
+		        }
+
+		        var d: (((any P)?) -> D)? { __safeDI_storage.d }
+		        let w: (any P)?
+		        let x: (any P)?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                d: (((any P)?) -> D)?
+		            ) {
+		                self.d = d
+		            }
+
+		            let d: (((any P)?) -> D)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> A {
+		        let w: (any P)? = safeDIOverrides.w
+		        let x: (any P)? = safeDIOverrides.x
+		        let d = if let safeDIBuilder = safeDIOverrides.d { safeDIBuilder(w) } else { D(w: w) }
+		        return A(x: x, d: d)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension A {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            d: (((any P)?) -> D)? = nil,
+		            _ safeDIBuilder: (((any P)?, D) -> A)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                d: d,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var d: (((any P)?) -> D)? { __safeDI_storage.d }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (((any P)?, D) -> A)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                d: (((any P)?) -> D)?,
+		                safeDIBuilder: (((any P)?, D) -> A)?
+		            ) {
+		                self.d = d
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let d: (((any P)?) -> D)?
+		            let safeDIBuilder: (((any P)?, D) -> A)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension G {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            a: A.SafeDIMockConfiguration = .init(),
+		            h: H.SafeDIMockConfiguration = .init(),
+		            w: (any P)? = nil,
+		            x: (any P)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                a: a,
+		                h: h
+		            )
+		            self.w = w
+		            self.x = x
+		        }
+
+		        var a: A.SafeDIMockConfiguration { __safeDI_storage.a }
+		        var h: H.SafeDIMockConfiguration { __safeDI_storage.h }
+		        let w: (any P)?
+		        let x: (any P)?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                a: A.SafeDIMockConfiguration,
+		                h: H.SafeDIMockConfiguration
+		            ) {
+		                self.a = a
+		                self.h = h
+		            }
+
+		            let a: A.SafeDIMockConfiguration
+		            let h: H.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> G {
+		        let w: (any P)? = safeDIOverrides.w
+		        let x: (any P)? = safeDIOverrides.x
+		        func __safeDI_a(x: (any P)?, safeDIOverrides: A.SafeDIMockConfiguration) -> A {
+		            let d = if let safeDIBuilder = safeDIOverrides.d { safeDIBuilder(w) } else { D(w: w) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, d) } else { A(x: x, d: d) }
+		        }
+		        let a: A = __safeDI_a(x: x, safeDIOverrides: safeDIOverrides.a)
+		        func __safeDI_h(safeDIOverrides: H.SafeDIMockConfiguration) -> H {
+		            let x: any P = if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder() } else { X() }
+		            let a: A = __safeDI_a(x: x, safeDIOverrides: safeDIOverrides.a)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, a) } else { H(x: x, a: a) }
+		        }
+		        let h: H = __safeDI_h(safeDIOverrides: safeDIOverrides.h)
+		        return G(a: a, h: h)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension G {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            a: A.SafeDIMockConfiguration = .init(),
+		            h: H.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((A, H) -> G)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                a: a,
+		                h: h,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var a: A.SafeDIMockConfiguration { __safeDI_storage.a }
+		        var h: H.SafeDIMockConfiguration { __safeDI_storage.h }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((A, H) -> G)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                a: A.SafeDIMockConfiguration,
+		                h: H.SafeDIMockConfiguration,
+		                safeDIBuilder: ((A, H) -> G)?
+		            ) {
+		                self.a = a
+		                self.h = h
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let a: A.SafeDIMockConfiguration
+		            let h: H.SafeDIMockConfiguration
+		            let safeDIBuilder: ((A, H) -> G)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension H {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            x: (() -> any P)? = nil,
+		            a: A.SafeDIMockConfiguration = .init(),
+		            w: (any P)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                x: x,
+		                a: a
+		            )
+		            self.w = w
+		        }
+
+		        var x: (() -> any P)? { __safeDI_storage.x }
+		        var a: A.SafeDIMockConfiguration { __safeDI_storage.a }
+		        let w: (any P)?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                x: (() -> any P)?,
+		                a: A.SafeDIMockConfiguration
+		            ) {
+		                self.x = x
+		                self.a = a
+		            }
+
+		            let x: (() -> any P)?
+		            let a: A.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> H {
+		        let w: (any P)? = safeDIOverrides.w
+		        let x: any P = if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder() } else { X() }
+		        func __safeDI_a(safeDIOverrides: A.SafeDIMockConfiguration) -> A {
+		            let d = if let safeDIBuilder = safeDIOverrides.d { safeDIBuilder(w) } else { D(w: w) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, d) } else { A(x: x, d: d) }
+		        }
+		        let a: A = __safeDI_a(safeDIOverrides: safeDIOverrides.a)
+		        return H(x: x, a: a)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension H {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            x: (() -> any P)? = nil,
+		            a: A.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((any P, A) -> H)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                x: x,
+		                a: a,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var x: (() -> any P)? { __safeDI_storage.x }
+		        var a: A.SafeDIMockConfiguration { __safeDI_storage.a }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((any P, A) -> H)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                x: (() -> any P)?,
+		                a: A.SafeDIMockConfiguration,
+		                safeDIBuilder: ((any P, A) -> H)?
+		            ) {
+		                self.x = x
+		                self.a = a
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let x: (() -> any P)?
+		            let a: A.SafeDIMockConfiguration
+		            let safeDIBuilder: ((any P, A) -> H)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension M {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            g: G.SafeDIMockConfiguration = .init(),
+		            q: ((X?) -> Q)? = nil,
+		            w: (any P)? = nil,
+		            x_P: (any P)? = nil,
+		            x_X: X? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                g: g,
+		                q: q
+		            )
+		            self.w = w
+		            self.x_P = x_P
+		            self.x_X = x_X
+		        }
+
+		        var g: G.SafeDIMockConfiguration { __safeDI_storage.g }
+		        var q: ((X?) -> Q)? { __safeDI_storage.q }
+		        let w: (any P)?
+		        let x_P: (any P)?
+		        let x_X: X?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                g: G.SafeDIMockConfiguration,
+		                q: ((X?) -> Q)?
+		            ) {
+		                self.g = g
+		                self.q = q
+		            }
+
+		            let g: G.SafeDIMockConfiguration
+		            let q: ((X?) -> Q)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> M {
+		        let w: (any P)? = safeDIOverrides.w
+		        let x_P: (any P)? = safeDIOverrides.x_P
+		        let x_X: X? = safeDIOverrides.x_X
+		        func __safeDI_a(x: (any P)?, safeDIOverrides: A.SafeDIMockConfiguration) -> A {
+		            let d = if let safeDIBuilder = safeDIOverrides.d { safeDIBuilder(w) } else { D(w: w) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, d) } else { A(x: x, d: d) }
+		        }
+		        func __safeDI_h(safeDIOverrides: H.SafeDIMockConfiguration) -> H {
+		            let x: any P = if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder() } else { X() }
+		            let a: A = __safeDI_a(x: x, safeDIOverrides: safeDIOverrides.a)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, a) } else { H(x: x, a: a) }
+		        }
+		        func __safeDI_g(x: (any P)?, safeDIOverrides: G.SafeDIMockConfiguration) -> G {
+		            let a: A = __safeDI_a(x: x, safeDIOverrides: safeDIOverrides.a)
+		            let h: H = __safeDI_h(safeDIOverrides: safeDIOverrides.h)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(a, h) } else { G(a: a, h: h) }
+		        }
+		        let g: G = __safeDI_g(x: x_P, safeDIOverrides: safeDIOverrides.g)
+		        func __safeDI_q() -> Q {
+		            let x: X? = x_X
+		            return if let safeDIBuilder = safeDIOverrides.q { safeDIBuilder(x) } else { Q(x: x) }
+		        }
+		        let q: Q = __safeDI_q()
+		        return M(g: g, q: q)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Q {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            x: X? = nil
+		        ) {
+		            self.x = x
+		        }
+
+		        let x: X?
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Q {
+		        let x: X? = safeDIOverrides.x
+		        return Q(x: x)
+		    }
+		}
+		#endif
+		""")
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let p = X(); return M.mock(safeDIOverrides: .init(x_P: p)).g.a.x as AnyObject? === p }()"),
+				DifferentialValueProbe("{ let h = M.mock().g.h; return h.a.x as AnyObject? === h.x as AnyObject }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesRootsValueToSharedFunction_whenTypeBetweenCallingTypeAndCalleeReceivesLabelInAnotherForm() async throws {
+		// As `mock_passesRootsValueToSharedFunction_whenCallingTypeReceivesLabelInAnotherForm`, with `K` between `G` and the
+		// `A` and `H` it builds: the call of `A` in `K`'s function passes the value the mock root takes for `A`'s form.
+		let fixture = [
+			"FuzzApp.swift": """
+			public protocol P {}
+			@Instantiable(generateMock: true)
+			public final class M: Instantiable {
+			    public init(g: G) {
+			        self.g = g
+			    }
+			    @Instantiated let g: G
+			}
+			@Instantiable(generateMock: true)
+			public final class G: Instantiable {
+			    public init(x: X?, k: K) {
+			        self.x = x
+			        self.k = k
+			    }
+			    @Received(onlyIfAvailable: true) let x: X?
+			    @Instantiated let k: K
+			}
+			@Instantiable(generateMock: true)
+			public final class K: Instantiable {
+			    public init(a: A, h: H) {
+			        self.a = a
+			        self.h = h
+			    }
+			    @Instantiated let a: A
+			    @Instantiated let h: H
+			}
+			@Instantiable(generateMock: true)
+			public final class H: Instantiable {
+			    public init(x: any P, a: A) {
+			        self.x = x
+			        self.a = a
+			    }
+			    @Instantiated let x: any P
+			    @Instantiated let a: A
+			}
+			@Instantiable(generateMock: true)
+			public final class A: Instantiable {
+			    public init(x: (any P)?, d: D) {
+			        self.x = x
+			        self.d = d
+			    }
+			    @Received(onlyIfAvailable: true) let x: (any P)?
+			    @Instantiated let d: D
+			}
+			@Instantiable
+			public final class D: Instantiable {
+			    public init(w: (any P)?) {
+			        self.w = w
+			    }
+			    @Received(onlyIfAvailable: true) let w: (any P)?
+			}
+			@Instantiable(fulfillingAdditionalTypes: [P.self])
+			public final class X: Instantiable, P { public init() {} }
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.refusal).allSatisfy { $0 == nil })
+		#expect(output.mockFiles["FuzzApp+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension A {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            d: (((any P)?) -> D)? = nil,
+		            w: (any P)? = nil,
+		            x: (any P)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                d: d
+		            )
+		            self.w = w
+		            self.x = x
+		        }
+
+		        var d: (((any P)?) -> D)? { __safeDI_storage.d }
+		        let w: (any P)?
+		        let x: (any P)?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                d: (((any P)?) -> D)?
+		            ) {
+		                self.d = d
+		            }
+
+		            let d: (((any P)?) -> D)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> A {
+		        let w: (any P)? = safeDIOverrides.w
+		        let x: (any P)? = safeDIOverrides.x
+		        let d = if let safeDIBuilder = safeDIOverrides.d { safeDIBuilder(w) } else { D(w: w) }
+		        return A(x: x, d: d)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension A {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            d: (((any P)?) -> D)? = nil,
+		            _ safeDIBuilder: (((any P)?, D) -> A)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                d: d,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var d: (((any P)?) -> D)? { __safeDI_storage.d }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (((any P)?, D) -> A)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                d: (((any P)?) -> D)?,
+		                safeDIBuilder: (((any P)?, D) -> A)?
+		            ) {
+		                self.d = d
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let d: (((any P)?) -> D)?
+		            let safeDIBuilder: (((any P)?, D) -> A)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension G {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            k: K.SafeDIMockConfiguration = .init(),
+		            w: (any P)? = nil,
+		            x_P: (any P)? = nil,
+		            x_X: X? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                k: k
+		            )
+		            self.w = w
+		            self.x_P = x_P
+		            self.x_X = x_X
+		        }
+
+		        var k: K.SafeDIMockConfiguration { __safeDI_storage.k }
+		        let w: (any P)?
+		        let x_P: (any P)?
+		        let x_X: X?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                k: K.SafeDIMockConfiguration
+		            ) {
+		                self.k = k
+		            }
+
+		            let k: K.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> G {
+		        let w: (any P)? = safeDIOverrides.w
+		        let x_P: (any P)? = safeDIOverrides.x_P
+		        let x_X: X? = safeDIOverrides.x_X
+		        let x: X? = x_X
+		        func __safeDI_a(x: (any P)?, safeDIOverrides: A.SafeDIMockConfiguration) -> A {
+		            let d = if let safeDIBuilder = safeDIOverrides.d { safeDIBuilder(w) } else { D(w: w) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, d) } else { A(x: x, d: d) }
+		        }
+		        func __safeDI_h(safeDIOverrides: H.SafeDIMockConfiguration) -> H {
+		            let x: any P = if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder() } else { X() }
+		            let a: A = __safeDI_a(x: x, safeDIOverrides: safeDIOverrides.a)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, a) } else { H(x: x, a: a) }
+		        }
+		        func __safeDI_k(x: (any P)?, safeDIOverrides: K.SafeDIMockConfiguration) -> K {
+		            let a: A = __safeDI_a(x: x, safeDIOverrides: safeDIOverrides.a)
+		            let h: H = __safeDI_h(safeDIOverrides: safeDIOverrides.h)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(a, h) } else { K(a: a, h: h) }
+		        }
+		        let k: K = __safeDI_k(x: x_P, safeDIOverrides: safeDIOverrides.k)
+		        return G(x: x, k: k)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension G {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            k: K.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((X?, K) -> G)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                k: k,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var k: K.SafeDIMockConfiguration { __safeDI_storage.k }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((X?, K) -> G)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                k: K.SafeDIMockConfiguration,
+		                safeDIBuilder: ((X?, K) -> G)?
+		            ) {
+		                self.k = k
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let k: K.SafeDIMockConfiguration
+		            let safeDIBuilder: ((X?, K) -> G)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension H {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            x: (() -> any P)? = nil,
+		            a: A.SafeDIMockConfiguration = .init(),
+		            w: (any P)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                x: x,
+		                a: a
+		            )
+		            self.w = w
+		        }
+
+		        var x: (() -> any P)? { __safeDI_storage.x }
+		        var a: A.SafeDIMockConfiguration { __safeDI_storage.a }
+		        let w: (any P)?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                x: (() -> any P)?,
+		                a: A.SafeDIMockConfiguration
+		            ) {
+		                self.x = x
+		                self.a = a
+		            }
+
+		            let x: (() -> any P)?
+		            let a: A.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> H {
+		        let w: (any P)? = safeDIOverrides.w
+		        let x: any P = if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder() } else { X() }
+		        func __safeDI_a(safeDIOverrides: A.SafeDIMockConfiguration) -> A {
+		            let d = if let safeDIBuilder = safeDIOverrides.d { safeDIBuilder(w) } else { D(w: w) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, d) } else { A(x: x, d: d) }
+		        }
+		        let a: A = __safeDI_a(safeDIOverrides: safeDIOverrides.a)
+		        return H(x: x, a: a)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension H {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            x: (() -> any P)? = nil,
+		            a: A.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((any P, A) -> H)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                x: x,
+		                a: a,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var x: (() -> any P)? { __safeDI_storage.x }
+		        var a: A.SafeDIMockConfiguration { __safeDI_storage.a }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((any P, A) -> H)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                x: (() -> any P)?,
+		                a: A.SafeDIMockConfiguration,
+		                safeDIBuilder: ((any P, A) -> H)?
+		            ) {
+		                self.x = x
+		                self.a = a
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let x: (() -> any P)?
+		            let a: A.SafeDIMockConfiguration
+		            let safeDIBuilder: ((any P, A) -> H)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension K {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            a: A.SafeDIMockConfiguration = .init(),
+		            h: H.SafeDIMockConfiguration = .init(),
+		            w: (any P)? = nil,
+		            x: (any P)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                a: a,
+		                h: h
+		            )
+		            self.w = w
+		            self.x = x
+		        }
+
+		        var a: A.SafeDIMockConfiguration { __safeDI_storage.a }
+		        var h: H.SafeDIMockConfiguration { __safeDI_storage.h }
+		        let w: (any P)?
+		        let x: (any P)?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                a: A.SafeDIMockConfiguration,
+		                h: H.SafeDIMockConfiguration
+		            ) {
+		                self.a = a
+		                self.h = h
+		            }
+
+		            let a: A.SafeDIMockConfiguration
+		            let h: H.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> K {
+		        let w: (any P)? = safeDIOverrides.w
+		        let x: (any P)? = safeDIOverrides.x
+		        func __safeDI_a(x: (any P)?, safeDIOverrides: A.SafeDIMockConfiguration) -> A {
+		            let d = if let safeDIBuilder = safeDIOverrides.d { safeDIBuilder(w) } else { D(w: w) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, d) } else { A(x: x, d: d) }
+		        }
+		        let a: A = __safeDI_a(x: x, safeDIOverrides: safeDIOverrides.a)
+		        func __safeDI_h(safeDIOverrides: H.SafeDIMockConfiguration) -> H {
+		            let x: any P = if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder() } else { X() }
+		            let a: A = __safeDI_a(x: x, safeDIOverrides: safeDIOverrides.a)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, a) } else { H(x: x, a: a) }
+		        }
+		        let h: H = __safeDI_h(safeDIOverrides: safeDIOverrides.h)
+		        return K(a: a, h: h)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension K {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            a: A.SafeDIMockConfiguration = .init(),
+		            h: H.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((A, H) -> K)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                a: a,
+		                h: h,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var a: A.SafeDIMockConfiguration { __safeDI_storage.a }
+		        var h: H.SafeDIMockConfiguration { __safeDI_storage.h }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((A, H) -> K)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                a: A.SafeDIMockConfiguration,
+		                h: H.SafeDIMockConfiguration,
+		                safeDIBuilder: ((A, H) -> K)?
+		            ) {
+		                self.a = a
+		                self.h = h
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let a: A.SafeDIMockConfiguration
+		            let h: H.SafeDIMockConfiguration
+		            let safeDIBuilder: ((A, H) -> K)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension M {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            g: G.SafeDIMockConfiguration = .init(),
+		            w: (any P)? = nil,
+		            x_P: (any P)? = nil,
+		            x_X: X? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                g: g
+		            )
+		            self.w = w
+		            self.x_P = x_P
+		            self.x_X = x_X
+		        }
+
+		        var g: G.SafeDIMockConfiguration { __safeDI_storage.g }
+		        let w: (any P)?
+		        let x_P: (any P)?
+		        let x_X: X?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                g: G.SafeDIMockConfiguration
+		            ) {
+		                self.g = g
+		            }
+
+		            let g: G.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> M {
+		        let w: (any P)? = safeDIOverrides.w
+		        let x_P: (any P)? = safeDIOverrides.x_P
+		        let x_X: X? = safeDIOverrides.x_X
+		        func __safeDI_k(x: X?, safeDIOverrides: K.SafeDIMockConfiguration) -> K {
+		            let a: A = __safeDI_a(x: x_P, safeDIOverrides: safeDIOverrides.a)
+		            let h: H = __safeDI_h(safeDIOverrides: safeDIOverrides.h)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(a, h) } else { K(a: a, h: h) }
+		        }
+		        func __safeDI_a(x: (any P)?, safeDIOverrides: A.SafeDIMockConfiguration) -> A {
+		            let d = if let safeDIBuilder = safeDIOverrides.d { safeDIBuilder(w) } else { D(w: w) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, d) } else { A(x: x, d: d) }
+		        }
+		        func __safeDI_h(safeDIOverrides: H.SafeDIMockConfiguration) -> H {
+		            let x: any P = if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder() } else { X() }
+		            let a: A = __safeDI_a(x: x, safeDIOverrides: safeDIOverrides.a)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, a) } else { H(x: x, a: a) }
+		        }
+		        func __safeDI_g(safeDIOverrides: G.SafeDIMockConfiguration) -> G {
+		            let x: X? = x_X
+		            let k: K = __safeDI_k(x: x, safeDIOverrides: safeDIOverrides.k)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, k) } else { G(x: x, k: k) }
+		        }
+		        let g: G = __safeDI_g(safeDIOverrides: safeDIOverrides.g)
+		        return M(g: g)
+		    }
+		}
+		#endif
+		""")
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let p = X(); return M.mock(safeDIOverrides: .init(x_P: p)).g.k.a.x as AnyObject? === p }()"),
+				DifferentialValueProbe("{ let h = M.mock().g.k.h; return h.a.x as AnyObject? === h.x as AnyObject }()"),
 			],
 			filesToDelete: &filesToDelete,
 		)
