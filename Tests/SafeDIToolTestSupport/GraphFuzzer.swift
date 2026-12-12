@@ -2681,6 +2681,11 @@ enum GraphFuzzerGenerator {
 	/// as capturing nothing; on in the draw's own rolls, which generate and compile `NilRoot`'s code.
 	@TaskLocal static var drawsCallPassingNilToSendableCycleFunction = false
 
+	/// Whether a graph may gain `SameLabelRoot`'s tree (`addingVariantSharingLabelWithClosedOnPlace`). Off in the corpora,
+	/// whose graphs drew no `SameLabelRoot` when the type key resolved a closer in a cycle variant's body to the variant's
+	/// own function of the same label; on in the draw's own rolls, which generate and compile `SameLabelRoot`'s code.
+	@TaskLocal static var drawsVariantSharingLabelWithClosedOnPlace = false
+
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
 	///   default-valued parameters of a type's initializer, and the parameters of an extension's `instantiate(…)`,
@@ -3150,6 +3155,7 @@ enum GraphFuzzerGenerator {
 			sendableChildWithDefaultRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sendableChildWithDefaultRandomSeedMask)
 			namedCyclePollRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.namedCyclePollRandomSeedMask)
 			nilCycleCallRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nilCycleCallRandomSeedMask)
+			sameLabelRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sameLabelRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3267,6 +3273,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingSendableAutoclosureBeneathNamedCycle(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingCallPassingNilToSendableCycleFunction(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingVariantSharingLabelWithClosedOnPlace(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3845,6 +3853,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingCallPassingNilToSendableCycleFunction`'s choices: whether a graph gains `NilRoot`'s tree, and
 		/// every shape of it.
 		private var nilCycleCallRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingVariantSharingLabelWithClosedOnPlace`'s choices: whether a graph gains `SameLabelRoot`'s tree,
+		/// and every shape of it.
+		private var sameLabelRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -9924,6 +9935,51 @@ enum GraphFuzzerGenerator {
 
 		/// "NilCycle" in ASCII.
 		private static let nilCycleCallRandomSeedMask: UInt64 = 0x4E696C4379636C65
+
+		// MARK: A cycle variant sharing its label with a place a call in it closes on
+
+		/// The base corpus's draw of a variant on a cycle whose property shares its label with a place outside the cycle
+		/// that a call in the variant's body closes on. `SameLabelRoot` (`isRoot: true`, now and then `generateMock: true`)
+		/// declares `sameLabelProfile: LazilyInstantiated<SameLabelProfile>` and builds `SameLabelAccount`, in either order.
+		/// `SameLabelAccount` declares `sameLabelProfile` again, as `SameLabelSettings` or as `SameLabelPage`, which builds
+		/// `SameLabelSettings`. `SameLabelSettings` builds `SameLabelProfile` under the same label, closing on the root's, and
+		/// `SameLabelAccount` through an instantiator, in either order; `SameLabelProfile` builds `SameLabelSettings` through
+		/// an instantiator. The call of `SameLabelSettings`' `sameLabelProfile` must call the root's lazy function, never the
+		/// function of the variant of `SameLabelSettings` or `SameLabelPage` that `SameLabelAccount` builds under that label,
+		/// which does not compile. `sameLabelRandom` draws only for this pass, after every other, and only in the base corpus.
+		private mutating func addingVariantSharingLabelWithClosedOnPlace(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability == .nonSendable, sameLabelRandom.percentChance(10), GraphFuzzerGenerator.drawsVariantSharingLabelWithClosedOnPlace else { return declarations }
+			var declarations = declarations
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			func append(_ suffix: String, arguments: [String] = [], _ properties: [PropertyDeclaration]) {
+				declarations.append(TypeDeclaration(
+					name: name(suffix),
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+				))
+			}
+			let lazyProfile = PropertyDeclaration(attribute: "@Instantiated", label: "sameLabelProfile", type: "LazilyInstantiated<\(name("SameLabelProfile"))>")
+			let account = PropertyDeclaration(attribute: "@Instantiated", label: "sameLabelAccount", type: name("SameLabelAccount"))
+			let rootArguments = sameLabelRandom.percentChance(50) ? ["isRoot: true", "generateMock: true"] : ["isRoot: true"]
+			append("SameLabelRoot", arguments: rootArguments, sameLabelRandom.percentChance(50) ? [lazyProfile, account] : [account, lazyProfile])
+			if sameLabelRandom.percentChance(50) {
+				append("SameLabelAccount", [PropertyDeclaration(attribute: "@Instantiated", label: "sameLabelProfile", type: name("SameLabelPage"))])
+				append("SameLabelPage", [PropertyDeclaration(attribute: "@Instantiated", label: "sameLabelSettings", type: name("SameLabelSettings"))])
+			} else {
+				append("SameLabelAccount", [PropertyDeclaration(attribute: "@Instantiated", label: "sameLabelProfile", type: name("SameLabelSettings"))])
+			}
+			let profile = PropertyDeclaration(attribute: "@Instantiated", label: "sameLabelProfile", type: name("SameLabelProfile"))
+			let accountBuilder = PropertyDeclaration(attribute: "@Instantiated", label: "sameLabelAccountBuilder", type: "Instantiator<\(name("SameLabelAccount"))>")
+			append("SameLabelSettings", sameLabelRandom.percentChance(50) ? [profile, accountBuilder] : [accountBuilder, profile])
+			append("SameLabelProfile", [PropertyDeclaration(attribute: "@Instantiated", label: "sameLabelSettingsBuilder", type: "Instantiator<\(name("SameLabelSettings"))>")])
+			return declarations
+		}
+
+		/// "SameLabl" in ASCII.
+		private static let sameLabelRandomSeedMask: UInt64 = 0x53616D654C61626C
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
