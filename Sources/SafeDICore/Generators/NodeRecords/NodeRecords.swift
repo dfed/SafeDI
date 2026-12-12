@@ -3258,6 +3258,8 @@ struct NodeRecords: Sendable {
 			// does not declare is one the cycle tree hands that variant as the instance, read at the call, in a function of
 			// its own; where a call of the same variants passes only `nil` for it, one function serving both would take the
 			// wrapper and read its instance later, so no call passes `nil` for it, and a world that needs one is not laid out.
+			// A parent that does not declare the wrapper stands in for the cycle tree's own rule (which answers the label
+			// as the instance unless the variant takes it optionally); it is a proxy, judged by the graphs it keeps.
 			var labelsReadAsInstances = [BuiltAlike: Set<String>]()
 			var labelsPassedOnlyNil = [BuiltAlike: Set<String>]()
 			for variant in 0..<Int32(world.variantCount) {
