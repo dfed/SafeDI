@@ -1154,7 +1154,7 @@ struct SafeDIToolMockRootPromotionRecordsTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func promoteMockRoot_ordersPromotedChildrenInWorkThatDoesNotGrowWithChain_whenChainBeneathTwoMockRootsGrows() async throws {
 		// Two mock roots each instantiate the first link of a chain of `length` links, whose last link receives `service`,
 		// so each root promotes `service` and finds where its tree first receives it at the chain's end. The order reads,
@@ -1195,13 +1195,13 @@ struct SafeDIToolMockRootPromotionRecordsTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mockScopes_foldsOnlyItsOwnMap_whenModuleOnlySeesAnotherModulesPublicMock() async throws {
 		// `Library` declares the public mock `Widget`, whose tree holds a hole, and `App` declares a screen that builds it.
 		// `Library` folds its map and the map with holes its public mock is built from. `App` has no public mock of its own,
 		// so it folds its own map alone: the map with holes serves only the public mocks that are mock roots of the module.
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		let workLog = GenerationWorkLog(of: [.foldingPromotionRecordFacts])
+		try await GenerationWork.$observer.withValue(workLog.observer) {
 			_ = try await executeSafeDIToolMultiModuleTest(
 				modules: [
 					ModuleFixture(name: "Library", packageName: "App", swiftFileContent: [
@@ -1231,9 +1231,8 @@ struct SafeDIToolMockRootPromotionRecordsTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		continuation.finish()
 		var folds = [Int]()
-		for await work in stream where work.step == .foldingPromotionRecordFacts {
+		for work in workLog.recorded where work.step == .foldingPromotionRecordFacts {
 			folds.append(work.elementCount)
 		}
 		// `Library`'s two maps, then `App`'s own; folding `App`'s map with holes too made a fourth of 13.
@@ -1277,8 +1276,8 @@ struct SafeDIToolMockRootPromotionRecordsTests: ~Copyable {
 	@inline(never)
 	@_optimize(none)
 	private mutating func promotionWork(of swiftFileContent: [String]) async throws -> [GenerationWork.Step: [Int]] {
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		let workLog = GenerationWorkLog(of: [.orderingPromotedChildren, .foldingPromotionRecordFacts])
+		_ = try await GenerationWork.$observer.withValue(workLog.observer) {
 			try await executeSafeDIToolTest(
 				swiftFileContent: swiftFileContent,
 				buildSwiftOutputDirectory: true,
@@ -1286,9 +1285,8 @@ struct SafeDIToolMockRootPromotionRecordsTests: ~Copyable {
 				skipCompileVerification: true,
 			)
 		}
-		continuation.finish()
 		var workByStep = [GenerationWork.Step: [Int]]()
-		for await work in stream where work.step == .orderingPromotedChildren || work.step == .foldingPromotionRecordFacts {
+		for work in workLog.recorded where work.step == .orderingPromotedChildren || work.step == .foldingPromotionRecordFacts {
 			workByStep[work.step, default: []].append(work.elementCount)
 		}
 		return workByStep

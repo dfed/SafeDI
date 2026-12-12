@@ -65,13 +65,13 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_reportsFirstErroringChildInDeclarationOrder_whenTwentyErroringChildrenInterleaveWithInstantiatorRings() async {
 		// `Screen` receives twenty `Hub<i>`s, in a permuted order, each after an instantiator of a ring of five types that open
 		// one another. Its mock promotes each hub, whose `Leaf<i>` receives the hub still being built: a cycle only the mock's
 		// tree has, so only the mock root's cycle check finds it. The check skips each ring, in which no error can arise, and
 		// reports the cycle of the hub received first, as the walk of every ring's paths did.
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		var fixtures = [String]()
 		var screenProperties = [String]()
 		for (position, hub) in Self.hubOrder.enumerated() {
@@ -100,7 +100,7 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 				"""
 			},
 		) { [fixtures] in
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await executeSafeDIToolTest(
 					swiftFileContent: fixtures,
 					buildSwiftOutputDirectory: true,
@@ -108,9 +108,8 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 				)
 			}
 		}
-		continuation.finish()
 		var promotingMockRoot = 0
-		for await work in stream where work.step == .promotingMockRoot {
+		for work in workTotals.recorded where work.step == .promotingMockRoot {
 			promotingMockRoot += work.elementCount
 		}
 		// The promotion's walks of `Screen`'s tree, with each ring skipped where the cycle check meets it and the first hub's
@@ -192,7 +191,7 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 		fixtures.append(Self.declaration("@Instantiable", named: "Tail", properties: ["@Instantiated let peer: TailPeer"]))
 		fixtures.append(Self.declaration("@Instantiable", named: "TailPeer", properties: ["@Instantiated let peer: Tail"]))
 		fixtures.append(Self.declaration("@Instantiable(generateMock: true)", named: "Root", properties: ["@Received let layer0: Layer0x0", "@Received let tail: Tail"]))
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
@@ -202,7 +201,7 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 				"""
 			},
 		) { [fixtures] in
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await executeSafeDIToolTest(
 					swiftFileContent: fixtures,
 					buildSwiftOutputDirectory: true,
@@ -210,9 +209,8 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 				)
 			}
 		}
-		continuation.finish()
 		var promotingMockRoot = 0
-		for await work in stream where work.step == .promotingMockRoot {
+		for work in workTotals.recorded where work.step == .promotingMockRoot {
 			promotingMockRoot += work.elementCount
 		}
 		// The promotion's walks of `Root`'s tree, with the layers skipped where the cycle check meets them. Walking every path
@@ -344,16 +342,15 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 
 	/// The work of `steps`, by default the two steps the cycle check counts in, generating `fixtures`.
 	private mutating func work(of fixtures: [String], steps: [GenerationWork.Step] = [.promotingMockRoot, .foldingMockRootCycleErrorReach]) async throws -> [GenerationWork.Step: Int] {
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		let workTotals = GenerationWorkTotals()
+		try await GenerationWork.$observer.withValue(workTotals.observer) {
 			_ = try await executeSafeDIToolTest(swiftFileContent: fixtures, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 		}
-		continuation.finish()
 		var work = [GenerationWork.Step: Int]()
 		for step in steps {
 			work[step] = 0
 		}
-		for await counted in stream where work[counted.step] != nil {
+		for counted in workTotals.recorded where work[counted.step] != nil {
 			work[counted.step, default: 0] += counted.elementCount
 		}
 		return work

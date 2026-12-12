@@ -314,7 +314,7 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_walksCycleFunctionBodiesInWorkThatGrowsWithLayers_whenLayersOfBuildersInsideCycleDoubleThePaths() async throws {
 		// `A` builds `left` and `right`, the two builders of the first layer, and each builder of a layer builds both of the
 		// next, the last building `B`, which builds `A` again: every layer is inside the function the cycle closes on, and
@@ -328,13 +328,12 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 				liveApiReceive: "@Received(onlyIfAvailable: true) public let tag: Tag?",
 				layerCount: layerCount,
 			)
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [modules] in
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) { [modules] in
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			}
-			continuation.finish()
 			var work = 0
-			for await counted in stream where counted.step == .walkingCycleFunctionBodies {
+			for counted in workTotals.recorded where counted.step == .walkingCycleFunctionBodies {
 				work += counted.elementCount
 			}
 			workByLayerCount.append(work)

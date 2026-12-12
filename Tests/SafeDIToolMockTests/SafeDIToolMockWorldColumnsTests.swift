@@ -44,7 +44,7 @@ struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 	// MARK: Tests
 
 	@Test(arguments: [2, 4, 8], [4, 16])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_joinsEveryWorldsAnswersAsBuiltWhole_whenMockRootsShareChain(rootCount: Int, chainLength: Int) async throws {
 		let report = try await Self.columnsReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: Self.screens(count: rootCount) + Self.chain(length: chainLength), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
@@ -56,7 +56,7 @@ struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_foldsColumnsOnceWhateverTheRoots_whenMockRootsShareChain() async throws {
 		var foldWork = [Int: Int]()
 		for (rootCount, chainLength) in [(2, 4), (4, 4), (8, 4), (2, 16), (4, 16), (8, 16)] {
@@ -73,7 +73,7 @@ struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 	/// A chain beneath the frontier whose deepest type instantiates a type nothing fulfills, beneath a type that declares
 	/// its label, inside a `Sendable` wrapper, beside an erased instantiator.
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_joinsEveryWorldsAnswersAsBuiltWhole_whenSharedChainHidesSendableUncoveredDependencyBesideErasedInstantiator() async throws {
 		let report = try await Self.columnsReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: Self.screens(count: 2) + Self.featuredChain, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
@@ -87,7 +87,7 @@ struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 	/// The frontier is entered inside a `@Sendable` builder function: each root holds the shared type in a `Sendable`
 	/// wrapper.
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_joinsEveryWorldsAnswersAsBuiltWhole_whenRootsEnterFrontierInsideSendableFunction() async throws {
 		let screens = (0..<2).map { index in
 			"""
@@ -113,7 +113,7 @@ struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 	/// A type above the frontier, the shared type, declares the label of a dependency the chain instantiates that nothing
 	/// fulfills, so the frontier's entry is hidden from above it.
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_joinsEveryWorldsAnswersAsBuiltWhole_whenTypeAboveFrontierDeclaresUncoveredLabel() async throws {
 		let report = try await Self.columnsReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
@@ -148,7 +148,7 @@ struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 	/// The roots reach the shared chain through a lazy cycle of their own, which keeps those types in each world's top
 	/// graph, above the frontier.
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_joinsEveryWorldsAnswersAsBuiltWhole_whenCycleLiesAboveFrontier() async throws {
 		let screens = (0..<2).map { index in
 			"""
@@ -201,7 +201,7 @@ struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 	/// The chain renames a dependency, receives one only if available, instantiates one only if available that nothing
 	/// fulfills, and holds one lazily.
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_joinsEveryWorldsAnswersAsBuiltWhole_whenSharedChainRenamesReceivesOnlyIfAvailableAndHoldsLazily() async throws {
 		let report = try await Self.columnsReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
@@ -253,7 +253,7 @@ struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 	/// A shared type's two children each instantiate the same dependency nothing fulfills, so the fold meets its entry
 	/// twice and keeps one.
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_joinsEveryWorldsAnswersAsBuiltWhole_whenTwoChildrenOfSharedTypeInstantiateSameUncoveredDependency() async throws {
 		let report = try await Self.columnsReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
@@ -288,7 +288,7 @@ struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 	/// A type of the shared chain instantiates only if available a dependency nothing fulfills, which its column lists as
 	/// unavailable.
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_joinsEveryWorldsAnswersAsBuiltWhole_whenSharedChainInstantiatesOnlyIfAvailableDependencyNothingFulfills() async throws {
 		let report = try await Self.columnsReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
@@ -321,7 +321,7 @@ struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 
 	/// The shared chain builds a type another module declares, which the mock's file imports for it.
 	@Test(arguments: MultiModuleIntegration.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_joinsEveryWorldsAnswersAsBuiltWhole_whenSharedChainBuildsFulfillerOfAnotherModule(integration: MultiModuleIntegration) async throws {
 		let report = try await Self.columnsReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(
@@ -374,7 +374,7 @@ struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 	/// An actor's mock and a struct's share the chain: the actor's initializer is handed the shared type, so its world
 	/// enters the frontier inside an actor's argument and the struct's outside.
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_joinsEveryWorldsAnswersAsBuiltWhole_whenActorRootAndStructRootShareChain() async throws {
 		let roots = [
 			"""
@@ -410,7 +410,7 @@ struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 	/// A type of the chain is built again beneath a lazy cycle above the frontier, under another label, beside the shared
 	/// type at the root's level: everything beneath a cycle stays in the world's own graph (`MockWorldsTable`).
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_joinsEveryWorldsAnswersAsBuiltWhole_whenLazyCycleAboveFrontierBuildsChainTypeUnderAnotherLabel() async throws {
 		let screens = (0..<2).map { index in
 			"""
@@ -465,7 +465,7 @@ struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 	/// `Link`, beneath the frontier, holds an erased instantiator of `NamedService`, which forwards a `String` it does not
 	/// take: the frontier's column answers the mismatch the world built whole holds, and the run reports it.
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_joinsErasedInstantiatorMismatchAsBuiltWhole_whenMismatchLiesBeneathFrontier() async throws {
 		let report = try await Self.columnsReport(filesToDelete: &filesToDelete) { filesToDelete in
 			// The run ends with the mismatch's error, which the tree each root keeps reports as it is built.
@@ -642,30 +642,22 @@ struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 		_ body: (inout [URL]) async throws -> some Any,
 	) async throws -> (report: MockWorldColumnsReport, foldWork: Int) {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockWorldColumnsReport.self)
-		let (work, workContinuation) = AsyncStream.makeStream(of: Int.self)
+		let foldCount = GenerationWorkCount(of: [.foldingMockWorldColumns])
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		_ = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { work in
-				if work.step == .foldingMockWorldColumns {
-					workContinuation.yield(work.elementCount)
-				}
-			}) {
+			try await GenerationWork.$observer.withValue(foldCount.observer) {
 				try await MockWorldColumnsObservation.$comparesWorldBuiltWhole.withValue(TaskLocalFunction { continuation.yield($0) }) {
 					try await body(&filesMade)
 				}
 			}
 		}
 		continuation.finish()
-		workContinuation.finish()
 		var reports = [MockWorldColumnsReport]()
 		for await report in stream {
 			reports.append(report)
 		}
-		var foldWork = 0
-		for await elementCount in work {
-			foldWork += elementCount
-		}
+		let foldWork = foldCount.elementCount
 		#expect(reports.count <= 1, "The module’s mock generation handed the columns’ observer \(reports.count) reports")
 		return try (#require(reports.first, "The mock worlds’ pre-pass never called the columns’ observer"), foldWork)
 	}

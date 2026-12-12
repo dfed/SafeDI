@@ -1488,7 +1488,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 	]
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_foldsEachLinksCallersOnce_whenChainBetweenScreenBuiltAgainAndValueReaderGrows() async throws {
 		// The shape of `mock_buildsTheWalksValues_whenScreenTheCycleBuildsAgainDeclaresValueSharedPlaceReadsByValue`, with
 		// a chain of links between `Screen3` and `Screen6`: each link's tree reads `mark`, which its caller's function
@@ -1496,15 +1496,14 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		var workByLinkCount = [Int]()
 		var laidOutByLinkCount = [[Bool]]()
 		for linkCount in [10, 20, 40] {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			let (_, reports) = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			let (_, reports) = try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 					try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.screenBuiltAgainDeclaresValueFixture(linkCount: linkCount), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 				}
 			}
-			continuation.finish()
 			var work = 0
-			for await counted in stream where counted.step == .foldingTwoWaysParameters {
+			for counted in workTotals.recorded where counted.step == .foldingTwoWaysParameters {
 				work += counted.elementCount
 			}
 			workByLinkCount.append(work)

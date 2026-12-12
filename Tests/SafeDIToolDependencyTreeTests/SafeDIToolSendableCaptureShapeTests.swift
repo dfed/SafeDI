@@ -695,7 +695,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_foldsCapturesWithWorkLinearInRungs_whenLadderOfDiamondsSitsInCycleWhoseVariantPathsCloseApart() async throws {
 		// The graph of `run_reportsCaptureOnceForOneFunctionPerMember_whenTypeOnCycleIsReachedOnPathsThatCloseItsCycleApart`, with a ladder
 		// of diamonds between `Tray` and `Tab`: the world shares variants between paths whose cycles close apart, so the fold
@@ -750,14 +750,8 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 					""")
 				}
 			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			// Only the fold's work is kept: the run counts every step, and a stream that buffers each of them is drained
-			// in time that grows with their square.
-			let errorCount: Int = await GenerationWork.$observer.withValue(TaskLocalFunction { counted in
-				if counted.step == .foldingWorldCaptures {
-					continuation.yield(counted)
-				}
-			}) {
+			let count = GenerationWorkCount(of: [.foldingWorldCaptures])
+			let errorCount: Int = await GenerationWork.$observer.withValue(count.observer) {
 				do {
 					_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 					return 0
@@ -765,12 +759,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 					return "\(error)".components(separatedBy: "\n").count { $0.contains(": error: ") }
 				}
 			}
-			continuation.finish()
-			var work = 0
-			for await counted in stream {
-				work += counted.elementCount
-			}
-			workByRungCount[rungCount] = work
+			workByRungCount[rungCount] = count.elementCount
 			errorCounts.append(errorCount)
 		}
 		#expect(errorCounts == [1, 1])

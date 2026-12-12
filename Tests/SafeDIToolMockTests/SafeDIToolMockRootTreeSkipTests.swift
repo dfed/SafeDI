@@ -439,7 +439,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_importsModuleOfFlatParameterDefault_whenRootIsLeftUnbuilt() async throws {
 		let modules = [
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContentByFilePath: ["Service.swift": "public protocol Service {}\n"]),
@@ -970,18 +970,17 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		var filesBySharing = [Bool: [String: String]]()
 		var functionsSpelled = 0
 		for sharesMockWorlds in [true, false] {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let workTotals = GenerationWorkTotals()
 			let (files, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 				try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(sharesMockWorlds) {
 					try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: sharesMockWorlds) { filesToDelete in
-						try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await GenerationWork.$observer.withValue(workTotals.observer) {
 							try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: sharesMockWorlds ? .recordingIssues : .skipped, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
 						}
 					}
 				}
 			}
-			continuation.finish()
-			for await counted in stream where sharesMockWorlds && counted.step == .spellingFillFunction {
+			for counted in workTotals.recorded where sharesMockWorlds && counted.step == .spellingFillFunction {
 				functionsSpelled += counted.elementCount
 			}
 			// The twenty roots, and the called public mock, whose own run binds its hole from the builder its facts shape.
@@ -1061,12 +1060,12 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 				}
 				""" + roots + rootForwardingBuildersLabel], dependencies: ["Feed"]),
 			]
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let workTotals = GenerationWorkTotals()
 			let (readingStream, readingContinuation) = AsyncStream.makeStream(of: ClosedCallStatementsObservation.Reading.self)
 			let (files, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 				try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(sharesMockWorlds) {
 					try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: sharesMockWorlds) { filesToDelete in
-						try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await GenerationWork.$observer.withValue(workTotals.observer) {
 							try await ClosedCallStatementsObservation.$observer.withValue(comparesReaders ? TaskLocalFunction { readingContinuation.yield($0) } : nil) {
 								try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: sharesMockWorlds && !comparesReaders ? .recordingIssues : .skipped, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
 							}
@@ -1074,12 +1073,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 					}
 				}
 			}
-			continuation.finish()
 			readingContinuation.finish()
 			var statementsSpelled = 0
 			var familiesListed = 0
 			var buildersMade = 0
-			for await counted in stream {
+			for counted in workTotals.recorded {
 				if counted.step == .spellingFilledCallStatements {
 					statementsSpelled += counted.elementCount
 				} else if counted.step == .listingFilledFamiliesOfCalls {
@@ -1186,19 +1184,18 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 				}
 				""" + roots], dependencies: ["Feed"]),
 			]
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let workTotals = GenerationWorkTotals()
 			let (files, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 				try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(sharesMockWorlds) {
 					try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: sharesMockWorlds) { filesToDelete in
-						try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await GenerationWork.$observer.withValue(workTotals.observer) {
 							try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
 						}
 					}
 				}
 			}
-			continuation.finish()
 			var keyPlacesSpelled = 0
-			for await counted in stream where counted.step == .makingPublicMockCallKey {
+			for counted in workTotals.recorded where counted.step == .makingPublicMockCallKey {
 				keyPlacesSpelled += counted.elementCount
 			}
 			#expect(reports.filter { $0.outcome == MockRootTreeSkipReport.leftUnbuilt }.count >= rootCount)
@@ -1308,18 +1305,17 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 				}
 				"""], dependencies: ["Feed"]),
 			]
-			let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let workTotals = GenerationWorkTotals()
 			let (_, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+				try await GenerationWork.$observer.withValue(workTotals.observer) {
 					try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: sharesMockWorlds) { filesToDelete in
 						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
 					}
 				}
 			}
-			workContinuation.finish()
 			var answeringWork = 0
 			var worldDeclarationsBuilt = 0
-			for await work in workStream {
+			for work in workTotals.recorded {
 				if work.step == .answeringFilledCalls {
 					answeringWork += work.elementCount
 				} else if work.step == .buildingMockRootWorld {
@@ -2568,7 +2564,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_leavesTreesUnbuilt_whenTwoStatesOnPathsToCallBeneathCyclesEnteredAtTwoStatesDeclareLabelBeforeEnteringCycle() async throws {
 		// As above, but `B` and `C` build `tag` before `x`, so which declares it first on the paths to the call follows the
 		// path, and a closing call passes the `tag` of the state that closes, where 2.4.5 passes the first: the fold refuses
@@ -2675,7 +2671,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_leavesTreesUnbuilt_whenCycleEntryDeclaresLabelReenteredFillReceivesBeforeSteppingIntoCycle() async throws {
 		// The fill's tree enters the cycles at `E` alone, and `E` builds `tag` before `bBuilder` and `cBuilder`. 2.4.5's
 		// `eBuilder` inside `X` closes on the `E` entered before, so the fill re-entered beneath a second `X` reads the first
@@ -2782,7 +2778,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_leavesTreesUnbuilt_whenPathSetStateOnNoPathToCallDeclaresLabelBeforeClosingOnEntry() async throws {
 		// The fill's tree enters the cycles at `A` and at `B`. `C` builds `tag` before its `a`, which closes on the `A` entered
 		// before, so `C` is on no path from an entry to the call beneath `A`, yet 2.4.5's call passes `C`'s `tag` to that `A`,
@@ -2879,7 +2875,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_leavesTreesUnbuilt_whenStateOfSimpleCycleDeclaresLabelBeforeClosingOnEntry() async throws {
 		// `A` and `C` are one simple cycle, and `C` builds `tag` before its `a`, which closes on `A`: the function `A`'s
 		// closing call takes passes `C`'s `tag`, as 2.4.5 does, so the roots are left unbuilt with the trees' code.
@@ -6471,7 +6467,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_answersFilledCallInWorkLinearInLayers_whenEveryLayerHoldsTwoSelfCycles() async throws {
 		// Each layer holds two types, each with an instantiator of itself and both types of the next layer, so a path to the
 		// re-entering call at the bottom passes one of two self cycles per layer. The fold's walk once visited a state once
@@ -6574,17 +6570,16 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 				\(layers.joined(separator: "\n\n"))
 				"""], dependencies: ["Feed"]),
 			]
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let workTotals = GenerationWorkTotals()
 			try await FulfillmentFoldChecks.$comparesFoldWithWalk.withValue(layerCount <= 6) {
 				try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-					try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await GenerationWork.$observer.withValue(workTotals.observer) {
 						_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 					}
 				}
 			}
-			continuation.finish()
 			var count = 0
-			for await generationWork in stream where generationWork.step == .answeringFilledCalls {
+			for generationWork in workTotals.recorded where generationWork.step == .answeringFilledCalls {
 				count += generationWork.elementCount
 			}
 			work.append(count)
@@ -6722,18 +6717,17 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 				"""]),
 				ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + app.joined(separator: "\n\n")], dependencies: ["Feed"]),
 			]
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let workTotals = GenerationWorkTotals()
 			let (_, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 				try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: true) { filesToDelete in
-					try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await GenerationWork.$observer.withValue(workTotals.observer) {
 						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 					}
 				}
 			}
-			continuation.finish()
 			var folds = 0
 			var worldsBuilt = 0
-			for await work in stream {
+			for work in workTotals.recorded {
 				if work.step == .foldingMockRootWorldAnswers {
 					folds += work.elementCount
 				} else if work.step == .buildingMockRootWorld {
@@ -7647,7 +7641,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_leavesTreeUnbuilt_whenSeamsMockBuildsInlineAnotherModulesPublicMockWhoseModuleFulfillsNothingForItsPlace() async throws {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Badge.swift": """
@@ -8334,18 +8328,17 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			"""], dependencies: ["Base"]),
 		]
 		func worldsBuilt(sharesMockWorlds: Bool) async throws -> (worlds: Int, reports: [MockRootTreeSkipReport]) {
-			let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let workTotals = GenerationWorkTotals()
 			let (_, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+				try await GenerationWork.$observer.withValue(workTotals.observer) {
 					try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: sharesMockWorlds) { filesToDelete in
 						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete).modules["Feat"]?.generatedFiles ?? [:]
 					}
 				}
 			}
-			workContinuation.finish()
 			var worlds = 0
-			for await work in workStream where work.step == .buildingMockRootWorld {
-				worlds += 1
+			for work in workTotals.recorded where work.step == .buildingMockRootWorld {
+				worlds += work.timesRecorded
 			}
 			return (worlds, reports)
 		}
@@ -8383,16 +8376,15 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			ModuleFixture(name: "Base", packageName: "basepkg", swiftFileContentByFilePath: ["Api.swift": "public protocol Api: Sendable {}"]),
 			ModuleFixture(name: "Feat", packageName: "featpkg", swiftFileContentByFilePath: screens, dependencies: ["Base"]),
 		]
-		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		let (_, reports) = try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+		let workTotals = GenerationWorkTotals()
+		let (_, reports) = try await GenerationWork.$observer.withValue(workTotals.observer) {
 			try await observingSkipReports(leavesTreesUnbuilt: true) { filesToDelete in
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete).modules["Feat"]?.generatedFiles ?? [:]
 			}
 		}
-		workContinuation.finish()
 		var worlds = 0
-		for await work in workStream where work.step == .buildingMockRootWorld {
-			worlds += 1
+		for work in workTotals.recorded where work.step == .buildingMockRootWorld {
+			worlds += work.timesRecorded
 		}
 		#expect(reports.count == screenCount)
 		#expect(reports.allSatisfy { $0.outcome == MockRootTreeSkipReport.leftUnbuilt })
@@ -8466,18 +8458,17 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		// The worlds a run over `modules` builds, its mock roots laid out and its worlds shared, as a production run's are, and
 		// the report of each mock root, and the code it generates for `App`.
 		func worldsBuilt(of modules: [ModuleFixture]) async throws -> (worlds: Int, reports: [MockRootTreeSkipReport], appOutput: String?) {
-			let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let workTotals = GenerationWorkTotals()
 			let (outputs, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+				try await GenerationWork.$observer.withValue(workTotals.observer) {
 					try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: true) { filesToDelete in
 						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete).modules
 					}
 				}
 			}
-			workContinuation.finish()
 			var worlds = 0
-			for await work in workStream where work.step == .buildingMockRootWorld {
-				worlds += 1
+			for work in workTotals.recorded where work.step == .buildingMockRootWorld {
+				worlds += work.timesRecorded
 			}
 			return (worlds, reports, outputs["App"]?.generatedFiles["App.swift"])
 		}
@@ -8851,17 +8842,16 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			\(fulfillers)
 			"""], dependencies: ["Feed"]),
 		]
-		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: true) { filesToDelete in
 					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
 				}
 			}
 		}
-		workContinuation.finish()
 		var workByStep = [GenerationWork.Step: Int]()
-		for await work in workStream {
+		for work in workTotals.recorded {
 			workByStep[work.step, default: 0] += work.elementCount
 		}
 		return workByStep
@@ -8928,15 +8918,14 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			}
 			"""], dependencies: ["Feed"]),
 		]
-		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		let (_, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: true) { filesToDelete in
 					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
 				}
 			}
 		}
-		workContinuation.finish()
 		var made = 0
 		var missing = 0
 		var dispatchersMade = 0
@@ -8948,7 +8937,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		var rebuiltTopGraphInputs = 0
 		var standingInForWorldsNotAdded = 0
 		var topGraphsHandedOut = 0
-		for await work in workStream {
+		for work in workTotals.recorded {
 			if work.step == .makingRecordFacts {
 				made += work.elementCount
 			} else if work.step == .makingRecordFactsMissingFromModule {
@@ -9106,19 +9095,18 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			}
 			""" + roots.joined()], dependencies: ["Feed"]),
 		]
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		let (files, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(sharesMockWorlds) {
 				try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: sharesMockWorlds) { filesToDelete in
-					try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await GenerationWork.$observer.withValue(workTotals.observer) {
 						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: sharesMockWorlds ? .recordingIssues : .skipped, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
 					}
 				}
 			}
 		}
-		continuation.finish()
 		var recordsMade = 0
-		for await counted in stream {
+		for counted in workTotals.recorded {
 			if counted.step == .makingFilledCallPlaceRecord {
 				recordsMade += counted.elementCount
 			}
