@@ -3251,7 +3251,9 @@ struct NodeRecords: Sendable {
 					// one above. Any other such mate is made again, as before.
 					let takenByBody = Set(parametersOfCall(of: parent).map(\.property.label))
 					let builtByBody = Set(world.edges(from: parentDeclaration))
-					let labelsBuiltByBody = Set(builtByBody.compactMap { world.property(of: $0)?.label })
+					// A loop's builder the body builds is no such label: the loop hands each lap its builders, which a mate made again
+					// here reads as today's tree does (a `T4` whose `t5Builder` a self-building `T5` builds, graph fuzzer seed 8542082).
+					let labelsBuiltByBody = Set(builtByBody.compactMap { world.property(of: $0)?.label }).subtracting(loopMemberLabels())
 					func readsLabelBuiltByBody(_ mate: DeclarationID) -> Bool {
 						cycleVariantsByConcreteType[world.scope(of: mate).instantiable.concreteInstantiable]?.first.map { twoWaysParameters(of: $0).contains { labelsBuiltByBody.contains($0.property.label) } } ?? false
 					}

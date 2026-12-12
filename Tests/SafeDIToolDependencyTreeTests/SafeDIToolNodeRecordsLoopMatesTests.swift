@@ -403,6 +403,29 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesMateAgainReadingLoopsBuilder_whenBodyBuildingItsOwnLoopsBuilderMakesMateAgainThatReadsIt() async throws {
+		// `T2` builds `t2Builder`, its own loop's builder, and `T3` beneath it makes `T0` again, which reads `t2Builder` only if
+		// available. A loop's builder is handed to each lap by the loop, so the mate made again in `T2`'s body reads it there,
+		// as 2.4.5's tree does, and is not left to the caller as a `badge` the body builds would be.
+		let fixtureFiles = ["Root.swift": Self.mateReadingBodysLoopBuilderFixture]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let generatedFiles = try #require(output.generatedFiles)
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + Self.mateReadingBodysLoopBuilderText)
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": generatedFileHeader + Self.mateReadingBodysLoopBuilderTreeText]) { $1 }),
+			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		for difference in comparison.differences {
+			Issue.record("The records' code builds other values than 2.4.6's for \(difference)\n\(comparison.report)")
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -1082,6 +1105,162 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 
 	/// A root that builds `T1` and `T2`, whose `T4` builder builds `T2` again and whose `T6` builds a `T5` receiving the
 	/// root's `t1` and `T2`'s `t4Builder`, beside a `T0` builder that receives itself.
+	private static let mateReadingBodysLoopBuilderFixture = """
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(t2Builder: Instantiator<T2>, t0Builder: Instantiator<T0>, anyT5Builder: ErasedInstantiator<(), AnyT5>) {
+			self.t2Builder = t2Builder; self.t0Builder = t0Builder; self.anyT5Builder = anyT5Builder
+		}
+		@Instantiated let t2Builder: Instantiator<T2>
+		@Instantiated let t0Builder: Instantiator<T0>
+		@Instantiated(fulfilledByType: "T5", erasedToConcreteExistential: true) let anyT5Builder: ErasedInstantiator<(), AnyT5>
+	}
+
+	@Instantiable
+	public final class T0: Instantiable {
+		public init(t3: T3?, t5Builder: Instantiator<T5>, t2Builder: Instantiator<T2>?) {
+			self.t3 = t3; self.t5Builder = t5Builder; self.t2Builder = t2Builder
+		}
+		@Forwarded let t3: T3?
+		@Instantiated let t5Builder: Instantiator<T5>
+		@Received(onlyIfAvailable: true) let t2Builder: Instantiator<T2>?
+	}
+
+	@Instantiable
+	public final class T2: Instantiable {
+		public init(t2Builder: Instantiator<T2>, t3Builder: Instantiator<T3>) { self.t2Builder = t2Builder; self.t3Builder = t3Builder }
+		@Instantiated let t2Builder: Instantiator<T2>
+		@Instantiated let t3Builder: Instantiator<T3>
+	}
+
+	@Instantiable
+	public final class T3: Instantiable {
+		public init(t0BuilderAlias: Instantiator<T0>?) { self.t0BuilderAlias = t0BuilderAlias }
+		@Received(fulfilledByDependencyNamed: "t0Builder", ofType: Instantiator<T0>.self, onlyIfAvailable: true) let t0BuilderAlias: Instantiator<T0>?
+	}
+
+	@Instantiable
+	public final class T5: Instantiable {
+		public init(t0Builder: Instantiator<T0>) { self.t0Builder = t0Builder }
+		@Instantiated let t0Builder: Instantiator<T0>
+	}
+
+	public final class AnyT5 {
+		public init(_ value: T5) {}
+	}
+
+	"""
+
+	private static let mateReadingBodysLoopBuilderText = """
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_t2Builder_received() -> T2 {
+	            let t0Builder = Instantiator<T0> {
+	                __safeDI_t0Builder_received(t3: $0)
+	            }
+	            return __safeDI_t2Builder(t0Builder: t0Builder)
+	        }
+	        func __safeDI_t2Builder(t0Builder: Instantiator<T0>) -> T2 {
+	            let t2Builder = Instantiator<T2>(__safeDI_t2Builder_received)
+	            let t3Builder = Instantiator<T3> {
+	                __safeDI_t3Builder(t0Builder: t0Builder)
+	            }
+	            return T2(t2Builder: t2Builder, t3Builder: t3Builder)
+	        }
+	        func __safeDI_t0Builder_received(t3: T3?) -> T0 {
+	            let t2Builder = Instantiator<T2>(__safeDI_t2Builder_received)
+	            return __safeDI_t0Builder(t3: t3, t2Builder: t2Builder)
+	        }
+	        func __safeDI_t0Builder(t3: T3?, t2Builder: Instantiator<T2>) -> T0 {
+	            let t5Builder = Instantiator<T5>(__safeDI_t5Builder)
+	            return T0(t3: t3, t5Builder: t5Builder, t2Builder: t2Builder)
+	        }
+	        func __safeDI_t5Builder() -> T5 {
+	            let t0Builder = Instantiator<T0> {
+	                __safeDI_t0Builder_received(t3: $0)
+	            }
+	            return T5(t0Builder: t0Builder)
+	        }
+	        func __safeDI_t3Builder(t0Builder: Instantiator<T0>) -> T3 {
+	            let t0BuilderAlias: Instantiator<T0>? = t0Builder // Declared as T3.t0BuilderAlias
+	            return T3(t0BuilderAlias: t0BuilderAlias)
+	        }
+	        let t2Builder = Instantiator<T2>(__safeDI_t2Builder_received)
+	        let t0Builder = Instantiator<T0> {
+	            __safeDI_t0Builder_received(t3: $0)
+	        }
+	        func __safeDI_t0Builder_(t3: T3?, t2Builder: Instantiator<T2>?) -> T0 {
+	            let t5Builder = Instantiator<T5>(__safeDI_t5Builder)
+	            return T0(t3: t3, t5Builder: t5Builder, t2Builder: t2Builder)
+	        }
+	        func __safeDI_anyT5Builder() -> T5 {
+	            let t0Builder = Instantiator<T0> {
+	                __safeDI_t0Builder_(t3: $0, t2Builder: t2Builder)
+	            }
+	            return T5(t0Builder: t0Builder)
+	        }
+	        let anyT5Builder = ErasedInstantiator<(), AnyT5> {
+	            AnyT5(__safeDI_anyT5Builder())
+	        }
+	        self.init(t2Builder: t2Builder, t0Builder: t0Builder, anyT5Builder: anyT5Builder)
+	    }
+	}
+	"""
+
+	private static let mateReadingBodysLoopBuilderTreeText = """
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_t2Builder() -> T2 {
+	            let t0Builder = Instantiator<T0> {
+	                __safeDI_t0Builder(t3: $0)
+	            }
+	            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+	            func __safeDI_t3Builder() -> T3 {
+	                let t0BuilderAlias: Instantiator<T0>? = t0Builder // Declared as T3.t0BuilderAlias
+	                return T3(t0BuilderAlias: t0BuilderAlias)
+	            }
+	            let t3Builder = Instantiator<T3>(__safeDI_t3Builder)
+	            return T2(t2Builder: t2Builder, t3Builder: t3Builder)
+	        }
+	        let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+	        func __safeDI_t0Builder(t3: T3?) -> T0 {
+	            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+	            func __safeDI_t5Builder() -> T5 {
+	                let t0Builder = Instantiator<T0> {
+	                    __safeDI_t0Builder(t3: $0)
+	                }
+	                return T5(t0Builder: t0Builder)
+	            }
+	            let t5Builder = Instantiator<T5>(__safeDI_t5Builder)
+	            return T0(t3: t3, t5Builder: t5Builder, t2Builder: t2Builder)
+	        }
+	        let t0Builder = Instantiator<T0> {
+	            __safeDI_t0Builder(t3: $0)
+	        }
+	        func __safeDI_anyT5Builder() -> T5 {
+	            func __safeDI_t0Builder(t3: T3?) -> T0 {
+	                func __safeDI_t5Builder() -> T5 {
+	                    let t0Builder = Instantiator<T0> {
+	                        __safeDI_t0Builder(t3: $0)
+	                    }
+	                    return T5(t0Builder: t0Builder)
+	                }
+	                let t5Builder = Instantiator<T5>(__safeDI_t5Builder)
+	                return T0(t3: t3, t5Builder: t5Builder, t2Builder: t2Builder)
+	            }
+	            let t0Builder = Instantiator<T0> {
+	                __safeDI_t0Builder(t3: $0)
+	            }
+	            return T5(t0Builder: t0Builder)
+	        }
+	        let anyT5Builder = ErasedInstantiator<(), AnyT5> {
+	            AnyT5(__safeDI_anyT5Builder())
+	        }
+	        self.init(t2Builder: t2Builder, t0Builder: t0Builder, anyT5Builder: anyT5Builder)
+	    }
+	}
+	"""
+
 	private static let builderDeclaredAfterCalleeFixture = """
 	@Instantiable(isRoot: true)
 	public final class Root: Instantiable {
