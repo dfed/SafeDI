@@ -3410,6 +3410,100 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresTheBuilderEveryReceivedFunctionCalls_whenATypeReceivesAValueItsLoopsOwnerBuildsBesideTheLoop() async throws {
+		// `Hub` builds a `Gadget` and a loop of builders, `Panel` and `Badge`: `Panel` builds a `Hub` again and receives
+		// `badgeBuilder`, and `Badge` receives `gadget` and, only if available, `panelBuilder`. The loop is built again in
+		// each `Hub` a `Panel` builds, each build reading that `Hub`'s `gadget`. The `Panel` function that every
+		// `_received` function calls is declared beside them, so the root compiles, as 2.4.5's does; it did not, calling a
+		// `Panel` function it never declared. Each `Badge` reads the `gadget` 2.4.5's reads. Where the spelling differs from
+		// 2.4.5's: the inner `Hub` and its loop are declared beside the outer loop rather than inside the `Panel` function,
+		// and take the `gadget` as a parameter.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable
+			public final class Hub: Instantiable, Sendable {
+				public init(gadget: Gadget, panelBuilder: SendableInstantiator<Panel>, badgeBuilder: SendableInstantiator<Badge>) { self.gadget = gadget; self.panelBuilder = panelBuilder; self.badgeBuilder = badgeBuilder }
+				@Instantiated let gadget: Gadget
+				@Instantiated let panelBuilder: SendableInstantiator<Panel>
+				@Instantiated let badgeBuilder: SendableInstantiator<Badge>
+			}
+			@Instantiable
+			public final class Panel: Instantiable, Sendable {
+				public init(hubBuilder: SendableInstantiator<Hub>, badgeBuilder: SendableInstantiator<Badge>) { self.hubBuilder = hubBuilder; self.badgeBuilder = badgeBuilder }
+				@Instantiated let hubBuilder: SendableInstantiator<Hub>
+				@Received let badgeBuilder: SendableInstantiator<Badge>
+			}
+			@Instantiable
+			public final class Badge: Instantiable, Sendable {
+				public init(panelBuilder: SendableInstantiator<Panel>?, gadget: Gadget) { self.panelBuilder = panelBuilder; self.gadget = gadget }
+				@Received(onlyIfAvailable: true) let panelBuilder: SendableInstantiator<Panel>?
+				@Received let gadget: Gadget
+			}
+			@Instantiable
+			public final class Gadget: Instantiable, Sendable {
+				public init() {  }
+			}
+			@Instantiable(isRoot: true)
+			public final class App: Instantiable, Sendable {
+				public init(hub: Hub) { self.hub = hub }
+				@Instantiated let hub: Hub
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == [
+			"App+SafeDI.swift": generatedFileHeader + """
+			extension App {
+			    public convenience init() {
+			        func __safeDI_hub() -> Hub {
+			            let gadget = Gadget()
+			            @Sendable nonisolated func __safeDI_panelBuilder(badgeBuilder: SendableInstantiator<Badge>) -> Panel {
+			                let hubBuilder = SendableInstantiator<Hub>(__safeDI_hubBuilder)
+			                return Panel(hubBuilder: hubBuilder, badgeBuilder: badgeBuilder)
+			            }
+			            @Sendable nonisolated func __safeDI_hubBuilder() -> Hub {
+			                let gadget = Gadget()
+			                let panelBuilder = SendableInstantiator<Panel> {
+			                    __safeDI_panelBuilder_received(gadget: gadget)
+			                }
+			                let badgeBuilder = SendableInstantiator<Badge> {
+			                    __safeDI_badgeBuilder(gadget: gadget)
+			                }
+			                return Hub(gadget: gadget, panelBuilder: panelBuilder, badgeBuilder: badgeBuilder)
+			            }
+			            @Sendable nonisolated func __safeDI_panelBuilder_received(gadget: Gadget) -> Panel {
+			                let badgeBuilder = SendableInstantiator<Badge> {
+			                    __safeDI_badgeBuilder(gadget: gadget)
+			                }
+			                return __safeDI_panelBuilder(badgeBuilder: badgeBuilder)
+			            }
+			            @Sendable nonisolated func __safeDI_badgeBuilder(gadget: Gadget) -> Badge {
+			                let panelBuilder = SendableInstantiator<Panel> {
+			                    __safeDI_panelBuilder_received(gadget: gadget)
+			                }
+			                return Badge(panelBuilder: panelBuilder, gadget: gadget)
+			            }
+			            @Sendable nonisolated func __safeDI_panelBuilder_received_() -> Panel {
+			                let badgeBuilder = SendableInstantiator<Badge>(__safeDI_badgeBuilder_)
+			                return __safeDI_panelBuilder(badgeBuilder: badgeBuilder)
+			            }
+			            let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder_received_)
+			            @Sendable nonisolated func __safeDI_badgeBuilder_() -> Badge {
+			                let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder_received_)
+			                return Badge(panelBuilder: panelBuilder, gadget: gadget)
+			            }
+			            let badgeBuilder = SendableInstantiator<Badge>(__safeDI_badgeBuilder_)
+			            return Hub(gadget: gadget, panelBuilder: panelBuilder, badgeBuilder: badgeBuilder)
+			        }
+			        let hub: Hub = __safeDI_hub()
+			        self.init(hub: hub)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_makesTheSameMatesAgain_whenRootBuildingALoopMembersTypeUnderTwoLabelsIsRenamed() async throws {
 		// Which call makes a mate again follows from the graph, not from names: renamed so that every name sorts the other
 		// way, the root's code is the same code under the new names.
