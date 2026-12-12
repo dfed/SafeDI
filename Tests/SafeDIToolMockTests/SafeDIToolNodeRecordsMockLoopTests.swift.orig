@@ -480,15 +480,14 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			"""
 		}
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 			}
 		}
-		continuation.finish()
 		var walks = [Int]()
-		for await counted in stream where counted.step == .findingMockLoopLevelsBeneathEveryPlace {
+		for counted in workTotals.recorded where counted.step == .findingMockLoopLevelsBeneathEveryPlace {
 			walks.append(counted.elementCount)
 		}
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
@@ -9758,15 +9757,14 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// The nodes `generate` asks of whether a sibling makes them again (`GenerationWork.Step.findingMockLoopMembers`),
 	/// laying out mock roots from node records.
 	private static func loopMembersFoundByWalkingParents(fixture: [String], filesToDelete: inout [URL]) async throws -> Int {
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		_ = try await layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 			}
 		}
-		continuation.finish()
 		var found = 0
-		for await counted in stream where counted.step == .findingMockLoopMembers {
+		for counted in workTotals.recorded where counted.step == .findingMockLoopMembers {
 			found += counted.elementCount
 		}
 		return found

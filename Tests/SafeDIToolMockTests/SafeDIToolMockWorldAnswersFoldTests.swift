@@ -210,13 +210,12 @@ struct SafeDIToolMockWorldAnswersFoldTests: ~Copyable {
 				}
 				""")
 			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
-			continuation.finish()
 			var count = 0
-			for await work in stream where work.step == .foldingMockRootWorldAnswers {
+			for work in workTotals.recorded where work.step == .foldingMockRootWorldAnswers {
 				count += work.elementCount
 			}
 			opened.append(count)
@@ -263,13 +262,12 @@ struct SafeDIToolMockWorldAnswersFoldTests: ~Copyable {
 				""")
 				fixture.append(Self.leaf(named: "Service\(index)"))
 			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
-			continuation.finish()
 			var count = 0
-			for await work in stream where work.step == .foldingMockRootWorldAnswers {
+			for work in workTotals.recorded where work.step == .foldingMockRootWorldAnswers {
 				count += work.elementCount
 			}
 			folds.append(count)

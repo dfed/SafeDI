@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import Synchronization
 import Testing
 @testable import SafeDICore
 @testable import SafeDIToolLibrary
@@ -45,7 +46,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	// MARK: Tests
 
 	@Test(arguments: MultiModuleIntegration.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlan_readsPlanFromWorld_whenAnotherModuleComputesPlanOfPublicMockThatBuildsOnlyTypes(integration: MultiModuleIntegration) async throws {
 		// `Service`'s initializer is internal, so `Root`'s mock calls `Service`'s public mock, whose tree builds `Client` alone:
 		// the plan is read from the root's world, with no tree.
@@ -121,7 +122,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlan_readsBuildersFromFacts_whenPublicMocksRootHoldsHole(integration: MultiModuleIntegration) async throws {
 		// Nothing `Services` sees fulfills `Api`, so `Service`'s public mock takes a builder for its hole, on its root: the
 		// plan is read from its world, and the builder from its facts, as the tree shapes it.
@@ -215,7 +216,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlan_namesPlanFromWorld_whenPublicMocksTreeCallsAnotherModulesPublicMock(integration: MultiModuleIntegration) async throws {
 		// `Services` cannot call `Client`'s internal initializer, so `Service`'s public mock calls `Client`'s, a call that fills
 		// no builder and passes none up, whose plan's calls the world gives (`PublicMockPlanCalls`): `Service`'s plan is read
@@ -303,7 +304,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlan_readsPlanFromWorld_whenPublicMocksTreeCallsPublicMockThatReceivesValueOnlyIfAvailable(integration: MultiModuleIntegration) async throws {
 		// `Client`'s public mock takes `theme` only if available, which `Service`'s call of it passes: the world reads what a
 		// call passes only if available, so `Service`'s plan is read from its world, as a leaf call's is.
@@ -398,7 +399,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlan_namesPlanFromWorld_whenPublicMocksTreeCallsPublicMockThatReceivesValueOnlyIfAvailableBesideSendableWrapper(integration: MultiModuleIntegration) async throws {
 		// `Client`'s public mock takes `theme` only if available, and `Service`'s tree holds a `SendableInstantiator`, inside
 		// whose `@Sendable` function a call may read it: the world names the calls that omit `theme`, as the module's own run
@@ -501,7 +502,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlan_namesPlanFromWorld_whenSendableInstantiatorIsOnCycleNoReadOfPathReaches(integration: MultiModuleIntegration) async throws {
 		// `Service`'s tree builds `B` in a `SendableInstantiator` on the cycle through `A`. No name that reads which path
 		// reached a declaration is in the world (`MockTreeNamesFromWorld.Refusal.sendableCycle`), so the world names the
@@ -591,7 +592,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlans_makeOneRecordFactsStorePerModuleWhosePlansAreComputed_whenMockRootsCallingThemGrow(integration: MultiModuleIntegration) async throws {
 		// One, two and four mock roots in `App`, each calling the public mocks of `Service` and `Widget`, declared in two other
 		// modules: `App`'s run computes each module's plans once, in one store of record facts, however many roots call them.
@@ -626,7 +627,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlan_namesPlanFromWorld_whenSendableInstantiatorOnCycleIsAboveDependencyNoHoleCanBuild(integration: MultiModuleIntegration) async throws {
 		// `Service`'s tree builds `B` in a `SendableInstantiator` on the cycle through `A`, and `B` instantiates a closure only
 		// if available, which nothing fulfills and whose spelling no hole can build (`canBeHole`), so the tree binds it to
@@ -732,7 +733,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlan_readsBuildersFromFacts_whenHoleIsDeepInChildsTree(integration: MultiModuleIntegration) async throws {
 		// `Child`, which `Service` builds, instantiates `Api`, which nothing `Services` sees fulfills: the site is beneath the
 		// root, on `Child`'s level, and the facts read its builder.
@@ -829,7 +830,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlan_readsBuildersFromFacts_whenFillReadsValueOfRootLevel(integration: MultiModuleIntegration) async throws {
 		// `Service` receives `token`, which its mock promotes to its root, and `LiveApi`, which fills `Service`'s hole in `App`,
 		// receives it: the place's payload carries the root level's `token`, which the facts read as the tree does.
@@ -956,7 +957,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlan_readsBuildersNamedApartFromFacts_whenPromotedParameterTakesBuildersLabel(integration: MultiModuleIntegration) async throws {
 		// `Service` receives a `Gizmo` labeled `apiBuilder`, which its mock promotes and takes as `apiBuilder: Gizmo? = nil`:
 		// the builder of the hole, shaped first as `apiBuilder`, is named apart from that parameter, as the tree names it.
@@ -1071,7 +1072,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlan_readsBuildersFromFacts_whenHoleIsBesideCycle(integration: MultiModuleIntegration) async throws {
 		// `Service`'s tree closes the cycle through `A` and `B` beside its hole, whose site the facts read beside a cycle as the
 		// tree does: the plan's builders are read from the root's world with no tree.
@@ -1176,7 +1177,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlan_readsBuildersFromFacts_whenHoleIsBesideTypeThatReceivesInstantiator(integration: MultiModuleIntegration) async throws {
 		// `User` receives the `Instantiator<Child>` `Service` builds beside its hole: the facts read the hole's site there as the
 		// tree does, so the plan's builders are read from the root's world with no tree.
@@ -1279,7 +1280,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlan_readsBuildersFromFacts_whenBuilderClosesCycleBackToHolesOwner(integration: MultiModuleIntegration) async throws {
 		// `Part`’s `stepBuilder` builds a `Step` whose `partBuilder` closes the cycle back on `Part`, which holds the hole
 		// `api`: the tree carries the hole’s place through those builders, and the facts read it there as the tree does, so
@@ -1394,7 +1395,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlan_readsBuildersFromFacts_whenHoleSitsInLoopMemberEveryReceiverReceivesOnlyIfAvailable(integration: MultiModuleIntegration) async throws {
 		// `A`, which holds the hole `api`, receives `bBuilder` only if available, and `B` receives `aBuilder`: inside `Flow`’s
 		// loop the hole’s builder takes `bBuilder` in the optional form the tree gives `A`’s level, which the facts read from
@@ -1546,7 +1547,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlan_namesPlanFromWorld_whenHoleIsBesideCallOfAnotherModulesPublicMock(integration: MultiModuleIntegration) async throws {
 		// `Service`'s tree calls `Client`'s public mock beside its hole, a call that passes no builder up and fills none: the
 		// calls piece reads it, so the holes piece is asked, and the plan is named from the root's world.
@@ -1647,7 +1648,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlan_namesPlanFromWorld_whenPublicMocksTreeFillsPlaceOfAnotherModulesPublicMock(integration: MultiModuleIntegration) async throws {
 		// `Service`'s tree calls `Client`'s public mock and fills its place with `Services`' `LiveApi`: the calls piece reads
 		// the call, and the fills piece reads the fill, so its plan is named from its world.
@@ -1720,7 +1721,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlan_namesPlanFromWorld_whenPublicMocksTreePassesUpPlaceOfAnotherModulesPublicMock(integration: MultiModuleIntegration) async throws {
 		// `Services` sees nothing that fills `Client`'s place, so `Service`'s call of `Client`'s public mock passes it up to a
 		// builder of `Service`'s own, which the holes piece reads beside `Service`'s own sites, so the plan is named from its world.
@@ -1879,7 +1880,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlan_namesPlanFromWorld_whenPublicMocksTreeCallsPublicMockBeneathCycle(integration: MultiModuleIntegration) async throws {
 		// `Service`'s tree builds `LoopA` and `LoopB`, each through a builder of the other, and `LoopB` calls `Client`'s public
 		// mock, beside `Service`'s hole: the call passes no builder up, so it presents nothing beneath the cycle either, the
@@ -2188,16 +2189,17 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	/// Runs `generate` over `modules` under `integration`, where every module computes the plan of each public mock its mocks
 	/// call: module info's stored plans are dropped, and the SwiftPM plugin's flow stores none.
 	private mutating func planReads(of modules: [ModuleFixture], integration: MultiModuleIntegration) async throws -> PlanReads {
-		let (namingStream, namingContinuation) = AsyncStream.makeStream(of: String.self)
-		let (storeStream, storeContinuation) = AsyncStream.makeStream(of: Int.self)
+		// One atomic count per module a run can name, known before the run; a run naming another module counts under
+		// `unlistedModule`, which then shows in the list the test compares.
+		let unlistedModule = "<a module the fixtures do not name>"
+		let namingCounts = Dictionary(uniqueKeysWithValues: (modules.map(\.name) + ["", unlistedModule]).map { ($0, ElementCount()) })
+		let storeCount = ElementCount()
 		var output: MultiModuleTestOutput?
 		try await GenerationWork.$observer.withValue(TaskLocalFunction { work in
 			if work.step == .namingMockRoots, let run = GenerationLayerObservation.runOfOtherModulesGenerator {
-				for _ in 0..<work.elementCount {
-					namingContinuation.yield(run.moduleName ?? "")
-				}
+				(namingCounts[run.moduleName ?? ""] ?? namingCounts[unlistedModule])?.elements.add(work.elementCount, ordering: .relaxed)
 			} else if work.step == .makingRecordFactsStoreOfARun {
-				storeContinuation.yield(work.elementCount)
+				storeCount.elements.add(work.elementCount, ordering: .relaxed)
 			}
 		}) {
 			output = try await executeSafeDIToolMultiModuleTest(
@@ -2208,16 +2210,16 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		namingContinuation.finish()
-		storeContinuation.finish()
 		var plansNamedFromWorld = [String]()
-		for await run in namingStream {
-			plansNamedFromWorld.append(run)
+		for (moduleName, count) in namingCounts {
+			plansNamedFromWorld += Array(repeating: moduleName, count: count.elements.load(ordering: .sequentiallyConsistent))
 		}
-		var recordFactsStoresMade = 0
-		for await storeCount in storeStream {
-			recordFactsStoresMade += storeCount
-		}
-		return PlanReads(appFiles: output?.modules["App"]?.generatedFiles ?? [:], plansNamedFromWorld: plansNamedFromWorld.sorted(), recordFactsStoresMade: recordFactsStoresMade)
+		return PlanReads(appFiles: output?.modules["App"]?.generatedFiles ?? [:], plansNamedFromWorld: plansNamedFromWorld.sorted(), recordFactsStoresMade: storeCount.elements.load(ordering: .sequentiallyConsistent))
 	}
+}
+
+/// Elements a step counted, added as they are recorded, with no stream and no lock (see `GenerationWorkCount`).
+@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+private final class ElementCount: Sendable {
+	let elements = Atomic<Int>(0)
 }

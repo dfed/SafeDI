@@ -4664,33 +4664,26 @@ struct SafeDIToolQueryTests: ~Copyable {
 	/// record facts it made (`makingRecordFacts`), and the stores of record facts its runs made (`makingRecordFactsStoreOfARun`).
 	private static func treeReads(_ body: () async throws -> Void) async throws -> (fallbacks: [String], builtNodeCounts: [Int], recordFactsMade: Int, recordFactsStoresMade: Int) {
 		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
-		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workLog = GenerationWorkLog(of: [.readingMockRootBuiltNodes])
+		let recordFactsCount = GenerationWorkCount(of: [.makingRecordFacts])
+		let storesCount = GenerationWorkCount(of: [.makingRecordFactsStoreOfARun])
 		try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
 			fallbackContinuation.yield("\(root): \(fallback.kind)" + (fallback.reason.isEmpty ? "" : " (\(fallback.reason))"))
 		}) {
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { work in
+				workLog.observer.function(work)
+				recordFactsCount.observer.function(work)
+				storesCount.observer.function(work)
+			}) {
 				try await body()
 			}
 		}
 		fallbackContinuation.finish()
-		workContinuation.finish()
 		var fallbacks = [String]()
 		for await fallback in fallbackStream {
 			fallbacks.append(fallback)
 		}
-		var builtNodeCounts = [Int]()
-		var recordFactsMade = 0
-		var recordFactsStoresMade = 0
-		for await work in workStream {
-			if work.step == .readingMockRootBuiltNodes {
-				builtNodeCounts.append(work.elementCount)
-			} else if work.step == .makingRecordFacts {
-				recordFactsMade += work.elementCount
-			} else if work.step == .makingRecordFactsStoreOfARun {
-				recordFactsStoresMade += work.elementCount
-			}
-		}
-		return (fallbacks, builtNodeCounts, recordFactsMade, recordFactsStoresMade)
+		return (fallbacks, workLog.recorded.map(\.elementCount), recordFactsCount.elementCount, storesCount.elementCount)
 	}
 
 	/// A new directory for one module's fixtures, removed when the test ends.
