@@ -1050,10 +1050,8 @@ struct FilledCallRecordsMemo {
 	mutating func publicMockRecords(of call: DeclarationID, variant: VariantID, placedAt sitePath: [Property]? = nil, in world: some NodeRecordWholeWorldFacts) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
 		if let sitePath, let publicMockRootHoles, let structsRead = otherStructsRead(by: call, variant: variant, at: sitePath, in: world, mockRootHoles: publicMockRootHoles) {
 			let key = PublicMockCallReadingStructs(variant: variant, structsRead: structsRead)
-			if let records = publicMockRecordsByStructsRead[key] {
-				return records
-			}
-			let records = world.publicMockFilledCallRecords(of: call, variant: variant, seamTree: seamTree, mockRootHoles: publicMockRootHoles, callPath: sitePath, callerSources: &callerSources, publicMockCalls: &publicMockCalls)
+			// A path that reads a set another path read takes that set's records.
+			let records = publicMockRecordsByStructsRead[key] ?? world.publicMockFilledCallRecords(of: call, variant: variant, seamTree: seamTree, mockRootHoles: publicMockRootHoles, callPath: sitePath, callerSources: &callerSources, publicMockCalls: &publicMockCalls)
 			publicMockRecordsByStructsRead[key] = records
 			if case let .success(records) = records {
 				keepFillsCallingInnerScopesWithForwardedValue(records.fills, reachedAs: variant)

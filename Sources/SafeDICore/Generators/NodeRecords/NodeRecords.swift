@@ -4848,31 +4848,24 @@ extension NodeRecords {
 	/// (`BuiltPlaceRecord.wrapperValueTriedFirst`), and a constant's construction drops the alternative that reads it, its
 	/// first (`mockConstructionRecord`).
 	static func withoutPromotedValue(_ record: PlaceRecord) -> PlaceRecord {
-		switch record {
-		case let .built(built):
+		if case let .built(built) = record {
 			return .built(withoutPromotedValue(built))
-		case let .alias(alias):
-			// A call written in place builds its node in its own function, whose construction is the call's record.
-			guard let call = alias.call, call.record.wrapperValueTriedFirst != nil else { return record }
-			var withoutValue = alias
-			withoutValue.call = InPlaceCall(record: withoutPromotedValue(call.record), statementsBeforeLeadingStatement: call.statementsBeforeLeadingStatement, statementsAfterLeadingStatement: call.statementsAfterLeadingStatement)
-			return .alias(withoutValue)
-		case .closer:
-			return record
 		}
+		// A call written in place builds its node in its own function, whose construction is the call's record.
+		guard case let .alias(alias) = record, let call = alias.call, call.record.wrapperValueTriedFirst != nil else { return record }
+		var withoutValue = alias
+		withoutValue.call = InPlaceCall(record: withoutPromotedValue(call.record), statementsBeforeLeadingStatement: call.statementsBeforeLeadingStatement, statementsAfterLeadingStatement: call.statementsAfterLeadingStatement)
+		return .alias(withoutValue)
 	}
 
 	/// Whether `record` reads the value `mock()` takes for its node first: its binding, or that of the call it writes in
 	/// place (`BuiltPlaceRecord.wrapperValueTriedFirst`).
 	static func triesPromotedValueFirst(_ record: PlaceRecord) -> Bool {
-		switch record {
-		case let .built(built):
-			built.wrapperValueTriedFirst != nil
-		case let .alias(alias):
-			alias.call?.record.wrapperValueTriedFirst != nil
-		case .closer:
-			false
+		if case let .alias(alias) = record {
+			return alias.call?.record.wrapperValueTriedFirst != nil
 		}
+		guard case let .built(built) = record else { return false }
+		return built.wrapperValueTriedFirst != nil
 	}
 
 	private static func withoutPromotedValue(_ built: BuiltPlaceRecord) -> BuiltPlaceRecord {
