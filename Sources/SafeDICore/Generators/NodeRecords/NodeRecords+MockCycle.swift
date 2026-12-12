@@ -590,9 +590,9 @@ extension NodeRecords {
 				// expression is ambiguous without a type annotation"). There the `nil` takes the parameter's type.
 				let parentHoldsSendableOverrides = !built.isSendable && world.mockRootNames.sendableConfigurationTypeNames.contains(world.scope(of: parent).instantiable.concreteInstantiable.asSource)
 				built.passedArguments = built.passedArguments.map { argument in
-					// A loop member's local, bound with the loop's other locals ahead of its `@Sendable` function, reads `nil` there
-					// itself, as the function cannot capture the places.
-					argument.parameterName == ReservedName.mockOverridesParameterName && !(bindsLoopOverridesLocalAhead && built.isSendable)
+					// A loop member's local, bound with the loop's other locals ahead of its `@Sendable` function or of the closure
+					// sent to an actor's initializer, reads `nil` there itself, as neither can capture the places.
+					argument.parameterName == ReservedName.mockOverridesParameterName && !bindsLoopOverridesLocalAhead
 						? PassedArgument(
 							parameterName: argument.parameterName,
 							type: argument.type,
