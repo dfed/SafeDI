@@ -104,7 +104,9 @@ struct SafeDIToolGraphFuzzerFixedDefectRollsTests {
 						try? FileManager.default.removeItem(at: file)
 					} }
 					let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, filesToDelete: &filesToDelete)
-					if output.mockFiles.values.contains(where: { $0.contains("extension \(prefix)\(root) {") }) {
+					// The root's own file, the one file declaring it, holds its mock.
+					let rootFileNames = files.filter { $0.value.contains("class \(prefix)\(root):") }.keys
+					if rootFileNames.count == 1, let rootFileName = rootFileNames.first, output.mockFiles[rootFileName.replacingOccurrences(of: ".swift", with: "+SafeDIMock.swift")] != nil {
 						acceptedByShape[shape, default: 0] += 1
 					}
 				}
