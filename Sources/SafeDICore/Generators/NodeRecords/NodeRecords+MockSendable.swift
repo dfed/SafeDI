@@ -234,9 +234,14 @@ extension NodeRecords {
 	private static func readsOverridesOfChildCapturingLocal(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
 		let answers = world.parentChainAnswers
 		guard answers.isEmpty else { return answers[Int(declaration)].readsOverridesOfChildCapturingLocal }
-		GenerationWork.record(1, by: .readingOverridesLocalParentChain)
-		guard let parent = overridesLocalChainParent(of: declaration, in: world) else { return false }
-		return world.firstParentCapturesOverridesLocal(parent) || readsOverridesOfChildCapturingLocal(parent, in: world)
+		// The chain is climbed in a loop: it is as deep as the mock's tree.
+		var declaration = declaration
+		while true {
+			GenerationWork.record(1, by: .readingOverridesLocalParentChain)
+			guard let parent = overridesLocalChainParent(of: declaration, in: world) else { return false }
+			guard !world.firstParentCapturesOverridesLocal(parent) else { return true }
+			declaration = parent
+		}
 	}
 
 	/// The answers of `readsOverridesOfChildCapturingLocal(_:in:)` for every declaration of `world`, folding each chain of
@@ -392,22 +397,46 @@ extension NodeRecords {
 	/// local a node built in a `@Sendable` function captures; and otherwise the overrides `parent`'s body was handed, which the root's body
 	/// reads of `mock()`'s own.
 	static func mockOverridesOfChildren(of parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> ValuePath {
+		// A node that hands its children its own field of its parent's reads it of its parent's parent's overrides, so the
+		// chain of such parents is climbed in a loop, since it is as deep as the mock's tree, and its labels are read
+		// as one chain of members, the nearest the root first.
+		var labels = [String]()
+		var parent = parent
+		while true {
+			switch mockOverridesOfChildrenStep(of: parent, in: world, slots: slots) {
+			case let .overrides(overrides):
+				return .members(Array(labels.reversed()), of: overrides)
+			case let .field(label, of: parentsParent):
+				labels.append(label)
+				parent = parentsParent
+			}
+		}
+	}
+
+	/// Where the children of `parent` read their overrides (`mockOverridesOfChildren(of:in:slots:)`): a value, or the field
+	/// `label` of the overrides the children of `parentsParent` read.
+	private enum MockOverridesOfChildrenStep {
+		case overrides(ValuePath)
+		case field(String, of: DeclarationID)
+	}
+
+	private static func mockOverridesOfChildrenStep(of parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> MockOverridesOfChildrenStep {
 		if let slots, takesMockEnteredPlaces(parent, in: slots) {
-			mockEnteredConfiguration
+			.overrides(mockEnteredConfiguration)
 		} else if parent != world.rootDeclaration, isBuiltInSendableFunction(parent, in: world), capturesOverridesLocal(parent, in: world), let property = world.property(of: parent) {
-			.read(mockOverridesLocal(
+			.overrides(.read(mockOverridesLocal(
 				of: parent,
 				labeled: mockBoundLabel(of: parent, property: property, in: world),
 				typed: mockConfigurationType(of: world.scope(of: parent).instantiable, in: world),
 				isConfigured: true,
 				in: world,
-			))
+			)))
 		} else if !world.takesRows, parent != world.rootDeclaration, world.hasExactlyOneParent(parent), world.firstParentCapturesOverridesLocal(parent) || readsOverridesOfChildCapturingLocal(parent, in: world), let property = world.property(of: parent), let parentsParent = world.parents(of: parent).first?.parent {
 			// A child of a `@Sendable` function that captures its local, or a node beneath one, hands its children its own
 			// field of its parent's, as the walk's copy nested in the `@Sendable` function reads it.
-			.member(property.label, of: mockOverridesOfChildren(of: parentsParent, in: world, slots: slots))
+			.field(property.label, of: parentsParent)
 		} else {
-			.passedArgument(ReservedName.mockOverridesParameterName)
+			.overrides(.passedArgument(ReservedName.mockOverridesParameterName))
 		}
 	}
 

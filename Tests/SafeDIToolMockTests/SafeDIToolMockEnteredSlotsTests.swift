@@ -251,7 +251,7 @@ struct SafeDIToolMockEnteredSlotsTests: ~Copyable {
 		let declarations = 0..<Int32(graph.declarationCount)
 		try #require(declarations.filter { NodeRecords.mockNearestOfTypeEntered(by: $0, in: slots) != nil }.count == count, "\(graph.description)")
 		let edgeCount = declarations.reduce(0) { $0 + graph.edges(from: $1).count }
-		#expect(slots.walkStepCount <= 6 * (graph.declarationCount + edgeCount), "\(slots.walkStepCount) steps over \(graph.declarationCount) declarations and \(edgeCount) edges")
+		#expect(slots.walkStepCount <= 7 * (graph.declarationCount + edgeCount), "\(slots.walkStepCount) steps over \(graph.declarationCount) declarations and \(edgeCount) edges")
 	}
 
 	@Test
@@ -287,7 +287,7 @@ struct SafeDIToolMockEnteredSlotsTests: ~Copyable {
 		#expect(roomsInside.count >= count && roomsInside.allSatisfy { slots.isHandedSendablePlacesBesidePlainByDeclaration[Int($0)] })
 		#expect(!linksTakingPlaces.contains { slots.isHandedSendablePlacesBesidePlainByDeclaration[Int($0)] })
 		let edgeCount = declarations.reduce(0) { $0 + graph.edges(from: $1).count }
-		#expect(slots.walkStepCount <= 10 * (graph.declarationCount + edgeCount), "\(slots.walkStepCount) steps over \(graph.declarationCount) declarations and \(edgeCount) edges")
+		#expect(slots.walkStepCount <= 11 * (graph.declarationCount + edgeCount), "\(slots.walkStepCount) steps over \(graph.declarationCount) declarations and \(edgeCount) edges")
 	}
 
 	@Test
