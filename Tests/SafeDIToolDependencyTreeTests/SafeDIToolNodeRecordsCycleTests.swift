@@ -2499,9 +2499,11 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		// layer above, and each last-layer screen instantiates `TwinFirst`, whose `LazilyInstantiated<Model>` and
 		// `TwinSecond`'s `Model` partition the cycle's variants apart; `Model` receives the root's `tag`. The root's labels
 		// and its records read the parameters of the cycle's functions, which are solved once for both: solved again for
-		// the records, every count doubled. Each function's body is walked once, not once per pass of the solve.
+		// the records, every count doubled. Each function's body is walked once, not once per pass of the solve, and its
+		// facts are one per declaration, so the work grows with the layers: keyed by the members of the cycle above each
+		// place, it grew by about seven times with each layer (45, 345, 2,489).
 		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: true)
-		#expect(work == [2: 45, 3: 345, 4: 2_489])
+		#expect(work == [2: 87, 3: 137, 4: 187])
 	}
 
 	@Test
@@ -2520,9 +2522,10 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		// The shape above where the root also builds `Bystander`, outside the cycle, which receives `tag` only if available
 		// as a `LazilyInstantiated<Tag>?`: beside `Model`'s `Tag`, a form one parameter may not pass, so the root solves the
 		// cycle's functions for its labels and the records read what it solved. Solved again for the records, every count
-		// doubled. Each function's body is walked once, not once per pass of the solve.
+		// doubled. Each function's body is walked once, not once per pass of the solve, and its facts are one per
+		// declaration, so the work grows with the layers (46, 346, 2,490 when keyed by the members of the cycle above).
 		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: true, rootBuildsBystander: true)
-		#expect(work == [2: 46, 3: 346, 4: 2_490])
+		#expect(work == [2: 92, 3: 142, 4: 192])
 	}
 
 	/// The work of `walkingCycleFunctionBodies` in a run over `screensOverTwinCycle(layerCount:modelReceivesTag:)` for each

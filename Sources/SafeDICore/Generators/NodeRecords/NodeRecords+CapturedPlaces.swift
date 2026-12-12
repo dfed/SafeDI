@@ -128,14 +128,15 @@ extension NodeRecords {
 
 	/// The places that bind each of `captured`, a member's captured labels, of the places its function is handed, first in
 	/// its body: the one label is what the place holds, and several are the members of the tuple it holds.
-	/// A member binds only the captured labels its own tree reads and does not declare: it hands what its place holds
-	/// wherever it has no declaration of its own before the call (`capturedValuesHanded(reads:captured:byCallerCapturing:building:from:in:)`).
-	static func capturedLabelBindings(of captured: [TypeFactsParameter], declaredBy declaration: DeclarationID, in world: some NodeRecordSources) -> [GeneratedCode] {
+	/// A member binds only the captured labels its body reads, `labelsReadInBody`, and does not declare: it hands what its
+	/// place holds to a member it calls that captures the label wherever it has no declaration of its own before the call
+	/// (`capturedValuesHanded(reads:captured:byCallerCapturing:building:from:in:)`), so a label only such calls read is
+	/// bound by none, which would leave a local nothing reads.
+	static func capturedLabelBindings(of captured: [TypeFactsParameter], declaredBy declaration: DeclarationID, readInBody labelsReadInBody: Set<String>, in world: some NodeRecordSources) -> [GeneratedCode] {
 		let configuration = "\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredConfigurationMemberName)"
 		let declared = labelsDeclaredInBody(of: declaration, in: world)
-		let labelsRead = Set(world.reads(of: declaration).map { world.text(ofLabel: world.read($0).label) })
 		return captured.enumerated().compactMap { position, parameter -> GeneratedCode? in
-			guard !declared.contains(parameter.property.label), labelsRead.contains(parameter.property.label) else { return nil }
+			guard !declared.contains(parameter.property.label), labelsReadInBody.contains(parameter.property.label) else { return nil }
 			let property = parameter.property
 			let value = captured.count == 1 ? configuration : "\(configuration).\(position)"
 			let text = "let \(property.label): \(property.typeDescription.asSource) = \(value)"
@@ -159,6 +160,20 @@ extension NodeRecords {
 	}
 
 	/// The labels `declaration`'s body declares, in its dependencies' order.
+	/// The labels `declaration`'s own construction reads from above: those it receives, and those its aliases fulfill from.
+	static func labelsReceived(by declaration: DeclarationID, in world: some NodeRecordSources) -> [String] {
+		world.scope(of: declaration).instantiable.dependencies.compactMap { dependency in
+			switch dependency.source {
+			case .received:
+				dependency.property.label
+			case let .aliased(fulfillingProperty, _, _):
+				fulfillingProperty.label
+			case .instantiated, .forwarded:
+				nil
+			}
+		}
+	}
+
 	static func labelsDeclaredInBody(of declaration: DeclarationID, in world: some NodeRecordSources) -> [String] {
 		world.scope(of: declaration).instantiable.dependencies.compactMap { dependency in
 			switch dependency.source {

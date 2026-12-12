@@ -400,7 +400,7 @@ extension SeamAssembledPlaces {
 				}
 				// The parameters of its function at this place, each declared, as far as a fill's reader is told, by the first
 				// type in the function's body that receives it, then as the function's own.
-				let parameters = cycles.parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: visitedScope.membersAbove))
+				let parameters = cycles.parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration))
 				for parameter in parameters {
 					own.append(SeamCycleReentryDeclarationOnPath(property: parameter.parameter.property, declaringType: parameter.receiver.type, declarationLocation: parameter.receiver.declarationLocation, parameterOfScope: nil))
 				}
