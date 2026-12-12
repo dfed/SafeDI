@@ -4635,7 +4635,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		                        place = next
 		                    }
 		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(configuration: place.isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
+		                        return .init(configuration: place.isLeftOut && isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
 		                    }
 		                }
 		                if nearestOfType, let nearest = nearest(Handed.self) {
@@ -5299,7 +5299,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		                        place = next
 		                    }
 		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(configuration: place.isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
+		                        return .init(configuration: place.isLeftOut && isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
 		                    }
 		                }
 		                if nearestOfType, let nearest = nearest(Handed.self) {
@@ -5514,7 +5514,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		                        place = next
 		                    }
 		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(configuration: place.isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
+		                        return .init(configuration: place.isLeftOut && isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
 		                    }
 		                }
 		                if nearestOfType, let nearest = nearest(Handed.self) {
@@ -5596,58 +5596,39 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsLeftOutFlagAndNewConfiguration_whenSendableWrapBeneathLeftOutEdgeHasNoConfigurationAndBuildsLeafWithDefault() async throws {
+	mutating func mock_makesFunctionSendable_whenSendableCloserBelowAnotherPlaceClosesOnIt() async throws {
+		// `Screen`’s `detail` and the `Detail` beneath `Row` are built alike, so they share one function. The `@Sendable`
+		// function that builds `Row` calls it from its `SendableLazilyInstantiated`, though `Screen`’s place is not above
+		// `Row`: the shared function is `@Sendable` too.
 		let fixture = [
 			"Graph.swift": """
+			@Instantiable
+			public final class Row: Instantiable, @unchecked Sendable {
+			    public init(detail: SendableLazilyInstantiated<Detail>) {
+			        self.detail = detail
+			    }
+
+			    @Instantiated public let detail: SendableLazilyInstantiated<Detail>
+			}
+
+			@Instantiable
+			public final class Detail: Instantiable, @unchecked Sendable {
+			    public init(rowBuilder: Instantiator<Row>) {
+			        self.rowBuilder = rowBuilder
+			    }
+
+			    @Instantiated public let rowBuilder: Instantiator<Row>
+			}
+
 			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(xB: Instantiator<Xray>, leaf: Leaf) {
-			        self.xB = xB
-			        self.leaf = leaf
+			public final class Screen: Instantiable, @unchecked Sendable {
+			    public init(detail: Detail, detailBuilder: Instantiator<Detail>) {
+			        self.detail = detail
+			        self.detailBuilder = detailBuilder
 			    }
 
-			    @Instantiated let xB: Instantiator<Xray>
-			    @Instantiated let leaf: Leaf
-			}
-
-			@Instantiable
-			public final class Xray: Instantiable {
-			    public init(aB: Instantiator<Alpha>) {
-			        self.aB = aB
-			    }
-
-			    @Instantiated let aB: Instantiator<Alpha>
-			}
-
-			@Instantiable
-			public final class Alpha: Instantiable {
-			    public init(xB: Instantiator<Xray>, w: Wrap, wB: SendableInstantiator<Wrap>) {
-			        self.xB = xB
-			        self.w = w
-			        self.wB = wB
-			    }
-
-			    @Instantiated let xB: Instantiator<Xray>
-			    @Instantiated let w: Wrap
-			    @Instantiated let wB: SendableInstantiator<Wrap>
-			}
-
-			@Instantiable
-			public final class Wrap: Instantiable, Sendable {
-			    public init(leaf: Leaf) {
-			        self.leaf = leaf
-			    }
-
-			    @Instantiated let leaf: Leaf
-			}
-
-			@Instantiable
-			public final class Leaf: Instantiable, Sendable {
-			    public init(value: Int = 3) {
-			        self.value = value
-			    }
-
-			    let value: Int
+			    @Instantiated public let detail: Detail
+			    @Instantiated public let detailBuilder: Instantiator<Detail>
 			}
 			""",
 		]
@@ -5661,215 +5642,136 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		// Please refrain from editing this file directly.
 
 		#if DEBUG
-		extension Root {
+		extension Screen {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            xB: Xray.SafeDIMockConfiguration = .init(),
-		            leaf: Leaf.SafeDIMockConfiguration = .init()
+		            detail: Detail.SafeDIMockConfiguration = .init(),
+		            detailBuilder: Detail.SafeDIMockConfiguration = .init()
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                xB: xB,
-		                leaf: leaf
+		                detail: detail,
+		                detailBuilder: detailBuilder
 		            )
 		        }
 
-		        var xB: Xray.SafeDIMockConfiguration { __safeDI_storage.xB }
-		        var leaf: Leaf.SafeDIMockConfiguration { __safeDI_storage.leaf }
+		        var detail: Detail.SafeDIMockConfiguration { __safeDI_storage.detail }
+		        var detailBuilder: Detail.SafeDIMockConfiguration { __safeDI_storage.detailBuilder }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
-		        private final class __safeDI_Storage {
+		        private final class __safeDI_Storage: Sendable {
 		            init(
-		                xB: Xray.SafeDIMockConfiguration,
-		                leaf: Leaf.SafeDIMockConfiguration
+		                detail: Detail.SafeDIMockConfiguration,
+		                detailBuilder: Detail.SafeDIMockConfiguration
 		            ) {
-		                self.xB = xB
-		                self.leaf = leaf
+		                self.detail = detail
+		                self.detailBuilder = detailBuilder
 		            }
 
-		            let xB: Xray.SafeDIMockConfiguration
-		            let leaf: Leaf.SafeDIMockConfiguration
+		            let detail: Detail.SafeDIMockConfiguration
+		            let detailBuilder: Detail.SafeDIMockConfiguration
 		        }
 		    }
 
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
-		    ) -> Root {
+		    ) -> Screen {
+		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		        }
+		        nonisolated final class __safeDI_Place: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: found.configuration, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		            }
+		            func enteringNearest<Handed: Sendable>(_ handed: Handed) -> __safeDI_Entered<Handed> {
+		                .init(configuration: handed, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(configuration: handed), above: top))
+		            }
+		        }
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_xB(__safeDI_entered: __safeDI_Entered<Xray.SafeDIMockConfiguration>) -> Xray {
-		            let aB = Instantiator<Alpha> { __safeDI_aB(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Alpha.SafeDIMockConfiguration())) }
-		            return if __safeDI_entered.isLeftOut { Xray(aB: aB) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aB) } else { Xray(aB: aB) }
+		        @Sendable nonisolated func __safeDI_detail(__safeDI_entered: __safeDI_Entered<Detail.SafeDIMockConfiguration>) -> Detail {
+		            let rowBuilder = Instantiator<Row> { __safeDI_rowBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.rowBuilder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(rowBuilder) } else { Detail(rowBuilder: rowBuilder) }
 		        }
-		        func __safeDI_aB(__safeDI_entered: __safeDI_Entered<Alpha.SafeDIMockConfiguration>) -> Alpha {
-		            let xB = Instantiator<Xray> { __safeDI_xB(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Xray.SafeDIMockConfiguration() : __safeDI_entered.configuration.xB)) }
-		            let w: Wrap = __safeDI_w(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Wrap.SafeDIMockConfiguration() : __safeDI_entered.configuration.w))
-		            let __safeDI_wB__isLeftOut = __safeDI_entered.isLeftOut
-		            let wB = SendableInstantiator<Wrap> {
-		                __safeDI_wB(__safeDI_isLeftOut: __safeDI_wB__isLeftOut)
+		        @Sendable nonisolated func __safeDI_rowBuilder(__safeDI_entered: __safeDI_Entered<Row.SafeDIMockConfiguration>) -> Row {
+		            let detail = SendableLazilyInstantiated<Detail> {
+		                __safeDI_detail(__safeDI_entered: __safeDI_entered.entering(0, Detail.SafeDIMockConfiguration(), nearestOfType: true))
 		            }
-		            return Alpha(xB: xB, w: w, wB: wB)
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail) } else { Row(detail: detail) }
 		        }
-		        func __safeDI_w(__safeDI_entered: __safeDI_Entered<Wrap.SafeDIMockConfiguration>) -> Wrap {
-		            let leaf: Leaf = __safeDI_leaf(safeDIOverrides: __safeDI_entered.isLeftOut ? Leaf.SafeDIMockConfiguration() : __safeDI_entered.configuration.leaf, __safeDI_isLeftOut: __safeDI_entered.isLeftOut)
-		            return Wrap(leaf: leaf)
+		        let detail: Detail = __safeDI_detail(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.detail, nearestOfType: true))
+		        func __safeDI_detailBuilder(__safeDI_entered: __safeDI_Entered<Detail.SafeDIMockConfiguration>) -> Detail {
+		            let rowBuilder = Instantiator<Row> { __safeDI_rowBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.rowBuilder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(rowBuilder) } else { Detail(rowBuilder: rowBuilder) }
 		        }
-		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration, __safeDI_isLeftOut: Bool) -> Leaf {
-		            return if __safeDI_isLeftOut { Leaf() } else if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.value()) } else { Leaf(value: safeDIOverrides.value()) }
-		        }
-		        @Sendable nonisolated func __safeDI_wB(__safeDI_isLeftOut: Bool) -> Wrap {
-		            let leaf: Leaf = __safeDI_leaf_(safeDIOverrides: Leaf.SafeDIMockConfiguration(), __safeDI_isLeftOut: __safeDI_isLeftOut)
-		            return Wrap(leaf: leaf)
-		        }
-		        @Sendable nonisolated func __safeDI_leaf_(safeDIOverrides: Leaf.SafeDIMockConfiguration, __safeDI_isLeftOut: Bool) -> Leaf {
-		            return if __safeDI_isLeftOut { Leaf() } else if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.value()) } else { Leaf(value: safeDIOverrides.value()) }
-		        }
-		        let xB = Instantiator<Xray> { __safeDI_xB(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.xB)) }
-		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf, __safeDI_isLeftOut: false)
-		        return Root(xB: xB, leaf: leaf)
-		    }
-		}
-		#endif
-		""")
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsNewConfiguration_whenSendableWrapBeneathLeftOutEdgeBuildsLeafWithSendableBuilder() async throws {
-		let fixture = [
-			"Graph.swift": """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(xB: Instantiator<Xray>, leaf: Leaf) {
-			        self.xB = xB
-			        self.leaf = leaf
-			    }
-
-			    @Instantiated let xB: Instantiator<Xray>
-			    @Instantiated let leaf: Leaf
-			}
-
-			@Instantiable
-			public final class Xray: Instantiable {
-			    public init(aB: Instantiator<Alpha>) {
-			        self.aB = aB
-			    }
-
-			    @Instantiated let aB: Instantiator<Alpha>
-			}
-
-			@Instantiable
-			public final class Alpha: Instantiable {
-			    public init(xB: Instantiator<Xray>, w: Wrap, wB: SendableInstantiator<Wrap>) {
-			        self.xB = xB
-			        self.w = w
-			        self.wB = wB
-			    }
-
-			    @Instantiated let xB: Instantiator<Xray>
-			    @Instantiated let w: Wrap
-			    @Instantiated let wB: SendableInstantiator<Wrap>
-			}
-
-			@Instantiable
-			public final class Wrap: Instantiable, Sendable {
-			    public init(leafB: SendableInstantiator<Leaf>) {
-			        self.leafB = leafB
-			    }
-
-			    @Instantiated let leafB: SendableInstantiator<Leaf>
-			}
-
-			@Instantiable
-			public final class Leaf: Instantiable, Sendable {
-			    public init(value: Int = 3) {
-			    }
-
-			}
-			""",
-		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(output.mockFiles["Graph+SafeDIMock.swift"] == """
-		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
-		// Any modifications made to this file will be overwritten on subsequent builds.
-		// Please refrain from editing this file directly.
-
-		#if DEBUG
-		extension Root {
-		    /// Overrides for the mock dependency tree.
-		    struct SafeDIOverrides {
-		        init(
-		            xB: Xray.SafeDIMockConfiguration = .init(),
-		            leaf: Leaf.SafeDIMockConfiguration = .init()
-		        ) {
-		            __safeDI_storage = __safeDI_Storage(
-		                xB: xB,
-		                leaf: leaf
-		            )
-		        }
-
-		        var xB: Xray.SafeDIMockConfiguration { __safeDI_storage.xB }
-		        var leaf: Leaf.SafeDIMockConfiguration { __safeDI_storage.leaf }
-
-		        private let __safeDI_storage: __safeDI_Storage
-
-		        private final class __safeDI_Storage {
-		            init(
-		                xB: Xray.SafeDIMockConfiguration,
-		                leaf: Leaf.SafeDIMockConfiguration
-		            ) {
-		                self.xB = xB
-		                self.leaf = leaf
-		            }
-
-		            let xB: Xray.SafeDIMockConfiguration
-		            let leaf: Leaf.SafeDIMockConfiguration
-		        }
-		    }
-
-		    static func mock(
-		        safeDIOverrides: SafeDIOverrides = .init()
-		    ) -> Root {
-		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_xB(__safeDI_entered: __safeDI_Entered<Xray.SafeDIMockConfiguration>) -> Xray {
-		            let aB = Instantiator<Alpha> { __safeDI_aB(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Alpha.SafeDIMockConfiguration())) }
-		            return if __safeDI_entered.isLeftOut { Xray(aB: aB) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aB) } else { Xray(aB: aB) }
-		        }
-		        func __safeDI_aB(__safeDI_entered: __safeDI_Entered<Alpha.SafeDIMockConfiguration>) -> Alpha {
-		            let xB = Instantiator<Xray> { __safeDI_xB(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Xray.SafeDIMockConfiguration() : __safeDI_entered.configuration.xB)) }
-		            let w: Wrap = __safeDI_w(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Wrap.SafeDIMockConfiguration() : __safeDI_entered.configuration.w))
-		            let __safeDI_wB__isLeftOut = __safeDI_entered.isLeftOut
-		            let wB = SendableInstantiator<Wrap> {
-		                __safeDI_wB(__safeDI_isLeftOut: __safeDI_wB__isLeftOut)
-		            }
-		            return Alpha(xB: xB, w: w, wB: wB)
-		        }
-		        func __safeDI_w(__safeDI_entered: __safeDI_Entered<Wrap.SafeDIMockConfiguration>) -> Wrap {
-		            let __safeDI_leafB__overrides = __safeDI_entered.isLeftOut ? Leaf.SafeDIMockConfiguration() : __safeDI_entered.configuration.leafB
-		            let __safeDI_leafB__isLeftOut = __safeDI_entered.isLeftOut
-		            let leafB = SendableInstantiator<Leaf> {
-		                __safeDI_leafB(safeDIOverrides: __safeDI_leafB__overrides, __safeDI_isLeftOut: __safeDI_leafB__isLeftOut)
-		            }
-		            return Wrap(leafB: leafB)
-		        }
-		        @Sendable nonisolated func __safeDI_leafB(safeDIOverrides: Leaf.SafeDIMockConfiguration, __safeDI_isLeftOut: Bool) -> Leaf {
-		            if __safeDI_isLeftOut { Leaf() } else if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.value()) } else { Leaf(value: safeDIOverrides.value()) }
-		        }
-		        @Sendable nonisolated func __safeDI_wB(__safeDI_isLeftOut: Bool) -> Wrap {
-		            let leafB = SendableInstantiator<Leaf> {
-		                __safeDI_leafB(safeDIOverrides: Leaf.SafeDIMockConfiguration(), __safeDI_isLeftOut: __safeDI_isLeftOut)
-		            }
-		            return Wrap(leafB: leafB)
-		        }
-		        let xB = Instantiator<Xray> { __safeDI_xB(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.xB)) }
-		        func __safeDI_leaf() -> Leaf {
-		            return if let safeDIBuilder = safeDIOverrides.leaf.safeDIBuilder { safeDIBuilder(safeDIOverrides.leaf.value()) } else { Leaf(value: safeDIOverrides.leaf.value()) }
-		        }
-		        let leaf: Leaf = __safeDI_leaf()
-		        return Root(xB: xB, leaf: leaf)
+		        let detailBuilder = Instantiator<Detail> { __safeDI_detailBuilder(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.detailBuilder)) }
+		        return Screen(detail: detail, detailBuilder: detailBuilder)
 		    }
 		}
 		#endif
