@@ -210,6 +210,13 @@ enum SeamDeclarationGraph {
 			let kind: PlaceEdge
 		}
 
+		/// A build the walk reads: the generator, the node of its declaration, and the hole types whose graph does not read it.
+		private struct Visit: Hashable {
+			let generator: ObjectIdentifier
+			let node: Int
+			let placeHoleTypes: Set<SeamSignature.HoleType>
+		}
+
 		private struct HoleTypePlace: Hashable {
 			let holeType: SeamSignature.HoleType
 			let place: HeldPlace
@@ -252,7 +259,14 @@ enum SeamDeclarationGraph {
 					placesByHoleType[holeType, default: []].append(place.place)
 				}
 			}
+			var buildsVisited = 0
+			defer { GenerationWork.record(buildsVisited, by: .readingPlacesOfEveryHoleType) }
+			// A build reads nothing a build of the same generator into the same node with the same hole types read before: a tree
+			// read from facts shares one node per route key (`SeamFactsNode`), which every route to it reaches.
+			var visited = Set<Visit>()
 			while let (generator, node, placeHoleTypes) = generatorsToVisit.popLast() {
+				guard visited.insert(Visit(generator: ObjectIdentifier(generator), node: node, placeHoleTypes: placeHoleTypes)).inserted else { continue }
+				buildsVisited += 1
 				if let type = types[node], firstBuildsByType[type]?.last?.placeHoleTypes.isEmpty != true {
 					firstBuildsByType[type, default: []].append(FirstBuild(generator: generator, placeHoleTypes: placeHoleTypes))
 				}

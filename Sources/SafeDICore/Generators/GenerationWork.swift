@@ -478,6 +478,19 @@ public struct GenerationWork: Sendable {
 		/// of builders that each build both builders of the next layer inside one cycle count their declarations; keyed by
 		/// every member above and by the labels declared above, places and states were one per path.
 		case walkingCycleFunctionBodies
+		/// Finding the children of a scope of a seam's tree from its facts (`SeamSiteWalk.children(of:)`): each edge handed,
+		/// each time a walk asks. The walk of the seam's own sites (`SeamSiteWalk.next()`) and the nodes the builders are
+		/// shaped from (`SeamFactsNode.root(of:walk:cycleParameters:)`) ask once for each route key, which keeps the cycle
+		/// identities on the route above that recur beneath along calls some route builds in line; the walk enters a route
+		/// only where it meets a place or a call beneath. So inside a cycle whose layers of builders each build both builders
+		/// of the next, which lead on only to the call that closes the cycle, both grow with the layers; keyed by every
+		/// identity above that recurs along any call, and entering each route, both grew with the routes.
+		case findingSeamRouteChildren
+		/// Reading the graph of every hole type's places in a seam's tree (`SeamDeclarationGraph.PlacesOfEveryHoleType`): each
+		/// build of a scope the walk visits, each node with the same hole types once. A tree read from facts shares a node per
+		/// route key, so inside a cycle whose layers of builders each build both builders of the next, it grows with the
+		/// layers; visiting each build along every route to it, it grew with the routes.
+		case readingPlacesOfEveryHoleType
 		/// Building a world's graph of per-type facts (`TypeFactsGraph`): the elements its columns hold, once per world
 		/// (`TypeFactsGraph.columnElementCount`). A column of what each subtree builds held, on a chain or a cycle, as many
 		/// elements as the declarations squared, which no generation read.
