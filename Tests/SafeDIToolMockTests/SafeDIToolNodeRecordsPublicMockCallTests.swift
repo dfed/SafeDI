@@ -23789,10 +23789,10 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	                                let meterBuilder = Instantiator<Meter> { __safeDI_meterBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Meter.SafeDIMockConfiguration() : __safeDI_entered.configuration.meterBuilder)) }
 	                                return if __safeDI_entered.isLeftOut { Dial(meterBuilder: meterBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(meterBuilder, __safeDI_entered.configuration.tag) } else { Dial(meterBuilder: meterBuilder, tag: __safeDI_entered.configuration.tag) }
 	                            }
-	                            let meterBuilder = Instantiator<Meter> { __safeDI_meterBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.meterBuilder)) }
+	                            let meterBuilder = Instantiator<Meter> { __safeDI_meterBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Meter.SafeDIMockConfiguration() : __safeDI_entered.configuration.meterBuilder)) }
 	                            return Dial(meterBuilder: meterBuilder)
 	                        }
-	                        let stage: Dial = __safeDI_stage(__safeDI_entered: __safeDI_entered.enteringNearest(Dial.SafeDIMockConfiguration()))
+	                        let stage: Dial = __safeDI_stage(__safeDI_entered: __safeDI_entered.leavingOut.enteringNearest(Dial.SafeDIMockConfiguration()))
 	                        return LiveNavigator(stage: stage)
 	                    }
 	                    let navigator: any Navigator = __safeDI_navigator()
@@ -24018,7 +24018,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	                place = next
 	            }
 	            if let found = place.configured as? __safeDI_Configured<Handed> {
-	                return .init(made: place.isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
+	                return .init(made: place.isLeftOut && isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
 	            }
 	        }
 	        if nearestOfType, let nearest = nearest(Handed.self) {
@@ -24033,6 +24033,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	    }
 	}
 	#endif
+
 	"""
 
 	private static let loopMemberPlacedOnlyInsideFillDialFirstText = """
@@ -24103,10 +24104,10 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	                                let meterBuilder = Instantiator<Meter> { __safeDI_meterBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.isLeftOut ? Meter.SafeDIMockConfiguration() : __safeDI_entered.configuration.meterBuilder)) }
 	                                return if __safeDI_entered.isLeftOut { Dial(meterBuilder: meterBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(meterBuilder, __safeDI_entered.configuration.tag) } else { Dial(meterBuilder: meterBuilder, tag: __safeDI_entered.configuration.tag) }
 	                            }
-	                            let meterBuilder = Instantiator<Meter> { __safeDI_meterBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.meterBuilder)) }
+	                            let meterBuilder = Instantiator<Meter> { __safeDI_meterBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.isLeftOut ? Meter.SafeDIMockConfiguration() : __safeDI_entered.configuration.meterBuilder)) }
 	                            return Dial(meterBuilder: meterBuilder)
 	                        }
-	                        let stage: Dial = __safeDI_stage(__safeDI_entered: __safeDI_entered.enteringNearest(Dial.SafeDIMockConfiguration()))
+	                        let stage: Dial = __safeDI_stage(__safeDI_entered: __safeDI_entered.leavingOut.enteringNearest(Dial.SafeDIMockConfiguration()))
 	                        return LiveNavigator(stage: stage)
 	                    }
 	                    let navigator: any Navigator = __safeDI_navigator()
@@ -24323,7 +24324,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	                place = next
 	            }
 	            if let found = place.configured as? __safeDI_Configured<Handed> {
-	                return .init(made: place.isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
+	                return .init(made: place.isLeftOut && isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
 	            }
 	        }
 	        if nearestOfType, let nearest = nearest(Handed.self) {
@@ -24338,5 +24339,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	    }
 	}
 	#endif
+
 	"""
 }
