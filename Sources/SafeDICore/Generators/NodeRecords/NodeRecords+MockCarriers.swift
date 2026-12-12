@@ -56,11 +56,11 @@ struct MockCarriedPayloads {
 	/// place, which no carrying world hands.
 	static func carrying(_ entered: PassedArgument, carriers: ValuePath, carriersType: TypeDescription) -> PassedArgument? {
 		guard case let .spliced(segments) = entered.value, segments.count == 4,
-		      case let .value(places) = segments[0],
+		      case let .value(places) = segments.first,
 		      case let .text(opening) = segments[1],
 		      case let .value(handed) = segments[2],
 		      case let .text(closing) = segments[3],
-		      case let .simple(_, generics) = entered.type, generics.count == 1
+		      case let .simple(_, generics) = entered.type, generics.count == 1, let configurationType = generics.first
 		else { return nil }
 		let enteringOpening = ".\(ReservedName.mockEnteringFunctionName)("
 		guard opening.utf8.starts(with: enteringOpening.utf8) else { return nil }
@@ -68,7 +68,7 @@ struct MockCarriedPayloads {
 		// `closing` is the flags the call hands after the configuration, then `)`, so the carriers go before it.
 		return PassedArgument(
 			parameterName: entered.parameterName,
-			type: .simple(name: ReservedName.mockEnteredCarryingTypeName, generics: [generics[0], carriersType]),
+			type: .simple(name: ReservedName.mockEnteredCarryingTypeName, generics: [configurationType, carriersType]),
 			value: .spliced([
 				.text("\(ReservedName.mockCarryingNamespaceName).\(ReservedName.mockEnteringFunctionName)("),
 				.value(.member("top", of: places)),
@@ -107,8 +107,8 @@ struct MockCarriedPayloads {
 	func carryingParameters(_ arguments: [PassedArgument], of variant: VariantID, in world: some NodeRecordSources) -> [PassedArgument] {
 		guard let type = carriersType(of: world.declaration(of: variant), in: world) else { return arguments }
 		return arguments.map { argument in
-			guard argument.parameterName == ReservedName.mockEnteredPlacesParameterName, case let .simple(_, generics) = argument.type, generics.count == 1 else { return argument }
-			return PassedArgument(parameterName: argument.parameterName, type: .simple(name: ReservedName.mockEnteredCarryingTypeName, generics: [generics[0], type]), value: argument.value, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+			guard argument.parameterName == ReservedName.mockEnteredPlacesParameterName, case let .simple(_, generics) = argument.type, generics.count == 1, let configurationType = generics.first else { return argument }
+			return PassedArgument(parameterName: argument.parameterName, type: .simple(name: ReservedName.mockEnteredCarryingTypeName, generics: [configurationType, type]), value: argument.value, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 		}
 	}
 
@@ -205,8 +205,8 @@ extension NodeRecords {
 				name(binding.bindingName, readBy: callee)
 				// The caller reads its own level under the name the binding calls its member on: the mock's builder at the root.
 				if body == rootVariant {
-					guard case let .nested(_, enumType, _) = binding.type, case let .nested(_, _, generics) = binding.boundType, generics.count == 1 else { return nil }
-					let level = (name: binding.memberCall.parentName, type: ReservedName.levelType(ofEnum: enumType, built: generics[0]))
+					guard case let .nested(_, enumType, _) = binding.type, case let .nested(_, _, generics) = binding.boundType, generics.count == 1, let built = generics.first else { return nil }
+					let level = (name: binding.memberCall.parentName, type: ReservedName.levelType(ofEnum: enumType, built: built))
 					guard rootLevel.map({ $0.name == level.name && $0.type == level.type }) ?? true else { return nil }
 					rootLevel = level
 				} else {
