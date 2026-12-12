@@ -336,9 +336,6 @@ struct TypeFactsGraph: Sendable {
 		/// (`TypeFactsDeclaration.Edge.entry`), parallel to `graph.edgeTargets`.
 		let edgeEntries: [Int32]
 		let buildsInsideSendableFunction: [Bool]
-		/// Whether some route builds each node inside a `@Sendable` function that opens beneath a seam call's fill
-		/// (`buildsInsideSendableFunctionBeneathFill(of:fillHoles:sendableFunctions:fillBuildsInSendableFunction:nodeBuildsInSendableFunction:)`).
-		let buildsInsideSendableFunctionBeneathFill: [Bool]
 		let cycleFacts: TypeFactsCycleFacts?
 		/// Whether the walk built a copy of a declaration beneath a fill (`TypeFactsDeclaration.Key.isFillCopy`).
 		let holdsFillCopies: Bool
@@ -536,8 +533,6 @@ struct TypeFactsGraph: Sendable {
 			self.nodeProperties = nodeProperties
 			self.builtTypes = builtTypes
 			self.buildsInsideSendableFunction = buildsInsideSendableFunction
-			// Only a seam call's filled records read it, and a mock world holds no seam call to fill (`filledSeamCallClaim`).
-			buildsInsideSendableFunctionBeneathFill = forMockGeneration ? [Bool](repeating: false, count: graph.nodes.count) : TypeFactsGraph.buildsInsideSendableFunctionBeneathFill(of: graph, fillHoles: fillHoles, sendableFunctions: sendableFunctions, fillBuildsInSendableFunction: sendability.fillBuildsInSendableFunction, nodeBuildsInSendableFunction: sendability.nodeBuildsInSendableFunction)
 			cycleFacts = TypeFactsCycleFacts(graph: graph, twins: twins)
 			self.bindings = bindings
 			self.bindingOffsets = bindingOffsets
@@ -3197,12 +3192,6 @@ struct TypeFactsGraph: Sendable {
 	/// Whether some route builds `declaration` inside a `@Sendable` function: its own, or one around it.
 	func isBuiltInsideSendableFunction(_ declaration: DeclarationID) -> Bool {
 		buildsInsideSendableFunction[Int(declaration)]
-	}
-
-	/// Whether some route builds `declaration` inside a `@Sendable` function that opens beneath a seam call's fill on that
-	/// route: the fill's own, where it is `@Sendable`, or one between the fill and `declaration`, its own included.
-	func isBuiltInsideSendableFunctionBeneathFill(_ declaration: DeclarationID) -> Bool {
-		storage.fields.buildsInsideSendableFunctionBeneathFill[Int(declaration)]
 	}
 
 	/// The node's bindings, in the order its scope binds them.
