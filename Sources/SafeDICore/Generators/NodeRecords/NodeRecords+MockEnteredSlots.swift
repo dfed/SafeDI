@@ -433,6 +433,9 @@ struct MockEnteredSlots: Sendable {
 	/// the places enters it (`NodeRecords.mockRouteParameters(in:slots:seamHoles:heldInstanceProperties:)`); empty in
 	/// every other world.
 	var routeParametersByDeclaration = [DeclarationID: [MockRouteParameter]]()
+	/// The structs of holes' routes that nothing reads once the functions are handed their routes' closures
+	/// (`SeamHoles.namesLeftUnread(onceBindingsAreMadeOfRoutes:namesReadByRoutes:)`): no body binds them.
+	var namesLeftUnreadByRoutes = Set<String>()
 
 	/// Whether `declaration`'s function is handed the places in a form a `@Sendable` function may capture: where a
 	/// `@Sendable` function is handed the places and `declaration`'s group is handed the `Sendable` ones.
@@ -684,11 +687,22 @@ struct MockEnteredConfiguration: Hashable, Sendable {
 struct MockRouteParameter: Hashable, Sendable {
 	/// The parameter's name: the member call's binding, which the function binds of the closure, and a suffix.
 	let name: String
+	/// The member call's binding, which the function binds of the closure.
+	let boundName: String
 	/// The closure's type: a `@Sendable` closure that returns what the member call binds.
 	let type: TypeDescription
 	/// The node whose function binds the member call of the closure.
 	let readBy: DeclarationID
-	/// What each parent outside every function that takes the places hands the node: a closure that makes the member call
-	/// on the struct of its own route.
-	let valueByEntry: [DeclarationID: ValuePath]
+	/// What each parent that enters the node's route hands the function it calls: a closure that makes the member call on
+	/// the struct of its own route.
+	let valueByEntry: [MockRouteEntry: ValuePath]
+	/// The structs the closures of `valueByEntry` read, each in the body of the parent that hands it.
+	let namesRead: Set<String>
+}
+
+/// A call that enters the route of a `MockRouteParameter`: the parent and the function it calls, one of those that take
+/// the closure. A parent may enter two of them, each by a route of its own.
+struct MockRouteEntry: Hashable, Sendable {
+	let parent: DeclarationID
+	let entered: DeclarationID
 }

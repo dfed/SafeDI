@@ -786,7 +786,30 @@ struct NodeRecords: Sendable {
 		// A public mock's function that more than one parent enters by its own route to a hole is handed each route's struct.
 		func handRoutesToEnteredSlots() {
 			if let seamHoles, let slots = madeEnteredSlots {
-				madeEnteredSlots?.routeParametersByDeclaration = Self.mockRouteParameters(in: world, slots: slots, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
+				// A node whose route struct only a struct now made of a closure read takes a closure of its own once that struct
+				// is left unbound, so the closures and the structs left unbound are found again until neither changes: each
+				// round leaves more structs unbound, so the rounds are at most the world's declarations.
+				var namesLeftUnread = Set<String>()
+				var routeParametersByDeclaration = [DeclarationID: [MockRouteParameter]]()
+				for _ in 0..<world.declarationCount {
+					routeParametersByDeclaration = Self.mockRouteParameters(in: world, slots: slots, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties, leavingOut: namesLeftUnread)
+					// The structs a closure makes now, which nothing else reads, are bound nowhere.
+					var boundNamesByReplacingProperty = [Property: Set<String>]()
+					var namesReadByRoutes = Set<String>()
+					for (declaration, parameters) in routeParametersByDeclaration {
+						for parameter in parameters where parameter.readBy == declaration {
+							if let property = world.property(of: declaration) {
+								boundNamesByReplacingProperty[property, default: []].insert(parameter.boundName)
+							}
+							namesReadByRoutes.formUnion(parameter.namesRead)
+						}
+					}
+					let foundUnread = seamHoles.namesLeftUnread(onceBindingsAreMadeOfRoutes: boundNamesByReplacingProperty, namesReadByRoutes: namesReadByRoutes)
+					guard foundUnread != namesLeftUnread else { break }
+					namesLeftUnread = foundUnread
+				}
+				madeEnteredSlots?.routeParametersByDeclaration = routeParametersByDeclaration
+				madeEnteredSlots?.namesLeftUnreadByRoutes = namesLeftUnread
 			}
 		}
 		handRoutesToEnteredSlots()
@@ -977,12 +1000,12 @@ struct NodeRecords: Sendable {
 		// locals is on the stack while the record is made.
 		func madeMemberCallPlaces(of variant: VariantID, declaration: DeclarationID, path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)?) throws -> [GeneratedCode] {
 			let memberCallPlaces: [GeneratedCode]
-			if let seamHoles, let enteredSlots, let readingRoutes = Self.memberCallPlacesReadingRoutes(of: declaration, handedAs: enteredSlots.routeParametersByDeclaration[declaration] ?? [], in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties) {
+			if let seamHoles, let enteredSlots, let readingRoutes = Self.memberCallPlacesReadingRoutes(of: declaration, handedAs: enteredSlots.routeParametersByDeclaration[declaration] ?? [], in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties, leavingOut: enteredSlots.namesLeftUnreadByRoutes) {
 				memberCallPlaces = readingRoutes
 			} else if let path, let seamHoles, !Self.isOneSendableFunctionOfEveryPath(declaration, in: world) {
-				memberCallPlaces = Self.memberCallPlaces(seamHoles: seamHoles, at: path.sitePath, readingInstancesOf: path.instancePropertiesAbove)
+				memberCallPlaces = Self.memberCallPlaces(seamHoles: seamHoles, at: path.sitePath, readingInstancesOf: path.instancePropertiesAbove, leavingOut: enteredSlots?.namesLeftUnreadByRoutes ?? [])
 			} else if let seamHoles {
-				let made = try Self.memberCallPlaces(of: declaration, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
+				let made = try Self.memberCallPlaces(of: declaration, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties, leavingOut: enteredSlots?.namesLeftUnreadByRoutes ?? [])
 				memberCallPlaces = made.places
 				if made.readsLevelsWrittenByEachParent {
 					memberLevelsWrittenByEachParent.insert(variant)
@@ -2320,7 +2343,12 @@ struct NodeRecords: Sendable {
 			case let .closer(closingOn: _, building: declaration): declaration
 			}
 			guard let property = world.property(of: calledDeclaration) else { return [] }
-			return seamHoles.valuesBindings(onEdgeFrom: world.property(of: world.declaration(of: variant)), to: property)
+			let bindings = seamHoles.valuesBindings(onEdgeFrom: world.property(of: world.declaration(of: variant)), to: property)
+			// A struct the called function binds of the closure of its caller's route (`MockRouteParameter`) is made by that
+			// closure, never on the edge.
+			guard let enteredSlots, !enteredSlots.namesLeftUnreadByRoutes.isEmpty || enteredSlots.routeParametersByDeclaration[calledDeclaration] != nil else { return bindings }
+			let namesBoundOfRoutes = Set((enteredSlots.routeParametersByDeclaration[calledDeclaration] ?? []).lazy.filter { $0.readBy == calledDeclaration }.map(\.boundName))
+			return bindings.filter { !namesBoundOfRoutes.contains($0.bindingName) && !enteredSlots.namesLeftUnreadByRoutes.contains($0.bindingName) }
 		}
 		// The name each function of the per-type plan reads a payload of a type under: the name its own body's bindings make
 		// their payloads from, where a call into it binds a payload of that type under it.
