@@ -30,8 +30,13 @@ struct DefaultedColumn<Element>: RandomAccessCollection {
 
 	let count: Int
 
-	var startIndex: Int { 0 }
-	var endIndex: Int { count }
+	var startIndex: Int {
+		0
+	}
+
+	var endIndex: Int {
+		count
+	}
 
 	subscript(position: Int) -> Element {
 		storage.isEmpty ? defaultValue : storage[position]
