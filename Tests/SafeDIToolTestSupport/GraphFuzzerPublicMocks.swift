@@ -860,6 +860,10 @@ struct GraphFuzzerPublicMockDraw {
 			var sharedCallRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockSharedCallCallerFormsRandomSeedMask)
 			drawCallerValueFormsOfSharedCall(random: &sharedCallRandom)
 		}
+		if Self.drawsBuilderPassedUpInsideAndBesideFill {
+			var passedUpBuilderRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockPassedUpBuilderBesideFillRandomSeedMask)
+			drawBuilderPassedUpInsideAndBesideFill(random: &passedUpBuilderRandom)
+		}
 	}
 
 	/// The files of the graph, each beginning with its module's marker: as drawn, or, for the known-right path of the
@@ -1057,6 +1061,13 @@ struct GraphFuzzerPublicMockDraw {
 	/// Whether the draw adds `drawCallerValueFormsOfSharedCall`'s types. The corpus draws none, so that its pins stand;
 	/// `SafeDIToolGraphFuzzerSharedCallCallerFormsTests` switches it on for the seeds it names.
 	@TaskLocal static var drawsCallerValueFormsOfSharedCall = false
+	/// Draws only a mocked consumer whose call of a public mock's fill and whose own level each call a public mock that passes
+	/// up a builder of one hole type (`drawBuilderPassedUpInsideAndBesideFill`), where `drawsBuilderPassedUpInsideAndBesideFill`
+	/// is on.
+	static let publicMockPassedUpBuilderBesideFillRandomSeedMask: UInt64 = 0x7075626D6B707562
+	/// Whether the draw adds `drawBuilderPassedUpInsideAndBesideFill`'s types. The corpus draws none, so that its pins stand;
+	/// `SafeDIToolGraphFuzzerPassedUpBuilderBesideFillTests` switches it on for the seeds it names.
+	@TaskLocal static var drawsBuilderPassedUpInsideAndBesideFill = false
 	/// What begins the comment in `T6`'s file that holds its hand-written caller's call, after the caller's module:
 	/// `// publicMockCaller in FuzzOther: S1_T6.mock(s1_HoleBuilder: …)`. `GraphFuzzerOracle.addingPublicMockCallers` reads it.
 	static let publicMockCallerMarker = "// publicMockCaller in "
@@ -2439,6 +2450,66 @@ struct GraphFuzzerPublicMockDraw {
 		}
 		files.append(File(module: .seamModule, declarations: declaringModuleDeclarations))
 		files.append(File(module: consumerModule, declarations: consumerDeclarations))
+	}
+
+	/// A mocked consumer that passes up one builder from a call inside a public mock's fill and from a call at its own level,
+	/// in three graphs in five: `PassUpShell`, a `.public` type of the module beneath the declaring module (`FuzzSession`)
+	/// with an `internal` initializer, holds a place of `PassUpApi`; `PassUpLive`, a `.public` type of the declaring module
+	/// with an `internal` initializer that fulfills `PassUpApi`, instantiates `passUpStore`, of `PassUpStore`, which nothing
+	/// fulfills: by value, as a `LazilyInstantiated`, or, in a `Sendable` graph, a `SendableLazilyInstantiated`.
+	/// `PassUpRoot`, a mocked consumer, which imports `FuzzSession` to name `PassUpShell`, builds `PassUpShell`, whose place
+	/// `PassUpLive` fills, and, before or after it, at its own level, `PassUpLive` again or `PassUpOther`, another such
+	/// `.public` type that holds `passUpStore` in the same form. Both calls pass up the builder of one hole type and family,
+	/// which the root-level call's function binds again under its label, so that `mock()` binds it apart; the fill reads
+	/// the parameter by its label (`SafeDIToolPublicMockPlaceInsideFillTests`' `generate_readsBuilderParameterInsideFill_…`).
+	/// Every roll is made before any is read.
+	private mutating func drawBuilderPassedUpInsideAndBesideFill(random: inout GraphFuzzerRandomNumberGenerator) {
+		let drawsShape = random.percentChance(60)
+		let formRoll = random.integer(in: 0...2)
+		let rootLevelCallIsOther = random.percentChance(50)
+		let rootLevelCallFirst = random.percentChance(50)
+		let consumerModuleRoll = random.integer(in: 0...1)
+		let consumerModules = consumerModules
+		guard drawsShape, !consumerModules.isEmpty, !hasDifferingMockCondition else { return }
+		let consumerModule = consumerModules[consumerModuleRoll % consumerModules.count]
+		let conformances = isSendableGraph ? ["@unchecked Sendable"] : []
+		let apiName = name("PassUpApi")
+		let storeName = name("PassUpStore")
+		let storeType = switch formRoll {
+		case 0: "any \(storeName)"
+		case 1: "LazilyInstantiated<any \(storeName)>"
+		default: isSendableGraph ? "SendableLazilyInstantiated<any \(storeName)>" : "any \(storeName)"
+		}
+		let store = Property(attribute: "@Instantiated", label: "passUpStore", type: storeType)
+		var shell = InstantiableClass(name: name("PassUpShell"), conformances: conformances)
+		shell.mockGeneration = ".public"
+		shell.initializerAccess = .internal
+		shell.properties = [Property(attribute: "@Instantiated", label: "passUpApi", type: "any \(apiName)")]
+		var live = InstantiableClass(name: name("PassUpLive"), conformances: [apiName] + conformances)
+		live.arguments = ["fulfillingAdditionalTypes: [\(apiName).self]"]
+		live.mockGeneration = ".public"
+		live.initializerAccess = .internal
+		live.properties = [store]
+		var declaringModuleDeclarations = [Self.renderer(of: live)]
+		let rootLevelCall: Property
+		if rootLevelCallIsOther {
+			var other = InstantiableClass(name: name("PassUpOther"), conformances: conformances)
+			other.mockGeneration = ".public"
+			other.initializerAccess = .internal
+			other.properties = [store]
+			declaringModuleDeclarations.append(Self.renderer(of: other))
+			rootLevelCall = Property(attribute: "@Instantiated", label: "passUpOther", type: other.name)
+		} else {
+			rootLevelCall = Property(attribute: "@Instantiated", label: "passUpLive", type: live.name)
+		}
+		let shellCall = Property(attribute: "@Instantiated", label: "passUpShell", type: shell.name)
+		var root = InstantiableClass(name: name("PassUpRoot"), conformances: conformances)
+		root.mockGeneration = "true"
+		root.properties = rootLevelCallFirst ? [rootLevelCall, shellCall] : [shellCall, rootLevelCall]
+		let sessionImport: (Rendering) -> String = { _ in "import \(GraphFuzzerModule.seamDependency.name)" }
+		files.append(File(module: .seamDependency, declarations: [protocolDeclaration(apiName), protocolDeclaration(storeName), Self.renderer(of: shell)]))
+		files.append(File(module: .seamModule, declarations: declaringModuleDeclarations))
+		files.append(File(module: consumerModule, declarations: [sessionImport, Self.renderer(of: root)]))
 	}
 
 	/// Two mocked consumers that call one public mock whose fill captures a value they declare in two forms, in three graphs

@@ -393,7 +393,19 @@ extension NodeRecords {
 					false
 				}
 				var declarations = calls.compactMap { world.property(of: world.declaration(of: $0)) }
-				let visible = visibleNames[Int(variant)] ?? ([:], [:])
+				var visible = visibleNames[Int(variant)] ?? ([:], [:])
+				if world.construction(of: declaration) == .fill {
+					// A fill is laid out alone, around what the caller declares of each label its tree reads
+					// (`FillCallerSources.visibleDeclarations`), which for a builder a call passes up is the parameter `mock()`
+					// takes under its label: no function between binds the label to anything else. So the fill's tree reads the
+					// builder by its label, as 2.4.5 did, never by the name `mock()` binds it apart by for the functions of its
+					// level that bind the label again, which the fill does not see. Not where the root holds a child of the
+					// label, which the fill would read instead.
+					for (label, builderNames) in world.rootLevelNames.passedUpBuilderNamesApart where !rootChildrenHoldingLabelApart.contains(label) {
+						let remaining = (visible.namesApart[label] ?? [:]).filter { type, name in builderNames[type] != name }
+						visible.namesApart[label] = remaining.isEmpty ? nil : remaining
+					}
+				}
 				if isWrapper {
 					for forwardedProperty in instantiable.dependencies.filter({ $0.source == .forwarded }).map(\.property) {
 						// A label read apart otherwise, forwarded in a form the root names apart and in no form of a wrapper

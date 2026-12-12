@@ -238,7 +238,14 @@ struct MockRootNames: Sendable {
 	/// then type: each value the root names apart, and each builder a call passes up that `mock()` binds under another name
 	/// (`NodeRecords.mockNamesReadApart(in:)`).
 	var namesBoundAgain: [String: [TypeDescription: String]] {
-		var names = namesApart
+		namesApart.merging(passedUpBuilderNamesApart) { namesApart, builderNames in namesApart.merging(builderNames) { _, builderName in builderName } }
+	}
+
+	/// The name `mock()` binds each builder a call passes up under apart from the label the call's leaf receives it as,
+	/// by label and then type: the root names it apart where a function of its tree binds the label, which every node
+	/// outside the calls' fills reads beneath that function (`NodeRecords.mockNamesReadApart(in:)`).
+	var passedUpBuilderNamesApart: [String: [TypeDescription: String]] {
+		var names = [String: [TypeDescription: String]]()
 		for (property, name) in passedUpBuilderNames where name != property.label {
 			names[property.label, default: [:]][property.typeDescription] = name
 		}
