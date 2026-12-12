@@ -49,11 +49,6 @@ struct TypeFactsCallerFunctions: Sendable {
 		return TypeFactsCallerFunctions(functionOfVariant: functionOfVariant, count: functionByKey.count)
 	}
 
-	init(functionOfVariant: [Int32], count: Int) {
-		self.functionOfVariant = functionOfVariant
-		self.count = count
-	}
-
 	/// Per variant, the function that serves it.
 	let functionOfVariant: [Int32]
 	/// How many functions there are.

@@ -456,7 +456,7 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 		for rotation in [0, 5, 11, 13, 17, 23] {
 			let order = (0..<holderCount).map { ($0 * 7 + rotation) % holderCount }
 			let root = type("Root", root: true, mock: true, order.map { "@Instantiated let holder\($0): Holder\($0)" })
-			tables.append(try await callerTable(ofMockRoot: "Root", in: [root, leaf, token] + holders))
+			await tables.append(try callerTable(ofMockRoot: "Root", in: [root, leaf, token] + holders))
 		}
 		// The lines and the calls under each follow the order of the functions and calls, which the order decides; what each
 		// function's calls pass does not.
