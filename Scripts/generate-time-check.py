@@ -304,6 +304,11 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                one module: a chain of screens, two thousand for each of the row's number, each
                                instantiating the next, so the last has every other one above it. Its larger graph is
                                twice its smaller one, so its limits are that doubling's.
+  RN-receives-no-declaration-answers-down-chain
+                               one module: a root that declares twenty labels and instantiates the first of a chain of
+                               screens, 500 for each of the row's number, each instantiating the next and receiving
+                               every label only if available as a type no declaration provides. It compares 500 screens
+                               with 1,000.
   LC-chain-inside-lazy-cycle-function
                                one module: a root that instantiates `Cycle`, which instantiates the first of a chain of
                                features, 3,200 for each of the row's number, each instantiating the next, and holds an
@@ -1289,6 +1294,23 @@ def shape_chain_of_declarations(depth):
     return [("App", [], source)]
 
 
+def shape_receives_no_declaration_answers(depth, labels=20):
+    """One module: a root that declares `labels` labels, each as a type of its own, and instantiates the first of a chain
+    of `depth` screens, each instantiating the next and receiving every label only if available as another type, which
+    no declaration provides, so every call down the chain hands each read none."""
+    source = "import SafeDI\n\n"
+    root = [("@Instantiated", f"mark{label}", f"Mark{label}") for label in range(labels)] + [("@Instantiated", "screen0", "Screen0")]
+    source += declaration("@Instantiable(isRoot: true)", "Root", root)
+    for label in range(labels):
+        source += declaration("@Instantiable", f"Mark{label}", [])
+        source += f"public final class Missing{label} {{}}\n\n"
+    for screen in range(depth):
+        properties = [("@Instantiated", f"screen{screen + 1}", f"Screen{screen + 1}")] if screen + 1 < depth else []
+        properties += [("@Received(onlyIfAvailable: true)", f"mark{label}", f"Missing{label}?") for label in range(labels)]
+        source += declaration("@Instantiable", f"Screen{screen}", properties)
+    return [("App", [], source)]
+
+
 def shape_chain_inside_lazy_cycle(depth):
     """One module: a root that instantiates `Cycle`, which instantiates the first of a chain of `depth` features, each
     instantiating the next, and holds an `Instantiator` of `Reopener`, which instantiates `Cycle` again, so every feature
@@ -1849,6 +1871,11 @@ GROWTH_ROWS = {
     "CHM-mocked-chain-of-instantiators": (lambda features: shape_c(features), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3}),
     "RGM-mocked-ring-of-instantiators": (lambda screens: shape_ring(screens, mock=True), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3}),
     "DC-chain-of-declarations-at-depth": (lambda layers: shape_chain_of_declarations(2000 * layers), 2, {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # RN: a chain of 500 screens against 1,000 beneath twenty labels the root declares, each screen receiving every label
+    # only if available as a type no declaration provides, so each call down the chain asks whether a declaration answers
+    # a receive beneath it. Each receive is compared with its label's declarations once per world, and each call reads the
+    # receives of the label beneath it, as a bound answer's check does: under the default limits.
+    "RN-receives-no-declaration-answers-down-chain": (lambda layers: shape_receives_no_declaration_answers(500 * layers), 2, {}),
     # LC's graph is twice as large at the larger size, a chain 6,400 and 12,800 features long inside a lazy cycle's
     # function, so its limits are that doubling's with room. A tool that rebuilt a map of every label in the module to
     # order each cycle function's parameters took 8.3 s and 31.6 s (3.81), where 2.4.2's took 1.93 s and 5.77 s (2.99)

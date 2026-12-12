@@ -1321,6 +1321,14 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	@Test
+	func corpusAcceptedFeatureCounts_holdAtLeastTenGraphs_forReceiveNoDeclarationAnswersInCycleBuiltSeveralWays() {
+		// A receive only if available in a loop of builders built several ways that no declaration of its label answers,
+		// beneath a receive of the label that one does (`addingReceiveNoDeclarationAnswersInCycleBuiltSeveralWays`), stands
+		// in for unit tests of that shape only while it lands in at least ten graphs the tool accepts.
+		#expect(Self.corpusAcceptedFeatureCounts[.receiveNoDeclarationAnswersInCycleBuiltSeveralWays, default: 0] >= Self.gatingDrawJudgedGraphFloor)
+	}
+
+	@Test
 	func acceptedDrawFeatureCounts_holdAtLeastTenGraphs_forTheAliasSpellingRoll() {
 		// An existential's rename naming the protocol without `any` in `ofType:`, met before every other receive of the value,
 		// stands in for unit tests of how a seam and a mock spell a value their tree's receivers spell apart only while it
@@ -7501,7 +7509,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one compile and one link.
 	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0xD97E71FE6B0794D8
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0xE21C3F4E36CF4C09
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -7511,7 +7519,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xBF8BD7F9D3523E9F
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xF985CB201945E9AF
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
@@ -7553,6 +7561,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.aliasOfOptionalFormOfProperty: 83,
 		.onlyIfAvailableAliasBeneathLabelAMockIsPassed: 104,
 		.receiveThroughCycleWalkedEarlier: 142,
+		.receiveNoDeclarationAnswersInCycleBuiltSeveralWays: 0,
 		.erasedAlias: 228,
 		.erasedRenameOfOptionalDependency: 37,
 		.forwardedTupleOptionalElement: 82,

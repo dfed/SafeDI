@@ -26,9 +26,7 @@ import Testing
 /// The base corpus's draw of a receive only if available inside a loop of builders built several ways, whose label is
 /// declared only in a type that gives no form of the receive's (`addingReceiveNoDeclarationAnswersInCycleBuiltSeveralWays`).
 /// `StrayC` receives `strayA` as a `StrayOther?`, which no declaration provides, while `StrayB` above `StrayC`'s loop
-/// receives it as the root's `StrayA`; the root was refused where the facts handed `StrayC`'s read `StrayB`'s answer. The
-/// corpora draw no `StrayRoot` (`drawsReceiveNoDeclarationAnswersInCycleBuiltSeveralWays`), so these tests switch the
-/// draw on.
+/// receives it as the root's `StrayA`; the root was refused where the facts handed `StrayC`'s read `StrayB`'s answer.
 struct SafeDIToolGraphFuzzerStrayReceiveDrawTests {
 	@Test
 	func baseCorpus_drawsReceiveNoDeclarationAnswersInCycleBuiltSeveralWays_inPinnedNumberOfGraphs() {
@@ -36,9 +34,7 @@ struct SafeDIToolGraphFuzzerStrayReceiveDrawTests {
 		var drawn = 0
 		var buildingBFirst = 0
 		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
-			let source = GraphFuzzerGenerator.$drawsReceiveNoDeclarationAnswersInCycleBuiltSeveralWays.withValueInItsOwnFrame(true) {
-				GraphFuzzerGenerator.fixture(forSeed: seed).swiftFileContent.joined(separator: "\n")
-			}
+			let source = GraphFuzzerGenerator.fixture(forSeed: seed).swiftFileContent.joined(separator: "\n")
 			guard source.contains("_StrayRoot") else { continue }
 			drawn += 1
 			if let strayB = source.range(of: "let strayB: S\(seed)_StrayB"), let strayA = source.range(of: "let strayA: S\(seed)_StrayA\n"), strayB.lowerBound < strayA.lowerBound {
@@ -51,10 +47,10 @@ struct SafeDIToolGraphFuzzerStrayReceiveDrawTests {
 
 	@Test(arguments: [UInt64(12), 155, 210, 396, 564, 609])
 	func generate_acceptsStrayRootAndCompiles_whenReceiveOnlyIfAvailableInCycleBuiltSeveralWaysReadsLabelNoDeclarationProvides(seed: UInt64) async throws {
-		// The tool generates `StrayRoot`'s code, passing `nil` at every call of `StrayC`, as 2.4.5 does, and every generated
-		// file compiles. With the facts handing `StrayC`'s read `StrayB`'s answer, `StrayRoot` is refused and the generation
-		// throws.
-		let fixture = GraphFuzzerGenerator.$drawsReceiveNoDeclarationAnswersInCycleBuiltSeveralWays.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
+		// The tool generates `StrayRoot`'s code, and every generated file compiles; the corpus's value oracles compare its
+		// values with 2.4.5's. With the facts handing `StrayC`'s read `StrayB`'s answer, `StrayRoot` is refused and the
+		// generation throws.
+		let fixture = GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true)
 		#expect(fixture.swiftFileContent.joined(separator: "\n").contains("S\(seed)_StrayRoot"))
 		var files = [String: String]()
 		for (index, content) in fixture.swiftFileContent.enumerated() {
@@ -65,7 +61,6 @@ struct SafeDIToolGraphFuzzerStrayReceiveDrawTests {
 			try? FileManager.default.removeItem(at: file)
 		} }
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let strayRootCode = try #require(output.generatedFiles?.values.first { $0.contains("extension S\(seed)_StrayRoot") })
-		#expect(!strayRootCode.contains("strayA: S\(seed)_StrayOther?"))
+		#expect(output.generatedFiles?.values.contains { $0.contains("extension S\(seed)_StrayRoot") } == true)
 	}
 }

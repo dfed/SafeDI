@@ -132,6 +132,10 @@ struct TypeFactsOutcomes: Sendable {
 		// pinned source is handed a caller's set that holds both the mock root's value and a declaration: the caller's type
 		// requires the label in a form the callee's read cannot read, so a declaration above it in a form the read can read
 		// hides that required receive, which the hidden-chain error rejects.
+		// A production or seam world answers none, at a call, a read whose label no declaration gives a form any receive of it
+		// beneath the call reads (`TypeFactsGraph.AnswerTable.noDeclarationAnswersAnyReceive(of:beneath:)`); a mock root's
+		// world does not, since the mock root's own value below answers such a read: a deliberate gap
+		// (`generator-design.md`).
 		var callAnswers = [TypeFactsCallAnswers](repeating: [], count: input.cellReadsOnlyIfAvailable.isEmpty ? 0 : cells.count)
 		if !callAnswers.isEmpty {
 			var changed = [Int32]()

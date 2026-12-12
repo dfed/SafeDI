@@ -1919,35 +1919,29 @@ struct TypeFactsGraph: Sendable {
 					rootDeclarationByLabel[label] = (declaration.property, declaration.id, CycleParameter.spelledForms(providedBy: declaration.property))
 				}
 			}
-			// By node, the labels whose receives only if available at or beneath it no declaration of the world can answer: the
-			// label is declared, but in no form any of them reads, so each is passed `nil` wherever it is built, as 2.4.5 passes
-			// it. A call into the node hands such a read none rather than its caller's answer, which a receive of the label
-			// above the node of another type can read (`binding(at:of:)`). A production world's only: a mock root hands its
-			// tree its own value of every such read, and a fill's field is a declaration only its own call sees.
-			var labelsNoDeclarationAnswers = [Set<Int32>]()
+			// Each label's declarations in the world, which a receive only if available of the label beneath a call reads only
+			// in a form one of them provides (`noDeclarationAnswersAnyReceive(of:beneath:)`). A production or seam world's
+			// only: a mock root hands its tree its own value of every such read (`TypeFactsCallAnswers.mockRootValue`), which no
+			// declaration gives (a deliberate gap, `generator-design.md`), and a fill's field is a declaration only its own
+			// call sees, so a label a field declares is left out.
+			var declaredPropertiesByLabel = [Int32: [Int32]]()
 			if hasRoot, !rootHandsValues {
-				var declaredPropertiesByLabel = [Int32: Set<Int32>]()
+				var seen = Set<Int32>()
 				for declarations in declarationsByLabelByDistinctScope {
 					for (label, declared) in declarations {
-						for declaration in declared where declaration.worldProperty >= 0 {
-							declaredPropertiesByLabel[label, default: []].insert(declaration.worldProperty)
+						for declaration in declared where declaration.worldProperty >= 0 && seen.insert(declaration.worldProperty).inserted {
+							declaredPropertiesByLabel[label, default: []].append(declaration.worldProperty)
 						}
 					}
 				}
-				for (label, declaration) in rootDeclarationByLabel {
-					declaredPropertiesByLabel[label, default: []].insert(declaration.id)
+				for (label, declaration) in rootDeclarationByLabel where seen.insert(declaration.id).inserted {
+					declaredPropertiesByLabel[label, default: []].append(declaration.id)
 				}
-				let fieldLabels = Set(fillFields.map(\.label))
-				labelsNoDeclarationAnswers = onlyIfAvailableReceivesByLabel.map { receivesByLabel in
-					var labels = Set<Int32>()
-					for (label, receives) in receivesByLabel where !fieldLabels.contains(label) {
-						guard let declared = declaredPropertiesByLabel[label], !declared.contains(where: { property in receives.contains { propertyFacts.provides(property, aFormReadBy: $0) } }) else { continue }
-						labels.insert(label)
-					}
-					return labels
+				for field in fillFields {
+					declaredPropertiesByLabel[field.label] = nil
 				}
 			}
-			self.labelsNoDeclarationAnswers = labelsNoDeclarationAnswers
+			self.declaredPropertiesByLabel = declaredPropertiesByLabel
 			// Rule A's second stage: `nil` passes through an optional wrapper parameter as well as through the declared form's,
 			// so where no answer in the declared form reaches a read and a wrapper of its value does, `nil` keys with the
 			// wrapper (the lazy one where both kinds reach), and its call shares that wrapper's function. What reaches a read is
@@ -2293,8 +2287,9 @@ struct TypeFactsGraph: Sendable {
 						"\(read.channel.name) \(formsText(of: place))"
 					}
 					return VariantBinding(answer: answer(text: text, beingBuilt: true, keyText: keyText, kind: place.propertyType, property: placeID), declaration: Int32(node))
-				} else if read.channel == .optional || read.channel == .optionalValue, !labelsNoDeclarationAnswers.isEmpty, labelsNoDeclarationAnswers[Int(edgeTargets[edge])].contains(read.label) {
-					// The caller's answer, which a receive above of another type than every one beneath reads, is none here.
+				} else if read.channel == .optional || read.channel == .optionalValue, noDeclarationAnswersAnyReceive(of: read.label, beneath: Int(edgeTargets[edge])) {
+					// The caller's answer, which a receive of the label above of another type than every one beneath reads, is
+					// none here: every receive beneath is passed `nil`, as 2.4.5 passes it.
 					return VariantBinding(answer: -1, declaration: Int32(node))
 				} else {
 					return nil
@@ -2359,6 +2354,20 @@ struct TypeFactsGraph: Sendable {
 			guard readsBuilder else { return VariantBinding(answer: -1, declaration: node) }
 			let text = "\(read.channel.name) mock()'s builder"
 			return VariantBinding(answer: answer(text: text, beingBuilt: false, keyText: text, kind: .constant, property: -1), declaration: node)
+		}
+
+		/// Whether the label is declared in the world but no declaration of it provides a form any receive only if available of
+		/// it at or beneath `target` reads: each such receive is passed `nil` wherever it is built. The work is that of the bound
+		/// answer's check above, the receives of the label beneath the call, and each receive is compared with its label's
+		/// declarations once per world.
+		private mutating func noDeclarationAnswersAnyReceive(of label: Int32, beneath target: Int) -> Bool {
+			guard let declared = declaredPropertiesByLabel[label], let receives = onlyIfAvailableReceivesByLabel[target][label] else { return false }
+			for receive in receives {
+				let isAnswerable = receiveIsAnswerable[receive] ?? declared.contains { propertyFacts.provides($0, aFormReadBy: receive) }
+				receiveIsAnswerable[receive] = isAnswerable
+				guard !isAnswerable else { return false }
+			}
+			return true
 		}
 
 		/// What the root is handed for a read of a label it is handed, as a declaration bound above the root's edges, or
@@ -2542,9 +2551,11 @@ struct TypeFactsGraph: Sendable {
 		/// Whether each node is a call that fills a place, or reaches one through its edges (`optionalParameterKeyFillingCall`).
 		private let reachesFillingCall: [Bool]
 
-		/// By node, the labels of its receives only if available at or beneath it that no declaration of the world answers;
-		/// empty for every world but a production one.
-		private let labelsNoDeclarationAnswers: [Set<Int32>]
+		/// Each label's declarations in a production or seam world, each property once; empty in a mock's world.
+		private let declaredPropertiesByLabel: [Int32: [Int32]]
+		/// Whether some declaration of its label provides a form each receive only if available asked about reads, by the
+		/// receive's property, each asked once per world.
+		private var receiveIsAnswerable = [Int32: Bool]()
 
 		/// What each public mock of another module built inline binds of its places' builders, by node and label: whether its
 		/// places read `mock()`'s builder (`TypeFactsInlinePlaceBuilderReads.answersByBinder`). Empty in every world that

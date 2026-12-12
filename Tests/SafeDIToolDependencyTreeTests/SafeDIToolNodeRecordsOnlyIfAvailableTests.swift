@@ -938,6 +938,90 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		"""])
 	}
 
+	@Test
+	mutating func generate_passesNilInCycleBuiltSeveralWays_whenOnlyIfAvailableWrapperReceiveReadsLabelDeclaredAboveOnlyAsItsValue() async throws {
+		// `K` and `C` form a loop of builders, built from `Root`'s `k`, `Root`'s `c` and `B`'s `inner`. `C` receives `a` only if
+		// available as a `LazilyInstantiated<D>?`, which no declaration of `a` provides: the root's `a` is a `D`, which `B`
+		// receives only if available. So every call of `C` passes `nil`, as 2.4.5 passes it, never the root's `D` wrapped.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(a: D, b: B, c: C, k: K) {
+			        self.a = a
+			        self.b = b
+			        self.c = c
+			        self.k = k
+			    }
+			    @Instantiated let a: D
+			    @Instantiated let b: B
+			    @Instantiated let c: C
+			    @Instantiated let k: K
+			}
+			""",
+			"""
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(inner: K, a: D?) {
+			        self.inner = inner
+			        self.a = a
+			    }
+			    @Instantiated let inner: K
+			    @Received(onlyIfAvailable: true) let a: D?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(kBuilder: Instantiator<K>, a: LazilyInstantiated<D>?) {
+			        self.kBuilder = kBuilder
+			        self.a = a
+			    }
+			    @Instantiated let kBuilder: Instantiator<K>
+			    @Received(onlyIfAvailable: true) let a: LazilyInstantiated<D>?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class D: Instantiable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class K: Instantiable {
+			    public init(cBuilder: Instantiator<C>) {
+			        self.cBuilder = cBuilder
+			    }
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        let a = D()
+		        func __safeDI_inner() -> K {
+		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		            return K(cBuilder: cBuilder)
+		        }
+		        func __safeDI_cBuilder() -> C {
+		            let kBuilder = Instantiator<K>(__safeDI_inner)
+		            return C(kBuilder: kBuilder, a: nil)
+		        }
+		        func __safeDI_b() -> B {
+		            let inner: K = __safeDI_inner()
+		            return B(inner: inner, a: a)
+		        }
+		        let b: B = __safeDI_b()
+		        let c: C = __safeDI_cBuilder()
+		        let k: K = __safeDI_inner()
+		        self.init(a: a, b: b, c: c, k: k)
+		    }
+		}
+		"""])
+	}
+
 	private static func layingOutRoots<Output>(
 		filesToDelete: inout [URL],
 		_ body: (inout [URL]) async throws -> Output,

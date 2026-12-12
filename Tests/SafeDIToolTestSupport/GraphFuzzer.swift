@@ -2681,11 +2681,6 @@ enum GraphFuzzerGenerator {
 	/// as capturing nothing; on in the draw's own rolls, which generate and compile `NilRoot`'s code.
 	@TaskLocal static var drawsCallPassingNilToSendableCycleFunction = false
 
-	/// Whether a graph may gain `StrayRoot`'s tree (`addingReceiveNoDeclarationAnswersInCycleBuiltSeveralWays`). Off in the
-	/// corpora, whose graphs drew no `StrayRoot` when the facts handed a receive only if available in a cycle the answer a
-	/// receive of its label of another type above reads; on in the draw's own rolls, which generate and compile its code.
-	@TaskLocal static var drawsReceiveNoDeclarationAnswersInCycleBuiltSeveralWays = false
-
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
 	///   default-valued parameters of a type's initializer, and the parameters of an extension's `instantiate(…)`,
@@ -9948,7 +9943,7 @@ enum GraphFuzzerGenerator {
 		/// properties come in either order, and now and then `StrayA` is built by `StrayRoot` after `StrayB`.
 		/// `strayReceiveRandom` draws only for this pass, after every other, and only in the base corpus.
 		private mutating func addingReceiveNoDeclarationAnswersInCycleBuiltSeveralWays(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
-			guard features.isEmpty, sendability == .mixed, strayReceiveRandom.percentChance(10), GraphFuzzerGenerator.drawsReceiveNoDeclarationAnswersInCycleBuiltSeveralWays else { return declarations }
+			guard features.isEmpty, sendability == .mixed, strayReceiveRandom.percentChance(10) else { return declarations }
 			var declarations = declarations
 			func name(_ suffix: String) -> String {
 				"\(prefix)\(suffix)"
@@ -13009,6 +13004,10 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 	/// receives reaches a screen again before the walk that first reached it has finished
 	/// (`addingReceiveThroughCycleWalkedEarlier`).
 	case receiveThroughCycleWalkedEarlier
+	/// `StrayRoot`'s tree (`addingReceiveNoDeclarationAnswersInCycleBuiltSeveralWays`): a receive only if available in a
+	/// loop of builders built several ways, whose label no declaration gives a form of, beneath a receive of the label
+	/// another type a declaration answers.
+	case receiveNoDeclarationAnswersInCycleBuiltSeveralWays
 	/// An alias with `erasedToConcreteExistential: true` whose `ofType:` is not optional.
 	case erasedAlias
 	/// An alias with `erasedToConcreteExistential: true` whose `ofType:` is optional (`ofType: X?.self`), which wraps the
@@ -13734,6 +13733,10 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 		// The draw's screens name nothing else of the graph, so its mocked screen names the shape.
 		if mockedTypeNames.contains(where: { $0.hasSuffix("CycleWalkScreen0") }) {
 			features.insert(.receiveThroughCycleWalkedEarlier)
+		}
+		// The draw's types name nothing else of the graph, so its root names the shape.
+		if fixture.swiftFileContent.contains(where: { $0.contains(" \(fixture.typeNamePrefix)StrayRoot") }) {
+			features.insert(.receiveNoDeclarationAnswersInCycleBuiltSeveralWays)
 		}
 		if unbuildablePropertiesInstantiatedByTypeName.contains(where: { ownerName, instantiatedProperties in
 			unbuildablePropertiesReceivedByTypeName.contains { receiverName, receivedProperties in

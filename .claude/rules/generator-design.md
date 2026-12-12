@@ -32,6 +32,8 @@ paths:
 
 `dependencyTrees` decides each production root’s plan: a layout from the node records of its world where nothing forces its tree (`TreeForcer`), and its tree’s places otherwise. Which roots are on records, the switches, and the byte rule are in `node-records-layout.md`.
 
+A receive only if available whose label the world declares, but in no form any receive of it at or beneath a call reads, is answered none at that call in a production or seam world, so every place of it is passed `nil` as 2.4.5 passes it, whatever a receive of the label of another type above the call reads (`TypeFactsGraph.AnswerTable.noDeclarationAnswersAnyReceive(of:beneath:)`). A mock root's world keeps the caller's answer there: the mock root hands its tree its own value of every such read (`TypeFactsCallAnswers.mockRootValue`), which no declaration gives, so a deliberate gap, commented at both sites, until a mock's world asks the same of the declarations its root binds.
+
 ## Mock generation flow
 
 Mock generation follows this pipeline:
