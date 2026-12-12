@@ -1309,6 +1309,7 @@ extension NodeRecords {
 		ownFunctionArguments: [PassedArgument],
 		enteredSlots: MockEnteredSlots?,
 		namesApartSeen: [String: [TypeDescription: String]] = [:],
+		mateArguments: [DeclarationID: [PlaceRead]] = [:],
 	) -> [GeneratedCode] {
 		let declaration = world.declaration(of: variant)
 		// In a mock, each rebinding hands the member's function what the member's level hands it.
@@ -1330,7 +1331,8 @@ extension NodeRecords {
 				of: member,
 				property: property,
 				closedOnFunctionName: closedOnFunctionName,
-				cycleArguments: rebindsOwnFunction ? cycleParameters.map { PlaceRead(argumentLabel: $0.label, label: $0.label, property: $0, source: .binding(label: $0.label)) } : [],
+				// A mate's function is handed what the per-caller table answers for this re-entry (`mateArguments`).
+				cycleArguments: rebindsOwnFunction ? cycleParameters.map { PlaceRead(argumentLabel: $0.label, label: $0.label, property: $0, source: .binding(label: $0.label)) } : mateArguments[member] ?? [],
 				in: world,
 			)
 			// A member named apart binds its name apart, which a receive of its label bound again reads (`MockReceiveBoundAgain`).

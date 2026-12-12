@@ -1018,6 +1018,7 @@ struct NodeRecords: Sendable {
 			labelsTakenAsParameters: Set<String> = [],
 			rebindingCalls: [DeclarationID: ClosingPlaceRecord] = [:],
 			rebindingCallsTakingNoLevel: Set<DeclarationID> = [],
+			mateArguments: [DeclarationID: [PlaceRead]] = [:],
 			callCycleArguments: [PlaceRead],
 			instanceProperties: Set<Property>,
 			receivedFunction: (name: String, arguments: [PlaceRead], rebindings: [ClosingPlaceRecord])?,
@@ -1047,6 +1048,7 @@ struct NodeRecords: Sendable {
 				labelsTakenAsParameters: labelsTakenAsParameters,
 				rebindingCalls: rebindingCalls,
 				rebindingCallsTakingNoLevel: rebindingCallsTakingNoLevel,
+				mateArguments: mateArguments,
 				callCycleArguments: callCycleArguments,
 				instanceProperties: instanceProperties,
 				childPlaces: childPlaces,
@@ -3355,7 +3357,9 @@ struct NodeRecords: Sendable {
 		func source(answering answer: TypeFactsCallerAnswer, ofLabel label: String, readAs typeDescription: TypeDescription, inBodyOf callingVariant: VariantID, table: TypeFactsCallerTable) -> ArgumentSource? {
 			let rootNamesApart = mockNamesReadApart.namesApartSeenInBodies[world.rootVariant]?[label] ?? [:]
 			let rootName = [typeDescription, typeDescription.unwrapped].lazy.compactMap { rootNamesApart[$0] }.first ?? label
-			if answer.kind == .nilValue {
+			if answer.kind == .enteredPlace {
+				return nil
+			} else if answer.kind == .nilValue {
 				return .nil
 			} else if answer.kind == .mockRootValue {
 				return .binding(label: rootName)
@@ -3379,6 +3383,31 @@ struct NodeRecords: Sendable {
 		// never through the label's nearest declaration up the tree: the binding of the declaration the answer names, the
 		// caller's own parameter, the mock root's binding, or `nil`. `nil` where the parameter is not the table's, or the call is
 		// none of `callingVariant`'s calls, such as a call that closes a cycle.
+		// What `variant`'s function, re-entering each mate of its loop it makes again (`TypeFactsWorld.madeAgainCalls(of:)`),
+		// passes the parameters the per-caller table gives the mate's function, by the mate's declaration: what the table's
+		// answer for that re-entry names (`TypeFactsCallerTable.answer(ofMadeAgainCall:of:at:in:)`), looked up as a call's is
+		// (`source(answering:ofLabel:readAs:inBodyOf:table:)`). A parameter whose answer is a place only the run decides is
+		// left out.
+		func madeAgainArguments(inBodyOf variant: VariantID) -> [DeclarationID: [PlaceRead]] {
+			guard world.isMockWorld else { return [:] }
+			var argumentsByMember = [DeclarationID: [PlaceRead]]()
+			let callees: ArraySlice<VariantID> = world.madeAgainCalls(of: variant)
+			for (index, callee) in callees.enumerated() where !argumentsByMember.keys.contains(world.declaration(of: callee)) {
+				let parameters = tableParameters(of: callee)
+				guard !parameters.isEmpty else { continue }
+				let table = solvedCallerTable()
+				let reads = world.reads(of: world.declaration(of: callee))
+				argumentsByMember[world.declaration(of: callee)] = parameters.compactMap { parameter in
+					let label = labelsOfTableParametersNamedApart[parameter.property.label] ?? parameter.property.label
+					guard let position = reads.indices.first(where: { world.text(ofLabel: world.read(reads[$0]).label) == label && table.cell(of: callee, at: $0 - reads.startIndex).map(table.takesParameter) == true }).map({ $0 - reads.startIndex }),
+					      let source = source(answering: table.answer(ofMadeAgainCall: index, of: variant, at: position, in: world), ofLabel: label, readAs: parameter.property.typeDescription, inBodyOf: variant, table: table)
+					else { return nil }
+					let name = if case let .binding(label: name) = source { name } else { parameter.property.label }
+					return PlaceRead(argumentLabel: parameter.property.label, label: name, property: Property(label: name, typeDescription: parameter.property.typeDescription), source: source)
+				}
+			}
+			return argumentsByMember
+		}
 		func argumentReadingTableAnswer(_ argument: PlaceRead, byCallOf variant: VariantID, at call: CallIntoCycle, inBodyOf callingBody: VariantID) -> PlaceRead? {
 			// A call made in the root's body, which the walk records as no variant's, is the root variant's call.
 			let callingVariant = callingBody >= 0 ? callingBody : world.rootVariant
@@ -4162,6 +4191,7 @@ struct NodeRecords: Sendable {
 				labelsTakenAsParameters: isBuiltTwoWays && cycleVariantIndex[Int(variant)] != nil && !world.isMockWorld && makesMatesAgain(variant) ? Set(twoWaysParameters(of: variant).map(\.property.label)) : [],
 				rebindingCalls: try rebindingCalls(of: variant),
 				rebindingCallsTakingNoLevel: parentByVariant[variant].flatMap { receivedFunctionsTakingNoLevelByBody[$0] } ?? [],
+				mateArguments: madeAgainArguments(inBodyOf: variant),
 				callCycleArguments: (isBuiltTwoWays
 					? Self.cycleArguments(of: entryParameters, lazilyInstantiatedInstanceProperties: answeringDeclarations.lazilyInstantiatedInstanceProperties(readBy: variant))
 					: receivedFunction == nil ? callArguments : []).filter { $0.label != ownLabel } + structsTaken.map(Self.structRead),
@@ -4748,6 +4778,7 @@ extension NodeRecords {
 			labelsTakenAsParameters: Set<String>,
 			rebindingCalls: [DeclarationID: ClosingPlaceRecord] = [:],
 			rebindingCallsTakingNoLevel: Set<DeclarationID> = [],
+			mateArguments: [DeclarationID: [PlaceRead]] = [:],
 			callCycleArguments: [PlaceRead],
 			instanceProperties: Set<Property>,
 			childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)],
@@ -4810,6 +4841,7 @@ extension NodeRecords {
 					ownFunctionArguments: ownFunctionArguments,
 					enteredSlots: enteredSlots,
 					namesApartSeen: mockNamesReadApart.namesApartSeenInBodies[variant] ?? [:],
+					mateArguments: mateArguments,
 				) + builtChildren
 			}
 			// A fill, or a node a fill's tree builds, passes `nil` for a receive only if available that no declaration answers
