@@ -31,7 +31,7 @@
 /// per type, each named `S<seed>_<name>`; in a graph with a second module every file names its module and the app's
 /// files import the second module, as the seam corpus's files do.
 enum GraphFuzzerSmallCrowdedDraw {
-	static let randomSeedMask: UInt64 = 0x736D_616C_6C43_726F
+	static let randomSeedMask: UInt64 = 0x736D616C6C43726F
 
 	/// The form of an `@Instantiated` property.
 	enum InstantiatedForm: CaseIterable, Equatable {
