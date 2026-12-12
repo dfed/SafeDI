@@ -592,7 +592,7 @@ extension NodeRecords {
 			// configuration, the function keeps reading the override it takes, and this body hands it `nil`. In an
 			// internal mock, a parent whose body takes the places entered is left to the branches below: it reads the field of
 			// the configuration it was handed, made afresh where no configuration reaches it, which holds no override.
-			if built.hasFunction, world.parents(of: declaration).contains(where: { $0.parent == world.rootDeclaration || slots.hasConfigurationByDeclaration[Int($0.parent)] }) {
+			if built.hasFunction, slots.hasParentHoldingConfigurationByDeclaration[Int(declaration)] {
 				built.passedArguments = built.passedArguments.map { argument in
 					argument.parameterName == ReservedName.mockOverridesParameterName
 						? PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .spliced([.text("nil")]), staysOutsideSendableFunctions: false)
@@ -600,6 +600,13 @@ extension NodeRecords {
 				}
 			} else {
 				built.alternatives = []
+				// No parent hands the node an override, though another node of its type has one, which gives it a configuration
+				// (`MockEnteredSlots.hasConfigurationByDeclaration`): where no parent takes the places either, its function
+				// takes none, as the walk builds it, so no body hands on overrides it was not handed. A node a closure
+				// overrides reads its override in its alternative alone.
+				if !slots.hasParentTakingEnteredPlacesByDeclaration[Int(declaration)] {
+					built.passedArguments.removeAll { $0.parameterName == ReservedName.mockOverridesParameterName }
+				}
 			}
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		} else if parent != world.rootDeclaration, !slots.hasConfigurationByDeclaration[Int(parent)], slots.hasConfigurationByDeclaration[Int(declaration)], !built.target.isPublicMockCall, world.mockRootNames.publicMock == nil, !takesMockEnteredPlaces(parent, in: slots) {

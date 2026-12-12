@@ -712,6 +712,12 @@ public struct GenerationWork: Sendable {
 		/// variant sees (`OnlyIfAvailableAnswers.init(world:rootParameters:rootLazilyInstantiatedInstanceProperties:receivesPassedNil:seamTree:madeFilledCalls:)`): one element each time the walk reads a variant, which it does again
 		/// only where a call's merge grew what the variant sees (`OnlyIfAvailableAnswers.bindings(merging:with:)`).
 		case foldingOnlyIfAvailableCallContexts
+		/// Folding, for each declaration of a world whose cycles enter places, whether some parent holds a configuration and
+		/// whether some parent takes the entered places (`MockEnteredSlots.hasParentHoldingConfigurationByDeclaration`,
+		/// `MockEnteredSlots.hasParentTakingEnteredPlacesByDeclaration`): one element per parent edge, once per world. Every
+		/// place of a declaration reads the fold; a scan of the declaration's parents at each of its places grew with the
+		/// square of its parents.
+		case foldingParentsOfEnteredSlots
 	}
 
 	/// The step that did the work.
