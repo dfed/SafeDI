@@ -342,6 +342,24 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."])
 	}
 
+	@Test
+	mutating func mock_refusesRoot_whenReadOnlyIfAvailableBeneathCycleMemberBuiltTwoWaysIsAnsweredApart() async throws {
+		// `T1` builds `X`, which reads `v2` only if available, and closes a cycle through `T5`'s lazy `T1`, so `T1` is built
+		// two ways; `Root`'s mock builds `T1` beneath `C`, where nothing provides `v2`, and `H` provides it beside, where `T2`
+		// builds `T5` and so `T1` again. The calls of `T1` answer `v2` apart, and a member built two ways takes no parameter for a
+		// label so answered, so the mock is refused rather than built with one call's answer for all.
+		let messages = try await errorMessagesOfUnobservedGenerate(of: [
+			Self.declaration("@Instantiable(isRoot: true, generateMock: true)", named: "Root", properties: ["@Instantiated let h: H", "@Instantiated let c: C"]),
+			Self.declaration("@Instantiable", named: "C", properties: ["@Instantiated let v1: T1"]),
+			Self.declaration("@Instantiable", named: "H", properties: ["@Instantiated let v2: T2"]),
+			Self.declaration("@Instantiable", named: "T1", properties: ["@Instantiated let x: X", "@Instantiated let v5Builder: Instantiator<T5>"]),
+			Self.declaration("@Instantiable", named: "T5", properties: ["@Instantiated let v1: LazilyInstantiated<T1>"]),
+			Self.declaration("@Instantiable", named: "T2", properties: ["@Instantiated let v5Builder: Instantiator<T5>"]),
+			Self.declaration("@Instantiable", named: "X", properties: ["@Received(onlyIfAvailable: true) let v2: T2?"]),
+		])
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (onlyIfAvailableAnsweredApart). Please file an issue with this graph."])
+	}
+
 	private static let hubOrder = (0..<20).map { ($0 * 7 + 13) % 20 }
 	private static let ringSize = 5
 	/// The screens of a layer.
