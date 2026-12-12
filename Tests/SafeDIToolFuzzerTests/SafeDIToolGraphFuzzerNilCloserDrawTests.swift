@@ -1,0 +1,84 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolTestSupport
+
+/// The base corpus's draw of a loop of builders whose closer calls a function that reads a label only as `nil`, below a
+/// type that forwards the label as another type (`addingLoopCloserOverNilReceiveBelowForwardedLabel`): `NilCloserReader`
+/// receives `nilCloserHub` only if available as a type no declaration gives, inside the loops `NilCloserHub` closes
+/// through `NilCloserReader` and `NilCloserMate`, and `NilCloserForwarder`, which `NilCloserReader` builds, forwards
+/// `nilCloserHub` as the `NilCloserHub` it is. The corpora draw no `NilCloserRoot`
+/// (`drawsLoopCloserOverNilReceiveBelowForwardedLabel`), so these tests switch the draw on.
+struct SafeDIToolGraphFuzzerNilCloserDrawTests {
+	@Test
+	func baseCorpus_drawsLoopCloserOverNilReceiveBelowForwardedLabel_inPinnedNumberOfGraphs() {
+		// The draw is deterministic, so a change in its share is a reviewed diff.
+		var drawn = 0
+		var erasedReader = 0
+		var lazyRoot = 0
+		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
+			let source = Self.source(ofSeed: seed)
+			guard source.contains("_NilCloserRoot") else { continue }
+			drawn += 1
+			if source.contains("ErasedInstantiator<(), S\(seed)_AnyNilCloserReader>") {
+				erasedReader += 1
+			}
+			if source.contains("LazilyInstantiated<S\(seed)_NilCloserHub>") {
+				lazyRoot += 1
+			}
+		}
+		let counts: [Int] = [drawn, erasedReader, lazyRoot]
+		#expect(counts == [278, 126, 100])
+	}
+
+	@Test(arguments: [UInt64(15), 18, 153, 819])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_laysOutNilCloserRootWithTheValueOraclesValues_whenLoopCloserCallsFunctionReadingLabelOnlyAsNil(seed: UInt64) async throws {
+		// Each graph's `NilCloserHub` builds `NilCloserReader` through a builder erased to `AnyNilCloserReader`; 15 and 153
+		// build `NilCloserHub` lazily from the root and 18 and 819 do not, and 153 and 819 erase `NilCloserMate`'s builder
+		// too. The tool accepts each graph, which compiles and builds the value oracle's values. Without the closer handing
+		// its function only the labels it reads a value of, the closer of a loop through `NilCloserReader` hands that
+		// function `NilCloserForwarder`'s `nilCloserHub` for the receive it reads only as `nil`, a variant of the reader's
+		// function then reads a declaration it takes no parameter of, and the tool refuses the root ("production root tree
+		// (kind notLaidOut)").
+		let fixture = GraphFuzzerGenerator.$drawsLoopCloserOverNilReceiveBelowForwardedLabel.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed) }
+		#expect(fixture.swiftFileContent.joined(separator: "\n").contains("S\(seed)_NilCloserRoot"))
+		let toolRuns = try await GraphFuzzerOracle.toolRuns(of: fixture, renamings: [])
+		guard case .accepted = toolRuns.firstOutcome else {
+			Issue.record("seed \(seed) is refused: \(toolRuns.firstOutcome)")
+			return
+		}
+		let compilationFailures = try await GraphFuzzerOracle.compilationFailures(of: [toolRuns])
+		#expect(compilationFailures.isEmpty, "\(compilationFailures.values.map { String(describing: $0) }.joined(separator: "\n"))")
+		// The value oracle judges the graph wherever generated code is compiled: its value-oracle fixture was generated.
+		#expect(toolRuns.valueOracle?.outcome != nil || !compileVerificationIsEnabled)
+		let valueFailures = try await GraphFuzzerOracle.valueFailures(of: [toolRuns])
+		#expect(valueFailures.isEmpty, "\(valueFailures.values.joined().map(\.details).joined(separator: "\n"))")
+	}
+
+	private static func source(ofSeed seed: UInt64) -> String {
+		GraphFuzzerGenerator.$drawsLoopCloserOverNilReceiveBelowForwardedLabel.withValueInItsOwnFrame(true) {
+			GraphFuzzerGenerator.fixture(forSeed: seed).swiftFileContent.joined(separator: "\n")
+		}
+	}
+}
