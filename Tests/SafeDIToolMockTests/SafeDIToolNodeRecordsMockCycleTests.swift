@@ -5831,14 +5831,15 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 	}
 
 	@Test(arguments: [
-		LabelsAnsweredApartGrowth(familyCount: 10, depth: 0, expectedWork: 243),
-		LabelsAnsweredApartGrowth(familyCount: 20, depth: 0, expectedWork: 483),
-		LabelsAnsweredApartGrowth(familyCount: 40, depth: 0, expectedWork: 963),
+		LabelsAnsweredApartGrowth(familyCount: 10, depth: 0, expectedWork: 692),
+		LabelsAnsweredApartGrowth(familyCount: 20, depth: 0, expectedWork: 1_382),
+		LabelsAnsweredApartGrowth(familyCount: 40, depth: 0, expectedWork: 2_762),
 	])
 	mutating func mock_indexesEachBodysCallsOnce_whenCallsThatPassNilInRootsBodyGrow(growth: LabelsAnsweredApartGrowth) async throws {
 		// The families of `mock_readsEachVariantsLabelsAnsweredApartOnce_whenFamiliesOrDepthGrow`: the root's body makes two
 		// calls a family, and each of them asks which labels it passes `nil`. Each body's calls are indexed by callee once,
-		// so the work grows with the calls, where finding each call's edge among its body's calls grew with their square.
+		// as part of folding the two-ways parameters, so that step's work grows with the calls, where finding each call's
+		// edge among its body's calls grew with their square.
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		let (_, reports) = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 			try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
@@ -5847,11 +5848,11 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		}
 		continuation.finish()
 		var work = 0
-		for await counted in stream where counted.step == .indexingFirstEdgesOfCallees {
+		for await counted in stream where counted.step == .foldingTwoWaysParameters {
 			work += counted.elementCount
 		}
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		// Linear in the families, 24 a family and 3 more.
+		// Linear in the families, 69 a family and 2 more.
 		#expect(work == growth.expectedWork)
 	}
 

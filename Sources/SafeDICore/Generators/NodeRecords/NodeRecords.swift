@@ -2132,7 +2132,8 @@ struct NodeRecords: Sendable {
 		// The callers of each variant, gathered once in a pass over the calls, so the check is linear in the world's calls.
 		var callersOfVariant = [[(caller: VariantID, edgeIndex: Int)]](repeating: [], count: onlyIfAvailableAnswers.labelsAnsweredPerCall.isEmpty ? 0 : world.variantCount)
 		for caller in 0..<VariantID(callersOfVariant.count) {
-			for (callee, edgeIndex) in Self.firstEdgeOfCallee(in: world.calls(of: caller)) {
+			// Each caller's calls are read once, as the set of its callees was before, uncounted as it was.
+			for (callee, edgeIndex) in Self.firstEdgeOfCallee(in: world.calls(of: caller), countingWorkAs: nil) {
 				callersOfVariant[Int(callee)].append((caller, edgeIndex))
 			}
 		}
@@ -3288,7 +3289,7 @@ struct NodeRecords: Sendable {
 			// them, and a body whose calls pass nothing is not indexed.
 			var firstEdgesOfCallees: [VariantID: Int]?
 			func firstEdge(of callee: VariantID) -> Int? {
-				let edges = firstEdgesOfCallees ?? Self.firstEdgeOfCallee(in: world.calls(of: variant))
+				let edges = firstEdgesOfCallees ?? Self.firstEdgeOfCallee(in: world.calls(of: variant), countingWorkAs: .foldingTwoWaysParameters)
 				firstEdgesOfCallees = edges
 				return edges[callee]
 			}
@@ -3513,18 +3514,14 @@ struct NodeRecords: Sendable {
 					// each call apart (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`), and its look-up finds no declaration a
 					// scope being built hides, but for the mock root's binding, which its facts fold no parameter for: the mock
 					// takes those labels from its calls' answers (`labelsCallsAnswerApart(of:)`), production from its facts.
-					// A mock's twin rule passes `nil` only for the labels its twins' calls answer apart
-					// (`twinsLabelsAnsweredApartBetween(of:)`), which the mock root's binding would otherwise answer by name where
-					// a scope being built hides it. Every other label a mock's twin takes reads its look-up, as before.
-					let labelsTakenForTwins = if passesNilPerCall {
-						twinsLabelsTakenBetween(of: callee)
-					} else if world.isMockWorld {
-						twinsLabelsAnsweredApartBetween(of: callee)
-					} else {
-						Set<String>()
-					}
-					if !labelsTakenForTwins.isEmpty {
-						labelsPassedNil.formUnion(Self.labelsPassedNil(byCallOf: callee, from: variant, atEdge: firstEdge(of: callee), in: world, amongLabelsTakenForTwins: labelsTakenForTwins, labelsCallerTakes: twinsLabelsTakenBetween(of: variant)))
+					if passesNilPerCall {
+						labelsPassedNil.formUnion(Self.labelsPassedNil(byCallOf: callee, from: variant, atEdge: firstEdge(of: callee), in: world, amongLabelsTakenForTwins: twinsLabelsTakenBetween(of: callee), labelsCallerTakes: twinsLabelsTakenBetween(of: variant)))
+					} else if world.isMockWorld, case let labelsAnsweredApart = twinsLabelsAnsweredApartBetween(of: callee), !labelsAnsweredApart.isEmpty {
+						// A mock's twin rule passes `nil` only for the labels its twins' calls answer apart
+						// (`twinsLabelsAnsweredApartBetween(of:)`), which the mock root's binding would otherwise answer by name where
+						// a scope being built hides it. Every other label a mock's twin takes reads its look-up, as before. The rule is
+						// asked only where some label is answered apart, so a mock's body indexes its calls only where one passes `nil`.
+						labelsPassedNil.formUnion(Self.labelsPassedNil(byCallOf: callee, from: variant, atEdge: firstEdge(of: callee), in: world, amongLabelsTakenForTwins: labelsAnsweredApart, labelsCallerTakes: twinsLabelsTakenBetween(of: variant)))
 					}
 					if !onlyIfAvailableAnswers.labelsAnsweredPerCall.isEmpty {
 						let labelsAnsweredNil = Self.labelsPassedNil(byCallOf: callee, from: variant, atEdge: firstEdge(of: callee), in: world, amongLabels: onlyIfAvailableAnswers.labelsAnsweredPerCall, answers: answersSeenByFunction(of:at:), labelsCallerTakes: world.isMockWorld ? twinsLabelsTakenBetween(of: variant) : [])
@@ -4650,13 +4647,13 @@ extension NodeRecords {
 		let isSendable: Bool
 	}
 
-	/// The edge of each callee's first call among `calls`, by callee: one pass over the calls.
-	static func firstEdgeOfCallee(in calls: ArraySlice<VariantID>) -> [VariantID: Int] {
+	/// The edge of each callee's first call among `calls`, by callee: one pass over the calls, counted as `step`.
+	static func firstEdgeOfCallee(in calls: ArraySlice<VariantID>, countingWorkAs step: GenerationWork.Step?) -> [VariantID: Int] {
 		var firstEdgeOfCallee = [VariantID: Int]()
 		for (edgeIndex, callee) in calls.enumerated() where firstEdgeOfCallee[callee] == nil {
 			firstEdgeOfCallee[callee] = edgeIndex
 		}
-		GenerationWork.record(calls.count + 1, by: .indexingFirstEdgesOfCallees)
+		GenerationWork.record(calls.count + 1, by: step)
 		return firstEdgeOfCallee
 	}
 
@@ -4724,6 +4721,7 @@ extension NodeRecords {
 	/// every such read of it is. A required read, which the call answers `nil` wherever it hands it on, is passed as the
 	/// body holds it.
 	static func labelsPassedNil(byCallOf callee: VariantID, from variant: VariantID, atEdge edgeIndex: Int?, in world: some TypeFactsWorld & NodeRecordVariantFacts, amongLabelsTakenForTwins labels: Set<String>, labelsCallerTakes: Set<String>) -> Set<String> {
+		guard !labels.isEmpty else { return [] }
 		guard let edgeIndex else { return [] }
 		var labelsPassedNil = Set<String>()
 		var labelsPassedOtherwise = Set<String>()

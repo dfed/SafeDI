@@ -569,10 +569,6 @@ public struct GenerationWork: Sendable {
 		/// each read of the variant's own, once per variant asked, however many twins, members between and calls ask for its
 		/// labels.
 		case foldingLabelsCallsAnswerApart
-		/// Gathering the edge of each callee's first call among a variant's calls (`NodeRecords.firstEdgeOfCallee(in:)`), which
-		/// the calls that pass `nil` read: each call once per variant whose calls pass `nil`, and per caller in the check of a
-		/// read answered per call, however many of its calls pass `nil`.
-		case indexingFirstEdgesOfCallees
 		/// Finding, for each variant a two-ways cycle function builds, the builder-struct or carrier members each call's edge
 		/// binds (`NodeRecords.edgeBindings(of:inBodyOf:)`): one element per body entry of each variant, plus, per call, its
 		/// edge's bindings times the callee's edge parameters found so far, once per world that binds holes' payloads.
