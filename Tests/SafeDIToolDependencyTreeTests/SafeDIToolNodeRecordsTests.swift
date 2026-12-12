@@ -5059,6 +5059,143 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
+	@Test
+	mutating func generate_makesFunctionSendable_whenSendableLazyWrapperOfTypeInItsOwnLoopClosesOnFunctionNotAboveIt() async throws {
+		// `T1`’s `SendableLazilyInstantiated<T2>` closes on the root’s `v1`, whose function `T1`’s does not call from above it:
+		// the two are built alike, so share one function, which the closer refers to from a `@Sendable` closure. That function
+		// is `@Sendable` too, as 2.4.5 makes it; a plain one does not compile (draw A seed 102725).
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [
+				"""
+				@Instantiable(isRoot: true)
+				public final class T0: Instantiable, @unchecked Sendable {
+				    public init(v1: T2, v2Builder: Instantiator<T1>) {
+				        self.v1 = v1
+				        self.v2Builder = v2Builder
+				    }
+
+				    @Instantiated public let v1: T2
+				    @Instantiated public let v2Builder: Instantiator<T1>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class T1: Instantiable, @unchecked Sendable {
+				    public init(v1: SendableLazilyInstantiated<T2>) {
+				        self.v1 = v1
+				    }
+
+				    @Instantiated public let v1: SendableLazilyInstantiated<T2>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class T2: Instantiable, @unchecked Sendable {
+				    public init(v2Builder: Instantiator<T1>) {
+				        self.v2Builder = v2Builder
+				    }
+
+				    @Instantiated public let v2Builder: Instantiator<T1>
+				}
+				""",
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(try #require(output.generatedFiles?["T0+SafeDI.swift"]) == generatedFileHeader + """
+		extension T0 {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_v1() -> T2 {
+		            let v2Builder = Instantiator<T1>(__safeDI_v2Builder)
+		            return T2(v2Builder: v2Builder)
+		        }
+		        @Sendable nonisolated func __safeDI_v2Builder() -> T1 {
+		            let v1 = SendableLazilyInstantiated<T2>(__safeDI_v1)
+		            return T1(v1: v1)
+		        }
+		        let v1: T2 = __safeDI_v1()
+		        let v2Builder = Instantiator<T1>(__safeDI_v2Builder)
+		        self.init(v1: v1, v2Builder: v2Builder)
+		    }
+		}
+		""")
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	mutating func generate_makesFunctionSendable_whenSendableLazyWrapperBeneathPlainLazyWrapperClosesOnIt() async throws {
+		// `T2`’s `SendableLazilyInstantiated<T1>` closes on the root’s plain lazy `v1` from a `@Sendable` closure, and both
+		// build `S` lazily, once `Sendable`, once not: one `@Sendable` function each, as 2.4.5 writes them; a layout that
+		// leaves `v1`’s function plain writes a second function for `S` and does not compile (draw A seed 100202).
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [
+				"""
+				@Instantiable(isRoot: true)
+				public final class T0: Instantiable, @unchecked Sendable {
+				    public init(v1: LazilyInstantiated<T1>, v2Builder: Instantiator<T2>) {
+				        self.v1 = v1
+				        self.v2Builder = v2Builder
+				    }
+
+				    @Instantiated public let v1: LazilyInstantiated<T1>
+				    @Instantiated public let v2Builder: Instantiator<T2>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class T1: Instantiable, @unchecked Sendable {
+				    public init(s: LazilyInstantiated<S>, v2Builder: Instantiator<T2>) {
+				        self.s = s
+				        self.v2Builder = v2Builder
+				    }
+
+				    @Instantiated public let s: LazilyInstantiated<S>
+				    @Instantiated public let v2Builder: Instantiator<T2>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class T2: Instantiable, @unchecked Sendable {
+				    public init(s: SendableLazilyInstantiated<S>, v1: SendableLazilyInstantiated<T1>) {
+				        self.s = s
+				        self.v1 = v1
+				    }
+
+				    @Instantiated public let s: SendableLazilyInstantiated<S>
+				    @Instantiated public let v1: SendableLazilyInstantiated<T1>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class S: Instantiable, @unchecked Sendable {
+				    public init() {}
+				}
+				""",
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(try #require(output.generatedFiles?["T0+SafeDI.swift"]) == generatedFileHeader + """
+		extension T0 {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_v1() -> T1 {
+		            let s = LazilyInstantiated<S>(__safeDI_s)
+		            let v2Builder = Instantiator<T2>(__safeDI_v2Builder)
+		            return T1(s: s, v2Builder: v2Builder)
+		        }
+		        @Sendable nonisolated func __safeDI_v2Builder() -> T2 {
+		            let s = SendableLazilyInstantiated<S>(__safeDI_s)
+		            let v1 = SendableLazilyInstantiated<T1>(__safeDI_v1)
+		            return T2(s: s, v1: v1)
+		        }
+		        @Sendable nonisolated func __safeDI_s() -> S {
+		            S()
+		        }
+		        let v1 = LazilyInstantiated<T1>(__safeDI_v1)
+		        let v2Builder = Instantiator<T2>(__safeDI_v2Builder)
+		        self.init(v1: v1, v2Builder: v2Builder)
+		    }
+		}
+		""")
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
 	// MARK: Private
 
 	/// `App`'s `Root` calls `Feature`'s seam `Screen` and fills its hole `api` with `LiveApi`, `Impl`'s seam, which builds
