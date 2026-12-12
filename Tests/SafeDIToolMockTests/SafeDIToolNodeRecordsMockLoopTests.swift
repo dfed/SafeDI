@@ -11243,6 +11243,133 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		""")
 	}
 
+	/// The shape of `mock_handsOtherLoopsFieldsTheConfigurationMockHolds_whenSecondLoopOfBuildersSitsInsideCycleAndRootHandsLoopsAStructOfFields`,
+	/// whose `T3` takes a default with a side effect into its configuration. `T9`'s builders hand the loop of `T7` and `T8`
+	/// the root's struct of loop fields, whose `t3Builder` field nothing beneath reads: it holds `mock()`'s own
+	/// configuration, so calling `T9`'s builders evaluates no default again, as 2.4.5 evaluates `T3`'s once, when `mock()`
+	/// makes its configuration. Made afresh with `.init()` on every call, it evaluated the default once per call.
+	@Test
+	mutating func mock_evaluatesOtherLoopsDefaultsOnce_whenSecondLoopOfBuildersInsideCycleIsCalledAgain() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class Root: Instantiable {
+			    public init(t1Builder: Instantiator<T1>, t3Builder: Instantiator<T3>, t7Builder: Instantiator<T7>, t8Builder: Instantiator<T8>) {
+			        self.t1Builder = t1Builder
+			        self.t3Builder = t3Builder
+			        self.t7Builder = t7Builder
+			        self.t8Builder = t8Builder
+			    }
+			    @Instantiated let t1Builder: Instantiator<T1>
+			    @Instantiated let t3Builder: Instantiator<T3>
+			    @Instantiated let t7Builder: Instantiator<T7>
+			    @Instantiated let t8Builder: Instantiator<T8>
+			}
+			""",
+			"Counter.swift": """
+			public enum DefaultCount {
+			    nonisolated(unsafe) public static var value = 0
+			}
+
+			public final class Stamp {
+			    public init() {
+			        DefaultCount.value += 1
+			    }
+			}
+			""",
+			"T0.swift": """
+			@Instantiable
+			public final class T0: Instantiable {
+			    public init(t3Builder: Instantiator<T3>) {
+			        self.t3Builder = t3Builder
+			    }
+			    @Instantiated let t3Builder: Instantiator<T3>
+			}
+			""",
+			"T1.swift": """
+			@Instantiable
+			public final class T1: Instantiable {
+			    public init(t3Builder: Instantiator<T3>) {
+			        self.t3Builder = t3Builder
+			    }
+			    @Received let t3Builder: Instantiator<T3>
+			}
+			""",
+			"T3.swift": """
+			@Instantiable
+			public final class T3: Instantiable {
+			    public init(t0Builder: Instantiator<T0>, t1Builder: Instantiator<T1>, stamp: Stamp = Stamp()) {
+			        self.t0Builder = t0Builder
+			        self.t1Builder = t1Builder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let t0Builder: Instantiator<T0>
+			    @Received let t1Builder: Instantiator<T1>
+			    let stamp: Stamp
+			}
+			""",
+			"T7.swift": """
+			@Instantiable
+			public final class T7: Instantiable {
+			    public init(t8Builder: Instantiator<T8>, t9Builder: Instantiator<T9>) {
+			        self.t8Builder = t8Builder
+			        self.t9Builder = t9Builder
+			    }
+			    @Received let t8Builder: Instantiator<T8>
+			    @Instantiated let t9Builder: Instantiator<T9>
+			}
+			""",
+			"T8.swift": """
+			@Instantiable
+			public final class T8: Instantiable {
+			    public init(t7Builder: Instantiator<T7>) {
+			        self.t7Builder = t7Builder
+			    }
+			    @Received let t7Builder: Instantiator<T7>
+			}
+			""",
+			"T9.swift": """
+			@Instantiable
+			public final class T9: Instantiable {
+			    public init(t7Builder: Instantiator<T7>, t8Builder: Instantiator<T8>) {
+			        self.t7Builder = t7Builder
+			        self.t8Builder = t8Builder
+			    }
+			    @Instantiated let t7Builder: Instantiator<T7>
+			    @Instantiated let t8Builder: Instantiator<T8>
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let paths = [
+			".t7Builder.instantiate().t9Builder.instantiate().t7Builder.instantiate()",
+			".t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()",
+			".t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()",
+		]
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: paths.map { path in
+				DifferentialValueProbe(name: "defaults evaluated by \(path)", expression: "{ let before = DefaultCount.value; _ = Root.mock()\(path); return DefaultCount.value - before }()")
+			},
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		// `mock()` evaluates `T3`'s default once, making its configuration, and calls of `T9`'s builders evaluate it no more.
+		#expect(description == """
+		probe defaults evaluated by .t7Builder.instantiate().t9Builder.instantiate().t7Builder.instantiate()
+		Int 1
+		probe defaults evaluated by .t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()
+		Int 1
+		probe defaults evaluated by .t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()
+		Int 1
+
+		""")
+	}
+
 	@Test
 	mutating func mock_keepsOtherLoopsFieldNonOptional_whenEveryLevelOfHomesOtherLoopBuildsMemberUnderItsLabel() async throws {
 		let fixture = [

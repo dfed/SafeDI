@@ -864,6 +864,10 @@ struct GraphFuzzerPublicMockDraw {
 			var reenteredFillDeclaredInCycleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockReenteredFillDeclaredInCycleRandomSeedMask)
 			drawReenteredFillReadingLabelDeclaredInCycle(random: &reenteredFillDeclaredInCycleRandom)
 		}
+		if Self.drawsSecondLoopOfBuildersInsideCycle {
+			var secondLoopRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockSecondLoopRandomSeedMask)
+			drawSecondLoopOfBuildersInsideCycle(random: &secondLoopRandom)
+		}
 	}
 
 	/// The files of the graph, each beginning with its module's marker: as drawn, or, for the known-right path of the
@@ -1067,6 +1071,12 @@ struct GraphFuzzerPublicMockDraw {
 	/// Whether the draw adds `drawReenteredFillReadingLabelDeclaredInCycle`'s types. The corpus draws none, so that its pins
 	/// stand; `SafeDIToolGraphFuzzerReenteredFillFoldTests` switches it on for the seeds it names.
 	@TaskLocal static var drawsReenteredFillDeclaredInCycle = false
+	/// Draws only a mocked consumer whose tree holds a second loop of builders inside a cycle
+	/// (`drawSecondLoopOfBuildersInsideCycle`), where `drawsSecondLoopOfBuildersInsideCycle` is on.
+	static let publicMockSecondLoopRandomSeedMask: UInt64 = 0x7075626D6B6C7032
+	/// Whether the draw adds `drawSecondLoopOfBuildersInsideCycle`'s types. The corpus draws none, so that its pins stand;
+	/// `SafeDIToolGraphFuzzerSecondLoopDrawTests` switches it on for the seeds it names.
+	@TaskLocal static var drawsSecondLoopOfBuildersInsideCycle = false
 	/// What begins the comment in `T6`'s file that holds its hand-written caller's call, after the caller's module:
 	/// `// publicMockCaller in FuzzOther: S1_T6.mock(s1_HoleBuilder: …)`. `GraphFuzzerOracle.addingPublicMockCallers` reads it.
 	static let publicMockCallerMarker = "// publicMockCaller in "
@@ -2575,6 +2585,75 @@ struct GraphFuzzerPublicMockDraw {
 		}
 		files.append(File(module: .seamModule, declarations: [protocolDeclaration(serviceName), Self.renderer(of: screen)]))
 		files.append(File(module: consumerModule, declarations: consumerDeclarations))
+	}
+
+	/// A second loop of builders inside a cycle, in three graphs in five: `LoopRoot`, a mocked consumer, or `LoopMid`, which it
+	/// builds, four draws in ten, is home to two loops of builders. One is `loopT1Builder` and `loopT3Builder` (now and then a
+	/// second builder of `LoopT3`, `loopOtherT3Builder`): `LoopT3` builds `LoopT0` through an instantiator, which builds
+	/// `LoopT3` again, and receives `LoopT1`'s builder, and `LoopT1` receives `LoopT3`'s. The other is `loopT7Builder` and
+	/// `loopT8Builder`, which receive each other's, inside the cycle `LoopT7` makes through `LoopT9`, which builds both again.
+	/// `LoopT3` takes `loopStamp: LoopStamp = LoopStamp()`, and half the time `LoopT1` does too, so a configuration of
+	/// `LoopT3` made again on every call of `LoopT9`'s builders evaluates its default again. The home's properties are in an
+	/// order of their own. Every roll is made before any is read.
+	private mutating func drawSecondLoopOfBuildersInsideCycle(random: inout GraphFuzzerRandomNumberGenerator) {
+		let drawsShape = random.percentChance(60)
+		let consumerModuleRoll = random.integer(in: 0...1)
+		let homeIsMid = random.percentChance(40)
+		let buildsOtherT3 = random.percentChance(50)
+		let t1TakesStamp = random.percentChance(50)
+		var homeOrderRolls = [Int]()
+		for index in 0..<5 {
+			homeOrderRolls.append(random.integer(in: 0...index))
+		}
+		let consumerModules = consumerModules
+		guard drawsShape, !consumerModules.isEmpty, !hasDifferingMockCondition else { return }
+		let consumerModule = consumerModules[consumerModuleRoll % consumerModules.count]
+		let conformances = isSendableGraph ? ["@unchecked Sendable"] : []
+		let stampName = name("LoopStamp")
+		func builderType(_ suffix: String) -> String {
+			"Instantiator<\(name("Loop\(suffix)"))>"
+		}
+		func instantiated(_ suffix: String, label: String? = nil) -> Property {
+			Property(attribute: "@Instantiated", label: label ?? "loop\(suffix)Builder", type: builderType(suffix))
+		}
+		func received(_ suffix: String) -> Property {
+			Property(attribute: "@Received", label: "loop\(suffix)Builder", type: builderType(suffix))
+		}
+		func type(_ suffix: String, properties: [Property], takesStamp: Bool = false) -> InstantiableClass {
+			var declaration = InstantiableClass(name: name("Loop\(suffix)"), conformances: conformances)
+			declaration.properties = properties
+			if takesStamp {
+				declaration.defaults = [DefaultParameter(name: "loopStamp", type: stampName, defaultValue: "\(stampName)()")]
+			}
+			return declaration
+		}
+		var homeProperties = [instantiated("T1"), instantiated("T3")]
+		if buildsOtherT3 {
+			homeProperties.append(instantiated("T3", label: "loopOtherT3Builder"))
+		}
+		homeProperties += [instantiated("T7"), instantiated("T8")]
+		for index in homeProperties.indices.reversed() {
+			homeProperties.swapAt(index, homeOrderRolls[index] % (index + 1))
+		}
+		var root = InstantiableClass(name: name("LoopRoot"), conformances: conformances)
+		root.mockGeneration = "true"
+		var declarations = [(Rendering) -> String]()
+		if homeIsMid {
+			root.properties = [Property(attribute: "@Instantiated", label: "loopMid", type: name("LoopMid"))]
+			declarations.append(Self.renderer(of: root))
+			declarations.append(Self.renderer(of: type("Mid", properties: homeProperties)))
+		} else {
+			root.properties = homeProperties
+			declarations.append(Self.renderer(of: root))
+		}
+		declarations.append(Self.renderer(of: type("T0", properties: [instantiated("T3")])))
+		declarations.append(Self.renderer(of: type("T1", properties: [received("T3")], takesStamp: t1TakesStamp)))
+		declarations.append(Self.renderer(of: type("T3", properties: [instantiated("T0"), received("T1")], takesStamp: true)))
+		declarations.append(Self.renderer(of: type("T7", properties: [received("T8"), instantiated("T9")])))
+		declarations.append(Self.renderer(of: type("T8", properties: [received("T7")])))
+		declarations.append(Self.renderer(of: type("T9", properties: [instantiated("T7"), instantiated("T8")])))
+		declarations.append(Self.renderer(of: InstantiableClass(name: stampName, conformances: conformances)))
+		files.append(File(module: consumerModule, declarations: declarations))
 	}
 
 	/// A place inside a public mock's fill, in two graphs in five: `PlaceInFillInner`, a `.public` type of the module
