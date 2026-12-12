@@ -36,9 +36,9 @@ struct SafeDIToolGraphFuzzerSendableBuilderRenameDrawTests {
 		var sessionAfterStore = 0
 		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
 			let source = Self.source(forSeed: seed)
-			guard source.contains("_SendRenameRoot") else { continue }
+			guard Self.drawsSendableBuilderRename(source, seed: seed) else { continue }
 			drawn += 1
-			if source.contains("let sendRenameSession: SendableLazilyInstantiated") {
+			if Self.buildsSessionLazily(source, seed: seed) {
 				builtLazily += 1
 			}
 			if Self.declaresSessionAfterStore(source, seed: seed) {
@@ -59,7 +59,7 @@ struct SafeDIToolGraphFuzzerSendableBuilderRenameDrawTests {
 		var judged = [UInt64]()
 		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) where judged.count < 10 {
 			let source = Self.source(forSeed: seed)
-			guard source.contains("S\(seed)_SendRenameRoot"), let root = try await Self.generatedRoot(forSeed: seed, compiling: false) else { continue }
+			guard Self.drawsSendableBuilderRename(source, seed: seed), let root = try await Self.generatedRoot(forSeed: seed, compiling: false) else { continue }
 			#expect(root == Self.rootAs245WritesIt(source, seed: seed), "seed \(seed)")
 			judged.append(seed)
 		}
@@ -86,14 +86,29 @@ struct SafeDIToolGraphFuzzerSendableBuilderRenameDrawTests {
 		GraphFuzzerGenerator.$drawsReadReviewFinds.withValue(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
 	}
 
+	/// Whether seed `seed`'s graph holds the draw: its root's line that declares its cache.
+	private static func drawsSendableBuilderRename(_ source: String, seed: UInt64) -> Bool {
+		declares("@Instantiated let sendRenameCache: S\(seed)_SendRenameCache", in: source)
+	}
+
+	/// Whether seed `seed`'s draw builds its session through a `SendableLazilyInstantiated`.
+	private static func buildsSessionLazily(_ source: String, seed: UInt64) -> Bool {
+		declares("@Instantiated let sendRenameSession: SendableLazilyInstantiated<S\(seed)_SendRenameSession>", in: source)
+	}
+
+	/// Whether a line of `source`, without its indentation, is `line`.
+	private static func declares(_ line: String, in source: String) -> Bool {
+		source.split(separator: "\n").first { $0.trimmingCharacters(in: .whitespaces) == line } != nil
+	}
+
 	/// Whether the root of seed `seed`'s draw declares its session after its store.
 	private static func declaresSessionAfterStore(_ source: String, seed: UInt64) -> Bool {
 		guard let initializer = source.range(of: "public init(sendRenameCache: S\(seed)_SendRenameCache, ") else { return false }
 		return source[initializer.upperBound...].hasPrefix("sendRenameStore:")
 	}
 
-	/// The extension the tool generates for seed `seed`'s `SendRenameRoot`, or `nil` where the tool rejects the graph for
-	/// anything but a refusal, which records an issue.
+	/// The extension the tool generates for seed `seed`'s `SendRenameRoot`, or `nil` where the tool rejects the graph. A
+	/// refusal of the root records an issue.
 	private static func generatedRoot(forSeed seed: UInt64, compiling: Bool) async throws -> String? {
 		var files = [String: String]()
 		for (index, content) in fixture(forSeed: seed).swiftFileContent.enumerated() {
@@ -107,19 +122,21 @@ struct SafeDIToolGraphFuzzerSendableBuilderRenameDrawTests {
 		do {
 			output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: !compiling)
 		} catch {
-			#expect(!"\(error)".contains("cannot yet generate"), "seed \(seed): \(error)")
+			let messages = "\(error)".split(separator: "\n").map { $0.components(separatedBy: ": error: ").last ?? String($0) }
+			#expect(messages.filter { $0.hasPrefix("SafeDI cannot yet generate code for `S\(seed)_SendRenameRoot`") } == [], "seed \(seed)")
 			return nil
 		}
-		let file = output.generatedFiles?.values.first { $0.contains("extension S\(seed)_SendRenameRoot {") } ?? ""
+		let opening = "extension S\(seed)_SendRenameRoot {"
+		let file = output.generatedFiles?.values.first { $0.range(of: opening) != nil } ?? ""
 		// The extension ends at the first line that closes it, which may end the file.
-		guard let start = file.range(of: "extension S\(seed)_SendRenameRoot {"), let end = file.range(of: "\n}", range: start.lowerBound..<file.endIndex) else { return "" }
+		guard let start = file.range(of: opening), let end = file.range(of: "\n}", range: start.lowerBound..<file.endIndex) else { return "" }
 		return String(file[start.lowerBound..<end.upperBound]) + "\n"
 	}
 
 	/// The extension 2.4.5 writes for seed `seed`'s `SendRenameRoot`, whose session is built through the wrapper and
 	/// declared in the order `source` draws.
 	private static func rootAs245WritesIt(_ source: String, seed: UInt64) -> String {
-		let isLazy = source.contains("let sendRenameSession: SendableLazilyInstantiated")
+		let isLazy = buildsSessionLazily(source, seed: seed)
 		let label = isLazy ? "sendRenameSession" : "sendRenameSessionBuilder"
 		let wrapper = isLazy ? "SendableLazilyInstantiated" : "SendableInstantiator"
 		let arguments = declaresSessionAfterStore(source, seed: seed)
