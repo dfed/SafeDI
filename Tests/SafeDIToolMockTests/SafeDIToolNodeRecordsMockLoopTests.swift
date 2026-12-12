@@ -9972,8 +9972,8 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t8Builder, t9Builder) } else { T7(t8Builder: t8Builder, t9Builder: t9Builder) }
 			        }
 			        @Sendable nonisolated func __safeDI_t9Builder(__safeDI_entered: __safeDI_Entered<T9.SafeDIMockConfiguration>) -> T9 {
-			            let t7Builder = SendableInstantiator<T7> { __safeDI_t7Builder(__safeDI_entered: __safeDI_entered.entering(0, T7.SafeDIMockConfiguration()), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(t7Builder: .init(), t8Builder: __safeDI_entered.configuration.t8Builder)) }
-			            let t8Builder = SendableInstantiator<T8> { __safeDI_t8Builder(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.t8Builder), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(t7Builder: .init(), t8Builder: __safeDI_entered.configuration.t8Builder)) }
+			            let t7Builder = SendableInstantiator<T7> { __safeDI_t7Builder(__safeDI_entered: __safeDI_entered.entering(0, T7.SafeDIMockConfiguration()), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(t7Builder: __safeDI_t7Builder__overrides, t8Builder: __safeDI_entered.configuration.t8Builder)) }
+			            let t8Builder = SendableInstantiator<T8> { __safeDI_t8Builder(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.t8Builder), __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides(t7Builder: __safeDI_t7Builder__overrides, t8Builder: __safeDI_entered.configuration.t8Builder)) }
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t7Builder, t8Builder) } else { T9(t7Builder: t7Builder, t8Builder: t8Builder) }
 			        }
 			        @Sendable nonisolated func __safeDI_t8Builder(__safeDI_entered: __safeDI_Entered<(@Sendable (SendableInstantiator<T7>) -> T8)?>, __safeDI_Root_loopConfiguration: __safeDI_Root_LoopOverrides) -> T8 {
