@@ -2350,6 +2350,8 @@ struct NodeRecords: Sendable {
 		// Every maker, in the order the variants that make their payloads first take them: a caller that cannot make a
 		// closure takes it from its own callers, so a function may take a closure of a maker beneath it.
 		var payloadMakers = [SeamPayloadMaker]()
+		// Each maker's position in `payloadMakers`, by its name, so a function's makers are found from its parameters.
+		var payloadMakerPositionsByName = [String: Int]()
 		var payloadsHeldByVariant = [Set<String>]()
 		// Whether the call `entry` of `caller`'s body makes `maker`'s closure itself: from the payload its edge binds (`true`),
 		// from the payload it holds or its edge binds (`false`), or neither (`nil`), where it takes the closure from its own
@@ -2370,8 +2372,9 @@ struct NodeRecords: Sendable {
 		// The makers whose closures `variant`'s function takes: its own, and those it takes from its callers.
 		func payloadMakersTaken(by variant: VariantID) -> [SeamPayloadMaker] {
 			guard !payloadMakers.isEmpty else { return [] }
-			GenerationWork.record(payloadMakers.count, by: .foldingEdgeBindingParameters)
-			return payloadMakers.filter { maker in edgeBindingParametersByVariant[Int(variant)].contains { $0.property.label == maker.name } }
+			GenerationWork.record(edgeBindingParametersByVariant[Int(variant)].count, by: .foldingEdgeBindingParameters)
+			// In the order of `payloadMakers`, which the places made from them follow.
+			return edgeBindingParametersByVariant[Int(variant)].compactMap { payloadMakerPositionsByName[$0.property.label] }.sorted().map { payloadMakers[$0] }
 		}
 		func foldEdgeBindingParameters() {
 			if isBuiltTwoWays, bindsHolesPayloads {
@@ -2413,7 +2416,8 @@ struct NodeRecords: Sendable {
 							if !payloadMakersByVariant[Int(variant)].contains(where: { $0.name == maker.name }) {
 								payloadMakersByVariant[Int(variant)].append(maker)
 							}
-							if !payloadMakers.contains(where: { $0.name == maker.name }) {
+							if payloadMakerPositionsByName[maker.name] == nil {
+								payloadMakerPositionsByName[maker.name] = payloadMakers.count
 								payloadMakers.append(maker)
 							}
 						}
@@ -2513,6 +2517,65 @@ struct NodeRecords: Sendable {
 			}
 		}
 		foldEdgeBindingParameters()
+		// A maker some call can neither make nor take, a call on a route that never binds the payload it is made from, is
+		// passed `nil` there: 2.4.5 binds no payload on such a route, whose lap closes on the function above it. The function
+		// that makes the payload then hands on, for each maker it makes from that payload, the maker it was given
+		// (`optionalPayloadMakerNames`).
+		var optionalPayloadMakerNames = Set<String>()
+		func takesParameter(_ variant: VariantID, labeled label: String) -> Bool {
+			edgeBindingParametersByVariant[Int(variant)].contains { $0.property.label == label }
+		}
+		func foldOptionalPayloadMakers() {
+			guard isBuiltTwoWays, bindsHolesPayloads, !payloadMakers.isEmpty else { return }
+			for body in 0..<Int32(world.variantCount) {
+				GenerationWork.record(entries[Int(body)].count, by: .foldingEdgeBindingParameters)
+				var payloadsBound = Set<String>()
+				for entry in entries[Int(body)] {
+					guard let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) else { continue }
+					for maker in payloadMakersTaken(by: cycleVariants[index]) where makesFromBinding(maker, at: entry, inBodyOf: body) == nil && !takesParameter(body, labeled: maker.name) && !payloadsBound.contains(maker.binding.bindingName) {
+						optionalPayloadMakerNames.insert(maker.name)
+					}
+					for binding in edgeBindings(of: entry, inBodyOf: body) {
+						payloadsBound.insert(binding.bindingName)
+					}
+				}
+			}
+			// A function that takes a maker's payload itself, rather than closures made from it, reads that payload on every
+			// route, so its maker stays one every call makes or takes (no graph of the suite or the fuzzer's corpora was found
+			// where 2.4.5 gives that payload on a route that binds no payload of its source).
+			var payloadsTaken = Set<String>()
+			for variant in 0..<world.variantCount {
+				GenerationWork.record(edgeBindingParametersByVariant[variant].count, by: .foldingEdgeBindingParameters)
+				for parameter in edgeBindingParametersByVariant[variant] {
+					payloadsTaken.insert(parameter.property.label)
+				}
+			}
+			for maker in payloadMakers where payloadsTaken.contains(maker.binding.bindingName) {
+				optionalPayloadMakerNames.remove(maker.name)
+			}
+			guard !optionalPayloadMakerNames.isEmpty else { return }
+			// The makers made from each payload, by the payload's name, so each function's makers are matched once.
+			var makersMadeFrom = [String: [SeamPayloadMaker]]()
+			GenerationWork.record(payloadMakers.count, by: .foldingEdgeBindingParameters)
+			for maker in payloadMakers {
+				makersMadeFrom[maker.madeFromName, default: []].append(maker)
+			}
+			for variant in 0..<Int32(world.variantCount) {
+				GenerationWork.record(payloadMakersByVariant[Int(variant)].count + edgeBindingParametersByVariant[Int(variant)].count, by: .foldingEdgeBindingParameters)
+				for maker in payloadMakersByVariant[Int(variant)] where optionalPayloadMakerNames.contains(maker.name) {
+					for handedOn in makersMadeFrom[maker.binding.bindingName] ?? [] where !takesParameter(variant, labeled: handedOn.name) {
+						edgeBindingParametersByVariant[Int(variant)].append(handedOn.parameter)
+					}
+				}
+			}
+			for variant in 0..<world.variantCount {
+				edgeBindingParametersByVariant[variant] = edgeBindingParametersByVariant[variant].map { parameter in
+					guard optionalPayloadMakerNames.contains(parameter.property.label) else { return parameter }
+					return TypeFactsParameter(property: Property(label: parameter.property.label, typeDescription: .optional(parameter.property.typeDescription)), readsInstanceOfWrapper: false)
+				}
+			}
+		}
+		foldOptionalPayloadMakers()
 		// A place outside the cycle of a world laid out by index because a cycle is opened in both families, whose type no
 		// member shares, is one function for every place of its variant, where today's tree writes one in each body that
 		// builds it. Where it makes a mate of its loop of builders again, the one function would read the mate's `_received`
@@ -3420,6 +3483,10 @@ struct NodeRecords: Sendable {
 			var firstMemberFunctionIndex: Int?
 			// The labels of the root's places, whose override locals the root binds where it binds a loop's struct.
 			var labelsPlacedByRoot = Set<String>()
+			// The payloads the calls placed so far bound, and the makers bound from them under their through names
+			// (`SeamPayloadMaker.closurePlaceHandingOnPayloadThrough()`), each once.
+			var payloadsBoundInBody = Set<String>()
+			var makersBoundThroughName = Set<String>()
 			// The first edge of each callee among `variant`'s calls, which a call below that may pass `nil` reads, gathered
 			// in one pass over the calls the first time one asks, so a body of many calls is not searched once for each of
 			// them, and a body whose calls pass nothing is not indexed.
@@ -3436,16 +3503,46 @@ struct NodeRecords: Sendable {
 				let makers = payloadMakersByVariant.isEmpty ? [] : payloadMakersByVariant[Int(variant)]
 				for binding in edgeBindings(of: entry, inBodyOf: variant) {
 					if let maker = makers.first(where: { $0.binding.bindingName == binding.bindingName }) {
+						// A payload whose closure some route passes `nil` is made inside the closures made from it.
+						guard !optionalPayloadMakerNames.contains(maker.name) else { continue }
 						children.append(.indented(maker.bindingPlace(readingInstancesOf: instancePropertiesInBody(of: variant)), by: indentation))
+						payloadsBoundInBody.insert(binding.bindingName)
 					} else {
 						for place in HoleSitePlaces.valuesBindingPlaces(of: [binding], readingInstancesOf: instancePropertiesInBody(of: variant)) ?? [] {
 							children.append(.indented(place, by: indentation))
 						}
+						payloadsBoundInBody.insert(binding.bindingName)
 					}
 				}
-				for maker in payloadMakersTaken(by: callee) {
+				var labelsPassedNilForMakers = Set<String>()
+				var argumentsMadeThrough = [PlaceRead]()
+				var sourcesMadeForCall = [SeamPayloadMaker]()
+				let makersTakenByCallee = payloadMakersTaken(by: callee)
+				for maker in makersTakenByCallee where optionalPayloadMakerNames.contains(maker.name) && makesFromBinding(maker, at: entry, inBodyOf: variant) == true {
+					sourcesMadeForCall.append(maker)
+				}
+				for maker in makersTakenByCallee {
 					if let makesFromBinding = makesFromBinding(maker, at: entry, inBodyOf: variant) {
-						children.append(.indented(maker.closurePlace(makesFromBinding: makesFromBinding), by: indentation))
+						if makesFromBinding, let source = makers.first(where: { $0.binding.bindingName == maker.madeFromName && optionalPayloadMakerNames.contains($0.name) }) {
+							children.append(.indented(maker.closurePlace(makingFromOptional: source, readingInstancesOf: instancePropertiesInBody(of: variant)), by: indentation))
+						} else {
+							children.append(.indented(maker.closurePlace(makesFromBinding: makesFromBinding), by: indentation))
+						}
+					} else if !takesParameter(variant, labeled: maker.name) {
+						if payloadsBoundInBody.contains(maker.binding.bindingName) {
+							// The lap through this body hands on the payload an earlier call of it bound.
+							if makersBoundThroughName.insert(maker.name).inserted {
+								children.append(.indented(maker.closurePlaceHandingOnPayloadThrough(), by: indentation))
+							}
+							argumentsMadeThrough.append(maker.throughArgument)
+						} else if optionalPayloadMakerNames.contains(maker.name) {
+							labelsPassedNilForMakers.insert(maker.name)
+						} else if let source = sourcesMadeForCall.first(where: { $0.binding.bindingName == maker.madeFromName }), let place = maker.closurePlace(madeThrough: source) {
+							if makersBoundThroughName.insert(maker.name).inserted {
+								children.append(.indented(place, by: indentation))
+							}
+							argumentsMadeThrough.append(maker.throughArgument)
+						}
 					}
 				}
 				// The call builds its own declaration's property, which a twin of the callee's declaration (one cycle identity built
@@ -3467,6 +3564,12 @@ struct NodeRecords: Sendable {
 					in: world,
 					enteredSlots: enteredSlots,
 				)
+				if !labelsPassedNilForMakers.isEmpty {
+					record = Self.passingNil(toLabels: labelsPassedNilForMakers, in: record)
+				}
+				if !argumentsMadeThrough.isEmpty {
+					record = Self.passing(argumentsMadeThrough, in: record)
+				}
 				// A call of a member whose world's places capture labels enters the member's place, or returns to it.
 				if let captured = capturedParameters(of: callee), case var .closer(closer) = record {
 					let reads = Self.cycleArguments(of: captured, lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 }.map { argument in call.map { argumentPassingNilWhereNothingIsAvailable(argument, at: $0, inBodyOf: variant, parameters: twoWaysParameters(of:)) } ?? argument }
@@ -5028,12 +5131,20 @@ extension NodeRecords {
 
 	/// `record`, whose call passes `arguments` for the cycle parameters they name in place of what its call passed.
 	static func passing(_ arguments: [PlaceRead], in record: PlaceRecord) -> PlaceRecord {
-		guard case var .built(built) = record else { return record }
-		built.callCycleArguments = built.callCycleArguments.map { argument in
-			// By the parameter it passes: a later place reads the parameter under the name its own body sees.
+		// By the parameter it passes: a later place reads the parameter under the name its own body sees.
+		func replaced(_ argument: PlaceRead) -> PlaceRead {
 			arguments.first { $0.argumentLabel == argument.argumentLabel } ?? argument
 		}
-		return .built(built)
+		switch record {
+		case var .built(built):
+			built.callCycleArguments = built.callCycleArguments.map(replaced)
+			return .built(built)
+		case var .closer(closer):
+			closer.cycleArguments = closer.cycleArguments.map(replaced)
+			return .closer(closer)
+		case .alias:
+			return record
+		}
 	}
 
 	static func passingNil(toLabels labels: Set<String>, in place: GeneratedCode) -> GeneratedCode {
@@ -5044,6 +5155,13 @@ extension NodeRecords {
 	/// `record`, whose call passes `nil` for each of `labels`: a function's call through `labelsCallPassesNil`, which the
 	/// type key's look-up reads, and a construction written where its place is through its arguments' sources.
 	static func passingNil(toLabels labels: Set<String>, in record: PlaceRecord) -> PlaceRecord {
+		if case var .closer(closer) = record {
+			// A closer passes `nil` through its argument's source, which the layout reads (`labelsPassedNilByCall`).
+			closer.cycleArguments = closer.cycleArguments.map { argument in
+				labels.contains(argument.argumentLabel) ? PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil) : argument
+			}
+			return .closer(closer)
+		}
 		guard case var .built(built) = record else { return record }
 		built.labelsCallPassesNil = labels
 		if !built.hasFunction {

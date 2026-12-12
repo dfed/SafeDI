@@ -178,6 +178,14 @@ public enum ReservedName: Hashable, Sendable {
 		"\(bindingName)_make".spelledAsJoinedIdentifier
 	}
 
+	/// The name of the closure a body binds for a call that passes the closure of `bindingName`'s payload maker made through
+	/// the closure of the payload it is made from, which the called function reads only where it is given none of the
+	/// latter (`NodeRecords.SeamPayloadMaker.closurePlace(madeThrough:)`): apart from a closure of the maker the body binds
+	/// for another call.
+	static func seamPayloadMakerThroughName(of bindingName: String) -> String {
+		"\(bindingName)_makeThrough".spelledAsJoinedIdentifier
+	}
+
 	/// The name of the box a scope binds the levels and payloads of a loop of builders in, beside the builder function
 	/// named `functionName` of the loop's first member (see `ScopeGenerator.boxedLoops`).
 	static func loopLevelsName(of functionName: String) -> String {

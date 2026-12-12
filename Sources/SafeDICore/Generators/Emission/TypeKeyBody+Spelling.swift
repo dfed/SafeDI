@@ -802,7 +802,8 @@ extension TypeKeyLayout {
 			if classByBody.indices.contains(body), classByBody[body] != 0, outcomes.indices.contains(classByBody[body]), parameterTypes.indices.contains(classByBody[body]), outcomes[classByBody[body]][argument.argumentLabel] == .passed, parameterTypes[classByBody[body]][argument.argumentLabel] == argument.property.typeDescription {
 				return argument.argumentLabel
 			}
-			if let position = bodies[body].positionsByLabel[argument.argumentLabel]?.last,
+			// A declaration the edge's own body makes after the call is not one the call sees.
+			if let position = bodies[body].positionsByLabel[argument.argumentLabel]?.last(where: { body != edge.parent || $0 < edge.position }),
 			   let property = property(of: bodies[body].statements[position], label: argument.argumentLabel),
 			   ScopeGenerator.provides(property, aFormReadBy: form)
 			{

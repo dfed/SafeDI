@@ -780,5 +780,50 @@ extension NodeRecords {
 			let reads = [PlaceRead(argumentLabel: read, label: read, property: Property(label: read, typeDescription: .simple(name: read)), source: .binding(label: read))]
 			return .place(PlacePlan(code: .text("\(line)\n"), record: .alias(AliasPlaceRecord(property: parameter.property, fulfillingProperty: nil, text: line, reads: reads))))
 		}
+
+		/// The place in the body of the function that makes `source`'s payload, whose closure some routes pass `nil`, that
+		/// binds this maker's closure before a call: made from `source`'s payload where the function was given `source`'s
+		/// closure, and otherwise the closure of this maker the function was given, which a route that binds no payload of
+		/// `source` hands on, as 2.4.5's lap closes on the function above it.
+		func closurePlace(makingFromOptional source: SeamPayloadMaker, readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>) -> GeneratedCode {
+			let parameters = binding.fields.map(\.property.asSource)
+			let sourceArguments = SeamHoles.valuesArguments(of: source.binding.fields, readingInstancesOf: lazilyInstantiatedInstanceProperties, labeled: false)
+			let line = "let \(name): \(parameter.property.typeDescription.asSource) = \(source.name).map { make in let \(madeFromName) = make(\(sourceArguments)); return { (\(parameters.joined(separator: ", "))) in \(binding.expression(readingInstancesOf: [])) } } ?? \(name)"
+			let reads = [source.name, name].map { label in PlaceRead(argumentLabel: label, label: label, property: Property(label: label, typeDescription: .simple(name: label)), source: .binding(label: label)) }
+				+ source.binding.reads(readingInstancesOf: lazilyInstantiatedInstanceProperties).filter { $0.label != source.madeFromName }
+			return .place(PlacePlan(code: .text("\(line)\n"), record: .alias(AliasPlaceRecord(property: parameter.property, fulfillingProperty: nil, text: line, reads: reads))))
+		}
+
+		/// The place in a calling body that makes `source`'s closure for a call of the function that makes `source`'s payload
+		/// and hands on this maker where its route passes `source`'s closure `nil`: this maker's closure made from `source`'s,
+		/// which that function reads only where it is given no closure of `source`. `nil` where `source`'s closure takes
+		/// values, which this body does not hold.
+		func closurePlace(madeThrough source: SeamPayloadMaker) -> GeneratedCode? {
+			guard source.binding.fields.isEmpty else { return nil }
+			let parameters = binding.fields.map(\.property.asSource)
+			let line = "let \(throughName): \(parameter.property.typeDescription.asSource) = { (\(parameters.joined(separator: ", "))) in let \(madeFromName) = \(source.name)(); return \(binding.expression(readingInstancesOf: [])) }"
+			let reads = [PlaceRead(argumentLabel: source.name, label: source.name, property: Property(label: source.name, typeDescription: .simple(name: source.name)), source: .binding(label: source.name))]
+			return .place(PlacePlan(code: .text("\(line)\n"), record: .alias(AliasPlaceRecord(property: throughArgument.property, fulfillingProperty: nil, text: line, reads: reads))))
+		}
+
+		/// The place in a calling body that binds this maker's closure, for a call that takes it, from the payload an earlier
+		/// call of the body bound: the closure hands on that payload, as the lap through the body reads it, under the name
+		/// apart (`throughName`), since another call of the body may bind the closure under its own name.
+		func closurePlaceHandingOnPayloadThrough() -> GeneratedCode {
+			let parameters = binding.fields.map { "_: \($0.property.typeDescription.asSource)" }
+			let line = "let \(throughName): \(parameter.property.typeDescription.asSource) = { (\(parameters.joined(separator: ", "))) in \(binding.bindingName) }"
+			let reads = [PlaceRead(argumentLabel: binding.bindingName, label: binding.bindingName, property: Property(label: binding.bindingName, typeDescription: .simple(name: binding.bindingName)), source: .binding(label: binding.bindingName))]
+			return .place(PlacePlan(code: .text("\(line)\n"), record: .alias(AliasPlaceRecord(property: throughArgument.property, fulfillingProperty: nil, text: line, reads: reads))))
+		}
+
+		/// The name `closurePlace(madeThrough:)` binds its closure under.
+		var throughName: String {
+			ReservedName.seamPayloadMakerThroughName(of: binding.bindingName)
+		}
+
+		/// What a call passes for this maker's closure where its body binds it through another's (`closurePlace(madeThrough:)`).
+		var throughArgument: PlaceRead {
+			PlaceRead(argumentLabel: name, label: throughName, property: Property(label: throughName, typeDescription: parameter.property.typeDescription), source: .binding(label: throughName))
+		}
 	}
 }
