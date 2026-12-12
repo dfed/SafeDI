@@ -354,8 +354,8 @@ extension TypeKeyLayout {
 				// was passed for the label, which each place's call passes from that same parent, or a declaration of its own.
 				// A label the sibling's function takes as a cycle parameter is refused: no graph was found where a closer that
 				// makes a loop member again passes it that way, so the records refuse such a call.
-				guard !bodies[place].cycleParameterLabels.contains(label) else { return false }
-				let readsOwnParameter = declaration == .read(owner: owner, label: label) && !bodies[body].cycleParameterLabels.contains(label)
+				guard !bodies[place].cycleParameterLabels.contains(label) || bodies[place].record?.labelsTheCallerTableTakes?.contains(label) == true else { return false }
+				let readsOwnParameter = declaration == .read(owner: owner, label: label) && (!bodies[body].cycleParameterLabels.contains(label) || bodies[body].record?.labelsTheCallerTableTakes?.contains(label) == true)
 				for pair in siblingEdges {
 					let passed = readsOwnParameter ? normalized(resolution(of: label, atPlace: body, edge: pair.edge)) : actual
 					guard passed == normalized(resolution(of: label, atPlace: place, edge: pair.sibling)) else { return false }
