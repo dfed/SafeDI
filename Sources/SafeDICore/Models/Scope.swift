@@ -1540,6 +1540,60 @@ struct SeamHoles: Sendable {
 		sitesByPath[sitePath]
 	}
 
+	/// The structs of holes' routes that nothing reads once the bindings `boundNamesByReplacingProperty` says are made of a
+	/// closure the function of their property is handed (`MockRouteParameter`), and of no struct: a binding of a name in that
+	/// set, at a path or on an edge that ends at that property, reads nothing. A name a site, a route's last member, a closure
+	/// (`namesReadByRoutes`) or a binding still read reads is read. The walk starts at the structs the
+	/// replaced bindings read and climbs to the ones each name found unread is made of, looking again at a name when a
+	/// binding that reads it is found unread, so it visits each binding once for each struct it reads.
+	func namesLeftUnread(onceBindingsAreMadeOfRoutes boundNamesByReplacingProperty: [Property: Set<String>], namesReadByRoutes: Set<String>) -> Set<String> {
+		guard !boundNamesByReplacingProperty.isEmpty else { return [] }
+		var readNames = namesReadByRoutes
+		for (sitePath, site) in sitesByPath {
+			readNames.insert(site.internalName)
+			if let lastMember = routeMembersByPath[sitePath]?.last, let lastMember {
+				readNames.insert(lastMember.bindingName)
+			}
+		}
+		// Every binding the tree makes, whether a closure stands for it, and the names it reads.
+		var bindings = [(name: String, isReplaced: Bool, reads: [String])]()
+		for bindingsByKey in [memberCallsInsideFunctionByPath, valuesBindingsByPath, valuesBindingsByEdge] {
+			for (key, keyedBindings) in bindingsByKey {
+				let replacedNames = key.last.flatMap { boundNamesByReplacingProperty[$0] } ?? []
+				for binding in keyedBindings {
+					bindings.append((binding.bindingName, replacedNames.contains(binding.bindingName), binding.reads(readingInstancesOf: []).map(\.label)))
+				}
+			}
+		}
+		var readersByName = [String: [Int]]()
+		var pending = [String]()
+		for (index, binding) in bindings.enumerated() {
+			for name in binding.reads {
+				if binding.isReplaced {
+					pending.append(name)
+				} else {
+					readersByName[name, default: []].append(index)
+				}
+			}
+		}
+		GenerationWork.record(bindings.count, by: .routingHoleBuildersThroughCycleFunctions)
+		var unread = Set<String>()
+		var bindingIndicesByName = [String: [Int]]()
+		for (index, binding) in bindings.enumerated() where !binding.isReplaced {
+			bindingIndicesByName[binding.name, default: []].append(index)
+		}
+		while let name = pending.popLast() {
+			GenerationWork.record(1, by: .routingHoleBuildersThroughCycleFunctions)
+			guard !unread.contains(name), !readNames.contains(name), readersByName[name, default: []].allSatisfy({ unread.contains(bindings[$0].name) }) else { continue }
+			unread.insert(name)
+			// The names the name's bindings read are looked at again, since one of their readers is now unread.
+			for index in bindingIndicesByName[name, default: []] {
+				pending.append(contentsOf: bindings[index].reads)
+			}
+		}
+		return unread
+	}
+
 	/// The member call each step of the route to the site at `sitePath` makes (`SeamSignature.Hole.RouteStep.Member`), in
 	/// the route's order: none where the signature holds no such site.
 	func routeMembers(at sitePath: [Property]) -> [SeamSignature.Hole.RouteStep.Member?] {

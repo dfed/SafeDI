@@ -134,7 +134,7 @@ extension NodeRecords {
 		// route (`MockRouteParameter`).
 		let parentsRouteParameterNames = Set((slots.routeParametersByDeclaration[parent] ?? []).map(\.name))
 		let routeArguments = (slots.routeParametersByDeclaration[declaration] ?? []).compactMap { parameter in
-			(parentsRouteParameterNames.contains(parameter.name) ? .passedArgument(parameter.name) : parameter.valueByEntry[parent]).map { value in
+			(parentsRouteParameterNames.contains(parameter.name) ? .passedArgument(parameter.name) : parameter.valueByEntry[MockRouteEntry(parent: parent, entered: declaration)]).map { value in
 				PassedArgument(parameterName: parameter.name, type: parameter.type, value: value, staysOutsideSendableFunctions: false)
 			}
 		}
