@@ -34,12 +34,13 @@ extension TypeKeyLayout {
 			.forwarded(owner: owner, label: label)
 		} else if outcomes[owner][label] == .passed {
 			.read(owner: owner, label: label)
-		} else if hidesDeclarationsAboveLaterOnes, outcomes[owner][label] == ReadOutcome.none || (bodies[membersByClass[owner][0]].positionsByLabel[label]?.last ?? (index - 1)) >= (readByStatementsOwnInitializer ? index + 1 : index) {
-			// A body that declares the label at or after the statement answers a read of it inside the body, as the tree does
-			// (`bodyAnswers`): the declaration is being built or not built yet, and hides every one above it, so the read finds
-			// none. A
-			// function no call provides the label reads none either, though a body its calls are made in hides a
-			// declaration where the function is declared. Production keeps the look-up below
+		} else if outcomes[owner][label] == ReadOutcome.none || hidesDeclarationsAboveLaterOnes && (bodies[membersByClass[owner][0]].positionsByLabel[label]?.last ?? (index - 1)) >= (readByStatementsOwnInitializer ? index + 1 : index) {
+			// A function no call provides the label reads none, though a body its calls are made in hides a declaration where
+			// the function is declared: a call made while the label's own declaration is being built passes `nil`
+			// (`labelsPassedNilByCall`), as 2.4.5 does beneath that declaration, whatever the root declares above it.
+			// In a mock's layout, a body that declares the label at or after the statement answers a read of it inside the
+			// body too, as the tree does (`bodyAnswers`): the declaration is being built or not built yet, and hides every one
+			// above it, so the read finds none. Production keeps the look-up below for such a body
 			// (`hidesDeclarationsAboveLaterOnes`).
 			.none
 		} else {
@@ -375,6 +376,12 @@ extension TypeKeyLayout {
 						var taken = cycleParameterTypesReadAsText[owner][label] == nil && !labelsTypedAsDeclared[owner].contains(label) && wrappersHeld[label, default: []].count == 1
 							? wrapperPassed(label, inClass: owner, ofValue: parameter.typeDescription) ?? parameter.typeDescription
 							: parameter.typeDescription
+						// A seam's deferred optional parameter, the one wrapper its calls hold, is a memo of the optional value, which
+						// the per-type plan types as an optional wrapper of the value: the function takes the optional memo, `nil` where
+						// a call sees none, and its reads read the memo's optional instance (`spelledRead(_:declaredAs:)`).
+						if let memo = Self.optionalMemo(ofOptionalWrapper: taken), wrappersHeld[label] == [memo.unwrapped.asSource] {
+							taken = memo
+						}
 						// A call of another variant built alike, which the one function serves too, passes `nil` where it answers the
 						// read `nil` (`NodeRecords.labelsPassedNil(byCallOf:from:in:labelsAnsweredByVariantsBuiltAlike:)`): the
 						// function then takes the value optionally, as 2.4.5 types it.
@@ -452,6 +459,14 @@ extension TypeKeyLayout {
 			}
 		}
 		return true
+	}
+
+	/// The optional memo of an optional value, `LazilyInstantiated<Value?>?`, that a seam's deferred optional parameter is,
+	/// for `type`, an optional wrapper of the value, `LazilyInstantiated<Value>?`, as the per-type plan types a cycle's
+	/// parameter whose calls pass the memo or `nil`; `nil` for any other type.
+	static func optionalMemo(ofOptionalWrapper type: TypeDescription) -> TypeDescription? {
+		guard type.isOptional, case let .simple(name, generics) = type.unwrapped, generics.count == 1, let instance = type.unwrapped.lazilyInstantiatedInstanceType, !instance.isOptional else { return nil }
+		return .optional(.simple(name: name, generics: [.optional(instance)]))
 	}
 
 	/// The lazy wrapper of `value` a call of class `owner` holds for `label`, where every call that holds one in the layout
