@@ -240,16 +240,6 @@ extension NodeRecords {
 			return publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: .spliced([.text("nil")]))
 		}
 		guard hasConfiguration, let slot else {
-			// A node with no configuration of its own that builds a node reading whether its place was entered so as a plain
-			// argument is handed it too, so its calls can hand it on (`mockIsLeftOutRead(of:builtBy:in:slots:)`).
-			if let enteredSlots, enteredSlots.readsLeftOutAsParameterByDeclaration[Int(declaration)] {
-				record.passedArguments.append(PassedArgument(
-					parameterName: ReservedName.mockIsLeftOutParameterName,
-					type: .simple(name: "Bool", generics: []),
-					value: mockIsLeftOutRead(of: declaration, builtBy: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: enteredSlots),
-					staysOutsideSendableFunctions: false,
-				))
-			}
 			let configuredAfresh = ValuePath.emptyInitialization(mockConfigurationType(of: instantiable, in: world))
 			for (position, argument) in fieldArgumentsPassed {
 				record.argumentValues[position] = mockConfigurationFieldValue(of: argument, readFrom: configuredAfresh, storesFieldsAsClosures: storesFieldsAsClosures)

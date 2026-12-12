@@ -504,18 +504,6 @@ extension NodeRecords {
 				?? []
 			return bindings.isEmpty ? builtPlace : .sequence(bindings.map { .place(PlacePlan(code: .empty, record: .built($0.resolvingHandedToChildrenByPlacingBody(to: overrides)))) } + [builtPlace])
 		}
-		// A node that takes whether its place was entered left out as a plain argument takes its configuration beside it as a
-		// value, not an optional (`MockEnteredSlots.readsLeftOutAsParameterByDeclaration`). Built by a body that holds no
-		// configuration, it is handed a new one, which holds no override, as the walk builds the node there with none.
-		if parent != world.rootDeclaration, built.hasFunction, !built.target.isPublicMockCall, slots.readsLeftOutAsParameterByDeclaration[Int(declaration)], !slots.hasConfigurationByDeclaration[Int(parent)], !takesMockEnteredPlaces(parent, in: slots) {
-			let noOverride = ValuePath.emptyInitialization(mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world))
-			built.passedArguments = built.passedArguments.map { argument in
-				argument.parameterName == ReservedName.mockOverridesParameterName
-					? PassedArgument(parameterName: argument.parameterName, type: argument.type, value: noOverride, staysOutsideSendableFunctions: false)
-					: argument
-			}
-			return .place(PlacePlan(code: .empty, record: .built(built)))
-		}
 		if built.target.isPublicMockCall, !built.hasFunction, !slots.hasConfigurationByDeclaration[Int(parent)] {
 			// A call of another module's public mock built in the body of a place that has no configuration, as beneath an
 			// edge the configurations leave out alone, reads no field of the configuration that body was handed: the walk
