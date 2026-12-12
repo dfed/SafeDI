@@ -642,30 +642,22 @@ struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 		_ body: (inout [URL]) async throws -> some Any,
 	) async throws -> (report: MockWorldColumnsReport, foldWork: Int) {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockWorldColumnsReport.self)
-		let (work, workContinuation) = AsyncStream.makeStream(of: Int.self)
+		let foldCount = GenerationWorkCount(of: [.foldingMockWorldColumns])
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		_ = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { work in
-				if work.step == .foldingMockWorldColumns {
-					workContinuation.yield(work.elementCount)
-				}
-			}) {
+			try await GenerationWork.$observer.withValue(foldCount.observer) {
 				try await MockWorldColumnsObservation.$comparesWorldBuiltWhole.withValue(TaskLocalFunction { continuation.yield($0) }) {
 					try await body(&filesMade)
 				}
 			}
 		}
 		continuation.finish()
-		workContinuation.finish()
 		var reports = [MockWorldColumnsReport]()
 		for await report in stream {
 			reports.append(report)
 		}
-		var foldWork = 0
-		for await elementCount in work {
-			foldWork += elementCount
-		}
+		let foldWork = foldCount.elementCount
 		#expect(reports.count <= 1, "The module’s mock generation handed the columns’ observer \(reports.count) reports")
 		return try (#require(reports.first, "The mock worlds’ pre-pass never called the columns’ observer"), foldWork)
 	}

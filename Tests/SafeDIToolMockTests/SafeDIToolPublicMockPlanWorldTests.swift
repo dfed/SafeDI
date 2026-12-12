@@ -23,6 +23,7 @@ import Testing
 @testable import SafeDICore
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
+import Synchronization
 
 /// A module whose mock calls another module's public mock and reads no plan of it that module's run stored computes the
 /// plan itself, over the declaring module's declarations (`DependencyTreeGenerator.publicMockPlans(ofOwnTypes:)`): it
@@ -2188,16 +2189,17 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	/// Runs `generate` over `modules` under `integration`, where every module computes the plan of each public mock its mocks
 	/// call: module info's stored plans are dropped, and the SwiftPM plugin's flow stores none.
 	private mutating func planReads(of modules: [ModuleFixture], integration: MultiModuleIntegration) async throws -> PlanReads {
-		let (namingStream, namingContinuation) = AsyncStream.makeStream(of: String.self)
-		let (storeStream, storeContinuation) = AsyncStream.makeStream(of: Int.self)
+		// One atomic count per module a run can name, known before the run; a run naming another module counts under
+		// `unlistedModule`, which then shows in the list the test compares.
+		let unlistedModule = "<a module the fixtures do not name>"
+		let namingCounts = Dictionary(uniqueKeysWithValues: (modules.map(\.name) + ["", unlistedModule]).map { ($0, ElementCount()) })
+		let storeCount = ElementCount()
 		var output: MultiModuleTestOutput?
 		try await GenerationWork.$observer.withValue(TaskLocalFunction { work in
 			if work.step == .namingMockRoots, let run = GenerationLayerObservation.runOfOtherModulesGenerator {
-				for _ in 0..<work.elementCount {
-					namingContinuation.yield(run.moduleName ?? "")
-				}
+				(namingCounts[run.moduleName ?? ""] ?? namingCounts[unlistedModule])?.elements.add(work.elementCount, ordering: .relaxed)
 			} else if work.step == .makingRecordFactsStoreOfARun {
-				storeContinuation.yield(work.elementCount)
+				storeCount.elements.add(work.elementCount, ordering: .relaxed)
 			}
 		}) {
 			output = try await executeSafeDIToolMultiModuleTest(
@@ -2208,16 +2210,16 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		namingContinuation.finish()
-		storeContinuation.finish()
 		var plansNamedFromWorld = [String]()
-		for await run in namingStream {
-			plansNamedFromWorld.append(run)
+		for (moduleName, count) in namingCounts {
+			plansNamedFromWorld += Array(repeating: moduleName, count: count.elements.load(ordering: .sequentiallyConsistent))
 		}
-		var recordFactsStoresMade = 0
-		for await storeCount in storeStream {
-			recordFactsStoresMade += storeCount
-		}
-		return PlanReads(appFiles: output?.modules["App"]?.generatedFiles ?? [:], plansNamedFromWorld: plansNamedFromWorld.sorted(), recordFactsStoresMade: recordFactsStoresMade)
+		return PlanReads(appFiles: output?.modules["App"]?.generatedFiles ?? [:], plansNamedFromWorld: plansNamedFromWorld.sorted(), recordFactsStoresMade: storeCount.elements.load(ordering: .sequentiallyConsistent))
 	}
+}
+
+/// Elements a step counted, added as they are recorded, with no stream and no lock (see `GenerationWorkCount`).
+@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+private final class ElementCount: Sendable {
+	let elements = Atomic<Int>(0)
 }

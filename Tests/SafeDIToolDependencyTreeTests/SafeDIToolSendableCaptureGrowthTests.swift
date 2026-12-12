@@ -88,10 +88,8 @@ struct SafeDIToolSendableCaptureGrowthTests: ~Copyable {
 		for size in sizes {
 			let content = swiftFileContent(size)
 			var files = [URL]()
-			let (stream, continuation) = AsyncStream.makeStream(of: Int.self)
-			let errorCount: Int = await GenerationWork.$observer.withValue(TaskLocalFunction { counted in
-				continuation.yield(counted.elementCount)
-			}) {
+			let count = GenerationWorkCount(of: Set(GenerationWork.Step.allCases))
+			let errorCount: Int = await GenerationWork.$observer.withValue(count.observer) {
 				do {
 					// Counted without each world's report, which draws every path through a world: these graphs
 					// double their paths with each level.
@@ -102,12 +100,7 @@ struct SafeDIToolSendableCaptureGrowthTests: ~Copyable {
 				}
 			}
 			filesToDelete += files
-			continuation.finish()
-			var work = 0
-			for await elementCount in stream {
-				work += elementCount
-			}
-			workBySize[size] = work
+			workBySize[size] = count.elementCount
 			errorCounts.append(errorCount)
 		}
 		return (workBySize, errorCounts)

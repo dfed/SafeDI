@@ -133,6 +133,7 @@ public final class GenerationWorkLog: Sendable {
 		let steps = GenerationWork.Step.allCases
 		return slots[0..<count].map { slot in
 			let position = slot.stepPosition.load(ordering: .acquiring)
+			precondition(position >= 0, "A record claimed a slot and has not filled it: read GenerationWorkLog after the observed run returns")
 			return GenerationWorkRecord(step: steps[steps.index(steps.startIndex, offsetBy: position)], elementCount: slot.elementCount.load(ordering: .relaxed), timesRecorded: 1)
 		}
 	}
