@@ -1,0 +1,8 @@
+kind values
+candidate 5287dfea9896b9dc0e9686a194ff8dfd1dd56ba2
+line fda1047f5da7406d2950183d60fc9266a33e3a40
+limit 5400
+inputs regression-inputs-09cc4cac48f7.tgz 09cc4cac48f7fefe450dc5a878128a37e352fcf54034f9e1a59b8a9789515fc3
+kit kit-data.tgz 2d81518ac04127650cea9f80a9ce749c2ae07a07b62a83877c6951229fcc1dda
+cache on
+asked 2026-12-12T06:43:39Z
