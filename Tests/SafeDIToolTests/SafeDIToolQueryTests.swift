@@ -4655,6 +4655,38 @@ struct SafeDIToolQueryTests: ~Copyable {
 		""", "Unexpected output \(output?.formatted ?? "")")
 	}
 
+	#if os(Linux)
+		@Test(.timeLimit(.minutes(2)))
+		@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+		func query_finishesEveryRun_whenFourPublicMockWorldQueriesRunFiftyTimesInParallel() async throws {
+			// Swift 6.2.3 on Linux spun forever in `AsyncStream._Storage.next()`, in `removeFirst()` asking
+			// `swift_getGenericMetadata`, where generation drained a stream after `finish()`; a work count is no evidence
+			// that nothing hangs, so these queries run side by side, two hundred at once, and the test ends only if every
+			// run does.
+			try await withThrowingTaskGroup(of: Void.self) { group in
+				for _ in 0..<50 {
+					group.addTask {
+						var tests = try SafeDIToolQueryTests()
+						try await tests.query_readsPublicMockRootFromItsWorld_whenTwinClosesCycleAroundLabelItsFunctionReceivesInTwoForms()
+					}
+					group.addTask {
+						var tests = try SafeDIToolQueryTests()
+						try await tests.query_readsPublicMockRootFromItsWorld_whenTypeThatGeneratesItsDependencyTreeHasPlace()
+					}
+					group.addTask {
+						var tests = try SafeDIToolQueryTests()
+						try await tests.query_readsPublicMockRootFromItsWorld_whenItBuildsAnotherModulesPublicMockReadFromModuleInfo()
+					}
+					group.addTask {
+						var tests = try SafeDIToolQueryTests()
+						try await tests.query_namesPublicMockRootFromWorld_whenSendableInstantiatorOnCycleIsAboveUnfulfilledDependency()
+					}
+				}
+				try await group.waitForAll()
+			}
+		}
+	#endif
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -4664,33 +4696,26 @@ struct SafeDIToolQueryTests: ~Copyable {
 	/// record facts it made (`makingRecordFacts`), and the stores of record facts its runs made (`makingRecordFactsStoreOfARun`).
 	private static func treeReads(_ body: () async throws -> Void) async throws -> (fallbacks: [String], builtNodeCounts: [Int], recordFactsMade: Int, recordFactsStoresMade: Int) {
 		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
-		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workLog = GenerationWorkLog(of: [.readingMockRootBuiltNodes])
+		let recordFactsCount = GenerationWorkCount(of: [.makingRecordFacts])
+		let storesCount = GenerationWorkCount(of: [.makingRecordFactsStoreOfARun])
 		try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
 			fallbackContinuation.yield("\(root): \(fallback.kind)" + (fallback.reason.isEmpty ? "" : " (\(fallback.reason))"))
 		}) {
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { work in
+				workLog.observer.function(work)
+				recordFactsCount.observer.function(work)
+				storesCount.observer.function(work)
+			}) {
 				try await body()
 			}
 		}
 		fallbackContinuation.finish()
-		workContinuation.finish()
 		var fallbacks = [String]()
 		for await fallback in fallbackStream {
 			fallbacks.append(fallback)
 		}
-		var builtNodeCounts = [Int]()
-		var recordFactsMade = 0
-		var recordFactsStoresMade = 0
-		for await work in workStream {
-			if work.step == .readingMockRootBuiltNodes {
-				builtNodeCounts.append(work.elementCount)
-			} else if work.step == .makingRecordFacts {
-				recordFactsMade += work.elementCount
-			} else if work.step == .makingRecordFactsStoreOfARun {
-				recordFactsStoresMade += work.elementCount
-			}
-		}
-		return (fallbacks, builtNodeCounts, recordFactsMade, recordFactsStoresMade)
+		return (fallbacks, workLog.recorded.map(\.elementCount), recordFactsCount.elementCount, storesCount.elementCount)
 	}
 
 	/// A new directory for one module's fixtures, removed when the test ends.

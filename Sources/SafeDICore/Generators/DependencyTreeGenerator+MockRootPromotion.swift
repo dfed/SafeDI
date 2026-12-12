@@ -338,7 +338,6 @@ extension DependencyTreeGenerator {
 		// (`ScopeGenerator.nodeRecordsMockStatements(of:world:levelNames:rootBindings:sendableConfigurationTypeNames:outerDeclarations:handWrittenMockDefaultParameters:cleanWorld:prelaidRows:ownHome:declaresEnteredPlacesInModule:mockRootHoles:)`), where a test observes them.
 		let worldRoot = ConstructionScope(table: mockRootTable, record: mockRootRecord)
 		TypeFactsReportObservation.observe(root: worldRoot, forMockGeneration: true)
-		NodeRecordsObservation.recordsMockWorldRoot?(instantiable.concreteInstantiable, MockWorldRoot(scope: worldRoot, receivesPassedNil: receivesPassedNil))
 		return PromotedMockRoot(
 			instantiable: instantiable,
 			mockRootScope: mockRootScope,

@@ -21,7 +21,7 @@ The world hands the tree's own judge (`DependencyTreeGenerator.caseJudgement`, m
 
 ## The world's names
 
-A mock root's names come from its per-type world (`MockTreeNamesFromWorld`, which visits each declaration once per inside-`@Sendable` state, with a visited set on a cycle): its received properties spelled as the root binds them (`rootInputs(ofWorld:spelledAs:)`), which reads what `promoteMockRootScope` reports its root binds through `MockTreeNamesObservation.recordsMockRootPromotion`, and its root level read with the mock root's pins applied (`TypeFactsGraph.rootLevelReceives(of:…)`: a receive only if available that a required receive pins, `MockReceivesPassedNil`, orders no sibling of the root and is neither bound nor offered). `lowerRootSignature(of:flatParameterMockDefaults:tree:inputs:)` lowers the `mock()` signature from them.
+A mock root's names come from its per-type world (`MockTreeNamesFromWorld`, which visits each declaration once per inside-`@Sendable` state, with a visited set on a cycle): its received properties spelled as the root binds them (`rootInputs(ofWorld:spelledAs:)`), which reads what its root binds from its promotion (`PromotedMockRoot.allReceived`), and its root level read with the mock root's pins applied (`TypeFactsGraph.rootLevelReceives(of:…)`: a receive only if available that a required receive pins, `MockReceivesPassedNil`, orders no sibling of the root and is neither bound nor offered). `lowerRootSignature(of:flatParameterMockDefaults:tree:inputs:)` lowers the `mock()` signature from them.
 
 ## Default-valued parameters
 

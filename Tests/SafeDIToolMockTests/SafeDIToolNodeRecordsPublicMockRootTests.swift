@@ -5153,7 +5153,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_listsActorArgumentsLocalsInWorkLinearInLayers_whenEachLayerBuildsTheNextUnderTwoParentsOnACycle() async throws {
 		// The actor's argument builds a ladder in which two types of each layer build the next layer's type, and the last
 		// layer builds the first again, so every layer is on a cycle and the paths to the last layer double with each layer.
@@ -5219,15 +5219,14 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 					""")
 				}
 			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			let (_, reports) = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
+			let workTotals = GenerationWorkTotals()
+			let (_, reports) = try await GenerationWork.$observer.withValue(workTotals.observer) { [fixture] in
 				try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 					try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 				}
 			}
-			continuation.finish()
 			var visitCount = 0
-			for await work in stream where work.step == .findingPublicMockActorExtractionLocals {
+			for work in workTotals.recorded where work.step == .findingPublicMockActorExtractionLocals {
 				visitCount += work.elementCount
 			}
 			visits.append(visitCount)

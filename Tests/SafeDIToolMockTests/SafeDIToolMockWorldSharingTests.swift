@@ -203,7 +203,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	@Test(arguments: [1, 16, 150])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_buildsSharedGraphOncePerModule_whenMockRootsShareSubtree(rootCount: Int) async throws {
 		var fixture = (0..<rootCount).map { root in
 			seamFixtureType(named: "Screen\(root)", declarations: ["@Instantiated let shared: Shared"])
@@ -211,22 +211,21 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 		fixture.append(seamFixtureType(named: "Shared", declarations: ["@Instantiated let leaf: Leaf"]))
 		fixture.append(seamFixtureType(named: "Leaf", declarations: []))
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 			}
 		}
-		continuation.finish()
 		var sharedGraphsBuilt = 0
 		var roundsAdded = 0
-		for await counted in stream {
+		for counted in workTotals.recorded {
 			if counted.step == .buildingMockWorldsSharedGraph {
 				sharedGraphsBuilt += counted.elementCount
 			} else if counted.step == .addingRoundToSharedGraph {
-				roundsAdded += 1
+				roundsAdded += counted.timesRecorded
 			}
 		}
 		// A module shares its mock worlds only where it has two mock roots or more. Where it does, generation builds one
@@ -237,7 +236,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	@Test(arguments: [4, 16])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsPinsInWorkThatDoesNotGrowWithSharedChain_whenMockRootIsAdded(chainLength: Int) async throws {
 		let workOfTwoRoots = try await pinWork(rootCount: 2, chainLength: chainLength)
 		let workOfThreeRoots = try await pinWork(rootCount: 3, chainLength: chainLength)
@@ -252,7 +251,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	/// No world's pins are found where no test observes the sharing: only the sharing's report reads them
 	/// (`MockWorldsSharing.pinsByWorld()`), at 2, 4 and 8 roots and on shared chains of 4, 8 and 16 links.
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsNoPins_whenNoTestObservesTheSharing() async throws {
 		var counts = [Int]()
 		for rootCount in [2, 4, 8] {
@@ -265,7 +264,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_buildsFactsGraphsGrowingWithTheRoots_whenEachOfKRootsSharesChainOfKLinks() async throws {
 		var work = [Int: ChainNamingWork]()
 		for k in [4, 8, 16] {
@@ -302,7 +301,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_answersSharedParentsInWorkGrowingWithTheFrontierCalls_whenEachOfKRootsSharesChainOfKLinks() async throws {
 		var workByK = [Int: [GenerationWork.Step: Int]]()
 		for k in [4, 8, 16] {
@@ -325,7 +324,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_walksRowsOnlyToFrontierCallsAndRowsMade_whenEachOfKRootsSharesChainOfKLinks() async throws {
 		var workByK = [Int: [GenerationWork.Step: Int]]()
 		for k in [4, 8, 16] {
@@ -347,7 +346,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_checksEachRowOncePerWorld_whenTwoRootsTakeTwoRowsOfEachVariantAboveUnavailableDependency() async throws {
 		let work = try await work(of: [.walkingMockWorldsRows, .matchingMockWorldsRows, .askingMockWorldsRowQuestions], swiftFileContent: Self.twoRootsNamingUnavailableDependencyOtherwise)
 		// Each world walks its one frontier call and makes the three rows beneath it its own: the worlds name the override
@@ -361,7 +360,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_writesRowColumnsGrowingWithTheWorldsNotTheRows_whenEachOfKRootsSharesChainOfKLinks() async throws {
 		var slotsByK = [Int: Int]()
 		for k in [4, 8, 16] {
@@ -376,7 +375,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_writesRowColumnsGrowingWithWhatEachWorldReaches_whenEachPairOfKRootsSharesChainOfItsOwn() async throws {
 		var slotsByK = [Int: Int]()
 		for k in [4, 8, 16] {
@@ -390,7 +389,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_expandsEachRowOnceForThePrelay_whenEachOfKRootsSharesChainOfKLinks() async throws {
 		var expandedByK = [Int: Int]()
 		for k in [4, 8, 16] {
@@ -402,7 +401,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_expandsEachRowOnceForThePrelay_whenEachPairOfKRootsSharesChainOfItsOwn() async throws {
 		var expandedByK = [Int: Int]()
 		for k in [4, 8, 16] {
@@ -414,7 +413,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_expandsEachRowOnceForThePrelay_whenEachOfKRootsBuildsTheNext() async throws {
 		var expandedByK = [Int: Int]()
 		for k in [4, 8, 16] {
@@ -428,7 +427,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_expandsNoRowForCleanWorlds_whenNoRowsExpansionReadsWorldsNames() async throws {
 		var expandedByFixture = [String: Int]()
 		for k in [4, 8, 16] {
@@ -443,7 +442,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_expandsRowsAboveRenameForEachCleanWorld_whenRowCallsUnavailableDependencyEachRootNamesOtherwise() async throws {
 		let expanded = try await work(by: .expandingCleanWorldRows, swiftFileContent: Self.unavailableDependencyTwoLevelsUnderFrontier)
 		// `card` calls a rename, `ticket`'s place, which each mock binds before its nodes or not as its names say, so each
@@ -4743,40 +4742,38 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 	}
 
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func chainNamingWork(k: Int) async throws -> ChainNamingWork {
 		var work = ChainNamingWork()
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolTest(swiftFileContent: Self.chainOfSharedLinks(k: k), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 			}
 		}
-		continuation.finish()
-		for await counted in stream {
+		for counted in workTotals.recorded {
 			if counted.step == .buildingTypeFactsGraphs {
 				work.graphDeclarationsBuilt += counted.elementCount
 			} else if counted.step == .addingRoundToSharedGraph {
-				work.roundsAdded += 1
+				work.roundsAdded += counted.timesRecorded
 			} else if counted.step == .findingSharedGraphOutcomes {
 				work.sharedOutcomeVariants += counted.elementCount
 			}
 		}
 		// The table's observer adds the rounds' oracle, whose graph adds one world per round, beside generation's.
-		let (oracleStream, oracleContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let oracleTotals = GenerationWorkTotals()
 		try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
 			try await MockWorldsTableObservation.$observer.withValue(TaskLocalFunction { _ in }) {
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { oracleContinuation.yield($0) }) {
+				try await GenerationWork.$observer.withValue(oracleTotals.observer) {
 					_ = try await executeSafeDIToolTest(swiftFileContent: Self.chainOfSharedLinks(k: k), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 				}
 			}
 		}
-		oracleContinuation.finish()
-		for await counted in oracleStream {
+		for counted in oracleTotals.recorded {
 			if counted.step == .addingRoundToSharedGraph {
-				work.roundsAddedOnePerWorld += 1
+				work.roundsAddedOnePerWorld += counted.timesRecorded
 			} else if counted.step == .findingSharedGraphOutcomes {
 				work.sharedOutcomeVariantsOnePerWorld += counted.elementCount
 			}
@@ -4796,19 +4793,18 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 
 	/// The work each of `steps` counts generating the mocks of `swiftFileContent` with mock roots laid out from their
 	/// records and sharing on.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func work(of steps: Set<GenerationWork.Step>, swiftFileContent: [String]) async throws -> [GenerationWork.Step: Int] {
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 			}
 		}
-		continuation.finish()
 		var work = [GenerationWork.Step: Int]()
-		for await counted in stream where steps.contains(counted.step) {
+		for counted in workTotals.recorded where steps.contains(counted.step) {
 			work[counted.step, default: 0] += counted.elementCount
 		}
 		return work
@@ -4816,26 +4812,25 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 
 	/// The slots of columns by variant the mock worlds' rows' making writes (`GenerationWork.Step.writingMockWorldsRowColumns`),
 	/// generating the mocks of `swiftFileContent` with mock roots laid out from their records and sharing on.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func rowColumnSlotsWritten(swiftFileContent: [String]) async throws -> Int {
 		try await work(by: .writingMockWorldsRowColumns, swiftFileContent: swiftFileContent)
 	}
 
 	/// The work `step` counts generating the mocks of `swiftFileContent` with mock roots laid out from their records and
 	/// sharing on.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func work(by step: GenerationWork.Step, swiftFileContent: [String]) async throws -> Int {
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 			}
 		}
-		continuation.finish()
 		var elementCount = 0
-		for await counted in stream where counted.step == step {
+		for counted in workTotals.recorded where counted.step == step {
 			elementCount += counted.elementCount
 		}
 		return elementCount
@@ -5007,19 +5002,18 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	/// mocks of `pinFixture(rootCount:chainLength:)` with mock roots laid out from their records and sharing on, where a test
 	/// observes the sharing: only its report finds the pins (`MockWorldsSharing.pinsByWorld()`).
 	private mutating func pinWork(rootCount: Int, chainLength: Int, observesSharing: Bool = true) async throws -> (foldingColumns: Int, findingPins: Int) {
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
 			try await MockWorldSharingObservation.$observer.withValue(observesSharing ? TaskLocalFunction { _ in } : nil) {
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await GenerationWork.$observer.withValue(workTotals.observer) {
 					_ = try await executeSafeDIToolTest(swiftFileContent: Self.pinFixture(rootCount: rootCount, chainLength: chainLength), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 				}
 			}
 		}
-		continuation.finish()
 		var work = (foldingColumns: 0, findingPins: 0)
-		for await counted in stream {
+		for counted in workTotals.recorded {
 			if counted.step == .foldingMockRootPinColumns {
 				work.foldingColumns += counted.elementCount
 			} else if counted.step == .findingMockRootPins {
@@ -5248,14 +5242,13 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	/// What `body` returns, and how many times the type key laid a body out while it ran
 	/// (`GenerationWork.Step.layingOutTypeKeyViews`).
 	private static func countingTypeKeyLayouts<Output>(_ body: () async throws -> Output) async throws -> (Output, Int) {
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		let output = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		let workTotals = GenerationWorkTotals()
+		let output = try await GenerationWork.$observer.withValue(workTotals.observer) {
 			try await body()
 		}
-		continuation.finish()
 		var layoutCount = 0
-		for await work in stream where work.step == .layingOutTypeKeyViews {
-			layoutCount += 1
+		for work in workTotals.recorded where work.step == .layingOutTypeKeyViews {
+			layoutCount += work.timesRecorded
 		}
 		return (output, layoutCount)
 	}
@@ -5321,7 +5314,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_collectsImportsOfEachRootFromItsOwnLevel_whenEachOfKRootsCallsHomeOfSharedChainOfKLinks() async throws {
 		for k in [4, 8, 16] {
 			let work = try await importsWork(of: Self.chainOfSharedLinks(k: k))
@@ -5333,7 +5326,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_collectsImportsOfEachRootFromItsOwnLevel_whenOneRootReachesChainNoOtherWorldReaches() async throws {
 		for k in [4, 8, 16] {
 			var fixture = Self.chainOfSharedLinks(k: k)
@@ -5350,7 +5343,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_collectsImportsOfRowsEachRootSpells_whenRenameBeneathSharedRowKeepsItInEveryWorld() async throws {
 		for k in [4, 8, 16] {
 			var fixture = (0..<k).map { root in
@@ -5374,7 +5367,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_addsOnlyLaidOutWorldsToSharedGraph_whenEachOfNRootsBuildsFeatureNoRootLaysOut() async throws {
 		for rootCount in [2, 4, 8] {
 			let work = try await outWorldWork(of: Self.outWorldRootsFixture(rootCount: rootCount))
@@ -5387,7 +5380,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_addsOnlyLaidOutWorldsToSharedGraph_whenRootBuildsChainOfKMockedLinks() async throws {
 		for linkCount in [4, 8, 16] {
 			let work = try await outWorldWork(of: Self.outWorldChainFixture(linkCount: linkCount))
@@ -5398,7 +5391,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_buildsTopGraphInputsAgainForEachStandIn_whenLastRoundDroppedThem() async throws {
 		// What a top graph is built from is dropped after the last round, so the stand-ins the test's oracles make after it,
 		// for the worlds no round added, each build it again; generation stands in for none, so it builds them again for none.
@@ -5429,21 +5422,20 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 	}
 
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func outWorldWork(of fixture: [String]) async throws -> OutWorldWork {
 		var work = OutWorldWork()
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
 			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await GenerationWork.$observer.withValue(workTotals.observer) {
 					_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 				}
 			}
 		}
-		continuation.finish()
-		for await counted in stream {
+		for counted in workTotals.recorded {
 			switch counted.step {
 			case .walkingMockWorldsForRows: work.laidOut += counted.elementCount
 			case .addingRoundToSharedGraph: work.roundSeeds += counted.elementCount
@@ -5551,25 +5543,24 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		return fixture
 	}
 
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func importsWork(of fixture: [String]) async throws -> ImportsWork {
 		var work = ImportsWork()
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		let (reports, reportContinuation) = AsyncStream.makeStream(of: MockWorldSharingReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
 			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
 				try await MockWorldSharingObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
-					try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await GenerationWork.$observer.withValue(workTotals.observer) {
 						_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 					}
 				}
 			}
 		}
-		continuation.finish()
 		reportContinuation.finish()
-		for await counted in stream {
+		for counted in workTotals.recorded {
 			switch counted.step {
 			case .collectingImportsOfLaidOutRoots: work.rootVisits += counted.elementCount
 			case .collectingImportsOfHostedRows: work.hostedVisits += counted.elementCount

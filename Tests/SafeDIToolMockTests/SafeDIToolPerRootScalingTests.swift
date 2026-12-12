@@ -201,6 +201,21 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	}
 
 	@Test
+	mutating func generate_writesTheSameBytesOnEveryRun_whenTwentyMockRootsShareChainAndCallPublicMockFillingItsPlaces() async throws {
+		// Twenty roots lowered in parallel, which share a chain and a call of another module's public mock, so the first
+		// root's spelled fills are stored for the others and every root's lowering finishes in its own order: what the
+		// lowerings return is joined in the roots' order, so no run's bytes depend on which finished first.
+		let modules = Self.rootsSharingChainAndCallingPublicMock.modules(20, 3)
+		var outputs = [[String: [String: String]]]()
+		for _ in 0..<20 {
+			let (generated, _) = try await generatedFilesAndTreeSkips(of: modules, leavesTreesUnbuilt: true)
+			outputs.append(generated)
+		}
+		#expect(outputs.allSatisfy { $0 == outputs[0] })
+		#expect(outputs[0]["App"]?.isEmpty == false)
+	}
+
+	@Test
 	mutating func generate_generatesWhatTheTreeGeneratesInEveryFileOrder_whenPublicMockLeftUnbuiltMakesTwentyOmittingCalls() async throws {
 		// Twenty calls, each of whose tiers omits a parameter of its own label, so the public mock takes twenty
 		// parameters on no tier, in its tree's order, whatever order the files declaring the callees are read in.
@@ -557,7 +572,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	}
 
 	private mutating func work(of modules: [ModuleFixture]) async throws -> ([GenerationWork.Step: Int], Int) {
-		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		var outputLines = 0
@@ -565,7 +580,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
 					try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-						try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+						try await GenerationWork.$observer.withValue(workTotals.observer) {
 							let output = try await executeSafeDIToolMultiModuleTest(
 								modules: modules,
 								integration: .moduleInfo,
@@ -578,9 +593,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 				}
 			}
 		}
-		workContinuation.finish()
 		var workByStep = [GenerationWork.Step: Int]()
-		for await work in workStream {
+		for work in workTotals.recorded {
 			workByStep[work.step, default: 0] += work.elementCount
 		}
 		return (workByStep, outputLines)
