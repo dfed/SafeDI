@@ -3858,11 +3858,11 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingTwinsOverSharedScreen`'s choices: whether a graph gains `TwinRoot`'s tree, and every shape of
 		/// that tree.
 		private var twinRandom: GraphFuzzerRandomNumberGenerator
-		/// Draws only `addingReadersOfRenamedLazyInstance`'s choices: whether a graph gains `RenamedLazyTop`'s tree, and
-		/// every shape of that tree.
 		/// Draws only `addingVariantSharingLabelWithClosedOnPlace`'s choices: whether a graph gains `SameLabelRoot`'s tree,
 		/// and every shape of it.
 		private var sameLabelRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingReadersOfRenamedLazyInstance`'s choices: whether a graph gains `RenamedLazyTop`'s tree, and
+		/// every shape of that tree.
 		private var renamedLazyReaderRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingRenameFulfilledByValueAndWrapper`'s choices: whether a graph gains `RenameSplitRoot`'s tree, and
 		/// every shape of that tree.
