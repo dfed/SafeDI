@@ -64,13 +64,18 @@ extension NodeRecords {
 		guard isBuiltForPublicMockActorArgument(declaration, in: world) else {
 			return publicMockSendableExtractionStart(of: declaration, in: world)
 		}
+		// An actor a `@Sendable` function builds is inside that function's extraction, which binds the locals of every node
+		// beneath it, so its argument's nodes read those rather than start one of their own in a body with no overrides. A
+		// `@Sendable` function built for the actor's argument, from `declaration` up to `start`, is inside the actor's
+		// extraction instead. The walk up to `start` notes whether it meets that function, so it costs one comparison a step.
+		let sendableStart = publicMockSendableExtractionStart(of: declaration, in: world)
 		var start = declaration
+		var sendableStartIsBuiltForArgument = sendableStart == start
 		while let parent = world.parents(of: start).first?.parent, parent != world.rootDeclaration, isBuiltForPublicMockActorArgument(parent, in: world) {
 			start = parent
+			sendableStartIsBuiltForArgument = sendableStartIsBuiltForArgument || sendableStart == start
 		}
-		// An actor a `@Sendable` function builds is inside that function's extraction, which binds the locals of every node
-		// beneath it, so its argument's nodes read those rather than start one of their own in a body with no overrides.
-		if let sendableStart = publicMockSendableExtractionStart(of: declaration, in: world) {
+		if let sendableStart, !sendableStartIsBuiltForArgument {
 			return sendableStart
 		}
 		// A node of several parents, one of them built in a `@Sendable` function's extraction, starts none of its own: that

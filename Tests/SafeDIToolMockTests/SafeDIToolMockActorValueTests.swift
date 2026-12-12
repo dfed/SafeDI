@@ -286,6 +286,159 @@ struct SafeDIToolMockActorValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsLazyBuildersOverridesFromActorsExtraction_whenSendableLazyIsBeneathPublicMockActorsArgument() async throws {
+		// `Shop`'s public mock builds the actor `Inventory`, whose argument `Shelf` holds a `SendableLazilyInstantiated<Item>`.
+		// The `@Sendable` function building that `Item` is inside the actor's extraction, which `Shelf` starts, so it reads
+		// the locals that extraction binds, as `Shop`'s own `SendableInstantiator<Item>` beside it reads those of its own.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable
+				public final class Item: Instantiable, Sendable {
+				    public init(price: Price, timeout: Int = 30) {
+				        self.price = price
+				        self.timeout = timeout
+				    }
+
+				    @Instantiated let price: Price
+				    public let timeout: Int
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Price: Instantiable, Sendable {
+				    public init(timeout: Int = 1) {
+				        self.timeout = timeout
+				    }
+
+				    public let timeout: Int
+				}
+				""",
+				"""
+				@Instantiable(generateMock: .public)
+				public final class Shop: Instantiable, Sendable {
+				    public init(inventory: Inventory, itemBuilder: SendableInstantiator<Item>) {
+				        self.inventory = inventory
+				        self.itemBuilder = itemBuilder
+				    }
+
+				    @Instantiated let inventory: Inventory
+				    @Instantiated let itemBuilder: SendableInstantiator<Item>
+				}
+				""",
+				"""
+				@Instantiable
+				public actor Inventory: Instantiable {
+				    public init(shelf: Shelf) {
+				        self.shelf = shelf
+				    }
+
+				    @Instantiated let shelf: Shelf
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Shelf: Instantiable, Sendable {
+				    public init(item: SendableLazilyInstantiated<Item>) {
+				        self.item = item
+				    }
+
+				    @Instantiated let item: SendableLazilyInstantiated<Item>
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.mockFiles["Shop+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Shop {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            inventory: __safeDI_Inventory_MockConfiguration = .init(),
+		            itemBuilder: __safeDI_Item_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                inventory: inventory,
+		                itemBuilder: itemBuilder
+		            )
+		        }
+
+		        public var inventory: __safeDI_Inventory_MockConfiguration { __safeDI_storage.inventory }
+		        public var itemBuilder: __safeDI_Item_MockConfiguration { __safeDI_storage.itemBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                inventory: __safeDI_Inventory_MockConfiguration,
+		                itemBuilder: __safeDI_Item_MockConfiguration
+		            ) {
+		                self.inventory = inventory
+		                self.itemBuilder = itemBuilder
+		            }
+
+		            let inventory: __safeDI_Inventory_MockConfiguration
+		            let itemBuilder: __safeDI_Item_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Shop {
+		        Shop.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Shop {
+		        func __safeDI_shelf(__safeDI_shelf__safeDIBuilder: (@Sendable (SendableLazilyInstantiated<Item>) -> Shelf)?, __safeDI_shelf__inventory_shelf_item_timeout: @escaping @Sendable () -> Int?, __safeDI_shelf__inventory_shelf_item_safeDIBuilder: (@Sendable (Price, Int) -> Item)?, __safeDI_shelf__inventory_shelf_item_price_safeDIBuilder: (@Sendable (Int) -> Price)?, __safeDI_shelf__inventory_shelf_item_price_timeout: @escaping @Sendable () -> Int?) -> Shelf {
+		            let item = SendableLazilyInstantiated<Item> {
+		                __safeDI_item(__safeDI_shelf__inventory_shelf_item_timeout: __safeDI_shelf__inventory_shelf_item_timeout, __safeDI_shelf__inventory_shelf_item_safeDIBuilder: __safeDI_shelf__inventory_shelf_item_safeDIBuilder, __safeDI_shelf__inventory_shelf_item_price_safeDIBuilder: __safeDI_shelf__inventory_shelf_item_price_safeDIBuilder, __safeDI_shelf__inventory_shelf_item_price_timeout: __safeDI_shelf__inventory_shelf_item_price_timeout)
+		            }
+		            return Shelf.__safeDI_init(item: item, safeDIBuilder: __safeDI_shelf__safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_item(__safeDI_shelf__inventory_shelf_item_timeout: @escaping @Sendable () -> Int?, __safeDI_shelf__inventory_shelf_item_safeDIBuilder: (@Sendable (Price, Int) -> Item)?, __safeDI_shelf__inventory_shelf_item_price_safeDIBuilder: (@Sendable (Int) -> Price)?, __safeDI_shelf__inventory_shelf_item_price_timeout: @escaping @Sendable () -> Int?) -> Item {
+		            let price: Price = __safeDI_price(safeDIBuilder: __safeDI_shelf__inventory_shelf_item_price_safeDIBuilder, timeout: __safeDI_shelf__inventory_shelf_item_price_timeout)
+		            return Item.__safeDI_init(price: price, timeout: __safeDI_shelf__inventory_shelf_item_timeout(), safeDIBuilder: __safeDI_shelf__inventory_shelf_item_safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_price(safeDIBuilder: (@Sendable (Int) -> Price)?, timeout: @escaping @Sendable () -> Int?) -> Price {
+		            return Price.__safeDI_init(timeout: timeout(), safeDIBuilder: safeDIBuilder)
+		        }
+		        func __safeDI_inventory(safeDIOverrides: __safeDI_Inventory_MockConfiguration) -> Inventory {
+		            let __safeDI_shelf__inventory_shelf_item_safeDIBuilder = safeDIOverrides.shelf.item.safeDIBuilder
+		            let __safeDI_shelf__inventory_shelf_item_timeout = safeDIOverrides.shelf.item.timeout
+		            let __safeDI_shelf__inventory_shelf_item_price_safeDIBuilder = safeDIOverrides.shelf.item.price.safeDIBuilder
+		            let __safeDI_shelf__inventory_shelf_item_price_timeout = safeDIOverrides.shelf.item.price.timeout
+		            let __safeDI_shelf__safeDIBuilder = safeDIOverrides.shelf.safeDIBuilder
+		            let shelf: Shelf = __safeDI_shelf(__safeDI_shelf__safeDIBuilder: __safeDI_shelf__safeDIBuilder, __safeDI_shelf__inventory_shelf_item_timeout: __safeDI_shelf__inventory_shelf_item_timeout, __safeDI_shelf__inventory_shelf_item_safeDIBuilder: __safeDI_shelf__inventory_shelf_item_safeDIBuilder, __safeDI_shelf__inventory_shelf_item_price_safeDIBuilder: __safeDI_shelf__inventory_shelf_item_price_safeDIBuilder, __safeDI_shelf__inventory_shelf_item_price_timeout: __safeDI_shelf__inventory_shelf_item_price_timeout)
+		            return Inventory.__safeDI_init(shelf: shelf, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let inventory: Inventory = __safeDI_inventory(safeDIOverrides: safeDIOverrides.inventory)
+		        let __safeDI_itemBuilder__itemBuilder_price_safeDIBuilder = safeDIOverrides.itemBuilder.price.safeDIBuilder
+		        let __safeDI_itemBuilder__itemBuilder_price_timeout = safeDIOverrides.itemBuilder.price.timeout
+		        let __safeDI_itemBuilder__itemBuilder_timeout = safeDIOverrides.itemBuilder.timeout
+		        let __safeDI_itemBuilder__safeDIBuilder = safeDIOverrides.itemBuilder.safeDIBuilder
+		        @Sendable nonisolated func __safeDI_itemBuilder() -> Item {
+		            let price: Price = __safeDI_price(safeDIBuilder: __safeDI_itemBuilder__itemBuilder_price_safeDIBuilder, timeout: __safeDI_itemBuilder__itemBuilder_price_timeout)
+		            return Item.__safeDI_init(price: price, timeout: __safeDI_itemBuilder__itemBuilder_timeout(), safeDIBuilder: __safeDI_itemBuilder__safeDIBuilder)
+		        }
+		        let itemBuilder = SendableInstantiator<Item>(__safeDI_itemBuilder)
+		        return Shop(inventory: inventory, itemBuilder: itemBuilder)
+		    }
+		}
+
+		extension Shop {
+		    public enum __safeDI_Shop_mock_51799E6AA5E7B634 {}
+		}
+		#endif
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsProductionsValues_whenActorIsInCycleThroughItsArgument() async throws {
 		let fixtureFiles = [
 			"Root.swift": """
