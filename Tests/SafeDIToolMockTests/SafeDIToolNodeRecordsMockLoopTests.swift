@@ -9754,10 +9754,6 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		),
 	]
 
-	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
-	/// root of the run.
-	/// The nodes `generate` asks of whether a sibling makes them again (`GenerationWork.Step.findingMockLoopMembers`),
-	/// laying out mock roots from node records.
 	/// A loop of `@Sendable` builders at the mock root's level whose member `T5`, which `mock()` promotes and only the root
 	/// builds, is on a cycle of the mock (`T5` builds itself) and is made again inside its mate `T0`'s function. `T5` takes
 	/// nothing of the level's struct, which has no field of it: `T0`'s function hands `T5`'s function the local the root's
@@ -9986,6 +9982,8 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		""",
 	]
 
+	/// The nodes `generate` asks of whether a sibling makes them again (`GenerationWork.Step.findingMockLoopMembers`),
+	/// laying out mock roots from node records.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private static func loopMembersFoundByWalkingParents(fixture: [String], filesToDelete: inout [URL]) async throws -> Int {
 		let workTotals = GenerationWorkTotals()
@@ -10001,6 +9999,8 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		return found
 	}
 
+	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
+	/// root of the run.
 	private static func layingOutMockRoots<Output>(
 		filesToDelete: inout [URL],
 		_ body: (inout [URL]) async throws -> Output,
