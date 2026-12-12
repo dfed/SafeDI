@@ -574,12 +574,7 @@ extension NodeRecords {
 			let bindings = publicMockSendableBindingPlaces(of: declaration, record: unresolvedRecord, in: world, slots: nil, sendableAutoclosureExtractionStartByDeclaration: nil)
 				?? mockOverridesBindingPlace(of: declaration, record: unresolvedRecord, in: world, slots: nil, hasConfigurationByDeclaration: nil).map { [$0] }
 				?? []
-			// A body inside an extraction reads the fields of the node's configuration the extraction binds whole along its path.
-			if let local = publicMockSendableConfigurationLocal(of: declaration, handedBy: parent, in: world), let label = world.property(of: declaration)?.label {
-				return .sequence(bindings.map { .place(PlacePlan(code: .empty, record: .built($0.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? .read(local.local) : nil }, otherwise: overrides)))) } + [builtPlace])
-			} else {
-				return bindings.isEmpty ? builtPlace : .sequence(bindings.map { .place(PlacePlan(code: .empty, record: .built($0.resolvingHandedToChildrenByPlacingBody(to: overrides)))) } + [builtPlace])
-			}
+			return bindings.isEmpty ? builtPlace : .sequence(bindings.map { .place(PlacePlan(code: .empty, record: .built($0.resolvingHandedToChildrenByPlacingBody(to: overrides)))) } + [builtPlace])
 		}
 		// A node that takes whether its place was entered left out as a plain argument takes its configuration beside it as a
 		// value, not an optional (`MockEnteredSlots.readsLeftOutAsParameterByDeclaration`). Built by a body that holds no

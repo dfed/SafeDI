@@ -73,11 +73,7 @@ extension NodeRecords {
 		if let sendableStart = publicMockSendableExtractionStart(of: declaration, in: world) {
 			return sendableStart
 		}
-		// A node of several parents, one of them built in a `@Sendable` function's extraction, starts none of its own: that
-		// parent's body reads the extraction's locals and holds no configuration to bind the node's from, so each parent
-		// hands the node's one function the locals of its own path (`isBuiltAlongEachParentsPath(_:in:besideRoot:)`).
-		let isBuiltInSendableExtractionBesideOtherParent = start == declaration && !world.hasExactlyOneParent(start) && world.parents(of: start).contains(where: { $0.parent != world.rootDeclaration && publicMockSendableExtractionStart(of: $0.parent, in: world) != nil })
-		return !isBuiltInSendableExtractionBesideOtherParent && publicMockActorNodeHasFunction(start, in: world) ? start : nil
+		return publicMockActorNodeHasFunction(start, in: world) ? start : nil
 	}
 
 	/// The node that starts the extraction a `@Sendable` function of a public mock's world reads `declaration`'s overrides
@@ -477,34 +473,6 @@ extension NodeRecords {
 		return publicMockEnteredConfigurationLocal(of: declaration, startedBy: start, labelsBeneathStart: labels, in: world)
 	}
 
-	/// Whether `declaration`, a configured node of a public mock's world built in a `@Sendable` function of its own, off
-	/// every cycle, has several parents that build it neither in one extraction nor along each parent's path: the root among
-	/// them, beside a node of an extraction (`publicMockActorExtractionStart(of:in:)`). Each parent binds the locals the
-	/// node's one function is handed, of the fields of its configuration (`publicMockSendableBindingPlaces`), which a body
-	/// inside the extraction holds no overrides to read: the extraction binds the node's configuration whole along that
-	/// parent's path, and the parent's body reads the fields of that local
-	/// (`publicMockSendableConfigurationLocal(of:handedBy:in:)`).
-	static func isReadWholeInExtractionOfParent(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		world.mockRootNames.publicMock != nil
-			&& !world.hasExactlyOneParent(declaration)
-			&& !world.isOnCycle(declaration)
-			&& world.kind(of: declaration) != .hole
-			&& world.scope(of: declaration).publicMockCall == nil
-			&& isBuiltInSendableFunction(declaration, in: world)
-			&& isOverriddenByConfiguration(declaration, in: world)
-			&& publicMockActorExtractionStart(of: declaration, in: world) == nil
-			&& !isBuiltAlongEachParentsPath(declaration, in: world)
-			&& !isBuiltInExtractionOfEachParent(declaration, in: world)
-	}
-
-	/// The local of `declaration`'s configuration that the extraction `parent` is a node of binds whole along the path down
-	/// through `parent`, where the node is read whole there (`isReadWholeInExtractionOfParent(_:in:)`); `nil` for any other
-	/// node or parent.
-	static func publicMockSendableConfigurationLocal(of declaration: DeclarationID, handedBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> PublicMockActorLocal? {
-		guard parent != world.rootDeclaration, let start = publicMockActorExtractionStart(of: parent, in: world), isReadWholeInExtractionOfParent(declaration, in: world), let labels = labelsBeneathExtractionStart(start, to: declaration, builtBy: parent, in: world) else { return nil }
-		return publicMockEnteredConfigurationLocal(of: declaration, startedBy: start, labelsBeneathStart: labels, in: world)
-	}
-
 	/// The locals of `declaration`, a node of the extraction `start` starts, that its construction reads: its builder,
 	/// then each field its construction takes, in order.
 	/// `labelsBeneathStart`, where given, are the labels from the starting node's child down to `declaration`, which name a
@@ -870,14 +838,6 @@ extension NodeRecords {
 			}
 			if readsEnteredPlacesWhole {
 				if let configuration = publicMockEnteredConfigurationLocal(of: node, startedBy: start, labelsBeneathStart: labelsBeneathStart, in: world), enteredConfigurationLocalNames.insert(configuration.local.label).inserted {
-					locals.append(configuration)
-				}
-				continue
-			}
-			// A configured node read whole in the extraction (`isReadWholeInExtractionOfParent(_:in:)`) binds its configuration
-			// whole, which its parent's body reads its fields of, and the nodes beneath it read none of the extraction's locals.
-			if slots == nil, isReadWholeInExtractionOfParent(node, in: world) {
-				if let configuration = publicMockEnteredConfigurationLocal(of: node, startedBy: start, labelsBeneathStart: labelsBeneathStart, in: world) {
 					locals.append(configuration)
 				}
 				continue
