@@ -714,7 +714,7 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			                        place = next
 			                    }
 			                    if let found = place.configured as? __safeDI_Configured<Handed> {
-			                        return .init(configuration: place.isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
+			                        return .init(configuration: place.isLeftOut && isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
 			                    }
 			                }
 			                if nearestOfType, let nearest = nearest(Handed.self) {
@@ -729,7 +729,7 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			                        place = next
 			                    }
 			                    if let found = place.configured as? __safeDI_Configured<Handed> {
-			                        return .init(configuration: place.isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
+			                        return .init(configuration: place.isLeftOut && isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
 			                    }
 			                }
 			                let leftOut = ownFieldLeftOut || self.isLeftOut
@@ -5308,8 +5308,8 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			    ) -> T1 {
 			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        func __safeDI_t1Builder(__safeDI_entered: __safeDI_Entered<T1.SafeDIMockConfiguration>, __safeDI_T1_loopConfiguration: SafeDIOverrides) -> T1 {
-			            let t3Builder = Instantiator<T3> { __safeDI_t3Builder(__safeDI_entered: __safeDI_Entered(configuration: (), top: __safeDI_entered.top?.has(1) == true ? __safeDI_entered.top : nil).entering(1, __safeDI_T1_loopConfiguration.t3Builder), __safeDI_T1_loopConfiguration: __safeDI_T1_loopConfiguration) }
-			            let t4Builder = Instantiator<T4> { __safeDI_t4Builder_(__safeDI_entered: __safeDI_Entered(configuration: (), top: __safeDI_entered.top?.has(2) == true ? __safeDI_entered.top : nil).entering(2, __safeDI_T1_loopConfiguration.t4Builder), __safeDI_T1_loopConfiguration: __safeDI_T1_loopConfiguration) }
+			            let t3Builder = Instantiator<T3> { __safeDI_t3Builder(__safeDI_entered: __safeDI_Entered(configuration: (), top: nil).entering(1, __safeDI_T1_loopConfiguration.t3Builder), __safeDI_T1_loopConfiguration: __safeDI_T1_loopConfiguration) }
+			            let t4Builder = Instantiator<T4> { __safeDI_t4Builder_(__safeDI_entered: __safeDI_Entered(configuration: (), top: nil).entering(2, __safeDI_T1_loopConfiguration.t4Builder), __safeDI_T1_loopConfiguration: __safeDI_T1_loopConfiguration) }
 			            let t1Builder = Instantiator<T1> { __safeDI_t1Builder(__safeDI_entered: __safeDI_entered.entering(0, T1.SafeDIMockConfiguration()), __safeDI_T1_loopConfiguration: __safeDI_T1_loopConfiguration) }
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t1Builder, t3Builder, t4Builder) } else { T1(t1Builder: t1Builder, t3Builder: t3Builder, t4Builder: t4Builder) }
 			        }

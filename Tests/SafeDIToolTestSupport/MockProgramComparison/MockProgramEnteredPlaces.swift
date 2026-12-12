@@ -188,7 +188,7 @@ public enum MockProgramEnteredPlaces {
 				"\(indent)\(indent)\(indent)}",
 				"\(indent)\(indent)\(indent)if let found = place.configured as? \(configured)<Handed> {",
 				leavesOut
-					? "\(indent)\(indent)\(indent)\(indent)return .init(\(configuration): place.\(isLeftOut) ? handed() : found.\(configuration), top: place, \(isLeftOut): place.\(isLeftOut))"
+					? "\(indent)\(indent)\(indent)\(indent)return .init(\(configuration): place.\(isLeftOut) && \(isLeftOut) ? handed() : found.\(configuration), top: place, \(isLeftOut): place.\(isLeftOut))"
 					: "\(indent)\(indent)\(indent)\(indent)return .init(\(configuration): found.\(configuration), top: place)",
 				"\(indent)\(indent)\(indent)}",
 				"\(indent)\(indent)}",
@@ -255,7 +255,7 @@ public enum MockProgramEnteredPlaces {
 				"\(indent)\(indent)\(indent)}",
 				"\(indent)\(indent)\(indent)if let found = place.configured as? \(configured)<Handed> {",
 				leavesOut
-					? "\(indent)\(indent)\(indent)\(indent)return .init(made: place.\(isLeftOut) ? \(made)(handed) : found.made, top: place, \(isLeftOut): place.\(isLeftOut))"
+					? "\(indent)\(indent)\(indent)\(indent)return .init(made: place.\(isLeftOut) && \(isLeftOut) ? \(made)(handed) : found.made, top: place, \(isLeftOut): place.\(isLeftOut))"
 					: "\(indent)\(indent)\(indent)\(indent)return .init(made: found.made, top: place)",
 				"\(indent)\(indent)\(indent)}",
 				"\(indent)\(indent)}",
