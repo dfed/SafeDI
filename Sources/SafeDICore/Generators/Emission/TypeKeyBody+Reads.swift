@@ -398,7 +398,15 @@ extension TypeKeyLayout {
 				} else {
 					false
 				}
-				if value != PathValue.none, !isDeclaredByBody {
+				// A closer that builds its own body again passes a declaration of no form the body's own construction reads of
+				// the label take, which the body reads as `nil` at that call too: the body's function takes nothing of it there,
+				// as 2.4.5 passes `nil` (checks' rand.py seed 51, an `Instantiator<Two>` above a receive only if available of
+				// `Two?`).
+				let ownReads = target == body ? (bodies[body].record?.constructionReads ?? []).filter { $0.label == label } : []
+				let givesOwnReadsNothing = !ownReads.isEmpty && type(of: value, label: label).map { declaredType in
+					!ownReads.contains { ScopeGenerator.provides(Property(label: label, typeDescription: declaredType), aFormReadBy: $0.property) }
+				} ?? true
+				if value != PathValue.none, !isDeclaredByBody, !givesOwnReadsNothing {
 					escaping[label] = value
 				}
 			}
