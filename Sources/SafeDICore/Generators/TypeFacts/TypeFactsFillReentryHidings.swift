@@ -594,20 +594,6 @@ extension TypeFactsGraph {
 					return isReached.contains(target)
 				}
 			}
-			/// Whether a path from `start` inside path set `component` that passes none of `avoided` reaches `target`, each
-			/// state and step once.
-			func pathSetReaches(_ target: Int, from start: Int, avoidingAll avoided: Set<Int>, in component: Int) -> Bool {
-				var isReached: Set<Int> = [start]
-				var pending = [start]
-				while let state = pending.popLast() {
-					work += 1
-					guard state != target else { return true }
-					for step in steps(of: state) where !step.entersFill && componentByState[step.target] == component && !avoided.contains(step.target) && isReached.insert(step.target).inserted {
-						pending.append(step.target)
-					}
-				}
-				return false
-			}
 			/// The states of path set `component` whose scopes declare `label` before one of their steps into the set. A body builds its children in order, so a declaration built after
 			/// every step's child is no declaration on the paths through the state (2.4.5's builder of the child is declared
 			/// before it, and reads the label from above). One built before only some is counted too: it is then one more candidate
@@ -753,10 +739,10 @@ extension TypeFactsGraph {
 							}
 						}
 						/// Every declaration that is first on some path entered at `entry` to `target`, a state of the set other than
-						/// the entry, before `target` adds its own, and `nil` where some path declares none, in state order: where
-						/// `firstDeclaration(reaching:)` does not decide one for every path, the place a call builds says which
-						/// (`NodeRecords`' entered places), so the fold records each candidate. A declarer on the paths that another
-						/// always precedes is recorded too, which only adds a declaration a finding names.
+						/// the entry, before `target` adds its own, in state order: where `firstDeclaration(reaching:)` does not decide
+						/// one for every path, the place a call builds says which (`NodeRecords`' entered places), so the fold records
+						/// each candidate. A declarer on the paths that another always precedes is recorded too, which only adds a
+						/// declaration a finding names.
 						func candidateFirstDeclarations(reaching target: Int) -> [Int?] {
 							if let declaration = declarers[entry] {
 								return [declaration]
@@ -764,10 +750,16 @@ extension TypeFactsGraph {
 								let onPaths = declarers.sorted { $0.key < $1.key }.filter { declarer, _ in
 									declarer != target && pathSetReaches(declarer, from: entry, avoiding: target, in: component) && pathSetReaches(target, from: declarer, avoiding: entry, in: component)
 								}
+								// Every path from the entry to the target passes a declarer. This runs only where `firstAbove` is `nil`
+								// (TypeFactsFillReentryHidings.swift:718): nothing above declares the label and the entry's function
+								// takes no parameter of it (`entryParameters(of:)`, :408, solved by `cycleFunctionParameters(in:)`,
+								// TypeFactsUnpassableCycleLabels.swift:145). A path past every declarer would have the target's call
+								// read the label from above the entry, while a declarer on another path closes a cycle back on the
+								// entry with the label declared between, so the entry's function would take the label as a parameter,
+								// which `firstAbove` would hold. No graph of the test suite, the freed-graphs corpus or the fuzzer's
+								// draws A and B reaches such a path. Were one to, the fold would record no candidate without a
+								// declaration there; nothing traps.
 								var candidates = [Int?]()
-								if pathSetReaches(target, from: entry, avoidingAll: Set(onPaths.map(\.key)), in: component) {
-									candidates.append(nil)
-								}
 								for (_, declaration) in onPaths where !candidates.contains(declaration) {
 									candidates.append(declaration)
 								}
