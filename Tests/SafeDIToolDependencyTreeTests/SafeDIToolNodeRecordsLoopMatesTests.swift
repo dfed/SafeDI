@@ -243,6 +243,69 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsForwardedValueThroughBuilderMemberReceives_whenTwoRootBuildersShareOneLoopFunction() async throws {
+		// Both root builders build `T5`, so their bodies share one function, and `T4`’s `t3Alias` names `t3` beside the
+		// `t3` that `T4` forwards. The first layout of the root’s body found `T6`’s read of `t3Alias` resolving otherwise
+		// at the loop sibling `T4`, and the root was refused. Laid out again with each function nested where the path key
+		// nests it, `T6` reads the `t3` its `T5` forwards, as 2.4.5 does, reached through the `t6Builder` `T4` receives.
+		let fixtureFiles = ["Root.swift": Self.builderSharedByTwoRootBuildersFixture]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let generatedFiles = try #require(output.generatedFiles)
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + Self.builderSharedByTwoRootBuildersText)
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": generatedFileHeader + Self.builderSharedByTwoRootBuildersTreeText]) { $1 }),
+			probes: [
+				DifferentialValueProbe("Root()"),
+				DifferentialValueProbe(
+					name: "forwarded value read through the builder a member receives",
+					expression: "{ let root = Root(); let forwarded = T3(); let other = T3(); let t5 = root.t5Builder.instantiate(forwarded); let t4 = t5.t4Builder.instantiate(other); let t6 = t4.t6Builder?.instantiate(nil); let mate = t6?.t4Builder.instantiate(other); return [t4.t3Alias === other, t6?.t3Alias === forwarded, t5.t6Builder.instantiate(nil).t3Alias === forwarded, mate?.t6Builder?.instantiate(t5).t3Alias === forwarded, root.t1Builder.instantiate(other).t4Builder.instantiate(forwarded).t6Builder?.instantiate(nil).t3Alias === other] }()",
+				),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		for difference in comparison.differences {
+			Issue.record("The records' code builds other values than 2.4.5's for \(difference)\n\(comparison.report)")
+		}
+	}
+
+	@Test(arguments: 1...4)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRefusedRootBodyAgainOnce_whenRootHoldsManyBuilderPairsSharingOneLoopFunction(pairCount: Int) async throws {
+		// A root holding `pairCount` copies of the shape above has a loop for each copy, yet its body is laid out again only
+		// once: the retry nests every function, not one loop at a time. The other root, whose first layout reads every
+		// value where the path key does, is not laid out again.
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let output = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Root.swift": Self.builderPairsSharingLoopFunctions(pairCount: pairCount), "Other.swift": Self.rootBuildingLoopTypePlainly],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		continuation.finish()
+		var layouts = 0
+		for await work in stream where work.step == .layingOutRootBodyNested {
+			layouts += work.elementCount
+		}
+		#expect(layouts == 1)
+		let generatedFiles = try #require(output.generatedFiles)
+		#expect(generatedFiles["Root+SafeDI.swift"]?.components(separatedBy: "func __safeDI_t1Builder").count == pairCount + 1)
+		#expect(generatedFiles["Other+SafeDI.swift"] == generatedFileHeader + """
+		extension Other {
+		    public convenience init() {
+		        let t3 = T3x1()
+		        self.init(t3: t3)
+		    }
+		}
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -1259,4 +1322,216 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	    }
 	}
 	"""
+
+	/// A root whose `t1Builder` and `t5Builder` both build `T5`, whose `T4` reads `T5`’s forwarded `t3` under another name, and
+	/// whose `T6`, built through the `t6Builder` that `T4` receives, reads it only if available.
+	private static let builderSharedByTwoRootBuildersFixture = """
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(t1Builder: Instantiator<T5>, t5Builder: Instantiator<T5>) { self.t1Builder = t1Builder; self.t5Builder = t5Builder }
+	    @Instantiated public let t1Builder: Instantiator<T5>
+	    @Instantiated public let t5Builder: Instantiator<T5>
+	}
+
+	@Instantiable
+	public final class T3: Instantiable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class T5: Instantiable {
+	    public init(t3: T3, t4Builder: Instantiator<T4>, t6Builder: Instantiator<T6>, t5: T4?) { self.t3 = t3; self.t4Builder = t4Builder; self.t6Builder = t6Builder; self.t5 = t5 }
+	    @Received(onlyIfAvailable: true) public let t5: T4?
+	    @Forwarded public let t3: T3
+	    @Instantiated public let t4Builder: Instantiator<T4>
+	    @Instantiated public let t6Builder: Instantiator<T6>
+	}
+
+	@Instantiable
+	public final class T4: Instantiable {
+	    public init(t3: T3, t3Alias: T3, t6Builder: Instantiator<T6>?) { self.t3 = t3; self.t3Alias = t3Alias; self.t6Builder = t6Builder }
+	    @Received(fulfilledByDependencyNamed: "t3", ofType: T3.self) public let t3Alias: T3
+	    @Forwarded public let t3: T3
+	    @Received(onlyIfAvailable: true) public let t6Builder: Instantiator<T6>?
+	}
+
+	@Instantiable
+	public final class T6: Instantiable {
+	    public init(t5: T5?, t3Builder: Instantiator<T3>, t3Alias: T3?, t4Builder: Instantiator<T4>) { self.t5 = t5; self.t3Builder = t3Builder; self.t3Alias = t3Alias; self.t4Builder = t4Builder }
+	    @Forwarded public let t5: T5?
+	    @Instantiated public let t3Builder: Instantiator<T3>
+	    @Received(fulfilledByDependencyNamed: "t3", ofType: T3.self, onlyIfAvailable: true) public let t3Alias: T3?
+	    @Received public let t4Builder: Instantiator<T4>
+	}
+	"""
+
+	/// The root’s body laid out again with each function nested where the path key nests it: one function for both builders.
+	private static let builderSharedByTwoRootBuildersText = """
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_t1Builder(t3: T3) -> T5 {
+	            func __safeDI_t4Builder(t3: T3) -> T4 {
+	                let t6Builder = Instantiator<T6> {
+	                    __safeDI_t6Builder(t5: $0)
+	                }
+	                let t3Alias: T3 = t3 // Declared as T4.t3Alias
+	                return T4(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
+	            }
+	            let t4Builder = Instantiator<T4> {
+	                __safeDI_t4Builder(t3: $0)
+	            }
+	            func __safeDI_t6Builder(t5: T5?) -> T6 {
+	                let t4Builder = Instantiator<T4> {
+	                    __safeDI_t4Builder(t3: $0)
+	                }
+	                func __safeDI_t3Builder() -> T3 {
+	                    T3()
+	                }
+	                let t3Builder = Instantiator<T3>(__safeDI_t3Builder)
+	                let t3Alias: T3? = t3 // Declared as T6.t3Alias
+	                return T6(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
+	            }
+	            let t6Builder = Instantiator<T6> {
+	                __safeDI_t6Builder(t5: $0)
+	            }
+	            return T5(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
+	        }
+	        let t1Builder = Instantiator<T5> {
+	            __safeDI_t1Builder(t3: $0)
+	        }
+	        let t5Builder = Instantiator<T5> {
+	            __safeDI_t1Builder(t3: $0)
+	        }
+	        self.init(t1Builder: t1Builder, t5Builder: t5Builder)
+	    }
+	}
+	"""
+
+	/// What 2.4.5 wrote for `builderSharedByTwoRootBuildersFixture`: a function for each builder.
+	private static let builderSharedByTwoRootBuildersTreeText = """
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_t1Builder(t3: T3) -> T5 {
+	            func __safeDI_t4Builder(t3: T3) -> T4 {
+	                let t6Builder = Instantiator<T6> {
+	                    __safeDI_t6Builder(t5: $0)
+	                }
+	                let t3Alias: T3 = t3 // Declared as T4.t3Alias
+	                return T4(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
+	            }
+	            let t4Builder = Instantiator<T4> {
+	                __safeDI_t4Builder(t3: $0)
+	            }
+	            func __safeDI_t6Builder(t5: T5?) -> T6 {
+	                let t4Builder = Instantiator<T4> {
+	                    __safeDI_t4Builder(t3: $0)
+	                }
+	                func __safeDI_t3Builder() -> T3 {
+	                    T3()
+	                }
+	                let t3Builder = Instantiator<T3>(__safeDI_t3Builder)
+	                let t3Alias: T3? = t3 // Declared as T6.t3Alias
+	                return T6(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
+	            }
+	            let t6Builder = Instantiator<T6> {
+	                __safeDI_t6Builder(t5: $0)
+	            }
+	            return T5(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
+	        }
+	        let t1Builder = Instantiator<T5> {
+	            __safeDI_t1Builder(t3: $0)
+	        }
+	        func __safeDI_t5Builder(t3: T3) -> T5 {
+	            func __safeDI_t4Builder(t3: T3) -> T4 {
+	                let t6Builder = Instantiator<T6> {
+	                    __safeDI_t6Builder(t5: $0)
+	                }
+	                let t3Alias: T3 = t3 // Declared as T4.t3Alias
+	                return T4(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
+	            }
+	            let t4Builder = Instantiator<T4> {
+	                __safeDI_t4Builder(t3: $0)
+	            }
+	            func __safeDI_t6Builder(t5: T5?) -> T6 {
+	                let t4Builder = Instantiator<T4> {
+	                    __safeDI_t4Builder(t3: $0)
+	                }
+	                func __safeDI_t3Builder() -> T3 {
+	                    T3()
+	                }
+	                let t3Builder = Instantiator<T3>(__safeDI_t3Builder)
+	                let t3Alias: T3? = t3 // Declared as T6.t3Alias
+	                return T6(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
+	            }
+	            let t6Builder = Instantiator<T6> {
+	                __safeDI_t6Builder(t5: $0)
+	            }
+	            return T5(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
+	        }
+	        let t5Builder = Instantiator<T5> {
+	            __safeDI_t5Builder(t3: $0)
+	        }
+	        self.init(t1Builder: t1Builder, t5Builder: t5Builder)
+	    }
+	}
+	"""
+
+	/// A root that builds the first copy of `builderPairsSharingLoopFunctions`’s `T3` plainly.
+	private static let rootBuildingLoopTypePlainly = """
+	@Instantiable(isRoot: true)
+	public final class Other: Instantiable {
+	    public init(t3: T3x1) { self.t3 = t3 }
+	    @Instantiated public let t3: T3x1
+	}
+	"""
+
+	/// `pairCount` copies of `builderSharedByTwoRootBuildersFixture`’s types, each pair of builders on `Root`.
+	private static func builderPairsSharingLoopFunctions(pairCount: Int) -> String {
+		let copies = (1...pairCount).map { index in
+			"""
+			@Instantiable
+			public final class T3x\(index): Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class T5x\(index): Instantiable {
+			    public init(t3: T3x\(index), t4Builder: Instantiator<T4x\(index)>, t6Builder: Instantiator<T6x\(index)>, t5: T4x\(index)?) { self.t3 = t3; self.t4Builder = t4Builder; self.t6Builder = t6Builder; self.t5 = t5 }
+			    @Received(onlyIfAvailable: true) public let t5: T4x\(index)?
+			    @Forwarded public let t3: T3x\(index)
+			    @Instantiated public let t4Builder: Instantiator<T4x\(index)>
+			    @Instantiated public let t6Builder: Instantiator<T6x\(index)>
+			}
+
+			@Instantiable
+			public final class T4x\(index): Instantiable {
+			    public init(t3: T3x\(index), t3Alias: T3x\(index), t6Builder: Instantiator<T6x\(index)>?) { self.t3 = t3; self.t3Alias = t3Alias; self.t6Builder = t6Builder }
+			    @Received(fulfilledByDependencyNamed: "t3", ofType: T3x\(index).self) public let t3Alias: T3x\(index)
+			    @Forwarded public let t3: T3x\(index)
+			    @Received(onlyIfAvailable: true) public let t6Builder: Instantiator<T6x\(index)>?
+			}
+
+			@Instantiable
+			public final class T6x\(index): Instantiable {
+			    public init(t5: T5x\(index)?, t3Builder: Instantiator<T3x\(index)>, t3Alias: T3x\(index)?, t4Builder: Instantiator<T4x\(index)>) { self.t5 = t5; self.t3Builder = t3Builder; self.t3Alias = t3Alias; self.t4Builder = t4Builder }
+			    @Forwarded public let t5: T5x\(index)?
+			    @Instantiated public let t3Builder: Instantiator<T3x\(index)>
+			    @Received(fulfilledByDependencyNamed: "t3", ofType: T3x\(index).self, onlyIfAvailable: true) public let t3Alias: T3x\(index)?
+			    @Received public let t4Builder: Instantiator<T4x\(index)>
+			}
+			"""
+		}
+		let parameters = (1...pairCount).map { "t1Builder\($0): Instantiator<T5x\($0)>, t5Builder\($0): Instantiator<T5x\($0)>" }.joined(separator: ", ")
+		let assignments = (1...pairCount).map { "self.t1Builder\($0) = t1Builder\($0); self.t5Builder\($0) = t5Builder\($0)" }.joined(separator: "; ")
+		let properties = (1...pairCount).map { "    @Instantiated public let t1Builder\($0): Instantiator<T5x\($0)>\n    @Instantiated public let t5Builder\($0): Instantiator<T5x\($0)>" }.joined(separator: "\n")
+		return """
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+		    public init(\(parameters)) { \(assignments) }
+		\(properties)
+		}
+
+		\(copies.joined(separator: "\n\n"))
+		"""
+	}
 }
