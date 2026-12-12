@@ -46,6 +46,118 @@ struct SafeDIToolMockSendableOverrideLocalNameTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_namesExtractedOverrideLocalsByNamesApart_whenRootNamesApartTwoChildrenOfOneLabel() async throws {
+		// The mock root names apart its two promoted `leaf` children, an `Instantiator<Leaf>` and the `Leaf` `Holder`
+		// receives, and each starts an extraction for `Leaf`'s `@Sendable` `@autoclosure`, whose locals are named by the
+		// name apart, as its override and function are, so the two read two fields into locals of two names.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable {
+				    public init(leaf: Instantiator<Leaf>, holder: Holder) {
+				        self.leaf = leaf
+				        self.holder = holder
+				    }
+
+				    @Received let leaf: Instantiator<Leaf>
+				    @Received let holder: Holder
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Holder: Instantiable {
+				    public init(leaf: Leaf) {
+				        self.leaf = leaf
+				    }
+
+				    @Received let leaf: Leaf
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Leaf: Instantiable {
+				    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+				        self.tag = tag
+				    }
+
+				    let tag: @Sendable () -> String
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            leaf_Instantiator__Leaf: Leaf.SafeDIMockConfiguration = .init(),
+		            leaf_Leaf: Leaf.SafeDIMockConfiguration = .init(),
+		            holder: ((Leaf) -> Holder)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leaf_Instantiator__Leaf: leaf_Instantiator__Leaf,
+		                leaf_Leaf: leaf_Leaf,
+		                holder: holder
+		            )
+		        }
+
+		        var leaf_Instantiator__Leaf: Leaf.SafeDIMockConfiguration { __safeDI_storage.leaf_Instantiator__Leaf }
+		        var leaf_Leaf: Leaf.SafeDIMockConfiguration { __safeDI_storage.leaf_Leaf }
+		        var holder: ((Leaf) -> Holder)? { __safeDI_storage.holder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                leaf_Instantiator__Leaf: Leaf.SafeDIMockConfiguration,
+		                leaf_Leaf: Leaf.SafeDIMockConfiguration,
+		                holder: ((Leaf) -> Holder)?
+		            ) {
+		                self.leaf_Instantiator__Leaf = leaf_Instantiator__Leaf
+		                self.leaf_Leaf = leaf_Leaf
+		                self.holder = holder
+		            }
+
+		            let leaf_Instantiator__Leaf: Leaf.SafeDIMockConfiguration
+		            let leaf_Leaf: Leaf.SafeDIMockConfiguration
+		            let holder: ((Leaf) -> Holder)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_leaf_Instantiator__Leaf__leaf_Instantiator__Leaf_tag = safeDIOverrides.leaf_Instantiator__Leaf.tag
+		        let __safeDI_leaf_Instantiator__Leaf__safeDIBuilder = safeDIOverrides.leaf_Instantiator__Leaf.safeDIBuilder
+		        func __safeDI_leaf_Instantiator__Leaf() -> Leaf {
+		            if let safeDIBuilder = __safeDI_leaf_Instantiator__Leaf__safeDIBuilder { safeDIBuilder(__safeDI_leaf_Instantiator__Leaf__leaf_Instantiator__Leaf_tag()) } else { Leaf(tag: __safeDI_leaf_Instantiator__Leaf__leaf_Instantiator__Leaf_tag()) }
+		        }
+		        let leaf_Instantiator__Leaf = Instantiator<Leaf>(__safeDI_leaf_Instantiator__Leaf)
+		        let __safeDI_leaf_Leaf__safeDIBuilder = safeDIOverrides.leaf_Leaf.safeDIBuilder
+		        let __safeDI_leaf_Leaf__leaf_Leaf_tag = safeDIOverrides.leaf_Leaf.tag
+		        func __safeDI_leaf_Leaf() -> Leaf {
+		            return if let safeDIBuilder = __safeDI_leaf_Leaf__safeDIBuilder { safeDIBuilder(__safeDI_leaf_Leaf__leaf_Leaf_tag()) } else { Leaf(tag: __safeDI_leaf_Leaf__leaf_Leaf_tag()) }
+		        }
+		        let leaf_Leaf: Leaf = __safeDI_leaf_Leaf()
+		        func __safeDI_holder() -> Holder {
+		            let leaf: Leaf = leaf_Leaf
+		            return if let safeDIBuilder = safeDIOverrides.holder { safeDIBuilder(leaf) } else { Holder(leaf: leaf) }
+		        }
+		        let holder: Holder = __safeDI_holder()
+		        return Root(leaf: leaf_Instantiator__Leaf, holder: holder)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_namesExtractedOverrideLocalsApart_whenTwoOverridePathsJoinToOneName() async throws {
 		// `header.leaf` and `header_leaf` both join to `screenBuilder_header_leaf`.
 		let fixtureFiles = Self.joinedPathFixture
