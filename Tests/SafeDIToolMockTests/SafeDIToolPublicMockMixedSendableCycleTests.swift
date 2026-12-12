@@ -88,7 +88,8 @@ struct SafeDIToolPublicMockMixedSendableCycleTests: ~Copyable {
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
 			// The body binds `__safeDI_engineSendableBuilder_bBuilder_Sendable` and reads it nowhere, which the compiler warns
-			// on: a defect of this graph apart from the signature, which a fix of its own removes.
+			// on: a defect of this graph apart from the signature (line red mutB-rr-88-1__m2-unread-carrier), which a fix of its
+			// own removes, and with it this skip.
 			skipCompileVerification: true,
 		)
 
