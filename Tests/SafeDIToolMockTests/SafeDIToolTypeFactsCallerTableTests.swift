@@ -616,6 +616,25 @@ struct SafeDIToolTypeFactsCallerTableTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callerTable_passesNilThroughThePin_whenTypeBetweenRequiresLabelInAnotherForm() async throws {
+		// `Mid` requires `token: Instantiator<Token>` and passes the label on to `Leaf`, which reads `token: Token?`: the pin
+		// makes the call pass `nil` whatever `Mid` holds. `Mid`’s cell joins the required read the root’s promoted `token`
+		// answers with the read only if available that the mock root’s value answers, so it lists two answers for one value:
+		// a cell is per label, not per form (per-caller-unsettled item 1).
+		let table = try await callerTable(ofMockRoot: "Root", in: [
+			type("Root", root: true, mock: true, ["@Instantiated let mid: Mid"]),
+			type("Mid", ["@Received let token: Instantiator<Token>", "@Instantiated let leaf: Leaf"]),
+			type("Leaf", ["@Received(onlyIfAvailable: true) let token: Token?"]),
+			type("Token", []),
+		])
+		#expect(table == [
+			"Mid token: [mock root, Root] parameter\n  from Root: Root\n  from Root: mock root",
+			"Leaf token: [nil] no parameter",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func callerTable_takesParameterOnlyAtVariantsThatDiffer_whenSolvedOverOneFunctionPerVariant() async throws {
 		// Today's split: over one function per variant, the `T5` beneath `H` and the `T5` beneath `Mid` are variants of their
 		// own, each passed one answer, and only the closing calls join them.
