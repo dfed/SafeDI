@@ -40,9 +40,10 @@ extension ScopeGenerator {
 		// What the root binds beside its nodes and passes the mocked type follows from those names, and its receives bound
 		// again are declarations the nodes' reads resolve to.
 		var bindings = rootBindings(levelNames)
-		// A child of the root's level named apart that another parent builds too is bound under its label
-		// (`NodeRecords.bindsUnderLabelBesideNameApart(_:in:)`), so the mocked type is passed it under its label.
-		let boundUnderLabel = world.edges(from: world.rootDeclaration).filter { NodeRecords.bindsUnderLabelBesideNameApart($0, in: world) }.compactMap(world.property(of:))
+		// A child of the root's level named apart that another parent builds too is bound under its label where the root's
+		// scope leaves the label free (`NodeRecords.rootPlaceBindsLabelBesideNameApart(_:in:)`), so the mocked type is passed
+		// it under its label.
+		let boundUnderLabel = world.edges(from: world.rootDeclaration).filter { NodeRecords.rootPlaceBindsLabelBesideNameApart($0, in: world) }.compactMap(world.property(of:))
 		if !boundUnderLabel.isEmpty {
 			var renames = bindings.renames
 			for property in boundUnderLabel {

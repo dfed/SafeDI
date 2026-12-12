@@ -44,6 +44,20 @@ struct SafeDIToolMockActorValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsOverrideOfActorArgumentsLeaf_whenPublicMocksSendableInstantiatorBuildsActor() async throws {
+		// `Hub`, an actor `Shelf`'s `SendableInstantiator` builds, is handed `Tag`, a leaf built in line with no function of
+		// its own, and `Label`, whose default gives it one. The `@Sendable` function that builds `Hub` reads the overrides of
+		// its tree from the locals its extraction binds before it, both leaves' among them, since a public mock's
+		// `SafeDIOverrides` is not `Sendable`.
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: Self.shelfFixture, probes: [
+			DifferentialValueProbe(name: "Shelf.mock()", expression: "Shelf.mock().hubBuilder.instantiate()"),
+			DifferentialValueProbe(name: "Shelf.mock() with Tag overridden", expression: "Shelf.mock(safeDIOverrides: .init(hubBuilder: .init(tag: { Tag(name: \"overridden\") }))).hubBuilder.instantiate()"),
+			DifferentialValueProbe(name: "Shelf.mock() with Label's default overridden", expression: "Shelf.mock(safeDIOverrides: .init(hubBuilder: .init(label: .init(count: { 9 })))).hubBuilder.instantiate()"),
+		], filesToDelete: &filesToDelete)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsProductionsValues_whenActorReceivesSendableAndNonSendableValues() async throws {
 		let (mockFile, path) = try await Self.storeMockAndPath(of: Self.storeFixture(generateMock: "true"), filesToDelete: &filesToDelete)
 
@@ -322,6 +336,54 @@ struct SafeDIToolMockActorValueTests: ~Copyable {
 	/// builds `Tracker`, which is not either, and `Child` through an instantiator, which receives `Tracker`. A value that
 	/// is not `Sendable` reaches the actor only from inside its argument's tree: production cannot send one received
 	/// from above the actor to its initializer either.
+	private static let shelfFixture = [
+		"Shelf.swift": """
+		import SafeDI
+
+		@Instantiable(generateMock: .public)
+		public final class Shelf: Instantiable {
+		    public init(hubBuilder: SendableInstantiator<Hub>) {
+		        self.hubBuilder = hubBuilder
+		    }
+
+		    @Instantiated public let hubBuilder: SendableInstantiator<Hub>
+		}
+
+		@Instantiable
+		public actor Hub: Instantiable {
+		    public init(tag: Tag, label: Label) {
+		        self.tag = tag
+		        self.label = label
+		    }
+
+		    @Instantiated let tag: Tag
+		    @Instantiated let label: Label
+		}
+
+		@Instantiable
+		public final class Tag: Instantiable, Sendable {
+		    public init() {
+		        name = "tag"
+		    }
+
+		    init(name: String) {
+		        self.name = name
+		    }
+
+		    let name: String
+		}
+
+		@Instantiable
+		public final class Label: Instantiable, Sendable {
+		    public init(count: @autoclosure @escaping @Sendable () -> Int = 3) {
+		        self.count = count()
+		    }
+
+		    let count: Int
+		}
+		""",
+	]
+
 	private static func storeFixture(generateMock: String) -> [String: String] {
 		[
 			"Root.swift": """
