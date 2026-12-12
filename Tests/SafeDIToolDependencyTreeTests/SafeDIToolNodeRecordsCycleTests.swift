@@ -3336,8 +3336,9 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		}
 		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
 		// Linear in the families: the places outside the cycle are gathered once for the world, and each one's labels and
-		// parameters are read once, for its type's first member, and each place of a member reads its own answers once.
-		#expect(workByFamilyCount == [2_751, 5_501, 11_001, 22_001])
+		// parameters are read once, for its type's first member, each place of a member reads its own answers once, and each
+		// mate a closing call makes again has its function's parameters read once.
+		#expect(workByFamilyCount == [2_801, 5_601, 11_201, 22_401])
 	}
 
 	private static func placeOutsideCycleReadingLaterDeclarationFamilies(count: Int) -> String {

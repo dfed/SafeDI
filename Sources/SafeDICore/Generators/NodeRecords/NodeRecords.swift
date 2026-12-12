@@ -4095,21 +4095,61 @@ struct NodeRecords: Sendable {
 		// the closing call, while the tree's function nested in that body reads what the body sees (a `T4` beneath the root's
 		// `t2Builder`, built before the root's `t1Builder`, and beneath a `Host`, making again the root's `anyT3Builder`,
 		// whose `T3` captures that `t1Builder`, where 2.4.5's `T3` reads `nil`). The root is refused.
-		var variantsByDeclaration: [DeclarationID: [VariantID]]?
-		func capturesWhatAnotherVariantFindsNothingFor(_ target: VariantID) -> Bool {
-			let byDeclaration = variantsByDeclaration ?? {
-				var gathered = [DeclarationID: [VariantID]]()
-				for variant in 0..<VariantID(world.variantCount) {
-					gathered[world.declaration(of: variant), default: []].append(variant)
+		var callersByVariant: [[VariantID]]?
+		// The variants whose places hold `body`'s place, beneath any number of calls.
+		func bodiesAbove(_ body: VariantID) -> Set<VariantID> {
+			let callers = callersByVariant ?? {
+				var gathered = [[VariantID]](repeating: [], count: world.variantCount)
+				for caller in 0..<VariantID(world.variantCount) {
+					for callee in world.calls(of: caller) {
+						gathered[Int(callee)].append(caller)
+					}
 				}
-				variantsByDeclaration = gathered
+				callersByVariant = gathered
 				return gathered
 			}()
+			var above = Set<VariantID>()
+			var pending = callers[Int(body)]
+			while let next = pending.popLast() {
+				if above.insert(next).inserted {
+					pending += callers[Int(next)]
+				}
+			}
+			return above
+		}
+		// Whether `target` captures a read that the variant of its declaration another body above `body` places finds nothing
+		// for.
+		func capturesWhatAnotherBodyFindsNothingFor(_ target: VariantID, holding body: VariantID, besides bodyOfTarget: VariantID) -> Bool {
 			let mate = world.declaration(of: target)
 			let targetOutcomes = world.outcomes(of: target)
-			let otherOutcomes = (byDeclaration[mate] ?? []).map { world.outcomes(of: $0) }
+			let otherOutcomes = bodiesAbove(body).subtracting([bodyOfTarget]).sorted().compactMap { placedVariant(of: mate, inBodyOf: $0) }.map { world.outcomes(of: $0) }
 			return (0..<world.reads(of: mate).count).contains { offset in
 				targetOutcomes[targetOutcomes.startIndex + offset] == .captured && otherOutcomes.contains { $0[$0.startIndex + offset] == .none }
+			}
+		}
+		// Whether the function of `target`, which a `_received` function staying in `body` calls to make a mate again where
+		// `body` declares no `_received` function of the mate, takes as a parameter a read only if available that every call
+		// of `target` answers with a declaration, of a label `body`'s function takes no parameter for: the call passes what `body` sees,
+		// `nil`, where 2.4.5's nested function reads the declaration. A `_received` function of the mate would make the
+		// mate's own mates again for it.
+		func passesNothing(from body: VariantID, toWhatEveryCallOf target: VariantID) -> Bool {
+			let reads = world.reads(of: world.declaration(of: target))
+			let outcomes = world.outcomes(of: target)
+			let labelsBodyTakes = Set(parametersOfCall(of: body).map(\.property.label))
+			let labelsTargetTakes = Set(parametersOfCall(of: target).map(\.property.label))
+			return reads.enumerated().contains { offset, read in
+				let label = world.text(ofLabel: world.read(read).label)
+				return outcomes[outcomes.startIndex + offset] == .parameter && world.callAnswers(of: target, at: offset) == .declaration && labelsTargetTakes.contains(label) && !labelsBodyTakes.contains(label)
+			}
+		}
+		// The `_received` functions declared beside the root's statements, the root's own and those of other bodies that
+		// read nothing of their body (`CallingFunction.isDeclaredWhereEveryFunctionIs`), share one scope: another body's of
+		// the name of one of the root's, written apart from it, leaves a call by that name ambiguous. The root is refused.
+		for (body, functions) in receivedFunctionsByBody where body != world.rootVariant {
+			for function in functions.values where function.isDeclaredWhereEveryFunctionIs {
+				if let rootFunction = rootFunctionsByName[function.name]?.function, !Self.receivedFunction(function, isWrittenAs: rootFunction) {
+					throw NodeRecordRefusal.receivedFunctionOutOfSight
+				}
 			}
 		}
 		for (body, functions) in receivedFunctionsByBody where body != world.rootVariant {
@@ -4118,7 +4158,7 @@ struct NodeRecords: Sendable {
 				let bodyOfClosedOn = parentByVariant[closedOn] ?? world.rootVariant
 				for rebinding in function.rebindings {
 					for mate in world.madeAgain(of: closedOn) where world.property(of: mate)?.label == rebinding.property.label {
-						if let target = placedVariant(of: mate, inBodyOf: bodyOfClosedOn), capturesWhatAnotherVariantFindsNothingFor(target) {
+						if let target = placedVariant(of: mate, inBodyOf: bodyOfClosedOn), capturesWhatAnotherBodyFindsNothingFor(target, holding: body, besides: bodyOfClosedOn) || functions[mate] == nil && passesNothing(from: body, toWhatEveryCallOf: target) {
 							throw NodeRecordRefusal.receivedFunctionOutOfSight
 						}
 					}
@@ -4951,13 +4991,9 @@ extension NodeRecords {
 	/// finds what it would find in that body: the two take nothing from their bindings, make the same calls with the same
 	/// arguments, and read nothing of their bodies but `nil` and a mate an earlier rebinding makes again, and `function`
 	/// calls no function of `namesStayingInBody`, which its body declares where their statements are, by name. A read of a
-	/// label of `labelsReadAsParameters`, which both functions take as a parameter, reads what each call passes.
-	static func receivedFunction(_ function: CallingFunction, meansAs rootFunction: CallingFunction, callingNoneOf namesStayingInBody: Set<String>, readingAsParameters labelsReadAsParameters: Set<String>) -> Bool {
-		func readsOnlyNilAndMates(_ call: ClosingPlaceRecord, reboundLabels: Set<String>) -> Bool {
-			call.cycleArguments.allSatisfy { argument in
-				argument.source == .nil || reboundLabels.union(labelsReadAsParameters).contains { argument.source == .binding(label: $0) }
-			}
-		}
+	/// Whether `function` and `other`, two `_received` functions of one name, are written alike: they take nothing from
+	/// their binding, take the same parameters, and make the same calls with the same arguments.
+	static func receivedFunction(_ function: CallingFunction, isWrittenAs other: CallingFunction) -> Bool {
 		func callsAlike(_ call: ClosingPlaceRecord, _ other: ClosingPlaceRecord) -> Bool {
 			call.property == other.property
 				&& call.closedOnFunctionName == other.closedOnFunctionName
@@ -4966,12 +5002,22 @@ extension NodeRecords {
 				&& call.cycleArguments.map(\.argumentLabel) == other.cycleArguments.map(\.argumentLabel)
 				&& call.cycleArguments.map(\.source) == other.cycleArguments.map(\.source)
 		}
-		guard function.bindingArguments.isEmpty,
-		      rootFunction.bindingArguments.isEmpty,
-		      function.parameters == rootFunction.parameters,
-		      function.rebindings.count == rootFunction.rebindings.count,
-		      zip(function.rebindings, rootFunction.rebindings).allSatisfy({ callsAlike($0, $1) }),
-		      callsAlike(function.returnedCall, rootFunction.returnedCall),
+		return function.bindingArguments.isEmpty
+			&& other.bindingArguments.isEmpty
+			&& function.parameters == other.parameters
+			&& function.rebindings.count == other.rebindings.count
+			&& zip(function.rebindings, other.rebindings).allSatisfy { callsAlike($0, $1) }
+			&& callsAlike(function.returnedCall, other.returnedCall)
+	}
+
+	/// label of `labelsReadAsParameters`, which both functions take as a parameter, reads what each call passes.
+	static func receivedFunction(_ function: CallingFunction, meansAs rootFunction: CallingFunction, callingNoneOf namesStayingInBody: Set<String>, readingAsParameters labelsReadAsParameters: Set<String>) -> Bool {
+		func readsOnlyNilAndMates(_ call: ClosingPlaceRecord, reboundLabels: Set<String>) -> Bool {
+			call.cycleArguments.allSatisfy { argument in
+				argument.source == .nil || reboundLabels.union(labelsReadAsParameters).contains { argument.source == .binding(label: $0) }
+			}
+		}
+		guard receivedFunction(function, isWrittenAs: rootFunction),
 		      !function.rebindings.contains(where: { namesStayingInBody.contains($0.closedOnFunctionName) })
 		else { return false }
 		var reboundLabels = Set<String>()
