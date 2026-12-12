@@ -4089,6 +4089,42 @@ struct NodeRecords: Sendable {
 				return placed
 			}.first
 		}
+		// A `_received` function that stays in another body, where a call closes a cycle on a member, makes the member's loop
+		// mates again there through the functions of the mates placed beside the member. Where such a mate's variant captures
+		// a declaration that another variant of the mate finds nothing for, the function captures it in every body that holds
+		// the closing call, while the tree's function nested in that body reads what the body sees (a `T4` beneath the root's
+		// `t2Builder`, built before the root's `t1Builder`, and beneath a `Host`, making again the root's `anyT3Builder`,
+		// whose `T3` captures that `t1Builder`, where 2.4.5's `T3` reads `nil`). The root is refused.
+		var variantsByDeclaration: [DeclarationID: [VariantID]]?
+		func capturesWhatAnotherVariantFindsNothingFor(_ target: VariantID) -> Bool {
+			let byDeclaration = variantsByDeclaration ?? {
+				var gathered = [DeclarationID: [VariantID]]()
+				for variant in 0..<VariantID(world.variantCount) {
+					gathered[world.declaration(of: variant), default: []].append(variant)
+				}
+				variantsByDeclaration = gathered
+				return gathered
+			}()
+			let mate = world.declaration(of: target)
+			let targetOutcomes = world.outcomes(of: target)
+			let otherOutcomes = (byDeclaration[mate] ?? []).map { world.outcomes(of: $0) }
+			return (0..<world.reads(of: mate).count).contains { offset in
+				targetOutcomes[targetOutcomes.startIndex + offset] == .captured && otherOutcomes.contains { $0[$0.startIndex + offset] == .none }
+			}
+		}
+		for (body, functions) in receivedFunctionsByBody where body != world.rootVariant {
+			for case let .closer(closedOn, member) in entries[Int(body)] {
+				guard let function = functions[member], !function.isDeclaredWhereEveryFunctionIs else { continue }
+				let bodyOfClosedOn = parentByVariant[closedOn] ?? world.rootVariant
+				for rebinding in function.rebindings {
+					for mate in world.madeAgain(of: closedOn) where world.property(of: mate)?.label == rebinding.property.label {
+						if let target = placedVariant(of: mate, inBodyOf: bodyOfClosedOn), capturesWhatAnotherVariantFindsNothingFor(target) {
+							throw NodeRecordRefusal.receivedFunctionOutOfSight
+						}
+					}
+				}
+			}
+		}
 		for (body, functions) in receivedFunctionsByBody where body != world.rootVariant {
 			let namesStayingInBody = Set(functions.values.filter { !$0.isDeclaredWhereEveryFunctionIs }.map(\.name))
 			for (member, function) in functions where !function.isDeclaredWhereEveryFunctionIs && receivedFunctionCallsWritten[body]?.contains(member) == true {

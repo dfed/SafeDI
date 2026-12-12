@@ -210,6 +210,21 @@ struct SafeDIToolNodeRecordsCycleMemberOnlyIfAvailableTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesRoot_whenReceivedFunctionOfSharedFunctionMakesAgainMateWhoseVariantsCaptureLabelApart() async {
+		// `T4`'s one function serves the root's `t2Builder`, built before the root's `t1Builder`, and `Host`'s. Its `_received`
+		// function of `T1` makes `anyT3Builder` again through the function of the root's later `T3`, which captures the root's
+		// `t1Builder`, while `Host`'s `T3` reads `nil` for it: 2.4.5's `T3` there reads `nil`, so the root is refused.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"\(fixtures["Root.swift"]):1:1: error: SafeDI cannot yet generate code for `Root`: production root tree (kind receivedFunctionOutOfSight). Please file an issue with this graph."
+			},
+		) {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.rootRemakingMateCapturingLabelBeneathSharedFunctionFixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -2131,6 +2146,56 @@ struct SafeDIToolNodeRecordsCycleMemberOnlyIfAvailableTests: ~Copyable {
 	        let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
 	        self.init(host: host, anyT3Builder: anyT3Builder, t1Builder: t1Builder, t2Builder: t2Builder)
 	    }
+	}
+	"""
+
+	private static let rootRemakingMateCapturingLabelBeneathSharedFunctionFixture = """
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(t3: T3, t2Builder: Instantiator<T2>, t1Builder: Instantiator<T1>, host: Host, anyT3Builder: ErasedInstantiator<(), AnyT3>) { self.t3 = t3; self.t2Builder = t2Builder; self.t1Builder = t1Builder; self.host = host; self.anyT3Builder = anyT3Builder }
+		@Instantiated let t3: T3
+		@Instantiated let t2Builder: Instantiator<T2>
+		@Instantiated let t1Builder: Instantiator<T1>
+		@Instantiated let host: Host
+		@Instantiated(fulfilledByType: "T3", erasedToConcreteExistential: true) let anyT3Builder: ErasedInstantiator<(), AnyT3>
+	}
+	@Instantiable
+	public final class Host: Instantiable {
+		public init(t1Builder: Instantiator<T1>, t3: T3, t2Builder: Instantiator<T2>, anyT3Builder: ErasedInstantiator<(), AnyT3>) { self.t1Builder = t1Builder; self.t3 = t3; self.t2Builder = t2Builder; self.anyT3Builder = anyT3Builder }
+		@Instantiated let t1Builder: Instantiator<T1>
+		@Instantiated let t3: T3
+		@Instantiated let t2Builder: Instantiator<T2>
+		@Instantiated(fulfilledByType: "T3", erasedToConcreteExistential: true) let anyT3Builder: ErasedInstantiator<(), AnyT3>
+	}
+	@Instantiable
+	public final class T1: Instantiable {
+		public init(t2Builder: Instantiator<T2>, t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>, t2: T2) { self.t2Builder = t2Builder; self.t3 = t3; self.anyT3Builder = anyT3Builder; self.t2 = t2 }
+		@Instantiated let t2Builder: Instantiator<T2>
+		@Received(onlyIfAvailable: true) let t3: T3?
+		@Received let anyT3Builder: ErasedInstantiator<(), AnyT3>
+		@Instantiated let t2: T2
+	}
+	@Instantiable
+	public final class T2: Instantiable {
+		public init(t4: T4?, t4Builder: Instantiator<T4>) { self.t4 = t4; self.t4Builder = t4Builder }
+		@Received(onlyIfAvailable: true) let t4: T4?
+		@Instantiated let t4Builder: Instantiator<T4>
+	}
+	@Instantiable
+	public final class T3: Instantiable {
+		public init(t1Builder: Instantiator<T1>?, t1: T1) { self.t1Builder = t1Builder; self.t1 = t1 }
+		@Received(onlyIfAvailable: true) let t1Builder: Instantiator<T1>?
+		@Instantiated let t1: T1
+	}
+	public final class AnyT3 {
+		public init(_ value: T3) { self.value = value }
+		public let value: T3
+	}
+	@Instantiable
+	public final class T4: Instantiable {
+		public init(anyT3Builder: ErasedInstantiator<(), AnyT3>, t1Builder: Instantiator<T1>) { self.anyT3Builder = anyT3Builder; self.t1Builder = t1Builder }
+		@Received let anyT3Builder: ErasedInstantiator<(), AnyT3>
+		@Instantiated let t1Builder: Instantiator<T1>
 	}
 	"""
 }
