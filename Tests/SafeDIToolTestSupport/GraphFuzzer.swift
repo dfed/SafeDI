@@ -2687,6 +2687,10 @@ enum GraphFuzzerGenerator {
 	/// wrong fails its oracles; on in the draws' own rolls, which generate and compile them, and in the value hunts, which
 	/// draw them so that they compare each reader with 2.4.5's from now on.
 	@TaskLocal static var drawsReadReviewFinds = false
+	/// Whether a graph may gain `RenameNilRoot`'s tree (`addingRenameFindingWrapperBesideSendableFunctionFindingNone`). Off
+	/// in the corpora, whose graphs drew no `RenameNilRoot` until a rename's variant that finds no declaration kept `nil`
+	/// where another variant of it finds a lazy wrapper; on in the draw's own rolls, which generate and compile its mock.
+	@TaskLocal static var drawsRenameFindingWrapperBesideSendableFunctionFindingNone = false
 
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
@@ -3165,6 +3169,7 @@ enum GraphFuzzerGenerator {
 			declarerAndReceiverRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.declarerAndReceiverRandomSeedMask)
 			lazyRenameRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.lazyRenameRandomSeedMask)
 			holeRenameRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.holeRenameRandomSeedMask)
+			renameNilRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.renameNilRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3296,6 +3301,7 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingOnlyIfAvailableReaderBeneathDeclarerAndReceiver(to: finalDeclarations)
 			finalDeclarations = addingLazyRenameReadBeforeAndAfterItsValue(to: finalDeclarations)
 			finalDeclarations = addingOnlyIfAvailableRenameInsideHoleFill(to: finalDeclarations)
+			finalDeclarations = addingRenameFindingWrapperBesideSendableFunctionFindingNone(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3894,6 +3900,9 @@ enum GraphFuzzerGenerator {
 		private var lazyRenameRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingOnlyIfAvailableRenameInsideHoleFill`'s choices.
 		private var holeRenameRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingRenameFindingWrapperBesideSendableFunctionFindingNone`'s choices: whether a graph gains
+		/// `RenameNilRoot`'s tree, and every shape of it.
+		private var renameNilRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -10516,6 +10525,48 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let holeRenameRandomSeedMask: UInt64 = 0x486F6C6552656E61
+
+		/// The base corpus's draw of a rename one variant finds a lazy wrapper for and another, built in a `@Sendable`
+		/// function, finds nothing for. `RenameNilRoot` (`generateMock: true`) declares `renameNilScreen` as a
+		/// `SendableLazilyInstantiated<RenameNilScreen>` and builds `RenameNilDetail`, by value or through an `Instantiator`,
+		/// in either order. `RenameNilScreen` receives `renameNilScreen` only if available under another label, a rename,
+		/// and builds `RenameNilDetail` through an `Instantiator` or a `SendableInstantiator`; `RenameNilDetail` builds
+		/// `RenameNilScreen` through an `Instantiator`. The plain screen beneath the detail finds the root's wrapper and reads
+		/// its instance; the `@Sendable` function building the root's lazy screen finds no declaration above it, so it reads
+		/// `nil`, as 2.4.5's mock does. A variant that took the wrapper another variant found read the screen inside the
+		/// wrapper's own builder.
+		/// `renameNilRandom` draws only for this pass, after every other, and only in the base corpus.
+		private mutating func addingRenameFindingWrapperBesideSendableFunctionFindingNone(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability == .mixed, renameNilRandom.percentChance(10), GraphFuzzerGenerator.drawsRenameFindingWrapperBesideSendableFunctionFindingNone else { return declarations }
+			var declarations = declarations
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			func append(_ suffix: String, arguments: [String] = [], _ properties: [PropertyDeclaration]) {
+				declarations.append(TypeDeclaration(
+					name: name(suffix),
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: ["@unchecked Sendable"],
+				))
+			}
+			let screen = PropertyDeclaration(attribute: "@Instantiated", label: "renameNilScreen", type: "SendableLazilyInstantiated<\(name("RenameNilScreen"))>")
+			let detail = renameNilRandom.percentChance(50)
+				? PropertyDeclaration(attribute: "@Instantiated", label: "renameNilDetail", type: name("RenameNilDetail"))
+				: PropertyDeclaration(attribute: "@Instantiated", label: "renameNilDetailBuilder", type: "Instantiator<\(name("RenameNilDetail"))>")
+			append("RenameNilRoot", arguments: ["generateMock: true"], renameNilRandom.percentChance(50) ? [screen, detail] : [detail, screen])
+			let screensDetailBuilder = renameNilRandom.percentChance(50) ? "Instantiator" : "SendableInstantiator"
+			append("RenameNilScreen", [
+				PropertyDeclaration(attribute: "@Received(fulfilledByDependencyNamed: \"renameNilScreen\", ofType: \(name("RenameNilScreen")).self, onlyIfAvailable: true)", label: "renameNilParent", type: "\(name("RenameNilScreen"))?"),
+				PropertyDeclaration(attribute: "@Instantiated", label: "renameNilDetailBuilder", type: "\(screensDetailBuilder)<\(name("RenameNilDetail"))>"),
+			])
+			append("RenameNilDetail", [PropertyDeclaration(attribute: "@Instantiated", label: "renameNilScreenBuilder", type: "Instantiator<\(name("RenameNilScreen"))>")])
+			return declarations
+		}
+
+		/// "RenamNil" in ASCII.
+		private static let renameNilRandomSeedMask: UInt64 = 0x52656E616D4E696C
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
