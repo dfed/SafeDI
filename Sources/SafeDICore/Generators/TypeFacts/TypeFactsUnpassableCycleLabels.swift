@@ -250,9 +250,8 @@ extension TypeFactsGraph {
 			entry[0] = counter
 			counter += 1
 			fillDepth[0] = graph.nodes[0].key.isFill ? 0 : -1
-			if cycleGroups[0] >= 0 {
-				membersOnPathByGroup[cycleGroups[0], default: []].append(0)
-			}
+			// The root is in no group: its key alone has no property and is no fill or leaf (`TypeFactsDeclaration.Key`),
+			// so no edge leads back to it and it closes no cycle, and it has no label a twin could share.
 			while let frame = frames.last {
 				let node = Int(frame.node)
 				guard frame.next < dominatedChildren[node].count else {
@@ -339,9 +338,7 @@ extension TypeFactsGraph {
 			func isFunction(_ node: Int32) -> Bool {
 				cycleGroups[Int(node)] >= 0 && closableCycles[Int(node)].contains(cycle(of: node))
 			}
-			if isFunction(0) {
-				functions.append(0)
-			}
+			// The root has no function: it is in no group (see the walk of the dominator tree above).
 			while let frame = frames.last {
 				guard let child = frame.children.first else {
 					cyclesOnPath[cycle(of: frame.node), default: 0] -= 1
