@@ -57,6 +57,22 @@ struct SafeDIToolGraphFuzzerNilCloserDrawTests {
 		#expect(Set(Self.rollSeeds.map { Self.readerDeclaresCloserFirst(in: Self.source(ofSeed: $0), seed: $0) }) == [true, false])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func baseCorpus_acceptsTenOrMoreDrawnGraphs_whenTheFirstThirtyDrawnSeedsAreGenerated() async throws {
+		// The draw stands in for unit tests of its shape only while the tool accepts ten or more of its graphs. The first
+		// thirty drawn seeds are generated, without compiling, as their corpus would generate them.
+		let drawnSeeds = (0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount)).lazy.filter { Self.source(ofSeed: $0).contains("_NilCloserRoot") }.prefix(30)
+		var accepted = 0
+		for seed in drawnSeeds {
+			let fixture = GraphFuzzerGenerator.$drawsLoopCloserOverNilReceiveBelowForwardedLabel.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed) }
+			if case .accepted = try await GraphFuzzerOracle.toolOutcome(of: fixture) {
+				accepted += 1
+			}
+		}
+		#expect(accepted >= 10, "\(accepted) of the first thirty drawn graphs are accepted")
+	}
+
 	@Test(arguments: rollSeeds)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_laysOutNilCloserRootWithTheValueOraclesValues_whenLoopCloserCallsFunctionReadingLabelOnlyAsNil(seed: UInt64) async throws {
