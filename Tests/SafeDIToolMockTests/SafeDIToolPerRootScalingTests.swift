@@ -412,6 +412,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.expandingCleanWorldRows: Unit(of: .world, asserting: .noInteraction),
 		.hidingOnlyIfAvailableReceives: Unit(of: .record, asserting: .noInteraction),
 		.foldingOnlyIfAvailableCallContexts: Unit(of: .world, asserting: .noInteraction),
+		.foldingParentsOfEnteredSlots: Unit(of: .world, asserting: .noInteraction),
 		.carryingLabelReadsByNameUp: Unit(of: .world, asserting: .noInteraction),
 		.foldingTwoWaysParameters: Unit(of: .record, asserting: .flatInRoots),
 		.foldingTwinsLabelsTakenBetween: Unit(of: .record, asserting: .flatInRoots),

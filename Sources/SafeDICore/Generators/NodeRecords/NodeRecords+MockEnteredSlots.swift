@@ -356,6 +356,21 @@ struct MockEnteredSlots: Sendable {
 			}
 		}
 		isBuiltBeneathEnteredPlacesByDeclaration = isBuiltBeneathEnteredPlaces
+		// Folded once over every parent edge, so that each place of a declaration reads them rather than scanning its
+		// declaration's parents (`GenerationWork.Step.foldingParentsOfEnteredSlots`).
+		var hasParentHoldingConfiguration = [Bool](repeating: false, count: world.declarationCount)
+		var hasParentTakingEnteredPlaces = [Bool](repeating: false, count: world.declarationCount)
+		var parentEdgeCount = 0
+		for declaration in declarations {
+			for parent in world.parents(of: declaration) {
+				parentEdgeCount += 1
+				hasParentHoldingConfiguration[Int(declaration)] = hasParentHoldingConfiguration[Int(declaration)] || parent.parent == world.rootDeclaration || hasConfiguration[Int(parent.parent)]
+				hasParentTakingEnteredPlaces[Int(declaration)] = hasParentTakingEnteredPlaces[Int(declaration)] || takesEnteredPlaces[Int(parent.parent)]
+			}
+		}
+		GenerationWork.record(parentEdgeCount, by: .foldingParentsOfEnteredSlots)
+		hasParentHoldingConfigurationByDeclaration = hasParentHoldingConfiguration
+		hasParentTakingEnteredPlacesByDeclaration = hasParentTakingEnteredPlaces
 		self.slots = slots
 		self.slotIndexByDeclaration = slotIndexByDeclaration
 		self.nearestEnteredByDeclaration = nearestEnteredByDeclaration
@@ -390,6 +405,10 @@ struct MockEnteredSlots: Sendable {
 	/// type. The walk builds one with none with no override, as its construction's defaults leave it, which its record
 	/// reads none of.
 	let hasConfigurationByDeclaration: [Bool]
+	/// By declaration: whether some parent is the root or has a configuration (`hasConfigurationByDeclaration`).
+	let hasParentHoldingConfigurationByDeclaration: [Bool]
+	/// By declaration: whether some parent's function takes the entered places (`takesEnteredPlacesByDeclaration`).
+	let hasParentTakingEnteredPlacesByDeclaration: [Bool]
 	/// By declaration: whether every path from the root reaches it through a fill, whose tree no override reaches. A call
 	/// from such a declaration that takes no places enters its child's place left out where it may be, as a fill's does
 	/// (`NodeRecords.mockArgumentsHanded(to:labeled:by:in:slots:)`).
