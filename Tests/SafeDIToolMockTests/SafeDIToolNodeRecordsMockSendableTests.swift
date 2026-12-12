@@ -5541,10 +5541,11 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		            if __safeDI_entered.isLeftOut { Leaf() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.defaultStamp()) } else { Leaf(defaultStamp: __safeDI_entered.configuration.defaultStamp()) }
 		        }
 		        let middle: Middle = __safeDI_middle(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.middle))
+		        let __safeDI_leafBuilder__overrides = safeDIOverrides.leafBuilder
 		        func __safeDI_leafBuilder_(__safeDI_entered: __safeDI_Entered<Leaf.SafeDIMockConfiguration>) -> Leaf {
 		            if __safeDI_entered.isLeftOut { Leaf() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.defaultStamp()) } else { Leaf(defaultStamp: __safeDI_entered.configuration.defaultStamp()) }
 		        }
-		        let leafBuilder = Instantiator<Leaf> { __safeDI_leafBuilder_(__safeDI_entered: __safeDI_entered.passing(safeDIOverrides.leafBuilder)) }
+		        let leafBuilder = Instantiator<Leaf> { __safeDI_leafBuilder_(__safeDI_entered: __safeDI_entered.passing(__safeDI_leafBuilder__overrides)) }
 		        return Member(middle: middle, leafBuilder: leafBuilder)
 		    }
 		}
