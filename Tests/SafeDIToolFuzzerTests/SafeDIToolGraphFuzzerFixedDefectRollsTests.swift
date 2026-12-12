@@ -103,7 +103,8 @@ struct SafeDIToolGraphFuzzerFixedDefectRollsTests {
 					defer { for file in filesToDelete {
 						try? FileManager.default.removeItem(at: file)
 					} }
-					let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, filesToDelete: &filesToDelete)
+					// Written to an output directory and not compiled: the rolls above compile two graphs of each draw.
+					let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 					// The root's own file, the one file declaring it, holds its mock.
 					let rootFileNames = files.filter { $0.value.contains("class \(prefix)\(root):") }.keys
 					if rootFileNames.count == 1, let rootFileName = rootFileNames.first, output.mockFiles[rootFileName.replacingOccurrences(of: ".swift", with: "+SafeDIMock.swift")] != nil {
