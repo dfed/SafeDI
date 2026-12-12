@@ -882,7 +882,9 @@ extension NodeRecords {
 		var segments: [ValueSegment] = [.text("\(sendableStruct.typeName)(")]
 		for (index, field) in sendableStruct.fields.enumerated() {
 			segments.append(.text("\(index == 0 ? "" : ", ")\(field.label.spelledAsArgumentLabel): "))
-			if mockConfigurationLeavesOut(field.member, builtBy: home, in: world) || mockConfigurationLeavesOut(field.member, builtBy: level, in: world) {
+			// A field `level` builds no child under has no field of the overrides `level`'s body hands its children, and
+			// nothing beneath `level` reads it, as for a field `level` leaves out.
+			if mockConfigurationLeavesOut(field.member, builtBy: home, in: world) || mockConfigurationLeavesOut(field.member, builtBy: level, in: world) || !world.edges(from: level).contains(where: { world.property(of: $0)?.label == field.label }) {
 				segments.append(.text(isConfigured(field.member, in: world) ? ".init()" : "nil"))
 			} else {
 				segments.append(.value(.member(field.label.spelledAsMemberDeclarationName, of: .handedToChildrenByPlacingBody)))
