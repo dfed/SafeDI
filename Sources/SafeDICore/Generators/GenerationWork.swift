@@ -461,6 +461,12 @@ public struct GenerationWork: Sendable {
 		/// next layer inside one cycle count their declarations and edges; keyed by the members of a cycle above each place,
 		/// the places were one per route through the layers.
 		case walkingCycleFunctionBodies
+		/// Solving a world's per-caller table (`TypeFactsGraph.callerTable(over:closingEdges:)`): each read of each variant
+		/// given its cell, each source of each call and loop re-entry offered, each closing call's read joined to the cell of
+		/// the declaration it closes on and each variant of that declaration to it, and each dependent offered a changed
+		/// cell, at most seven times per cell. Linear in the functions times their reads, the calls' sources and the closing
+		/// calls, never in the paths to a function.
+		case solvingCallerTable
 		/// Building a world's graph of per-type facts (`TypeFactsGraph`): the elements its columns hold, once per world
 		/// (`TypeFactsGraph.columnElementCount`). A column of what each subtree builds held, on a chain or a cycle, as many
 		/// elements as the declarations squared, which no generation read.

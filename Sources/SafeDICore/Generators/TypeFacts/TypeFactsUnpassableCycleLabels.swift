@@ -62,6 +62,19 @@ struct TypeFactsCycleFunctionParameters {
 	/// For each function that takes a parameter, each call that closes a cycle on it, in the order of the declarations
 	/// that make them, each once with what it passes.
 	let closingCallsByPlace: [Place: [ClosingCall]]
+	/// Every call that closes a lazy cycle on a declaration, whatever parameters its function takes: the call's caller, the
+	/// declaration it builds again and the declaration it closes on, in the order of the callers' edges, then the calls that
+	/// close on a declaration only on some paths (`ClosingEdge`). The per-caller table joins them to its worklist
+	/// (`TypeFactsGraph.callerTable(over:closingEdges:)`); nothing else reads them.
+	let closingEdges: [ClosingEdge]
+
+	/// A call that closes a lazy cycle on `function`: `source`'s edge to `closer`, which builds `function`'s declaration
+	/// again, or its twin.
+	struct ClosingEdge: Hashable {
+		let function: DeclarationID
+		let source: DeclarationID
+		let closer: DeclarationID
+	}
 
 	/// A call that closes a cycle on a function, with what it passes each of the function's parameters.
 	struct ClosingCall: Hashable {
@@ -293,6 +306,7 @@ extension TypeFactsGraph {
 		var inlineParents = [[Int32]](repeating: [], count: declarationCount)
 		var closingSources = [[Int32]](repeating: [], count: declarationCount)
 		var predecessors = [[Int32]](repeating: [], count: declarationCount)
+		var closingEdges = [TypeFactsCycleFunctionParameters.ClosingEdge]()
 		for node in 0..<declarationCount {
 			edgeStart[node] = kinds.count
 			for child in edges(from: Int32(node)) {
@@ -310,6 +324,7 @@ extension TypeFactsGraph {
 						kinds.append(.reenters)
 					} else {
 						kinds.append(.closes(closedOn))
+						closingEdges.append(.init(function: closedOn, source: Int32(node), closer: child))
 						closingSources[Int(closedOn)].append(Int32(node))
 						predecessors[Int(child)].append(Int32(node))
 					}
@@ -436,6 +451,7 @@ extension TypeFactsGraph {
 				for function in declarationsByCycle[cycle(of: child), default: []] where isFunction.contains(function) && inlineComponents[Int(function)] == inlineComponents[node] {
 					work += 1
 					uncertainClosers[function, default: []].append((Int32(node), child))
+					closingEdges.append(.init(function: function, source: Int32(node), closer: child))
 				}
 			}
 		}
@@ -576,6 +592,7 @@ extension TypeFactsGraph {
 			places: placesWithParameters,
 			unpassableLabels: unpassableLabels,
 			closingCallsByPlace: closingCallsByPlace,
+			closingEdges: closingEdges,
 			cycleGroups: cycleGroups,
 			closableCycles: closableCycles,
 			nearestMemberAbove: nearestMemberAbove,
