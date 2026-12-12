@@ -53,6 +53,24 @@ struct SafeDIToolGraphFuzzerSameLabelVariantDrawTests {
 		#expect(mocked == 148)
 	}
 
+	@Test
+	func baseCorpus_toolAcceptsVariantSharingLabelWithClosedOnPlace_inAtLeastTenGraphs() async throws {
+		// The floor beside the drawn pins: at least ten graphs of the draw that the tool accepts. Measured over the whole base
+		// corpus, 160 of the 281 drawn graphs are accepted; the test stops at the tenth.
+		var accepted = 0
+		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) where accepted < 10 {
+			let fixture = GraphFuzzerGenerator.$drawsVariantSharingLabelWithClosedOnPlace.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed) }
+			guard fixture.swiftFileContent.joined(separator: "\n").contains("_SameLabelRoot") else { continue }
+			switch try await GraphFuzzerOracle.toolOutcome(of: fixture) {
+			case .accepted:
+				accepted += 1
+			case .rejected:
+				break
+			}
+		}
+		#expect(accepted >= 10)
+	}
+
 	@Test(arguments: [UInt64(62), 69, 144, 267])
 	func generate_compilesSameLabelRoot_whenCycleVariantSharesItsLabelWithClosedOnLazyProperty(seed: UInt64) async throws {
 		// The tool generates `SameLabelRoot`'s code, and every generated file compiles. Seeds 69 and 267 build `SameLabelSettings`
