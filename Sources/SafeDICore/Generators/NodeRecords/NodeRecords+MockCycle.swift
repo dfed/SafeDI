@@ -307,9 +307,10 @@ extension NodeRecords {
 	/// `declaration`, a node that takes the places entered, is built in a `@Sendable` function, or is a wrapper an actor's
 	/// initializer is sent (`isWrapperSentToActor(_:in:)`), and `parent`'s body hands it none of its own places
 	/// (`handsMockEnteredPlaces(from:to:in:)`); `nil` in every other body. The closure that calls the node's function is
-	/// `@Sendable`, or sent to the actor, and the overrides such a body reads are not `Sendable`: `mock()`'s own hold what
+	/// `@Sendable`, or is sent to the actor, and the overrides such a body reads are not `Sendable`: `mock()`'s own hold what
 	/// the mock receives only if available, and a configuration that holds a builder taking `sending` arguments, as an
-	/// actor's does, or built outside every `@Sendable` function, is not of the `Sendable` form. So the body binds the field to the local before
+	/// actor's does, or built outside every `@Sendable` function, is not of the `Sendable` form. So the body binds the field
+	/// to the local before
 	/// the node's place (`mockPlace(_:record:of:builtBy:in:slots:)`), as the walk reads a `@Sendable` function's overrides
 	/// into a local before it, and the closure captures the local. A body that takes the places hands a field of the
 	/// configuration it was handed with them, which is `Sendable`, and an edge the configurations leave out hands an

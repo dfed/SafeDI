@@ -73,50 +73,6 @@ extension TypeFactsGraph {
 		return SendableFunctionColumns(opensByEdge: opensByEdge, buildsInsideSendableFunction: buildsInsideSendableFunction)
 	}
 
-	/// Whether some route builds each node of `graph` inside a `@Sendable` function that opens beneath a seam call's fill on
-	/// that route: the fill's own, where it is `@Sendable` (its hole's or its wrapper's, or made so by a `@Sendable` function
-	/// that refers to it, `fillBuildsInSendableFunction`), or one between the fill and the node, the node's own included
-	/// (a `Sendable` wrapper's, or one a cycle makes `@Sendable`, `nodeBuildsInSendableFunction`). Along every edge, a
-	/// cycle's included: a call inside a fill that builds its seam again reaches the declarations the fill's tree builds
-	/// again, of one component with the call, and the call's fills are spelled there too. Each node is entered at most
-	/// twice, once beneath a fill and once inside such a function, so the work grows with the graph's edges.
-	static func buildsInsideSendableFunctionBeneathFill(
-		of graph: OrderedGraph<TypeFactsDeclaration>,
-		fillHoles: [(edge: Int32, hole: SeamSignature.Hole)],
-		sendableFunctions: SendableFunctionColumns,
-		fillBuildsInSendableFunction: [Bool],
-		nodeBuildsInSendableFunction: [Bool],
-	) -> [Bool] {
-		var isBeneathFill = [Bool](repeating: false, count: graph.nodes.count)
-		var isInsideSendableFunction = [Bool](repeating: false, count: graph.nodes.count)
-		var toVisit = [Int]()
-		var work = 0
-		func enter(_ node: Int, insideSendableFunction: Bool) {
-			let insideSendableFunction = insideSendableFunction || nodeBuildsInSendableFunction[node]
-			if insideSendableFunction, !isInsideSendableFunction[node] {
-				isInsideSendableFunction[node] = true
-				isBeneathFill[node] = true
-				toVisit.append(node)
-			} else if !isBeneathFill[node] {
-				isBeneathFill[node] = true
-				toVisit.append(node)
-			}
-		}
-		for (edge, _) in fillHoles {
-			let edge = Int(edge)
-			work += 1
-			enter(Int(graph.edgeTargets[edge]), insideSendableFunction: sendableFunctions.opensByEdge[edge].isSendable || fillBuildsInSendableFunction[edge])
-		}
-		while let node = toVisit.popLast() {
-			for edge in graph.edgeIndices(from: node) {
-				work += 1
-				enter(Int(graph.edgeTargets[edge]), insideSendableFunction: isInsideSendableFunction[node] || sendableFunctions.opensByEdge[edge].isSendable)
-			}
-		}
-		GenerationWork.record(work, by: .foldingSendableFunctionsBeneathFills)
-		return isInsideSendableFunction
-	}
-
 	/// What `edgeColumns(of:…)` finds of a world’s edges and parents.
 	struct EdgeColumns {
 		let cycleIDs: [CycleID]

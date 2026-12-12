@@ -314,10 +314,6 @@ public struct GenerationWork: Sendable {
 		/// edge the one walk of the world's graph visits, each key a call adds or resolves, and each key a summary hands its
 		/// parent. A node stands for every place of its declaration, so the declarations and the keys count, not the paths.
 		case foldingFillSendability
-		/// Finding which declarations some route builds inside a `@Sendable` function beneath a seam call's fill
-		/// (`TypeFactsGraph.buildsInsideSendableFunctionBeneathFill`): each fill edge it starts from and each edge it follows.
-		/// Each node is entered at most twice, so the edges count, not the paths.
-		case foldingSendableFunctionsBeneathFills
 		/// Finding which fills of a world's calls generate code and lead to a place (`TypeFactsDrawnFills`): each node and
 		/// edge the one walk of the world's graph visits, each fill a call passes, each fill the worklist marks, and each
 		/// re-entry of a key it hands on. Each fill is marked at most once, so the fills and the re-entries count, not the
@@ -569,6 +565,10 @@ public struct GenerationWork: Sendable {
 		/// intersects of theirs, once per variant closed on, and, the first time a variant's facts are asked, each label they
 		/// take. Each variant's facts are folded once, however many variants are closed on from beneath it.
 		case foldingTwinsLabelsTakenBetween
+		/// Reading, in a mock, the labels whose reads a variant's calls answer apart (`NodeRecords`' `labelsCallsAnswerApart(of:)`):
+		/// each read of the variant's own, once per variant asked, however many twins, members between and calls ask for its
+		/// labels.
+		case foldingLabelsCallsAnswerApart
 		/// Finding, for each variant a two-ways cycle function builds, the builder-struct or carrier members each call's edge
 		/// binds (`NodeRecords.edgeBindings(of:inBodyOf:)`): one element per body entry of each variant, plus, per call, its
 		/// edge's bindings times the callee's edge parameters found so far, once per world that binds holes' payloads.
