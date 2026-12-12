@@ -19,11 +19,11 @@
 // SOFTWARE.
 
 import Foundation
+import Synchronization
 import Testing
 @testable import SafeDICore
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
-import Synchronization
 
 /// A module whose mock calls another module's public mock and reads no plan of it that module's run stored computes the
 /// plan itself, over the declaring module's declarations (`DependencyTreeGenerator.publicMockPlans(ofOwnTypes:)`): it
