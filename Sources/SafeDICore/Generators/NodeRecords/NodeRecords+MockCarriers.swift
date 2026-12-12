@@ -247,6 +247,11 @@ extension NodeRecords {
 		for call in calls where call.isBound && payloads.carriersType(of: world.declaration(of: call.callee), in: world) == nil {
 			return nil
 		}
+		// A function of a type that carries no level is laid out once, where its type is first built, so the level its call
+		// reads is that place's, whichever place calls it: only the mock's own body may hand a cycle's function its level.
+		for call in calls where call.isBound && call.caller != rootVariant && payloads.carriersType(of: world.declaration(of: call.caller), in: world) == nil {
+			return nil
+		}
 		return payloads
 	}
 }
