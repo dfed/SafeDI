@@ -4635,7 +4635,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		                        place = next
 		                    }
 		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(configuration: place.isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
+		                        return .init(configuration: place.isLeftOut && isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
 		                    }
 		                }
 		                if nearestOfType, let nearest = nearest(Handed.self) {
@@ -5299,7 +5299,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		                        place = next
 		                    }
 		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(configuration: place.isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
+		                        return .init(configuration: place.isLeftOut && isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
 		                    }
 		                }
 		                if nearestOfType, let nearest = nearest(Handed.self) {
@@ -5514,7 +5514,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		                        place = next
 		                    }
 		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(configuration: place.isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
+		                        return .init(configuration: place.isLeftOut && isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
 		                    }
 		                }
 		                if nearestOfType, let nearest = nearest(Handed.self) {
