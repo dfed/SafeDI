@@ -157,6 +157,151 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToOwnLabelReadOnlyIfAvailable_whenTypeBuiltBeneathItsOwnLabelSharesFunctionWithRootsLazyWrapper() async throws {
+		// `Editor` builds a `Page` as `page`, which receives `page` only if available: its own label, still being built, so
+		// it and the `Page` its `Section` builds again read `nil`, as the app's lazy `page` does, never the app's `page`
+		// above `Editor`. The call passes `nil` to the function the app's wrapper calls too, rather than a function of its
+		// own that would read the app's `page` where the function is declared.
+		let fixture = [
+			seamFixtureType(named: "App", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let editorBuilder: Instantiator<Editor>", "@Instantiated let library: Library", "@Instantiated let page: LazilyInstantiated<Page>"]),
+			seamFixtureType(named: "Page", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let page: Page?", "@Instantiated let sectionBuilder: Instantiator<Section>"]),
+			seamFixtureType(named: "Library", isFinalClass: true, declarations: ["@Instantiated let pageBuilder: Instantiator<Page>"]),
+			seamFixtureType(named: "Section", isFinalClass: true, declarations: ["@Instantiated let pageBuilder: Instantiator<Page>"]),
+			seamFixtureType(named: "Editor", isFinalClass: true, declarations: ["@Instantiated let libraryBuilder: Instantiator<Library>", #"@Received(fulfilledByDependencyNamed: "library", ofType: Library.self, onlyIfAvailable: true) let currentLibrary: Library?"#, "@Instantiated let page: Page"]),
+		]
+		try await expectGeneratedTree(of: fixture, root: "App", equals: { _ in """
+		extension App {
+		    public convenience init() {
+		        func __safeDI_page(page: Page?) -> Page {
+		            let sectionBuilder = Instantiator<Section> {
+		                __safeDI_sectionBuilder(page: page)
+		            }
+		            return Page(page: page, sectionBuilder: sectionBuilder)
+		        }
+		        func __safeDI_sectionBuilder(page: Page?) -> Section {
+		            let pageBuilder = Instantiator<Page> {
+		                __safeDI_page(page: page)
+		            }
+		            return Section(pageBuilder: pageBuilder)
+		        }
+		        let page = LazilyInstantiated<Page> {
+		            __safeDI_page(page: nil)
+		        }
+		        func __safeDI_pageBuilder() -> Page {
+		            let sectionBuilder = Instantiator<Section>(__safeDI_sectionBuilder_)
+		            return Page(page: page.instance, sectionBuilder: sectionBuilder)
+		        }
+		        func __safeDI_sectionBuilder_() -> Section {
+		            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+		            return Section(pageBuilder: pageBuilder)
+		        }
+		        func __safeDI_library() -> Library {
+		            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+		            return Library(pageBuilder: pageBuilder)
+		        }
+		        let library: Library = __safeDI_library()
+		        func __safeDI_libraryBuilder(page: Page?) -> Library {
+		            let pageBuilder = Instantiator<Page> {
+		                __safeDI_page(page: page)
+		            }
+		            return Library(pageBuilder: pageBuilder)
+		        }
+		        func __safeDI_editorBuilder() -> Editor {
+		            let page: Page = __safeDI_page(page: nil)
+		            let libraryBuilder = Instantiator<Library> {
+		                __safeDI_libraryBuilder(page: page)
+		            }
+		            let currentLibrary: Library? = library // Declared as Editor.currentLibrary
+		            return Editor(libraryBuilder: libraryBuilder, currentLibrary: currentLibrary, page: page)
+		        }
+		        let editorBuilder = Instantiator<Editor>(__safeDI_editorBuilder)
+		        self.init(editorBuilder: editorBuilder, library: library, page: page)
+		    }
+		}
+		""" }, buildsTheSameValuesAs: """
+		extension App {
+		    public convenience init() {
+		        func page(_ above: Page?) -> Page {
+		            Page(page: above, sectionBuilder: Instantiator<Section> { Section(pageBuilder: Instantiator<Page> { page(above) }) })
+		        }
+		        let appPage = LazilyInstantiated<Page> { page(nil) }
+		        let library = Library(pageBuilder: Instantiator<Page> { page(appPage.instance) })
+		        self.init(
+		            editorBuilder: Instantiator<Editor> {
+		                let editorPage = page(nil)
+		                return Editor(libraryBuilder: Instantiator<Library> { Library(pageBuilder: Instantiator<Page> { page(editorPage) }) }, currentLibrary: library, page: editorPage)
+		            },
+		            library: library,
+		            page: appPage
+		        )
+		    }
+		}
+		""", probes: [
+			DifferentialValueProbe("App().editorBuilder.instantiate().page.page"),
+			DifferentialValueProbe("App().editorBuilder.instantiate().page.sectionBuilder.instantiate().pageBuilder.instantiate().page"),
+			DifferentialValueProbe("App().library.pageBuilder.instantiate().page"),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesWhatReceiveOfOwnLabelReads_whenCycleBuildsTypeAgainBeneathItsErasedReceiveOfThatLabel() async throws {
+		// `Screen` receives `screen` only if available under its own label, erased to `(any Displayable)?`. The `Screen` its
+		// `Detail` builds again reads what the first `Screen` read from above it, as 2.4.5 passes it: the app's `screen`
+		// beneath `Flow`, and `nil` beneath the app's own `screen`, still being built. The erased receive declares nothing
+		// new, so it hides nothing from the cycle.
+		let fixture = [
+			"public protocol Displayable {}",
+			seamFixtureType(named: "App", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let flow: Flow", "@Instantiated let screen: Screen"]),
+			seamFixtureType(named: "Flow", isFinalClass: true, declarations: ["@Instantiated let screenBuilder: Instantiator<Screen>"]),
+			seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Instantiated let detailBuilder: Instantiator<Detail>", #"@Received(fulfilledByDependencyNamed: "screen", ofType: Screen.self, onlyIfAvailable: true) let screen: (any Displayable)?"#], conformances: ", Displayable"),
+			seamFixtureType(named: "Detail", isFinalClass: true, declarations: ["@Instantiated let screenBuilder: Instantiator<Screen>"]),
+		]
+		try await expectGeneratedTree(of: fixture, root: "App", equals: { _ in """
+		extension App {
+		    public convenience init() {
+		        func __safeDI_screen(screen: Screen?) -> Screen {
+		            let detailBuilder = Instantiator<Detail> {
+		                __safeDI_detailBuilder(screen: screen)
+		            }
+		            let screen: (any Displayable)? = screen // Declared as Screen.screen
+		            return Screen(detailBuilder: detailBuilder, screen: screen)
+		        }
+		        func __safeDI_detailBuilder(screen: Screen?) -> Detail {
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screen(screen: screen)
+		            }
+		            return Detail(screenBuilder: screenBuilder)
+		        }
+		        let screen: Screen = __safeDI_screen(screen: nil)
+		        func __safeDI_flow() -> Flow {
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screen(screen: screen)
+		            }
+		            return Flow(screenBuilder: screenBuilder)
+		        }
+		        let flow: Flow = __safeDI_flow()
+		        self.init(flow: flow, screen: screen)
+		    }
+		}
+		""" }, buildsTheSameValuesAs: """
+		extension App {
+		    public convenience init() {
+		        func screen(_ above: Screen?) -> Screen {
+		            Screen(detailBuilder: Instantiator<Detail> { Detail(screenBuilder: Instantiator<Screen> { screen(above) }) }, screen: above)
+		        }
+		        let appScreen = screen(nil)
+		        self.init(flow: Flow(screenBuilder: Instantiator<Screen> { screen(appScreen) }), screen: appScreen)
+		    }
+		}
+		""", probes: [
+			DifferentialValueProbe("App().flow.screenBuilder.instantiate().detailBuilder.instantiate().screenBuilder.instantiate().screen"),
+			DifferentialValueProbe("App().screen.detailBuilder.instantiate().screenBuilder.instantiate().screen"),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesNearestInstantiator_whenScopeBetweenCycleClosingScopeAndClosedOnScopeDeclaresIt() async throws {
 		try await expectGeneratedTree(of: Self.instantiatorCycleFixture(t0Declares: "@Instantiated let t1Builder: Instantiator<T1>"), root: "Root", equals: """
 		extension Root {
