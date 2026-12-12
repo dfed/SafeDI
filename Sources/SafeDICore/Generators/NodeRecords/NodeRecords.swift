@@ -3631,7 +3631,13 @@ struct NodeRecords: Sendable {
 					}
 				}
 				var placeOnPath = placesOnPath[callee]?.place ?? places[Int(callee)]
-				var record = placesOnPath[callee]?.record ?? records[Int(callee)]
+				// A variant placed per path is made of its record on this path where the path leads to a site of the seam's
+				// signature (`PlaceOnPath.record`).
+				var record = if let onPath = placesOnPath[callee], onPath.isOnSiteOfSignature {
+					onPath.record
+				} else {
+					records[Int(callee)]
+				}
 				// The mock root's call beneath its own type's pin passes the names apart it pins `nil`, which another call
 				// of the callee's one function passes the mock root's binding (`MockNamesReadApart.namesPassedNilByRootCall`).
 				// A production call passes `nil` for each read only if available it answers `nil` where another call of the
