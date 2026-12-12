@@ -48,6 +48,30 @@ extension NodeRecords {
 		)
 	}
 
+	/// `argument`, `nil` where a call that closes a cycle while it builds `builtProperty`, a lazy wrapper of the argument's
+	/// label, passes it: the wrapper is still being built, as 2.4.6's call inside it passes `nil`
+	/// (`LazilyInstantiated<T2> { __safeDI_v2(v2: nil) }`).
+	static func passingNil(ofLabelBeingBuilt builtProperty: Property, for argument: PlaceRead) -> PlaceRead {
+		guard argument.label == builtProperty.label, argument.property.typeDescription.isOptional, builtProperty.propertyType.isLazilyInstantiated else { return argument }
+		return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
+	}
+
+	/// Whether `parameter` is a lazy wrapper that is not `Sendable`, which no call may capture into a `@Sendable` function: a
+	/// function built inside one, or that hands the label to a call made inside one, takes the wrapper's value instead
+	/// (`valueForm(of:)`), which each call reads at the call, as 2.4.6 writes such a function (`__safeDI_v1(v2: v2.instance)`,
+	/// and `nil` beneath the label being built). The records' functions built two ways and the mock's capture fold take it so.
+	static func crossesIntoSendableFunction(_ parameter: TypeFactsParameter) -> Bool {
+		let wrapper = parameter.property.asUnwrappedProperty
+		return wrapper.propertyType.isLazilyInstantiated && wrapper.propertyType.isNonSendableWrapper
+	}
+
+	/// `parameter`'s value, where it crosses into a `@Sendable` function (`crossesIntoSendableFunction(_:)`), optional where the
+	/// wrapper is.
+	static func valueForm(of parameter: TypeFactsParameter) -> TypeFactsParameter {
+		guard crossesIntoSendableFunction(parameter), let instance = parameter.property.asUnwrappedProperty.asLazilyInstantiatedInstanceProperty else { return parameter }
+		return TypeFactsParameter(property: parameter.property.typeDescription.isOptional ? instance.asOptionalProperty : instance, readsInstanceOfWrapper: false)
+	}
+
 	/// Whether `declaration` is built in a `@Sendable` function of its own.
 	static func buildsInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
 		switch world.kind(of: declaration) {
@@ -149,7 +173,7 @@ extension NodeRecords {
 			isExtension: instantiable.declarationType.isExtension,
 			closedOnFunctionName: functionName ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label),
 			forwardedProperties: instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property).sorted(),
-			cycleArguments: cycleArguments,
+			cycleArguments: cycleArguments.map { passingNil(ofLabelBeingBuilt: builtProperty, for: $0) },
 		)
 		// A mock's function on a cycle is handed its overrides and the places entered by every call, as its own place hands
 		// them (`mockArgumentsHanded(to:labeled:by:in:slots:)`).

@@ -2528,7 +2528,11 @@ struct NodeRecords: Sendable {
 		// The parameters of `variant`'s function built two ways before a mock's callers add theirs (`twoWaysParameters(of:)`).
 		func twoWaysParametersBeforeCallers(of variant: VariantID) -> [TypeFactsParameter] {
 			GenerationWork.record(world.reads(of: world.declaration(of: variant)).count, by: .foldingTwoWaysParameters)
-			var parameters = world.cycleFacts.map { world.parameters(of: variant, arrivals: arrivals(), in: $0) } ?? []
+			var parameters = world.cycleFacts.map { cycleFacts -> [TypeFactsParameter] in
+				let parameters = world.parameters(of: variant, arrivals: arrivals(), in: cycleFacts)
+				guard cycleVariantIndex[Int(variant)] != nil else { return parameters }
+				return takingValuesHandedIntoSendableBuilders(Self.buildsInSendableFunction(world.declaration(of: variant), in: world) ? parameters.map(Self.valueForm(of:)) : parameters, by: variant, in: cycleFacts)
+			} ?? []
 			// A mock's function built two ways takes a label a type between it and a call that closes on it, or a type whose
 			// body calls it, declares as a dependency `mock()` takes as a `@Sendable` autoclosure under that binding's name
 			// apart, where every such type binds it so: each call passes the binding its own body holds, as the walk's nested
@@ -2612,6 +2616,22 @@ struct NodeRecords: Sendable {
 			}
 			return parameters
 		}
+		// `parameters` of `member`, each label a call it makes inside a `@Sendable` builder takes as such a wrapper taken by
+		// value too: the call passes the member's value, which the member's own calls read.
+		func takingValuesHandedIntoSendableBuilders(_ parameters: [TypeFactsParameter], by member: VariantID, in cycleFacts: TypeFactsCycleFacts) -> [TypeFactsParameter] {
+			let declared = Set(Self.labelsDeclared(by: world.declaration(of: member), in: world))
+			var parameters = parameters
+			for case let .place(callee) in entries[Int(member)] where cycleVariantIndex[Int(callee)] != nil && Self.buildsInSendableFunction(world.declaration(of: callee), in: world) {
+				for parameter in world.parameters(of: callee, arrivals: arrivals(), in: cycleFacts) where Self.crossesIntoSendableFunction(parameter) && !declared.contains(parameter.property.label) {
+					if let index = parameters.firstIndex(where: { $0.property.label == parameter.property.label }) {
+						parameters[index] = Self.valueForm(of: parameters[index])
+					} else {
+						parameters.append(Self.valueForm(of: parameter))
+					}
+				}
+			}
+			return parameters
+		}
 		// The frame of `variant`, whose parameters before its callers are asked are known: a mock's variant answers them to a
 		// caller that asks about it while it is being asked.
 		func twoWaysParametersFrame(of variant: VariantID) -> TwoWaysParametersFrame {
@@ -2686,6 +2706,26 @@ struct NodeRecords: Sendable {
 			// that a cycle parameter of its label hides.
 			heldInstanceProperties.cycleParametersByVariant = (0..<Int32(world.variantCount)).map { (isBuiltTwoWays ? twoWaysParameters(of: $0) : cycleParameters(of: $0)).map(\.property) }
 		}
+		// Where a member of a cycle is built two ways, today's tree closes the cycle on the first place of a member's type on
+		// the path, which can be a place the plan holds outside the cycle, built as the call that enters it: the tree's
+		// function for it takes the parameters the member's does, so the plan's place of that type does too, and the two
+		// are one function (`twoWaysParameters(of:)`): the first member's, of the members of that type.
+		var cycleVariantsByConcreteType = [TypeDescription: [VariantID]]()
+		for variant in cycleVariants {
+			cycleVariantsByConcreteType[world.scope(of: world.declaration(of: variant)).instantiable.concreteInstantiable, default: []].append(variant)
+		}
+		func entryParameters(of variant: VariantID) -> [TypeFactsParameter] {
+			guard isBuiltTwoWays, cycleVariantIndex[Int(variant)] == nil, variant != world.rootVariant else { return [] }
+			guard let firstMember = cycleVariantsByConcreteType[world.scope(of: world.declaration(of: variant)).instantiable.concreteInstantiable]?.first else {
+				// A place outside the cycle whose type no member shares is a function of its own. Where a call closes a cycle on it
+				// from beneath a declaration between of a label its tree reads (a lazy `model` built beneath `First` and again
+				// beneath the `Second` its own tree builds, which declares `theme`), it takes that label, as today's tree's
+				// function for it does, and its place and each call pass their own nearest declaration
+				// (`twoWaysParameters(of:)`, which a call that closes on it passes too).
+				return labelsDeclaredBetween[Int(variant)].isEmpty && !makesMatesAgainOutsideTheCycle(variant) ? [] : twoWaysParameters(of: variant)
+			}
+			return twoWaysParameters(of: firstMember)
+		}
 		// What a receive by value reads as a wrapper's instance (`lazilyInstantiatedInstanceProperties`), at each place's
 		// own construction and at the call of its function. A place's own type's reads come from its key
 		// (`lazilyInstantiatedInstanceProperties(of:variant:in:)`), and what a call passes its function's parameters from
@@ -2697,6 +2737,8 @@ struct NodeRecords: Sendable {
 		// shared by two bodies must see one set from both, or the world keeps its tree.
 		// Every variant of `postOrder` is a place the walk from the root reaches, so the walk resolves each.
 		var instancePropertiesAtCall = [Set<Property>](repeating: [], count: world.variantCount)
+		// What a call of a world built two ways passes its function, beneath the parameters of the functions around it.
+		var instancePropertiesAtTwoWaysCall = [Set<Property>](repeating: [], count: world.variantCount)
 		var isResolved = [Bool](repeating: false, count: world.variantCount)
 		var instancePropertiesInFunction = [Set<Property>](repeating: [], count: world.variantCount)
 		// The same of the labels the variant's whole tree reads from above, which the calls in its body that close a cycle pass.
@@ -2731,9 +2773,11 @@ struct NodeRecords: Sendable {
 					continue
 				}
 				instancePropertiesAtCall[Int(variant)] = atCall
+				instancePropertiesAtTwoWaysCall[Int(variant)] = applying(parametersInScope, to: answeringDeclarations.lazilyInstantiatedInstanceProperties(readBy: variant))
 				isResolved[Int(variant)] = true
 				var parametersInFunction = parametersInScope
-				for parameter in cycleParameters(of: variant) {
+				// A function of a world built two ways takes its type's one function's parameters, which hide what is above.
+				for parameter in isBuiltTwoWays ? (cycleVariantIndex[Int(variant)] == nil ? entryParameters(of: variant) : twoWaysParameters(of: variant)) : cycleParameters(of: variant) {
 					parametersInFunction[parameter.property.label] = parameter
 				}
 				// Rule 3: a variant keyed with a wrapper where some call passes `nil` takes the optional wrapper, which its own
@@ -2930,26 +2974,6 @@ struct NodeRecords: Sendable {
 			}
 		}
 		try bindLoopsPayloads()
-		// Where a member of a cycle is built two ways, today's tree closes the cycle on the first place of a member's type on
-		// the path, which can be a place the plan holds outside the cycle, built as the call that enters it: the tree's
-		// function for it takes the parameters the member's does, so the plan's place of that type does too, and the two
-		// are one function (`twoWaysParameters(of:)`): the first member's, of the members of that type.
-		var cycleVariantsByConcreteType = [TypeDescription: [VariantID]]()
-		for variant in cycleVariants {
-			cycleVariantsByConcreteType[world.scope(of: world.declaration(of: variant)).instantiable.concreteInstantiable, default: []].append(variant)
-		}
-		func entryParameters(of variant: VariantID) -> [TypeFactsParameter] {
-			guard isBuiltTwoWays, cycleVariantIndex[Int(variant)] == nil, variant != world.rootVariant else { return [] }
-			guard let firstMember = cycleVariantsByConcreteType[world.scope(of: world.declaration(of: variant)).instantiable.concreteInstantiable]?.first else {
-				// A place outside the cycle whose type no member shares is a function of its own. Where a call closes a cycle on it
-				// from beneath a declaration between of a label its tree reads (a lazy `model` built beneath `First` and again
-				// beneath the `Second` its own tree builds, which declares `theme`), it takes that label, as today's tree's
-				// function for it does, and its place and each call pass their own nearest declaration
-				// (`twoWaysParameters(of:)`, which a call that closes on it passes too).
-				return labelsDeclaredBetween[Int(variant)].isEmpty && !makesMatesAgainOutsideTheCycle(variant) ? [] : twoWaysParameters(of: variant)
-			}
-			return twoWaysParameters(of: firstMember)
-		}
 		// A place outside the cycle that a call closes a cycle on takes the parameters of its type's one function, the first
 		// member's, while today's function for it takes each label a place between declares that its tree reads
 		// (`cycleParameters(of:)`). Where that member's function takes no such label, as where every call closes on the place
@@ -3885,7 +3909,7 @@ struct NodeRecords: Sendable {
 				rebindingCalls: try rebindingCalls(of: variant),
 				rebindingCallsTakingNoLevel: parentByVariant[variant].flatMap { receivedFunctionsTakingNoLevelByBody[$0] } ?? [],
 				callCycleArguments: (isBuiltTwoWays
-					? Self.cycleArguments(of: entryParameters, lazilyInstantiatedInstanceProperties: answeringDeclarations.lazilyInstantiatedInstanceProperties(readBy: variant))
+					? Self.cycleArguments(of: entryParameters, lazilyInstantiatedInstanceProperties: instancePropertiesAtTwoWaysCall[Int(variant)])
 					: receivedFunction == nil ? callArguments : []).filter { $0.label != ownLabel } + structsTaken.map(Self.structRead),
 				instanceProperties: instancePropertiesInFunction[Int(variant)],
 				receivedFunction: receivedFunction,
@@ -4117,7 +4141,7 @@ struct NodeRecords: Sendable {
 			isExtension: instantiable.declarationType.isExtension,
 			closedOnFunctionName: ScopeGenerator.functionName(toBuildPropertyNamed: property.label),
 			forwardedProperties: instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property).sorted(),
-			cycleArguments: cycleArguments,
+			cycleArguments: cycleArguments.map { passingNil(ofLabelBeingBuilt: property, for: $0) },
 		)
 		closer.targetVariant = index
 		// A mock's function on a cycle is handed its overrides and the places entered, as a call that closes the cycle on

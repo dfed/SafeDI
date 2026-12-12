@@ -115,6 +115,7 @@ extension TypeKeyLayout {
 	mutating func computeOutcomes() {
 		rootStatementsCapturedByVariant = rootStatementsCapturedByVariants()
 		outcomes = [[String: ReadOutcome]](repeatedly: [String: ReadOutcome](), count: membersByClass.count)
+		labelsPassedAsInstanceOfWrapper = Array(repeatedly: Set<String>(), count: membersByClass.count)
 		for owner in membersByClass.indices.dropFirst() {
 			guard let variant = membersByClass[owner].first(where: { variantBodies.contains($0) }) else { continue }
 			for label in reads[membersByClass[owner][0]] {
@@ -170,11 +171,16 @@ extension TypeKeyLayout {
 				// but are one to the type key (an outer and an inner place of one class each declaring it), is passed: a capture
 				// would read one of them at every call.
 				let callsPassApartCycleParameter = values.contains(where: { $0 != values[0] }) && membersByClass[owner].contains(where: { bodies[$0].cycleParameterLabels.contains(label) })
+				// A label a member's function takes by value where the calls pass a lazy wrapper's instance is passed, as today's
+				// function takes it: a capture would read the wrapper itself later, from inside any `@Sendable` function of the
+				// body too.
+				let callsPassInstanceOfWrapper = declarations.first.map { takesInstance(ofWrapperDeclaredAt: $0, as: label, inClass: owner) } ?? false
 				let outcome: ReadOutcome = if declarations.allSatisfy({ $0 == .none }) {
 					.none
 				} else if let first = declarations.first,
 				          declarations.allSatisfy({ $0 == first }),
 				          !callsPassApartCycleParameter,
+				          !callsPassInstanceOfWrapper,
 				          declarationSites(ofClass: owner).allSatisfy({ typeLookUp(label, inClass: $0.owner, before: $0.index) == first })
 				{
 					.captured(first)
@@ -182,7 +188,33 @@ extension TypeKeyLayout {
 					.passed
 				}
 				outcomes[owner][label] = outcome
+				if callsPassInstanceOfWrapper {
+					labelsPassedAsInstanceOfWrapper[owner].insert(label)
+				}
 			}
+		}
+	}
+
+	/// Whether a member of `owner` takes `label` as a cycle parameter by value where `declaration` binds a lazy wrapper.
+	func takesInstance(ofWrapperDeclaredAt declaration: TypeDeclaration, as label: String, inClass owner: Int) -> Bool {
+		guard case let .statement(declaringOwner, index) = declaration else { return false }
+		let declared: Property? = switch statements(ofClass: declaringOwner)[index] {
+		case let .built(body): bodies[body].record?.property
+		case let .inline(record): record.property
+		case let .closer(record, _): record.property
+		case let .alias(record), let .function(record, _): record.property
+		}
+		guard declared?.propertyType.isLazilyInstantiated == true, declared?.propertyType.isSendable == false else { return false }
+		return membersByClass[owner].contains { member in
+			bodies[member].cycleParameters.contains { $0.label == label && !$0.asUnwrappedProperty.propertyType.isLazilyInstantiated }
+				&& bodies[member].statements.contains { statement in
+					let (property, cycleArguments): (Property?, [PlaceRead]) = switch statement {
+					case let .built(body): (bodies[body].record?.property, bodies[body].record?.callCycleArguments ?? [])
+					case let .closer(record, _): (record.property, record.cycleArguments)
+					case .inline, .alias, .function: (nil, [])
+					}
+					return property.map { !$0.propertyType.isConstant && $0.propertyType.isSendable } == true && cycleArguments.contains { $0.label == label }
+				}
 		}
 	}
 
@@ -377,7 +409,7 @@ extension TypeKeyLayout {
 							: parameter.typeDescription
 						changed = changed || parameterTypes[owner][label]?.asSource != taken.asSource
 						parameterTypes[owner][label] = taken
-					} else if let cycleParameterType = cycleParameterTypesReadAsText[owner][label] {
+					} else if let cycleParameterType = cycleParameterTypesReadAsText[owner][label] ?? (labelsPassedAsInstanceOfWrapper[owner].contains(label) ? bodies[membersByClass[owner][0]].cycleParameters.first(where: { $0.label == label })?.typeDescription : nil) {
 						// Each call passes the value or its wrapper's instance (`spelledArgument(_:passing:to:)`).
 						changed = changed || parameterTypes[owner][label]?.asSource != cycleParameterType.asSource
 						parameterTypes[owner][label] = cycleParameterType

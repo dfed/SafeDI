@@ -504,6 +504,9 @@ struct TypeKeyLayout {
 	var nestsEveryFunctionAsThePathKeyDoes = false
 	var loopMembersDeclaredAsThePathKeyDoes = [Int]()
 	var outcomes = [[String: ReadOutcome]]()
+	/// The labels each class passes because a member's function takes by value the instance of a lazy wrapper its calls
+	/// declare, which a `@Sendable` builder of its body hands on (`computeOutcomes`): the function takes the value.
+	var labelsPassedAsInstanceOfWrapper = [Set<String>]()
 	/// For each variant body of the per-type plan, the labels of its cycle parameters that every call passes one
 	/// statement of the root's body, by that statement's position: its function captures the statement, as today's does
 	/// (`rootStatementsCapturedByVariants()`).
