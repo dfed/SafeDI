@@ -1224,6 +1224,10 @@ struct NodeRecords: Sendable {
 		// one function, so such a closer can call it where `closedOnFromSendableFunction` (handed only down the walk) never
 		// reaches: that variant's function is `@Sendable` too.
 		var closedOnBySendableCloser = Set<VariantID>()
+		// The types the walk builds a place of in a `@Sendable` function. Such a type's one function is `@Sendable` already, so a
+		// `@Sendable` closer that closes on another place of the type marks nothing: marking that place would put it in a class
+		// apart from the place built in the `@Sendable` function, whose reads it shares.
+		var typesBuiltInSendableFunction = Set<TypeDescription>()
 		var postOrder = [VariantID]()
 		var isWalked = [Bool](repeating: false, count: world.variantCount)
 		var variantsClosedOn = [Set<VariantID>](repeating: [], count: world.variantCount)
@@ -1538,6 +1542,9 @@ struct NodeRecords: Sendable {
 				guard let parent = stack.indices.last else { continue }
 				isWalked[Int(top.variant)] = true
 				postOrder.append(top.variant)
+				if Self.buildsInSendableFunction(world.declaration(of: top.variant), in: world) {
+					typesBuiltInSendableFunction.insert(world.scope(of: world.declaration(of: top.variant)).instantiable.concreteInstantiable)
+				}
 				var closedOn = top.variantsClosedOn
 				closedOn.remove(top.variant)
 				variantsClosedOn[Int(top.variant)] = closedOn
@@ -3967,7 +3974,7 @@ struct NodeRecords: Sendable {
 			// refers to it from a `@Sendable` function; such a function holds every reference its tree makes to the
 			// functions enclosing it, which must then be `@Sendable` too.
 			var fromSendableFunction = body.closedOnFromSendableFunction
-			let isMadeSendable = fromSendableFunction.contains(variant) || closedOnBySendableCloser.contains(variant)
+			let isMadeSendable = fromSendableFunction.contains(variant) || closedOnBySendableCloser.contains(variant) && !typesBuiltInSendableFunction.contains(world.scope(of: declaration).instantiable.concreteInstantiable)
 			if isMadeSendable || Self.buildsInSendableFunction(declaration, in: world) {
 				fromSendableFunction.formUnion(body.closedOn)
 			}

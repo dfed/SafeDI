@@ -10621,9 +10621,15 @@ enum GraphFuzzerGenerator {
 				append("WrapLeaf", [])
 			case 2:
 				// Row 240 (306002): `WrapT2`'s `Sendable` lazy `WrapT3` closes on the root's from inside the `@Sendable`
-				// function of `WrapT1`'s `SendableInstantiator`, which already holds it.
+				// function of `WrapT1`'s `SendableInstantiator`, which already holds it, or through plain functions only.
 				append("WrapRoot", isRoot: true, [property("@Instantiated", "wrapV1", name("WrapT3")), property("@Instantiated", "wrapV2Builder", "Instantiator<\(name("WrapT1"))>")])
-				append("WrapT1", isActor: true, [property("@Received(onlyIfAvailable: true)", "wrapV1", "\(name("WrapT3"))?"), property("@Instantiated", "wrapT2Builder", "SendableInstantiator<\(name("WrapT2"))>")])
+				// Half the time `WrapT1` is a class whose builder of `WrapT2` is plain, so the closer closes on the root's place through
+				// plain functions only, while `WrapT2`'s builder of `WrapT3` makes `WrapT3`'s one function `@Sendable` already.
+				if sendableWrapCloserRandom.percentChance(50) {
+					append("WrapT1", isActor: true, [property("@Received(onlyIfAvailable: true)", "wrapV1", "\(name("WrapT3"))?"), property("@Instantiated", "wrapT2Builder", "SendableInstantiator<\(name("WrapT2"))>")])
+				} else {
+					append("WrapT1", [property("@Received(onlyIfAvailable: true)", "wrapV1", "\(name("WrapT3"))?"), property("@Instantiated", "wrapT2Builder", "Instantiator<\(name("WrapT2"))>")])
+				}
 				append("WrapT2", [property("@Instantiated", "wrapV1", "SendableLazilyInstantiated<\(name("WrapT3"))>"), property("@Instantiated", "wrapV1Builder", "SendableInstantiator<\(name("WrapT3"))>")])
 				append("WrapT3", [property("@Instantiated", "wrapV2Builder", "Instantiator<\(name("WrapT1"))>")])
 			default:
