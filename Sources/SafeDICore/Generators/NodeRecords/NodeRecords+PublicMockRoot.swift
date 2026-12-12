@@ -180,9 +180,19 @@ extension NodeRecords {
 		// mock's `SafeDIOverrides` or a closure that builds the called type (`publicMockCallClaim(of:in:filledCalls:)`).
 		guard world.mockRootNames.publicMock != nil, case let .built(built) = record, built.isSendable, world.scope(of: declaration).publicMockCall == nil, isOverriddenByConfiguration(declaration, in: world), !publicMockRootPassesPlaceUp(through: declaration, in: world) else { return nil }
 		let field = mockConfigurationField(named: built.property.label)
-		return publicMockSendableLocals(of: declaration, labeled: built.property.label, in: world).map { local, member in
+		let memberBindings = publicMockSendableLocals(of: declaration, labeled: built.property.label, in: world).map { local, member in
 			mockOverridesBinding(of: local, to: .member(member, of: field))
 		}
+		// A node that builds a child with an override of its own reads that child's override from its configuration, which
+		// its function takes whole: where the configuration is of the `Sendable` form, the body binds it to the local the
+		// function is handed, as an internal mock's does (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`),
+		// so the `@Sendable` function reads nothing from the body around it.
+		guard world.mockRootNames.sendableConfigurationTypeNames.contains(world.scope(of: declaration).instantiable.concreteInstantiable.asSource) else { return memberBindings }
+		let configurationLocals = built.passedArguments.compactMap { argument -> PlaceRead? in
+			guard argument.parameterName == ReservedName.mockOverridesParameterName, case let .read(local) = argument.value, case .binding = local.source else { return nil }
+			return local
+		}
+		return memberBindings + configurationLocals.map { mockOverridesBinding(of: $0, to: field) }
 	}
 
 	/// The value of the field `argument` of a public mock's configuration that `local` holds (`publicMockSendableLocals(of:labeled:in:)`),

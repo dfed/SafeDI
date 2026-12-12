@@ -23,10 +23,10 @@ import SafeDICore
 import Testing
 @testable import SafeDIToolTestSupport
 
-/// The base corpus's draw of an actor that holds a plain builder and is built inside a `@Sendable` builder function, on
-/// the only path to it (`addingActorHoldingPlainBuilderBeneathSendableBuilder`). `SentHost`'s mock reads the plain
-/// builder's override into a local `SentStore`'s body binds, inside the `@Sendable` function; a mock that refuses every
-/// wrapper sent to an actor beneath such a function refuses `SentHost`, which 2.4.5 lays out. The corpora draw no
+/// The base corpus's draw of an actor that holds a plain builder and is built inside a `@Sendable` builder function, and
+/// sometimes outside it too (`addingActorHoldingPlainBuilderBeneathSendableBuilder`). `SentHost`'s mock reads the plain
+/// builder's override into a local each body that builds it binds, inside the `@Sendable` function too; a mock that
+/// refuses a wrapper sent to an actor beneath such a function refuses `SentHost`, which 2.4.5 lays out. The corpora draw no
 /// `SentHost` (`drawsActorHoldingPlainBuilderBeneathSendableBuilder`), so these tests switch the draw on.
 struct SafeDIToolGraphFuzzerActorHoldingPlainBuilderDrawTests {
 	@Test
@@ -49,6 +49,26 @@ struct SafeDIToolGraphFuzzerActorHoldingPlainBuilderDrawTests {
 		// wrapper sent to an actor beneath a `@Sendable` builder function refuses `SentHost`, and the generation throws.
 		let fixture = GraphFuzzerGenerator.$drawsActorHoldingPlainBuilderBeneathSendableBuilder.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
 		#expect(fixture.swiftFileContent.joined(separator: "\n").contains("S\(seed)_SentHost"))
+		var files = [String: String]()
+		for (index, content) in fixture.swiftFileContent.enumerated() {
+			files[String(format: "F%03d.swift", index)] = content
+		}
+		var filesToDelete = [URL]()
+		defer { for file in filesToDelete {
+			try? FileManager.default.removeItem(at: file)
+		} }
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles?.values.contains { $0.contains("extension S\(seed)_SentHost") } == true)
+	}
+
+	@Test(arguments: [UInt64(19), 230, 272, 317, 474, 587, 824, 881])
+	func generate_acceptsSentHostAndCompiles_whenSentHostAlsoBuildsActorOutsideSendableBuilder(seed: UInt64) async throws {
+		// `SentHost` builds `SentStore` by value too, so the plain builder `SentStore` holds has a parent outside the
+		// `@Sendable` builder function, whose body binds the builder's override of its own overrides. A mock that refuses a
+		// wrapper sent to an actor with a parent outside such a function refuses `SentHost`, and the generation throws.
+		let fixture = GraphFuzzerGenerator.$drawsActorHoldingPlainBuilderBeneathSendableBuilder.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
+		let source = fixture.swiftFileContent.joined(separator: "\n")
+		#expect(source.contains("let sentStore: S\(seed)_SentStore"))
 		var files = [String: String]()
 		for (index, content) in fixture.swiftFileContent.enumerated() {
 			files[String(format: "F%03d.swift", index)] = content

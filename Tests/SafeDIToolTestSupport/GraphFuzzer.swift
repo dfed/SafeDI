@@ -10581,12 +10581,14 @@ enum GraphFuzzerGenerator {
 		// MARK: An actor that holds a plain builder beneath a `@Sendable` builder function
 
 		/// The base corpus's draw of an actor that holds a plain builder (an `Instantiator` or a `LazilyInstantiated`) and is
-		/// built inside a `@Sendable` builder function, on the only path to it. `SentHost` (`generateMock: true`) builds,
-		/// through a `SendableInstantiator` or a `SendableLazilyInstantiated`, either `SentStore`, an actor, or `SentPanel`,
-		/// which builds `SentStore` by value. `SentStore` builds `SentItem` through its plain builder; `SentItem` may take
-		/// `count: Int = 3`, and may build `SentLeaf` by value, which may take `name: String = "leaf"`. The mock reads the
-		/// plain builder's override into a local `SentStore`'s body binds, inside the `@Sendable` function; a mock that
-		/// refuses every wrapper sent to an actor beneath such a function refuses `SentHost`, which 2.4.5 lays out.
+		/// built inside a `@Sendable` builder function. `SentHost` (`generateMock: true`) builds, through a
+		/// `SendableInstantiator` or a `SendableLazilyInstantiated`, either `SentStore`, an actor, or `SentPanel`, which
+		/// builds `SentStore` by value, and may build `SentStore` by value too, a second path outside the function.
+		/// `SentStore` builds `SentItem` through its plain builder; `SentItem` may take `count: Int = 3`, and may build
+		/// `SentLeaf`, by value or through a `SendableInstantiator`, which may take `name: String = "leaf"`. Each body that
+		/// builds the plain builder reads its override into a local it binds of its own overrides, inside the `@Sendable`
+		/// function too; a mock that refuses a wrapper sent to an actor beneath such a function refuses `SentHost`, and one
+		/// whose second body reads the first's local hands the builder `nil`, where 2.4.5 lays it out with its override.
 		/// `sentActorBuilderRandom` draws only for this pass, after every other, and only in the base corpus.
 		private mutating func addingActorHoldingPlainBuilderBeneathSendableBuilder(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
 			guard features.isEmpty, sendability == .mixed, sentActorBuilderRandom.percentChance(10), GraphFuzzerGenerator.drawsActorHoldingPlainBuilderBeneathSendableBuilder else { return declarations }
@@ -10609,17 +10611,27 @@ enum GraphFuzzerGenerator {
 			let itemTakesDefault = sentActorBuilderRandom.percentChance(50)
 			let itemBuildsLeaf = sentActorBuilderRandom.percentChance(50)
 			let leafTakesDefault = sentActorBuilderRandom.percentChance(50)
+			// Drawn after the choices above, so a graph drawn before these two were drawn the same.
+			let hostBuildsStoreOutsideSendableBuilder = sentActorBuilderRandom.percentChance(50)
+			let leafBuiltInSendableBuilder = sentActorBuilderRandom.percentChance(50)
+			// A second path to `SentStore`, outside the `@Sendable` builder function: the host builds it by value too, and the
+			// plain builder `SentStore` holds is built by a body outside the function as well as by one inside it.
+			let storeOutsideSendableBuilder = hostBuildsStoreOutsideSendableBuilder ? [PropertyDeclaration(attribute: "@Instantiated", label: "sentStore", type: name("SentStore"))] : []
 			if storeBeneathPanel {
-				declarations.append(declaration("SentHost", arguments: ["generateMock: true"], [PropertyDeclaration(attribute: "@Instantiated", label: "sentPanelBuilder", type: "\(sendableWrapper)<\(name("SentPanel"))>")]))
+				declarations.append(declaration("SentHost", arguments: ["generateMock: true"], [PropertyDeclaration(attribute: "@Instantiated", label: "sentPanelBuilder", type: "\(sendableWrapper)<\(name("SentPanel"))>")] + storeOutsideSendableBuilder))
 				declarations.append(declaration("SentPanel", [PropertyDeclaration(attribute: "@Instantiated", label: "sentStore", type: name("SentStore"))]))
 			} else {
-				declarations.append(declaration("SentHost", arguments: ["generateMock: true"], [PropertyDeclaration(attribute: "@Instantiated", label: "sentStoreBuilder", type: "\(sendableWrapper)<\(name("SentStore"))>")]))
+				declarations.append(declaration("SentHost", arguments: ["generateMock: true"], [PropertyDeclaration(attribute: "@Instantiated", label: "sentStoreBuilder", type: "\(sendableWrapper)<\(name("SentStore"))>")] + storeOutsideSendableBuilder))
 			}
 			var store = declaration("SentStore", [PropertyDeclaration(attribute: "@Instantiated", label: "sentItemBuilder", type: "\(plainWrapper)<\(name("SentItem"))>")])
 			store.isActor = true
 			store.additionalConformances = []
 			declarations.append(store)
-			var item = declaration("SentItem", itemBuildsLeaf ? [PropertyDeclaration(attribute: "@Instantiated", label: "sentLeaf", type: name("SentLeaf"))] : [])
+			// `SentLeaf` built in a `@Sendable` builder function of its own, beneath the plain builder the actor is sent.
+			let leaf = leafBuiltInSendableBuilder
+				? PropertyDeclaration(attribute: "@Instantiated", label: "sentLeafBuilder", type: "SendableInstantiator<\(name("SentLeaf"))>")
+				: PropertyDeclaration(attribute: "@Instantiated", label: "sentLeaf", type: name("SentLeaf"))
+			var item = declaration("SentItem", itemBuildsLeaf ? [leaf] : [])
 			if itemTakesDefault {
 				item.defaultValuedParameters = [ParameterDeclaration(name: "count", type: "Int", defaultValue: "3")]
 			}
