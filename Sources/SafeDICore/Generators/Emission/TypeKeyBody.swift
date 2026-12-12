@@ -487,9 +487,6 @@ struct TypeKeyLayout {
 	/// The `_received` functions' classes declared where every function is only because such a function calls them
 	/// (`callingFunctionClassesCalledFromFunctionsDeclaredWhereEveryFunctionIs()`), set by `computePlacement`.
 	var callingFunctionClassesDeclaredForTheirCallers = Set<Int>()
-	/// The `_received` functions' classes declared where every function is because a function placed outside the body
-	/// their statement is in calls them (`callingFunctionClassesOutOfSight()`), found by one placement and kept by the next.
-	var callingFunctionClassesOutOfSightOfCallers = Set<Int>()
 	/// Where each class's function is declared: the class whose body declares it (0 for the root's), the index of the
 	/// statement it is declared before, and the depth of that body.
 	var placementOwner = [Int]()

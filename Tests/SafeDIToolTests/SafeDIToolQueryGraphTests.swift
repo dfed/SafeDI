@@ -3995,7 +3995,7 @@ struct SafeDIToolQueryGraphTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func graph_countsEdgesNotPaths_whenScreensOpenScreensOfTheNextLayer() async throws {
 		// Layers of four screens, each holding instantiators of three screens of the next layer and receiving `service`,
 		// under a root that declares `service` and builds the first layer, so the last layer is reached along
@@ -4009,15 +4009,15 @@ struct SafeDIToolQueryGraphTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func graph_countsEachDeclarationOnce_whenParentsDeclaringLabelShareChainThatReceivesIt() async throws {
 		// k parents under the root each declare `theme` and build the first of a chain of n links, whose last receives
 		// `theme`. The fold visits each of the 3k + n - 1 edges once and judges the k declarations at the reader, 4k + n - 1
 		// in all: the links share the first link's set of k declarations rather than copying it, which would move n × k.
 		var visits = [Int]()
 		for (parentCount, linkCount) in [(4, 8), (8, 16)] {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				var types = [Self.fixtureType(named: "Theme", properties: [])]
 				types.append(Self.fixtureType(named: "Root", isRoot: true, properties: (0..<parentCount).map { FixtureProperty("@Instantiated", "parent\($0)", "Parent\($0)") }))
 				for parent in 0..<parentCount {
@@ -4033,9 +4033,8 @@ struct SafeDIToolQueryGraphTests: ~Copyable {
 				}
 				_ = try await graph(of: ["Chain.swift": types.joined(separator: "\n\n")])
 			}
-			continuation.finish()
 			var visitsOfThisSize = 0
-			for await work in stream where work.step == .findingReceivedValueSupplies {
+			for work in workTotals.recorded where work.step == .findingReceivedValueSupplies {
 				visitsOfThisSize += work.elementCount
 			}
 			visits.append(visitsOfThisSize)
@@ -4538,7 +4537,7 @@ struct SafeDIToolQueryGraphTests: ~Copyable {
 
 	/// The work of the fold that reads the value each receive is handed (`GenerationWork.Step.findingReceivedValueSupplies`)
 	/// as `query graph` exports `graphOfLayersOfScreens`, at four and at six layers.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func supplyVisitsInLayersOfScreens(
 		rootDeclarations: [FixtureProperty] = [FixtureProperty("@Instantiated", "service", "Service")],
 		screenDeclarations: (_ layer: Int, _ position: Int) -> [FixtureProperty] = { _, _ in [FixtureProperty("@Received", "service", "Service")] },
@@ -4546,13 +4545,12 @@ struct SafeDIToolQueryGraphTests: ~Copyable {
 	) async throws -> [Int] {
 		var visitsByLayerCount = [Int]()
 		for layerCount in [4, 6] {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await graphOfLayersOfScreens(layerCount: layerCount, rootDeclarations: rootDeclarations, screenDeclarations: screenDeclarations, otherTypes: otherTypes)
 			}
-			continuation.finish()
 			var visits = 0
-			for await work in stream where work.step == .findingReceivedValueSupplies {
+			for work in workTotals.recorded where work.step == .findingReceivedValueSupplies {
 				visits += work.elementCount
 			}
 			visitsByLayerCount.append(visits)

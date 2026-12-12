@@ -433,6 +433,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// leaves, and each reaches every leaf, so the work grows by the number of walks for each leaf added, as linearly as
 	/// the world does.
 	@Test(arguments: [1, 4, 16])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_walksWorldOncePerLeftOutMemberAsked_whenLevelLeavesOutMemberOfLoopWhoseHomeIsMockRoot(leafCount: Int) async throws {
 		let leaves = (0..<leafCount).map { "Leaf\($0)" }
 		var fixture = [
@@ -480,15 +481,14 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			"""
 		}
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workLog = GenerationWorkLog(of: [.findingMockLoopLevelsBeneathEveryPlace])
 		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await GenerationWork.$observer.withValue(workLog.observer) {
 				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 			}
 		}
-		continuation.finish()
 		var walks = [Int]()
-		for await counted in stream where counted.step == .findingMockLoopLevelsBeneathEveryPlace {
+		for counted in workLog.recorded where counted.step == .findingMockLoopLevelsBeneathEveryPlace {
 			walks.append(counted.elementCount)
 		}
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
@@ -7330,6 +7330,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// A mock root's world with no loop of builders asks no node's parents whether a sibling makes it again
 	/// (`NodeRecords.isMockLoopMember(_:in:)`), however many children the root builds; one with a loop asks.
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsNoLoopMembersByWalkingParents_whenWorldHasNoLoopOfBuilders() async throws {
 		let children = (0..<20).map { "Child\($0)" }
 		let root = """
@@ -9757,16 +9758,16 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// root of the run.
 	/// The nodes `generate` asks of whether a sibling makes them again (`GenerationWork.Step.findingMockLoopMembers`),
 	/// laying out mock roots from node records.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private static func loopMembersFoundByWalkingParents(fixture: [String], filesToDelete: inout [URL]) async throws -> Int {
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		_ = try await layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 			}
 		}
-		continuation.finish()
 		var found = 0
-		for await counted in stream where counted.step == .findingMockLoopMembers {
+		for counted in workTotals.recorded where counted.step == .findingMockLoopMembers {
 			found += counted.elementCount
 		}
 		return found

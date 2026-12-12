@@ -37,6 +37,8 @@ struct SeamHolePathPlace: Hashable {
 /// the hole's value along it: its place is made of the variant's record, whose functions the tree re-enters there.
 struct PlaceOnPath {
 	let place: GeneratedCode
+	/// The record `place` is made of, before it is resolved for its first parent's body, which a body that hands other
+	/// overrides resolves to its own (`NodeRecords.mockPlace`).
 	let record: PlaceRecord?
 	/// Whether every hole the path leads to is at a site the signature holds, so that the place's record binds what the
 	/// path's tree binds.
