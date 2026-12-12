@@ -40,7 +40,7 @@ struct SafeDIToolGraphFuzzerOwnDeclarationDrawTests {
 			let shape = source.contains("_OwnWorker") ? "worker" : source.contains("_OwnArchive") ? "archive" : source.contains("_OwnCache") ? "cache" : "panel"
 			drawnByShape[shape, default: 0] += 1
 		}
-		#expect(drawnByShape == ["archive": -1, "cache": -1, "panel": 45, "worker": 46])
+		#expect(drawnByShape == ["archive": 34, "cache": 8, "panel": 45, "worker": 46])
 	}
 
 	@Test(arguments: [UInt64(0), 114, 346, 565, 587, 598])
