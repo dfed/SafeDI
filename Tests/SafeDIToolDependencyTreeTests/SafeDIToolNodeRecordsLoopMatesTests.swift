@@ -253,7 +253,57 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		let fixtureFiles = ["Root.swift": Self.builderSharedByTwoRootBuildersFixture]
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let generatedFiles = try #require(output.generatedFiles)
-		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + Self.builderSharedByTwoRootBuildersText)
+		// The root’s body laid out again with each function nested where the path key nests it: one function for both builders.
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_t1Builder(t3: T3) -> T5 {
+		            func __safeDI_t4Builder(t3: T3) -> T4 {
+		                let t6Builder = Instantiator<T6> {
+		                    __safeDI_t6Builder(t5: $0)
+		                }
+		                let t3Alias: T3 = t3 // Declared as T4.t3Alias
+		                return T4(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
+		            }
+		            let t4Builder = Instantiator<T4> {
+		                __safeDI_t4Builder(t3: $0)
+		            }
+		            func __safeDI_t6Builder(t5: T5?) -> T6 {
+		                let t4Builder = Instantiator<T4> {
+		                    __safeDI_t4Builder(t3: $0)
+		                }
+		                func __safeDI_t3Builder() -> T3 {
+		                    T3()
+		                }
+		                let t3Builder = Instantiator<T3>(__safeDI_t3Builder)
+		                let t3Alias: T3? = t3 // Declared as T6.t3Alias
+		                return T6(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
+		            }
+		            let t6Builder = Instantiator<T6> {
+		                __safeDI_t6Builder(t5: $0)
+		            }
+		            return T5(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
+		        }
+		        let t1Builder = Instantiator<T5> {
+		            __safeDI_t1Builder(t3: $0)
+		        }
+		        let t5Builder = Instantiator<T5> {
+		            __safeDI_t1Builder(t3: $0)
+		        }
+		        self.init(t1Builder: t1Builder, t5Builder: t5Builder)
+		    }
+		}
+		""")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares compiled values only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsTheValuesOf245_whenTwoRootBuildersShareOneLoopFunction() async throws {
+		// The root laid out again, nested, builds every value 2.4.5’s tree builds, though it writes one function where
+		// 2.4.5 writes one for each builder.
+		let fixtureFiles = ["Root.swift": Self.builderSharedByTwoRootBuildersFixture]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let generatedFiles = try #require(output.generatedFiles)
 		let comparison = try await DifferentialValueOracle.compare(
 			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
 			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": generatedFileHeader + Self.builderSharedByTwoRootBuildersTreeText]) { $1 }),
@@ -266,10 +316,9 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		for difference in comparison.differences {
-			Issue.record("The records' code builds other values than 2.4.5's for \(difference)\n\(comparison.report)")
+		let compared = try #require(comparison)
+		for difference in compared.differences {
+			Issue.record("The records' code builds other values than 2.4.5's for \(difference)\n\(compared.report)")
 		}
 	}
 
@@ -296,7 +345,8 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		#expect(layouts == 1)
 		// `Root` is generated, not refused: `executeSafeDIToolTest` throws on a refusal.
 		let generatedFiles = try #require(output.generatedFiles)
-		#expect(generatedFiles["Root+SafeDI.swift"]?.components(separatedBy: "func __safeDI_t1Builder").count == pairCount + 1)
+		// Each pair’s two builders call one function, `__safeDI_t1BuilderN`.
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + Self.builderPairsSharingLoopFunctionsText(pairCount: pairCount))
 		#expect(generatedFiles["Other+SafeDI.swift"] == generatedFileHeader + """
 		extension Other {
 		    public convenience init() {
@@ -1366,48 +1416,6 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	}
 	"""
 
-	/// The root’s body laid out again with each function nested where the path key nests it: one function for both builders.
-	private static let builderSharedByTwoRootBuildersText = """
-	extension Root {
-	    public convenience init() {
-	        func __safeDI_t1Builder(t3: T3) -> T5 {
-	            func __safeDI_t4Builder(t3: T3) -> T4 {
-	                let t6Builder = Instantiator<T6> {
-	                    __safeDI_t6Builder(t5: $0)
-	                }
-	                let t3Alias: T3 = t3 // Declared as T4.t3Alias
-	                return T4(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
-	            }
-	            let t4Builder = Instantiator<T4> {
-	                __safeDI_t4Builder(t3: $0)
-	            }
-	            func __safeDI_t6Builder(t5: T5?) -> T6 {
-	                let t4Builder = Instantiator<T4> {
-	                    __safeDI_t4Builder(t3: $0)
-	                }
-	                func __safeDI_t3Builder() -> T3 {
-	                    T3()
-	                }
-	                let t3Builder = Instantiator<T3>(__safeDI_t3Builder)
-	                let t3Alias: T3? = t3 // Declared as T6.t3Alias
-	                return T6(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
-	            }
-	            let t6Builder = Instantiator<T6> {
-	                __safeDI_t6Builder(t5: $0)
-	            }
-	            return T5(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
-	        }
-	        let t1Builder = Instantiator<T5> {
-	            __safeDI_t1Builder(t3: $0)
-	        }
-	        let t5Builder = Instantiator<T5> {
-	            __safeDI_t1Builder(t3: $0)
-	        }
-	        self.init(t1Builder: t1Builder, t5Builder: t5Builder)
-	    }
-	}
-	"""
-
 	/// What 2.4.5 wrote for `builderSharedByTwoRootBuildersFixture`: a function for each builder.
 	private static let builderSharedByTwoRootBuildersTreeText = """
 	extension Root {
@@ -1476,6 +1484,376 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	    }
 	}
 	"""
+
+	/// What `builderPairsSharingLoopFunctions(pairCount:)` generates for `Root`: each pair's builders call one function.
+	private static func builderPairsSharingLoopFunctionsText(pairCount: Int) -> String {
+		switch pairCount {
+		case 1:
+			"""
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_t1Builder1(t3: T3x1) -> T5x1 {
+			            func __safeDI_t4Builder(t3: T3x1) -> T4x1 {
+			                let t6Builder = Instantiator<T6x1> {
+			                    __safeDI_t6Builder(t5: $0)
+			                }
+			                let t3Alias: T3x1 = t3 // Declared as T4x1.t3Alias
+			                return T4x1(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
+			            }
+			            let t4Builder = Instantiator<T4x1> {
+			                __safeDI_t4Builder(t3: $0)
+			            }
+			            func __safeDI_t6Builder(t5: T5x1?) -> T6x1 {
+			                let t4Builder = Instantiator<T4x1> {
+			                    __safeDI_t4Builder(t3: $0)
+			                }
+			                func __safeDI_t3Builder() -> T3x1 {
+			                    T3x1()
+			                }
+			                let t3Builder = Instantiator<T3x1>(__safeDI_t3Builder)
+			                let t3Alias: T3x1? = t3 // Declared as T6x1.t3Alias
+			                return T6x1(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
+			            }
+			            let t6Builder = Instantiator<T6x1> {
+			                __safeDI_t6Builder(t5: $0)
+			            }
+			            return T5x1(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
+			        }
+			        let t1Builder1 = Instantiator<T5x1> {
+			            __safeDI_t1Builder1(t3: $0)
+			        }
+			        let t5Builder1 = Instantiator<T5x1> {
+			            __safeDI_t1Builder1(t3: $0)
+			        }
+			        self.init(t1Builder1: t1Builder1, t5Builder1: t5Builder1)
+			    }
+			}
+			"""
+		case 2:
+			"""
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_t1Builder1(t3: T3x1) -> T5x1 {
+			            func __safeDI_t4Builder(t3: T3x1) -> T4x1 {
+			                let t6Builder = Instantiator<T6x1> {
+			                    __safeDI_t6Builder(t5: $0)
+			                }
+			                let t3Alias: T3x1 = t3 // Declared as T4x1.t3Alias
+			                return T4x1(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
+			            }
+			            let t4Builder = Instantiator<T4x1> {
+			                __safeDI_t4Builder(t3: $0)
+			            }
+			            func __safeDI_t6Builder(t5: T5x1?) -> T6x1 {
+			                let t4Builder = Instantiator<T4x1> {
+			                    __safeDI_t4Builder(t3: $0)
+			                }
+			                func __safeDI_t3Builder() -> T3x1 {
+			                    T3x1()
+			                }
+			                let t3Builder = Instantiator<T3x1>(__safeDI_t3Builder)
+			                let t3Alias: T3x1? = t3 // Declared as T6x1.t3Alias
+			                return T6x1(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
+			            }
+			            let t6Builder = Instantiator<T6x1> {
+			                __safeDI_t6Builder(t5: $0)
+			            }
+			            return T5x1(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
+			        }
+			        let t1Builder1 = Instantiator<T5x1> {
+			            __safeDI_t1Builder1(t3: $0)
+			        }
+			        let t5Builder1 = Instantiator<T5x1> {
+			            __safeDI_t1Builder1(t3: $0)
+			        }
+			        func __safeDI_t1Builder2(t3: T3x2) -> T5x2 {
+			            func __safeDI_t4Builder(t3: T3x2) -> T4x2 {
+			                let t6Builder = Instantiator<T6x2> {
+			                    __safeDI_t6Builder(t5: $0)
+			                }
+			                let t3Alias: T3x2 = t3 // Declared as T4x2.t3Alias
+			                return T4x2(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
+			            }
+			            let t4Builder = Instantiator<T4x2> {
+			                __safeDI_t4Builder(t3: $0)
+			            }
+			            func __safeDI_t6Builder(t5: T5x2?) -> T6x2 {
+			                let t4Builder = Instantiator<T4x2> {
+			                    __safeDI_t4Builder(t3: $0)
+			                }
+			                func __safeDI_t3Builder() -> T3x2 {
+			                    T3x2()
+			                }
+			                let t3Builder = Instantiator<T3x2>(__safeDI_t3Builder)
+			                let t3Alias: T3x2? = t3 // Declared as T6x2.t3Alias
+			                return T6x2(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
+			            }
+			            let t6Builder = Instantiator<T6x2> {
+			                __safeDI_t6Builder(t5: $0)
+			            }
+			            return T5x2(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
+			        }
+			        let t1Builder2 = Instantiator<T5x2> {
+			            __safeDI_t1Builder2(t3: $0)
+			        }
+			        let t5Builder2 = Instantiator<T5x2> {
+			            __safeDI_t1Builder2(t3: $0)
+			        }
+			        self.init(t1Builder1: t1Builder1, t5Builder1: t5Builder1, t1Builder2: t1Builder2, t5Builder2: t5Builder2)
+			    }
+			}
+			"""
+		case 3:
+			"""
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_t1Builder1(t3: T3x1) -> T5x1 {
+			            func __safeDI_t4Builder(t3: T3x1) -> T4x1 {
+			                let t6Builder = Instantiator<T6x1> {
+			                    __safeDI_t6Builder(t5: $0)
+			                }
+			                let t3Alias: T3x1 = t3 // Declared as T4x1.t3Alias
+			                return T4x1(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
+			            }
+			            let t4Builder = Instantiator<T4x1> {
+			                __safeDI_t4Builder(t3: $0)
+			            }
+			            func __safeDI_t6Builder(t5: T5x1?) -> T6x1 {
+			                let t4Builder = Instantiator<T4x1> {
+			                    __safeDI_t4Builder(t3: $0)
+			                }
+			                func __safeDI_t3Builder() -> T3x1 {
+			                    T3x1()
+			                }
+			                let t3Builder = Instantiator<T3x1>(__safeDI_t3Builder)
+			                let t3Alias: T3x1? = t3 // Declared as T6x1.t3Alias
+			                return T6x1(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
+			            }
+			            let t6Builder = Instantiator<T6x1> {
+			                __safeDI_t6Builder(t5: $0)
+			            }
+			            return T5x1(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
+			        }
+			        let t1Builder1 = Instantiator<T5x1> {
+			            __safeDI_t1Builder1(t3: $0)
+			        }
+			        let t5Builder1 = Instantiator<T5x1> {
+			            __safeDI_t1Builder1(t3: $0)
+			        }
+			        func __safeDI_t1Builder2(t3: T3x2) -> T5x2 {
+			            func __safeDI_t4Builder(t3: T3x2) -> T4x2 {
+			                let t6Builder = Instantiator<T6x2> {
+			                    __safeDI_t6Builder(t5: $0)
+			                }
+			                let t3Alias: T3x2 = t3 // Declared as T4x2.t3Alias
+			                return T4x2(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
+			            }
+			            let t4Builder = Instantiator<T4x2> {
+			                __safeDI_t4Builder(t3: $0)
+			            }
+			            func __safeDI_t6Builder(t5: T5x2?) -> T6x2 {
+			                let t4Builder = Instantiator<T4x2> {
+			                    __safeDI_t4Builder(t3: $0)
+			                }
+			                func __safeDI_t3Builder() -> T3x2 {
+			                    T3x2()
+			                }
+			                let t3Builder = Instantiator<T3x2>(__safeDI_t3Builder)
+			                let t3Alias: T3x2? = t3 // Declared as T6x2.t3Alias
+			                return T6x2(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
+			            }
+			            let t6Builder = Instantiator<T6x2> {
+			                __safeDI_t6Builder(t5: $0)
+			            }
+			            return T5x2(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
+			        }
+			        let t1Builder2 = Instantiator<T5x2> {
+			            __safeDI_t1Builder2(t3: $0)
+			        }
+			        let t5Builder2 = Instantiator<T5x2> {
+			            __safeDI_t1Builder2(t3: $0)
+			        }
+			        func __safeDI_t1Builder3(t3: T3x3) -> T5x3 {
+			            func __safeDI_t4Builder(t3: T3x3) -> T4x3 {
+			                let t6Builder = Instantiator<T6x3> {
+			                    __safeDI_t6Builder(t5: $0)
+			                }
+			                let t3Alias: T3x3 = t3 // Declared as T4x3.t3Alias
+			                return T4x3(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
+			            }
+			            let t4Builder = Instantiator<T4x3> {
+			                __safeDI_t4Builder(t3: $0)
+			            }
+			            func __safeDI_t6Builder(t5: T5x3?) -> T6x3 {
+			                let t4Builder = Instantiator<T4x3> {
+			                    __safeDI_t4Builder(t3: $0)
+			                }
+			                func __safeDI_t3Builder() -> T3x3 {
+			                    T3x3()
+			                }
+			                let t3Builder = Instantiator<T3x3>(__safeDI_t3Builder)
+			                let t3Alias: T3x3? = t3 // Declared as T6x3.t3Alias
+			                return T6x3(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
+			            }
+			            let t6Builder = Instantiator<T6x3> {
+			                __safeDI_t6Builder(t5: $0)
+			            }
+			            return T5x3(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
+			        }
+			        let t1Builder3 = Instantiator<T5x3> {
+			            __safeDI_t1Builder3(t3: $0)
+			        }
+			        let t5Builder3 = Instantiator<T5x3> {
+			            __safeDI_t1Builder3(t3: $0)
+			        }
+			        self.init(t1Builder1: t1Builder1, t5Builder1: t5Builder1, t1Builder2: t1Builder2, t5Builder2: t5Builder2, t1Builder3: t1Builder3, t5Builder3: t5Builder3)
+			    }
+			}
+			"""
+		case 4:
+			"""
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_t1Builder1(t3: T3x1) -> T5x1 {
+			            func __safeDI_t4Builder(t3: T3x1) -> T4x1 {
+			                let t6Builder = Instantiator<T6x1> {
+			                    __safeDI_t6Builder(t5: $0)
+			                }
+			                let t3Alias: T3x1 = t3 // Declared as T4x1.t3Alias
+			                return T4x1(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
+			            }
+			            let t4Builder = Instantiator<T4x1> {
+			                __safeDI_t4Builder(t3: $0)
+			            }
+			            func __safeDI_t6Builder(t5: T5x1?) -> T6x1 {
+			                let t4Builder = Instantiator<T4x1> {
+			                    __safeDI_t4Builder(t3: $0)
+			                }
+			                func __safeDI_t3Builder() -> T3x1 {
+			                    T3x1()
+			                }
+			                let t3Builder = Instantiator<T3x1>(__safeDI_t3Builder)
+			                let t3Alias: T3x1? = t3 // Declared as T6x1.t3Alias
+			                return T6x1(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
+			            }
+			            let t6Builder = Instantiator<T6x1> {
+			                __safeDI_t6Builder(t5: $0)
+			            }
+			            return T5x1(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
+			        }
+			        let t1Builder1 = Instantiator<T5x1> {
+			            __safeDI_t1Builder1(t3: $0)
+			        }
+			        let t5Builder1 = Instantiator<T5x1> {
+			            __safeDI_t1Builder1(t3: $0)
+			        }
+			        func __safeDI_t1Builder2(t3: T3x2) -> T5x2 {
+			            func __safeDI_t4Builder(t3: T3x2) -> T4x2 {
+			                let t6Builder = Instantiator<T6x2> {
+			                    __safeDI_t6Builder(t5: $0)
+			                }
+			                let t3Alias: T3x2 = t3 // Declared as T4x2.t3Alias
+			                return T4x2(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
+			            }
+			            let t4Builder = Instantiator<T4x2> {
+			                __safeDI_t4Builder(t3: $0)
+			            }
+			            func __safeDI_t6Builder(t5: T5x2?) -> T6x2 {
+			                let t4Builder = Instantiator<T4x2> {
+			                    __safeDI_t4Builder(t3: $0)
+			                }
+			                func __safeDI_t3Builder() -> T3x2 {
+			                    T3x2()
+			                }
+			                let t3Builder = Instantiator<T3x2>(__safeDI_t3Builder)
+			                let t3Alias: T3x2? = t3 // Declared as T6x2.t3Alias
+			                return T6x2(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
+			            }
+			            let t6Builder = Instantiator<T6x2> {
+			                __safeDI_t6Builder(t5: $0)
+			            }
+			            return T5x2(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
+			        }
+			        let t1Builder2 = Instantiator<T5x2> {
+			            __safeDI_t1Builder2(t3: $0)
+			        }
+			        let t5Builder2 = Instantiator<T5x2> {
+			            __safeDI_t1Builder2(t3: $0)
+			        }
+			        func __safeDI_t1Builder3(t3: T3x3) -> T5x3 {
+			            func __safeDI_t4Builder(t3: T3x3) -> T4x3 {
+			                let t6Builder = Instantiator<T6x3> {
+			                    __safeDI_t6Builder(t5: $0)
+			                }
+			                let t3Alias: T3x3 = t3 // Declared as T4x3.t3Alias
+			                return T4x3(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
+			            }
+			            let t4Builder = Instantiator<T4x3> {
+			                __safeDI_t4Builder(t3: $0)
+			            }
+			            func __safeDI_t6Builder(t5: T5x3?) -> T6x3 {
+			                let t4Builder = Instantiator<T4x3> {
+			                    __safeDI_t4Builder(t3: $0)
+			                }
+			                func __safeDI_t3Builder() -> T3x3 {
+			                    T3x3()
+			                }
+			                let t3Builder = Instantiator<T3x3>(__safeDI_t3Builder)
+			                let t3Alias: T3x3? = t3 // Declared as T6x3.t3Alias
+			                return T6x3(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
+			            }
+			            let t6Builder = Instantiator<T6x3> {
+			                __safeDI_t6Builder(t5: $0)
+			            }
+			            return T5x3(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
+			        }
+			        let t1Builder3 = Instantiator<T5x3> {
+			            __safeDI_t1Builder3(t3: $0)
+			        }
+			        let t5Builder3 = Instantiator<T5x3> {
+			            __safeDI_t1Builder3(t3: $0)
+			        }
+			        func __safeDI_t1Builder4(t3: T3x4) -> T5x4 {
+			            func __safeDI_t4Builder(t3: T3x4) -> T4x4 {
+			                let t6Builder = Instantiator<T6x4> {
+			                    __safeDI_t6Builder(t5: $0)
+			                }
+			                let t3Alias: T3x4 = t3 // Declared as T4x4.t3Alias
+			                return T4x4(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
+			            }
+			            let t4Builder = Instantiator<T4x4> {
+			                __safeDI_t4Builder(t3: $0)
+			            }
+			            func __safeDI_t6Builder(t5: T5x4?) -> T6x4 {
+			                let t4Builder = Instantiator<T4x4> {
+			                    __safeDI_t4Builder(t3: $0)
+			                }
+			                func __safeDI_t3Builder() -> T3x4 {
+			                    T3x4()
+			                }
+			                let t3Builder = Instantiator<T3x4>(__safeDI_t3Builder)
+			                let t3Alias: T3x4? = t3 // Declared as T6x4.t3Alias
+			                return T6x4(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
+			            }
+			            let t6Builder = Instantiator<T6x4> {
+			                __safeDI_t6Builder(t5: $0)
+			            }
+			            return T5x4(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
+			        }
+			        let t1Builder4 = Instantiator<T5x4> {
+			            __safeDI_t1Builder4(t3: $0)
+			        }
+			        let t5Builder4 = Instantiator<T5x4> {
+			            __safeDI_t1Builder4(t3: $0)
+			        }
+			        self.init(t1Builder1: t1Builder1, t5Builder1: t5Builder1, t1Builder2: t1Builder2, t5Builder2: t5Builder2, t1Builder3: t1Builder3, t5Builder3: t5Builder3, t1Builder4: t1Builder4, t5Builder4: t5Builder4)
+			    }
+			}
+			"""
+		default:
+			""
+		}
+	}
 
 	/// A root that builds the first copy of `builderPairsSharingLoopFunctions`’s `T3` plainly.
 	private static let rootBuildingLoopTypePlainly = """
