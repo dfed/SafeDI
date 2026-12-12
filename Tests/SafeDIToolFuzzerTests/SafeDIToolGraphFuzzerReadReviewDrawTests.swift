@@ -85,10 +85,10 @@ struct SafeDIToolGraphFuzzerReadReviewDrawTests {
 	@Test
 	func generate_laysOutRootBindingSessionsRenameToNil_whenSendableBuilderDeclaresRenamedLabelAfterReader() async throws {
 		// 2.4.5 binds the rename in `SendRenameSession`'s `@Sendable` function to `nil`, and the root's own to the root's store,
-		// and lays the root out; so must the line, in each of the first graphs of the draw the tool accepts. A graph whose
+		// and lays the root out; so must the line, in each of the first ten graphs of the draw the tool accepts. A graph whose
 		// other types the tool rejects is not this draw's to judge; a refusal ("cannot yet generate") fails the test.
 		var laidOut = 0
-		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) where laidOut < 4 {
+		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) where laidOut < 10 {
 			let fixture = GraphFuzzerGenerator.$drawsReadReviewFinds.withValue(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
 			guard fixture.swiftFileContent.joined(separator: "\n").contains("S\(seed)_SendRenameRoot") else { continue }
 			var files = [String: String]()
@@ -106,12 +106,17 @@ struct SafeDIToolGraphFuzzerReadReviewDrawTests {
 				#expect(!"\(error)".contains("cannot yet generate"), "seed \(seed): \(error)")
 				continue
 			}
+			// The root's bindings of the rename, in the order its code declares them: the root's own cache reads the root's
+			// store, and the session's, in its `@Sendable` function, `nil`.
 			let root = output.generatedFiles?.values.first { $0.contains("extension S\(seed)_SendRenameRoot") } ?? ""
-			#expect(root.contains("let sendRenameStoreIfAny: S\(seed)_SendRenameStore? = nil"), "seed \(seed)")
-			#expect(root.contains("let sendRenameStoreIfAny: S\(seed)_SendRenameStore? = sendRenameStore"), "seed \(seed)")
+			let renameBindings = root.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.hasPrefix("let sendRenameStoreIfAny:") }
+			#expect(renameBindings == [
+				"let sendRenameStoreIfAny: S\(seed)_SendRenameStore? = sendRenameStore // Declared as S\(seed)_SendRenameCache.sendRenameStoreIfAny",
+				"let sendRenameStoreIfAny: S\(seed)_SendRenameStore? = nil // Declared as S\(seed)_SendRenameCache.sendRenameStoreIfAny",
+			], "seed \(seed)")
 			laidOut += 1
 		}
-		#expect(laidOut == 4)
+		#expect(laidOut == 10)
 	}
 
 	@Test
