@@ -2681,6 +2681,11 @@ enum GraphFuzzerGenerator {
 	/// as capturing nothing; on in the draw's own rolls, which generate and compile `NilRoot`'s code.
 	@TaskLocal static var drawsCallPassingNilToSendableCycleFunction = false
 
+	/// Whether a graph may gain `UaRoot`'s tree (`addingUnanswerableReceiveSharingRenamedLabel`). Off in the corpora, whose
+	/// graphs drew no `UaRoot` until a receive only if available that no type of the world answers stopped typing a
+	/// parameter of the functions that build it; on in the draw's own rolls, which generate and compile `UaRoot`'s code.
+	@TaskLocal static var drawsUnanswerableReceiveSharingRenamedLabel = false
+
 	/// Whether a graph may gain the shapes in which a read review of the generator found a value that differs from
 	/// 2.4.5's (`addingOnlyIfAvailableReadInCycleReenteredTwoWays`, and the passes after it). Off in the corpora, whose
 	/// graphs draw none of them until the generator hands each reader 2.4.5's value, since a corpus graph the line gets
@@ -3157,6 +3162,7 @@ enum GraphFuzzerGenerator {
 			sendableChildWithDefaultRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sendableChildWithDefaultRandomSeedMask)
 			namedCyclePollRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.namedCyclePollRandomSeedMask)
 			nilCycleCallRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nilCycleCallRandomSeedMask)
+			unanswerableReceiveRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.unanswerableReceiveRandomSeedMask)
 			reenteredOnlyIfAvailableReadRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.reenteredOnlyIfAvailableReadRandomSeedMask)
 			twoRouteOnlyIfAvailableReadRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.twoRouteOnlyIfAvailableReadRandomSeedMask)
 			twoFormCycleRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.twoFormCycleRandomSeedMask)
@@ -3296,6 +3302,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingOnlyIfAvailableReaderBeneathDeclarerAndReceiver(to: finalDeclarations)
 			finalDeclarations = addingLazyRenameReadBeforeAndAfterItsValue(to: finalDeclarations)
 			finalDeclarations = addingOnlyIfAvailableRenameInsideHoleFill(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingUnanswerableReceiveSharingRenamedLabel(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3874,6 +3882,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingCallPassingNilToSendableCycleFunction`'s choices: whether a graph gains `NilRoot`'s tree, and
 		/// every shape of it.
 		private var nilCycleCallRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingUnanswerableReceiveSharingRenamedLabel`'s choices: whether a graph gains `UaRoot`'s tree, and
+		/// the order of each of its types' properties.
+		private var unanswerableReceiveRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingOnlyIfAvailableReadInCycleReenteredTwoWays`'s choices: whether a graph gains `ReentryTop`'s
 		/// tree, and every shape of it.
 		private var reenteredOnlyIfAvailableReadRandom: GraphFuzzerRandomNumberGenerator
@@ -9973,6 +9984,63 @@ enum GraphFuzzerGenerator {
 
 		/// "NilCycle" in ASCII.
 		private static let nilCycleCallRandomSeedMask: UInt64 = 0x4E696C4379636C65
+
+		// MARK: A receive only if available that no type answers, beside a rename of its label
+
+		/// The base corpus's draw of a receive only if available that no type of a production root's world answers, of a
+		/// label a cycle member forwards and another type renames only if available. `UaRoot` (`isRoot: true`) builds
+		/// `UaHolder` and `UaEntry` through `Instantiator`s; `UaEntry` builds `UaForward` through one, which forwards
+		/// `uaValue: UaHolder` and builds `UaRename`, which declares `uaLazyHolder: LazilyInstantiated<UaHolder>` and renames
+		/// `uaValue` only if available as `uaValueAlias: UaHolder?`. `UaHolder` builds `UaReader` through an `Instantiator`,
+		/// which builds `UaForward` again, closing the cycle, and receives `uaValue: UaOther?` only if available, which no type
+		/// declares, forwards or aliases. Counted, that receive left the function that builds `UaRename` no parameter for its
+		/// rename, which refused `UaRoot` ("production root tree (kind notLaidOut)"), which 2.4.5 generates. Each type's
+		/// properties are in an order of their own. `unanswerableReceiveRandom` draws only for this pass, after every other,
+		/// and only in the base corpus's graphs of types that are not `Sendable`.
+		private mutating func addingUnanswerableReceiveSharingRenamedLabel(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability == .nonSendable, unanswerableReceiveRandom.percentChance(10), GraphFuzzerGenerator.drawsUnanswerableReceiveSharingRenamedLabel else { return declarations }
+			var declarations = declarations
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			func append(_ suffix: String, arguments: [String] = [], _ properties: [PropertyDeclaration]) {
+				var properties = properties
+				// Each type's properties in an order of their own, so that no order the layout relies on is always drawn.
+				for index in properties.indices.reversed() {
+					properties.swapAt(index, unanswerableReceiveRandom.integer(in: 0...index))
+				}
+				declarations.append(TypeDeclaration(
+					name: name(suffix),
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+				))
+			}
+			let holder = name("UaHolder")
+			append("UaRoot", arguments: ["isRoot: true"], [
+				PropertyDeclaration(attribute: "@Instantiated", label: "uaHolderBuilder", type: "Instantiator<\(holder)>"),
+				PropertyDeclaration(attribute: "@Instantiated", label: "uaEntryBuilder", type: "Instantiator<\(name("UaEntry"))>"),
+			])
+			append("UaOther", [])
+			append("UaEntry", [PropertyDeclaration(attribute: "@Instantiated", label: "uaForwardBuilder", type: "Instantiator<\(name("UaForward"))>")])
+			append("UaForward", [
+				PropertyDeclaration(attribute: "@Forwarded", label: "uaValue", type: holder),
+				PropertyDeclaration(attribute: "@Instantiated", label: "uaRename", type: name("UaRename")),
+			])
+			append("UaRename", [
+				PropertyDeclaration(attribute: "@Instantiated", label: "uaLazyHolder", type: "LazilyInstantiated<\(holder)>"),
+				PropertyDeclaration(attribute: "@Received(fulfilledByDependencyNamed: \"uaValue\", ofType: \(holder).self, onlyIfAvailable: true)", label: "uaValueAlias", type: "\(holder)?"),
+			])
+			append("UaHolder", [PropertyDeclaration(attribute: "@Instantiated", label: "uaReaderBuilder", type: "Instantiator<\(name("UaReader"))>")])
+			append("UaReader", [
+				PropertyDeclaration(attribute: "@Instantiated", label: "uaForwardBuilder", type: "Instantiator<\(name("UaForward"))>"),
+				PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "uaValue", type: "\(name("UaOther"))?"),
+			])
+			return declarations
+		}
+
+		/// "Unanswer" in ASCII.
+		private static let unanswerableReceiveRandomSeedMask: UInt64 = 0x556E616E73776572
 
 		// MARK: An only-if-available read in a cycle re-entered two ways
 
