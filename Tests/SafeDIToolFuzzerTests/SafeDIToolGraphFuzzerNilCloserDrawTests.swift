@@ -36,6 +36,7 @@ struct SafeDIToolGraphFuzzerNilCloserDrawTests {
 		var drawn = 0
 		var erasedReader = 0
 		var lazyRoot = 0
+		var closerFirst = 0
 		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
 			let source = Self.source(ofSeed: seed)
 			guard source.contains("_NilCloserRoot") else { continue }
@@ -46,12 +47,17 @@ struct SafeDIToolGraphFuzzerNilCloserDrawTests {
 			if source.contains("LazilyInstantiated<S\(seed)_NilCloserHub>") {
 				lazyRoot += 1
 			}
+			if Self.readerDeclaresCloserFirst(in: source, seed: seed) {
+				closerFirst += 1
+			}
 		}
-		let counts: [Int] = [drawn, erasedReader, lazyRoot]
-		#expect(counts == [278, 126, 100])
+		let counts: [Int] = [drawn, erasedReader, lazyRoot, closerFirst]
+		#expect(counts == [278, 126, 100, 134])
+		// The roll's seeds declare `NilCloserReader`'s closer both before and after the builder of the forwarding child.
+		#expect(Set(Self.rollSeeds.map { Self.readerDeclaresCloserFirst(in: Self.source(ofSeed: $0), seed: $0) }) == [true, false])
 	}
 
-	@Test(arguments: [UInt64(15), 18, 153, 819])
+	@Test(arguments: rollSeeds)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_laysOutNilCloserRootWithTheValueOraclesValues_whenLoopCloserCallsFunctionReadingLabelOnlyAsNil(seed: UInt64) async throws {
 		// Each graph's `NilCloserHub` builds `NilCloserReader` through a builder erased to `AnyNilCloserReader`; 15 and 153
@@ -74,6 +80,22 @@ struct SafeDIToolGraphFuzzerNilCloserDrawTests {
 		#expect(toolRuns.valueOracle?.outcome != nil || !compileVerificationIsEnabled)
 		let valueFailures = try await GraphFuzzerOracle.valueFailures(of: [toolRuns])
 		#expect(valueFailures.isEmpty, "\(valueFailures.values.joined().map(\.details).joined(separator: "\n"))")
+	}
+
+	/// Seeds the tool refuses with the closer of 199f1d42d handing on every label its function reads.
+	private static let rollSeeds: [UInt64] = [15, 18, 153, 819]
+
+	/// Whether `NilCloserReader` declares `nilCloserHubBuilder`, the builder that closes the loop through the hub, before
+	/// `nilCloserForwarderBuilder`, the builder of the child that forwards `nilCloserHub`.
+	private static func readerDeclaresCloserFirst(in source: String, seed: UInt64) -> Bool {
+		guard let reader = source.range(of: "class S\(seed)_NilCloserReader") else { return false }
+		let rest = source[reader.upperBound...]
+		// The class's own declaration ends at its closing brace, at the start of a line.
+		let declaration = rest[..<(rest.range(of: "\n}")?.lowerBound ?? rest.endIndex)]
+		let closer = declaration.range(of: "@Instantiated let nilCloserHubBuilder")
+		let forwarder = declaration.range(of: "@Instantiated let nilCloserForwarderBuilder")
+		guard let closer, let forwarder else { return false }
+		return closer.lowerBound < forwarder.lowerBound
 	}
 
 	private static func source(ofSeed seed: UInt64) -> String {
