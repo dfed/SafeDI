@@ -44,7 +44,7 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 	// MARK: Tests
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_laysOutOneViewPerType_whenTreeReachesEachTypeOnManyPaths() async throws {
 		// Four layers of three types, each instantiating the three of the layer beneath. The 81 places of the last layer build
 		// constants in place, so 3 + 9 + 27 = 39 places have a builder function; the places of each type read nothing, so
@@ -61,7 +61,7 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_laysOutViewsThatGrowWithTheLayers_whenScreensOpenTheNextLayerInline() async throws {
 		// N5's screens without seams, as 2.2.0 builds them: layers of four screens, each opening three of the next layer's
 		// through an `Instantiator`, so the places of the last layer grow three times with each layer. Every screen's places
@@ -75,7 +75,7 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_laysOutViewsOfTheReportedGraph_whenTwelveScreensOpenEachOther() async throws {
 		// The graph issue #646 reported, at twelve screens: each opens three others through an `Instantiator`, and each
 		// declares, receives, receives if available, or ignores a `Context`. The per-type facts find every label of its cycles
@@ -89,7 +89,7 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_laysOutViewsThatGrowWithTheScreens_whenScreensOpenEachOtherAtTwoSizes() async throws {
 		// The reported graph's form at eight and twelve screens, each screen `i` opening screens `i + 1`, `i + 3` and `i + 7`
 		// (modulo the count) and taking the `i`th of the four roles in turn. Laid out from the per-type plan of its cycles, as
@@ -105,7 +105,7 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsRootFunctionsReadingLevelsThatDoNotGrowWithThePaths_whenScreensOpenTheNextLayerInline() async throws {
 		// The layered screens above, whose last layer's places grow three times with each layer. No place holds a root
 		// function, and each place records so as it is built, so the walk for root functions reads the root's own levels
@@ -121,7 +121,7 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_checksEachReadAtEveryMemberOncePerClass_whenScreensOpenEachOtherAtTwoSizes() async throws {
 		// The reported graph's form at eight and twelve screens, as above, laid out from the per-type plan of its cycles, one
 		// view and one class per screen: each statement's reads are asked once per class, reading each member's statement
@@ -139,7 +139,7 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_laysOutOneViewPerScreen_whenEachScreenReceivesTheRouterItsParentDeclares() async throws {
 		// Layers of three screens, each declaring a router of its own, receiving its parent's and opening the three screens of
 		// the next layer through an `Instantiator`. A screen's places read their parent's router, a statement of another place
@@ -153,7 +153,7 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_laysOutOneViewPerScreen_whenEachScreenReceivesTheBuilderItsGrandparentDeclares() async throws {
 		// Layers of three screens, each opening the three screens of the next layer through an `Instantiator`, and each below
 		// the second layer receiving the `Instantiator` its grandparent declares, which builds its parent's type: a loop of
@@ -508,7 +508,7 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_laysOutViewsThatGrowWithTheRenames_whenEachTypeOfAChainKeepsTheLabelOfTheRenameAboveIt() async throws {
 		// A chain of `n` types, each renaming the `authToken` the type above it renames, keeping its label and retyping it to
 		// a protocol the one above refines. Each rename reads the one above it, so each type is one view whatever the chain's
@@ -718,16 +718,16 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 	}
 
 	/// The views each production root of `fixture` is laid out over, in the order the roots are laid out.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func viewCounts(of fixture: [String]) async throws -> [Int] {
 		try await workCounts(of: fixture, by: .layingOutTypeKeyViews)
 	}
 
 	/// The work `step` did each time it ran while `fixture` was generated, in the order it ran.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func workCounts(of fixture: [String], by step: GenerationWork.Step) async throws -> [Int] {
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		let workLog = GenerationWorkLog(of: [step])
+		_ = try await GenerationWork.$observer.withValue(workLog.observer) {
 			try await executeSafeDIToolTest(
 				swiftFileContent: fixture,
 				buildSwiftOutputDirectory: true,
@@ -736,9 +736,8 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 				skipCompileVerification: true,
 			)
 		}
-		continuation.finish()
 		var counts = [Int]()
-		for await work in stream where work.step == step {
+		for work in workLog.recorded where work.step == step {
 			counts.append(work.elementCount)
 		}
 		return counts

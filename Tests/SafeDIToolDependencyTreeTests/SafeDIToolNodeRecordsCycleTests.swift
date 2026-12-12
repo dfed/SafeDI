@@ -1235,7 +1235,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_joinsCapturesOncePerClass_whenChainOfClassesReachesLoopMembersReceivedFunction() async throws {
 		// A chain of screens, each opening the next through an `Instantiator`, above the `Flow` of the cell before, whose
 		// `_received` function each screen's function reaches. What the functions a class reaches capture is joined once per
@@ -1244,9 +1244,9 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		// growing with the square of its length.
 		var totals = [Int]()
 		for chainLength in [20, 40] {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let workTotals = GenerationWorkTotals()
 			let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await GenerationWork.$observer.withValue(workTotals.observer) {
 					try await executeSafeDIToolTest(
 						swiftFileContent: Self.chainAboveLoopMembersReceivedFunction(chainLength: chainLength),
 						buildSwiftOutputDirectory: true,
@@ -1256,9 +1256,8 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 					)
 				}
 			}
-			continuation.finish()
 			var total = 0
-			for await work in stream where work.step == .joiningCapturesOfCalledFunctions {
+			for work in workTotals.recorded where work.step == .joiningCapturesOfCalledFunctions {
 				total += work.elementCount
 			}
 			totals.append(total)
@@ -2494,7 +2493,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_solvesTheCycleFunctionsOfARootOnce_whenTwinsPartitionTheCycleApartBeneathLayersOfScreens() async throws {
 		// Each screen of a layer instantiates both screens of the next and holds an `Instantiator` of the first screen of the
 		// layer above, and each last-layer screen instantiates `TwinFirst`, whose `LazilyInstantiated<Model>` and
@@ -2508,7 +2507,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_walksNoCycleFunctionBody_whenTwinsPartitionTheCycleApartBeneathLayersOfScreensAndNothingIsReceived() async throws {
 		// The growth check's `LST` row: the shape above where no type receives anything, so every cycle function's
 		// parameters are empty and none is solved. Solving them walked every place of every function, which grew with the
@@ -2518,7 +2517,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_solvesTheCycleFunctionsOfARootOnce_whenRootAlsoBuildsReceiverOfLabelInFormNoParameterPassesBesideIt() async throws {
 		// The shape above where the root also builds `Bystander`, outside the cycle, which receives `tag` only if available
 		// as a `LazilyInstantiated<Tag>?`: beside `Model`'s `Tag`, a form one parameter may not pass, so the root solves the
@@ -2531,12 +2530,12 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	/// The work of `walkingCycleFunctionBodies` in a run over `screensOverTwinCycle(layerCount:modelReceivesTag:)` for each
 	/// of `layerCounts`.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func cycleFunctionBodyWork(layerCounts: [Int], modelReceivesTag: Bool, rootBuildsBystander: Bool = false) async throws -> [Int: Int] {
 		var work = [Int: Int]()
 		for layerCount in layerCounts {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolTest(
 					swiftFileContent: [Self.screensOverTwinCycle(layerCount: layerCount, modelReceivesTag: modelReceivesTag, rootBuildsBystander: rootBuildsBystander)],
 					buildSwiftOutputDirectory: true,
@@ -2545,8 +2544,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 					skipCompileVerification: true,
 				)
 			}
-			continuation.finish()
-			for await counted in stream where counted.step == .walkingCycleFunctionBodies {
+			for counted in workTotals.recorded where counted.step == .walkingCycleFunctionBodies {
 				work[layerCount, default: 0] += counted.elementCount
 			}
 		}
@@ -2655,13 +2653,10 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		            return C(zMark: zMark, b: b)
 		        }
 		        let b: B = __safeDI_b(zMark: zMark)
-		        @Sendable nonisolated func __safeDI_b_() -> B {
-		            let zMarkReader = ZMarkReader(zMark: zMark.instance)
-		            let cBuilder = SendableInstantiator<C>(__safeDI_cBuilder)
-		            return B(zMarkReader: zMarkReader, cBuilder: cBuilder)
-		        }
 		        func __safeDI_x() -> X {
-		            let b = SendableLazilyInstantiated<B>(__safeDI_b_)
+		            let b = SendableLazilyInstantiated<B> {
+		                __safeDI_b(zMark: zMark)
+		            }
 		            return X(b: b)
 		        }
 		        let x: X = __safeDI_x()
@@ -2769,13 +2764,10 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		            return C(zMark: zMark, b: b)
 		        }
 		        let b: B = __safeDI_b(zMark: zMark)
-		        @Sendable nonisolated func __safeDI_b_() -> B {
-		            let zMarkReader = ZMarkReader(zMark: zMark)
-		            let cBuilder = SendableInstantiator<C>(__safeDI_cBuilder)
-		            return B(zMarkReader: zMarkReader, cBuilder: cBuilder)
-		        }
 		        func __safeDI_x() -> X {
-		            let b = SendableLazilyInstantiated<B>(__safeDI_b_)
+		            let b = SendableLazilyInstantiated<B> {
+		                __safeDI_b(zMark: zMark)
+		            }
 		            return X(b: b)
 		        }
 		        let x: X = __safeDI_x()
@@ -3229,6 +3221,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_foldsEachVariantsParametersOnce_whenRootHoldsGrowingNumberOfCyclesWhoseMemberIsBuiltTwoWays() async throws {
 		// Each family is the shape of `generate_passesValueBuiltAboveCall_whenCycleMemberBuiltTwoWaysReceivesItOnlyIfAvailable`:
 		// the root builds a member of a cycle both outside it and through it, and a member reads it only if available.
@@ -3248,11 +3241,13 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		}
 		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
 		// Linear in the families: each variant's parameters are folded once, and the callers of each variant whose tree reads
-		// a label from above are asked once, however many calls and places ask for them.
-		#expect(workByFamilyCount == [1_150, 2_300, 4_600, 9_200])
+		// a label from above are asked once, however many calls and places ask for them. Each body whose calls pass `nil` has
+		// its calls indexed by callee once, the root's two calls a family among them.
+		#expect(workByFamilyCount == [1_251, 2_501, 5_001, 10_001])
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_joinsEachVariantsUnansweredLabelsOnce_whenRootHoldsGrowingNumberOfCyclesWhoseBetweenDeclarationIsOfAnotherForm() async throws {
 		// Each family is the shape of `generate_passesNilToOptionalParameter_whenNearestDeclarationOfLabelIsOfAnotherForm`:
 		// `Detail` closes the cycle on `Screen`'s place, and `Screen`'s function takes `mark`, which `Flow` declares between
@@ -3330,6 +3325,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		TwinsLabelsGrowth(familyCount: 10, depth: 16, labelCount: 1, closesOnEveryLink: true, expectedWork: 720),
 		TwinsLabelsGrowth(familyCount: 10, depth: 16, labelCount: 16, closesOnEveryLink: true, expectedWork: 720),
 	])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_foldsTwinsLabelsTakenBetweenLinearlyInWhatEachFamilyDeclares_whenFamiliesDepthOrLabelsGrow(growth: TwinsLabelsGrowth) async throws {
 		// Each family is the shape of `generate_passesRootsValueToTypeBuiltAgainThroughLazyCycle_whenTypeClosedOnIsFirstBuiltBeneathTheValueBeingBuilt`,
 		// with `depth` types between `T5` and the lazy `T1` that closes on the `T1` its `T2` builds, `labelCount` labels the
@@ -3443,18 +3439,18 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		""" + families
 	}
 
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private static func countingWork(
 		of step: GenerationWork.Step,
 		filesToDelete: inout [URL],
 		_ body: (inout [URL]) async throws -> some Any,
 	) async throws -> (Int, [NodeRecordsReport]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		let (_, reports) = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		let workTotals = GenerationWorkTotals()
+		let (_, reports) = try await GenerationWork.$observer.withValue(workTotals.observer) {
 			try await layingOutRoots(filesToDelete: &filesToDelete, body)
 		}
-		continuation.finish()
 		var work = 0
-		for await counted in stream where counted.step == step {
+		for counted in workTotals.recorded where counted.step == step {
 			work += counted.elementCount
 		}
 		return (work, reports)

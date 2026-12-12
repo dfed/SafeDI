@@ -78,6 +78,32 @@ struct FilledCallRecords: Sendable {
 
 	/// What the call hands each builder of `closureArguments`, in its order, as the tree spells it.
 	let spelledClosureArguments: [String]
+	/// The dispatcher each of `builtClosures` calls, in its order, as `spelledClosureArguments` names it.
+	let closureDispatcherNames: [String]
+	/// The fills the root may declare once whose tree holds a seam call re-entering this call's levels or an enclosing
+	/// call's (`holdsReenteringCall(beneath:in:)`), which names this call's dispatchers.
+	let fillKeysHoldingReenteringCalls: Set<String>
+	/// The function of an enclosing call's fill of the same node that each fill of the call its call places no tree of calls
+	/// instead, by the fill's key: the fill builds its value as that function does, since the node reads nothing from above
+	/// but its own label (`filledSeamCallRecord`).
+	var enclosingFillFunctionByFillKey = [String: String]()
+
+	/// Whether every fill of the call of the node `fillNode` calls an enclosing call's fill function instead
+	/// (`enclosingFillFunctionByFillKey`).
+	func callsEnclosingFill(ofNode fillNode: DeclarationID) -> Bool {
+		let fillsOfNode = fills.filter { $0.facts.declaration == fillNode }
+		return !fillsOfNode.isEmpty && fillsOfNode.allSatisfy { enclosingFillFunctionByFillKey[$0.facts.key] != nil }
+	}
+
+	/// The function of each of the call's fills that takes no parameter and that no dispatcher's case holds in place, and the
+	/// type it returns, by the fill's node: what a fill of a call inside it whose tree closes its cycle on that node calls.
+	var fillFunctionsTakingNoParameterByNode: [DeclarationID: (name: String, returnType: TypeDescription)] {
+		var functions = [DeclarationID: (name: String, returnType: TypeDescription)]()
+		for fill in fills where !decisions.inlinedFillKeys.contains(fill.facts.key) && fill.signature.takesNoParameter && functions[fill.facts.declaration] == nil {
+			functions[fill.facts.declaration] = (fill.functionName, fill.signature.returnType)
+		}
+		return functions
+	}
 
 	/// The keys of the call's fills and dispatchers whose function is `@Sendable`, as the call declares them: those its
 	/// decisions make so, and those the root declares at its top that a `@Sendable` function calls. A place its case's fill
@@ -122,6 +148,73 @@ struct FilledCallRecords: Sendable {
 			}
 		}
 		return false
+	}
+
+	/// The nodes of the fills of `call`, whose variant is `variant`, whose trees close a cycle on a place a fill enclosing
+	/// the call builds above it: a place of `pathToCall` (`pathOfFirstWalk(to:in:)`) that the root's body does not build,
+	/// other than a call that fills a place, which a fill closing on it builds again in its own place
+	/// (`TypeKeyLayout.reenteredCalls`), and a fill, which a call closing on it names by its function (`closesOnFill`).
+	/// Such a place's function is declared inside the enclosing fill, out of reach of the root's top, so the fill is
+	/// declared where its call is, in its reach (`FillEmissionDecisions.Fill.holdsCallNamingInPlaceFunctions`), and closes
+	/// on that function by name (`NodeRecords.filledSeamCallRecord`'s `functionsAroundCallClosedOnBy`), as 2.4.5 builds it
+	/// again from the fill's function.
+	static func fillsClosingOnPlacesOfEnclosingFills(of call: DeclarationID, variant: VariantID, pathToCall: [VariantID], in world: TypeFactsGraph) -> Set<DeclarationID> {
+		// The walk of a fill's tree stops at every variant of the path, the root's and the places its body builds included: a
+		// call it makes to one of them closes a cycle on it.
+		let above = Set(pathToCall)
+		let placesOfEnclosingFills = Set(pathToCall.dropFirst(2).filter { !NodeRecords.fillsAPlace(world.declaration(of: $0), in: world) && world.construction(of: world.declaration(of: $0)) != .fill })
+		guard !placesOfEnclosingFills.isEmpty else { return [] }
+		// A fill the walk closes on a fill above the call, on the path or as its twin (`NodeRecords.closesOnFill`), builds no
+		// tree beneath the call.
+		let seamsCalledOutsideFills = NodeRecords.seamsCalledOutsideFills(in: world)
+		func isClosedOn(_ fill: DeclarationID, as fillVariant: VariantID) -> Bool {
+			above.contains(fillVariant) || pathToCall.indices.dropFirst().contains { index in
+				let declaration = world.declaration(of: pathToCall[index])
+				return (declaration == fill || world.cycle(of: declaration) == world.cycle(of: fill)) && NodeRecords.closesOnFill(declaration, ofCall: world.declaration(of: pathToCall[index - 1]), as: fill, ofCall: call, seamsCalledOutsideFills: seamsCalledOutsideFills, in: world)
+			}
+		}
+		var fills = Set<DeclarationID>()
+		for (target, fillVariant) in zip(world.edges(from: call), world.calls(of: variant)) where world.construction(of: target) == .fill && !isClosedOn(target, as: fillVariant) {
+			var pending = [fillVariant]
+			var visited: Set = [variant, fillVariant]
+			while let reached = pending.popLast() {
+				for callee in world.calls(of: reached) where visited.insert(callee).inserted {
+					if placesOfEnclosingFills.contains(callee) {
+						fills.insert(target)
+					} else if !above.contains(callee) {
+						pending.append(callee)
+					}
+				}
+			}
+		}
+		return fills
+	}
+
+	/// The variants on the path the walk of the world's places first reaches `variant` by, root first, `variant` left out: on
+	/// it, a call of a variant closes a cycle on it rather than placing it beneath. The walk goes depth first from the root,
+	/// along each node's edges in build order but the fills a call passes by name (`isReenteredFill`), and enters each variant
+	/// once, as the walk of a world holding a cycle does (`NodeRecords.init`). Empty where the walk does not reach `variant`.
+	static func pathOfFirstWalk(to variant: VariantID, in world: TypeFactsGraph) -> [VariantID] {
+		func edgeIndices(of variant: VariantID) -> [Int] {
+			let declaration = world.declaration(of: variant)
+			return world.edgeFacts(from: declaration).enumerated().sorted { $0.element.buildPosition < $1.element.buildPosition }.map(\.offset).filter { !world.isReenteredFill(from: declaration, edgeIndex: $0) }
+		}
+		var isWalked = [Bool](repeating: false, count: world.variantCount)
+		var stack = [(variant: world.rootVariant, edgeIndices: edgeIndices(of: world.rootVariant), next: 0)]
+		isWalked[Int(world.rootVariant)] = true
+		while let top = stack.last, top.variant != variant {
+			guard top.next < top.edgeIndices.count else {
+				stack.removeLast()
+				continue
+			}
+			stack[stack.count - 1].next += 1
+			let calls = world.calls(of: top.variant)
+			let callee = calls[calls.startIndex + top.edgeIndices[top.next]]
+			guard !isWalked[Int(callee)] else { continue }
+			isWalked[Int(callee)] = true
+			stack.append((variant: callee, edgeIndices: edgeIndices(of: callee), next: 0))
+		}
+		return stack.dropLast().map(\.variant)
 	}
 
 	/// Whether the tree beneath `fillNode`, a fill's node, holds a seam call.
@@ -260,6 +353,9 @@ struct FilledCallRecords: Sendable {
 			referencesFromSendableFunctions = FillReferences()
 		}
 		let labelsHiddenByReenteringCalls = Set(allFacts.flatMap(\.deferredLabelsHiddenByReenteringCalls))
+		// A fill whose tree closes a cycle on a place of a fill enclosing the call is declared where its call is, in reach of
+		// that place's function (`fillsClosingOnPlacesOfEnclosingFills(of:variant:pathToCall:in:)`), whatever else is kept.
+		let fillsClosingOnPlacesOfEnclosingFills = enclosing.functionNameByKey.isEmpty ? [] : Self.fillsClosingOnPlacesOfEnclosingFills(of: call, variant: variant, pathToCall: Self.pathOfFirstWalk(to: variant, in: world), in: world)
 		func madeDecisions(keepingInPlace keptInPlace: Set<DeclarationID>) -> FillEmissionDecisions {
 			FillEmissionDecisions.of(
 				fills: allFacts.map { facts in
@@ -275,7 +371,7 @@ struct FilledCallRecords: Sendable {
 						declaresFunction: facts.declaresFunction,
 						readLabels: facts.labelsReceived,
 						holdsPlace: callerSources.holdsPlace(beneath: facts.declaration),
-						holdsCallNamingInPlaceFunctions: keptInPlace.contains(facts.declaration),
+						holdsCallNamingInPlaceFunctions: keptInPlace.contains(facts.declaration) || fillsClosingOnPlacesOfEnclosingFills.contains(facts.declaration),
 					)
 					fill.readsCallersFormOfHandedLabel = facts.readsCallersFormOfHandedLabel
 					return fill
@@ -311,6 +407,10 @@ struct FilledCallRecords: Sendable {
 		if !hoistedFillsHoldingReenteringCalls.isEmpty || !fillsKeptAtSpellingInsideSendableFunction.isEmpty {
 			decisions = madeDecisions(keepingInPlace: hoistedFillsHoldingReenteringCalls.union(fillsKeptAtSpellingInsideSendableFunction))
 		}
+		// Where neither does, the root may still keep the call's dispatchers where the call is, where another call of the seam
+		// declares functions of the same names apart, which only the root sees: such a fill's shared body names them, so it
+		// is declared at the root's top only where they are (`filledSeamCallRecord`).
+		let fillKeysHoldingReenteringCalls = worldHoldsReenteringCall ? Set(allFacts.filter { decisions.rootFunctionFillKeys.contains($0.key) && Self.holdsReenteringCall(beneath: $0.declaration, in: world) }.map(\.key)) : []
 		// A call some route builds inside a `@Sendable` function calls its dispatchers there. Each one the root declares once
 		// at its top, outside that function (`RootFunctionHoisting`), is `@Sendable`, since a `@Sendable` function calls no
 		// other local function, and so is each such dispatcher their cases lead to. A fill the root declares once calls its
@@ -463,6 +563,7 @@ struct FilledCallRecords: Sendable {
 		var builtClosures = [BuiltClosure]()
 		var carriedStructNames = [[String]]()
 		var spelledClosureArguments = [String]()
+		var closureDispatcherNames = [String]()
 		let closuresByLabel = Dictionary(levels.builtClosures.map { ($0.label, $0) }, uniquingKeysWith: { first, _ in first })
 		// In the order of the called seam's builders: a closure for each builder the call fills; for each it fills no place of
 		// that a seam's tree passes up, the member of the struct it passes, as the tree's call does (`SeamCallRoutes`); and for
@@ -480,7 +581,9 @@ struct FilledCallRecords: Sendable {
 					carriedStructs: closure.carriedStructs,
 				)
 				builtClosures.append(builtClosure)
-				spelledClosureArguments.append(builtClosure.spelled(dispatcherName: dispatcherNames[closure.rootDispatcherKey] ?? enclosing.functionNameByKey[closure.rootDispatcherKey] ?? "", structNames: closure.carriedStructBindings))
+				let dispatcherName = dispatcherNames[closure.rootDispatcherKey] ?? enclosing.functionNameByKey[closure.rootDispatcherKey] ?? ""
+				closureDispatcherNames.append(dispatcherName)
+				spelledClosureArguments.append(builtClosure.spelled(dispatcherName: dispatcherName, structNames: closure.carriedStructBindings))
 			} else if let passedUp = passedUp(by: call, to: builder, in: world, seamTree: seamTree, routes: &seamCallRoutes) {
 				closureArguments.append(ClosureArgumentEntry(label: builder.generatedOnlyArgumentLabel, value: .passedOn(passedUp.read)))
 				spelledClosureArguments.append(passedUp.read.member.spelled(on: passedUp.structName, caseName: passedUp.read.caseName))
@@ -493,7 +596,7 @@ struct FilledCallRecords: Sendable {
 		for case let .fill(hole, _, _) in world.scope(of: call).holeArguments where !enclosing.declares(ScopeGenerator.fillKey(of: hole)) {
 			fillNameByKey[ScopeGenerator.fillKey(of: hole)] = names.functionName(ofFill: ScopeGenerator.fillCaseKey(of: hole))
 		}
-		return FilledCallRecords(
+		var records = FilledCallRecords(
 			call: call,
 			fills: fills,
 			dispatchers: dispatchers,
@@ -505,7 +608,22 @@ struct FilledCallRecords: Sendable {
 			builtClosures: builtClosures,
 			carriedStructNames: carriedStructNames,
 			spelledClosureArguments: spelledClosureArguments,
+			closureDispatcherNames: closureDispatcherNames,
+			fillKeysHoldingReenteringCalls: fillKeysHoldingReenteringCalls,
 		)
+		// A fill of the node of an enclosing call's fill, which reads nothing from above but its own label, calls that fill's
+		// function where its own call places no tree of it, the two take nothing and return one type, and a plain function can
+		// call it (`filledSeamCallRecord`), where no call of the seam outside every fill declares the fill's function
+		// (`NodeRecords.closesOnFill`): the enclosing function builds what its own tree would, as 2.4.5's fills of both call
+		// one shared body.
+		if !enclosing.fillFunctionsTakingNoParameterByNode.isEmpty, !NodeRecords.seamsCalledOutsideFills(in: world).contains(world.scope(of: call).instantiable.concreteInstantiable) {
+			for fill in fills where fill.signature.takesNoParameter && !fill.signature.isSendable && !decisions.inlinedFillKeys.contains(fill.facts.key) && NodeRecords.readsOnlyItsOwnLabel(fill.facts.declaration, in: world) {
+				if let closedOn = enclosing.fillFunctionsTakingNoParameterByNode[fill.facts.declaration], closedOn.returnType == fill.signature.returnType {
+					records.enclosingFillFunctionByFillKey[fill.facts.key] = closedOn.name
+				}
+			}
+		}
+		return records
 	}
 
 	/// Whether `call` is spelled inside a `@Sendable` function of a node between the nearest seam call whose fill holds it, along
@@ -764,6 +882,10 @@ struct EnclosingFilledCalls: Sendable {
 
 	/// The function of each fill and dispatcher an enclosing call declares, by key, the nearest call's where two declare one.
 	private(set) var functionNameByKey = [String: String]()
+	/// The function of each fill an enclosing call declares that takes no parameter and that no dispatcher's case holds in
+	/// place, and the type it returns, by the fill's node, the nearest call's where two declare one
+	/// (`FilledCallRecords.fillFunctionsTakingNoParameterByNode`).
+	private(set) var fillFunctionsTakingNoParameterByNode = [DeclarationID: (name: String, returnType: TypeDescription)]()
 	/// The structs each enclosing dispatcher's level functions take, by the dispatcher's key, where it takes any.
 	private(set) var carriedInnerScopesByKey = [String: [ScopeGenerator.FillDispatcher.CarriedInnerScope]]()
 	/// The keys of the fills and dispatchers the nearest enclosing call that declares each declares in its body, rather than
@@ -788,8 +910,10 @@ struct EnclosingFilledCalls: Sendable {
 	/// - Parameters:
 	///   - rootFunctionKeys: The keys of the fills and dispatchers the call declares as root functions.
 	///   - sendableKeys: The keys of the fills and dispatchers the call makes `@Sendable`.
-	func enclosing(fillNameByKey: [String: String], dispatchers: [ScopeGenerator.FillDispatcher], rootFunctionKeys: Set<String>, sendableKeys: Set<String> = []) -> EnclosingFilledCalls {
+	///   - fillFunctionsTakingNoParameterByNode: The functions of the call's fills that take no parameter, by the fill's node.
+	func enclosing(fillNameByKey: [String: String], dispatchers: [ScopeGenerator.FillDispatcher], rootFunctionKeys: Set<String>, sendableKeys: Set<String> = [], fillFunctionsTakingNoParameterByNode: [DeclarationID: (name: String, returnType: TypeDescription)] = [:]) -> EnclosingFilledCalls {
 		var enclosing = self
+		enclosing.fillFunctionsTakingNoParameterByNode.merge(fillFunctionsTakingNoParameterByNode, uniquingKeysWith: { _, nearest in nearest })
 		for key in Array(fillNameByKey.keys) + dispatchers.map(\.key) {
 			if rootFunctionKeys.contains(key) {
 				enclosing.keysDeclaredInPlace.remove(key)
@@ -880,6 +1004,7 @@ struct FilledCallRecordsMemo {
 							dispatchers: enclosingRecords.dispatchers.map(\.dispatcher),
 							rootFunctionKeys: enclosingRecords.decisions.rootFunctionFillKeys.union(enclosingRecords.decisions.rootFunctionDispatcherKeys),
 							sendableKeys: enclosingRecords.sendableKeys,
+							fillFunctionsTakingNoParameterByNode: enclosingRecords.fillFunctionsTakingNoParameterByNode,
 						)
 					}
 				}
@@ -1042,11 +1167,25 @@ struct FilledCallRecordsMemo {
 	/// The records of `call`, a call of another module's public mock in `world` that fills places, reached as `variant`, made
 	/// the first time they are asked for: the call's claim (`NodeRecords.publicMockCallClaim(of:in:filledCalls:)`), which asks
 	/// for every variant of the call, and its place (`NodeRecords.publicMockFilledCallRecord`) both read them.
-	mutating func publicMockRecords(of call: DeclarationID, variant: VariantID, in world: some NodeRecordWholeWorldFacts) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
-		if let records = publicMockRecordsByVariant[variant] {
+	/// A call a public mock root whose tree holds places places once for each path the tree reaches it along, at `sitePath`,
+	/// has records of its own only where its fills read other structs there than along the shortest path
+	/// (`FillInnerScopes.ofPublicMockCall(_:in:mockRootHoles:callPath:)`), made once for each set of structs read
+	/// (`FillInnerScopes.structsRead`): a path that reads the shortest path's structs shares the variant's records, and the
+	/// paths that read one other set share that set's, so the records made grow with the sets, never with the paths.
+	mutating func publicMockRecords(of call: DeclarationID, variant: VariantID, placedAt sitePath: [Property]? = nil, in world: some NodeRecordWholeWorldFacts) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
+		if let sitePath, let publicMockRootHoles, let structsRead = otherStructsRead(by: call, variant: variant, at: sitePath, in: world, mockRootHoles: publicMockRootHoles) {
+			let key = PublicMockCallReadingStructs(variant: variant, structsRead: structsRead)
+			// A path that reads a set another path read takes that set's records.
+			let records = publicMockRecordsByStructsRead[key] ?? world.publicMockFilledCallRecords(of: call, variant: variant, seamTree: seamTree, mockRootHoles: publicMockRootHoles, callPath: sitePath, callerSources: &callerSources, publicMockCalls: &publicMockCalls)
+			publicMockRecordsByStructsRead[key] = records
+			if case let .success(records) = records {
+				keepFillsCallingInnerScopesWithForwardedValue(records.fills, reachedAs: variant)
+			}
+			return records
+		} else if let records = publicMockRecordsByVariant[variant] {
 			return records
 		} else {
-			let records = world.publicMockFilledCallRecords(of: call, variant: variant, seamTree: seamTree, mockRootHoles: publicMockRootHoles, callerSources: &callerSources, publicMockCalls: &publicMockCalls)
+			let records = world.publicMockFilledCallRecords(of: call, variant: variant, seamTree: seamTree, mockRootHoles: publicMockRootHoles, callPath: nil, callerSources: &callerSources, publicMockCalls: &publicMockCalls)
 			publicMockRecordsByVariant[variant] = records
 			if case let .success(records) = records {
 				keepFillsCallingInnerScopesWithForwardedValue(records.fills, reachedAs: variant)
@@ -1288,7 +1427,7 @@ struct FilledCallRecordsMemo {
 			names.formUnion(records.dispatcherNames.values)
 			names.formUnion(records.fills.map(\.functionName))
 		}
-		for case let .success(records) in publicMockRecordsByVariant.values {
+		for case let .success(records) in Array(publicMockRecordsByVariant.values) + Array(publicMockRecordsByStructsRead.values) {
 			names.formUnion(records.fills.map(\.functionName))
 			names.formUnion(records.levelFunctions.functionNames)
 			names.formUnion(records.levelFunctions.fillNames.values)
@@ -1304,7 +1443,24 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
+	/// The structs of the mock root's levels the fills of `call`, reached as `variant` and placed at `sitePath`, read there,
+	/// where they are other than along the shortest path to the call, whose levels are found once for the variant; `nil`
+	/// where they are the same. Each path is asked once, as it is placed, in work linear in its length.
+	private mutating func otherStructsRead(by call: DeclarationID, variant: VariantID, at sitePath: [Property], in world: some NodeRecordWholeWorldFacts, mockRootHoles: SeamHoles) -> FillInnerScopes.StructsRead? {
+		let shortest: FillInnerScopes.StructsRead?
+		if let found = shortestPathStructsReadByVariant[variant] {
+			shortest = found
+		} else {
+			shortest = world.publicMockCallLevels(of: call, mockRootHoles: mockRootHoles, callPath: nil)?.structsRead
+			shortestPathStructsReadByVariant[variant] = .some(shortest)
+		}
+		guard let shortest, let atPath = world.publicMockCallLevels(of: call, mockRootHoles: mockRootHoles, callPath: sitePath)?.structsRead, atPath != shortest else { return nil }
+		return atPath
+	}
+
 	private var publicMockRecordsByVariant = [VariantID: Result<PublicMockFilledCallRecords, NodeRecordRefusal>]()
+	private var shortestPathStructsReadByVariant = [VariantID: FillInnerScopes.StructsRead?]()
+	private var publicMockRecordsByStructsRead = [PublicMockCallReadingStructs: Result<PublicMockFilledCallRecords, NodeRecordRefusal>]()
 	/// What the records of the world's calls of public mocks share (`PublicMockFilledCallsMemo`).
 	private var publicMockCalls = PublicMockFilledCallsMemo()
 }
@@ -1322,4 +1478,11 @@ private struct RefusingFilledCallRecords: Error {
 	let records: [Result<FilledCallRecords, NodeRecordRefusal>]
 	/// What the walks of those calls' fills found for the calls inside them.
 	let fillReferences: FillReferencesMemo
+}
+
+/// A call of another module's public mock, reached as `variant`, whose fills read `structsRead` where its world's walk places
+/// it once for each path (`FilledCallRecordsMemo.publicMockRecords(of:variant:placedAt:in:)`).
+struct PublicMockCallReadingStructs: Hashable {
+	let variant: VariantID
+	let structsRead: FillInnerScopes.StructsRead
 }

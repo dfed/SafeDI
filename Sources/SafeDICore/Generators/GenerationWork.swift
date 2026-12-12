@@ -566,6 +566,10 @@ public struct GenerationWork: Sendable {
 		/// intersects of theirs, once per variant closed on, and, the first time a variant's facts are asked, each label they
 		/// take. Each variant's facts are folded once, however many variants are closed on from beneath it.
 		case foldingTwinsLabelsTakenBetween
+		/// Reading, in a mock, the labels whose reads a variant's calls answer apart (`NodeRecords`' `labelsCallsAnswerApart(of:)`):
+		/// each read of the variant's own, once per variant asked, however many twins, members between and calls ask for its
+		/// labels.
+		case foldingLabelsCallsAnswerApart
 		/// Finding, for each variant a two-ways cycle function builds, the builder-struct or carrier members each call's edge
 		/// binds (`NodeRecords.edgeBindings(of:inBodyOf:)`): one element per body entry of each variant, plus, per call, its
 		/// edge's bindings times the callee's edge parameters found so far, once per world that binds holes' payloads.

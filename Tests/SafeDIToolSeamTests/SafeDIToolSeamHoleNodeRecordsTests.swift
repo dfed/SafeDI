@@ -569,7 +569,7 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_makesAPlaceForEachOfTheTreesSitesOfAHole_whenEachLayerBuildsThreeOfTheNext() async throws {
 		for layerCount in [3, 4, 5] {
 			let (reports, workByStep) = try await reportsAndWorkOfLayers(layerCount: layerCount)
@@ -585,7 +585,7 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsEachCallsEdgeBindingsOncePerVariant_whenSeamEntersTanglesOfTwoAtBothMembersBesideAHole() async throws {
 		// The seam builds both members of each tangle of two, and each member declares the hole `api` beside its call of the
 		// other, so every member is built two ways and each call binds its own edge's members. Doubling the tangles doubles
@@ -601,8 +601,8 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 			}
 			files.append(seamFixtureType(named: "Hub", isSeam: true, isFinalClass: true, declarations: hubDeclarations))
 			let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-			let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 					try await executeSafeDIToolTest(
 						swiftFileContent: files,
@@ -613,13 +613,12 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 				}
 			}
 			continuation.finish()
-			workContinuation.finish()
 			var refusals = [String?]()
 			for await report in stream where report.root == "Hub" && report.placesDraftDifferences == nil {
 				refusals.append(report.refusal)
 			}
 			#expect(refusals == [nil], "\(tangleCount) tangles")
-			for await recorded in workStream where recorded.step == .foldingEdgeBindingParameters {
+			for recorded in workTotals.recorded where recorded.step == .foldingEdgeBindingParameters {
 				work[tangleCount, default: 0] += recorded.elementCount
 			}
 		}
@@ -634,7 +633,7 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 	/// The node records reports of `Office`, a seam whose module cannot fill `Api`, which builds `layer0`, and the work of the
 	/// run by step: `Layer0` to the last of `layerCount` layers each declare the hole `api`, and each but the last builds
 	/// three of the next layer.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func reportsAndWorkOfLayers(layerCount: Int) async throws -> (reports: [NodeRecordsReport], workByStep: [GenerationWork.Step: Int]) {
 		let layers = (0..<layerCount).map { layer in
 			seamFixtureType(
@@ -650,20 +649,19 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 			],
 		)
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+		let workTotals = GenerationWorkTotals()
+		_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
 			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 			}
 		}
 		continuation.finish()
-		workContinuation.finish()
 		var reports = [NodeRecordsReport]()
 		for await report in stream where report.root == "Office" && report.placesDraftDifferences == nil {
 			reports.append(report)
 		}
 		var workByStep = [GenerationWork.Step: Int]()
-		for await work in workStream {
+		for work in workTotals.recorded {
 			workByStep[work.step, default: 0] += work.elementCount
 		}
 		return (reports, workByStep)

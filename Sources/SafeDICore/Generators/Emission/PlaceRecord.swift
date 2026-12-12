@@ -468,11 +468,15 @@ final class InPlaceCall: Sendable {
 	/// The statements of the function's body before its leading statement, and after it, as the tree writes them.
 	let statementsBeforeLeadingStatement: [GeneratedCode]
 	let statementsAfterLeadingStatement: [GeneratedCode]
+	/// The dispatchers the construction calls by name, where the call is one a fill's tree builds again
+	/// (`NodeRecords.inPlaceCallRecords`): a fill's shared body that holds it calls them too.
+	let calledDispatcherNames: [String]
 
-	init(record: BuiltPlaceRecord, statementsBeforeLeadingStatement: [GeneratedCode], statementsAfterLeadingStatement: [GeneratedCode]) {
+	init(record: BuiltPlaceRecord, statementsBeforeLeadingStatement: [GeneratedCode], statementsAfterLeadingStatement: [GeneratedCode], calledDispatcherNames: [String] = []) {
 		self.record = record
 		self.statementsBeforeLeadingStatement = statementsBeforeLeadingStatement
 		self.statementsAfterLeadingStatement = statementsAfterLeadingStatement
+		self.calledDispatcherNames = calledDispatcherNames
 	}
 }
 
@@ -529,10 +533,11 @@ extension ValuePath {
 	static let handedToChildrenByPlacingBody = ValuePath.rootDeclaration(ReservedName.handedToChildrenByPlacingBody)
 
 	/// A call of the member `name` of `value` that hands it `handed`, spelled
-	/// `<value>.<name>(<slot>, <handed>, <flag>: true, …)`: the slot's number first where `slot` is set, and `true`
-	/// under each label of `flags` last. It is the two values spliced with the text between them, so it reads what they
-	/// read, and where neither reads a declaration it is the same text wherever its function is called.
-	static func callHanding(_ name: String, of value: ValuePath, slot: Int?, value handed: ValuePath, flags: [String]) -> ValuePath {
+	/// `<value>.<name>(<slot>, <handed>, <flag>: true, …, <label>: <slot>, …)`: the slot's number first where `slot` is
+	/// set, `true` under each label of `flags`, and last the numbers of `slots` under their label, where it is set.
+	/// It is the two values spliced with the text between them, so it reads what they read, and where neither reads a
+	/// declaration it is the same text wherever its function is called.
+	static func callHanding(_ name: String, of value: ValuePath, slot: Int?, value handed: ValuePath, flags: [String], slots: (label: String, numbers: [Int])? = nil) -> ValuePath {
 		var opening = ".\(name)("
 		if let slot {
 			opening += "\(slot), "
@@ -540,6 +545,9 @@ extension ValuePath {
 		var closing = ""
 		for flag in flags {
 			closing += ", \(flag.spelledAsArgumentLabel): true"
+		}
+		if let slots {
+			closing += ", \(slots.label.spelledAsArgumentLabel): \(slots.numbers.map(String.init).joined(separator: ", "))"
 		}
 		closing += ")"
 		return .spliced([.value(value), .text(opening), .value(handed), .text(closing)])

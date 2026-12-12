@@ -488,6 +488,7 @@ struct MockWorldsRows: Sendable {
 				isMadeSendable: false,
 				cycleParameters: [],
 				labelsTakenAsParameters: [],
+				labelsReadFromFunctionsParameters: [],
 				callCycleArguments: [],
 				// No row is on a cycle, so no function's parameter hides its type's own reads.
 				instanceProperties: NodeRecords.lazilyInstantiatedInstanceProperties(of: declaration, variant: variant, in: world),
@@ -495,6 +496,7 @@ struct MockWorldsRows: Sendable {
 				childPlaces: [],
 				typesDeclaredEscapingOf: { _ in [] },
 				functionsClosedOnOutsideOf: { _ in [] },
+				functionsAroundCallClosedOnBy: { _ in [] },
 				filledCallsClosedOnBy: { _ in [] },
 				// No row is a seam call's place: the table shares no hole.
 				sitePath: nil,

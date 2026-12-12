@@ -42,7 +42,7 @@ struct SafeDIToolSeamRootFunctionWorkTests: ~Copyable {
 	// MARK: Tests
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_walksRootBodyOnceForItsRootFunctions_whenRootReachesFilledSeamCallAlongManyInlinePaths() async throws {
 		// At three and five layers the last layer's screens are reached along 36 and 324 paths, each of which writes its own
 		// call of `Home` (a call with fills is never shared between places). The seam's module walks its seam's body once,
@@ -76,10 +76,10 @@ struct SafeDIToolSeamRootFunctionWorkTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	/// The levels each walk for root functions reads while the app module's root is generated, in the order the walks run.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func rootFunctionWork(layerCount: Int) async throws -> [Int] {
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		let workLog = GenerationWorkLog(of: [.findingRootFunctions])
+		_ = try await GenerationWork.$observer.withValue(workLog.observer) {
 			try await executeSafeDIToolMultiModuleTest(
 				modules: [
 					ModuleFixture(name: "Seam", packageName: "pkg", swiftFileContentByFilePath: ["Types.swift": Self.seam]),
@@ -91,9 +91,8 @@ struct SafeDIToolSeamRootFunctionWorkTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		continuation.finish()
 		var counts = [Int]()
-		for await work in stream where work.step == .findingRootFunctions {
+		for work in workLog.recorded where work.step == .findingRootFunctions {
 			counts.append(work.elementCount)
 		}
 		return counts

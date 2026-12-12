@@ -58,6 +58,18 @@ struct SafeDIToolMockActorValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsRootActorsWrapperOverrideIntoLocal_whenPublicMockActorRootIsOnCycle() async throws {
+		// `Member`, an actor and the public mock's root, is on a cycle through `Middle`'s `SendableInstantiator`, so its
+		// world enters places. The `Instantiator<Leaf>` the root sends `Member`'s initializer captures the override of
+		// `Leaf` read into a local before it, since a public mock's `SafeDIOverrides` is not `Sendable`.
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: Self.memberOnCycleFixture, probes: [
+			DifferentialValueProbe(name: "Member.mock()", expression: "Member.mock()"),
+			DifferentialValueProbe(name: "Member.mock() with Leaf's default overridden", expression: "Member.mock(safeDIOverrides: .init(leafBuilder: .init(stamp: Stamp(mark: \"overridden\"))))"),
+		], filesToDelete: &filesToDelete)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsProductionsValues_whenActorReceivesSendableAndNonSendableValues() async throws {
 		let (mockFile, path) = try await Self.storeMockAndPath(of: Self.storeFixture(generateMock: "true"), filesToDelete: &filesToDelete)
 
@@ -336,6 +348,49 @@ struct SafeDIToolMockActorValueTests: ~Copyable {
 	/// builds `Tracker`, which is not either, and `Child` through an instantiator, which receives `Tracker`. A value that
 	/// is not `Sendable` reaches the actor only from inside its argument's tree: production cannot send one received
 	/// from above the actor to its initializer either.
+	private static let memberOnCycleFixture = [
+		"Member.swift": """
+		import SafeDI
+
+		public final class Stamp: Sendable {
+		    public init(mark: String = "default") {
+		        self.mark = mark
+		    }
+
+		    let mark: String
+		}
+
+		@Instantiable(generateMock: .public)
+		public actor Member: Instantiable {
+		    public init(middle: Middle, leafBuilder: Instantiator<Leaf>) {
+		        self.middle = middle
+		        self.leafBuilder = leafBuilder
+		    }
+
+		    @Instantiated let middle: Middle
+		    @Instantiated let leafBuilder: Instantiator<Leaf>
+		}
+
+		@Instantiable
+		public final class Middle: Instantiable, Sendable {
+		    public init(memberMaker: SendableInstantiator<Member>) {
+		        self.memberMaker = memberMaker
+		    }
+
+		    @Instantiated let memberMaker: SendableInstantiator<Member>
+		}
+
+		@Instantiable
+		public final class Leaf: Instantiable, Sendable {
+		    public init(stamp: Stamp = Stamp()) {
+		        self.stamp = stamp
+		    }
+
+		    let stamp: Stamp
+		}
+		""",
+	]
+
 	private static let shelfFixture = [
 		"Shelf.swift": """
 		import SafeDI

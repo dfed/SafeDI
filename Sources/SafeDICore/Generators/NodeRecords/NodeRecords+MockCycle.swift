@@ -255,13 +255,15 @@ extension NodeRecords {
 			mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)
 		}
 		let value: ValuePath = if slots.readsFieldBeforeNearest, mockEnteredSlot(of: declaration, in: slots) != nil {
-			// Its own field before the nearest of its type (`MockEnteredSlots.readsFieldBeforeNearest`).
+			// Its own field before the nearest of its type (`MockEnteredSlots.readsFieldBeforeNearest`), unless a place of a
+			// slot the walk keys as this one is entered above (`MockEnteredSlots.slotsSharingWalkKeyBySlot`).
 			.callHanding(
 				ReservedName.mockEnteringFieldFirstFunctionName,
 				of: entered,
 				slot: Int(slots.slotIndexByDeclaration[Int(declaration)]),
 				value: configuration,
 				flags: ownFieldLeftOut ? [ReservedName.mockEnteringOwnFieldLeftOutArgumentLabel] : [],
+				slots: slots.slotsSharingWalkKey(with: declaration).map { (ReservedName.mockEnteringSharingWalkKeyArgumentLabel, $0) },
 			)
 		} else if let slot = mockEnteredSlot(of: declaration, in: slots) {
 			.callHanding(
@@ -288,8 +290,10 @@ extension NodeRecords {
 	}
 
 	/// The local the body of `parent`'s place binds the configuration it hands `declaration`'s function to, where
-	/// `declaration`, a node that takes the places entered, is built in a `@Sendable` function and `parent`'s body hands
-	/// it none of its own places (`handsMockEnteredPlaces(from:to:in:)`); `nil` in every other body. The closure that calls the node's function is `@Sendable`, and the overrides
+	/// `declaration`, a node that takes the places entered, is built in a `@Sendable` function, or is a wrapper an actor's
+	/// initializer is sent (`isWrapperSentToActor(_:in:)`), and `parent`'s body hands it none of its own places
+	/// (`handsMockEnteredPlaces(from:to:in:)`); `nil` in every other body. The closure that calls the node's function is
+	/// `@Sendable`, or is sent to the actor, and the overrides
 	/// such a body reads are not: `mock()`'s own hold what the mock receives only if available, and a configuration built
 	/// outside every `@Sendable` function is not of the `Sendable` form. So the body binds the field to the local before
 	/// the node's place (`mockPlace(_:record:of:builtBy:in:slots:)`), as the walk reads a `@Sendable` function's overrides
@@ -297,7 +301,7 @@ extension NodeRecords {
 	/// configuration it was handed with them, which is `Sendable`, and an edge the configurations leave out hands an
 	/// empty one.
 	static func mockEnteredConfigurationLocal(of declaration: DeclarationID, labeled label: String, handedBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> PlaceRead? {
-		guard isBuiltInSendableFunction(declaration, in: world), !handsMockEnteredPlaces(from: parent, to: declaration, in: slots), !mockConfigurationLeavesOut(declaration, builtBy: parent, in: world), publicMockEnteredConfigurationLocal(of: declaration, handedBy: parent, in: world, slots: slots) == nil else { return nil }
+		guard isBuiltInSendableFunction(declaration, in: world) || isWrapperSentToActor(declaration, in: world), !handsMockEnteredPlaces(from: parent, to: declaration, in: slots), !mockConfigurationLeavesOut(declaration, builtBy: parent, in: world), publicMockEnteredConfigurationLocal(of: declaration, handedBy: parent, in: world, slots: slots) == nil else { return nil }
 		let local = mockOverridesLocal(of: declaration, labeled: label, typed: mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world), isConfigured: true, in: world)
 		// A parent of the same label built in a `@Sendable` function reads its own override into a local of this name, which
 		// the binding reads: the binding takes a name apart from it, or it would read itself.
@@ -346,6 +350,17 @@ extension NodeRecords {
 	/// builds again in the function; `nil` for any other node, and for a node its configuration overrides.
 	static func publicMockOverrideLocalOfNodeBuiltAgain(_ declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> PlaceRead? {
 		guard world.mockRootNames.publicMock != nil, !world.hasExactlyOneParent(declaration), parent != world.rootDeclaration, publicMockActorExtractionStart(of: declaration, in: world) == nil, !isOverriddenByConfiguration(declaration, in: world), let start = publicMockActorExtractionStart(of: parent, in: world), !readsConfigurationOfEnteredPlaces(start, slots: slots), let labels = labelsBeneathExtractionStart(start, to: declaration, builtBy: parent, in: world) else { return nil }
+		return publicMockActorLocals(of: declaration, startedBy: start, labelsBeneathStart: labels, in: world)?.builder.local
+	}
+
+	/// The local of the extraction `parent`'s body is in (`publicMockActorExtractionStart(of:in:)`) that holds the override
+	/// closure of `declaration`, a node of a public mock's world built in a `@Sendable` function of its own, named along
+	/// `parent`'s path from the start, as the walk's copy of the node in that body reads it; `nil` where `parent` is the
+	/// root or in no extraction, where the extraction reads the configuration of the places entered, and for any other node.
+	/// - Parameter isInOwnSendableFunction: Whether `declaration` must be built in a `@Sendable` function of its own; a call
+	///   its parent's function writes in place reads the local of its override as well.
+	static func publicMockExtractedOverrideLocal(of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?, isInOwnSendableFunction: Bool = true) -> PlaceRead? {
+		guard world.mockRootNames.publicMock != nil, parent != world.rootDeclaration, isBuiltInSendableFunction(declaration, in: world) == isInOwnSendableFunction, let start = publicMockActorExtractionStart(of: parent, in: world), !readsConfigurationOfEnteredPlaces(start, slots: slots), let labels = labelsBeneathExtractionStart(start, to: declaration, builtBy: parent, in: world) else { return nil }
 		return publicMockActorLocals(of: declaration, startedBy: start, labelsBeneathStart: labels, in: world)?.builder.local
 	}
 
@@ -418,8 +433,29 @@ extension NodeRecords {
 			// A call written where its place is reads its member of the configuration `parent`'s body hands its children.
 			// In a world with no cycle too: a call reached inside and outside a `@Sendable` function is written in each
 			// parent's body, the `@Sendable` one's reading the local that function captures.
-			guard case let .alias(alias) = record, alias.call != nil, overrides != mockOverridesOfChildren(of: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: slots) else { return place }
-			return aliasPlace(of: alias.resolvingHandedToChildrenByPlacingBody(to: overrides))
+			guard let record, case let .alias(alias) = record, alias.call != nil else { return place }
+			let readsOverride = world.scope(of: declaration).publicMockCall?.takesOverrides == true || alias.call?.record.alternatives.contains { $0.bindingName == ReservedName.configurationBuilderPropertyName } == true
+			// A call written in place in a parent's body inside a public mock's extraction, which holds no overrides, reads its
+			// member of them from the extraction's local along `parent`'s path, as 2.4.5's copy in that function reads it: the
+			// first parent's body too, whose place the record was resolved for with the overrides that body lacks.
+			if readsOverride, let label = world.property(of: declaration)?.label, let local = publicMockExtractedOverrideLocal(of: declaration, builtBy: parent, in: world, slots: slots, isInOwnSendableFunction: false) {
+				return aliasPlace(of: alias.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? .read(local) : nil }, otherwise: overrides))
+			}
+			guard overrides != mockOverridesOfChildren(of: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: slots) else { return place }
+			let call = aliasPlace(of: alias.resolvingHandedToChildrenByPlacingBody(to: overrides))
+			// A call built in a `@Sendable` function of its own reads its override from a local each body that writes it
+			// binds just before it, of that body's overrides, as a node built so does below: the function a body nests reads
+			// the local of the nearest body, never the first parent's.
+			// A public mock's body inside an extraction holds no overrides, only the extraction's locals, which hold the
+			// call's override along `parent`'s path (`publicMockActorLocals(of:startedBy:labelsBeneathStart:in:)`).
+			// A call that takes no overrides and has no override closure reads no local (`isCallNothingConfigures(_:in:)`).
+			guard readsOverride, isBuiltInSendableFunction(declaration, in: world), var binding = mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: slots, hasConfigurationByDeclaration: slots?.hasConfigurationByDeclaration) else { return call }
+			if let local = publicMockExtractedOverrideLocal(of: declaration, builtBy: parent, in: world, slots: slots) {
+				binding.constructionValue = ConstructionValue(value: .read(local), resultWrapper: binding.constructionValue?.resultWrapper)
+			} else {
+				binding = binding.resolvingHandedToChildrenByPlacingBody(to: overrides)
+			}
+			return .sequence([.place(PlacePlan(code: .empty, record: .built(binding))), call])
 		}
 		// A node with another parent that a public mock's `@Sendable` function builds again, beneath the start of the
 		// function's extraction, is written again there, reading its override from a local of that extraction named along
@@ -440,22 +476,38 @@ extension NodeRecords {
 		// (`publicMockSendableLocals(of:labeled:in:)`).
 		if handsMembersOfOwnConfiguration(parent, in: world), let values = publicMockRootHandedFields(to: declaration, in: world, overrides: overrides) {
 			var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
-			guard built.isSendable, let label = world.property(of: declaration)?.label else {
+			// A node built in a `@Sendable` function of its own, or in a `@Sendable` wrapper, is called inside a function that
+			// cannot capture the configuration. A member the node's own locals leave out, as a member of a child's
+			// configuration, is named along the node's label as 2.4.5 names it, apart from the node's own field of the same name.
+			guard isBuiltInSendableFunction(declaration, in: world) || built.isSendable, let label = world.property(of: declaration)?.label else {
 				built.passedArguments = zip(built.passedArguments, values).map { argument, value in
 					PassedArgument(parameterName: argument.parameterName, type: argument.type, value: value, staysOutsideSendableFunctions: false)
 				}
 				return .place(PlacePlan(code: .empty, record: .built(built)))
 			}
-			// The locals hold the fields, then the builder; the values the builder, then the fields.
-			let locals = publicMockSendableLocals(of: declaration, labeled: label, in: world)
-			let localsInHandedOrder = locals.suffix(1) + locals.dropLast()
-			built.passedArguments = zip(built.passedArguments, localsInHandedOrder).map { argument, local in
-				PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .read(local.local), staysOutsideSendableFunctions: false)
-			}
-			let bindings = zip(localsInHandedOrder, values).map { local, value in
-				GeneratedCode.place(PlacePlan(code: .empty, record: .built(mockOverridesBinding(of: local.local, to: value))))
+			let ownLocals = publicMockSendableLocals(of: declaration, labeled: label, in: world)
+			let functionName = ScopeGenerator.functionName(toBuildPropertyNamed: label)
+			var bindings = [GeneratedCode]()
+			built.passedArguments = zip(built.passedArguments, values).map { argument, value in
+				let local = ownLocals.first { $0.member == argument.parameterName }?.local ?? {
+					let name = "\(functionName)__\(label)_\(argument.parameterName)".spelledAsJoinedIdentifier
+					return PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: argument.type.strippingEscaping), source: .binding(label: name))
+				}()
+				bindings.append(.place(PlacePlan(code: .empty, record: .built(mockOverridesBinding(of: local, to: value)))))
+				return PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .read(local), staysOutsideSendableFunctions: false)
 			}
 			return .sequence(bindings + [.place(PlacePlan(code: .empty, record: .built(built)))])
+		}
+		// A node built in a `@Sendable` function of its own whose one function takes its override closure is handed, by a
+		// parent in a public mock's extraction, which holds no overrides, the extraction's local for its path.
+		if !isOverriddenByConfiguration(declaration, in: world), unresolved.passedArguments.contains(where: { $0.parameterName == ReservedName.mockOverridesParameterName }), let local = publicMockExtractedOverrideLocal(of: declaration, builtBy: parent, in: world, slots: slots) {
+			var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
+			built.passedArguments = built.passedArguments.map { argument in
+				argument.parameterName == ReservedName.mockOverridesParameterName
+					? PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .read(local), staysOutsideSendableFunctions: false)
+					: argument
+			}
+			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}
 		if let local = publicMockOverrideLocalOfNodeBuiltAgain(declaration, builtBy: parent, in: world, slots: slots) {
 			let label = world.property(of: declaration)?.label
