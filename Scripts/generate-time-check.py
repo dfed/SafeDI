@@ -1801,6 +1801,25 @@ def shape_mock_roots_over_lazy_alias_cycle(roots, rows=8):
     return [("Feature", [], source)]
 
 
+def shape_closer_chain(links):
+    """One module, rows 34's loop made longer: `CloseRoot` builds `CloseT2`; `CloseT2` builds `CloseT5` through an
+    `Instantiator` and `CloseT1` through an erased builder (`CloseAnyT1` wraps it); `CloseT1` builds `CloseT4` through an
+    `Instantiator` and `Link000` by value; each `LinkI` builds the next by value, and the last builds `CloseT3` through an
+    `Instantiator`; `CloseT3` builds `CloseT2` again and receives `closeT2` only if available as a `CloseT4`, which
+    `CloseT4` forwards as a `CloseT2`; `CloseT5` builds `CloseT1`. So the loop's closer must hand on a label a read
+    beneath its target needs. `links` is the chain's length: the bodies whose escaping reads are walked follow it."""
+    source = "import SafeDI\n\n" + declaration("@Instantiable(isRoot: true)", "CloseRoot", [("@Instantiated", "closeT2", "CloseT2")])
+    source += declaration("@Instantiable", "CloseT2", [("@Instantiated", "closeT5Builder", "Instantiator<CloseT5>"), ('@Instantiated(fulfilledByType: "CloseT1", erasedToConcreteExistential: true)', "anyCloseT1Builder", "ErasedInstantiator<(), CloseAnyT1>")])
+    source += declaration("@Instantiable", "CloseT1", [("@Instantiated", "closeT4Builder", "Instantiator<CloseT4>"), ("@Instantiated", "link000", "Link000")])
+    source += "public final class CloseAnyT1 {\n\tpublic init(_ value: CloseT1) {\n\t\tself.value = value\n\t}\n\n\tpublic let value: CloseT1\n}\n\n"
+    for link in range(links):
+        following = ("@Instantiated", f"link{link + 1:03d}", f"Link{link + 1:03d}") if link + 1 < links else ("@Instantiated", "closeT3Builder", "Instantiator<CloseT3>")
+        source += declaration("@Instantiable", f"Link{link:03d}", [following])
+    source += declaration("@Instantiable", "CloseT3", [("@Instantiated", "closeT2Builder", "Instantiator<CloseT2>"), ("@Received(onlyIfAvailable: true)", "closeT2", "CloseT4?")])
+    source += declaration("@Instantiable", "CloseT4", [("@Forwarded", "closeT2", "CloseT2"), ("@Instantiated", "closeT2Builder", "Instantiator<CloseT2>")])
+    source += declaration("@Instantiable", "CloseT5", [("@Instantiated", "closeT1Builder", "Instantiator<CloseT1>")])
+    return [("Feature", [], source)]
+
 
 def shape_lazy_alias_cycle_of_labels(labels):
     """One module: LAC's cycle with one row that reads `labels` more labels. `Root` (with a generated mock) builds `Screen`,
@@ -1850,6 +1869,9 @@ GROWTH_ROWS = {
     # each function's parameters, the lookups of a label among them and a class's scan of the labels it hands to its
     # `@Sendable` calls grow with them and no faster.
     "LAL-lazy-alias-cycle-of-labels": (lambda labels: shape_lazy_alias_cycle_of_labels(labels), (20, 40), {}),
+    # CLC: rows 34's loop, whose closer must hand on a label a read beneath its target needs, with a longer chain of
+    # bodies between the target and the read. The chain doubles; the walk over its bodies' escaping reads follows it.
+    "CLC-closer-label-chain": (lambda links: shape_closer_chain(links), (40, 80), {}),
     "P-seam-hole-at-every-screen": (lambda layers: shape_p(layers), 6, {"time": 13.0, "memory": 5.5, "size": 12.5}),
     "L-label-declared-again": (lambda layers: shape_l(layers), 9, {}),
     "K-mock-at-every-screen": (lambda layers: shape_k(layers), 6, {"time": 6.5, "code": 10.5}),
