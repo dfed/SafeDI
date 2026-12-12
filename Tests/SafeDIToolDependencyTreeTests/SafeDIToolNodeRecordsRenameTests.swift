@@ -1887,15 +1887,15 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	/// The fixture of the `generate_bindsRenameOnlyIfAvailableToNilInSendableBuilder_…` tests: `Root` declares
-	/// `rootDeclarations`, which build `Cache`, `Store` and, in a `@Sendable` builder, `Session`, which a
-	/// `SendableLazilyInstantiated` requires to be `Sendable`. `Session` builds `cache`
+	/// `rootDeclarations`, which build `Cache`, `Store` and, in a `@Sendable` builder, `Session`; the three are
+	/// `Sendable`, as a `SendableLazilyInstantiated` of `Session` requires. `Session` builds `cache`
 	/// before `store`, since `Store` receives `cache` only if available, and `Cache` renames `store` only if available.
 	private static func renameInSendableBuilderFixtureFiles(rootDeclarations: [String]) -> [String: String] {
 		[
 			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: rootDeclarations),
-			"Session.swift": seamFixtureType(named: "Session", isFinalClass: true, declarations: ["@Instantiated let store: Store", "@Instantiated let cache: Cache"], conformances: ", @unchecked Sendable"),
-			"Store.swift": seamFixtureType(named: "Store", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let cache: Cache?"]),
-			"Cache.swift": seamFixtureType(named: "Cache", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "store", ofType: Store.self, onlyIfAvailable: true) let storeIfAny: Store?"#]),
+			"Session.swift": seamFixtureType(named: "Session", isFinalClass: true, declarations: ["@Instantiated let store: Store", "@Instantiated let cache: Cache"], conformances: ", Sendable"),
+			"Store.swift": seamFixtureType(named: "Store", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let cache: Cache?"], conformances: ", Sendable"),
+			"Cache.swift": seamFixtureType(named: "Cache", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "store", ofType: Store.self, onlyIfAvailable: true) let storeIfAny: Store?"#], conformances: ", Sendable"),
 		]
 	}
 
