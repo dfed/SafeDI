@@ -44,6 +44,31 @@ struct SafeDIToolGraphFuzzerLazyCycleAliasDrawTests {
 		#expect(drawn == 435)
 	}
 
+	@Test
+	func baseCorpus_generatesLazyAliasRootInAtLeastTenDrawnGraphs_whenLazyCycleAliasIsReadInSendableBuilder() async throws {
+		// The floor beside the pin: the tool generates `LazyAliasRoot`'s tree in at least ten of the graphs that draw it, so
+		// the draw keeps standing in for its unit tests.
+		var accepted = 0
+		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
+			let fixture = GraphFuzzerGenerator.$drawsLazyCycleAliasInSendableBuilder.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
+			guard fixture.swiftFileContent.joined(separator: "\n").contains("_LazyAliasRoot") else { continue }
+			var files = [String: String]()
+			for (index, content) in fixture.swiftFileContent.enumerated() {
+				files[String(format: "F%03d.swift", index)] = content
+			}
+			var filesToDelete = [URL]()
+			defer { for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			} }
+			guard let output = try? await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true),
+			      output.generatedFiles?.values.contains(where: { $0.contains("extension S\(seed)_LazyAliasRoot") }) == true
+			else { continue }
+			accepted += 1
+			guard accepted < 10 else { break }
+		}
+		#expect(accepted >= 10)
+	}
+
 	@Test(arguments: [UInt64(1), 7, 23, 51, 68, 69, 256, 527])
 	func generate_acceptsLazyAliasRootAndCompiles_whenRowInSendableBuilderRenamesLazyCycleWrapper(seed: UInt64) async throws {
 		// The tool generates `LazyAliasRoot`'s tree, as 2.4.6 does, and every generated file compiles. A tool that reads

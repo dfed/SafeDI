@@ -43,6 +43,31 @@ struct SafeDIToolGraphFuzzerCloserNilLabelDrawTests {
 		#expect(drawn == 285)
 	}
 
+	@Test
+	func baseCorpus_generatesCloseRootInAtLeastTenDrawnGraphs_whenCloserLeavesLabelNilAboveReader() async throws {
+		// The floor beside the pin: the tool generates `CloseRoot`'s tree in at least ten of the graphs that draw it, so
+		// the draw keeps standing in for its unit tests.
+		var accepted = 0
+		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
+			let fixture = GraphFuzzerGenerator.$drawsCloserLeavingLabelNilAboveReader.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
+			guard fixture.swiftFileContent.joined(separator: "\n").contains("_CloseRoot") else { continue }
+			var files = [String: String]()
+			for (index, content) in fixture.swiftFileContent.enumerated() {
+				files[String(format: "F%03d.swift", index)] = content
+			}
+			var filesToDelete = [URL]()
+			defer { for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			} }
+			guard let output = try? await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true),
+			      output.generatedFiles?.values.contains(where: { $0.contains("extension S\(seed)_CloseRoot") }) == true
+			else { continue }
+			accepted += 1
+			guard accepted < 10 else { break }
+		}
+		#expect(accepted >= 10)
+	}
+
 	@Test(arguments: [UInt64(47), 88, 279, 393, 566, 627, 754, 755])
 	func generate_acceptsCloseRootAndCompiles_whenCloserLeavesLabelNilAboveReader(seed: UInt64) async throws {
 		// The tool generates `CloseRoot`'s tree, as 2.4.5 does, and every generated file compiles. A layout whose closer hands
