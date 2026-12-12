@@ -11573,19 +11573,19 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		            } }
 		            let aBuilder = Instantiator<A> { __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, __safeDI_A_MockConfiguration(), nearestOfType: true), __safeDI_Root_loopConfiguration: __safeDI_entered.isLeftOut ? nil : .init(bBuilder: safeDIOverrides.bBuilder, aBuilder: safeDIOverrides.aBuilder, cBuilder: __safeDI_entered.configuration.cBuilder)) }
 		            let cBuilder = Instantiator<C> { __safeDI_cBuilder(aBuilder: aBuilder, __safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? __safeDI_C_MockConfiguration() : __safeDI_entered.configuration.cBuilder)) }
-		            return A.__safeDI_init(bBuilder: bBuilder, aBuilder: aBuilder, cBuilder: cBuilder, tag: __safeDI_entered.configuration.tag, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		            return A.__safeDI_init(bBuilder: bBuilder, aBuilder: aBuilder, cBuilder: cBuilder, tag: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.tag, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        func __safeDI_cBuilder_(__safeDI_entered: __safeDI_Entered<__safeDI_C_MockConfiguration>, __safeDI_Root_loopConfiguration: SafeDIOverrides?) -> C {
 		            let aBuilder = if let aBuilder { aBuilder } else { Instantiator<A> { __safeDI_aBuilder(__safeDI_entered: __safeDI_Root_loopConfiguration.map { __safeDI_Entered(configuration: (), top: __safeDI_entered.top).entering(0, $0.aBuilder, nearestOfType: true) } ?? __safeDI_Entered(configuration: (), top: __safeDI_entered.top).leavingOut.entering(0, __safeDI_A_MockConfiguration(), nearestOfType: true), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) } }
 		            let cBuilder = if let cBuilder { cBuilder } else { Instantiator<C> { __safeDI_cBuilder_(__safeDI_entered: __safeDI_Root_loopConfiguration.map { __safeDI_Entered(configuration: (), top: __safeDI_entered.top).passing($0.cBuilder) } ?? __safeDI_Entered(configuration: (), top: __safeDI_entered.top).leavingOut.passing(__safeDI_C_MockConfiguration()), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) } }
-		            return C.__safeDI_init(aBuilder: aBuilder, cBuilder: cBuilder, tag: __safeDI_entered.configuration.tag, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		            return C.__safeDI_init(aBuilder: aBuilder, cBuilder: cBuilder, tag: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.tag, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        func __safeDI_c(aBuilder: Instantiator<A>, cBuilder: Instantiator<C>, safeDIOverrides: __safeDI_C_MockConfiguration) -> C {
 		            return C.__safeDI_init(aBuilder: aBuilder, cBuilder: cBuilder, tag: safeDIOverrides.tag, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        func __safeDI_cBuilder(aBuilder: Instantiator<A>, __safeDI_entered: __safeDI_Entered<__safeDI_C_MockConfiguration>) -> C {
 		            let cBuilder = Instantiator<C> { __safeDI_cBuilder(aBuilder: aBuilder, __safeDI_entered: __safeDI_entered) }
-		            return C.__safeDI_init(aBuilder: aBuilder, cBuilder: cBuilder, tag: __safeDI_entered.configuration.tag, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		            return C.__safeDI_init(aBuilder: aBuilder, cBuilder: cBuilder, tag: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.tag, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        let bBuilder = if let bBuilder { bBuilder } else { Instantiator<B> {
 		            __safeDI_bBuilder(safeDIOverrides: safeDIOverrides.bBuilder, __safeDI_Root_loopConfiguration: __safeDI_entered.isLeftOut ? nil : safeDIOverrides)
@@ -11593,7 +11593,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		        func __safeDI_aBuilder_(__safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>, __safeDI_Root_loopConfiguration: SafeDIOverrides?) -> A {
 		            let aBuilder = Instantiator<A> { __safeDI_aBuilder_(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, __safeDI_A_MockConfiguration(), nearestOfType: true), __safeDI_Root_loopConfiguration: __safeDI_entered.isLeftOut ? nil : .init(bBuilder: safeDIOverrides.bBuilder, aBuilder: safeDIOverrides.aBuilder, cBuilder: __safeDI_entered.configuration.cBuilder)) }
 		            let cBuilder = Instantiator<C> { __safeDI_cBuilder(aBuilder: aBuilder, __safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? __safeDI_C_MockConfiguration() : __safeDI_entered.configuration.cBuilder)) }
-		            return A.__safeDI_init(bBuilder: bBuilder, aBuilder: aBuilder, cBuilder: cBuilder, tag: __safeDI_entered.configuration.tag, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		            return A.__safeDI_init(bBuilder: bBuilder, aBuilder: aBuilder, cBuilder: cBuilder, tag: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.tag, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        func __safeDI_a(__safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
 		            let aBuilder = Instantiator<A> { __safeDI_aBuilder_(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, __safeDI_A_MockConfiguration(), nearestOfType: true), __safeDI_Root_loopConfiguration: .init(bBuilder: safeDIOverrides.bBuilder, aBuilder: __safeDI_entered.configuration, cBuilder: __safeDI_entered.configuration.cBuilder)) }
