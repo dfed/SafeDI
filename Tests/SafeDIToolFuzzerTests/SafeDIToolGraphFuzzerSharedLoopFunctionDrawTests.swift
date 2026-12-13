@@ -85,13 +85,17 @@ struct SafeDIToolGraphFuzzerSharedLoopFunctionDrawTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcome_passes_forTheOracleBatch() async throws {
-		let seeds = Array(UInt64(0)..<Self.oracleBatchSize) + [Self.rowOneNinetySeed]
+		// Seeds 0 to 9, which hold row 190's seed.
+		let seeds = Array(UInt64(0)..<Self.oracleBatchSize)
+		#expect(seeds.contains(Self.rowOneNinetySeed))
 		let outcomes = try await GraphFuzzerOracle.valuesInOrder(of: seeds, concurrent: ProcessInfo.processInfo.activeProcessorCount) { seed in
 			try await GraphFuzzerSharedLoopFunctionOracle.outcome(of: GraphFuzzerSharedLoopFunctionDraw.draw(seed: seed))
 		}
 		for (seed, outcome) in zip(seeds, outcomes) {
 			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
 		}
+		let judgedCount = outcomes.count { $0 == .passed }
+		#expect(judgedCount >= Self.judgedGraphFloor, "\(judgedCount) of \(seeds.count) graphs judged and passed")
 	}
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
@@ -132,7 +136,10 @@ struct SafeDIToolGraphFuzzerSharedLoopFunctionDrawTests {
 	/// Every one of the 200, which the tool accepts today; the line before the nested layout accepted only the 16
 	/// that share no function.
 	private static let acceptedSeedFloor = 200
-	private static let oracleBatchSize: UInt64 = 6
+	/// The oracle batch: seeds 0 to 9.
+	private static let oracleBatchSize: UInt64 = 10
+	/// The fewest graphs whose values the oracle batch must judge and pass (fuzzer-corpora.md, "Floors beside the pins").
+	private static let judgedGraphFloor = 10
 }
 
 /// The seeds `SafeDIToolGraphFuzzerSharedLoopFunctionDrawTests`' long run draws, read from
