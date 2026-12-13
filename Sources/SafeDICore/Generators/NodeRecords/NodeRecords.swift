@@ -4211,7 +4211,7 @@ struct NodeRecords: Sendable {
 
 	/// The index among `cycleVariantIndex`'s variants of the variant `entry` builds or closes on, or `nil` where it builds
 	/// a place of its own.
-	private static func calledVariant(of entry: BodyEntry, cycleVariantIndex: [Int?]) -> Int? {
+	static func calledVariant(of entry: BodyEntry, cycleVariantIndex: [Int?]) -> Int? {
 		switch entry {
 		case let .place(callee), let .closer(closingOn: callee, building: _):
 			cycleVariantIndex[Int(callee)]
