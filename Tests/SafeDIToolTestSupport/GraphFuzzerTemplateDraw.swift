@@ -51,6 +51,8 @@ import Testing
 ///   `@Sendable` closure, an optional closure, a tuple and a generic type are not types SafeDI builds, so `Service`
 ///   cannot be one. A typealias, a nested or a module-qualified name, `Optional<Service>`, or any other spelling of the
 ///   received type than its declaration's: the tool rejects it ("Did you mean `service: Service?`?"), as 2.4.5 does.
+/// - The fixed shape's neighbouring cases: the other receive kinds, the other wrappers, a rename and an erased receive,
+///   and the read within one module as well as across the boundary are drawn beside the fixed one (`isTheFixShape`).
 ///
 /// Cells not drawn, each with its reason:
 /// - A required receive of `Service?` where `Root` builds `Service` by value: the tool rejects it as not instantiated, as
@@ -69,8 +71,10 @@ import Testing
 // your shape matrix (`test-design.md`) the draw leaves out, with the rejection that rules it out. Argue each of these
 // axes in a line, or draw it: declaration order; a type reached under two parents; the type's own property versus the
 // tree's; and each spelling of the property's type (closure, `@Sendable` closure, optional closure, tuple, `any P`,
-// nested, generic, typealias). Write each expected output a test compares with `==` as one literal, its header
-// included, never joined from pieces.
+// nested, generic, typealias); and the fixed shape's neighbouring cases. Write each expected output a test compares
+// with `==` as one literal, its header included, never joined from pieces; compare every module's whole
+// `generatedFiles` in a case per integration. Add the draw's compiles to the "Ordinary suite" entry of
+// `.claude/rules/fuzzer-overview.md`.
 enum GraphFuzzerTemplateDraw {
 	// TEMPLATE: A mask no other draw uses (`grep -rn randomSeedMask Tests/SafeDIToolTestSupport`), such as the draw's
 	// name in ASCII.
