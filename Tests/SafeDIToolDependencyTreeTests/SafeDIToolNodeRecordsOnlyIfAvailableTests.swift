@@ -1021,51 +1021,51 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
-		extension Root {
-		    public convenience init() {
-		        let a = Other()
-		        func __safeDI_panel() -> Panel {
-		            _ = Panel.__safeDI_Panel_69082C37D09491DA.self
-		            return Panel(__safeDI_a: a)
-		        }
-		        let panel: Panel = __safeDI_panel()
-		        self.init(a: a, panel: panel)
-		    }
-		}
-		""",
+			extension Root {
+			    public convenience init() {
+			        let a = Other()
+			        func __safeDI_panel() -> Panel {
+			            _ = Panel.__safeDI_Panel_69082C37D09491DA.self
+			            return Panel(__safeDI_a: a)
+			        }
+			        let panel: Panel = __safeDI_panel()
+			        self.init(a: a, panel: panel)
+			    }
+			}
+			""",
 			"Panel+SafeDI.swift": generatedFileHeader + """
-		extension Panel {
-		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
-		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_a __safeDI_a_: @autoclosure @escaping () -> Other?) {
-		        let a = LazilyInstantiated<Other?>(__safeDI_a_)
-		        @inline(never) func __safeDI_x() -> X {
-		            let a = Marker()
-		            return X(a: a)
-		        }
-		        let x: X = __safeDI_x()
-		        @inline(never) func __safeDI_inner() -> A {
-		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-		            return A(cBuilder: cBuilder)
-		        }
-		        @inline(never) func __safeDI_cBuilder() -> C {
-		            let aBuilder = Instantiator<A>(__safeDI_inner)
-		            return C(aBuilder: aBuilder, a: a.instance)
-		        }
-		        @inline(never) func __safeDI_b() -> B {
-		            let inner: A = __safeDI_inner()
-		            return B(inner: inner)
-		        }
-		        let b: B = __safeDI_b()
-		        let c: C = __safeDI_cBuilder()
-		        self.init(x: x, b: b, c: c)
-		    }
-		}
+			extension Panel {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_a __safeDI_a_: @autoclosure @escaping () -> Other?) {
+			        let a = LazilyInstantiated<Other?>(__safeDI_a_)
+			        @inline(never) func __safeDI_x() -> X {
+			            let a = Marker()
+			            return X(a: a)
+			        }
+			        let x: X = __safeDI_x()
+			        @inline(never) func __safeDI_inner() -> A {
+			            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+			            return A(cBuilder: cBuilder)
+			        }
+			        @inline(never) func __safeDI_cBuilder() -> C {
+			            let aBuilder = Instantiator<A>(__safeDI_inner)
+			            return C(aBuilder: aBuilder, a: a.instance)
+			        }
+			        @inline(never) func __safeDI_b() -> B {
+			            let inner: A = __safeDI_inner()
+			            return B(inner: inner)
+			        }
+			        let b: B = __safeDI_b()
+			        let c: C = __safeDI_cBuilder()
+			        self.init(x: x, b: b, c: c)
+			    }
+			}
 
-		extension Panel {
-		    public enum __safeDI_Panel_69082C37D09491DA {}
-		}
-		""",
+			extension Panel {
+			    public enum __safeDI_Panel_69082C37D09491DA {}
+			}
+			""",
 		])
 	}
 
