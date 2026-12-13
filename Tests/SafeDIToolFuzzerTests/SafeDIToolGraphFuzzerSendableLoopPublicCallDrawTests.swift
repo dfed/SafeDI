@@ -52,6 +52,13 @@ struct SafeDIToolGraphFuzzerSendableLoopPublicCallDrawTests {
 		}
 		#expect(draws.contains { $0.rootTakesDefault })
 		#expect(draws.contains { !$0.rootTakesDefault })
+		// `Badge` under two parents (`Root` and `Panel`), under two members of the `@Sendable` cycle (`Panel` and `Card`), and
+		// each declaration order, each both ways in graphs of the fix's shape.
+		for value in [false, true] {
+			#expect(draws.contains { $0.isTheFixShape && $0.rootAlsoBuildsBadge == value }, "fix shape, root also builds Badge \(value)")
+			#expect(draws.contains { $0.isTheFixShape && $0.cardMemberBuildsBadge == value }, "fix shape, card member builds Badge \(value)")
+			#expect(draws.contains { $0.isTheFixShape && $0.panelDeclaredFirst == value }, "fix shape, Panel declared first \(value)")
+		}
 		#expect(draws.count(where: \.isTheFixShape) >= Self.judgedSeedFloor, "The fix's shape is drawn at least as often as the judged floor")
 	}
 
