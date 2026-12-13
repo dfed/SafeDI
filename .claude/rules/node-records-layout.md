@@ -11,7 +11,7 @@ A production root’s code is written from the node records of its world, one re
 
 ## The byte rule
 
-Records lay a root out only where they write the tree’s bytes. A layout that would differ is a defect: the records refuse the world (`NodeRecordRefusal`) or are fixed, and the difference never ships. So turning a layout on moves no expected output and no fuzzer pin, and a pin that moves names a defect.
+A layout has to give 2.4.5's values in both modes, compile, and leave everything a user can write or see unchanged (initializer and mock parameters, override fields, protocols, public names). Private `__safeDI_` names and the order or shape of private code may differ. It still has to be the same on every run, not depend on names or order, and not write more or grow faster than the layout it replaces. A changed test expectation or pin is listed with its reason, as now.
 
 ## What is on, by root
 

@@ -89,6 +89,82 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresClosedOnFunctionSendable_whenSendableLazyWrapperClosesCycleOnIt() async throws {
+		// `Panel`'s `SendableLazilyInstantiated<Model>` closes the cycle on the root's function that builds `Model`, so that
+		// function is `@Sendable`, and so is every function it calls, as 2.4.5 declares them; a plain one does not compile.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable, @unchecked Sendable {
+					    @Instantiated let model: Model
+					    @Instantiated let screenBuilder: Instantiator<Screen>
+					    public init(model: Model, screenBuilder: Instantiator<Screen>) { self.model = model; self.screenBuilder = screenBuilder }
+					}
+
+					@Instantiable public final class Screen: Instantiable, @unchecked Sendable {
+					    @Received(onlyIfAvailable: true) let model: Model?
+					    @Instantiated let panelBuilder: Instantiator<Panel>
+					    public init(model: Model?, panelBuilder: Instantiator<Panel>) { self.model = model; self.panelBuilder = panelBuilder }
+					}
+
+					@Instantiable public final class Panel: Instantiable, @unchecked Sendable {
+					    @Instantiated let model: SendableLazilyInstantiated<Model>
+					    @Instantiated let modelBuilder: Instantiator<Model>
+					    public init(model: SendableLazilyInstantiated<Model>, modelBuilder: Instantiator<Model>) { self.model = model; self.modelBuilder = modelBuilder }
+					}
+
+					@Instantiable public final class Model: Instantiable, @unchecked Sendable {
+					    @Instantiated let screenBuilder: Instantiator<Screen>
+					    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        @Sendable nonisolated func __safeDI_model() -> Model {
+			            let screenBuilder = Instantiator<Screen> {
+			                __safeDI_screenBuilder(model: nil)
+			            }
+			            return Model(screenBuilder: screenBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_screenBuilder(model: Model?) -> Screen {
+			            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+			            return Screen(model: model, panelBuilder: panelBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
+			            let model = SendableLazilyInstantiated<Model>(__safeDI_model)
+			            let modelBuilder = Instantiator<Model> {
+			                __safeDI_modelBuilder(model: model)
+			            }
+			            return Panel(model: model, modelBuilder: modelBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_modelBuilder(model: SendableLazilyInstantiated<Model>) -> Model {
+			            let screenBuilder = Instantiator<Screen> {
+			                __safeDI_screenBuilder(model: model.instance)
+			            }
+			            return Model(screenBuilder: screenBuilder)
+			        }
+			        let model: Model = __safeDI_model()
+			        let screenBuilder = Instantiator<Screen> {
+			            __safeDI_screenBuilder(model: model)
+			        }
+			        self.init(model: model, screenBuilder: screenBuilder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootAsTheTreeDoes_whenCycleForwardsValueAndReceivesOneRootDeclares() async throws {
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(

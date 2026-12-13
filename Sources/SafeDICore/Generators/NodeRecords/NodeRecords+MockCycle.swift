@@ -211,7 +211,9 @@ extension NodeRecords {
 			// `@Sendable` function of its own reads a local its parent's body binds, outside the function, to the field of the
 			// configuration (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`), which the
 			// choice cannot read inside that function, so it keeps the field.
-			let parentMayBeEnteredLeftOut = slots.mayBeEnteredLeftOutByDeclaration[Int(parent)] && !built.isSendable
+			// A call of another module's public mock reads `nil` for its override where its place was entered left out
+			// (`callReadingOverrides(of:declaration:placedBy:in:)`): it has no configuration type to make afresh.
+			let parentMayBeEnteredLeftOut = slots.mayBeEnteredLeftOutByDeclaration[Int(parent)] && !built.isSendable && !built.target.isPublicMockCall
 			guard read != firstParentsRead || parentMayBeEnteredLeftOut else { return code }
 			let configurationType = mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)
 			// The local a `@Sendable` function reads its configuration from, bound just before it in this body, which is outside
@@ -247,7 +249,8 @@ extension NodeRecords {
 		// A member of a loop of builders that hands the places on to a member it makes again
 		// (`MockEnteredSlots.takesEnteredPlacesByDeclaration`) can be one a closure overrides, which has no configuration:
 		// it takes its closure with the places.
-		let configurationType: TypeDescription = if let overrides = publicMockCallEnteredOverrides(of: declaration, in: world) {
+		let handsSendablePlaces = slots.handsSendablePlaces(to: declaration)
+		let configurationType: TypeDescription = if let overrides = publicMockCallEnteredOverrides(of: declaration, isHandedSendablePlaces: handsSendablePlaces, in: world) {
 			overrides.type
 		} else if !isConfigured(declaration, in: world), let property = world.property(of: declaration) {
 			mockOverrideClosureType(of: declaration, builtAs: property, in: world)
@@ -285,7 +288,7 @@ extension NodeRecords {
 			parameterName: ReservedName.mockEnteredPlacesParameterName,
 			type: .simple(name: mockEnteredPlacesDeclarationForm(handedTo: declaration, in: slots).enteredTypeName, generics: [configurationType]),
 			value: value,
-			staysOutsideSendableFunctions: !slots.handsSendablePlaces(to: declaration),
+			staysOutsideSendableFunctions: !handsSendablePlaces,
 		)
 	}
 
