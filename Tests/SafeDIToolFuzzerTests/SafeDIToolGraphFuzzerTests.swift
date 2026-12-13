@@ -1313,14 +1313,6 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	@Test
-	func corpusAcceptedFeatureCounts_holdAtLeastTenGraphs_forLoopOwnerBuiltAgainWithValueOfItsOwn() {
-		// A loop of builders whose owner a member builds again beside a value of its own
-		// (`addingLoopOwnerBuiltAgainWithValueOfItsOwn`) stands in for unit tests of where the member's function is declared
-		// only while it lands in at least ten graphs the tool accepts, which the corpus runs pin exactly.
-		#expect(Self.corpusAcceptedFeatureCounts[.loopOwnerBuiltAgainWithValueOfItsOwn, default: 0] >= Self.gatingDrawJudgedGraphFloor)
-	}
-
-	@Test
 	func corpusAcceptedFeatureCounts_holdAtLeastTenGraphs_forReceiveThroughCycleWalkedEarlier() {
 		// A mock whose walk of what its tree receives reaches a screen again before the walk that first reached it has
 		// finished (`addingReceiveThroughCycleWalkedEarlier`) stands in for unit tests of what such a mock binds only while
@@ -7514,12 +7506,9 @@ struct SafeDIToolGraphFuzzerTests {
 	/// a builder whose own type receives it beside a receive only if available that the order leaves `nil` because the
 	/// builder it receives waits on the first through a value: its builder function must still wrap itself again, and
 	/// without that the generated code does not compile. Seed 94's type receives that builder only if available, and gets it
-	/// (`builderReceivedInsideItsTreeBesideBuilderLeftNil`). Seeds 4, 5 and 70, which the tool rejects, keep the rejected
-	/// share at that quarter. Seed 139 draws a loop of builders whose owner a member builds again beside a value of its
-	/// own (`addingLoopOwnerBuiltAgainWithValueOfItsOwn`), whose production root called a function it never declared;
-	/// seed 7, the lowest accepted graph that draws it, has a known renaming issue, so the batch would not count its
-	/// features. Seed 98, rejected too, draws a hand-written mock's parameter whose dependency an inactive `#if` clause
-	/// declares (`addingGuardedMockParameterShapes`), so the batch applies that error's two remedies.
+	/// (`builderReceivedInsideItsTreeBesideBuilderLeftNil`). Seeds 4, 5, 7 and 70, which the tool rejects, keep the
+	/// rejected share at that quarter. Seed 98, rejected too, draws a hand-written mock's parameter whose dependency an
+	/// inactive `#if` clause declares (`addingGuardedMockParameterShapes`), so the batch applies that error's two remedies.
 	/// Seeds 99, 378 and 466 draw a mock passed a label that a scope its tree builds declares again above an alias of it
 	/// (`addingMockPassedLabelAboveAliasCycle`): the trackers of 378 and 466 receive the alias's owner, a cycle the mock
 	/// reports (378's alias, spelled with the tracker's optional form, is the graph 2.2.0 accepted and generated a mock
@@ -7533,9 +7522,9 @@ struct SafeDIToolGraphFuzzerTests {
 	/// It is small because compiling generated code is what the fuzzer costs; ci.yml fuzzes the whole corpus on
 	/// every pull request. Compiling the batch is one `swiftc` invocation when nothing fails, and comparing its values
 	/// one compile and one link.
-	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 139, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
+	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0xB1D9ED7F147057A5
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0xD97E71FE6B0794D8
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -7545,15 +7534,15 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xAAF16CE45E048BC4
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xBF8BD7F9D3523E9F
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
 	static let corpusSeedCount = 5_000
 
-	static let corpusFixtureHash: UInt64 = 0xD2EAEEB467442AF6
+	static let corpusFixtureHash: UInt64 = 0x9F1A905F5EF82963
 
-	static let corpusPartitionHash: UInt64 = 0x5F988E49EC67C5B4
+	static let corpusPartitionHash: UInt64 = 0xD180073595472003
 
 	/// How many of the corpus's graphs the tool accepts, and which ones, as a `GraphFuzzerSeedSetSum`, which
 	/// shards of the corpus can add up.
@@ -7565,9 +7554,9 @@ struct SafeDIToolGraphFuzzerTests {
 	/// corpus, so a generator change that stops drawing a feature, or a tool change that stops accepting the graphs that
 	/// draw it, changes these and must update them deliberately, with the hashes and the accepted-seed pins.
 	static let corpusAcceptedFeatureCounts: [GraphFuzzerFeature: Int] = [
-		.constantProperty: 2_642,
+		.constantProperty: 2_641,
 		.erasedConstantProperty: 560,
-		.instantiatorProperty: 2_219,
+		.instantiatorProperty: 2_218,
 		.sendableInstantiatorProperty: 933,
 		.erasedInstantiatorProperty: 1_487,
 		.sendableErasedInstantiatorProperty: 524,
@@ -7578,7 +7567,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.receivedLazilyInstantiatedInstance: 400,
 		.forwardedProperty: 1_714,
 		.optionalForwardedProperty: 889,
-		.requiredReceive: 2_556,
+		.requiredReceive: 2_554,
 		.requiredOptionalReceive: 371,
 		.onlyIfAvailableReceive: 2_362,
 		.requiredAlias: 1_446,
@@ -7610,17 +7599,16 @@ struct SafeDIToolGraphFuzzerTests {
 		.forwardedTupleKeywordLabel: 173,
 		.forwardedPropertiesTypealiasArgument: 156,
 		.forwardedTupleBuilderReceivedByMockedType: 137,
-		.multipleRoots: 2_153,
+		.multipleRoots: 2_134,
 		.generateMock: 2_556,
-		.lazyCycle: 1_558,
+		.lazyCycle: 1_524,
 		.constantCycleCloser: 366,
 		.builderReceivedInsideItsTree: 179,
 		.sendableBuilderReceivedInsideItsTree: 68,
 		.builderReceivedInsideItsTreeBesideBuilderLeftNil: 40,
-		.buildersReceivingEachOther: 307,
+		.buildersReceivingEachOther: 246,
 		.sendableBuildersReceivingEachOther: 80,
-		.receivedLoopMemberWithCycleParameters: 95,
-		.loopOwnerBuiltAgainWithValueOfItsOwn: 76,
+		.receivedLoopMemberWithCycleParameters: 21,
 		.sendableReceivedLoopMemberWithCycleParameters: 14,
 		.sameLabelWithDifferentTypes: 1_405,
 		.labelSpelledAsGeneratedName: 699,

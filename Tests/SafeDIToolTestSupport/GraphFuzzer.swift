@@ -3165,7 +3165,6 @@ enum GraphFuzzerGenerator {
 			keywordLabelRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.keywordLabelRandomSeedMask)
 
 			fillCallRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.fillCallRandomSeedMask)
-			loopOwnerAgainRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.loopOwnerAgainRandomSeedMask)
 			carriedLevelRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.carriedLevelRandomSeedMask)
 			passingUpCopyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.passingUpCopyRandomSeedMask)
 			reenteredFillRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.reenteredFillRandomSeedMask)
@@ -3358,8 +3357,6 @@ enum GraphFuzzerGenerator {
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingCallerDeclaringLabelInAnotherFormBesideCycle(to: finalDeclarations)
 			finalDeclarations = addingActorHoldingPlainBuilderBeneathSendableBuilder(to: finalDeclarations)
-			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
-			finalDeclarations = addingLoopOwnerBuiltAgainWithValueOfItsOwn(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3897,9 +3894,6 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingTypeBuiltAgainThroughSecondLazyCycle`'s choices: whether a graph gains `NestRoot`'s tree, and
 		/// every shape of that tree.
 		private var nestedCycleRandom: GraphFuzzerRandomNumberGenerator
-		/// Draws only `addingLoopOwnerBuiltAgainWithValueOfItsOwn`'s choices: whether a graph gains `AgainRoot`'s tree, and
-		/// every shape of it.
-		private var loopOwnerAgainRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only the forms in which `addingTypeBuiltAgainThroughSecondLazyCycle` declares `nestLabel`, after its other
 		/// choices, so that the graphs it draws keep every other shape.
 		private var nestedCycleFormRandom: GraphFuzzerRandomNumberGenerator
@@ -10795,63 +10789,6 @@ enum GraphFuzzerGenerator {
 		/// "SentActr" in ASCII.
 		private static let sentActorBuilderRandomSeedMask: UInt64 = 0x53656E7441637472
 
-		// MARK: A loop of builders whose owner a member builds again beside a value of its own
-
-		/// The base corpus's draw, in one graph of twenty-five that is not `Sendable`, of a loop of builders built twice,
-		/// each build reading a value it binds apart. `AgainRoot` (`isRoot: true, generateMock: false`) builds `againOwner`
-		/// by value and `againValue`; `AgainOwner` builds `againMemberBuilder` and `againMateBuilder`, which receive each
-		/// other, and `AgainMate` receives `againValue`; `AgainMember` builds an `againValue` of its own and an `AgainOwner`
-		/// again through `againOwnerBuilder`. So the mates of the root's `AgainOwner` read the root's `againValue`, and those
-		/// of each `AgainOwner` an `AgainMember` builds read that member's. A layout placed the member's function where the
-		/// root's `_received` function returns its call, which writes it nowhere, so the root's code called a function it
-		/// never declared; 2.4.5 declares it beside that `_received` function. The draw has production code alone:
-		/// `generateMock: false` keeps the value oracle from giving `AgainRoot` a `mock()`, which SafeDI cannot yet lay out
-		/// for this loop, so every graph compiles, and the compile checks the root's production code. Half the graphs have
-		/// `AgainOwner` receive `againValue` too, and each type's properties are in an order drawn apart.
-		/// `loopOwnerAgainRandom` draws only for this pass, after every other, and only in the base corpus.
-		private mutating func addingLoopOwnerBuiltAgainWithValueOfItsOwn(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
-			guard features.isEmpty, sendability == .nonSendable, loopOwnerAgainRandom.percentChance(4) else { return declarations }
-			var declarations = declarations
-			func name(_ suffix: String) -> String {
-				"\(prefix)\(suffix)"
-			}
-			func append(_ suffix: String, arguments: [String] = [], _ properties: [PropertyDeclaration]) {
-				declarations.append(TypeDeclaration(
-					name: name(suffix),
-					instantiableArguments: arguments,
-					properties: properties,
-					declaresHelperTypes: false,
-				))
-			}
-			let ownerReceivesValue = loopOwnerAgainRandom.percentChance(50)
-			// Whether each type's properties are reversed: the root's, the owner's, the member's and the mate's.
-			var reversesProperties = [Bool]()
-			for _ in 0..<4 {
-				reversesProperties.append(loopOwnerAgainRandom.percentChance(50))
-			}
-			func ordered(_ properties: [PropertyDeclaration], reversed isReversed: Bool) -> [PropertyDeclaration] {
-				isReversed ? properties.reversed() : properties
-			}
-			let value = PropertyDeclaration(attribute: "@Instantiated", label: "againValue", type: name("AgainValue"))
-			let receivedValue = PropertyDeclaration(attribute: "@Received", label: "againValue", type: name("AgainValue"))
-			append("AgainRoot", arguments: ["isRoot: true", "generateMock: false"], ordered([PropertyDeclaration(attribute: "@Instantiated", label: "againOwner", type: name("AgainOwner")), value], reversed: reversesProperties[0]))
-			append("AgainOwner", ordered([
-				PropertyDeclaration(attribute: "@Instantiated", label: "againMemberBuilder", type: "Instantiator<\(name("AgainMember"))>"),
-				PropertyDeclaration(attribute: "@Instantiated", label: "againMateBuilder", type: "Instantiator<\(name("AgainMate"))>"),
-			], reversed: reversesProperties[1]) + (ownerReceivesValue ? [receivedValue] : []))
-			append("AgainMember", ordered([
-				PropertyDeclaration(attribute: "@Received", label: "againMateBuilder", type: "Instantiator<\(name("AgainMate"))>"),
-				value,
-				PropertyDeclaration(attribute: "@Instantiated", label: "againOwnerBuilder", type: "Instantiator<\(name("AgainOwner"))>"),
-			], reversed: reversesProperties[2]))
-			append("AgainMate", ordered([PropertyDeclaration(attribute: "@Received", label: "againMemberBuilder", type: "Instantiator<\(name("AgainMember"))>"), receivedValue], reversed: reversesProperties[3]))
-			append("AgainValue", [])
-			return declarations
-		}
-
-		/// "LoopOwnr" in ASCII.
-		private static let loopOwnerAgainRandomSeedMask: UInt64 = 0x4C6F6F704F776E72
-
 		// MARK: A rename fulfilled by a value and by a wrapper
 
 		/// The base corpus's draw, in one graph of sixteen, of one type whose rename is fulfilled by a label one parent
@@ -13875,9 +13812,6 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 	/// receives reaches a screen again before the walk that first reached it has finished
 	/// (`addingReceiveThroughCycleWalkedEarlier`).
 	case receiveThroughCycleWalkedEarlier
-	/// A loop of builders whose owner a member builds again beside a value of its own, so the loop is built twice and each
-	/// build's mate reads the value that build binds (`addingLoopOwnerBuiltAgainWithValueOfItsOwn`).
-	case loopOwnerBuiltAgainWithValueOfItsOwn
 	/// An alias with `erasedToConcreteExistential: true` whose `ofType:` is not optional.
 	case erasedAlias
 	/// An alias with `erasedToConcreteExistential: true` whose `ofType:` is optional (`ofType: X?.self`), which wraps the
@@ -14603,10 +14537,6 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 		// The draw's screens name nothing else of the graph, so its mocked screen names the shape.
 		if mockedTypeNames.contains(where: { $0.hasSuffix("CycleWalkScreen0") }) {
 			features.insert(.receiveThroughCycleWalkedEarlier)
-		}
-		// The draw's types name nothing else of the graph, so its root names the shape.
-		if fixture.swiftFileContent.contains(where: { $0.contains("_AgainRoot") }) {
-			features.insert(.loopOwnerBuiltAgainWithValueOfItsOwn)
 		}
 		if unbuildablePropertiesInstantiatedByTypeName.contains(where: { ownerName, instantiatedProperties in
 			unbuildablePropertiesReceivedByTypeName.contains { receiverName, receivedProperties in

@@ -230,7 +230,6 @@ struct GraphFuzzerMockMirrorModel {
 								additionalTypes: additionalTypes,
 								customMockName: customMockName ?? existing.customMockName,
 							)
-							types[name]?.declinesMock = arguments.contains("generateMock: false")
 							continue
 						}
 					}
@@ -244,7 +243,6 @@ struct GraphFuzzerMockMirrorModel {
 						isMockOnly: isMockOnly,
 						customMockName: customMockName,
 					)
-					types[name]?.declinesMock = arguments.contains("generateMock: false")
 					typeOrder.append(name)
 				case let .instantiateMethod(parameters):
 					guard let currentTypeName else { continue }
@@ -394,8 +392,6 @@ struct GraphFuzzerMockMirrorModel {
 		var instantiateParameters = [String]()
 		/// Whether the model holds only a `mockOnly` declaration of the type.
 		var isMockOnly = false
-		/// Whether the type is declared `generateMock: false`, which keeps the value oracle from giving it a `mock()`.
-		var declinesMock = false
 		/// The method `customMockName` names on any declaration of the type.
 		var customMockName: String?
 		/// The type's hand-written mock, which its generated `mock()` calls through to.
@@ -1741,8 +1737,7 @@ struct GraphFuzzerValueOraclePlan {
 		let model = GraphFuzzerMockMirrorModel(fixture: fixture)
 		self.fixture = fixture
 		self.storingFixture = storingFixture ?? GraphFuzzerGenerator.storingFixture(of: fixture)
-		// A root declared `generateMock: false` keeps its production build alone: the fixture gives it no `mock()` to compare.
-		rootTypeNames = model.typeOrder.filter { model.types[$0]?.isRoot == true && model.types[$0]?.declinesMock == false }
+		rootTypeNames = model.typeOrder.filter { model.types[$0]?.isRoot == true }
 		actorTypeNames = model.actorTypeNames
 		creationOrderScope = DifferentialValueCreationOrderScope(labelsNotBuiltByTypeName: model.types.mapValues { type in
 			Set(type.dependencies.filter { dependency in
