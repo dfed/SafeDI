@@ -711,7 +711,6 @@ struct SafeDIToolLazilyInstantiatedValueTests: ~Copyable {
 	}
 	"""
 
-
 	/// The code `generate` writes for one fixture file, or `nil` where the tool rejects it.
 	private static func generatedCode(ofSource source: String, fileName: String) async -> String? {
 		let directory = TestTemporaryDirectory.uniquePath(prefix: "lazy-value-\(fileName)-")
