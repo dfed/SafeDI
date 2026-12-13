@@ -1073,7 +1073,7 @@ struct SeamHoles: Sendable {
 		passedUpHolesBySite = [:]
 		valuesBindingsByPath = [:]
 		valuesBindingsByEdge = [:]
-		scopeEnumByType = [:]
+		scopeEnumCasesByType = [:]
 		memberCallsInsideFunctionByPath = [:]
 		innerScopesByCall = [:]
 		carriedStructsByCall = [:]
@@ -1302,7 +1302,13 @@ struct SeamHoles: Sendable {
 			}
 		}
 		self.valuesBindingsByEdge = valuesBindingsByEdge
-		self.scopeEnumByType = scopeEnumByType
+		// Each enum's cases by name, the first of a name, so that a call's case is looked up, never scanned for.
+		var scopeEnumCasesByType = [TypeDescription: [String: SeamSignature.ScopeEnum.Case]]()
+		for (type, scopeEnum) in scopeEnumByType {
+			GenerationWork.record(scopeEnum.cases.count, by: .carryingHoleBuildersOnEnteredPlaces)
+			scopeEnumCasesByType[type] = Dictionary(scopeEnum.cases.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+		}
+		self.scopeEnumCasesByType = scopeEnumCasesByType
 		self.namesBoundForBuilders = namesBoundForBuilders
 		namesBoundForDeferredParameters = Set(parameters.filter(\.isDeferred).map(\.internalName))
 		namesBoundBySeam = GenerationWork.Shared(namesBoundForBuilders.union(namesBoundForDeferredParameters))
@@ -1640,8 +1646,9 @@ struct SeamHoles: Sendable {
 	private let passedUpHolesBySite: [SeamSignature.Hole.Site: SeamSignature.Hole]
 	private let valuesBindingsByPath: [[Property]: [ValuesBinding]]
 	private let valuesBindingsByEdge: [[Property]: [ValuesBinding]]
-	/// The seam's own enums by the type each declares, the first of a type where two declare one.
-	private let scopeEnumByType: [TypeDescription: SeamSignature.ScopeEnum]
+	/// The cases of the seam's own enums by the type each declares and then by name: the first enum of a type where two
+	/// declare one, and its first case of a name.
+	private let scopeEnumCasesByType: [TypeDescription: [String: SeamSignature.ScopeEnum.Case]]
 
 	/// The binding, under `bindingName`, of the struct the member of the case `caseName` returns, called on the builder
 	/// struct `levelType` bound as `parentName`: what a route through that case would bind, where no route through it binds
@@ -1650,7 +1657,7 @@ struct SeamHoles: Sendable {
 	func valuesBinding(onLevel levelType: TypeDescription, caseName: String, parentName: String, bindingName: String) -> ValuesBinding? {
 		guard case let .nested(name, enumType, generics) = levelType, name == ReservedName.builderStructTypeName, generics.count == 1,
 		      ReservedName.seamCarrier(ofEnum: enumType) == nil,
-		      let enumCase = scopeEnumByType[enumType]?.cases.first(where: { $0.name == caseName }),
+		      let enumCase = scopeEnumCasesByType[enumType]?[caseName],
 		      let memberValuesTypeName = enumCase.memberValuesTypeName,
 		      let heldEnumType = SeamSignature.ScopeEnum.heldEnumType(of: enumCase),
 		      ReservedName.seamCarrier(ofEnum: heldEnumType) == nil

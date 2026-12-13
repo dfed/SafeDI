@@ -95,9 +95,7 @@ struct MockCarriedPayloads {
 	/// The level `variant`'s function reads, by a name its body reads it under, and its type: the mock's builder for the
 	/// root. `nil` where it carries none.
 	func level(of variant: VariantID, in world: some NodeRecordSources) -> (name: String, type: TypeDescription)? {
-		if variant == rootVariant {
-			return rootLevel
-		}
+		guard variant != rootVariant else { return rootLevel }
 		guard let type = carriersType(of: world.declaration(of: variant), in: world), let name = namesByVariant[variant]?.first else { return nil }
 		return (name, type)
 	}
@@ -119,7 +117,10 @@ struct MockCarriedPayloads {
 		// statement of the body declares it. Each value is a read of the body.
 		let reads = binding.reads(readingInstancesOf: lazilyInstantiatedInstanceProperties)
 		guard reads.first?.label == binding.memberCall.parentName else { return nil }
-		var segments: [ValueSegment] = [.text("\(binding.memberCall.parentName).\(binding.memberCall.caseName)(\(binding.type.asSource)(")]
+		// A level no route names is read from the place itself, under no name of the body's, so it cannot hide a builder
+		// function of the same spelling.
+		let parent = binding.memberCall.parentName == ReservedName.mockCarriersLocalName ? "\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredCarriersMemberName)" : binding.memberCall.parentName
+		var segments: [ValueSegment] = [.text("\(parent).\(binding.memberCall.caseName)(\(binding.type.asSource)(")]
 		for (index, read) in reads.dropFirst().enumerated() {
 			segments.append(.text("\(index == 0 ? "" : ", ")\(read.argumentLabel.spelledAsArgumentLabel): "))
 			segments.append(.value(.read(read)))
@@ -132,7 +133,7 @@ struct MockCarriedPayloads {
 	/// reads the level by.
 	func carriersBindings(of variant: VariantID, in world: some NodeRecordSources) -> [GeneratedCode] {
 		guard let type = carriersType(of: world.declaration(of: variant), in: world) else { return [] }
-		return (namesByVariant[variant] ?? []).map { name in
+		return (namesByVariant[variant] ?? []).filter { $0 != ReservedName.mockCarriersLocalName }.map { name in
 			// Read, not bound: a place makes its carriers where a function first reads them, as a route that reaches a hole
 			// beneath makes the struct, and never where none does.
 			let text = "var \(name): \(type.asSource) { \(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredCarriersMemberName) }"
@@ -230,6 +231,7 @@ extension NodeRecords {
 		GenerationWork.record(namesByVariant.count + world.variantCount, by: .carryingHoleBuildersOnEnteredPlaces)
 		var known = (0..<Int32(world.variantCount)).filter { payloads.level(of: $0, in: world) != nil }
 		var visited = Set(known)
+		var typesCarrying = Set<TypeDescription>()
 		while let caller = known.popLast() {
 			for callee in unboundCallsByCaller[caller] ?? [] {
 				GenerationWork.record(1, by: .carryingHoleBuildersOnEnteredPlaces)
@@ -240,9 +242,14 @@ extension NodeRecords {
 				if payloads.namesByVariant[callee]?.isEmpty ?? true {
 					payloads.namesByVariant[callee] = [ReservedName.mockCarriersLocalName]
 				}
-				// Every function of the type now reads a level, by the names its own calls read it under.
-				GenerationWork.record(1 + (variantsByType[concreteType]?.count ?? 0), by: .carryingHoleBuildersOnEnteredPlaces)
-				for variant in [callee] + (variantsByType[concreteType] ?? []) where payloads.namesByVariant[variant] != nil && visited.insert(variant).inserted {
+				if visited.insert(callee).inserted {
+					known.append(callee)
+				}
+				// Every function of the type now reads a level, by the names its own calls read it under: the type's variants
+				// are walked once, when it first carries one, however many calls enter it.
+				guard typesCarrying.insert(concreteType).inserted else { continue }
+				for variant in variantsByType[concreteType] ?? [] where visited.insert(variant).inserted {
+					GenerationWork.record(1, by: .carryingHoleBuildersOnEnteredPlaces)
 					known.append(variant)
 				}
 			}
