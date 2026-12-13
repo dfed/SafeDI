@@ -62,11 +62,15 @@ import Foundation
 ///   spelling that matches its declaration is, to the tool, the same type name.
 /// - Receive kinds: drawn. Every receiver of `againValue` receives it required or, in half the graphs, `onlyIfAvailable` as
 ///   `Value?` (`receivesOnlyIfAvailable`), and `Mate` receives it under its own label or, in half the graphs, renamed
-///   (`fulfilledByDependencyNamed`, `matesValueRenamed`). A receive of `Value?` that is required (`@Received let againValue:
-///   Value?` over a non-optional declaration) is the shape the macro rejects (test-design.md, optional receives), so it
-///   is argued by that rejection.
-/// - `againValue` declared optionally or only if available by its owner (`@Instantiated let againValue: Value?`): argued;
-///   the macro rejects an optional `@Instantiated` property, which is the one-line argument.
+///   (`fulfilledByDependencyNamed`, `matesValueRenamed`). Where `againValue` is declared as `Value?`
+///   (`valueDeclaredOnlyIfAvailable`), a required receive is of `Value?` too, the supported optional receive: a required
+///   `@Received let againValue: Value?` that the optional declaration fulfills, and, where `Mate`'s is renamed,
+///   `fulfilledByDependencyNamed: "againValue", ofType: Value?.self`. A required receive of `Value?` over a non-optional
+///   declaration is an unsupported shape ("Unsupported shapes get no test or draw", `test-design.md`), which 2.4.5
+///   rejects too, so it gets no cell.
+/// - `againValue` declared only if available by the types that build it (`@Instantiated(onlyIfAvailable: true) let
+///   againValue: Value?` on `Root` and `Member`, or on `Owner`): drawn (`valueDeclaredOnlyIfAvailable`), with every
+///   receiver of it receiving `Value?`.
 /// - The fixed shapes' neighbouring cases: both branches are drawn beside each other, with and without `Owner`
 ///   receiving `againValue`.
 /// - The boundary type itself: drawn. Where the loop is in the feature module, `Owner` is the type `Root` (app) builds
@@ -142,6 +146,9 @@ enum GraphFuzzerLoopOwnerAgainDraw {
 		let loopWrapper: GraphFuzzerTemplateDraw.Wrapper
 		/// Whether every receiver of `againValue` receives it `onlyIfAvailable`, as `Value?`, which each finds declared above it.
 		let receivesOnlyIfAvailable: Bool
+		/// Whether every type that builds `againValue` declares it `@Instantiated(onlyIfAvailable: true)`, as `Value?`, so that
+		/// every receiver receives `Value?`: required, or `onlyIfAvailable` where `receivesOnlyIfAvailable` is set.
+		let valueDeclaredOnlyIfAvailable: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -177,6 +184,8 @@ enum GraphFuzzerLoopOwnerAgainDraw {
 		let matesValueRenamed = random.percentChance(50)
 		let loopWrapper = random.element(of: memberOwnerWrappers.filter { $0 != .lazy && $0 != .sendableLazy })
 		let receivesOnlyIfAvailable = random.percentChance(50)
+		// Drawn last, so that the fields above stay what earlier seeds drew.
+		let valueDeclaredOnlyIfAvailable = random.percentChance(30)
 		return Draw(
 			seed: seed,
 			valueSource: valueSource,
@@ -193,6 +202,7 @@ enum GraphFuzzerLoopOwnerAgainDraw {
 			matesValueRenamed: matesValueRenamed,
 			loopWrapper: loopWrapper,
 			receivesOnlyIfAvailable: receivesOnlyIfAvailable,
+			valueDeclaredOnlyIfAvailable: valueDeclaredOnlyIfAvailable,
 		)
 	}
 
@@ -317,14 +327,18 @@ enum GraphFuzzerLoopOwnerAgainDraw {
 		func ordered(_ members: [DrawnProperty], reversed isReversed: Bool) -> [DrawnProperty] {
 			isReversed ? members.reversed() : members
 		}
-		let builtValue = property(.instantiated, "againValue", "Value")
+		let declaredValue = property(.instantiated, "againValue", "Value")
+		let builtValue = draw.valueDeclaredOnlyIfAvailable
+			? DrawnProperty(property: declaredValue.property, attribute: "@Instantiated(onlyIfAvailable: true)", spelling: declaredValue.spelling + "?", step: declaredValue.step)
+			: declaredValue
 		let onlyIfAvailableText = draw.receivesOnlyIfAvailable ? ", onlyIfAvailable: true" : ""
+		let receivesOptional = draw.receivesOnlyIfAvailable || draw.valueDeclaredOnlyIfAvailable
 		func receive(_ label: String, attribute: String) -> DrawnProperty {
 			let value = property(.received, label, "Value", attribute: attribute)
-			return DrawnProperty(property: value.property, attribute: value.attribute, spelling: value.spelling + (draw.receivesOnlyIfAvailable ? "?" : ""), step: value.step)
+			return DrawnProperty(property: value.property, attribute: value.attribute, spelling: value.spelling + (receivesOptional ? "?" : ""), step: value.step)
 		}
 		let receivedValue = receive("againValue", attribute: draw.receivesOnlyIfAvailable ? "@Received(onlyIfAvailable: true)" : "@Received")
-		let matesValue = draw.matesValueRenamed ? receive("renamedAgainValue", attribute: "@Received(fulfilledByDependencyNamed: \"againValue\", ofType: \(prefix)Value.self\(onlyIfAvailableText))") : receivedValue
+		let matesValue = draw.matesValueRenamed ? receive("renamedAgainValue", attribute: "@Received(fulfilledByDependencyNamed: \"againValue\", ofType: \(prefix)Value\(draw.valueDeclaredOnlyIfAvailable ? "?" : "").self\(onlyIfAvailableText))") : receivedValue
 		let rootMembers = [property(.instantiated, "againOwner", "Owner", wrapper: draw.rootOwnerWrapper)] + (draw.valueSource == .memberAndRoot ? [builtValue] : [])
 		let ownersValue: [DrawnProperty] = switch draw.valueSource {
 		case .memberAndRoot:
