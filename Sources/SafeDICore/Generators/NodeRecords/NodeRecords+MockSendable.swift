@@ -74,46 +74,36 @@ extension NodeRecords {
 		guard !world.takesRows || !overridesLocalNameIsTaken(ofNodeLabeled: label, among: filledCalls.takenNames(in: world)) else { return [.sendable] }
 		guard !world.isOnCycle(declaration) else { return [] }
 		// A node with several parents is handed each parent's configuration (`mockSendableOverrideSlot(of:labeled:typed:in:)`),
-		// which each parent's body binds to a local before the call. A world that takes rows answers parents from the shared
-		// graph, which no world logs, so it keeps refusing the node (a deliberate gap), and so does a world where a parent is
-		// a wrapper an actor is sent, whose body does not bind its children's configurations so yet: such a parent hands the
-		// node `nil`. A parent on a cycle binds the local of the configuration it is handed with the places entered, and a
-		// parent built in a `@Sendable` function the local of its own overrides
+		// which each parent's body binds to a local before the call, a wrapper an actor is sent included, whose body binds its
+		// own override to a local before the send and reads its children's from that local. A world that takes rows answers
+		// parents from the shared graph, which no world logs, so it keeps refusing the node (a deliberate gap). A parent on a
+		// cycle binds the local of the configuration it is handed with the places entered, and a parent built in a
+		// `@Sendable` function the local of its own overrides
 		// (`mockPlace(_:record:of:builtBy:in:slots:bindsEnteredConfigurationAhead:bindsLoopOverridesLocalAhead:differsFromFirstParentsPlace:)`), a
 		// parent of a type another parent built in a `@Sendable` function shares included: the one function the type's
 		// parents share (`TypeKeyLayout`) binds the local inside its body, of the overrides that function is handed.
-		let parents = world.parents(of: declaration)
-		guard world.hasExactlyOneParent(declaration) || (!world.takesRows && parents.allSatisfy { parent in
-			parent.parent == world.rootDeclaration || !isWrapperSentToActor(parent.parent, in: world)
-		}) else { return [.sendable] }
+		guard world.hasExactlyOneParent(declaration) || !world.takesRows else { return [.sendable] }
+		// A world built whole lays out every child: a wrapper an actor is sent beneath the function reads its override into a
+		// local each parent's body binds before it (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`),
+		// of that body's overrides, a body inside the function of its field of the captured local and one outside of its own
+		// (`mockPlace(_:record:of:builtBy:in:slots:bindsEnteredConfigurationAhead:bindsLoopOverridesLocalAhead:differsFromFirstParentsPlace:)`).
+		// A child that builds children reads its own field of the local, and hands each node it builds that node's field of
+		// its own, at every depth (`mockOverridesOfChildren(of:in:slots:)`), and none reads a local of its own. A node beneath
+		// the child with another parent is handed each parent's configuration (`isSharedChildOfSendableFunction(_:in:)`), so
+		// its children read that one. A node beneath it on a cycle is handed its configuration with the places entered, which
+		// the first call into the cycle enters of its parent's field of the local (`NodeRecords+MockCycle.swift`).
+		guard world.takesRows else { return [] }
 		for child in world.edges(from: declaration) where !world.isOnCycle(child) {
-			if world.takesRows {
-				// A deliberate gap: rows answer parents from the shared graph, which no world logs, so a world that takes
-				// rows (a row's, or a clean world's top graph) keeps refusing a child with another parent or with children
-				// of its own, which a world built whole lays out (`MockWorldParents.firstParentCapturesOverridesLocal(_:)`).
-				// A frontier of a top graph is a leaf there, so its children are asked of the shared graph.
-				guard world.hasExactlyOneParent(child),
-				      world.edges(from: child).isEmpty,
-				      !world.buildsMockChildWithOverride(child),
-				      !isBuiltInSendableFunction(child, in: world),
-				      !isWrapperSentToActor(child, in: world)
-				else { return [.sendable] }
-			} else {
-				guard !isWrapperSentToActor(child, in: world) else { return [.sendable] }
-				// A child that builds children reads its own field of the local, and hands each node it builds that node's field
-				// of its own, at every depth (`mockOverridesOfChildren(of:in:slots:)`), and none reads a local of its own. A node
-				// beneath the child with another parent is handed each parent's configuration
-				// (`isSharedChildOfSendableFunction(_:in:)`), so its children read that one. A node beneath it on a cycle is
-				// handed its configuration with the places entered, which the first call into the cycle enters of its parent's
-				// field of the local (`NodeRecords+MockCycle.swift`).
-				var beneathChild = Array(world.edges(from: child))
-				var visited = Set<DeclarationID>()
-				while let descendant = beneathChild.popLast() {
-					guard visited.insert(descendant).inserted else { continue }
-					guard !isWrapperSentToActor(descendant, in: world) else { return [.sendable] }
-					beneathChild.append(contentsOf: world.edges(from: descendant))
-				}
-			}
+			// A deliberate gap: rows answer parents from the shared graph, which no world logs, so a world that takes rows (a
+			// row's, or a clean world's top graph) keeps refusing a child with another parent or with children of its own,
+			// which a world built whole lays out (`MockWorldParents.firstParentCapturesOverridesLocal(_:)`). A frontier of a
+			// top graph is a leaf there, so its children are asked of the shared graph.
+			guard world.hasExactlyOneParent(child),
+			      world.edges(from: child).isEmpty,
+			      !world.buildsMockChildWithOverride(child),
+			      !isBuiltInSendableFunction(child, in: world),
+			      !isWrapperSentToActor(child, in: world)
+			else { return [.sendable] }
 		}
 		return []
 	}
@@ -474,6 +464,9 @@ extension NodeRecords {
 		}
 		guard world.isMockWorld, let built = builtRecord, built.isSendable || isWrapperSentToActor(declaration, in: world), hasConfigurationByDeclaration?[Int(declaration)] ?? true, !(slots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false) else { return nil }
 		// A node beneath a `@Sendable` function that captures its local reads its field of that local, and binds none of its own.
+		// A wrapper an actor is sent binds a local of its own in every parent's body, inside the function or outside it
+		// (`mockPlaceReadingFirstParentsIsLeftOut`); only a world that takes rows refuses one with several parents
+		// (`mockSendableRefusals(of:in:filledCalls:)`).
 		guard isWrapperSentToActor(declaration, in: world) || !readsCapturedLocalAsSendableNode(declaration, in: world, slots: slots) else { return nil }
 		// A call through which a public mock root passes a place up has no override (`publicMockCallInputs`).
 		guard !publicMockRootPassesPlaceUp(through: declaration, in: world) else { return nil }
