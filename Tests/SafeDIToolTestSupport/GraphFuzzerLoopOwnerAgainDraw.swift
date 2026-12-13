@@ -55,19 +55,20 @@ import Foundation
 ///   (`loopWrapper`). A lazy wrapper there is argued: the draw with it is rejected as the dependency cycle `@Instantiated
 ///   lazyAgainMate -> @Received lazyAgainMember -> @Received lazyAgainMate`, which no instantiator closes (run over 100
 ///   seeds, 29 rejected with exactly that error and none with another).
-/// - The spelling of the property's type: plain and `Sendable` spellings are drawn (`isSendable`); `againValue` is
-///   spelled by its own class. A closure, tuple, `any P`, nested, generic or typealias spelling of `Value` is argued: the
-///   fixes read labels and builders, not the received type's text, and a received type spelled otherwise than its
-///   declaration is rejected (`outcomes_reject_whenALeafSpellsARequiredReceiveOtherThanItsDeclaration`, the template's); a
-///   spelling that matches its declaration is, to the tool, the same type name.
+/// - The spelling of the property's type: plain and `Sendable` spellings are drawn (`isSendable`), and `any P`: `Mate`'s
+///   renamed receive is retyped to `any Valuing` (`ofType: Value.self`) in half the graphs that rename it
+///   (`matesValueRetyped`). A closure, tuple, nested, generic or typealias spelling of `Value` is argued: the fixes read
+///   labels and builders, not the received type's text; a required receive spelled otherwise than its declaration and not
+///   retyped by `ofType:` is rejected (`outcomes_reject_whenALeafSpellsARequiredReceiveOtherThanItsDeclaration`, the
+///   template's), and a spelling that matches its declaration is, to the tool, the same type name.
 /// - Receive kinds: drawn. Every receiver of `againValue` receives it required or, in half the graphs, `onlyIfAvailable` as
 ///   `Value?` (`receivesOnlyIfAvailable`), and `Mate` receives it under its own label or, in half the graphs, renamed
 ///   (`fulfilledByDependencyNamed`, `matesValueRenamed`). Where `againValue` is declared as `Value?`
 ///   (`valueDeclaredOnlyIfAvailable`), a required receive is of `Value?` too, the supported optional receive: a required
 ///   `@Received let againValue: Value?` that the optional declaration fulfills, and, where `Mate`'s is renamed,
 ///   `fulfilledByDependencyNamed: "againValue", ofType: Value?.self`. A required receive of `Value?` over a non-optional
-///   declaration is an unsupported shape ("Unsupported shapes get no test or draw", `test-design.md`), which 2.4.5
-///   rejects too, so it gets no cell.
+///   declaration is an unsupported shape ("Unsupported shapes get no test or draw", `test-design.md`), so it gets no
+///   cell.
 /// - `againValue` declared only if available by the types that build it (`@Instantiated(onlyIfAvailable: true) let
 ///   againValue: Value?` on `Root` and `Member`, or on `Owner`): drawn (`valueDeclaredOnlyIfAvailable`), with every
 ///   receiver of it receiving `Value?`.
@@ -89,12 +90,15 @@ import Foundation
 ///
 /// Cells not drawn, each with its reason:
 /// - Mocks: the shape is production's. `Root`'s generated mock of this loop is refused ("mock built after records
-///   refused (notLaidOut)") in D-1's branch and does not compile in row213-production's, a finding of its own for each
-///   branch in `Tests/GraphFuzzerFindings.md`, with the plan stated there.
+///   refused (notLaidOut)") in D-1's branch and does not compile in row213-production's, where 2.4.5 generates one that
+///   compiles: a finding of its own for each branch in `Tests/GraphFuzzerFindings.md`, open, and a row of the value
+///   board that holds 2.4.7 until a fix of its own lands with its own draw.
 /// - A rename of the loop's builders: the rename is drawn for `againValue` on `Mate`; the loop's builders keep their labels,
 ///   since a renamed builder is a received builder of another label, read by the lookup that reads the renamed
-///   `againValue`; an erased receive of `againValue` (`fulfilledByType` on a receive) is not a SafeDI input, as a receive
-///   names a dependency by label and type.
+///   `againValue`.
+/// - `Mate`'s renamed receive erased to a concrete existential (`erasedToConcreteExistential: true`): the receiver then
+///   holds a new wrapper of the value, which no nearest-declaration probe can compare by identity with the declaration;
+///   the fixes choose the declaration by label, through the lookup that the retyped receive (`matesValueRetyped`) draws.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`), and its probes are `GraphFuzzerNearestDeclarationProbes`' with each instance's scope
@@ -149,6 +153,8 @@ enum GraphFuzzerLoopOwnerAgainDraw {
 		/// Whether every type that builds `againValue` declares it `@Instantiated(onlyIfAvailable: true)`, as `Value?`, so that
 		/// every receiver receives `Value?`: required, or `onlyIfAvailable` where `receivesOnlyIfAvailable` is set.
 		let valueDeclaredOnlyIfAvailable: Bool
+		/// Whether `Mate`'s renamed receive is retyped to `any Valuing`, which `Value` conforms to (only where it is renamed).
+		let matesValueRetyped: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -186,6 +192,7 @@ enum GraphFuzzerLoopOwnerAgainDraw {
 		let receivesOnlyIfAvailable = random.percentChance(50)
 		// Drawn last, so that the fields above stay what earlier seeds drew.
 		let valueDeclaredOnlyIfAvailable = random.percentChance(30)
+		let matesValueRetyped = random.percentChance(50)
 		return Draw(
 			seed: seed,
 			valueSource: valueSource,
@@ -203,13 +210,14 @@ enum GraphFuzzerLoopOwnerAgainDraw {
 			loopWrapper: loopWrapper,
 			receivesOnlyIfAvailable: receivesOnlyIfAvailable,
 			valueDeclaredOnlyIfAvailable: valueDeclaredOnlyIfAvailable,
+			matesValueRetyped: matesValueRenamed && matesValueRetyped,
 		)
 	}
 
 	/// The modules of `draw`: `Feature`, and `App`, which depends on it, each in a package of its own.
 	static func modules(of draw: Draw) -> [ModuleFixture] {
 		let prefix = draw.typePrefix
-		var feature = "import SafeDI\n\npublic protocol \(prefix)Valuing: AnyObject {}\n\n" + declaration(of: "Value", prefix: prefix, members: [], isSendable: draw.isSendable, conformances: ", \(prefix)Valuing")
+		var feature = "import SafeDI\n\npublic protocol \(prefix)Valuing: AnyObject\(draw.isSendable ? ", Sendable" : "") {}\n\n" + declaration(of: "Value", prefix: prefix, members: [], isSendable: draw.isSendable, conformances: ", \(prefix)Valuing")
 		var app = "import Feature\nimport SafeDI\n\n"
 		var loop = ""
 		for (type, members) in properties(of: draw) where type != "Root" && type != "Value" {
@@ -338,7 +346,10 @@ enum GraphFuzzerLoopOwnerAgainDraw {
 			return DrawnProperty(property: value.property, attribute: value.attribute, spelling: value.spelling + (receivesOptional ? "?" : ""), step: value.step)
 		}
 		let receivedValue = receive("againValue", attribute: draw.receivesOnlyIfAvailable ? "@Received(onlyIfAvailable: true)" : "@Received")
-		let matesValue = draw.matesValueRenamed ? receive("renamedAgainValue", attribute: "@Received(fulfilledByDependencyNamed: \"againValue\", ofType: \(prefix)Value\(draw.valueDeclaredOnlyIfAvailable ? "?" : "").self\(onlyIfAvailableText))") : receivedValue
+		let renamedValue = draw.matesValueRenamed ? receive("renamedAgainValue", attribute: "@Received(fulfilledByDependencyNamed: \"againValue\", ofType: \(prefix)Value\(draw.valueDeclaredOnlyIfAvailable ? "?" : "").self\(onlyIfAvailableText))") : receivedValue
+		let matesValue = draw.matesValueRetyped
+			? DrawnProperty(property: renamedValue.property, attribute: renamedValue.attribute, spelling: receivesOptional ? "(any \(prefix)Valuing)?" : "any \(prefix)Valuing", step: renamedValue.step)
+			: renamedValue
 		let rootMembers = [property(.instantiated, "againOwner", "Owner", wrapper: draw.rootOwnerWrapper)] + (draw.valueSource == .memberAndRoot ? [builtValue] : [])
 		let ownersValue: [DrawnProperty] = switch draw.valueSource {
 		case .memberAndRoot:
