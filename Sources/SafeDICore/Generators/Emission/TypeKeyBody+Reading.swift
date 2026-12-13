@@ -741,15 +741,19 @@ extension TypeKeyLayout {
 	func lookUp(_ label: String, inBody body: Int, before index: Int) -> PathValue {
 		var body = body
 		var index = index
-		while true {
+		var answer = PathValue.none
+		var isClimbing = true
+		while isClimbing {
 			switch localStep(of: label, inBody: body, before: index, state: NearestDeclarationPass.ClimbState()) {
 			case let .answer(value):
-				return value
+				answer = value
+				isClimbing = false
 			case .climb:
 				index = bodies[body].position
 				body = bodies[body].parent
 			}
 		}
+		return answer
 	}
 
 	/// What `body` alone says of `label` before the statement at `index`: the declaration a read there finds, or that the
@@ -764,14 +768,15 @@ extension TypeKeyLayout {
 			.answer(.forwarded(body: body, label: label))
 		} else if bodies[body].cycleParameterLabels.contains(label) {
 			.answer(.cycleParameter(body: body, label: label))
-		} else if hidesDeclarationsAboveLaterOnes, (bodies[body].positionsByLabel[label]?.last ?? index) > index {
+		} else if hidesDeclarationsAboveLaterOnes,
+		          (bodies[body].positionsByLabel[label]?.last ?? index) > index
+		          || bodies[bodies[body].parent].positionsByLabel[label]?.contains(bodies[body].position) ?? false
+		{
 			// In a mock's layout, a body that declares the label after the statement answers a read of it inside the body,
 			// as the tree does (`bodyAnswers`): the declaration is not built yet, and hides every one above it, so the read
-			// finds none. Production keeps climbing (`hidesDeclarationsAboveLaterOnes`).
-			.answer(.none)
-		} else if hidesDeclarationsAboveLaterOnes, bodies[bodies[body].parent].positionsByLabel[label]?.contains(bodies[body].position) ?? false {
-			// The statement of the parent that builds the body declares the label, and hides every declaration above it while
-			// it is being built: the walk passes `nil` to a read beneath it.
+			// finds none. Production keeps climbing (`hidesDeclarationsAboveLaterOnes`). A body that the parent's statement
+			// declaring the label builds answers none too: that declaration hides every one above it while it is being built,
+			// so the walk passes `nil` to a read beneath it.
 			.answer(.none)
 		} else if let resolved = bodies[body].outerView[label] {
 			// The body's view resolved its domain's labels outside it when the walk reached it.
