@@ -257,10 +257,12 @@ extension NodeRecords {
 		} else {
 			mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)
 		}
-		let value: ValuePath = if slots.readsFieldBeforeNearest, mockEnteredSlot(of: declaration, in: slots) != nil {
+		let value: ValuePath
+		var enteringCall: SlotEnteringCall?
+		if slots.readsFieldBeforeNearest, mockEnteredSlot(of: declaration, in: slots) != nil {
 			// Its own field before the nearest of its type (`MockEnteredSlots.readsFieldBeforeNearest`), unless a place of a
 			// slot the walk keys as this one is entered above (`MockEnteredSlots.slotsSharingWalkKeyBySlot`).
-			.callHanding(
+			value = .callHanding(
 				ReservedName.mockEnteringFieldFirstFunctionName,
 				of: entered,
 				slot: Int(slots.slotIndexByDeclaration[Int(declaration)]),
@@ -269,17 +271,19 @@ extension NodeRecords {
 				slots: slots.slotsSharingWalkKey(with: declaration).map { (ReservedName.mockEnteringSharingWalkKeyArgumentLabel, $0) },
 			)
 		} else if let slot = mockEnteredSlot(of: declaration, in: slots) {
-			.callHanding(
-				ReservedName.mockEnteringFunctionName,
-				of: entered,
+			let call = SlotEnteringCall(
+				places: entered,
 				slot: Int(slots.slotIndexByDeclaration[Int(declaration)]),
-				value: configuration,
+				handed: configuration,
+				configurationType: configurationType,
 				flags: slot.nearestOfTypeSlotName == nil ? [] : [ReservedName.mockEnteringNearestOfTypeArgumentLabel],
 			)
+			value = call.value
+			enteringCall = call
 		} else if mockNearestOfTypeEntered(by: declaration, in: slots) != nil {
-			.callHanding(ReservedName.mockEnteringNearestFunctionName, of: entered, slot: nil, value: configuration, flags: [])
+			value = .callHanding(ReservedName.mockEnteringNearestFunctionName, of: entered, slot: nil, value: configuration, flags: [])
 		} else {
-			.callHanding(ReservedName.mockPassingFunctionName, of: entered, slot: nil, value: configuration, flags: [])
+			value = .callHanding(ReservedName.mockPassingFunctionName, of: entered, slot: nil, value: configuration, flags: [])
 		}
 		// No call inside a `@Sendable` function hands the configuration or the places on, but where a function that takes
 		// the places is `@Sendable`: the places of its group and every configuration handed with them are then `Sendable`
@@ -289,6 +293,7 @@ extension NodeRecords {
 			type: .simple(name: mockEnteredPlacesDeclarationForm(handedTo: declaration, in: slots).enteredTypeName, generics: [configurationType]),
 			value: value,
 			staysOutsideSendableFunctions: !handsSendablePlaces,
+			enteringCall: enteringCall,
 		)
 	}
 
@@ -736,5 +741,26 @@ extension NodeRecords {
 		func refusal(whereConfigurationsOfSendableFormAre sendableConfigurationTypeNames: Set<String>) -> NodeRecordRefusal? {
 			typeNames.isSubset(of: sendableConfigurationTypeNames) ? nil : refusalWhereOneIsNot
 		}
+	}
+}
+
+/// A call that enters the place of a slot among the places a mock's cycles entered, handing the slot's configuration
+/// and nothing but its flags, kept in parts so that a call of a type whose places carry a level can enter the same place
+/// with it (`MockCarriedPayloads.carrying(_:entering:carriers:carriersType:)`).
+struct SlotEnteringCall: Hashable, Sendable {
+	/// The places entered so far.
+	let places: ValuePath
+	/// The slot's number.
+	let slot: Int
+	/// The configuration the place is entered with.
+	let handed: ValuePath
+	/// The type of `handed`.
+	let configurationType: TypeDescription
+	/// The labels the call hands `true` under.
+	let flags: [String]
+
+	/// The call, spelled `<places>.entering(<slot>, <handed>, <flag>: true, …)`.
+	var value: ValuePath {
+		.callHanding(ReservedName.mockEnteringFunctionName, of: places, slot: slot, value: handed, flags: flags)
 	}
 }

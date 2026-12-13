@@ -859,6 +859,12 @@ extension ValuePath {
 		if let slot {
 			opening += "\(slot), "
 		}
+		return .spliced([.value(value), .text(opening), .value(handed), .text(callHandingClosing(flags: flags, slots: slots))])
+	}
+
+	/// The text a call `callHanding(_:of:slot:value:flags:slots:)` spells after the value it hands: `true` under each label
+	/// of `flags`, the numbers of `slots` under their label where it is set, and `)`.
+	static func callHandingClosing(flags: [String], slots: (label: String, numbers: [Int])? = nil) -> String {
 		var closing = ""
 		for flag in flags {
 			closing += ", \(flag.spelledAsArgumentLabel): true"
@@ -867,7 +873,7 @@ extension ValuePath {
 			closing += ", \(slots.label.spelledAsArgumentLabel): \(slots.numbers.map(String.init).joined(separator: ", "))"
 		}
 		closing += ")"
-		return .spliced([.value(value), .text(opening), .value(handed), .text(closing)])
+		return closing
 	}
 
 	/// One of two values by a flag of a third, spelled `<value>.<flag> ? <whenSet> : <otherwise>`: the three values
@@ -903,6 +909,9 @@ struct PassedArgument: Hashable, Sendable {
 	/// Whether the value cannot cross into a `@Sendable` function: a call made inside one cannot hand it on, so no
 	/// function sharing moves such a call into one.
 	let staysOutsideSendableFunctions: Bool
+	/// The parts of `value` where it is a call that enters the place of a slot among the places entered, and nothing else
+	/// (`SlotEnteringCall`); `nil` for every other value.
+	var enteringCall: SlotEnteringCall?
 }
 
 /// A construction that is a value other than a call of the built type: `value`, wrapped in `resultWrapper` where set.

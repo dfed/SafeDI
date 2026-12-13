@@ -208,6 +208,22 @@ public enum ReservedName: Hashable, Sendable {
 	/// The name of the struct such a `mock()` declares beside it, generic over a configuration: what a function on a
 	/// cycle is handed, its configuration with the nearest place entered.
 	static let mockEnteredTypeName = "\(builderFunctionNamePrefix)Entered"
+	/// The names of what such a `mock()` declares where its places carry a hole's scope builders
+	/// (`MockEnteredSlot.mockEnteredCarriersDeclaration()`): the struct a place boxes its configuration and its carriers in,
+	/// the struct a function whose type carries them is handed, and the namespace of the functions that enter a place
+	/// with carriers. Each takes `mockCarryingNamePrefix`, so that no builder function a label names spells it.
+	static let mockEnteredCarriedTypeName = "\(mockCarryingNamePrefix)Carried"
+	static let mockEnteredCarryingTypeName = "\(mockCarryingNamePrefix)EnteredCarrying"
+	static let mockCarryingNamespaceName = "\(mockCarryingNamePrefix)Carrying"
+	/// The prefix of the names a `mock()` whose places carry a hole's scope builders declares beside its builder functions:
+	/// `builderFunctionNamePrefix` and a digit, which neither a builder function `__safeDI_<label>` nor a `@Sendable`-extracted
+	/// local `__safeDI_<label>__…` spells, as no label starts with a digit.
+	static let mockCarryingNamePrefix = "\(builderFunctionNamePrefix)0"
+	/// The member of a place handed with carriers that reads them.
+	static let mockEnteredCarriersMemberName = "carriers"
+	/// The name a function's level goes by where no call of it binds the level under a name of a route's. It is never
+	/// spelled: such a function reads its place's carriers in place (`MockCarriedPayloads.carriersValue(of:readingInstancesOf:)`).
+	static let mockCarriersLocalName = "\(mockCarryingNamePrefix)carriers"
 	/// The names of the `Sendable` twins of those three types, which such a `mock()` declares beside them where the
 	/// places of some of its cycles take their `Sendable` form and the places of others do not
 	/// (`MockEnteredPlacesDeclarationForm.sendableBesidePlain`).
