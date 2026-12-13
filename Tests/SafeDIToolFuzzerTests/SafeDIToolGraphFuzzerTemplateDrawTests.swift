@@ -559,10 +559,12 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 			modules: [ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": Self.rowTwoThirteenProductionSource])],
 			probePaths: probePaths,
 		)])
+		// The matcher reads the expectation's comment, which holds the outcomes on every platform: an issue's description
+		// expands the compared values on Linux but not on macOS.
 		withKnownIssue("row213-production: a Panel beneath the second Hub reads the first Hub's gadget (node1.gadget)") {
-			#expect(outcomes == [.passed])
+			#expect(outcomes == [.passed], "\(outcomes)")
 		} matching: { issue in
-			issue.description.contains(#"panelBuilder gadget: reads String \"node1.gadget\" where the draw reads node3.gadget"#)
+			issue.comments.contains { $0.rawValue.contains(#"panelBuilder gadget: reads String \"node1.gadget\" where the draw reads node3.gadget"#) }
 		}
 	}
 
