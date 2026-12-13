@@ -90,9 +90,9 @@ import Foundation
 ///
 /// Cells not drawn, each with its reason:
 /// - Mocks: the shape is production's. `Root`'s generated mock of this loop is refused ("mock built after records
-///   refused (notLaidOut)") in D-1's branch and does not compile in row213-production's, where 2.4.5 generates one that
-///   compiles: a finding of its own for each branch in `Tests/GraphFuzzerFindings.md`, open, and a row of the value
-///   board that holds 2.4.7 until a fix of its own lands with its own draw.
+///   refused (notLaidOut)") in D-1's branch, where 2.4.5 generates one that compiles, and does not compile in
+///   row213-production's: a finding of its own for each branch in `Tests/GraphFuzzerFindings.md`, open, each held by
+///   the place tree's queue until a fix of its own lands with its own draw.
 /// - A rename of the loop's builders: the rename is drawn for `againValue` on `Mate`; the loop's builders keep their labels,
 ///   since a renamed builder is a received builder of another label, read by the lookup that reads the renamed
 ///   `againValue`.
