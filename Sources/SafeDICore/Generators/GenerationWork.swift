@@ -581,6 +581,12 @@ public struct GenerationWork: Sendable {
 		/// call answers (`NodeRecords`' `joiningLabelsNoCallAnswers(to:of:in:)`): once per variant, through the per-variant
 		/// cache of `cycleParameters(of:)`, each label received only if available that the variant's tree reads from above it.
 		case joiningCycleLabelsNoCallAnswers
+		/// Climbing from a call into a cycle, made inside a function of the per-type plan, to the nearest cycle variant's
+		/// function, whose parameters decide whether the call passes `nil` (`NodeRecords`'
+		/// `argumentPassingNilInsideCycleFunctionTakingNone(_:inBodyOf:parameters:)`): one element per function climbed, for
+		/// each optional followed label no declaration answers at the call. The climb stops at the nearest variant's
+		/// function, so the step grows with the calls and the functions nested inside each variant, never with the paths.
+		case climbingToCycleFunctionTakingNone
 		/// Finding the aliases of a scope record that receive a label under that same label (`ScopeRecord.receivesOfOwnLabel`):
 		/// one element per property the record generates, plus one, once per record of the module, when it is made.
 		case findingReceivesOfOwnLabel

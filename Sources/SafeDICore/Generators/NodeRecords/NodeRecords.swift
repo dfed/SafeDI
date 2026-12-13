@@ -3256,9 +3256,12 @@ struct NodeRecords: Sendable {
 		// the label is left to the layout.
 		func argumentPassingNilInsideCycleFunctionTakingNone(_ argument: PlaceRead, inBodyOf callingVariant: VariantID, parameters: (VariantID) -> [TypeFactsParameter]) -> PlaceRead {
 			var frame = callingVariant
+			var climbedFunctionCount = 1
+			defer { GenerationWork.record(climbedFunctionCount, by: .climbingToCycleFunctionTakingNone) }
 			while frame >= 0, cycleVariantIndex[Int(frame)] == nil {
 				guard !parameters(frame).contains(where: { $0.property.label == argument.label }) else { return argument }
 				frame = walkParent[Int(frame)]
+				climbedFunctionCount += 1
 			}
 			guard frame >= 0, !parameters(frame).contains(where: { $0.property.label == argument.label }), !(isBuiltTwoWays && twoWaysParameters(of: frame).contains(where: { $0.property.label == argument.label })) else { return argument }
 			return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)

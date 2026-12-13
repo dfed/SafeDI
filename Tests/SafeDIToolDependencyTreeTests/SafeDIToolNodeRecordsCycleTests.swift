@@ -3277,6 +3277,32 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_climbsToEachCallsCycleFunctionOnce_whenRootHoldsGrowingNumberOfCyclesWhoseFunctionsTakeNoParameterOfLabel() async throws {
+		// Each family is the shape of `generate_passesNilFromCycleFunction_whenNoFunctionAroundCallTakesLabelReadOnlyIfAvailable`:
+		// `Card` and `Panel` receive `flow` only if available, and the calls of `Flow`'s function, which takes no parameter of
+		// it, pass `nil`.
+		var workByFamilyCount = [Int]()
+		var laidOutByFamilyCount = [[Bool]]()
+		for familyCount in [50, 100, 200, 400] {
+			let (work, reports) = try await Self.countingWork(of: .climbingToCycleFunctionTakingNone, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.flowCycleFamilies(count: familyCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			workByFamilyCount.append(work)
+			laidOutByFamilyCount.append(reports.map(\.isLaidOutFromNodeRecords))
+		}
+		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
+		// Linear in the families: each call into a family's cycle climbs only the functions between it and the nearest
+		// variant's function, however many families the root holds.
+		#expect(workByFamilyCount == [250, 500, 1_000, 2_000])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsEachTypesReceivesOfOwnLabelOnce_whenRootHoldsGrowingNumberOfCyclesThroughTypeReceivingItsOwnLabel() async throws {
 		// Each family is the shape of `generate_passesWhatReceiveOfOwnLabelReads_whenCycleBuildsTypeAgainBeneathItsErasedReceiveOfThatLabel`:
 		// `Screen` receives `screen` only if available under its own label, and its `Detail` builds it again, so every body
@@ -3366,6 +3392,49 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			}
 			public final class Markx\(family) {}
 			public final class Stampx\(family) {}
+
+			"""
+		}
+		let declarations = rootProperties.map { "    @Instantiated let \($0.label): \($0.type)\n" }.joined()
+		let parameters = rootProperties.map { "\($0.label): \($0.type)" }.joined(separator: ", ")
+		let assignments = rootProperties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")
+		return """
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		\(declarations)    public init(\(parameters)) { \(assignments) }
+		}
+
+		""" + families
+	}
+
+	/// A root that builds `count` families of a cycle `Flow -> Panel -> Step -> Flow`, whose `Card` and `Panel` receive
+	/// `flow` only if available.
+	private static func flowCycleFamilies(count: Int) -> String {
+		var rootProperties = [(label: String, type: String)]()
+		var families = ""
+		for family in 0..<count {
+			rootProperties.append((label: "flowBuilderx\(family)", type: "Instantiator<Flowx\(family)>"))
+			families += """
+			@Instantiable public final class Stepx\(family): Instantiable {
+			    @Instantiated let card: Cardx\(family)
+			    @Instantiated let flow: Flowx\(family)
+			    public init(card: Cardx\(family), flow: Flowx\(family)) { self.card = card; self.flow = flow }
+			}
+			@Instantiable public final class Panelx\(family): Instantiable {
+			    @Instantiated let nextFlowBuilder: Instantiator<Flowx\(family)>
+			    @Instantiated let stepBuilder: Instantiator<Stepx\(family)>
+			    @Received(onlyIfAvailable: true) let flow: Flowx\(family)?
+			    public init(nextFlowBuilder: Instantiator<Flowx\(family)>, stepBuilder: Instantiator<Stepx\(family)>, flow: Flowx\(family)?) { self.nextFlowBuilder = nextFlowBuilder; self.stepBuilder = stepBuilder; self.flow = flow }
+			}
+			@Instantiable public final class Flowx\(family): Instantiable {
+			    @Instantiated let panelBuilder: Instantiator<Panelx\(family)>
+			    @Instantiated let cardBuilder: Instantiator<Cardx\(family)>
+			    public init(panelBuilder: Instantiator<Panelx\(family)>, cardBuilder: Instantiator<Cardx\(family)>) { self.panelBuilder = panelBuilder; self.cardBuilder = cardBuilder }
+			}
+			@Instantiable public final class Cardx\(family): Instantiable {
+			    @Instantiated let nextStepBuilder: Instantiator<Stepx\(family)>
+			    @Received(onlyIfAvailable: true) let flow: Flowx\(family)?
+			    public init(nextStepBuilder: Instantiator<Stepx\(family)>, flow: Flowx\(family)?) { self.nextStepBuilder = nextStepBuilder; self.flow = flow }
+			}
 
 			"""
 		}
