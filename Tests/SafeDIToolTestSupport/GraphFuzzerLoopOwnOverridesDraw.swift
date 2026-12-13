@@ -44,31 +44,52 @@ import Testing
 /// where `Folder` builds `editorBuilder` itself, the `Note`s beneath `Folder` receive `Folder`'s, which reads `Folder`'s own
 /// field, left to its default, so they read `fresh`.
 ///
-/// Each axis of the shape matrix, drawn or not, with its reason:
+/// The axes of the shape matrix, each drawn or argued:
 /// - Declaration order: drawn. `Root` declares its three properties in each of six orders (`rootOrder`).
-/// - Two parents: drawn. `Root` and `Folder` both build `noteBuilder`, and `Folder` builds `editorBuilder` itself now and
-///   then (`folderBuildsEditor`), the neighbor whose `Note`s read `Folder`'s own field. `Folder` is held by value or through
-///   an `Instantiator` (`rootHoldsFolderThroughInstantiator`), and the loop runs through `Page` now and then.
-/// - Spelling: not drawn. The loop's and `Editor`'s types are spelled one way (no closure, `any P`, nested type, generic,
-///   typealias or type of another module than `SpellChecker`'s): the fix chooses which overrides a field is read from by
-///   the level that places it and whether that level's configuration has the field (`MockLoopLevels.levelsHidingMockOverrides`),
-///   never by a type's spelling, and the field's name, the only spelling it writes, is the label's; the corpora vary types'
-///   spellings.
-/// - Optional: drawn. `Editor` receives `noteBuilder` required or only if available
-///   (`editorReceivesNoteOnlyIfAvailable`), and `Note` takes a default-valued `stamp` now and then (`noteTakesStamp`). A
-///   force-unwrapped receive, and an optional receive that is not only if available, are not real shapes.
-/// - Wrapper: drawn for `Instantiator` and `SendableInstantiator` (`Wrapper`), whose loops take the plain and the
-///   `Sendable` struct. The lazy wrappers and erased instantiators are not drawn: a loop of builders is a loop of
-///   instantiators, which other draws and the corpora vary. A public mock of a `Note` that builds itself again through a
-///   `SendableInstantiator` (`notePublicMock` without `loopThroughPage`) is not drawn: the tool refuses that `Note`'s own
-///   public mock as a shape it cannot yet generate ("mock built after records refused (notLaidOut)"), on the base this
-///   draw's fix starts from as with the fix, so the refusal is pre-existing and owned by the records' layout of a public
-///   mock's world, not by this fix. The public mock is drawn beside the other wrapper, and beside `Page` with both.
-/// - Module: drawn. `SpellChecker` is in the feature module in half the graphs (`spellCheckerInFeatureModule`), so the
-///   mock reads a configuration of another module's type. `Note` in the feature module is not drawn: a loop's members and
-///   its home are in one module, which a mock's world requires of a loop it rebinds (`ReceivedBuilderLoops`).
-/// - Integration: drawn. The tool runs as Bazel runs it (`.moduleInfo`) or as the SwiftPM plugin does
-///   (`.swiftPackagePlugin`), half the graphs each (`integration`).
+/// - A type reached under two parents: drawn. `Root` and `Folder` both build `noteBuilder`, and `Folder` builds
+///   `editorBuilder` itself now and then (`folderBuildsEditor`), the neighbor whose `Note`s read `Folder`'s own field.
+///   `Folder` is held by value or through an `Instantiator` (`rootHoldsFolderThroughInstantiator`), and the loop runs
+///   through `Page` now and then (`loopThroughPage`).
+/// - Required, optional and only if available: drawn. `Editor` receives `noteBuilder` required or only if available
+///   (`editorReceivesNoteOnlyIfAvailable`), and `Note` takes a default-valued `stamp` now and then (`noteTakesStamp`),
+///   which makes the root hand its loop a struct of the members' fields.
+/// - The wrapper the loop holds: drawn for `Instantiator` and `SendableInstantiator` (`Wrapper`), whose loops take the
+///   plain and the `Sendable` struct.
+/// - What the receiver holds: `Editor` and `Page` hold the builder itself (`Instantiator<Note>`, `Instantiator<Editor>`),
+///   the only thing a loop of builders hands its members.
+/// - Mock forms: drawn. `Note` has a public mock now and then (`notePublicMock`), so the loop is laid out by an internal
+///   and by a public `mock()`.
+/// - Module boundary: drawn. `SpellChecker` is in the feature module in half the graphs (`spellCheckerInFeatureModule`),
+///   so the mock reads a configuration of another module's type, and of its own module's in the rest.
+/// - Integrations: both are drawn, `.moduleInfo` as Bazel and Tuist run the tool in half the graphs and
+///   `.swiftPackagePlugin` in the rest (`integration`); the fix's smallest graph is compared whole under each.
+/// - The fixed shape's neighbouring cases: a level whose configuration has the field itself (`folderBuildsEditor`), the
+///   loop read only beneath the root, and both wrappers are drawn beside the fixed one (`isTheFixShape`).
+///
+/// Cells not drawn, each with its reason:
+/// - The spelling of a property's type: the loop's and `Editor`'s types are spelled one way. The fix chooses which
+///   overrides a field is read from by the level that places it and whether that level's configuration has the field
+///   (`MockLoopLevels.levelsHidingMockOverrides`), never by a type's spelling, and the field's name, the only spelling it
+///   writes, is the label's. A required receive spelled other than its declaration is rejected as 2.4.5 rejects it
+///   (`SafeDIToolGraphFuzzerTemplateDrawTests.outcomes_reject_whenALeafSpellsARequiredReceiveOtherThanItsDeclaration`);
+///   an optional closure received only if available is another dependency
+///   (`SafeDIToolGraphFuzzerTemplateDrawTests.outcomes_readNil_whenALeafReceivesAnOptionalClosureOfTheTypeOnlyIfAvailable`).
+/// - The lazy wrappers and erased instantiators as the loop's builders: a loop of builders the mock root rebinds is a loop
+///   of `Instantiator`s or `SendableInstantiator`s (`ReceivedBuilderLoops`); other draws and the corpora vary the rest.
+/// - A public mock of a `Note` that builds itself again through a `SendableInstantiator` (`notePublicMock` without
+///   `loopThroughPage`): the tool refuses that `Note`'s own public mock ("mock built after records refused (notLaidOut)")
+///   on the base this fix starts from as with the fix, so the refusal is pre-existing and owned by the records' layout of
+///   a public mock's world (queued as its own row), not by this fix.
+/// - `Note` in the feature module: a loop's members and its home are in one module, which a mock's world requires of a
+///   loop it rebinds (`ReceivedBuilderLoops`).
+/// - A position inside a fill: no seam is drawn, so no seam fill exists in the shape; the fix is in mock lowering, which a
+///   seam's own tree does not reach.
+/// - The type's own property versus the tree's: `Folder` building `editorBuilder` itself is that cell, and it is drawn
+///   above; `Editor` builds `spellChecker` by value only, the configuration the overrides hold.
+/// - A required receive of `Instantiator<Note>?` where `Note` builds `noteBuilder` by value: an unsupported shape ("Unsupported
+///   shapes get no test or draw", `test-design.md`), which 2.4.5 rejects.
+/// - Production: the fix is in mock code only; the shape's production code is shown unchanged by the hand-back's
+///   `values:` line, whose kit run compares every production probe with 2.4.5 in both modes on the head.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerLoopOwnOverridesOracle`).
