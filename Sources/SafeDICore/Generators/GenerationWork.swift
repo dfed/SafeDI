@@ -468,7 +468,8 @@ public struct GenerationWork: Sendable {
 		/// of builders that each build both builders of the next layer inside one cycle count their declarations; keyed by
 		/// every member above and by the labels declared above, places and states were one per path.
 		case walkingCycleFunctionBodies
-		/// Finding the children of a scope of a seam's tree from its facts (`SeamSiteWalk.children(of:)`): each edge handed,
+		/// Finding the children of a scope of a seam's tree from its facts (`SeamSiteWalk.children(of:)`): each edge of a call's or
+		/// type's own scope handed (a fill's own scope hands its one child uncounted),
 		/// each time a walk asks. The walk of the seam's own sites (`SeamSiteWalk.next()`) and the nodes the builders are
 		/// shaped from (`SeamFactsNode.root(of:walk:cycleParameters:)`) ask once for each route key, which keeps the cycle
 		/// identities on the route above that recur beneath along calls some route builds in line; the walk enters a route

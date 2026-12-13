@@ -245,12 +245,12 @@ struct SeamSiteWalk {
 
 	/// `children(of:)`, found once per key for the walk.
 	private mutating func walkedChildren(of key: SeamRouteKey) -> [SeamRouteChild] {
-		if let known = walkedChildrenByKey[key] {
-			return known
+		guard let known = walkedChildrenByKey[key] else {
+			let found = children(of: key)
+			walkedChildrenByKey[key] = found
+			return found
 		}
-		let found = children(of: key)
-		walkedChildrenByKey[key] = found
-		return found
+		return known
 	}
 
 	/// Whether the walk beneath `key`'s scope meets no place, no call that passes builders up and no call that enters a fill
@@ -258,8 +258,8 @@ struct SeamSiteWalk {
 	/// builds the same subtree, so each key is answered once, and a walk through layers of builders that lead on only to the
 	/// call that closes their cycle enters none of their routes.
 	private mutating func isSilent(_ key: SeamRouteKey) -> Bool {
-		if let known = isSilentByKey[key] {
-			return known
+		guard isSilentByKey[key] == nil else {
+			return isSilentByKey[key] == true
 		}
 		// Each key's children are read before its answer, deepest first: no key is beneath itself, as the walk ends.
 		var pending = [(key: key, isExpanded: false)]
@@ -298,7 +298,7 @@ struct SeamSiteWalk {
 			let callee = callees[callees.startIndex + Int(edgeIndex)]
 			let node = world.graph.nodes[Int(targets[targets.startIndex + Int(edgeIndex)])]
 			let opens = edge.opens.opensSendableFunction || world.isMadeSendableByClosingCall(callee)
-			return GenerationWork.taking([SeamRouteChild(
+			return [SeamRouteChild(
 				edgeIndex: edgeIndex,
 				step: SeamSiteWalkStep.OwnPart(kind: .filled, level: SeamPlacesLevelID(variant: key.variant, edge: edgeIndex), callee: callee, declaringDeclaration: -1, property: node.propertyID?.raw ?? -1, sitePathSegmentLength: 1, opensSendableFunction: opens),
 				isHole: false,
@@ -306,7 +306,7 @@ struct SeamSiteWalk {
 				closesCycle: false,
 				childKey: self.key(of: callee, fillEdge: -1, above: above),
 				leadsOn: leadsOn[Int(callee)],
-			)], by: .findingSeamRouteChildren)
+			)]
 		}
 		var children = [SeamRouteChild]()
 		for edgeIndex in Self.edgesInBuildOrder(of: key.variant, in: world) {
@@ -777,7 +777,10 @@ struct SeamSiteWalk {
 	private var fillHolesByCall = [DeclarationID: [SeamSignature.Hole]]()
 	/// Events still to hand, last first.
 	private var pendingEvents = [SeamSiteWalkEvent]()
-	/// By key, its children (`walkedChildren(of:)`) and whether the walk beneath it is silent (`isSilent(_:)`).
+	/// By key, its children (`walkedChildren(of:)`) and whether the walk beneath it is silent (`isSilent(_:)`): the keys this
+	/// one walk has already seen, the second of the exceptions "Share work by construction" in
+	/// `.claude/rules/generator-design.md` allows. They hold one entry per route key of this seam's walk, and die with the
+	/// walk: nothing outside it reads them.
 	private var walkedChildrenByKey = [SeamRouteKey: [SeamRouteChild]]()
 	private var isSilentByKey = [SeamRouteKey: Bool]()
 

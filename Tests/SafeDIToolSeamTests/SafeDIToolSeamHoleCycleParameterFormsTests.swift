@@ -353,7 +353,7 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		// sites enters each route through the layers, and each layer's cycle identity recurs beneath every layer below it,
 		// so the route keys the seam's builders are shaped from are one per route too: the work doubled with each layer.
 		let workByLayerCount = try await workByLayerCount(of: .findingSeamRouteChildren)
-		#expect(Set(zip(workByLayerCount, workByLayerCount.dropFirst()).map { $1 - $0 }).count == 1, "\(workByLayerCount)")
+		#expect(workByLayerCount == [88, 120, 152, 184])
 	}
 
 	@Test
@@ -364,7 +364,7 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		// along every route to it, and each layer's builders are built on every route through the layers above: the work
 		// doubled with each layer.
 		let workByLayerCount = try await workByLayerCount(of: .readingPlacesOfEveryHoleType)
-		#expect(Set(zip(workByLayerCount, workByLayerCount.dropFirst()).map { $1 - $0 }).count == 1, "\(workByLayerCount)")
+		#expect(workByLayerCount == [42, 58, 74, 90])
 	}
 
 	// MARK: Accepted
