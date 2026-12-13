@@ -384,6 +384,15 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                screens with generated mocks, in four layers, and the seam of the feature before it.
                                The last feature alone is generated, as the SwiftPM plugin generates it, in a chain of
                                five features and in a chain of ten.
+  LH-loop-levels-hiding-mock-overrides
+                               `shape_loop_levels_hiding_mock_overrides`: one module, a root with a generated mock that
+                               builds a loop of builders (`Note` builds itself again and receives `editorBuilder`,
+                               `Editor` receives `noteBuilder`) and `folder<k>` of 100 and 200 folder types, each of
+                               which builds `noteBuilder`: every folder is a level of the loop whose function takes its
+                               own `safeDIOverrides`, which hides `mock()`'s (`MockLoopLevels.levelsHidingMockOverrides`),
+                               so each reads `editorBuilder` of the overrides `mock()` binds apart, which one walk of
+                               the mock's records finds (`NodeRecords.readsMockOwnOverridesApart`). Its larger graph is
+                               twice its smaller one, so its limits are that doubling's.
 
 As the SwiftPM plugin generates: every other row is generated per module with `.safedi` files, as the comparison's
 shapes are. A Swift package's modules write none: the SafeDIGenerator plugin hands each module's `generate` the sources
@@ -898,6 +907,23 @@ def shape_k(layers, width=4):
             children = [f"{layer + 1}x{(position + offset) % width}" for offset in range(3)] if layer + 1 < layers else []
             properties = [("@Instantiated", f"screen{child}Builder", f"Instantiator<Screen{child}>") for child in children]
             source += declaration("@Instantiable(generateMock: true)", f"Screen{layer}x{position}", properties)
+    return [("Feature", [], source)]
+
+
+def shape_loop_levels_hiding_mock_overrides(folders):
+    """One module: a root with a generated mock that builds `noteBuilder`, `editorBuilder` and `folder<k>` of `folders`
+    folder types. `Note` builds `noteBuilder` again and receives `editorBuilder`, and `Editor` receives `noteBuilder` and
+    builds `spellChecker`: a loop of builders whose home is the root. Each folder builds `noteBuilder`, so each is a level
+    of the loop off every cycle whose function takes its own `safeDIOverrides`, and reads the loop's `editorBuilder` of
+    `mock()`'s own overrides through the name `mock()` binds them under."""
+    source = "import SafeDI\n\n" + declaration("@Instantiable", "SpellChecker", [])
+    root = [("@Instantiated", "noteBuilder", "Instantiator<Note>"), ("@Instantiated", "editorBuilder", "Instantiator<Editor>")]
+    root += [("@Instantiated", f"folder{index}", f"Folder{index}") for index in range(folders)]
+    source += declaration("@Instantiable(isRoot: true, generateMock: true)", "Root", root)
+    source += declaration("@Instantiable", "Note", [("@Instantiated", "noteBuilder", "Instantiator<Note>"), ("@Received", "editorBuilder", "Instantiator<Editor>")])
+    source += declaration("@Instantiable", "Editor", [("@Received", "noteBuilder", "Instantiator<Note>"), ("@Instantiated", "spellChecker", "SpellChecker")])
+    for index in range(folders):
+        source += declaration("@Instantiable", f"Folder{index}", [("@Instantiated", "noteBuilder", "Instantiator<Note>")])
     return [("Feature", [], source)]
 
 
@@ -1873,6 +1899,11 @@ GROWTH_ROWS = {
     # each with the 2.4.3 release on a four-core Linux machine: CH took 0.260 s and 0.481 s (1.85), 58.4 MB and
     # 78.6 MB (1.35), 107,663 and 219,478 bytes of `.safedi` and 207,492 and 423,492 bytes of code (2.04, as the
     # names grow by a digit); its limits are a doubling's, as DC's are.
+    # LH: 100 and 200 folders, each a level hiding `mock()`'s overrides, so its every measure grows with the folders and
+    # its limits are a doubling's. One run of three on a busy four-core Linux machine, release build: 0.088 s and 0.150 s
+    # (1.71), 53.1 MB and 57.0 MB (1.07), 10,656 and 21,360 bytes of `.safedi` (2.00), 271,412 and 535,112 bytes of code
+    # (1.97).
+    "LH-loop-levels-hiding-mock-overrides": (lambda folders: shape_loop_levels_hiding_mock_overrides(folders), (100, 200), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     "CH-chain-of-instantiators": (lambda features: shape_c(features, mock=False), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # RG took 0.592 s and 1.973 s (3.33; at 400 and 800 screens 2.36), 63.3 MB and 87.5 MB (1.38), and 2.04 times the
     # `.safedi` and code, on the 2.4.3 release: the fold of what each node's subtree reads from above it
