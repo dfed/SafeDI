@@ -51,32 +51,106 @@ struct SafeDIToolGraphFuzzerSendableBuilderRenameDrawTests {
 		// store, and the session's, in its `@Sendable` function, `nil`. Not compiled, so the run stays short; seed 64
 		// below compiles.
 		let draw = GraphFuzzerSendableBuilderRenameDraw.draw(seed: graph.seed)
-		#expect(draw.buildsSessionLazily == (graph.sessionWrapper == "SendableLazilyInstantiated"))
-		#expect(draw.declaresSessionAfterStore == graph.declaresSessionAfterStore)
+		#expect(DrawnGraph.Shape(draw) == graph.shape)
 		let files = try await Self.generatedFiles(forSeed: graph.seed, compiling: false)
-		#expect(files?["SendRenameRoot+SafeDI.swift"] == generatedFileHeader + """
-		extension SendRenameRoot {
-		    public convenience init() {
-		        let sendRenameStore = SendRenameStore(sendRenameCache: nil)
-		        func __safeDI_sendRenameCache() -> SendRenameCache {
-		            let sendRenameStoreIfAny: SendRenameStore? = sendRenameStore // Declared as SendRenameCache.sendRenameStoreIfAny
-		            return SendRenameCache(sendRenameStoreIfAny: sendRenameStoreIfAny)
-		        }
-		        let sendRenameCache: SendRenameCache = __safeDI_sendRenameCache()
-		        @Sendable nonisolated func __safeDI_sendRenameCache_() -> SendRenameCache {
-		            let sendRenameStoreIfAny: SendRenameStore? = nil // Declared as SendRenameCache.sendRenameStoreIfAny
-		            return SendRenameCache(sendRenameStoreIfAny: sendRenameStoreIfAny)
-		        }
-		        @Sendable nonisolated func __safeDI_\(graph.sessionLabel)() -> SendRenameSession {
-		            let sendRenameCache: SendRenameCache = __safeDI_sendRenameCache_()
-		            let sendRenameStore = SendRenameStore(sendRenameCache: sendRenameCache)
-		            return SendRenameSession(sendRenameStore: sendRenameStore, sendRenameCache: sendRenameCache)
-		        }
-		        let \(graph.sessionLabel) = \(graph.sessionWrapper)<SendRenameSession>(__safeDI_\(graph.sessionLabel))
-		        \(graph.initializerCall)
-		    }
+		switch graph.shape {
+		case .instantiatorBetweenCacheAndStore:
+			#expect(files?["SendRenameRoot+SafeDI.swift"] == generatedFileHeader + """
+			extension SendRenameRoot {
+			    public convenience init() {
+			        let sendRenameStore = SendRenameStore(sendRenameCache: nil)
+			        func __safeDI_sendRenameCache() -> SendRenameCache {
+			            let sendRenameStoreIfAny: SendRenameStore? = sendRenameStore // Declared as SendRenameCache.sendRenameStoreIfAny
+			            return SendRenameCache(sendRenameStoreIfAny: sendRenameStoreIfAny)
+			        }
+			        let sendRenameCache: SendRenameCache = __safeDI_sendRenameCache()
+			        @Sendable nonisolated func __safeDI_sendRenameCache_() -> SendRenameCache {
+			            let sendRenameStoreIfAny: SendRenameStore? = nil // Declared as SendRenameCache.sendRenameStoreIfAny
+			            return SendRenameCache(sendRenameStoreIfAny: sendRenameStoreIfAny)
+			        }
+			        @Sendable nonisolated func __safeDI_sendRenameSessionBuilder() -> SendRenameSession {
+			            let sendRenameCache: SendRenameCache = __safeDI_sendRenameCache_()
+			            let sendRenameStore = SendRenameStore(sendRenameCache: sendRenameCache)
+			            return SendRenameSession(sendRenameStore: sendRenameStore, sendRenameCache: sendRenameCache)
+			        }
+			        let sendRenameSessionBuilder = SendableInstantiator<SendRenameSession>(__safeDI_sendRenameSessionBuilder)
+			        self.init(sendRenameCache: sendRenameCache, sendRenameSessionBuilder: sendRenameSessionBuilder, sendRenameStore: sendRenameStore)
+			    }
+			}
+			""")
+		case .instantiatorAfterStore:
+			#expect(files?["SendRenameRoot+SafeDI.swift"] == generatedFileHeader + """
+			extension SendRenameRoot {
+			    public convenience init() {
+			        let sendRenameStore = SendRenameStore(sendRenameCache: nil)
+			        func __safeDI_sendRenameCache() -> SendRenameCache {
+			            let sendRenameStoreIfAny: SendRenameStore? = sendRenameStore // Declared as SendRenameCache.sendRenameStoreIfAny
+			            return SendRenameCache(sendRenameStoreIfAny: sendRenameStoreIfAny)
+			        }
+			        let sendRenameCache: SendRenameCache = __safeDI_sendRenameCache()
+			        @Sendable nonisolated func __safeDI_sendRenameCache_() -> SendRenameCache {
+			            let sendRenameStoreIfAny: SendRenameStore? = nil // Declared as SendRenameCache.sendRenameStoreIfAny
+			            return SendRenameCache(sendRenameStoreIfAny: sendRenameStoreIfAny)
+			        }
+			        @Sendable nonisolated func __safeDI_sendRenameSessionBuilder() -> SendRenameSession {
+			            let sendRenameCache: SendRenameCache = __safeDI_sendRenameCache_()
+			            let sendRenameStore = SendRenameStore(sendRenameCache: sendRenameCache)
+			            return SendRenameSession(sendRenameStore: sendRenameStore, sendRenameCache: sendRenameCache)
+			        }
+			        let sendRenameSessionBuilder = SendableInstantiator<SendRenameSession>(__safeDI_sendRenameSessionBuilder)
+			        self.init(sendRenameCache: sendRenameCache, sendRenameStore: sendRenameStore, sendRenameSessionBuilder: sendRenameSessionBuilder)
+			    }
+			}
+			""")
+		case .lazyBetweenCacheAndStore:
+			#expect(files?["SendRenameRoot+SafeDI.swift"] == generatedFileHeader + """
+			extension SendRenameRoot {
+			    public convenience init() {
+			        let sendRenameStore = SendRenameStore(sendRenameCache: nil)
+			        func __safeDI_sendRenameCache() -> SendRenameCache {
+			            let sendRenameStoreIfAny: SendRenameStore? = sendRenameStore // Declared as SendRenameCache.sendRenameStoreIfAny
+			            return SendRenameCache(sendRenameStoreIfAny: sendRenameStoreIfAny)
+			        }
+			        let sendRenameCache: SendRenameCache = __safeDI_sendRenameCache()
+			        @Sendable nonisolated func __safeDI_sendRenameCache_() -> SendRenameCache {
+			            let sendRenameStoreIfAny: SendRenameStore? = nil // Declared as SendRenameCache.sendRenameStoreIfAny
+			            return SendRenameCache(sendRenameStoreIfAny: sendRenameStoreIfAny)
+			        }
+			        @Sendable nonisolated func __safeDI_sendRenameSession() -> SendRenameSession {
+			            let sendRenameCache: SendRenameCache = __safeDI_sendRenameCache_()
+			            let sendRenameStore = SendRenameStore(sendRenameCache: sendRenameCache)
+			            return SendRenameSession(sendRenameStore: sendRenameStore, sendRenameCache: sendRenameCache)
+			        }
+			        let sendRenameSession = SendableLazilyInstantiated<SendRenameSession>(__safeDI_sendRenameSession)
+			        self.init(sendRenameCache: sendRenameCache, sendRenameSession: sendRenameSession, sendRenameStore: sendRenameStore)
+			    }
+			}
+			""")
+		case .lazyAfterStore:
+			#expect(files?["SendRenameRoot+SafeDI.swift"] == generatedFileHeader + """
+			extension SendRenameRoot {
+			    public convenience init() {
+			        let sendRenameStore = SendRenameStore(sendRenameCache: nil)
+			        func __safeDI_sendRenameCache() -> SendRenameCache {
+			            let sendRenameStoreIfAny: SendRenameStore? = sendRenameStore // Declared as SendRenameCache.sendRenameStoreIfAny
+			            return SendRenameCache(sendRenameStoreIfAny: sendRenameStoreIfAny)
+			        }
+			        let sendRenameCache: SendRenameCache = __safeDI_sendRenameCache()
+			        @Sendable nonisolated func __safeDI_sendRenameCache_() -> SendRenameCache {
+			            let sendRenameStoreIfAny: SendRenameStore? = nil // Declared as SendRenameCache.sendRenameStoreIfAny
+			            return SendRenameCache(sendRenameStoreIfAny: sendRenameStoreIfAny)
+			        }
+			        @Sendable nonisolated func __safeDI_sendRenameSession() -> SendRenameSession {
+			            let sendRenameCache: SendRenameCache = __safeDI_sendRenameCache_()
+			            let sendRenameStore = SendRenameStore(sendRenameCache: sendRenameCache)
+			            return SendRenameSession(sendRenameStore: sendRenameStore, sendRenameCache: sendRenameCache)
+			        }
+			        let sendRenameSession = SendableLazilyInstantiated<SendRenameSession>(__safeDI_sendRenameSession)
+			        self.init(sendRenameCache: sendRenameCache, sendRenameStore: sendRenameStore, sendRenameSession: sendRenameSession)
+			    }
+			}
+			""")
 		}
-		""")
 	}
 
 	@Test
@@ -111,26 +185,43 @@ struct SafeDIToolGraphFuzzerSendableBuilderRenameDrawTests {
 		""")
 	}
 
-	/// One of the first ten seeds' graphs, with the parts of its root's file the draw chooses, each written out.
+	/// One of the first ten seeds' graphs and the shape the draw chose for it.
 	struct DrawnGraph: Sendable, CustomTestStringConvertible {
+		/// The draw's four shapes: the session's wrapper, and where the root declares the session.
+		enum Shape: Sendable {
+			case instantiatorBetweenCacheAndStore
+			case instantiatorAfterStore
+			case lazyBetweenCacheAndStore
+			case lazyAfterStore
+
+			init(_ draw: GraphFuzzerSendableBuilderRenameDraw.Draw) {
+				switch (draw.buildsSessionLazily, draw.declaresSessionAfterStore) {
+				case (false, false):
+					self = .instantiatorBetweenCacheAndStore
+				case (false, true):
+					self = .instantiatorAfterStore
+				case (true, false):
+					self = .lazyBetweenCacheAndStore
+				case (true, true):
+					self = .lazyAfterStore
+				}
+			}
+		}
+
 		let seed: UInt64
-		let sessionLabel: String
-		let sessionWrapper: String
-		let declaresSessionAfterStore: Bool
-		/// The root's file's call of its initializer, its arguments in the order the root declares its properties.
-		let initializerCall: String
+		let shape: Shape
 
 		static let firstTen = [
-			DrawnGraph(seed: 0, sessionLabel: "sendRenameSession", sessionWrapper: "SendableLazilyInstantiated", declaresSessionAfterStore: false, initializerCall: "self.init(sendRenameCache: sendRenameCache, sendRenameSession: sendRenameSession, sendRenameStore: sendRenameStore)"),
-			DrawnGraph(seed: 1, sessionLabel: "sendRenameSession", sessionWrapper: "SendableLazilyInstantiated", declaresSessionAfterStore: false, initializerCall: "self.init(sendRenameCache: sendRenameCache, sendRenameSession: sendRenameSession, sendRenameStore: sendRenameStore)"),
-			DrawnGraph(seed: 2, sessionLabel: "sendRenameSessionBuilder", sessionWrapper: "SendableInstantiator", declaresSessionAfterStore: false, initializerCall: "self.init(sendRenameCache: sendRenameCache, sendRenameSessionBuilder: sendRenameSessionBuilder, sendRenameStore: sendRenameStore)"),
-			DrawnGraph(seed: 3, sessionLabel: "sendRenameSessionBuilder", sessionWrapper: "SendableInstantiator", declaresSessionAfterStore: false, initializerCall: "self.init(sendRenameCache: sendRenameCache, sendRenameSessionBuilder: sendRenameSessionBuilder, sendRenameStore: sendRenameStore)"),
-			DrawnGraph(seed: 4, sessionLabel: "sendRenameSessionBuilder", sessionWrapper: "SendableInstantiator", declaresSessionAfterStore: true, initializerCall: "self.init(sendRenameCache: sendRenameCache, sendRenameStore: sendRenameStore, sendRenameSessionBuilder: sendRenameSessionBuilder)"),
-			DrawnGraph(seed: 5, sessionLabel: "sendRenameSession", sessionWrapper: "SendableLazilyInstantiated", declaresSessionAfterStore: true, initializerCall: "self.init(sendRenameCache: sendRenameCache, sendRenameStore: sendRenameStore, sendRenameSession: sendRenameSession)"),
-			DrawnGraph(seed: 6, sessionLabel: "sendRenameSessionBuilder", sessionWrapper: "SendableInstantiator", declaresSessionAfterStore: true, initializerCall: "self.init(sendRenameCache: sendRenameCache, sendRenameStore: sendRenameStore, sendRenameSessionBuilder: sendRenameSessionBuilder)"),
-			DrawnGraph(seed: 7, sessionLabel: "sendRenameSession", sessionWrapper: "SendableLazilyInstantiated", declaresSessionAfterStore: true, initializerCall: "self.init(sendRenameCache: sendRenameCache, sendRenameStore: sendRenameStore, sendRenameSession: sendRenameSession)"),
-			DrawnGraph(seed: 8, sessionLabel: "sendRenameSessionBuilder", sessionWrapper: "SendableInstantiator", declaresSessionAfterStore: false, initializerCall: "self.init(sendRenameCache: sendRenameCache, sendRenameSessionBuilder: sendRenameSessionBuilder, sendRenameStore: sendRenameStore)"),
-			DrawnGraph(seed: 9, sessionLabel: "sendRenameSession", sessionWrapper: "SendableLazilyInstantiated", declaresSessionAfterStore: false, initializerCall: "self.init(sendRenameCache: sendRenameCache, sendRenameSession: sendRenameSession, sendRenameStore: sendRenameStore)"),
+			DrawnGraph(seed: 0, shape: .lazyBetweenCacheAndStore),
+			DrawnGraph(seed: 1, shape: .lazyBetweenCacheAndStore),
+			DrawnGraph(seed: 2, shape: .instantiatorBetweenCacheAndStore),
+			DrawnGraph(seed: 3, shape: .instantiatorBetweenCacheAndStore),
+			DrawnGraph(seed: 4, shape: .instantiatorAfterStore),
+			DrawnGraph(seed: 5, shape: .lazyAfterStore),
+			DrawnGraph(seed: 6, shape: .instantiatorAfterStore),
+			DrawnGraph(seed: 7, shape: .lazyAfterStore),
+			DrawnGraph(seed: 8, shape: .instantiatorBetweenCacheAndStore),
+			DrawnGraph(seed: 9, shape: .lazyBetweenCacheAndStore),
 		]
 
 		var testDescription: String {
