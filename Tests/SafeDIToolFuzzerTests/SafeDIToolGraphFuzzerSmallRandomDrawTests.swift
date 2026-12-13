@@ -110,20 +110,15 @@ struct SafeDIToolGraphFuzzerSmallRandomDrawTests {
 	static let knownIssues: [UInt64: GraphFuzzerSmallRandomOracle.Outcome] = [
 		// `Two`'s mock declares one builder function of the hole twice, in a cycle of instantiators through a type that
 		// holds the hole (44364 draws rand seed 357's graph); 2.4.5 compiles both graphs.
-		26: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:258:17: error: invalid redeclaration of '__safeDI_engineBuilder_c_make'"),
 		138: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:244:17: error: invalid redeclaration of '__safeDI_engineBuilder_b_make'"),
 		149: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:259:17: error: invalid redeclaration of '__safeDI_engineBuilder_b_make'"),
 		163: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:232:17: error: invalid redeclaration of '__safeDI_engineBuilder_a_make'"),
 		191: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:252:17: error: invalid redeclaration of '__safeDI_engineBuilder_b_make'"),
-		44_364: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:228:17: error: invalid redeclaration of '__safeDI_engineBuilder_two_make'"),
 		// `Two`'s mock passes an argument to a builder function of the hole that takes none, where `A` holds the hole and
 		// builds `B`, which builds `A` again; 2.4.5 compiles the graph.
-		152_928: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:243:74: error: argument passed to call that takes no arguments"),
 		// Node records cannot lay `Two`'s mock out, where 2.4.5 generates it: 13728 draws rand seed 1496's graph (a variant
 		// reads a label it takes no parameter of), 44216 rand seed 877's (a statement is not spelled); the refusals of
 		// the first 200 seeds are not told apart by step.
-		3: notLaidOut(atLine: 49),
-		18: notLaidOut(atLine: 47),
 		19: notLaidOut(atLine: 31),
 		34: notLaidOut(atLine: 53),
 		43: notLaidOut(atLine: 44),
@@ -132,17 +127,12 @@ struct SafeDIToolGraphFuzzerSmallRandomDrawTests {
 		76: notLaidOut(atLine: 40),
 		79: notLaidOut(atLine: 33),
 		83: notLaidOut(atLine: 44),
-		92: notLaidOut(atLine: 27),
 		111: notLaidOut(atLine: 49),
 		129: notLaidOut(atLine: 49),
 		153: notLaidOut(atLine: 44),
-		179: notLaidOut(atLine: 29),
-		181: notLaidOut(atLine: 45),
 		185: notLaidOut(atLine: 53),
 		187: notLaidOut(atLine: 46),
 		195: notLaidOut(atLine: 29),
-		13_728: notLaidOut(atLine: 27),
-		44_216: notLaidOut(atLine: 27),
 	]
 
 	/// The refusal of `Two`'s mock, declared at `line` of `Graph.swift`, as node records cannot lay it out.
