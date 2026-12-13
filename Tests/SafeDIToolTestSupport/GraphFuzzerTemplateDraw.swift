@@ -271,12 +271,12 @@ enum GraphFuzzerTemplateDraw {
 		app += declaration(of: "Root", prefix: prefix, members: draw.rootDeclaresServiceFirst ? [serviceMember, screenMember] : [screenMember, serviceMember], macro: "@Instantiable(isRoot: true)")
 		app += "\n" + declaration(of: "Screen", prefix: prefix, members: [Member(attribute: draw.screenLeafWrapper.attribute(prefix: prefix), label: draw.screenLeafWrapper.label, type: draw.screenLeafWrapper.spelling(of: "\(prefix)Leaf"))])
 		return [
-			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Feature.swift": feature]),
-			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": app], dependencies: ["Feature"]),
+			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": feature]),
+			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": app], dependencies: ["Feature"]),
 		]
 	}
 
-	/// The probes of `draw`'s graph: each binds the instances on its path from `Root` as `n<index>`, and names the
+	/// The probes of `draw`'s graph: each binds the instances on its path from `Root` as `node<index>`, and names the
 	/// instance above that the read is, by identity.
 	// TEMPLATE: One probe per place your fix changes what is read, each with what 2.4.5 reads there. Compare by identity
 	// (`===`) and return a name, so that a difference prints which instance was read instead.
@@ -284,18 +284,17 @@ enum GraphFuzzerTemplateDraw {
 		let prefix = draw.typePrefix
 		let receiveIsOptional = draw.receiveKind != .required
 		let statements = [
-			"let n0 = \(prefix)Root()",
-			"let n1 = n0" + (draw.rootScreenForm == .value ? ".screen" : ".screenBuilder.instantiate()"),
-			"let n2 = n1\(draw.screenLeafWrapper.step)",
-			receiveIsOptional ? "guard let read = n2.\(draw.receiveLabel) else { return \"nil\" }" : "let read = n2.\(draw.receiveLabel)",
-			draw.rootServiceOnlyIfAvailable ? "guard let provided = n0.service else { return \"other\" }" : "let provided = n0.service",
-			"if (read as AnyObject) === provided { return \"n0.service\" }",
-			"return \"other\"",
+			"let node0 = \(prefix)Root()",
+			"let node1 = node0" + (draw.rootScreenForm == .value ? ".screen" : ".screenBuilder.instantiate()"),
+			"let node2 = node1\(draw.screenLeafWrapper.step)",
+			receiveIsOptional ? "guard let read = node2.\(draw.receiveLabel) else { return \"nil\" }" : "let read = node2.\(draw.receiveLabel)",
+			draw.rootServiceOnlyIfAvailable ? "guard let provided = node0.service else { return \"other\" }" : "let provided = node0.service",
+			"return (read as AnyObject) === provided ? \"node0.service\" : \"other\"",
 		]
 		return [ProbePath(
 			name: "Root screen leaf \(draw.receiveLabel)",
 			expression: "{ () -> String in " + statements.joined(separator: "; ") + " }()",
-			expected: "n0.service",
+			expected: "node0.service",
 		)]
 	}
 
@@ -454,8 +453,8 @@ enum GraphFuzzerTemplateOracle {
 				name: name,
 				packageName: packageName,
 				dependencyModuleNames: dependencies,
-				fixtureFiles: Dictionary(uniqueKeysWithValues: fixtureFiles.map { (prefix + $0.key, $0.value) }),
-				generatedFiles: Dictionary(uniqueKeysWithValues: generatedFiles.map { (prefix + $0.key, $0.value) }),
+				fixtureFiles: Dictionary(fixtureFiles.map { (prefix + $0.key, $0.value) }, uniquingKeysWith: { first, _ in first }),
+				generatedFiles: Dictionary(generatedFiles.map { (prefix + $0.key, $0.value) }, uniquingKeysWith: { first, _ in first }),
 			)
 		}
 	}
@@ -540,28 +539,31 @@ enum GraphFuzzerTemplateOracle {
 		guard let compilation = try await verifyModulesCompile(sources, recordsIssues: false, passedCheckCache: nil, filesToDelete: &filesToDelete) else {
 			return batch.map { ($0.index, .valuesNotJudged) }
 		}
-		if let failure = compilation.failure {
-			guard batch.count > 1 else {
-				// Fixture source that does not compile on its own is the draw's error, not the generator's.
-				if case let .inputsFailedOnTheirOwn(result) = failure.failure {
-					throw GraphFuzzerInfrastructureError(description: "The fixture of graph \(batch[0].index) does not compile on its own: " + firstErrorLine(of: result.stderr + result.stdout))
+		guard let failure = compilation.failure else {
+			return batch.map { graph in
+				let prefix = "g\(graph.index)_"
+				let warnings = compilation.modules.lazy.compactMap { module in
+					module.generatedCodeWarnings.first(where: { $0.contains("/" + prefix) || $0.hasPrefix(prefix) }).map { "\(module.moduleName): " + causeLine(of: $0) }
+				}
+				if let warning = warnings.first {
+					return (graph.index, .generatedCodeDrawsWarning(causeLine: warning))
 				} else {
-					return [(batch[0].index, .generatedCodeDoesNotCompile(causeLine: "\(failure.moduleName): " + causeLine(of: firstErrorLine(of: failure.result.stderr + failure.result.stdout))))]
+					return (graph.index, nil)
 				}
 			}
-			var outcomes = [(Int, Outcome?)]()
-			for graph in batch {
-				try await outcomes += compileOutcomes(of: [graph])
+		}
+		guard batch.count > 1 else {
+			// Fixture source that does not compile on its own is the draw's error, not the generator's.
+			guard case let .inputsFailedOnTheirOwn(result) = failure.failure else {
+				return [(batch[0].index, .generatedCodeDoesNotCompile(causeLine: "\(failure.moduleName): " + causeLine(of: firstErrorLine(of: failure.result.stderr + failure.result.stdout))))]
 			}
-			return outcomes
+			throw GraphFuzzerInfrastructureError(description: "The fixture of graph \(batch[0].index) does not compile on its own: " + firstErrorLine(of: result.stderr + result.stdout))
 		}
-		return batch.map { graph in
-			let prefix = "g\(graph.index)_"
-			let warning = compilation.modules.lazy.compactMap { module in
-				module.generatedCodeWarnings.first(where: { $0.contains("/" + prefix) || $0.hasPrefix(prefix) }).map { "\(module.moduleName): " + causeLine(of: $0) }
-			}.first
-			return (graph.index, warning.map { Outcome.generatedCodeDrawsWarning(causeLine: $0) })
+		var outcomes = [(Int, Outcome?)]()
+		for graph in batch {
+			try await outcomes += compileOutcomes(of: [graph])
 		}
+		return outcomes
 	}
 
 	/// The outcome of one graph's comparison, whose pairs are `probePaths`' probes beside what the draw says each reads.
@@ -652,19 +654,16 @@ enum GraphFuzzerNearestDeclarationProbes {
 					(propertiesByType[types[index]] ?? []).contains { $0.kind == .instantiated && $0.form == .value && $0.label == read.label && $0.type == read.type }
 				}
 				guard let nearest = holders.last else { continue }
-				var statements = ["let n0 = \(root)()"]
+				var statements = ["let node0 = \(root)()"]
 				for (index, step) in steps.enumerated() {
-					statements.append("let n\(index + 1) = n\(index).\(step.label)" + (step.form == .instantiator ? ".instantiate()" : ""))
+					statements.append("let node\(index + 1) = node\(index).\(step.label)" + (step.form == .instantiator ? ".instantiate()" : ""))
 				}
-				statements.append("let read = n\(steps.count).\(read.label)")
-				for holder in holders.reversed() {
-					statements.append("if read === n\(holder).\(read.label) { return \"n\(holder).\(read.label)\" }")
-				}
-				statements.append("return \"other\"")
+				statements.append("let read = node\(steps.count).\(read.label)")
+				statements.append("return " + holders.reversed().map { "read === node\($0).\(read.label) ? \"node\($0).\(read.label)\" : " }.joined() + "\"other\"")
 				probes.append((steps.count, GraphFuzzerTemplateDraw.ProbePath(
 					name: ([root] + steps.map(\.label) + [read.label]).joined(separator: " "),
 					expression: "{ () -> String in " + statements.joined(separator: "; ") + " }()",
-					expected: "n\(nearest).\(read.label)",
+					expected: "node\(nearest).\(read.label)",
 				)))
 				guard probes.count <= maximumProbeCount else {
 					throw TooManyPathsError(probeCount: probes.count, maximumProbeCount: maximumProbeCount)
