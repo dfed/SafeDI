@@ -28,7 +28,7 @@ import Testing
 /// `Reader` is built with `nil`; `Forwarder` forwards `hub`, a `Hub` (in a drawn spelling), and builds `Reader` again.
 /// A closer of a loop through `Reader` calls `Reader`'s function, whose only read of `hub` is that `nil`: it must hand
 /// that function no `hub`. The line before the fix handed it `Forwarder`'s forwarded `hub` where one was above, and
-/// refused the root ("production root tree (kind notLaidOut)"); 2.4.5 generates every graph of the shape.
+/// refused the root ("production root tree (kind notLaidOut)"); 2.4.5 generates each of the floor's 50 graphs.
 ///
 /// Each of the five builders that forward nothing (`Hub`'s of `Reader` and of `Mate`, the closers `Reader`'s and
 /// `Mate`'s of `Hub`, and `Forwarder`'s of `Reader`) is drawn plain (`Instantiator`) or erased to a concrete
@@ -50,8 +50,8 @@ import Testing
 /// Cells not drawn, each with its reason:
 /// - `Reader`'s receive of `hub` of the type the forwarded label has (`Hub?`): it is then a real value of `Forwarder`'s
 ///   `hub`, not a read of `nil`, so the closer hands it on rightly; the fix is about a label read only as `nil`.
-/// - `Reader`'s receive required, or of `Reader` without the optional: nothing declares a `Reader` named `hub`, so the tool
-///   rejects it as not instantiated.
+/// - `Reader`'s receive required: nothing declares a `Reader` named `hub`, so the tool rejects it as not instantiated;
+///   only if available but spelled `Reader`, without the optional, the macro rejects it.
 /// - A lazy wrapper inside the loop (`LazilyInstantiated<Reader>` and the like, on any of the loop's builders or as the
 ///   closer): it wraps the same function, and the closer filter (`escapingReadsOfBody`) reads no wrapper. Whatever
 ///   wrapper splits a target's variant, the target takes one of `isPassed`'s two branches: a variant body, drawn here by
