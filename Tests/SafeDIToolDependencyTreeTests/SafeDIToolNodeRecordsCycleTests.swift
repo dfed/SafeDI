@@ -134,9 +134,9 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			            }
 			            return Model(screenBuilder: screenBuilder)
 			        }
-			        @Sendable nonisolated func __safeDI_screenBuilder(model: Model?) -> Screen {
+			        @Sendable nonisolated func __safeDI_screenBuilder(model: SendableLazilyInstantiated<Model>?) -> Screen {
 			            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
-			            return Screen(model: model, panelBuilder: panelBuilder)
+			            return Screen(model: model?.instance, panelBuilder: panelBuilder)
 			        }
 			        @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
 			            let model = SendableLazilyInstantiated<Model>(__safeDI_model)
@@ -147,13 +147,13 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			        }
 			        @Sendable nonisolated func __safeDI_modelBuilder(model: SendableLazilyInstantiated<Model>) -> Model {
 			            let screenBuilder = Instantiator<Screen> {
-			                __safeDI_screenBuilder(model: model.instance)
+			                __safeDI_screenBuilder(model: model)
 			            }
 			            return Model(screenBuilder: screenBuilder)
 			        }
 			        let model: Model = __safeDI_model()
 			        let screenBuilder = Instantiator<Screen> {
-			            __safeDI_screenBuilder(model: model)
+			            __safeDI_screenBuilder(model: SendableLazilyInstantiated<Model> { model })
 			        }
 			        self.init(model: model, screenBuilder: screenBuilder)
 			    }

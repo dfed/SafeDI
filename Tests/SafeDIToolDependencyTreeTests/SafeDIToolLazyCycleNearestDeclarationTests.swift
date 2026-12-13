@@ -3968,7 +3968,8 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_createsAliasOfParameterLabelAfterItsFulfillingSibling_whenScopeAboveClosedOnFunctionProvidesLabelOnlyAsLazilyInstantiatedInstance() async throws {
 		// The instance of `Root`'s `renamed` does not keep an alias of `renamed` from being created, as a declaration whose label
-		// hides the wrapper it is read from, so `Mid` creates its alias, though `Root` passes the function `renamed.instance`.
+		// hides the wrapper it is read from, so `Mid` creates its alias, though `Root` passes the function its wrapper. The function
+		// takes the optional wrapper, which `Mid` maps its optional alias into.
 		let fixture = Self.aliasOfParameterLabelFixture(rootDeclares: ["@Instantiated let renamed: LazilyInstantiated<X>"])
 		try await expectGeneratedTree(of: fixture, root: "Root", equals: { _ in """
 		extension Root {
@@ -3977,20 +3978,20 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		            X(renamed: nil)
 		        }
 		        let renamed = LazilyInstantiated<X>(__safeDI_renamed)
-		        func __safeDI_aBuilder(renamed: X?) -> A {
+		        func __safeDI_aBuilder(renamed: LazilyInstantiated<X>?) -> A {
 		            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-		            return A(renamed: renamed, midBuilder: midBuilder)
+		            return A(renamed: renamed?.instance, midBuilder: midBuilder)
 		        }
 		        func __safeDI_midBuilder() -> Mid {
 		            let x = X(renamed: nil)
 		            let renamed: X? = x // Declared as Mid.renamed
 		            let aBuilder = Instantiator<A> {
-		                __safeDI_aBuilder(renamed: renamed)
+		                __safeDI_aBuilder(renamed: renamed.map { value in LazilyInstantiated<X>({ value }) })
 		            }
 		            return Mid(x: x, renamed: renamed, aBuilder: aBuilder)
 		        }
 		        let aBuilder = Instantiator<A> {
-		            __safeDI_aBuilder(renamed: renamed.instance)
+		            __safeDI_aBuilder(renamed: renamed)
 		        }
 		        self.init(renamed: renamed, aBuilder: aBuilder)
 		    }
@@ -7293,10 +7294,11 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 	// MARK: Tests – A lazy cycle's label passed as the wrapper
 
 	@Test
-	mutating func generate_passesWrappersInstanceAlongCycle_whenOnlyIfAvailableLabelIsDeclaredLazilyInsideCycle() async throws {
+	mutating func generate_passesOptionalWrapperAlongCycle_whenOnlyIfAvailableLabelIsDeclaredLazilyInsideCycle() async throws {
 		// `Redeclarer` declares `label` lazily inside the cycle of `Outer` and `Inner`, but `Mid` and `Reader` receive it
-		// only if available: every function of the cycle takes the optional value, and `Redeclarer`'s closing call passes
-		// its wrapper's instance, as 2.4.5 does, so the value is made when that call is.
+		// only if available: every function of the cycle takes the optional wrapper, which `Redeclarer`'s closing call passes
+		// and `Root`'s calls wrap their value into, so `Reader` creates the instance where it reads it, as the mock does.
+		// 2.4.5 took the optional value and passed the wrapper's instance, creating it when `Redeclarer` built `Inner`.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
 			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let label: Label", "@Instantiated let outerBuilder: SendableInstantiator<Outer>", "@Instantiated let midBuilder: SendableInstantiator<Mid>"], conformances: ", Sendable"),
 			seamFixtureType(named: "Outer", isFinalClass: true, declarations: ["@Instantiated let innerBuilder: SendableInstantiator<Inner>", "@Instantiated let readerBuilder: SendableInstantiator<Reader>"], conformances: ", Sendable"),
@@ -7310,7 +7312,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let label = Label()
-		        @Sendable nonisolated func __safeDI_outerBuilder(label: Label?) -> Outer {
+		        @Sendable nonisolated func __safeDI_outerBuilder(label: SendableLazilyInstantiated<Label>?) -> Outer {
 		            let innerBuilder = SendableInstantiator<Inner> {
 		                __safeDI_innerBuilder(label: label)
 		            }
@@ -7319,7 +7321,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		            }
 		            return Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_innerBuilder(label: Label?) -> Inner {
+		        @Sendable nonisolated func __safeDI_innerBuilder(label: SendableLazilyInstantiated<Label>?) -> Inner {
 		            let outerBuilder = SendableInstantiator<Outer> {
 		                __safeDI_outerBuilder(label: label)
 		            }
@@ -7329,22 +7331,22 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_lazyBuilder() -> Redeclarer {
 		            let label = SendableLazilyInstantiated<Label>(__safeDI_label)
 		            let innerBuilder = SendableInstantiator<Inner> {
-		                __safeDI_innerBuilder(label: label.instance)
+		                __safeDI_innerBuilder(label: label)
 		            }
 		            return Redeclarer(label: label, innerBuilder: innerBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_label() -> Label {
 		            Label()
 		        }
-		        @Sendable nonisolated func __safeDI_readerBuilder(label: Label?) -> Reader {
-		            Reader(label: label)
+		        @Sendable nonisolated func __safeDI_readerBuilder(label: SendableLazilyInstantiated<Label>?) -> Reader {
+		            Reader(label: label?.instance)
 		        }
 		        let outerBuilder = SendableInstantiator<Outer> {
-		            __safeDI_outerBuilder(label: label)
+		            __safeDI_outerBuilder(label: SendableLazilyInstantiated<Label> { label })
 		        }
 		        @Sendable nonisolated func __safeDI_midBuilder() -> Mid {
 		            let outerBuilder = SendableInstantiator<Outer> {
-		                __safeDI_outerBuilder(label: label)
+		                __safeDI_outerBuilder(label: SendableLazilyInstantiated<Label> { label })
 		            }
 		            return Mid(label: label, outerBuilder: outerBuilder)
 		        }

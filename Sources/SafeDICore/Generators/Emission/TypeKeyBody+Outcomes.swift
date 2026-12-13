@@ -361,6 +361,8 @@ extension TypeKeyLayout {
 				}
 			}
 		}
+		// The labels a rename or a text place reads in any class, gathered once from the sets above.
+		let labelsReadAsText = Set(labelsTypedAsDeclared.joined()).union(cycleParameterTypesReadAsText.flatMap(\.keys))
 		for _ in 0..<16 {
 			var changed = false
 			for owner in membersByClass.indices.dropFirst() {
@@ -408,7 +410,10 @@ extension TypeKeyLayout {
 							}
 						}
 						guard isComplete || parameterTypes[owner][label] == nil else { continue }
-						var combined = Self.parameterType(combining: types)
+						// A label a rename or a text place reads in any class, as the text spells it, or that calls hold in both lazy
+						// wrappers, is taken as the instance a call holding a wrapper reads (`parameterType(combining:takesOptionalWrapper:)`).
+						let takesOptionalWrapper = wrappersHeld[label, default: []].count == 1 && !labelsReadAsText.contains(label)
+						var combined = Self.parameterType(combining: types, takesOptionalWrapper: takesOptionalWrapper)
 						// A value nothing in the function requires is taken optionally, as the path key types a cycle's parameter,
 						// but for one a rename or a text place in the function reads, which takes the type its calls'
 						// declarations share.
@@ -457,16 +462,16 @@ extension TypeKeyLayout {
 	/// The lazy wrapper of `value` a call of class `owner` holds for `label`, where every call that holds one in the layout
 	/// holds the same wrapper: the function takes it in place of the value, as 2.4.5 takes a lazy cycle's
 	/// parameter wherever any call holds a lazy wrapper of it, so the value is created at its first read and a call that
-	/// holds the value passes it wrapped. `nil` for an optional value, or where no call holds one.
+	/// holds the value passes it wrapped. An optional value, which an only-if-available read takes, is taken as the
+	/// optional wrapper, which a call that answers the read `nil` passes as `nil`, and the body reads its instance through
+	/// the optional, as the mock of the same graph does: reading the instance at the call would create it when the call
+	/// is made ("Eager instances at a lazy cycle's calls" in `cycle-generation.md`). `nil` where no call holds one.
 	func wrapperPassed(_ label: String, inClass owner: Int, ofValue value: TypeDescription) -> TypeDescription? {
-		// An optional value, which an only-if-available read takes, stays the value: 2.4.5 passes the wrapper's instance
-		// along such a cycle, creating it where the call that holds the wrapper is made.
-		guard !value.isOptional else { return nil }
 		// The caller checks that every call holding a wrapper of the label holds the same one (`wrappersHeld`).
 		for site in callSitesByClass[owner] where !everyMemberPassesNil(label, inClass: site.owner, at: site.index) {
 			let name = nameRead(label, byCallInClass: site.owner, at: site.index)
-			if let type = type(of: typeLookUp(name, inClass: site.owner, before: site.index), label: name)?.unwrapped, type.lazilyInstantiatedInstanceType == value {
-				return type
+			if let type = type(of: typeLookUp(name, inClass: site.owner, before: site.index), label: name)?.unwrapped, type.lazilyInstantiatedInstanceType == value.unwrapped {
+				return value.isOptional ? .optional(type) : type
 			}
 		}
 		return nil
@@ -486,7 +491,7 @@ extension TypeKeyLayout {
 	}
 
 	/// The parameter type that takes each of `types`, `nil` for a call that passes `nil`; `nil` where none does.
-	static func parameterType(combining types: [TypeDescription?]) -> TypeDescription? {
+	static func parameterType(combining types: [TypeDescription?], takesOptionalWrapper: Bool) -> TypeDescription? {
 		let values = types.compactMap(\.self)
 		guard let first = values.first else { return nil }
 		let passesNone = values.count < types.count
@@ -510,18 +515,23 @@ extension TypeKeyLayout {
 				// holding the wrapper passes as its `instance` (`spelledArgument(_:passing:to:)`).
 				return instanceType
 			}
-			if !instanceType.isOptional, !wrappers.contains(where: \.isOptional), instances.contains(where: \.isOptional),
+			if !instanceType.isOptional, takesOptionalWrapper || !wrappers.contains(where: \.isOptional), instances.contains(where: \.isOptional),
 			   instances.allSatisfy({ $0.unwrapped == instanceType })
 			{
-				// A wrapper beside its instance read only if available, as a cycle member's function that takes the instance
-				// optionally calls a member beneath a declaration of the wrapper: the function takes the optional instance,
-				// which a call holding the wrapper passes as its `instance` (`spelledArgument(_:passing:to:)`), as the path
-				// key types it.
-				return .optional(instanceType)
+				// A wrapper, or the optional wrapper a function above takes, beside its instance read only if available, as a
+				// cycle member's function that takes the instance optionally calls a member beneath a declaration of the
+				// wrapper: the function takes the optional wrapper, which a call holding the instance passes mapped into the
+				// wrapper (`spelledArgument(_:passing:to:)`), so that the call holding the wrapper reads no instance ("Eager instances at a lazy cycle's calls" in
+				// `cycle-generation.md`). Where a rename or a text place of the layout reads the label, or calls hold both lazy
+				// wrappers of it, the function takes the optional instance, which a call holding the wrapper passes as its
+				// `instance`, as the path key types it.
+				return takesOptionalWrapper ? .optional(wrapper) : .optional(instanceType)
 			}
 			guard instances.allSatisfy({ !$0.isOptional && $0 == instanceType }) else { return nil }
 			if passesNone || wrappers.contains(where: \.isOptional) {
-				guard instances.isEmpty else { return nil }
+				// A value beside `nil` or the optional wrapper a function above takes is passed wrapped, as a call holding an
+				// optional value is above.
+				guard instances.isEmpty || takesOptionalWrapper else { return nil }
 				return .optional(wrapper)
 			} else {
 				return wrapper
