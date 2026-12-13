@@ -1,5 +1,0 @@
-candidate e14b93302c6d935759e737d305800ff0bc3979a3
-line 2fdaf2df40adf64578b0ef603d9fae00edec3329
-step rest 2/9
-limit 1470
-asked 2026-12-11T18:51:14Z
