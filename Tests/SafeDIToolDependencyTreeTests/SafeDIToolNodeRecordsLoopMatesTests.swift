@@ -777,10 +777,10 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_readsBuildersOfTheMemberMakingMateAgain_whenMemberBuiltLazilyBuildsAgainTheLoopItsMateReceives() async throws {
-		// `Panel` builds `Row` lazily. `Row` builds its own `Badge`, `screenBuilder` and `panelBuilder`, and the `Screen` it builds receives that
-		// `panelBuilder` and `badge`. As in 2.4.5, `Row`'s function declares its own `Screen` function beside its
-		// `_received` function of `panelBuilder`, which the `Screen` function's `panelBuilder` names: a `Screen` function at
-		// the root's body would name the root's, which hands the `Screen` the root's `Panel` and `Badge`.
+		// `Panel` builds `Row` lazily. `Row` builds its own `Badge`, `screenBuilder` and `panelBuilder`, and the `Screen`
+		// it builds receives that `panelBuilder` and `badge`. As in 2.4.5, `Row`'s function declares its own `Screen`
+		// function beside its `_received` function of `panelBuilder`, which the `Screen` function's `panelBuilder` names: a
+		// `Screen` function at the root's body would name the root's, which hands the `Screen` the root's `Panel` and `Badge`.
 		let fixtureFiles = ["Root.swift": Self.receiveReadMemberBuildsAgainLazilyFixture]
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let generatedFiles = try #require(output.generatedFiles)
@@ -840,9 +840,9 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutEachRootBodyOnce_whenRootsDepthAndWidthOfMembersMakingMatesAgainDouble() async throws {
 		// Each root holds `receiveReadMemberBuildsAgainFixture`'s loop beneath `depth` links, with `width` rows on `Panel`
-		// that each build the loop again. Each row's `Screen` function is nested in the row's function in the first layout of
-		// the root's body, since the row's `_received` function of `screenBuilder` builds it there, so no root's body is laid
-		// out again with the path key's nesting, however many roots, links or rows there are.
+		// that each build the loop again. Nesting each row's `Screen` function where the row's `_received` function of
+		// `screenBuilder` builds it adds no layout: no root's body is laid out again with the path key's nesting, however
+		// many roots, links or rows there are.
 		var layouts = [Int]()
 		for (rootCount, depth, width) in [(1, 2, 2), (2, 2, 2), (1, 4, 2), (1, 2, 4)] {
 			try await layouts.append(receiveReadMemberLayouts(rootCount: rootCount, depth: depth, width: width))
@@ -970,24 +970,6 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	/// body was laid out again, nested (`GenerationWork.layingOutRootBodyNested`), and the generated files. The retry nests
 	/// every function, not one loop at a time, so a root's body is laid out again once whatever `pairCount` is, and
 	/// `Other`'s not at all. `executeSafeDIToolTest` throws on a refusal, so returning means `Root` was generated.
-	private mutating func receiveReadMemberLayouts(rootCount: Int, depth: Int, width: Int) async throws -> Int {
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		let output = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolTest(
-				swiftFileContent: [],
-				swiftFileContentByFilePath: ["Root.swift": Self.receiveReadMembers(rootCount: rootCount, depth: depth, width: width)],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
-		}
-		continuation.finish()
-		var layouts = 0
-		for await work in stream where work.step == .layingOutRootBodyNested {
-			layouts += work.elementCount
-		}
-		_ = try #require(output.generatedFiles)
-		return layouts
-	}
 
 	private mutating func rootBodyLayoutsAndGeneratedFiles(pairCount: Int) async throws -> (layouts: Int, generatedFiles: [String: String]) {
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
@@ -1005,6 +987,28 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 			layouts += work.elementCount
 		}
 		return (layouts, try #require(output.generatedFiles))
+	}
+
+	/// Generates `receiveReadMembers(rootCount:depth:width:)` and returns how many times a root body was laid out again,
+	/// nested (`GenerationWork.layingOutRootBodyNested`). `executeSafeDIToolTest` throws on a refusal, so returning means
+	/// every root was generated.
+	private mutating func receiveReadMemberLayouts(rootCount: Int, depth: Int, width: Int) async throws -> Int {
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let output = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Root.swift": Self.receiveReadMembers(rootCount: rootCount, depth: depth, width: width)],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		continuation.finish()
+		var layouts = 0
+		for await work in stream where work.step == .layingOutRootBodyNested {
+			layouts += work.elementCount
+		}
+		_ = try #require(output.generatedFiles)
+		return layouts
 	}
 
 	/// A root whose `anyT2Builder` and `t0Builder` are a loop of builders, with the `T2`, `T3`, `T1` cycle beneath
