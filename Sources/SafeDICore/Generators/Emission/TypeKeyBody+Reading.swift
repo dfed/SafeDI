@@ -739,6 +739,13 @@ extension TypeKeyLayout {
 
 	/// The nearest declaration of `label` the path key's code sees before the statement at `index` of `body`.
 	func lookUp(_ label: String, inBody body: Int, before index: Int) -> PathValue {
+		lookUp(label, inBody: body, before: index, asksOtherCalls: true)
+	}
+
+	/// The nearest declaration of `label` the path key's code sees before the statement at `index` of `body`. Where
+	/// `asksOtherCalls` is false, a statement still building the label stops a production climb whatever the other calls of
+	/// the functions climbed see, which is what each of those calls is asked (`computeBuildingStatementStops()`).
+	private func lookUp(_ label: String, inBody body: Int, before index: Int, asksOtherCalls: Bool) -> PathValue {
 		var body = body
 		var index = index
 		// A variant of the per-type plan has no place of its own: once the climb leaves one that takes no parameter of the
@@ -757,8 +764,13 @@ extension TypeKeyLayout {
 			// finds none. Production keeps climbing (`hidesDeclarationsAboveLaterOnes`).
 			guard !hidesDeclarationsAboveLaterOnes || (bodies[body].positionsByLabel[label]?.last ?? index) <= index else { return .none }
 			// The statement of the parent that builds the body declares the label, and hides every declaration above it while
-			// it is being built: the walk passes `nil` to a read beneath it.
-			guard !hidesDeclarationsAboveLaterOnes || !(bodies[bodies[body].parent].positionsByLabel[label]?.contains(bodies[body].position) ?? false) else { return .none }
+			// it is being built: the walk passes `nil` to a read beneath it, as 2.4.5 does. A mock stops there always, and
+			// production where every call of the functions beneath it leaves the label out too
+			// (`computeBuildingStatementStops()`); elsewhere production climbs on.
+			if bodies[bodies[body].parent].positionsByLabel[label]?.contains(bodies[body].position) ?? false {
+				let stops = hidesDeclarationsAboveLaterOnes || !asksOtherCalls || labelsStoppingAtBuildingStatement?[body]?.contains(label) == true
+				guard !stops else { return .none }
+			}
 			// The body's view resolved its domain's labels outside it when the walk reached it.
 			if let resolved = bodies[body].outerView[label] {
 				return resolved
@@ -776,6 +788,81 @@ extension TypeKeyLayout {
 		} else {
 			return .cycleParameter(body: body, label: label)
 		}
+	}
+
+	/// The labels at which a production climb out of each body stops, at the statement of its parent that builds the body
+	/// and declares the label (`labelsStoppingAtBuildingStatement`). A function a place beneath that statement makes or
+	/// calls, whose record reads the label as `nil`, spells `nil` for all its calls, and the type key lays out every place
+	/// of the function's type as one, so the climb stops only where every other call of each such function and of each
+	/// place of its type leaves the label out too, whatever holds it: a call that sees a declaration of the label would
+	/// read `nil` from the function's body, where 2.4.5 reads that declaration. Each call is asked with
+	/// the plain stop, so a call beneath the same statement leaves the label out. A look-up made while the places are read,
+	/// before every call is known, never stops there in production, as before; so a place whose view the walk resolves
+	/// beneath such a statement climbs past it, and a layout that reads otherwise is refused (`checkEveryRead`).
+	mutating func computeBuildingStatementStops() {
+		guard !hidesDeclarationsAboveLaterOnes else { return }
+		var work = bodies.count
+		// The places of each type whose record reads a label as `nil`, as one group: the type key lays them out as one.
+		var groups = [BuildingStatementGroup: [Int]]()
+		for body in bodies.indices.dropFirst() {
+			guard let record = bodies[body].record else { continue }
+			for read in record.constructionReads where read.source == .nil {
+				let group = BuildingStatementGroup(concreteType: record.concreteType, label: read.label)
+				if groups[group]?.last != body {
+					groups[group, default: []].append(body)
+				}
+			}
+		}
+		// Each group's calls that see a declaration of the label, asked once each, and where the group is reached from: each
+		// of its places and the body of each closer that calls one.
+		var reached = [[String: BuildingStatementCalls]](repeatedly: [:], count: bodies.count)
+		for (group, places) in groups {
+			var calls = Set<BuildingStatementSite>()
+			for place in places {
+				for call in bodies[place].edges.map({ BuildingStatementSite(body: $0.parent, index: $0.position) }) + (closersByTarget[place] ?? []).map({ BuildingStatementSite(body: $0.body, index: $0.index) }) {
+					work += 1
+					if lookUp(group.label, inBody: call.body, before: call.index, asksOtherCalls: false) != .none {
+						calls.insert(call)
+					}
+				}
+			}
+			guard let site = calls.first else { continue }
+			let seen: BuildingStatementCalls = calls.count == 1 ? .one(site) : .several
+			for place in places {
+				for reachingBody in [place] + (closersByTarget[place] ?? []).map(\.body) {
+					reached[reachingBody][group.label] = reached[reachingBody][group.label].map { $0.joined(with: seen) } ?? seen
+				}
+			}
+		}
+		// Each body's reach is its own and its descendants', folded into its parent's, the smaller into the larger, from the
+		// last body to the first (a body's parent comes before it).
+		var stops = [Int: Set<String>]()
+		for body in bodies.indices.dropFirst().reversed() {
+			let parent = bodies[body].parent
+			let ownSite = BuildingStatementSite(body: parent, index: bodies[body].position)
+			// The call that makes the body, at the statement itself, leaves the label out by being made there.
+			for (label, positions) in bodies[parent].positionsByLabel where positions.contains(bodies[body].position) {
+				switch reached[body][label] {
+				case nil:
+					stops[body, default: []].insert(label)
+				case let .one(site) where site == ownSite:
+					stops[body, default: []].insert(label)
+				case .one, .several:
+					break
+				}
+			}
+			guard parent > 0 else { continue }
+			if reached[parent].count < reached[body].count {
+				reached.swapAt(parent, body)
+			}
+			work += reached[body].count
+			for (label, seen) in reached[body] {
+				reached[parent][label] = reached[parent][label].map { $0.joined(with: seen) } ?? seen
+			}
+			reached[body] = [:]
+		}
+		GenerationWork.record(work, by: .findingStopsAtBuildingStatements)
+		labelsStoppingAtBuildingStatement = stops
 	}
 
 	/// What `read`, made before the statement at `index` of `body`, reads in the path key's code.
@@ -856,6 +943,34 @@ extension TypeKeyLayout {
 			return .outside(kind: .forwarded, type: type(of: value, label: label)?.asSource)
 		case .cycleParameter:
 			return .outside(kind: .cycleParameter, type: type(of: value, label: label)?.asSource)
+		}
+	}
+}
+
+/// The places of one type whose records read one label as `nil`, which the type key lays out as one
+/// (`TypeKeyLayout.computeBuildingStatementStops()`).
+private struct BuildingStatementGroup: Hashable {
+	let concreteType: TypeDescription
+	let label: String
+}
+
+/// A call of a place: the body it is made in and the index of its statement there.
+private struct BuildingStatementSite: Hashable {
+	let body: Int
+	let index: Int
+}
+
+/// The calls, of the groups a body reaches, that see a declaration of a label: all at one site, or at several.
+private enum BuildingStatementCalls {
+	case one(BuildingStatementSite)
+	case several
+
+	func joined(with other: BuildingStatementCalls) -> BuildingStatementCalls {
+		switch (self, other) {
+		case let (.one(site), .one(otherSite)) where site == otherSite:
+			.one(site)
+		case (.one, .one), (.one, .several), (.several, .one), (.several, .several):
+			.several
 		}
 	}
 }

@@ -3431,6 +3431,31 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		""" + families
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsStopsAtBuildingStatementsLinearly_whenChainOfNestedFunctionsGrowsAndEachBuildsLabelItsCycleReads() async throws {
+		// The chain of `generate_climbsEachFunctionOnce_whenChainOfNestedFunctionsGrowsAndEachEntersCycleOfItsOwn`: each
+		// link's `Holder` declares its `Loop`, whose `Leaf`, beneath the statement still building it, receives it only if
+		// available, so every link holds a statement that builds a label a function beneath it reads as `nil`.
+		var workByDepth = [Int]()
+		var laidOutByDepth = [[Bool]]()
+		for depth in [10, 20, 40, 80] {
+			let (work, reports) = try await Self.countingWork(of: .findingStopsAtBuildingStatements, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.chainOfLinksEnteringCycles(depth: depth)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			workByDepth.append(work)
+			laidOutByDepth.append(reports.map(\.isLaidOutFromNodeRecords))
+		}
+		#expect(laidOutByDepth == [[true], [true], [true], [true]])
+		// Linear in the depth: each call is asked once for every statement, and each link's reach is folded into its parent's.
+		#expect(workByDepth == [71, 141, 281, 561])
+	}
+
 	/// A root that builds a chain of `depth` links, each built by the one before through a builder; each link builds a
 	/// `Leaf` of a cycle `Loop -> Leaf -> Loop` of its own, whose `Leaf` receives its `Loop` only if available, and a
 	/// `Holder` that declares that `Loop`.

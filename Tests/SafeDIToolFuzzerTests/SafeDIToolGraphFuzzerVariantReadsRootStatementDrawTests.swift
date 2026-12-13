@@ -81,7 +81,7 @@ struct SafeDIToolGraphFuzzerVariantReadsRootStatementDrawTests {
 		#expect(flowCycles.contains { $0.shape.flowDeclaresCardBuilderFirst && !$0.shape.panelDeclaresStepBuilderFirst })
 		#expect(flowCycles.contains { !$0.shape.flowDeclaresCardBuilderFirst && $0.shape.panelDeclaresStepBuilderFirst })
 		#expect(flowCycles.contains { $0.shape.flowDeclaresCardBuilderFirst && $0.shape.panelDeclaresStepBuilderFirst })
-		#expect(Set(Self.knownIssues.keys) == Set(flowCycles.filter(\.shape.declaresMembersInOtherOrder).map(\.draw.seed)), "The known issues are the graphs of the other order")
+		#expect(Set(Self.knownIssues.keys) == Set(flowCycles.filter { $0.shape.panelDeclaresStepBuilderFirst && !$0.shape.flowDeclaresCardBuilderFirst }.map(\.draw.seed)), "The known issues are the graphs whose `Panel` alone declares its members in the other order")
 		for featureTypesReversed in [false, true] {
 			#expect(lazyDetails.contains { $0.draw.featureTypesReversed == featureTypesReversed && $0.draw.isTheFixShape }, "lazy detail reversed \(featureTypesReversed)")
 			#expect(flowCycles.contains { $0.draw.featureTypesReversed == featureTypesReversed }, "flow cycle reversed \(featureTypesReversed)")
@@ -170,6 +170,27 @@ struct SafeDIToolGraphFuzzerVariantReadsRootStatementDrawTests {
 		})
 		let outcomes = try await GraphFuzzerVariantReadsRootStatementOracle.outcomes(of: draws)
 		for (seed, outcome) in zip(Self.reFindingSeeds, outcomes) {
+			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+		}
+	}
+
+	/// Each seed here is refused with the production look-up's stop at the statement still building the label reverted
+	/// (`TypeKeyLayout.computeBuildingStatementStops()`: "SafeDI cannot yet generate code for `S29_App`: production root
+	/// tree (kind notLaidOut)"), and passes with it: a mock whose `Flow` declares `cardBuilder` first, with `Panel` in either
+	/// order. With the stop, each generates, compiles, and reads what 2.4.5 reads at every probe.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_pass_forTheSeedsThatReFindTheStopAtTheBuildingStatement() async throws {
+		let draws = Self.stopReFindingSeeds.map(GraphFuzzerVariantReadsRootStatementDraw.draw(seed:))
+		for draw in draws {
+			guard case let .flowCycle(flowCycle) = draw.shape else {
+				Issue.record("Seed \(draw.seed) is not a flow cycle")
+				continue
+			}
+			#expect(flowCycle.flowDeclaresCardBuilderFirst, "Seed \(draw.seed)")
+		}
+		let outcomes = try await GraphFuzzerVariantReadsRootStatementOracle.outcomes(of: draws)
+		for (seed, outcome) in zip(Self.stopReFindingSeeds, outcomes) {
 			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
 		}
 	}
@@ -533,13 +554,10 @@ struct SafeDIToolGraphFuzzerVariantReadsRootStatementDrawTests {
 
 	/// The seeds whose graphs fail today, each with its outcome. A fix that clears one fails
 	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix.
-	/// Each is a `flowCycle` graph whose `Flow` or `Panel` declares its members in the other order, which the tool refuses
-	/// where 2.4.5 generates it (the draw's own documentation says why).
+	/// Each is a `flowCycle` graph whose `Panel`, and not its `Flow`, declares its members in the other order, which the
+	/// tool refuses where 2.4.5 generates it (the draw's own documentation says why).
 	static let knownIssues: [UInt64: GraphFuzzerVariantReadsRootStatementOracle.Outcome] = [
-		29: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S29_App`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		36: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S36_App`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		45: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S45_App`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		46: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S46_App`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 	]
 
 	// MARK: Private
@@ -556,4 +574,7 @@ struct SafeDIToolGraphFuzzerVariantReadsRootStatementDrawTests {
 	private static let judgedSeedFloor = 10
 	/// The seeds that fail with the fix reverted and pass with it (`outcomes_pass_forTheSeedsThatReFindTheFix`).
 	private static let reFindingSeeds: [UInt64] = [1, 3, 7, 20, 25, 28]
+	/// The seeds whose `Flow` declares its members in the other order, refused without the production look-up's stop at the
+	/// statement still building the label, and passing with it (`outcomes_pass_forTheSeedsThatReFindTheStopAtTheBuildingStatement`).
+	private static let stopReFindingSeeds: [UInt64] = [29, 36, 46]
 }

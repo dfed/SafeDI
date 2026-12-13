@@ -127,6 +127,11 @@ public struct GenerationWork: Sendable {
 		/// Laying a production root's body out by the type key (`TypeKeyBody`): each view of the plan, one for all of a
 		/// plan node's places that agree on what they read outside it, is laid out once, so the views count, not the places.
 		case layingOutTypeKeyViews
+		/// Finding, for each statement of a production root's body that builds a body and declares a label, whether a
+		/// look-up climbing out of that body stops there (`TypeKeyLayout.computeBuildingStatementStops()`): one element per
+		/// view, one per call asked of a place whose record reads a label as `nil` (each asked once, for all statements), and
+		/// one per label moved when a view's reach is folded into its parent's, the smaller into the larger.
+		case findingStopsAtBuildingStatements
 		/// Finding the root functions a root's body holds (`RootFunctionHoisting`): each level of the plan the walk reads.
 		/// A place records whether a root function is beneath it, so the walk reads no tree of a place that holds none.
 		/// A root's body is walked once, and the type key's layout reads that walk's result. Where a root reaches a filled

@@ -170,6 +170,7 @@ enum TypeKeyBody {
 		layout.namesInScope.formUnion(hoisting.rootFunctionNames)
 		layout.functionNamesCallsReferTo.formUnion(hoisting.rootFunctionNames)
 		guard layout.read(rootBody) else { return .failure(.placeNotRead) }
+		layout.computeBuildingStatementStops()
 		GenerationWork.record(layout.bodies.count - 1, by: .layingOutTypeKeyViews)
 		guard layout.computeReads() else { return .failure(.readsNotResolved) }
 		guard layout.variantsReadOnlyTheirCycleParameters() else { return .failure(.variantReadsLabelItTakesNoParameterOf) }
@@ -440,6 +441,9 @@ struct TypeKeyLayout {
 	/// that declaration hidden (`OnlyIfAvailableAnswers.context(merging:with:isMockWorld:)`). Production refuses such
 	/// calls, and keeps look-ups that climb past a body's later declarations until F5 lifts that refusal.
 	var hidesDeclarationsAboveLaterOnes = false
+	/// For each body whose place is a statement of its parent that declares a label, the labels at which a production
+	/// look-up climbing out of the body stops (`computeBuildingStatementStops()`); `nil` until the places are all read.
+	var labelsStoppingAtBuildingStatement: [Int: Set<String>]? = nil
 	/// The parameters of the function the root's body is written in that a value path of the root's body may name as a
 	/// passed argument.
 	var rootPassedArgumentNames = Set<String>()

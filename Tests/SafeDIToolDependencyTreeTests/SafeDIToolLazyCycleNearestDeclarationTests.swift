@@ -375,6 +375,141 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToReceiveOnlyIfAvailable_whenCycleFunctionBuiltInsideStatementStillBuildingTheLabelDeclaresBuildersInOtherOrder() async throws {
+		// `Flow` declares `cardBuilder` before `panelBuilder`, so the `Flow` a `Step` builds as `flow` is the first of its
+		// type's functions to build a `Panel`, which receives `flow` only if available beneath that statement still building
+		// it. Every call of `Panel`'s function leaves `flow` out, so the look-up stops at the statement and reads `nil`, as
+		// 2.4.5 does, rather than climbing to `Card`'s parameter of the label above it.
+		let fixture = [
+			seamFixtureType(named: "App", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let flowBuilder: Instantiator<Flow>"]),
+			seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let card: Card", "@Instantiated let flow: Flow"]),
+			seamFixtureType(named: "Panel", isFinalClass: true, declarations: ["@Instantiated let nextFlowBuilder: Instantiator<Flow>", "@Instantiated let stepBuilder: Instantiator<Step>", "@Received(onlyIfAvailable: true) let flow: Flow?"]),
+			seamFixtureType(named: "Flow", isFinalClass: true, declarations: ["@Instantiated let cardBuilder: Instantiator<Card>", "@Instantiated let panelBuilder: Instantiator<Panel>"]),
+			seamFixtureType(named: "Card", isFinalClass: true, declarations: ["@Instantiated let nextStepBuilder: Instantiator<Step>", "@Received(onlyIfAvailable: true) let flow: Flow?"]),
+		]
+		try await expectGeneratedTree(of: fixture, root: "App", equals: """
+		extension App {
+		    public convenience init() {
+		        func __safeDI_flowBuilder() -> Flow {
+		            let cardBuilder = Instantiator<Card> {
+		                __safeDI_cardBuilder(flow: nil)
+		            }
+		            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+		            return Flow(cardBuilder: cardBuilder, panelBuilder: panelBuilder)
+		        }
+		        func __safeDI_cardBuilder(flow: Flow?) -> Card {
+		            let nextStepBuilder = Instantiator<Step>(__safeDI_nextStepBuilder)
+		            return Card(nextStepBuilder: nextStepBuilder, flow: flow)
+		        }
+		        func __safeDI_nextStepBuilder() -> Step {
+		            let flow: Flow = __safeDI_flowBuilder()
+		            let card: Card = __safeDI_cardBuilder(flow: flow)
+		            return Step(card: card, flow: flow)
+		        }
+		        func __safeDI_panelBuilder() -> Panel {
+		            let nextFlowBuilder = Instantiator<Flow>(__safeDI_flowBuilder)
+		            let stepBuilder = Instantiator<Step>(__safeDI_nextStepBuilder)
+		            return Panel(nextFlowBuilder: nextFlowBuilder, stepBuilder: stepBuilder, flow: nil)
+		        }
+		        let flowBuilder = Instantiator<Flow>(__safeDI_flowBuilder)
+		        self.init(flowBuilder: flowBuilder)
+		    }
+		}
+		""", buildsTheSameValuesAs: """
+		extension App {
+		    public convenience init() {
+		        func flow() -> Flow {
+		            Flow(cardBuilder: Instantiator<Card> { card(flow: nil) }, panelBuilder: Instantiator<Panel> { panel() })
+		        }
+		        func card(flow: Flow?) -> Card {
+		            Card(nextStepBuilder: Instantiator<Step> { step() }, flow: flow)
+		        }
+		        func step() -> Step {
+		            let stepFlow = flow()
+		            return Step(card: card(flow: stepFlow), flow: stepFlow)
+		        }
+		        func panel() -> Panel {
+		            Panel(nextFlowBuilder: Instantiator<Flow> { flow() }, stepBuilder: Instantiator<Step> { step() }, flow: nil)
+		        }
+		        self.init(flowBuilder: Instantiator<Flow> { flow() })
+		    }
+		}
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesEachCallsTray_whenFunctionBuiltInsideStatementStillBuildingTheLabelIsAlsoCalledWhereLabelIsDeclared() async throws {
+		// `Hub`'s lazy `tray` builds a `Tray` whose `Gadget` receives `tray` only if available, beneath the statement still
+		// building it; `Hub`'s `trayBuilder3` builds a `Tray` of the same function after `tray` is declared. One call of that
+		// function sees the label, so the look-up does not stop at the statement: the function takes `tray`, which each call
+		// passes, `nil` beneath the statement and `Hub`'s `tray` after it, as 2.4.5 does, whatever wrapper holds the label.
+		let fixture = [
+			seamFixtureType(named: "App", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let tray: Tray", "@Instantiated let hubBuilder: Instantiator<Hub>"]),
+			seamFixtureType(named: "Gadget", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let tray: LazilyInstantiated<Tray>?"]),
+			seamFixtureType(named: "Hub", isFinalClass: true, declarations: ["@Instantiated let tray: LazilyInstantiated<Tray>", "@Instantiated let trayBuilder3: Instantiator<Tray>"]),
+			seamFixtureType(named: "Tray", isFinalClass: true, declarations: ["@Instantiated let hubBuilder2: Instantiator<Hub>", "@Instantiated let gadgetBuilder: Instantiator<Gadget>"]),
+		]
+		try await expectGeneratedTree(of: fixture, root: "App", equals: """
+		extension App {
+		    public convenience init() {
+		        func __safeDI_tray(tray: LazilyInstantiated<Tray>?) -> Tray {
+		            let hubBuilder2 = Instantiator<Hub>(__safeDI_hubBuilder2)
+		            let gadgetBuilder = Instantiator<Gadget> {
+		                __safeDI_gadgetBuilder(tray: tray)
+		            }
+		            return Tray(hubBuilder2: hubBuilder2, gadgetBuilder: gadgetBuilder)
+		        }
+		        func __safeDI_hubBuilder2() -> Hub {
+		            let tray = LazilyInstantiated<Tray> {
+		                __safeDI_tray(tray: nil)
+		            }
+		            let trayBuilder3 = Instantiator<Tray> {
+		                __safeDI_tray(tray: tray)
+		            }
+		            return Hub(tray: tray, trayBuilder3: trayBuilder3)
+		        }
+		        func __safeDI_gadgetBuilder(tray: LazilyInstantiated<Tray>?) -> Gadget {
+		            Gadget(tray: tray)
+		        }
+		        let tray: Tray = __safeDI_tray(tray: nil)
+		        func __safeDI_tray_() -> Tray {
+		            let hubBuilder2 = Instantiator<Hub>(__safeDI_hubBuilder2)
+		            let gadgetBuilder = Instantiator<Gadget>(__safeDI_gadgetBuilder_)
+		            return Tray(hubBuilder2: hubBuilder2, gadgetBuilder: gadgetBuilder)
+		        }
+		        func __safeDI_gadgetBuilder_() -> Gadget {
+		            Gadget(tray: nil)
+		        }
+		        func __safeDI_hubBuilder() -> Hub {
+		            let tray = LazilyInstantiated<Tray>(__safeDI_tray_)
+		            let trayBuilder3 = Instantiator<Tray> {
+		                __safeDI_tray(tray: tray)
+		            }
+		            return Hub(tray: tray, trayBuilder3: trayBuilder3)
+		        }
+		        let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder)
+		        self.init(tray: tray, hubBuilder: hubBuilder)
+		    }
+		}
+		""", buildsTheSameValuesAs: """
+		extension App {
+		    public convenience init() {
+		        func tray(_ heldTray: LazilyInstantiated<Tray>?) -> Tray {
+		            Tray(hubBuilder2: Instantiator<Hub> { hub() }, gadgetBuilder: Instantiator<Gadget> { Gadget(tray: heldTray) })
+		        }
+		        func hub() -> Hub {
+		            let hubTray = LazilyInstantiated<Tray> { tray(nil) }
+		            return Hub(tray: hubTray, trayBuilder3: Instantiator<Tray> { tray(hubTray) })
+		        }
+		        self.init(tray: tray(nil), hubBuilder: Instantiator<Hub> { hub() })
+		    }
+		}
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesNearestInstantiator_whenScopeBetweenCycleClosingScopeAndClosedOnScopeDeclaresIt() async throws {
 		try await expectGeneratedTree(of: Self.instantiatorCycleFixture(t0Declares: "@Instantiated let t1Builder: Instantiator<T1>"), root: "Root", equals: """
 		extension Root {

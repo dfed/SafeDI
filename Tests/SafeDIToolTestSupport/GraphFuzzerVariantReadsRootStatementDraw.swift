@@ -45,15 +45,17 @@ import Testing
 /// the rest; a mock with no overrides reads what production reads, in both shapes, as 2.4.5's does. The types of `Feature`
 /// are declared in one order or its reverse, and the members whose order the fixed code accepts in either are drawn in
 /// both orders. In a fifth of the `flowCycle` graphs, `Flow` declares `cardBuilder` before `panelBuilder`, `Panel` declares
-/// `stepBuilder` before `nextFlowBuilder`, or both: the tool refuses that order today ("SafeDI cannot yet generate code
-/// for `App`: production root tree (kind notLaidOut)"), in production and in the mock, where 2.4.5 generates it, and so
-/// does the tool before this fix. In that order the `Flow` that `Step` builds is the first of its type's variants, and its
-/// `Panel`, built inside it, receives `flow` beneath the statement still building `flow`: a production look-up climbs past
-/// that statement to a cycle parameter above it, where 2.4.5 passes `nil`. That is a defect of its own, in the look-up
-/// rather than in the reads this draw covers, so those graphs are the draw's known issues, for the fix that stops a
-/// production look-up at the statement still building the label to clear. Every class is `@unchecked Sendable`, which 2.4.5 needs of the `Sendable` wrappers. The tool runs on the
-/// modules as Bazel runs it (`.moduleInfo`) in half the graphs, and as the SwiftPM plugin does (`.swiftPackagePlugin`) in
-/// the rest.
+/// `stepBuilder` before `nextFlowBuilder`, or both. In that order the `Flow` that `Step` builds is the first of its type's
+/// variants, and its `Card` and `Panel`, built inside it, read `flow` beneath the statement still building `flow`, where
+/// 2.4.5 passes `nil`: a production look-up stops at that statement when every call of the functions beneath it that read
+/// the label as `nil` leaves the label out (`TypeKeyLayout.computeBuildingStatementStops()`), which holds wherever `Flow`
+/// declares `cardBuilder` first. Where `Panel` alone declares `stepBuilder` first, the `Card` a `Flow` builds inside
+/// `nextFlowBuilder` reads `Panel`'s `flow` and the `Card` beneath that statement reads `nil`, both from the one function the
+/// type key lays out for them, so the look-up does not stop and the tool refuses the graph ("SafeDI cannot yet generate
+/// code for `App`: production root tree (kind notLaidOut)"), in production and in the mock, where 2.4.5 generates it: the
+/// draw's known issues, for the fix that lets calls of one function read a label apart. Every class is
+/// `@unchecked Sendable`, which 2.4.5 needs of the `Sendable` wrappers. The tool runs on the modules as Bazel runs it
+/// (`.moduleInfo`) in half the graphs, and as the SwiftPM plugin does (`.swiftPackagePlugin`) in the rest.
 ///
 /// Cells not drawn, each with its reason:
 /// - `lazyDetail` with a `LazilyInstantiated` `detail` and a `SendableInstantiator` `detailBuilder`: the tool rejects it
