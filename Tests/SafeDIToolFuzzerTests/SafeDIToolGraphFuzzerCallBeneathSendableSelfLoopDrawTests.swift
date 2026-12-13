@@ -24,7 +24,6 @@ import Testing
 
 /// The draw of a call of another module's public mock beneath a mock that builds itself again through a
 /// `SendableInstantiator` (`GraphFuzzerCallBeneathSendableSelfLoopDraw`), judged by `GraphFuzzerCallBeneathSendableSelfLoopOracle`.
-// the shape checks from your draw's fields; keep every test.
 struct SafeDIToolGraphFuzzerCallBeneathSendableSelfLoopDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
