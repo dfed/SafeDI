@@ -223,6 +223,189 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 		#expect(output.modules.mapValues(\.generatedFiles) == ["Feature": [:], "App": ["App+SafeDI.swift": Self.fixedAppCode]])
 	}
 
+	// MARK: Cells the draw leaves out
+
+	/// `Leaf` beneath two parents (`Root` and `Screen` each build it) reads `Root`'s `service` on both paths, so a second
+	/// parent only adds steps above the read, which the draw's single path already judges.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_pass_whenALeafIsBuiltBeneathTwoParents() async throws {
+		let statements = { (steps: String) in
+			"{ () -> String in let n0 = Root(); guard let read = n0\(steps).currentService else { return \"nil\" }; if (read as AnyObject) === n0.service { return \"n0.service\" }; return \"other\" }()"
+		}
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: [GraphFuzzerTemplateOracle.Graph(
+			name: "leaf beneath two parents",
+			modules: [
+				ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Feature.swift": Self.featureSource]),
+				ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": Self.twoParentsAppSource], dependencies: ["Feature"]),
+			],
+			probePaths: [
+				GraphFuzzerTemplateDraw.ProbePath(name: "Root leaf currentService", expression: statements(".leafBuilder.instantiate()"), expected: "n0.service"),
+				GraphFuzzerTemplateDraw.ProbePath(name: "Root screen leaf currentService", expression: statements(".screenBuilder.instantiate().leafBuilder.instantiate()"), expected: "n0.service"),
+			],
+		)])
+		#expect(outcomes == [.passed])
+	}
+
+	/// `Root` holding `Screen` in each wrapper the draw does not give it (the `Sendable`, erased and lazy ones) adds a step
+	/// above the read, which still reads `Root`'s `service`.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_pass_whenRootHoldsTheScreenInTheOtherWrappers() async throws {
+		let wrappers: [GraphFuzzerTemplateDraw.Wrapper] = [.sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .lazy, .sendableLazy]
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: wrappers.map { wrapper in
+			let step = wrapper.step.replacingOccurrences(of: wrapper.label, with: "screenHolder")
+			return GraphFuzzerTemplateOracle.Graph(
+				name: "Root holds Screen as \(wrapper.spelling(of: "Screen"))",
+				modules: [
+					ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Feature.swift": Self.featureSource]),
+					ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": Self.appSource(rootHoldingScreen: wrapper)], dependencies: ["Feature"]),
+				],
+				probePaths: [GraphFuzzerTemplateDraw.ProbePath(
+					name: "Root screen leaf currentService",
+					expression: "{ () -> String in let n0 = Root(); guard let read = n0\(step).leafBuilder.instantiate().currentService else { return \"nil\" }; if (read as AnyObject) === n0.service { return \"n0.service\" }; return \"other\" }()",
+					expected: "n0.service",
+				)],
+			)
+		})
+		#expect(outcomes == wrappers.map { _ in .passed })
+	}
+
+	/// A required receive spelled other than its declaration's `Service` (a typealias, a module-qualified or a nested name,
+	/// a generic type, a `@Sendable` closure, a tuple) is rejected with the same error release 2.4.5's tool reports for each
+	/// (run per module on these fixtures), so the draw spells a required receive only `Service`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_reject_whenALeafSpellsARequiredReceiveOtherThanItsDeclaration() async throws {
+		let spellings = [
+			"ServiceAlias",
+			"Feature.Service",
+			"Namespace.Service",
+			"Box<Service>",
+			"@Sendable () -> Service",
+			"(Service, Service)",
+		]
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: spellings.map { spelling in
+			GraphFuzzerTemplateOracle.Graph(
+				name: "Leaf receives \(spelling)",
+				modules: Self.spellingModules(leafReceiving: spelling, attribute: "@Received"),
+				probePaths: [],
+			)
+		})
+		#expect(outcomes == spellings.map { spelling in
+			.rejected(causeLine: "Feature.swift:24:5: error: @Received property `service: \(spelling)` is not @Instantiated or @Forwarded in chain: Root -> Instantiator<Screen> -> Leaf. Did you mean `service: Service`?")
+		})
+	}
+
+	/// An only-if-available receive of a type nothing builds, such as an optional `@Sendable` closure returning `Service`,
+	/// is another dependency than `service`: the tool accepts it and passes `nil`, as release 2.4.5's tool does
+	/// (`Leaf(service: nil)`), so it is not a spelling of the read the draw judges.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_readNil_whenALeafReceivesAnOptionalClosureOfTheTypeOnlyIfAvailable() async throws {
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: [GraphFuzzerTemplateOracle.Graph(
+			name: "Leaf receives (@Sendable () -> Service)? only if available",
+			modules: Self.spellingModules(leafReceiving: "(@Sendable () -> Service)?", attribute: "@Received(onlyIfAvailable: true)"),
+			probePaths: [GraphFuzzerTemplateDraw.ProbePath(
+				name: "Root screen leaf service",
+				expression: "{ () -> String in Root().screenBuilder.instantiate().leafBuilder.instantiate().service == nil ? \"nil\" : \"other\" }()",
+				expected: "nil",
+			)],
+		)])
+		#expect(outcomes == [.passed])
+	}
+
+	private static func spellingModules(leafReceiving type: String, attribute: String) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Feature.swift": Self.featureSource(leafReceiving: type, attribute: attribute)]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": Self.appSource], dependencies: ["Feature"]),
+		]
+	}
+
+	private static func featureSource(leafReceiving type: String, attribute: String) -> String {
+		"""
+		import SafeDI
+
+		public protocol Servicing: AnyObject, Sendable {}
+
+		public typealias ServiceAlias = Service
+
+		public enum Namespace {
+		    public typealias Service = Feature.Service
+		}
+
+		public struct Box<Wrapped>: Sendable {}
+
+		@Instantiable
+		public final class Service: Instantiable, Sendable, Servicing {
+		    public init() {}
+		}
+
+		@Instantiable
+		public final class Leaf: Instantiable, Sendable {
+		    public init(service: \(type)) {
+		        self.service = service
+		    }
+
+		    \(attribute) public let service: \(type)
+		}
+		"""
+	}
+
+	private static func appSource(rootHoldingScreen wrapper: GraphFuzzerTemplateDraw.Wrapper) -> String {
+		"""
+		import Feature
+		import SafeDI
+
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+		    public init(screenHolder: \(wrapper.spelling(of: "Screen")), service: Service) {
+		        self.screenHolder = screenHolder
+		        self.service = service
+		    }
+
+		    \(wrapper.attribute(prefix: "").replacingOccurrences(of: "\"Leaf\"", with: "\"Screen\"")) public let screenHolder: \(wrapper.spelling(of: "Screen"))
+		    @Instantiated public let service: Service
+		}
+
+		@Instantiable
+		public final class Screen: Instantiable, Sendable {
+		    public init(leafBuilder: SendableInstantiator<Leaf>) {
+		        self.leafBuilder = leafBuilder
+		    }
+
+		    @Instantiated public let leafBuilder: SendableInstantiator<Leaf>
+		}
+		"""
+	}
+
+	private static let twoParentsAppSource = """
+	import Feature
+	import SafeDI
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(screenBuilder: Instantiator<Screen>, service: Service, leafBuilder: SendableInstantiator<Leaf>) {
+	        self.screenBuilder = screenBuilder
+	        self.service = service
+	        self.leafBuilder = leafBuilder
+	    }
+
+	    @Instantiated public let screenBuilder: Instantiator<Screen>
+	    @Instantiated public let service: Service
+	    @Instantiated public let leafBuilder: SendableInstantiator<Leaf>
+	}
+
+	@Instantiable
+	public final class Screen: Instantiable {
+	    public init(leafBuilder: SendableInstantiator<Leaf>) {
+	        self.leafBuilder = leafBuilder
+	    }
+
+	    @Instantiated public let leafBuilder: SendableInstantiator<Leaf>
+	}
+	"""
+
 	private static let featureSource = """
 	import SafeDI
 

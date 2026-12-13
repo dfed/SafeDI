@@ -43,14 +43,18 @@ import Testing
 ///
 /// The axes of the shape matrix, each drawn or argued:
 /// - Declaration order: drawn (`rootDeclaresServiceFirst` puts `service` before or after `screen` in `Root`).
-/// - A type reached under two parents: argued below (`Leaf` beneath two parents).
+/// - A type reached under two parents: covered by a test (`Leaf` beneath two parents, below).
 /// - The type's own property versus the tree's: `Leaf` only receives `service`. A `Leaf` that builds its own `Service`
 ///   reads that one by the nearest-declaration rule, a different read from the one under test; the optional part below
 ///   judges nearest declarations on its own graph.
-/// - The spelling of the property's type: `Service`, `Service?` and `(any Servicing)?` are drawn. A closure, a
-///   `@Sendable` closure, an optional closure, a tuple and a generic type are not types SafeDI builds, so `Service`
-///   cannot be one. A typealias, a nested or a module-qualified name, `Optional<Service>`, or any other spelling of the
-///   received type than its declaration's: the tool rejects it ("Did you mean `service: Service?`?"), as 2.4.5 does.
+/// - The spelling of the property's type: `Service`, `Service?` and `(any Servicing)?` are drawn. A required receive
+///   spelled as a typealias, a module-qualified or a nested name, a generic type, a `@Sendable` closure or a tuple is
+///   rejected as 2.4.5 rejects it (`outcomes_reject_whenALeafSpellsARequiredReceiveOtherThanItsDeclaration`); a plain
+///   closure cannot be a stored property of the `Sendable` `Leaf`. An optional closure received only if available is
+///   another dependency, which reads `nil` as in 2.4.5
+///   (`outcomes_readNil_whenALeafReceivesAnOptionalClosureOfTheTypeOnlyIfAvailable`). `Optional<Service>` received only
+///   if available is a macro error ("must be optional, spelled with `?`", `FixableInjectableError`), which no tool run
+///   sees.
 /// - The fixed shape's neighbouring cases: the other receive kinds, the other wrappers, a rename and an erased receive,
 ///   and the read within one module as well as across the boundary are drawn beside the fixed one (`isTheFixShape`).
 ///
@@ -60,9 +64,10 @@ import Testing
 /// - An erased receive under its own label or not only if available: the macro rejects it.
 /// - Mocks: the shape is production's, and a mock of it reads the same `service`; a fix in mock code draws `generateMock`
 ///   and probes through `mock()` in its own shape.
-/// - `Leaf` beneath two parents, and `Root` holding `Screen` in the other wrappers: each only adds steps above the read,
-///   which still reads `Root`'s `service`; the seven wrappers are drawn at the read itself, and the optional part below
-///   walks every path of a graph with several parents.
+/// - `Leaf` beneath two parents (`outcomes_pass_whenALeafIsBuiltBeneathTwoParents`), and `Root` holding `Screen` in the
+///   five wrappers the draw does not give it (`outcomes_pass_whenRootHoldsTheScreenInTheOtherWrappers`): each only adds
+///   steps above the read, which still reads `Root`'s `service`, and each test fails if it reads another; the seven
+///   wrappers are drawn at the read itself.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerTemplateOracle`): what each `Leaf` reads follows from the draw alone, as 2.4.5 reads it: the `service`
