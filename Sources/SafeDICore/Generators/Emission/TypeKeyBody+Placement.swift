@@ -79,13 +79,26 @@ extension TypeKeyLayout {
 	/// out to the first that is no such call: where the call is made in the bodies that declare it. Each member of the class
 	/// is spelled at its own statement, and the members' declaring bodies can be of several classes (a `_received` function
 	/// the root declares and one a place inside it declares, alike in what they read), so every member's statement counts.
+	///
+	/// Where functions are nested as the path key nests them (`declaresLoopMembersAsThePathKeyDoes`), the call that a
+	/// function declared where every function is (`isHoistedCallingFunctionClass`) returns is made, for placement, where
+	/// that function is declared (`placementOwner`, `placementIndex`): the function writes that call as the value it
+	/// returns, after its statements (`spelledCallingFunction`), so a function placed before it would be written nowhere.
+	/// The function it calls is declared beside it instead, as 2.4.5 declares a loop member's function beside the
+	/// member's `_received` function, and takes what it reads of each build from its callers. Without the nesting every
+	/// function is declared in the root's body, at the index `position(inBodyOf:reaching:)` reads out of the function
+	/// already, so the call stays where it is.
 	func declaringSites(of site: CallSite) -> Set<CallSite> {
-		// Each member's declaring body is its parent, which the walk reached first, so the walk ends.
+		// Each member's declaring body is its parent, which the walk reached first, so the walk ends. A function declared
+		// where every function is calls the function its call returns, so its component finishes after that function's and
+		// is placed first (`computePlacement()`): its own placement is set, and its body is never the site's again.
 		var sites = Set<CallSite>()
 		var pending = [site]
 		while let next = pending.popLast() {
 			if isCallingFunctionClass(next.owner) {
 				pending.append(contentsOf: membersByClass[next.owner].map { member in CallSite(owner: classByBody[bodies[member].parent], index: bodies[member].position) })
+			} else if declaresLoopMembersAsThePathKeyDoes, isHoistedCallingFunctionClass(next.owner), next.index == statements(ofClass: next.owner).count - 1, placementOwner[next.owner] >= 0 {
+				pending.append(CallSite(owner: placementOwner[next.owner], index: placementIndex[next.owner]))
 			} else {
 				sites.insert(next)
 			}
