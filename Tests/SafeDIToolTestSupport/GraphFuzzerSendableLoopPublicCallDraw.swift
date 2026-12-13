@@ -526,23 +526,24 @@ enum GraphFuzzerSendableLoopPublicCallOracle {
 				// Fixture source that does not compile on its own is the draw's error, not the generator's.
 				if case let .inputsFailedOnTheirOwn(result) = failure.failure {
 					throw GraphFuzzerInfrastructureError(description: "The fixture of graph \(batch[0].index) does not compile on its own: " + firstErrorLine(of: result.stderr + result.stdout))
+				} else {
+					return [(batch[0].index, .generatedCodeDoesNotCompile(causeLine: "\(failure.moduleName): " + causeLine(of: firstErrorLine(of: failure.result.stderr + failure.result.stdout))))]
 				}
-				return [(batch[0].index, .generatedCodeDoesNotCompile(causeLine: "\(failure.moduleName): " + causeLine(of: firstErrorLine(of: failure.result.stderr + failure.result.stdout))))]
 			}
 			var outcomes = [(Int, Outcome?)]()
 			for graph in batch {
 				try await outcomes += compileOutcomes(of: [graph])
 			}
 			return outcomes
-		}
-		return batch.map { graph in
-			let prefix = "g\(graph.index)_"
-			for module in compilation.modules {
-				if let warning = module.generatedCodeWarnings.first(where: { $0.contains("/" + prefix) || $0.hasPrefix(prefix) }) {
-					return (graph.index, .generatedCodeDrawsWarning(causeLine: "\(module.moduleName): " + causeLine(of: warning)))
-				}
+		} else {
+			return batch.map { graph in
+				let prefix = "g\(graph.index)_"
+				// The first module's warning about this graph's files, in module order.
+				let warning = compilation.modules.lazy.compactMap { module in
+					module.generatedCodeWarnings.first(where: { $0.contains("/" + prefix) || $0.hasPrefix(prefix) }).map { "\(module.moduleName): " + causeLine(of: $0) }
+				}.first
+				return (graph.index, warning.map { .generatedCodeDrawsWarning(causeLine: $0) })
 			}
-			return (graph.index, nil)
 		}
 	}
 
