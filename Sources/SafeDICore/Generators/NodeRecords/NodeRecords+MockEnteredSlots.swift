@@ -262,7 +262,12 @@ struct MockEnteredSlots: Sendable {
 		var readsLeftOutAsParameter = [Bool](repeating: false, count: world.declarationCount)
 		// A public mock's node reads the local its configuration is read into before a `@Sendable` function
 		// (`publicMockSendableBindingPlaces(of:record:in:slots:)`), which the flag is not laid out beside: it takes the places.
-		if !isInsideSendableFunction.isEmpty, world.mockRootNames.publicMock == nil {
+		// A call of another module's public mock binds no such local: its function is handed its override, which reads
+		// `nil` where its place was entered left out (`callReadingOverrides(of:declaration:placedBy:in:)`), so it takes no
+		// places in a public mock either. Taking them, its one function would be handed the root's plain closure override
+		// in the `Sendable` places.
+		let clearsOnlyPublicMockCalls = world.mockRootNames.publicMock != nil
+		if !isInsideSendableFunction.isEmpty {
 			var isQuiet = [Bool?](repeating: nil, count: world.declarationCount)
 			func isQuietSubtree(_ top: DeclarationID) -> Bool {
 				var pending = [(declaration: top, isExpanded: false)]
@@ -282,7 +287,7 @@ struct MockEnteredSlots: Sendable {
 				return isQuiet[Int(top)] == true
 			}
 			var leftOutNever = [DeclarationID]()
-			for declaration in declarations where isInsideSendableFunction[Int(declaration)] && mayBeEnteredLeftOut[Int(declaration)] && !world.isSentToActor(declaration) && !world.parents(of: declaration).contains(where: { NodeRecords.isActorBuiltWithInitializer($0.parent, in: world) }) && world.parents(of: declaration).contains(where: { !isInsideSendableFunction[Int($0.parent)] }) && isQuietSubtree(declaration) {
+			for declaration in declarations where isInsideSendableFunction[Int(declaration)] && (!clearsOnlyPublicMockCalls || world.scope(of: declaration).publicMockCall != nil) && mayBeEnteredLeftOut[Int(declaration)] && !world.isSentToActor(declaration) && !world.parents(of: declaration).contains(where: { NodeRecords.isActorBuiltWithInitializer($0.parent, in: world) }) && world.parents(of: declaration).contains(where: { !isInsideSendableFunction[Int($0.parent)] }) && isQuietSubtree(declaration) {
 				walkStepCount += 1
 				leftOutNever.append(declaration)
 			}
