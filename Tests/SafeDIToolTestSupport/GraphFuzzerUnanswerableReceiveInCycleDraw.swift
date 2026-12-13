@@ -199,42 +199,41 @@ enum GraphFuzzerUnanswerableReceiveInCycleDraw {
 			app += (draw.loopDeclaredFirst ? [loop, root, bs] : [root, bs, loop]).joined(separator: "\n")
 		}
 		return [
-			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Feature.swift": feature]),
-			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": app], dependencies: ["Feature"]),
+			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": feature]),
+			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": app], dependencies: ["Feature"]),
 		]
 	}
 
 	/// The probes of `draw`'s graph: each builds `Root()`, walks to one receive, and names the instance it reads by
-	/// identity: `n0.a` for `Root`'s `a`, `nil`, or another.
+	/// identity: `node0.a` for `Root`'s `a`, `nil`, or another.
 	static func probePaths(of draw: Draw) -> [ProbePath] {
 		let prefix = draw.typePrefix
 		// Beneath `Root`'s `a`, the declaration being built answers a read only if available none, so 2.4.5 passes `nil`
 		// there whatever `C` reads it as; elsewhere `Root`'s `a` answers it where its form is read.
-		let cExpected = draw.cReceive == .unanswerable ? "nil" : "n0.a"
+		let cExpected = draw.cReceive == .unanswerable ? "nil" : "node0.a"
 		func probe(named name: String, reading read: String, isOptional: Bool, expected: String) -> ProbePath {
 			let statements = [
-				"let n0 = \(prefix)Root()",
+				"let node0 = \(prefix)Root()",
 				isOptional ? "guard let read = \(read) else { return \"nil\" }" : "let read = \(read)",
-				"if (read as AnyObject) === n0.a { return \"n0.a\" }",
-				"return \"other\"",
+				"return (read as AnyObject) === node0.a ? \"node0.a\" : \"other\"",
 			]
 			return ProbePath(name: name, expression: "{ () -> String in " + statements.joined(separator: "; ") + " }()", expected: expected)
 		}
 		var probes = [
-			probe(named: "Root a cBuilder a", reading: "n0.a.cBuilder.instantiate().a", isOptional: true, expected: "nil"),
-			probe(named: "Root a cBuilder aBuilder cBuilder a", reading: "n0.a.cBuilder.instantiate().aBuilder.instantiate().cBuilder.instantiate().a", isOptional: true, expected: "nil"),
+			probe(named: "Root a cBuilder a", reading: "node0.a.cBuilder.instantiate().a", isOptional: true, expected: "nil"),
+			probe(named: "Root a cBuilder aBuilder cBuilder a", reading: "node0.a.cBuilder.instantiate().aBuilder.instantiate().cBuilder.instantiate().a", isOptional: true, expected: "nil"),
 		]
 		if draw.rootBuildsC {
-			probes.append(probe(named: "Root c a", reading: "n0.c.a", isOptional: true, expected: cExpected))
-			probes.append(probe(named: "Root c aBuilder cBuilder a", reading: "n0.c.aBuilder.instantiate().cBuilder.instantiate().a", isOptional: true, expected: cExpected))
+			probes.append(probe(named: "Root c a", reading: "node0.c.a", isOptional: true, expected: cExpected))
+			probes.append(probe(named: "Root c aBuilder cBuilder a", reading: "node0.c.aBuilder.instantiate().cBuilder.instantiate().a", isOptional: true, expected: cExpected))
 		}
 		for index in 0..<draw.bCount {
-			probes.append(probe(named: "Root b\(index) inner cBuilder a", reading: "n0.b\(index).inner.cBuilder.instantiate().a", isOptional: true, expected: cExpected))
+			probes.append(probe(named: "Root b\(index) inner cBuilder a", reading: "node0.b\(index).inner.cBuilder.instantiate().a", isOptional: true, expected: cExpected))
 			switch draw.bReceive {
 			case .onlyIfAvailable:
-				probes.append(probe(named: "Root b\(index) a", reading: "n0.b\(index).a", isOptional: true, expected: "n0.a"))
+				probes.append(probe(named: "Root b\(index) a", reading: "node0.b\(index).a", isOptional: true, expected: "node0.a"))
 			case .required:
-				probes.append(probe(named: "Root b\(index) a", reading: "n0.b\(index).a", isOptional: false, expected: "n0.a"))
+				probes.append(probe(named: "Root b\(index) a", reading: "node0.b\(index).a", isOptional: false, expected: "node0.a"))
 			case .absent:
 				break
 			}
@@ -483,23 +482,24 @@ enum GraphFuzzerUnanswerableReceiveInCycleOracle {
 				// Fixture source that does not compile on its own is the draw's error, not the generator's.
 				if case let .inputsFailedOnTheirOwn(result) = failure.failure {
 					throw GraphFuzzerInfrastructureError(description: "The fixture of graph \(batch[0].index) does not compile on its own: " + firstErrorLine(of: result.stderr + result.stdout))
+				} else {
+					return [(batch[0].index, .generatedCodeDoesNotCompile(causeLine: "\(failure.moduleName): " + causeLine(of: firstErrorLine(of: failure.result.stderr + failure.result.stdout))))]
 				}
-				return [(batch[0].index, .generatedCodeDoesNotCompile(causeLine: "\(failure.moduleName): " + causeLine(of: firstErrorLine(of: failure.result.stderr + failure.result.stdout))))]
 			}
 			var outcomes = [(Int, Outcome?)]()
 			for graph in batch {
 				try await outcomes += compileOutcomes(of: [graph])
 			}
 			return outcomes
-		}
-		return batch.map { graph in
-			let prefix = "g\(graph.index)_"
-			for module in compilation.modules {
-				if let warning = module.generatedCodeWarnings.first(where: { $0.contains("/" + prefix) || $0.hasPrefix(prefix) }) {
-					return (graph.index, .generatedCodeDrawsWarning(causeLine: "\(module.moduleName): " + causeLine(of: warning)))
-				}
+		} else {
+			return batch.map { graph in
+				let prefix = "g\(graph.index)_"
+				// The first module's warning about this graph's files, in module order.
+				let warning = compilation.modules.lazy.compactMap { module in
+					module.generatedCodeWarnings.first(where: { $0.contains("/" + prefix) || $0.hasPrefix(prefix) }).map { "\(module.moduleName): " + causeLine(of: $0) }
+				}.first
+				return (graph.index, warning.map { .generatedCodeDrawsWarning(causeLine: $0) })
 			}
-			return (graph.index, nil)
 		}
 	}
 

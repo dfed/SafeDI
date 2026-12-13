@@ -22,8 +22,8 @@ import Foundation
 import Testing
 @testable import SafeDIToolTestSupport
 
-/// The draw of a call of another module's public mock built inside a mock's `@Sendable` cycle function
-/// (`GraphFuzzerUnanswerableReceiveInCycleDraw`), judged by `GraphFuzzerUnanswerableReceiveInCycleOracle`.
+/// The draw of a read only if available, in a loop a production root builds several ways, of a label that only another
+/// type above declares (`GraphFuzzerUnanswerableReceiveInCycleDraw`), judged by `GraphFuzzerUnanswerableReceiveInCycleOracle`.
 struct SafeDIToolGraphFuzzerUnanswerableReceiveInCycleDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
@@ -59,6 +59,11 @@ struct SafeDIToolGraphFuzzerUnanswerableReceiveInCycleDrawTests {
 			#expect(draws.contains { $0.isTheFixShape && $0.rootDeclaresAFirst == value }, "fix shape, root declares a first \(value)")
 			#expect(draws.contains { $0.isTheFixShape && !$0.loopInFeatureModule && $0.loopDeclaredFirst == value }, "fix shape, loop declared first \(value)")
 		}
+	}
+
+	@Test
+	func draw_drawsTheFixShapeAtLeastTheJudgedFloor_inTheFloorsSeeds() {
+		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerUnanswerableReceiveInCycleDraw.draw(seed:))
 		#expect(draws.count(where: \.isTheFixShape) >= Self.judgedSeedFloor, "The fix's shape is drawn at least as often as the judged floor")
 	}
 
@@ -73,20 +78,33 @@ struct SafeDIToolGraphFuzzerUnanswerableReceiveInCycleDrawTests {
 		#expect(acceptedCount >= Self.acceptedSeedFloor, "\(acceptedCount) of \(seeds.count) accepted")
 	}
 
+	@Test
+	func knownIssues_areAmongTheFloorsSeeds_forEveryEntry() {
+		#expect(Self.knownIssues.keys.allSatisfy { $0 < Self.floorSeedCount }, "Every known issue is among the seeds judged")
+	}
+
 	/// Judges every seed of the floor, in one batch of the comparator, so that each failure is a known issue and each known
 	/// issue still fails as it says.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds() async throws {
-		let seeds = Array(UInt64(0)..<Self.floorSeedCount)
-		let outcomes = try await GraphFuzzerUnanswerableReceiveInCycleOracle.outcomes(of: seeds.map(GraphFuzzerUnanswerableReceiveInCycleDraw.draw(seed:)))
-		#expect(Self.knownIssues.keys.allSatisfy { $0 < Self.floorSeedCount }, "Every known issue is among the seeds judged")
-		// A draw whose oracle judges nothing fails here.
-		let judgedCount = outcomes.count(where: \.isJudged)
-		#expect(judgedCount >= Self.judgedSeedFloor, "\(judgedCount) of \(seeds.count) judged")
-		for (seed, outcome) in zip(seeds, outcomes) {
+		let outcomes = try await Self.floorOutcomes.value
+		for (seed, outcome) in zip(UInt64(0)..<Self.floorSeedCount, outcomes) {
 			#expect(outcome == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
 		}
+	}
+
+	/// A draw whose oracle judges nothing fails here. It reads the same batch as the test above, compiled once.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_judgeAtLeastTheFloor_inTheFloorsSeeds() async throws {
+		let judgedCount = try await Self.floorOutcomes.value.count(where: \.isJudged)
+		#expect(judgedCount >= Self.judgedSeedFloor, "\(judgedCount) of \(Self.floorSeedCount) judged")
+	}
+
+	/// The floor's seeds judged in one batch, shared by the tests that read them.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private static let floorOutcomes = SharedTestWork {
+		try await GraphFuzzerUnanswerableReceiveInCycleOracle.outcomes(of: (UInt64(0)..<floorSeedCount).map(GraphFuzzerUnanswerableReceiveInCycleDraw.draw(seed:)))
 	}
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
@@ -94,14 +112,17 @@ struct SafeDIToolGraphFuzzerUnanswerableReceiveInCycleDrawTests {
 	func outcomes_pass_forTheSeedsThatReFindTheFix() async throws {
 		// With the fix reverted the tool refuses each seed's root ("production root tree (kind notLaidOut)"); with it, each
 		// reads what 2.4.5 reads at every probe: `nil` at each `C`'s `a`, `Root`'s `a` at each `B`'s.
-		#expect(!Self.reFindingSeeds.isEmpty)
-		let draws = Self.reFindingSeeds.map(GraphFuzzerUnanswerableReceiveInCycleDraw.draw(seed:))
-		for draw in draws {
-			#expect(draw.isTheFixShape, "Seed \(draw.seed) is not of the fix's shape")
-		}
-		let outcomes = try await GraphFuzzerUnanswerableReceiveInCycleOracle.outcomes(of: draws)
+		let outcomes = try await GraphFuzzerUnanswerableReceiveInCycleOracle.outcomes(of: Self.reFindingSeeds.map(GraphFuzzerUnanswerableReceiveInCycleDraw.draw(seed:)))
 		for (seed, outcome) in zip(Self.reFindingSeeds, outcomes) {
 			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+		}
+	}
+
+	@Test
+	func reFindingSeeds_areOfTheFixShape_whenDrawn() {
+		#expect(!Self.reFindingSeeds.isEmpty)
+		for draw in Self.reFindingSeeds.map(GraphFuzzerUnanswerableReceiveInCycleDraw.draw(seed:)) {
+			#expect(draw.isTheFixShape, "Seed \(draw.seed) is not of the fix's shape")
 		}
 	}
 
@@ -162,11 +183,9 @@ struct SafeDIToolGraphFuzzerUnanswerableReceiveInCycleDrawTests {
 
 	// MARK: The fix's own graph
 
-	/// The fix's smallest graph, generated whole, and its values compared with what release 2.4.5's generated code builds:
-	/// `Root()`, read at `C`'s `a` along each way the loop is built and at `B`'s `a`.
+	/// The fix's smallest graph, generated whole: each way the loop is built hands `C` `nil` for `a`.
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func generate_passesNilToEveryC_whenOnlyIfAvailableReceiveInLoopBuiltSeveralWaysReadsLabelDeclaredOnlyInAnotherType() async throws {
+	func generate_writesNilForEveryCsA_whenOnlyIfAvailableReceiveInLoopBuiltSeveralWaysReadsLabelDeclaredOnlyInAnotherType() async throws {
 		var filesToDelete = [URL]()
 		defer {
 			for file in filesToDelete {
@@ -174,8 +193,8 @@ struct SafeDIToolGraphFuzzerUnanswerableReceiveInCycleDrawTests {
 			}
 		}
 		let modules = [
-			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Feature.swift": Self.featureSource]),
-			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": Self.appSource], dependencies: ["Feature"]),
+			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": Self.featureSource]),
+			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": Self.appSource], dependencies: ["Feature"]),
 		]
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
@@ -215,23 +234,41 @@ struct SafeDIToolGraphFuzzerUnanswerableReceiveInCycleDrawTests {
 		    }
 		}
 		"""])
+	}
+
+	/// The fix's smallest graph, its values compared with what release 2.4.5's generated code builds:
+	/// `Root()`, read at `C`'s `a` along each way the loop is built and at `B`'s `a`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_passesNilToEveryC_whenOnlyIfAvailableReceiveInLoopBuiltSeveralWaysReadsLabelDeclaredOnlyInAnotherType() async throws {
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": Self.featureSource]),
+			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": Self.appSource], dependencies: ["Feature"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		func read(_ path: String, isOptional: Bool = true) -> String {
 			let binding = isOptional ? "guard let read = \(path) else { return \"nil\" }" : "let read = \(path)"
-			return "{ () -> String in let n0 = Root(); \(binding); return (read as AnyObject) === n0.a ? \"n0.a\" : \"other\" }()"
+			return "{ () -> String in let node0 = Root(); \(binding); return (read as AnyObject) === node0.a ? \"node0.a\" : \"other\" }()"
 		}
 		try await expectDifferentialValuesAgree(
 			feature: DifferentialValuePath(output: output, modules: modules),
 			knownRight: DifferentialValuePath(modules: [
-				DifferentialValueModule(name: "Feature", packageName: "featurepkg", fixtureFiles: ["Feature.swift": Self.featureSource], generatedFiles: ["Feature.swift": Self.release245FeatureCode]),
-				DifferentialValueModule(name: "App", packageName: "apppkg", dependencyModuleNames: ["Feature"], fixtureFiles: ["App.swift": Self.appSource], generatedFiles: ["App.swift": Self.release245AppCode]),
+				DifferentialValueModule(name: "Feature", packageName: "featurepackage", fixtureFiles: ["Feature.swift": Self.featureSource], generatedFiles: ["Feature.swift": Self.release245FeatureCode]),
+				DifferentialValueModule(name: "App", packageName: "apppackage", dependencyModuleNames: ["Feature"], fixtureFiles: ["App.swift": Self.appSource], generatedFiles: ["App.swift": Self.release245AppCode]),
 			]),
 			probes: [
-				DifferentialValueProbe(name: "Root a cBuilder a", expression: read("n0.a.cBuilder.instantiate().a")),
-				DifferentialValueProbe(name: "Root a cBuilder aBuilder cBuilder a", expression: read("n0.a.cBuilder.instantiate().aBuilder.instantiate().cBuilder.instantiate().a")),
-				DifferentialValueProbe(name: "Root b inner cBuilder a", expression: read("n0.b.inner.cBuilder.instantiate().a")),
-				DifferentialValueProbe(name: "Root c a", expression: read("n0.c.a")),
-				DifferentialValueProbe(name: "Root c aBuilder cBuilder a", expression: read("n0.c.aBuilder.instantiate().cBuilder.instantiate().a")),
-				DifferentialValueProbe(name: "Root b a", expression: read("n0.b.a")),
+				DifferentialValueProbe(name: "Root a cBuilder a", expression: read("node0.a.cBuilder.instantiate().a")),
+				DifferentialValueProbe(name: "Root a cBuilder aBuilder cBuilder a", expression: read("node0.a.cBuilder.instantiate().aBuilder.instantiate().cBuilder.instantiate().a")),
+				DifferentialValueProbe(name: "Root b inner cBuilder a", expression: read("node0.b.inner.cBuilder.instantiate().a")),
+				DifferentialValueProbe(name: "Root c a", expression: read("node0.c.a")),
+				DifferentialValueProbe(name: "Root c aBuilder cBuilder a", expression: read("node0.c.aBuilder.instantiate().cBuilder.instantiate().a")),
+				DifferentialValueProbe(name: "Root b a", expression: read("node0.b.a")),
 			],
 			filesToDelete: &filesToDelete,
 		)
