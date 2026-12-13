@@ -572,11 +572,11 @@ struct SafeDIToolMockLoopOwnOverridesApartTests: ~Copyable {
 		for counted in workLog.recorded where counted.step == .findingLevelsHidingMockOverrides {
 			steps.append(counted.elementCount)
 		}
-		// The production world has no loop of builders and steps from none. In the mock's world each folder steps from
+		// The production world has no loop of builders and makes no table. In the mock's world each folder steps from
 		// itself; where the chain is built in a `@Sendable` function, the first folder's climb steps from each type of the
 		// chain too, and every later folder's climb stops at the chain's last type, which keeps its answer. Climbing each
 		// level's chain apart stepped from `folderCount * (chainDepth + 1)` nodes there.
-		#expect(steps == [0, folderCount + (isSendable ? chainDepth : 0)])
+		#expect(steps == [folderCount + (isSendable ? chainDepth : 0)])
 	}
 
 	private static func fixture(noteAttributes: String, noteTakesStamp: Bool) -> [String] {
