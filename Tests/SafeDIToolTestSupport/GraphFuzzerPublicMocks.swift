@@ -869,6 +869,10 @@ struct GraphFuzzerPublicMockDraw {
 			var loopFillRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockLoopFillRandomSeedMask)
 			drawFillReadingCallersLoopMember(random: &loopFillRandom)
 		}
+		if Self.drawsCallBeneathSendableSelfLoop {
+			var lapRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockCallBeneathSendableSelfLoopRandomSeedMask)
+			drawCallBeneathSendableSelfLoop(random: &lapRandom)
+		}
 	}
 
 	/// The files of the graph, each beginning with its module's marker: as drawn, or, for the known-right path of the
@@ -1074,6 +1078,12 @@ struct GraphFuzzerPublicMockDraw {
 	/// Whether the draw adds `drawFillReadingCallersLoopMember`'s types. The corpus draws none, so that its pins stand;
 	/// `SafeDIToolGraphFuzzerFillReadingLoopMemberTests` switches it on for the seeds it names.
 	@TaskLocal static var drawsFillReadingCallersLoopMember = false
+	/// Draws only a call of a public mock beneath a mock that builds itself again through a `SendableInstantiator`
+	/// (`drawCallBeneathSendableSelfLoop`), where `drawsCallBeneathSendableSelfLoop` is on.
+	static let publicMockCallBeneathSendableSelfLoopRandomSeedMask: UInt64 = 0x7075626D6B6C6170
+	/// Whether the draw adds `drawCallBeneathSendableSelfLoop`'s types. The corpus draws none, so that its pins stand;
+	/// `SafeDIToolGraphFuzzerCallBeneathSendableSelfLoopTests` switches it on for the seeds it names.
+	@TaskLocal static var drawsCallBeneathSendableSelfLoop = false
 	/// What begins the comment in `T6`'s file that holds its hand-written caller's call, after the caller's module:
 	/// `// publicMockCaller in FuzzOther: S1_T6.mock(s1_HoleBuilder: …)`. `GraphFuzzerOracle.addingPublicMockCallers` reads it.
 	static let publicMockCallerMarker = "// publicMockCaller in "
@@ -2456,6 +2466,40 @@ struct GraphFuzzerPublicMockDraw {
 		}
 		files.append(File(module: .seamModule, declarations: declaringModuleDeclarations))
 		files.append(File(module: consumerModule, declarations: consumerDeclarations))
+	}
+
+	/// A call of another module's public mock beneath a mock that builds itself again through a `SendableInstantiator`, in
+	/// the `Sendable` graphs, three in five: `LapBadge`, a `.public` type of the declaring module, now and then with a
+	/// default-valued parameter, and `LapPanel`, a type of one consumer module whose mock is internal or, half the time,
+	/// public, which builds itself again through `SendableInstantiator<LapPanel>` and builds `LapBadge` through an
+	/// `Instantiator` or, one draw in four, a `SendableInstantiator`, declared before or after its own builder. So the call
+	/// is built inside the `@Sendable` function of `LapPanel`'s loop, which reads its override of `Sendable` form, and
+	/// outside it at the root, which reads it of the form the root's overrides hold. Every roll is made before any is read.
+	private mutating func drawCallBeneathSendableSelfLoop(random: inout GraphFuzzerRandomNumberGenerator) {
+		let drawsShape = random.percentChance(60)
+		let consumerModuleRoll = random.integer(in: 0...1)
+		let panelMockIsPublic = random.percentChance(50)
+		let badgeBuilderIsSendable = random.percentChance(25)
+		let badgeBuilderFirst = random.percentChance(50)
+		let badgeTakesDefault = random.percentChance(50)
+		let consumerModules = consumerModules
+		guard drawsShape, isSendableGraph, !consumerModules.isEmpty, !hasDifferingMockCondition else { return }
+		let consumerModule = consumerModules[consumerModuleRoll % consumerModules.count]
+		let conformances = ["@unchecked Sendable"]
+		let badgeName = name("LapBadge")
+		let panelName = name("LapPanel")
+		var badge = InstantiableClass(name: badgeName, initializerAccess: .internal, conformances: conformances)
+		badge.mockGeneration = ".public"
+		if badgeTakesDefault {
+			badge.defaults.append(DefaultParameter(name: "flag", type: "Bool", defaultValue: "true"))
+		}
+		var panel = InstantiableClass(name: panelName, conformances: conformances)
+		panel.mockGeneration = panelMockIsPublic ? ".public" : "true"
+		let panelBuilder = Property(attribute: "@Instantiated", label: "lapPanelBuilder", type: "SendableInstantiator<\(panelName)>")
+		let badgeBuilder = Property(attribute: "@Instantiated", label: "lapBadgeBuilder", type: "\(badgeBuilderIsSendable ? "SendableInstantiator" : "Instantiator")<\(badgeName)>")
+		panel.properties = badgeBuilderFirst ? [badgeBuilder, panelBuilder] : [panelBuilder, badgeBuilder]
+		files.append(File(module: .seamModule, declarations: [Self.renderer(of: badge)]))
+		files.append(File(module: consumerModule, declarations: [Self.renderer(of: panel)]))
 	}
 
 	/// Two mocked consumers that call one public mock whose fill captures a value they declare in two forms, in three graphs
