@@ -259,21 +259,22 @@ public struct Initializer: Codable, Hashable, Sendable {
 	///   generated mock, which a mock passes the value of its own name (`NodeRecords.argumentsPassedTheirOwnName(of:given:)`).
 	func createDependencyAndArgumentBinding(given dependencies: [Dependency], leavingOutArgumentsFulfilledByNone: Bool = false) throws(GenerationError) -> [(dependency: Dependency, argument: Argument)] {
 		// Only a dependency of an argument's label can fulfill it, so the dependencies are looked up by label, keeping their
-		// order: searching every dependency for each argument makes a type of many dependencies quadratic.
-		var dependenciesByLabel = [String: [Dependency]]()
-		for dependency in dependencies {
-			dependenciesByLabel[dependency.property.label, default: []].append(dependency)
+		// order: searching every dependency for each argument makes a type of many dependencies quadratic. The table holds
+		// each dependency's index, so no `Dependency` is copied into it.
+		var dependencyIndicesByLabel = [String: [Int]]()
+		for index in dependencies.indices {
+			dependencyIndicesByLabel[dependencies[index].property.label, default: []].append(index)
 		}
 		var bindings = [(dependency: Dependency, argument: Argument)]()
 		for argument in arguments {
-			guard let dependency = dependenciesByLabel[argument.innerLabel]?.first(where: argument.isFulfilled(by:)) else {
+			guard let index = dependencyIndicesByLabel[argument.innerLabel]?.first(where: { argument.isFulfilled(by: dependencies[$0]) }) else {
 				guard argument.hasDefaultValue || leavingOutArgumentsFulfilledByNone else {
 					throw GenerationError.unexpectedArgument(argument.asProperty.asSource)
 				}
 				// We do not care about this argument because it has a default value, or the caller passes it.
 				continue
 			}
-			bindings.append((dependency: dependency, argument: argument))
+			bindings.append((dependency: dependencies[index], argument: argument))
 		}
 		return bindings
 	}
