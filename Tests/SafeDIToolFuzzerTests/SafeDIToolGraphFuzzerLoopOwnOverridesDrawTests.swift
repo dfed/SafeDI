@@ -50,8 +50,8 @@ struct SafeDIToolGraphFuzzerLoopOwnOverridesDrawTests {
 		for notePublicMock in [false, true] {
 			#expect(draws.contains { $0.notePublicMock == notePublicMock && $0.isTheFixShape }, "public mock \(notePublicMock)")
 		}
-		// The cell not drawn: a public mock of a `Note` that builds itself again through a `SendableInstantiator`.
-		#expect(!draws.contains { $0.notePublicMock && $0.wrapper == .sendableInstantiator && !$0.loopThroughPage })
+		// The cell not drawn: a public mock of a `Note` that builds itself again through a `Sendable` instantiator.
+		#expect(!draws.contains { $0.notePublicMock && $0.wrapper.isSendable && !$0.loopThroughPage })
 		for throughInstantiator in [false, true] {
 			#expect(draws.contains { $0.rootHoldsFolderThroughInstantiator == throughInstantiator }, "folder through instantiator \(throughInstantiator)")
 		}
@@ -66,6 +66,10 @@ struct SafeDIToolGraphFuzzerLoopOwnOverridesDrawTests {
 		// Reads of a configuration of the feature module's type and of the app module's.
 		#expect(draws.contains { $0.spellCheckerInFeatureModule })
 		#expect(draws.contains { !$0.spellCheckerInFeatureModule })
+		// The loop's types in the feature module, beneath the app module's `Root` and `Folder`, and in the app module.
+		for loopInFeatureModule in [false, true] {
+			#expect(draws.contains { $0.loopInFeatureModule == loopInFeatureModule && $0.isTheFixShape }, "loop in feature module \(loopInFeatureModule)")
+		}
 		for integration in MultiModuleIntegration.allCases {
 			#expect(draws.contains { $0.integration == integration }, "integration \(integration)")
 		}
@@ -160,6 +164,11 @@ struct SafeDIToolGraphFuzzerLoopOwnOverridesDrawTests {
 			draw.seed == seeds[0] ? [] : GraphFuzzerLoopOwnOverridesDraw.probePaths(of: draw)
 		}
 		#expect(outcomes == [.noProbes, .passed])
+	}
+
+	/// A graph with no probe does not count toward the judged floor.
+	@Test
+	func isJudged_isFalse_forAGraphWithNoProbes() {
 		#expect(!GraphFuzzerLoopOwnOverridesOracle.Outcome.noProbes.isJudged)
 	}
 
@@ -1208,9 +1217,10 @@ struct SafeDIToolGraphFuzzerLoopOwnOverridesDrawTests {
 	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins").
 	private static let judgedSeedFloor = 10
 	/// The seeds that fail with the fix reverted and pass with it (`outcomes_pass_forTheSeedsThatReFindTheFix`). With the
-	/// fix reverted, 53 of the first 100 seeds' mocks do not compile, each with "value of type 'S<seed>_Folder.SafeDIMockConfiguration'
-	/// has no member 'editorBuilder'"; these three are the first of them.
-	private static let reFindingSeeds: [UInt64] = [1, 2, 6]
+	/// fix reverted, 9 of the floor's 16 seeds' mocks do not compile (1, 2, 6, 7, 8, 9, 12, 13 and 15), each with "value of
+	/// type 'S<seed>_Folder.SafeDIMockConfiguration' has no member 'editorBuilder'"; of these, 1 and 2 hold an `Instantiator`
+	/// loop in the app module, 6 an `ErasedInstantiator` loop, and 9 a loop in the feature module.
+	private static let reFindingSeeds: [UInt64] = [1, 2, 6, 9]
 	/// A seed the tool generates as Bazel does (`.moduleInfo`), one file per module, so that the checks that the compile can
 	/// fail add their declaration to each module once.
 	private static let oneFilePerModuleSeed: UInt64 = 0

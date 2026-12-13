@@ -27,11 +27,11 @@ import Testing
 /// orders. `Note` builds itself again (`noteBuilder`), or `Page`, which builds `Note` again (`pageBuilder`), and receives
 /// `editorBuilder`; `Page` receives it too. `Editor` receives `noteBuilder`, required or only if available, and builds
 /// `spellChecker` by value, so its configuration is a struct that `Root`'s overrides hold. `Folder` builds `noteBuilder`,
-/// and now and then `editorBuilder` itself. The loop's builders are all `Instantiator`s or all `SendableInstantiator`s
-/// (`Wrapper`); `Note` now and then takes a default-valued `stamp`, which makes the root hand its loop a struct of the
+/// and now and then `editorBuilder` itself. The loop's builders are all of one wrapper: `Instantiator`,
+/// `SendableInstantiator`, or the erased twin of either (`Wrapper`); `Note` now and then takes a default-valued `stamp`, which makes the root hand its loop a struct of the
 /// members' fields (`MockLoopLevels.plainStructByLevel`), and now and then has a public mock (`generateMock: .public`).
 /// `SpellChecker` lives in the feature module in half the graphs, so the mock reads a configuration of another module's
-/// type. Every type's name starts with `S<seed>_` (`typePrefix`), so that the comparator compiles many seeds' graphs into
+/// type, and the loop's types (`Note`, `Editor`, `Page`) do now and then, beneath the app module's `Root` and `Folder`. Every type's name starts with `S<seed>_` (`typePrefix`), so that the comparator compiles many seeds' graphs into
 /// one batch.
 ///
 /// The tool runs on the modules as Bazel runs it (`.moduleInfo`) in half the graphs, and as the SwiftPM plugin does
@@ -53,18 +53,20 @@ import Testing
 /// - Required, optional and only if available: drawn. `Editor` receives `noteBuilder` required or only if available
 ///   (`editorReceivesNoteOnlyIfAvailable`), and `Note` takes a default-valued `stamp` now and then (`noteTakesStamp`),
 ///   which makes the root hand its loop a struct of the members' fields.
-/// - The wrapper the loop holds: drawn for `Instantiator` and `SendableInstantiator` (`Wrapper`), whose loops take the
-///   plain and the `Sendable` struct.
+/// - The wrapper the loop holds: drawn for `Instantiator`, `SendableInstantiator`, `ErasedInstantiator` and
+///   `SendableErasedInstantiator` (`Wrapper`), whose loops take the plain and the `Sendable` struct.
 /// - What the receiver holds: `Editor` and `Page` hold the builder itself (`Instantiator<Note>`, `Instantiator<Editor>`),
 ///   the only thing a loop of builders hands its members.
 /// - Mock forms: drawn. `Note` has a public mock now and then (`notePublicMock`), so the loop is laid out by an internal
 ///   and by a public `mock()`.
 /// - Module boundary: drawn. `SpellChecker` is in the feature module in half the graphs (`spellCheckerInFeatureModule`),
-///   so the mock reads a configuration of another module's type, and of its own module's in the rest.
+///   so the mock reads a configuration of another module's type, and of its own module's in the rest. The loop's types
+///   are in the feature module now and then (`loopInFeatureModule`), so the app module's mock rebinds a loop of another
+///   module's types.
 /// - Integrations: both are drawn, `.moduleInfo` as Bazel and Tuist run the tool in half the graphs and
 ///   `.swiftPackagePlugin` in the rest (`integration`); the fix's smallest graph is compared whole under each.
 /// - The fixed shape's neighbouring cases: a level whose configuration has the field itself (`folderBuildsEditor`), the
-///   loop read only beneath the root, and both wrappers are drawn beside the fixed one (`isTheFixShape`).
+///   loop read only beneath the root, and every wrapper is drawn beside the fixed one (`isTheFixShape`).
 ///
 /// Cells not drawn, each with its reason:
 /// - The spelling of a property's type: the loop's and `Editor`'s types are spelled one way. The fix chooses which
@@ -74,14 +76,13 @@ import Testing
 ///   (`SafeDIToolGraphFuzzerTemplateDrawTests.outcomes_reject_whenALeafSpellsARequiredReceiveOtherThanItsDeclaration`);
 ///   an optional closure received only if available is another dependency
 ///   (`SafeDIToolGraphFuzzerTemplateDrawTests.outcomes_readNil_whenALeafReceivesAnOptionalClosureOfTheTypeOnlyIfAvailable`).
-/// - The lazy wrappers and erased instantiators as the loop's builders: a loop of builders the mock root rebinds is a loop
-///   of `Instantiator`s or `SendableInstantiator`s (`ReceivedBuilderLoops`); other draws and the corpora vary the rest.
-/// - A public mock of a `Note` that builds itself again through a `SendableInstantiator` (`notePublicMock` without
-///   `loopThroughPage`): the tool refuses that `Note`'s own public mock ("mock built after records refused (notLaidOut)")
+/// - The lazy wrappers as the loop's builders: a cycle closes only through an instantiator ("Dependency cycles" in the
+///   Manual), and a lazy wrapper is no builder (`ScopeGenerator.isBuilder`), so it makes no loop for the mock root to
+///   rebind.
+/// - A public mock of a `Note` that builds itself again through a `SendableInstantiator` or a `SendableErasedInstantiator`
+///   (`notePublicMock` without `loopThroughPage`): the tool refuses that `Note`'s own public mock ("mock built after records refused (notLaidOut)")
 ///   on the base this fix starts from as with the fix, so the refusal is pre-existing and owned by the records' layout of
 ///   a public mock's world (queued as its own row), not by this fix.
-/// - `Note` in the feature module: a loop's members and its home are in one module, which a mock's world requires of a
-///   loop it rebinds (`ReceivedBuilderLoops`).
 /// - A position inside a fill: no seam is drawn, so no seam fill exists in the shape; the fix is in mock lowering, which a
 ///   seam's own tree does not reach.
 /// - The type's own property versus the tree's: `Folder` building `editorBuilder` itself is that cell, and it is drawn
@@ -101,6 +102,8 @@ enum GraphFuzzerLoopOwnOverridesDraw {
 	enum Wrapper: CaseIterable, Equatable {
 		case instantiator
 		case sendableInstantiator
+		case erasedInstantiator
+		case sendableErasedInstantiator
 
 		func spelling(of type: String) -> String {
 			switch self {
@@ -108,6 +111,41 @@ enum GraphFuzzerLoopOwnOverridesDraw {
 				"Instantiator<\(type)>"
 			case .sendableInstantiator:
 				"SendableInstantiator<\(type)>"
+			case .erasedInstantiator:
+				"ErasedInstantiator<(), \(type)>"
+			case .sendableErasedInstantiator:
+				"SendableErasedInstantiator<(), \(type)>"
+			}
+		}
+
+		/// The attribute of a property that instantiates `type` through this wrapper: an erased instantiator names the type
+		/// it builds.
+		func instantiatedAttribute(of type: String) -> String {
+			switch self {
+			case .instantiator, .sendableInstantiator:
+				"@Instantiated"
+			case .erasedInstantiator, .sendableErasedInstantiator:
+				"@Instantiated(fulfilledByType: \"\(type)\")"
+			}
+		}
+
+		/// Whether the wrapper is `Sendable`, so the types it builds are too.
+		var isSendable: Bool {
+			switch self {
+			case .instantiator, .erasedInstantiator:
+				false
+			case .sendableInstantiator, .sendableErasedInstantiator:
+				true
+			}
+		}
+
+		/// The erased twin of this wrapper.
+		var erased: Wrapper {
+			switch self {
+			case .instantiator, .erasedInstantiator:
+				.erasedInstantiator
+			case .sendableInstantiator, .sendableErasedInstantiator:
+				.sendableErasedInstantiator
 			}
 		}
 	}
@@ -129,8 +167,11 @@ enum GraphFuzzerLoopOwnOverridesDraw {
 		let editorReceivesNoteOnlyIfAvailable: Bool
 		/// Whether `Folder` builds `editorBuilder` itself.
 		let folderBuildsEditor: Bool
-		/// Whether `SpellChecker` is declared in the feature module rather than in the app module.
+		/// Whether `SpellChecker` is declared in the feature module rather than in the app module (always, where the loop is).
 		let spellCheckerInFeatureModule: Bool
+		/// Whether the loop's types (`Note`, `Editor`, `Page`) are declared in the feature module, beneath the app module's
+		/// `Root` and `Folder`.
+		let loopInFeatureModule: Bool
 		/// Which of the six orders `Root` declares its three properties in.
 		let rootOrder: Int
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
@@ -161,23 +202,33 @@ enum GraphFuzzerLoopOwnOverridesDraw {
 
 	static func draw(seed: UInt64) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
-		let wrapper: Wrapper = random.percentChance(70) ? .instantiator : .sendableInstantiator
+		let unerasedWrapper: Wrapper = random.percentChance(70) ? .instantiator : .sendableInstantiator
 		let loopThroughPage = random.percentChance(40)
 		let noteTakesStamp = random.percentChance(40)
-		// A public mock of a `Note` that builds itself again through a `SendableInstantiator` is a cell not drawn.
-		let notePublicMock = random.percentChance(30) && (wrapper == .instantiator || loopThroughPage)
+		// A public mock of a `Note` that builds itself again through a `Sendable` instantiator is a cell not drawn.
+		let notePublicMock = random.percentChance(30) && (unerasedWrapper == .instantiator || loopThroughPage)
+		let rootHoldsFolderThroughInstantiator = random.percentChance(50)
+		let editorReceivesNoteOnlyIfAvailable = random.percentChance(50)
+		let folderBuildsEditor = random.percentChance(20)
+		let spellCheckerInFeatureModule = random.percentChance(50)
+		let rootOrder = random.integer(in: 0...5)
+		let integration: MultiModuleIntegration = random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin
+		// Drawn last, so that the fields above stay what earlier seeds drew.
+		let wrapper = random.percentChance(30) ? unerasedWrapper.erased : unerasedWrapper
+		let loopInFeatureModule = random.percentChance(30)
 		return Draw(
 			seed: seed,
 			wrapper: wrapper,
 			loopThroughPage: loopThroughPage,
 			noteTakesStamp: noteTakesStamp,
 			notePublicMock: notePublicMock,
-			rootHoldsFolderThroughInstantiator: random.percentChance(50),
-			editorReceivesNoteOnlyIfAvailable: random.percentChance(50),
-			folderBuildsEditor: random.percentChance(20),
-			spellCheckerInFeatureModule: random.percentChance(50),
-			rootOrder: random.integer(in: 0...5),
-			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+			rootHoldsFolderThroughInstantiator: rootHoldsFolderThroughInstantiator,
+			editorReceivesNoteOnlyIfAvailable: editorReceivesNoteOnlyIfAvailable,
+			folderBuildsEditor: folderBuildsEditor,
+			spellCheckerInFeatureModule: spellCheckerInFeatureModule || loopInFeatureModule,
+			loopInFeatureModule: loopInFeatureModule,
+			rootOrder: rootOrder,
+			integration: integration,
 		)
 	}
 
@@ -185,17 +236,18 @@ enum GraphFuzzerLoopOwnOverridesDraw {
 	static func modules(of draw: Draw) -> [ModuleFixture] {
 		let prefix = draw.typePrefix
 		let wrapper = draw.wrapper
-		let sendable = wrapper == .sendableInstantiator ? ", Sendable" : ""
+		let sendable = wrapper.isSendable ? ", Sendable" : ""
 		let spellChecker = declaration(of: "SpellChecker", prefix: prefix, members: [], conformances: ", Sendable")
-		var feature = "import SafeDI\n"
-		var app = "import Feature\nimport SafeDI\n\npublic final class \(prefix)Stamp: Sendable {\n    public init() {}\n}\n"
+		var feature = "import SafeDI\n\npublic final class \(prefix)Stamp: Sendable {\n    public init() {}\n}\n"
+		var app = "import Feature\nimport SafeDI\n"
+		var loop = ""
 		if draw.spellCheckerInFeatureModule {
 			feature += "\n" + spellChecker
 		} else {
 			app += "\n" + spellChecker
 		}
-		let noteBuilder = Member(attribute: "@Instantiated", label: "noteBuilder", type: wrapper.spelling(of: "\(prefix)Note"))
-		let editorBuilder = Member(attribute: "@Instantiated", label: "editorBuilder", type: wrapper.spelling(of: "\(prefix)Editor"))
+		let noteBuilder = Member(attribute: wrapper.instantiatedAttribute(of: "\(prefix)Note"), label: "noteBuilder", type: wrapper.spelling(of: "\(prefix)Note"))
+		let editorBuilder = Member(attribute: wrapper.instantiatedAttribute(of: "\(prefix)Editor"), label: "editorBuilder", type: wrapper.spelling(of: "\(prefix)Editor"))
 		let receivedEditorBuilder = Member(attribute: "@Received", label: "editorBuilder", type: wrapper.spelling(of: "\(prefix)Editor"))
 		let folder = draw.rootHoldsFolderThroughInstantiator
 			? Member(attribute: "@Instantiated", label: "folderBuilder", type: "Instantiator<\(prefix)Folder>")
@@ -205,19 +257,24 @@ enum GraphFuzzerLoopOwnOverridesDraw {
 		app += "\n" + declaration(of: "Root", prefix: prefix, members: orders[draw.rootOrder].map { rootMembers[$0] }, macro: "@Instantiable(isRoot: true, generateMock: true)")
 		app += "\n" + declaration(of: "Folder", prefix: prefix, members: [noteBuilder] + (draw.folderBuildsEditor ? [editorBuilder] : []), conformances: sendable)
 		let noteLoop = draw.loopThroughPage
-			? Member(attribute: "@Instantiated", label: "pageBuilder", type: wrapper.spelling(of: "\(prefix)Page"))
+			? Member(attribute: wrapper.instantiatedAttribute(of: "\(prefix)Page"), label: "pageBuilder", type: wrapper.spelling(of: "\(prefix)Page"))
 			: noteBuilder
-		app += "\n" + declaration(of: "Note", prefix: prefix, members: [noteLoop, receivedEditorBuilder], macro: draw.notePublicMock ? "@Instantiable(generateMock: .public)" : "@Instantiable", conformances: sendable, stamp: draw.noteTakesStamp ? "stamp: \(prefix)Stamp = \(prefix)Stamp()" : nil)
+		loop += "\n" + declaration(of: "Note", prefix: prefix, members: [noteLoop, receivedEditorBuilder], macro: draw.notePublicMock ? "@Instantiable(generateMock: .public)" : "@Instantiable", conformances: sendable, stamp: draw.noteTakesStamp ? "stamp: \(prefix)Stamp = \(prefix)Stamp()" : nil)
 		if draw.loopThroughPage {
-			app += "\n" + declaration(of: "Page", prefix: prefix, members: [noteBuilder, receivedEditorBuilder], conformances: sendable)
+			loop += "\n" + declaration(of: "Page", prefix: prefix, members: [noteBuilder, receivedEditorBuilder], conformances: sendable)
 		}
 		let receivedNoteBuilder = draw.editorReceivesNoteOnlyIfAvailable
 			? Member(attribute: "@Received(onlyIfAvailable: true)", label: "noteBuilder", type: wrapper.spelling(of: "\(prefix)Note") + "?")
 			: Member(attribute: "@Received", label: "noteBuilder", type: wrapper.spelling(of: "\(prefix)Note"))
-		app += "\n" + declaration(of: "Editor", prefix: prefix, members: [receivedNoteBuilder, Member(attribute: "@Instantiated", label: "spellChecker", type: "\(prefix)SpellChecker")], conformances: sendable)
+		loop += "\n" + declaration(of: "Editor", prefix: prefix, members: [receivedNoteBuilder, Member(attribute: "@Instantiated", label: "spellChecker", type: "\(prefix)SpellChecker")], conformances: sendable)
+		if draw.loopInFeatureModule {
+			feature += loop
+		} else {
+			app += loop
+		}
 		return [
-			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Feature.swift": feature]),
-			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": app], dependencies: ["Feature"]),
+			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": feature]),
+			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": app], dependencies: ["Feature"]),
 		]
 	}
 
@@ -270,7 +327,7 @@ enum GraphFuzzerLoopOwnOverridesDraw {
 
 /// The judge of a graph of `GraphFuzzerLoopOwnOverridesDraw`, the template's (`GraphFuzzerTemplateOracle`) renamed,
 /// built from the shared oracles alone. The tool generates each module
-/// as Bazel does (`.moduleInfo`); the shared compile check (`verifyModulesCompile`) compiles each module with its
+/// under the graph's drawn integration (`Graph.integration`); the shared compile check (`verifyModulesCompile`) compiles each module with its
 /// generated code, with `-package-name`, `ExistentialAny` enabled and the verifier's warning filter, so that generated
 /// code that does not compile, or draws a warning its fixture does not, fails the graph; and the shared value comparator
 /// (`DifferentialValueOracle.compare(graphs:)`) runs every probe of every graph that compiled in one batch, each a pair of
