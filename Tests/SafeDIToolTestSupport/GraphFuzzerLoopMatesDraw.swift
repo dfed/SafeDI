@@ -1,0 +1,239 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+/// The loop mates draw, built from the template (`GraphFuzzerTemplateDraw`): a loop member reached through a builder of
+/// the loop builds its own copies of the loop's builders and of a value its mate receives.
+///
+/// `Root` builds `Screen`'s and `Panel`'s builders and a `Badge`. `Screen` receives `panelBuilder` and `badge`, and builds
+/// a `Child`, which builds its own `Badge` and `Screen`'s builder again and, in half the graphs, receives `panelBuilder`
+/// too. `Panel` receives `screenBuilder` and `badge`, and builds a `Row`, which builds its own `Badge`, `screenBuilder`
+/// and `panelBuilder`. A `Screen` that `Row`'s `screenBuilder` builds must read `Row`'s `panelBuilder` and `badge`, not
+/// `Root`'s. The line found no statement building that `Screen` in `Row`'s body (it is entered only through `Row`'s
+/// `_received` function), so it laid the `Screen` out in the root's body, where its received functions are the root's:
+/// `Row`'s `Screen` got `Root`'s `Panel` and `Badge`. 2.4.5 declares that `Screen`'s function inside `Row`'s.
+///
+/// The loop's types live in the feature module in half the graphs, and in the app module with `Root` in the rest
+/// (`Badge` always in the feature module). The tool runs as Bazel runs it (`.moduleInfo`) in half the graphs, and as the
+/// SwiftPM plugin does in the rest.
+///
+/// The axes of the shape matrix, each drawn or argued:
+/// - Declaration order: drawn (`rootReversed`, `screenReversed`, `childReversed`, `panelReversed`, `rowReversed`
+///   reverse each type's properties).
+/// - A type reached under two parents: drawn. `Screen` is built by `Root`, by `Child` and by `Row`; `Panel` by `Root`
+///   and by `Row`; `Badge` by `Root`, `Child` and `Row`. Each reads the declarations of the scope it is built in.
+/// - The type's own property versus the tree's: drawn. `Row` builds its own `badge` and `panelBuilder` where the fix's
+///   shape has them, and receives them from above in the rest (`rowBuildsOwnBadge`, `rowBuildsOwnPanelBuilder`).
+/// - Wrapper kinds: drawn. `Panel` holds `Row` in each of the six builder and lazy wrappers (`panelRowWrapper`, each
+///   `Sendable` where the types are); the loop's builders (`screenBuilder`, `panelBuilder`) are plain or erased
+///   (`loopWrapper`, each `Sendable` where the types are). A lazy wrapper on a loop builder is argued: a lazy `Screen`
+///   built inside its own subtree is a cycle of instances that no instantiator closes, which the tool rejects. Every
+///   `Sendable` graph of the fix's shape is refused today ("production root tree (kind notLaidOut)") on the line with
+///   the fix and without it, where 2.4.5 generates it: the tests' `knownIssues`, board cause loopmates-sendable. The
+///   `Sendable` half is drawn so that its fix fails `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds` until it moves
+///   the entries; the fix's shape is judged in its plain half (21 graphs of the floor).
+/// - Receive kinds: required, drawn. A receive only if available, renamed or erased is argued: the fix decides where a
+///   member's function is declared from the call its `_received` function returns (`buildingSite(of:memberSet:)`), and
+///   reads no receive's kind; what a received label resolves to is the function's place, which the drawn receives probe.
+/// - The spelling of the types: plain and `Sendable` (`isSendable`), drawn. Another spelling is argued: the fix reads
+///   statements and call sites, never a type's text.
+/// - Two readers of `panelBuilder` beneath `Screen`: drawn (`childReceivesPanelBuilder`), the neighbour the hand test
+///   `…_whenTwoMatesReceiveTheBuilderItMakesAgain` covers.
+/// - The boundary type itself and beneath it: drawn. Where the loop is in the feature module, `Screen` and `Panel` are
+///   the types `Root` (app) builds across the boundary, and the loop's members are beneath them.
+/// - Inside a fill: argued. The shape declares no seam and no public mock, so no fill exists in it.
+/// - Both integrations: drawn (`integration`), and each fix shape under each (`draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds`).
+///
+/// Cells not drawn, each with its reason:
+/// - Mocks: the shape is production's, and the fix is in the production layout's nesting.
+/// - `Row` built under two labels of one loop member (`Panel` holding `rowBuilder` and `otherRowBuilder`): a known issue,
+///   not the fix's. `Row` then has two building sites, the component is not nested, and each `Row`'s `Screen` reads the
+///   root's `Panel` and `Badge` on the line and on the fix alike; board cause loopmates-two-labels, owned by cycles.
+///
+/// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the
+/// template's oracle (`GraphFuzzerTemplateOracle`), given this draw's graphs and probes, which
+/// `GraphFuzzerLoopOwnerAgainDraw.probePaths(root:propertiesByType:stepsByLabel:declaredLabels:lapLimit:maximumProbeCount:)`
+/// derives: each instance sees the declarations of the scope it is built in, as 2.4.5 builds it.
+enum GraphFuzzerLoopMatesDraw {
+	/// "LoopMate" in ASCII.
+	static let randomSeedMask: UInt64 = 0x4C6F6F704D617465
+
+	/// One seed's draw, before it is spelled as source.
+	struct Draw: Equatable {
+		let seed: UInt64
+		/// Whether the types are `Sendable` and their wrappers `Sendable`.
+		let isSendable: Bool
+		/// Whether each type's properties are in reversed order.
+		let rootReversed: Bool
+		let screenReversed: Bool
+		let childReversed: Bool
+		let panelReversed: Bool
+		let rowReversed: Bool
+		/// Whether the loop's types are declared in the feature module, beside `Badge`, rather than in the app module.
+		let loopInFeatureModule: Bool
+		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
+		let integration: MultiModuleIntegration
+		/// How the loop's builders (`screenBuilder`, `panelBuilder`) are held: plain or erased, each `Sendable` where the
+		/// types are.
+		let loopWrapper: GraphFuzzerTemplateDraw.Wrapper
+		/// How `Panel` holds `Row`: a builder or a lazy wrapper, plain or erased, each `Sendable` where the types are.
+		let panelRowWrapper: GraphFuzzerTemplateDraw.Wrapper
+		/// Whether `Child` receives `panelBuilder` too, a second reader of it beneath `Screen`.
+		let childReceivesPanelBuilder: Bool
+		/// Whether `Row` builds its own `badge`, rather than receiving it.
+		let rowBuildsOwnBadge: Bool
+		/// Whether `Row` builds its own `panelBuilder`, rather than receiving it.
+		let rowBuildsOwnPanelBuilder: Bool
+
+		/// What starts the name of each of the graph's types.
+		var typePrefix: String {
+			"S\(seed)_"
+		}
+
+		/// Whether this is the fix's shape: `Row` builds its own copies of the loop's builders and of `badge`, which the
+		/// `Screen` it builds receives.
+		var isTheFixShape: Bool {
+			rowBuildsOwnBadge && rowBuildsOwnPanelBuilder
+		}
+	}
+
+	static func draw(seed: UInt64) -> Draw {
+		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
+		let isSendable = random.percentChance(50)
+		let rootReversed = random.percentChance(50)
+		let screenReversed = random.percentChance(50)
+		let childReversed = random.percentChance(50)
+		let panelReversed = random.percentChance(50)
+		let rowReversed = random.percentChance(50)
+		let loopInFeatureModule = random.percentChance(50)
+		let integration: MultiModuleIntegration = random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin
+		let builders: [GraphFuzzerTemplateDraw.Wrapper] = isSendable ? [.sendableInstantiator, .sendableErasedInstantiator] : [.instantiator, .erasedInstantiator]
+		let loopWrapper = random.element(of: builders)
+		let panelRowWrapper = random.element(of: builders + (isSendable ? [.sendableLazy] : [.lazy]))
+		let childReceivesPanelBuilder = random.percentChance(50)
+		let rowBuildsOwnBadge = random.percentChance(80)
+		let rowBuildsOwnPanelBuilder = random.percentChance(80)
+		return Draw(
+			seed: seed,
+			isSendable: isSendable,
+			rootReversed: rootReversed,
+			screenReversed: screenReversed,
+			childReversed: childReversed,
+			panelReversed: panelReversed,
+			rowReversed: rowReversed,
+			loopInFeatureModule: loopInFeatureModule,
+			integration: integration,
+			loopWrapper: loopWrapper,
+			panelRowWrapper: panelRowWrapper,
+			childReceivesPanelBuilder: childReceivesPanelBuilder,
+			rowBuildsOwnBadge: rowBuildsOwnBadge,
+			rowBuildsOwnPanelBuilder: rowBuildsOwnPanelBuilder,
+		)
+	}
+
+	/// The modules of `draw`: `Feature`, and `App`, which depends on it, each in a package of its own.
+	static func modules(of draw: Draw) -> [ModuleFixture] {
+		let prefix = draw.typePrefix
+		var feature = "import SafeDI\n\n" + declaration(of: "Badge", prefix: prefix, members: [], isSendable: draw.isSendable)
+		var app = "import Feature\nimport SafeDI\n\n"
+		var loop = ""
+		for (type, members) in properties(of: draw) where type != "Root" && type != "Badge" {
+			loop += "\n" + declaration(of: type, prefix: prefix, members: members, isSendable: draw.isSendable)
+		}
+		if draw.loopInFeatureModule {
+			feature += loop
+		} else {
+			app += loop + "\n"
+		}
+		let rootMembers = properties(of: draw).first { $0.type == "Root" }?.members ?? []
+		app += declaration(of: "Root", prefix: prefix, members: rootMembers, isSendable: false, macro: "@Instantiable(isRoot: true)")
+		return [
+			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": feature]),
+			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": app], dependencies: ["Feature"]),
+		]
+	}
+
+	/// The probes of `draw`'s graph: the nearest-declaration probes from `Root()`, each instance seeing the declarations of
+	/// the scope it is built in, one lap of each loop deep.
+	static func probePaths(of draw: Draw) throws -> [GraphFuzzerTemplateDraw.ProbePath] {
+		var propertiesByType = [String: [GraphFuzzerNearestDeclarationProbes.Property]]()
+		var stepsByLabel = [String: String]()
+		for (type, members) in properties(of: draw) {
+			propertiesByType[draw.typePrefix + type] = members.map(\.property)
+			for member in members {
+				stepsByLabel[member.property.label] = member.step
+			}
+		}
+		return try GraphFuzzerLoopOwnerAgainDraw.probePaths(root: draw.typePrefix + "Root", propertiesByType: propertiesByType, stepsByLabel: stepsByLabel, lapLimit: 1)
+	}
+
+	/// Each type of `draw` with its properties, in declaration order.
+	static func properties(of draw: Draw) -> [(type: String, members: [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty])] {
+		let prefix = draw.typePrefix
+		func property(_ kind: GraphFuzzerNearestDeclarationProbes.Property.Kind, _ name: String, _ type: String, wrapper: GraphFuzzerTemplateDraw.Wrapper = .value) -> GraphFuzzerLoopOwnerAgainDraw.DrawnProperty {
+			GraphFuzzerLoopOwnerAgainDraw.DrawnProperty(
+				property: .init(label: wrapper.label(of: name), type: prefix + type, kind: kind, form: wrapper == .value ? .value : .instantiator),
+				attribute: kind == .instantiated ? wrapper.attribute(building: prefix + type) : "@Received",
+				spelling: wrapper.spelling(of: prefix + type),
+				step: wrapper.step(to: name),
+			)
+		}
+		func ordered(_ members: [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty], reversed isReversed: Bool) -> [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty] {
+			isReversed ? members.reversed() : members
+		}
+		let loop = draw.loopWrapper
+		return [
+			("Root", ordered([
+				property(.instantiated, "screen", "Screen", wrapper: loop),
+				property(.instantiated, "badge", "Badge"),
+				property(.instantiated, "panel", "Panel", wrapper: loop),
+			], reversed: draw.rootReversed)),
+			("Screen", ordered([
+				property(.received, "panel", "Panel", wrapper: loop),
+				property(.received, "badge", "Badge"),
+				property(.instantiated, "child", "Child", wrapper: loop),
+			], reversed: draw.screenReversed)),
+			("Child", ordered([
+				property(.instantiated, "badge", "Badge"),
+				property(.instantiated, "screen", "Screen", wrapper: loop),
+			] + (draw.childReceivesPanelBuilder ? [property(.received, "panel", "Panel", wrapper: loop)] : []), reversed: draw.childReversed)),
+			("Panel", ordered([
+				property(.received, "screen", "Screen", wrapper: loop),
+				property(.instantiated, "row", "Row", wrapper: draw.panelRowWrapper),
+				property(.received, "badge", "Badge"),
+			], reversed: draw.panelReversed)),
+			("Row", ordered([
+				property(draw.rowBuildsOwnBadge ? .instantiated : .received, "badge", "Badge"),
+				property(.instantiated, "screen", "Screen", wrapper: loop),
+				property(draw.rowBuildsOwnPanelBuilder ? .instantiated : .received, "panel", "Panel", wrapper: loop),
+			], reversed: draw.rowReversed)),
+			("Badge", []),
+		]
+	}
+
+	private static func declaration(of type: String, prefix: String, members: [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty], isSendable: Bool, macro: String = "@Instantiable") -> String {
+		let parameters = members.map { "\($0.property.label): \($0.spelling)" }.joined(separator: ", ")
+		var lines = [macro, "public final class \(prefix)\(type): Instantiable\(isSendable ? ", Sendable" : "") {", "    public init(\(parameters)) {"]
+		lines += members.map { "        self.\($0.property.label) = \($0.property.label)" }
+		lines += ["    }", ""]
+		lines += members.map { "    \($0.attribute) public let \($0.property.label): \($0.spelling)" }
+		lines += ["}", ""]
+		return lines.joined(separator: "\n")
+	}
+}
