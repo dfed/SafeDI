@@ -44,10 +44,10 @@
 ///   wrappers in the rest (`panelRowWrapper`, each `Sendable` where the types are); the loop's builders (`screenBuilder`,
 ///   `panelBuilder`) are plain or erased (`loopWrapper`, each `Sendable` where the types are). Every `Sendable` graph of
 ///   the fix's shape is refused today ("production root tree (kind notLaidOut)", "seam own root tree (not laid out)"
-///   beneath a seam, or "seam-world root tree (kind notLaidOut)" in a fill) on the line with the fix and without it, where 2.4.5 generates it: the tests' `knownIssues`, board
-///   cause loopmates-sendable. The `Sendable` half is drawn so that its fix fails
-///   `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds` until it moves the entries; the fix's shape is judged in its plain
-///   half (21 graphs of the floor).
+///   beneath a seam, or "seam-world root tree (kind notLaidOut)" in a fill) on the line with the fix and without it,
+///   where 2.4.5 generates it: the tests' `knownIssues`, board cause loopmates-sendable. The `Sendable` half is drawn so
+///   that its fix fails `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds` until it moves the entries; the fix's shape is
+///   judged in its plain half (21 graphs of the floor).
 /// - A loop builder lazy: argued. A lazy `Screen` built inside its own subtree is a cycle of instances that no
 ///   instantiator closes, which the tool rejects.
 /// - A loop builder's type held by value, where every other holder keeps the builder: argued, a known issue. `Row`

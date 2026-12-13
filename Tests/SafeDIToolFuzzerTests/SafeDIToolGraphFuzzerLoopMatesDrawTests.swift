@@ -245,8 +245,9 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 	// MARK: The fix's own graph
 
 	/// The fix's smallest graph (seed 4's shape with required receives and no prefix): the loop in `App`, `Badge` in
-	/// `Feature`; `Row` builds its own `badge` and its own `panelBuilder`. Its values compared with what release 2.4.5's generated code builds: the
-	/// `Screen` that `Row`'s `screenBuilder` builds, and the `Panel` that `Screen` receives, read `Row`'s `badge`.
+	/// `Feature`; `Row` builds its own `badge` and its own `panelBuilder`. Its values compared with what release 2.4.5's
+	/// generated code builds: the `Screen` that `Row`'s `screenBuilder` builds, and the `Panel` that `Screen` receives, read
+	/// `Row`'s `badge`.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_buildsTheValuesRelease245Builds_whenALoopMateBuildsTheValuesItsLoopReceives() async throws {
