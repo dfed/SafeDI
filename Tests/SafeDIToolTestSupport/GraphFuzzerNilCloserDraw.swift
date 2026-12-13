@@ -84,6 +84,14 @@ import Testing
 ///   rather than instantiated (`Forwarder` receiving `readerBuilder`) is the builder declared above `Forwarder`, so it
 ///   builds `Reader` above the forwarded `hub` and no closer calls `Reader`'s function beneath it: the fix's shape is
 ///   gone. A received closer of `Hub` is the same: the loop is then closed by the declaration above.
+/// - Declaration order: drawn, as the order of `Hub`'s, `Reader`'s and `Forwarder`'s properties (`hubOrder`,
+///   `readerOrder`, `forwarderOrder`), which is the order the closer and the forwarding child's builder meet; the order
+///   of the type declarations in a module, and their files, cannot change a read, and each type in a file of its own or
+///   all in one is drawn.
+/// - A type's instantiator of itself beneath a forwarded label it reads only as `nil` (8533113's shape), where the closer
+///   targets a place of its own rather than a variant of the per-type plan: not drawn by this draw, whose loops close on
+///   `Hub` through `Reader` or `Mate`; it is pinned whole, with its values compared with 2.4.5's, by
+///   `SafeDIToolLoopCloserNilReadTests`' two 8533113 tests (each failing on d2b465b4d's filter, which lacked that case).
 /// - Mocks: the shape is production's and the fix is in the production layout; a mock tree refuses a read of `nil` below
 ///   a declaration of another type of its label ("is hidden in chain"), as 2.4.5 does.
 ///
