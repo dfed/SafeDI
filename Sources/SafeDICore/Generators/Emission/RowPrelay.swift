@@ -77,8 +77,8 @@ struct RowPrelayPlan: TypeKeyVariantPlan {
 
 /// What the module's pass read of a row's body, which a world reads in place of the row's records: the records of the
 /// body's statements and what the walk declares of them (`TypeKeyLayout.declareChildren`), the labels the body reads from
-/// above and those some read requires, and the body's structural key outside any family, as the pass's ids spell it.
-/// Each is the row's own, whatever world reads it.
+/// above, those some read reads a value of and those some read requires, and the body's structural key outside any
+/// family, as the pass's ids spell it. Each is the row's own, whatever world reads it.
 struct RowSkeleton: Sendable {
 	let children: [PlaceRecord]
 	let positionsByLabel: [String: [Int]]
@@ -86,6 +86,8 @@ struct RowSkeleton: Sendable {
 	let declaredFunctions: [String: TypeKeyLayout.DeclaredFunction?]
 	let reads: [String]
 	let requiredReads: Set<String>
+	/// The labels of `reads` some read reads a value of (`TypeKeyLayout.readsOfBody`).
+	let valueReads: Set<String>
 	let structuralKey: String
 	/// The row's class in the pass (`PrelaidRows.classes`).
 	let passClass: Int
@@ -136,6 +138,7 @@ extension TypeKeyBody {
 				declaredFunctions: layout.declaredFunctionsByBody[body] ?? [:],
 				reads: layout.reads[body],
 				requiredReads: layout.requiredReads[body],
+				valueReads: layout.valueReads[body],
 				structuralKey: key.map(String.init).joined(separator: ","),
 				passClass: layout.classByBody[body],
 			)
