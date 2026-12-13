@@ -3741,6 +3741,33 @@ struct SafeDIToolPublicMockEnteredCarriersTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_indexesScopeEnumCasesLinearlyInTheCases_whenManyTypesOnTheCycleCallIntoOneType() async throws {
+		// As above: each `C` adds a case to `B`'s scope enum and two unbound calls whose level is looked up by case. The cases
+		// are indexed once for the seam's mock, never per call, so doubling the `C`s doubles the indexing work, never more.
+		var work = [Int: Int]()
+		for typeCount in [8, 16] {
+			var files = ["public final class Engine {}"]
+			files.append(Self.type(named: "A", attribute: "@Instantiable", properties: [("engine", "Engine"), ("b", "B")]))
+			files.append(Self.type(named: "B", attribute: "@Instantiable", properties: [("a", "Instantiator<A>"), ("two", "Instantiator<Two>")] + (1...typeCount).map { ("c\($0)", "Instantiator<C\($0)>") }))
+			for index in 1...typeCount {
+				files.append(Self.type(named: "C\(index)", attribute: "@Instantiable", properties: [("a", "Instantiator<A>"), ("two", "Instantiator<Two>")]))
+			}
+			files.append(Self.type(named: "Two", attribute: "@Instantiable(generateMock: .public)", properties: [("a", "Instantiator<A>"), ("b", "Instantiator<B>")]))
+			let workTotals = GenerationWorkTotals()
+			let output = try await GenerationWork.$observer.withValue(workTotals.observer) {
+				try await executeSafeDIToolTest(swiftFileContent: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			}
+			#expect(output.generatedFiles?["Two+SafeDIMock.swift"]?.components(separatedBy: "__safeDI_Carrying.entering(").count == 4 * typeCount + 10, "\(typeCount) types beside the cycle")
+			for recorded in workTotals.recorded where recorded.step == .indexingScopeEnumCases {
+				work[typeCount, default: 0] += recorded.elementCount
+			}
+		}
+		#expect(work[8, default: 0] > 0)
+		#expect(Double(work[16, default: 0]) <= 2.25 * Double(work[8, default: 0]), "\(work)")
+	}
+
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_listsConfigurationFieldsInDeclarationOrder_whenThePlaceOfABuilderCarriesItsLevel() async throws {
 		// `Two` declares `b` before `c`, and `B` builds `Two` again, so the call that builds `b` hands the carriers of `Two`'s

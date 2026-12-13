@@ -581,6 +581,9 @@ public struct GenerationWork: Sendable {
 		/// (`NodeRecords.carriedPayloads`): each declaration kind and each parent of a hole once, each body entry's edge bindings,
 		/// each variant once in the worklist with the variants of its type, and each call three times, once per world.
 		case carryingHoleBuildersOnEnteredPlaces
+		/// Indexing each scope enum's cases by name (`SeamHoles.scopeEnumCases(of:)`): each case of each enum of a seam's
+		/// signature, once per seam root, never per call that fills one of its holes.
+		case indexingScopeEnumCases
 		/// Joining to the facts' parameters of each variant's function a cycle closes on the labels today's tree takes that no
 		/// call answers (`NodeRecords`' `joiningLabelsNoCallAnswers(to:of:in:)`): once per variant, through the per-variant
 		/// cache of `cycleParameters(of:)`, each label received only if available that the variant's tree reads from above it.
