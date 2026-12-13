@@ -28,9 +28,10 @@ import Testing
 // oracle can fail. Delete the `TEMPLATE:` comments once filled.
 
 /// The template draw: a value built in a feature module's type, received two levels down through a type of the app module.
-/// `Root` (app) builds `Service` (feature) as `service`, by value or only if available (`Service?`), and `Screen` (app) by
-/// value or through an `Instantiator`; `Screen` builds `Leaf` in one of seven wrappers (`Wrapper`: by value, plain,
-/// `Sendable` and erased instantiators, a `Sendable` erased instantiator, and the two lazy wrappers), and `Leaf` receives
+/// `Root` (app) builds `Service` (feature) as `service`, by value or only if available (`Service?`), and `Screen` (app) in
+/// one of seven wrappers (`Wrapper`: by value, plain, `Sendable` and erased instantiators, a `Sendable` erased
+/// instantiator, and the two lazy wrappers); `Screen` builds `Leaf` in one of the seven too, a `Sendable` one or by value
+/// when `Root`'s wrapper of `Screen` is `Sendable`, which makes `Screen` `Sendable`; and `Leaf` receives
 /// `service` in one of three kinds (`ReceiveKind`: required, required of the optional form, only if available), under its
 /// own label or renamed (`fulfilledByDependencyNamed: "service"`, `currentService`), and, renamed and only if available,
 /// now and then erased to `(any Servicing)?`. `Leaf` lives in the feature module in most graphs and in the app module in
@@ -43,7 +44,15 @@ import Testing
 ///
 /// The axes of the shape matrix, each drawn or argued:
 /// - Declaration order: drawn (`rootDeclaresServiceFirst` puts `service` before or after `screen` in `Root`).
-/// - A type reached under two parents: covered by a test (`Leaf` beneath two parents, below).
+/// - The wrapper the holder holds: `Root`'s of `Screen` and `Screen`'s of `Leaf` are drawn, each in all seven.
+/// - What the receiver holds of the received value: `Leaf` holds `service` itself; a receive of a lazy wrapper or an
+///   instantiator of `Service` would need `Root` to declare that wrapper, another dependency than the instance this
+///   example reads. A fix about the received wrapper draws it as this draw draws the holders' wrappers.
+/// - A position inside a fill: the shape holds no seam and no public mock, so no fill exists in it; a fix in a fill draws
+///   the seam or public mock that makes one.
+/// - A type reached under two parents: covered by a hand-written test under both integrations
+///   (`outcomes_pass_whenALeafIsBuiltBeneathTwoParents`), not drawn: a second parent only adds steps above the read,
+///   which the draw's single path judges.
 /// - The type's own property versus the tree's: `Leaf` only receives `service`. A `Leaf` that builds its own `Service`
 ///   reads that one by the nearest-declaration rule, a different read from the one under test; the optional part below
 ///   judges nearest declarations on its own graph.
@@ -52,22 +61,21 @@ import Testing
 ///   rejected as 2.4.5 rejects it (`outcomes_reject_whenALeafSpellsARequiredReceiveOtherThanItsDeclaration`); a plain
 ///   closure cannot be a stored property of the `Sendable` `Leaf`. An optional closure received only if available is
 ///   another dependency, which reads `nil` as in 2.4.5
-///   (`outcomes_readNil_whenALeafReceivesAnOptionalClosureOfTheTypeOnlyIfAvailable`). `Optional<Service>` received only
+///   (`outcomes_readNil_whenALeafReceivesAnOptionalClosureOfTheTypeOnlyIfAvailable`). Both tests run under both
+///   integrations. `Optional<Service>` received only
 ///   if available is a macro error ("must be optional, spelled with `?`", `FixableInjectableError`), which no tool run
 ///   sees.
 /// - The fixed shape's neighbouring cases: the other receive kinds, the other wrappers, a rename and an erased receive,
 ///   and the read within one module as well as across the boundary are drawn beside the fixed one (`isTheFixShape`).
 ///
 /// Cells not drawn, each with its reason:
-/// - A required receive of `Service?` where `Root` builds `Service` by value: the tool rejects it as not instantiated, as
-///   2.4.5 does.
+/// - A required receive of `Service?` where `Root` builds `Service` by value: an unsupported shape ("Unsupported shapes
+///   get no test or draw", `test-design.md`).
 /// - An erased receive under its own label or not only if available: the macro rejects it.
 /// - Mocks: the shape is production's, and a mock of it reads the same `service`; a fix in mock code draws `generateMock`
 ///   and probes through `mock()` in its own shape.
-/// - `Leaf` beneath two parents (`outcomes_pass_whenALeafIsBuiltBeneathTwoParents`), and `Root` holding `Screen` in the
-///   five wrappers the draw does not give it (`outcomes_pass_whenRootHoldsTheScreenInTheOtherWrappers`): each only adds
-///   steps above the read, which still reads `Root`'s `service`, and each test fails if it reads another; the seven
-///   wrappers are drawn at the read itself.
+/// - A plain or lazy wrapper of `Leaf` beneath a `Sendable` wrapper of `Screen`: `Screen` must then be `Sendable`, which a
+///   stored wrapper that is not `Sendable` cannot be (a Swift error, not a SafeDI input).
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerTemplateOracle`): what each `Leaf` reads follows from the draw alone, as 2.4.5 reads it: the `service`
@@ -85,13 +93,7 @@ enum GraphFuzzerTemplateDraw {
 	// name in ASCII.
 	static let randomSeedMask: UInt64 = 0x54656D706C617465
 
-	/// How `Root` holds `Screen`.
-	enum Form: CaseIterable, Equatable {
-		case value
-		case instantiator
-	}
-
-	/// How `Screen` holds `Leaf`.
+	/// How `Root` holds `Screen`, and how `Screen` holds `Leaf`.
 	// TEMPLATE: Draw every wrapper the fixed code meets, not only the one the defect was found in.
 	enum Wrapper: CaseIterable, Equatable {
 		case value
@@ -102,25 +104,35 @@ enum GraphFuzzerTemplateDraw {
 		case lazy
 		case sendableLazy
 
-		/// The property's label in `Screen`.
-		var label: String {
+		/// The label of a property holding `name` (`leaf`, `screen`) in this wrapper.
+		func label(of name: String) -> String {
 			switch self {
 			case .value:
-				"leaf"
+				name
 			case .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator:
-				"leafBuilder"
+				name + "Builder"
 			case .lazy, .sendableLazy:
-				"lazyLeaf"
+				"lazy" + name.prefix(1).uppercased() + name.dropFirst()
 			}
 		}
 
-		/// The property's attribute in `Screen`: an erased instantiator names the type it builds.
-		func attribute(prefix: String) -> String {
+		/// The property's attribute: an erased instantiator names the type it builds.
+		func attribute(building type: String) -> String {
 			switch self {
 			case .erasedInstantiator, .sendableErasedInstantiator:
-				"@Instantiated(fulfilledByType: \"\(prefix)Leaf\")"
+				"@Instantiated(fulfilledByType: \"\(type)\")"
 			case .value, .instantiator, .sendableInstantiator, .lazy, .sendableLazy:
 				"@Instantiated"
+			}
+		}
+
+		/// Whether the wrapper is `Sendable`, which needs the type it builds, and so what that type holds, to be `Sendable`.
+		var isSendable: Bool {
+			switch self {
+			case .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy:
+				true
+			case .value, .instantiator, .erasedInstantiator, .lazy:
+				false
 			}
 		}
 
@@ -143,15 +155,15 @@ enum GraphFuzzerTemplateDraw {
 			}
 		}
 
-		/// The step a probe takes from the holder to the built instance.
-		var step: String {
+		/// The step a probe takes from the holder to the built instance of `name`.
+		func step(to name: String) -> String {
 			switch self {
 			case .value:
-				".\(label)"
+				".\(label(of: name))"
 			case .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator:
-				".\(label).instantiate()"
+				".\(label(of: name)).instantiate()"
 			case .lazy, .sendableLazy:
-				".\(label).instance"
+				".\(label(of: name)).instance"
 			}
 		}
 	}
@@ -173,7 +185,7 @@ enum GraphFuzzerTemplateDraw {
 		/// Whether `Root` builds `service` only if available, as `Service?`.
 		let rootServiceOnlyIfAvailable: Bool
 		/// How `Root` holds `Screen`.
-		let rootScreenForm: Form
+		let rootScreenWrapper: Wrapper
 		/// How `Screen` holds `Leaf`.
 		let screenLeafWrapper: Wrapper
 		/// How `Leaf` receives `service`.
@@ -227,11 +239,14 @@ enum GraphFuzzerTemplateDraw {
 			random.percentChance(50)
 		}
 		let receiveRenamed = random.percentChance(40)
+		let rootScreenWrapper = random.element(of: Wrapper.allCases)
+		// A `Sendable` wrapper of `Screen` needs `Screen` to be `Sendable`, so what it holds of `Leaf` must be too.
+		let screenLeafWrappers = rootScreenWrapper.isSendable ? Wrapper.allCases.filter { $0 == .value || $0.isSendable } : Wrapper.allCases
 		return Draw(
 			seed: seed,
 			rootServiceOnlyIfAvailable: rootServiceOnlyIfAvailable,
-			rootScreenForm: random.percentChance(50) ? .instantiator : .value,
-			screenLeafWrapper: random.element(of: Wrapper.allCases),
+			rootScreenWrapper: rootScreenWrapper,
+			screenLeafWrapper: random.element(of: screenLeafWrappers),
 			receiveKind: receiveKind,
 			receiveRenamed: receiveRenamed,
 			receiveErased: receiveRenamed && receiveKind == .onlyIfAvailable && random.percentChance(50),
@@ -267,9 +282,9 @@ enum GraphFuzzerTemplateDraw {
 			app += leaf + "\n"
 		}
 		let serviceMember = Member(attribute: draw.rootServiceOnlyIfAvailable ? "@Instantiated(onlyIfAvailable: true)" : "@Instantiated", label: "service", type: providedType)
-		let screenMember = Member(attribute: "@Instantiated", label: draw.rootScreenForm == .value ? "screen" : "screenBuilder", type: draw.rootScreenForm == .value ? "\(prefix)Screen" : "Instantiator<\(prefix)Screen>")
+		let screenMember = Member(attribute: draw.rootScreenWrapper.attribute(building: "\(prefix)Screen"), label: draw.rootScreenWrapper.label(of: "screen"), type: draw.rootScreenWrapper.spelling(of: "\(prefix)Screen"))
 		app += declaration(of: "Root", prefix: prefix, members: draw.rootDeclaresServiceFirst ? [serviceMember, screenMember] : [screenMember, serviceMember], macro: "@Instantiable(isRoot: true)")
-		app += "\n" + declaration(of: "Screen", prefix: prefix, members: [Member(attribute: draw.screenLeafWrapper.attribute(prefix: prefix), label: draw.screenLeafWrapper.label, type: draw.screenLeafWrapper.spelling(of: "\(prefix)Leaf"))])
+		app += "\n" + declaration(of: "Screen", prefix: prefix, members: [Member(attribute: draw.screenLeafWrapper.attribute(building: "\(prefix)Leaf"), label: draw.screenLeafWrapper.label(of: "leaf"), type: draw.screenLeafWrapper.spelling(of: "\(prefix)Leaf"))], conformances: draw.rootScreenWrapper.isSendable ? ", Sendable" : "")
 		return [
 			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": feature]),
 			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": app], dependencies: ["Feature"]),
@@ -285,8 +300,8 @@ enum GraphFuzzerTemplateDraw {
 		let receiveIsOptional = draw.receiveKind != .required
 		let statements = [
 			"let node0 = \(prefix)Root()",
-			"let node1 = node0" + (draw.rootScreenForm == .value ? ".screen" : ".screenBuilder.instantiate()"),
-			"let node2 = node1\(draw.screenLeafWrapper.step)",
+			"let node1 = node0\(draw.rootScreenWrapper.step(to: "screen"))",
+			"let node2 = node1\(draw.screenLeafWrapper.step(to: "leaf"))",
 			receiveIsOptional ? "guard let read = node2.\(draw.receiveLabel) else { return \"nil\" }" : "let read = node2.\(draw.receiveLabel)",
 			draw.rootServiceOnlyIfAvailable ? "guard let provided = node0.service else { return \"other\" }" : "let provided = node0.service",
 			"return (read as AnyObject) === provided ? \"node0.service\" : \"other\"",

@@ -51,8 +51,8 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 				#expect(draws.contains { $0.receiveKind == receiveKind && $0.receiveRenamed == receiveRenamed }, "receive \(receiveKind) renamed \(receiveRenamed)")
 			}
 		}
-		for rootScreenForm in GraphFuzzerTemplateDraw.Form.allCases {
-			#expect(draws.contains { $0.rootScreenForm == rootScreenForm }, "screen \(rootScreenForm)")
+		for rootScreenWrapper in GraphFuzzerTemplateDraw.Wrapper.allCases {
+			#expect(draws.contains { $0.rootScreenWrapper == rootScreenWrapper }, "screen \(rootScreenWrapper)")
 		}
 		// Only if available beneath both forms of `service`, and the erased spelling.
 		#expect(draws.contains { $0.receiveKind == .onlyIfAvailable && $0.rootServiceOnlyIfAvailable })
@@ -270,50 +270,30 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 
 	// MARK: Cells the draw leaves out
 
-	/// `Leaf` beneath two parents (`Root` and `Screen` each build it) reads `Root`'s `service` on both paths, so a second
-	/// parent only adds steps above the read, which the draw's single path already judges.
+	/// `Leaf` beneath two parents (`Root` and `Screen` each build it) reads `Root`'s `service` on both paths, under both
+	/// integrations. It stays a hand-written test rather than a draw: a second parent only adds steps above the read, which
+	/// the draw's single path already judges, and this one graph shows that.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_whenALeafIsBuiltBeneathTwoParents() async throws {
 		let statements = { (steps: String) in
 			"{ () -> String in let node0 = Root(); guard let read = node0\(steps).currentService else { return \"nil\" }; return (read as AnyObject) === node0.service ? \"node0.service\" : \"other\" }()"
 		}
-		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: [GraphFuzzerTemplateOracle.Graph(
-			name: "leaf beneath two parents",
-			modules: [
-				ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": Self.featureSource]),
-				ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": Self.twoParentsAppSource], dependencies: ["Feature"]),
-			],
-			probePaths: [
-				GraphFuzzerTemplateDraw.ProbePath(name: "Root leaf currentService", expression: statements(".leafBuilder.instantiate()"), expected: "node0.service"),
-				GraphFuzzerTemplateDraw.ProbePath(name: "Root screen leaf currentService", expression: statements(".screenBuilder.instantiate().leafBuilder.instantiate()"), expected: "node0.service"),
-			],
-		)])
-		#expect(outcomes == [.passed])
-	}
-
-	/// `Root` holding `Screen` in each wrapper the draw does not give it (the `Sendable`, erased and lazy ones) adds a step
-	/// above the read, which still reads `Root`'s `service`.
-	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func outcomes_pass_whenRootHoldsTheScreenInTheOtherWrappers() async throws {
-		let wrappers: [GraphFuzzerTemplateDraw.Wrapper] = [.sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .lazy, .sendableLazy]
-		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: wrappers.map { wrapper in
-			let step = wrapper.step.replacingOccurrences(of: wrapper.label, with: "screenHolder")
-			return GraphFuzzerTemplateOracle.Graph(
-				name: "Root holds Screen as \(wrapper.spelling(of: "Screen"))",
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: MultiModuleIntegration.allCases.map { integration in
+			GraphFuzzerTemplateOracle.Graph(
+				name: "leaf beneath two parents, \(integration)",
 				modules: [
 					ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": Self.featureSource]),
-					ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": Self.appSource(rootHoldingScreen: wrapper)], dependencies: ["Feature"]),
+					ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": Self.twoParentsAppSource], dependencies: ["Feature"]),
 				],
-				probePaths: [GraphFuzzerTemplateDraw.ProbePath(
-					name: "Root screen leaf currentService",
-					expression: "{ () -> String in let node0 = Root(); guard let read = node0\(step).leafBuilder.instantiate().currentService else { return \"nil\" }; return (read as AnyObject) === node0.service ? \"node0.service\" : \"other\" }()",
-					expected: "node0.service",
-				)],
+				integration: integration,
+				probePaths: [
+					GraphFuzzerTemplateDraw.ProbePath(name: "Root leaf currentService", expression: statements(".leafBuilder.instantiate()"), expected: "node0.service"),
+					GraphFuzzerTemplateDraw.ProbePath(name: "Root screen leaf currentService", expression: statements(".screenBuilder.instantiate().leafBuilder.instantiate()"), expected: "node0.service"),
+				],
 			)
 		})
-		#expect(outcomes == wrappers.map { _ in .passed })
+		#expect(outcomes == MultiModuleIntegration.allCases.map { _ in .passed })
 	}
 
 	/// A required receive spelled other than its declaration's `Service` (a typealias, a module-qualified or a nested name,
@@ -331,15 +311,17 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 			"@Sendable () -> Service",
 			"(Service, Service)",
 		]
-		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: spellings.map { spelling in
+		let cells = MultiModuleIntegration.allCases.flatMap { integration in spellings.map { (integration: integration, spelling: $0) } }
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: cells.map { cell in
 			GraphFuzzerTemplateOracle.Graph(
-				name: "Leaf receives \(spelling)",
-				modules: Self.spellingModules(leafReceiving: spelling, attribute: "@Received"),
+				name: "Leaf receives \(cell.spelling), \(cell.integration)",
+				modules: Self.spellingModules(leafReceiving: cell.spelling, attribute: "@Received"),
+				integration: cell.integration,
 				probePaths: [],
 			)
 		})
-		#expect(outcomes == spellings.map { spelling in
-			.rejected(causeLine: "Feature.swift:24:5: error: @Received property `service: \(spelling)` is not @Instantiated or @Forwarded in chain: Root -> Instantiator<Screen> -> Leaf. Did you mean `service: Service`?")
+		#expect(outcomes == cells.map { cell in
+			.rejected(causeLine: "Feature.swift:24:5: error: @Received property `service: \(cell.spelling)` is not @Instantiated or @Forwarded in chain: Root -> Instantiator<Screen> -> Leaf. Did you mean `service: Service`?")
 		})
 	}
 
@@ -349,16 +331,19 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_readNil_whenALeafReceivesAnOptionalClosureOfTheTypeOnlyIfAvailable() async throws {
-		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: [GraphFuzzerTemplateOracle.Graph(
-			name: "Leaf receives (@Sendable () -> Service)? only if available",
-			modules: Self.spellingModules(leafReceiving: "(@Sendable () -> Service)?", attribute: "@Received(onlyIfAvailable: true)"),
-			probePaths: [GraphFuzzerTemplateDraw.ProbePath(
-				name: "Root screen leaf service",
-				expression: "{ () -> String in Root().screenBuilder.instantiate().leafBuilder.instantiate().service == nil ? \"nil\" : \"other\" }()",
-				expected: "nil",
-			)],
-		)])
-		#expect(outcomes == [.passed])
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: MultiModuleIntegration.allCases.map { integration in
+			GraphFuzzerTemplateOracle.Graph(
+				name: "Leaf receives (@Sendable () -> Service)? only if available, \(integration)",
+				modules: Self.spellingModules(leafReceiving: "(@Sendable () -> Service)?", attribute: "@Received(onlyIfAvailable: true)"),
+				integration: integration,
+				probePaths: [GraphFuzzerTemplateDraw.ProbePath(
+					name: "Root screen leaf service",
+					expression: "{ () -> String in Root().screenBuilder.instantiate().leafBuilder.instantiate().service == nil ? \"nil\" : \"other\" }()",
+					expected: "nil",
+				)],
+			)
+		})
+		#expect(outcomes == MultiModuleIntegration.allCases.map { _ in .passed })
 	}
 
 	private static func spellingModules(leafReceiving type: String, attribute: String) -> [ModuleFixture] {
@@ -394,33 +379,6 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 		    }
 
 		    \(attribute) public let service: \(type)
-		}
-		"""
-	}
-
-	private static func appSource(rootHoldingScreen wrapper: GraphFuzzerTemplateDraw.Wrapper) -> String {
-		"""
-		import Feature
-		import SafeDI
-
-		@Instantiable(isRoot: true)
-		public final class Root: Instantiable {
-		    public init(screenHolder: \(wrapper.spelling(of: "Screen")), service: Service) {
-		        self.screenHolder = screenHolder
-		        self.service = service
-		    }
-
-		    \(wrapper.attribute(prefix: "").replacingOccurrences(of: "\"Leaf\"", with: "\"Screen\"")) public let screenHolder: \(wrapper.spelling(of: "Screen"))
-		    @Instantiated public let service: Service
-		}
-
-		@Instantiable
-		public final class Screen: Instantiable, Sendable {
-		    public init(leafBuilder: SendableInstantiator<Leaf>) {
-		        self.leafBuilder = leafBuilder
-		    }
-
-		    @Instantiated public let leafBuilder: SendableInstantiator<Leaf>
 		}
 		"""
 	}
@@ -705,5 +663,5 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 	private static let judgedSeedFloor = 10
 	// TEMPLATE: The seeds that fail with the fix reverted and pass with it, each named in the pull request.
 	/// The seeds that fail with the fix reverted and pass with it (`outcomes_pass_forTheSeedsThatReFindTheFix`).
-	private static let reFindingSeeds: [UInt64] = [0, 1, 2]
+	private static let reFindingSeeds: [UInt64] = [0, 1, 4]
 }
