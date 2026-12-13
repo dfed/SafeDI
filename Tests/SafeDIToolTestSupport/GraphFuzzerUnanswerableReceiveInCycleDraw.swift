@@ -38,24 +38,44 @@ import Testing
 /// beside `Root` (`loopInFeatureModule`), `Root` declaring `a` first or last (`rootDeclaresAFirst`), the loop's types
 /// declared before or after `Root` (`loopDeclaredFirst`), and the integration that runs the tool.
 ///
+/// The axes drawn: `C`'s read answerable or not (`CReceive`); declaration order (`rootDeclaresAFirst`,
+/// `loopDeclaredFirst`); `C` reached under several parents (beneath `A`, beneath each `B<i>`'s `inner`, and from `Root`'s
+/// `c`: `rootBuildsC`, `secondB`); the builder of the loop (`LoopWrapper`, four); the receive of `a` above the loop, only
+/// if available, required or absent (`BReceive`); the module of the loop, `Root`'s own or the feature module beneath it
+/// (`loopInFeatureModule`); and the integration (`MultiModuleIntegration`, both).
+///
 /// Cells not drawn, each with its reason:
+/// - `Root` holding `a` as a wrapper (`Instantiator<A>`, `ErasedInstantiator`, `LazilyInstantiated<A>`,
+///   `SendableLazilyInstantiated<A>`, or a `Sendable` instantiator) rather than an `A`: a wrapper adds only forms of `A`
+///   to the forms the world declares for `a` (`formsDeclaredByLabel`), and the fix asks only whether a receive's forms
+///   meet that set. `C`'s `Other?` meets no form of `A` whichever wrapper `Root` holds, so its answer is the drawn
+///   cell's, `nil`; which wrapper answers the control's `A?` read is the form table's rule (`OnlyIfAvailableForm`), which
+///   the fix does not change.
+/// - `Root` holding `a` optional (`@Instantiated(onlyIfAvailable: true) let a: A?`) or as a rename of another of its
+///   properties (`@Received(fulfilledByDependencyNamed:ofType:)`): either declares `a` with forms of `A` only, which
+///   `C`'s `Other?` meets no more than an `A`'s, so the drawn cell's answer, as for a wrapper above. A root takes nothing
+///   else from outside (the macro's `isRoot` check), so it receives or forwards no other `a`.
+/// - `C` receiving `a` required (`@Received let a: Other?` or `Other`): nothing provides an `Other` under `a`, so the
+///   receive is unfulfilled and the tool rejects the graph before any layout; and a required read is not the read only
+///   if available the fix answers (`read.channel` optional).
+/// - `C` spelling its read otherwise: a closure, a `@Sendable` closure or an optional closure (`(() -> Other)?`,
+///   `(@Sendable () -> Other)?`), a tuple (`(Other, Other)?`), an existential (`(any P)?`), a nested type
+///   (`Outer.Inner?`), a generic (`Box<Other>?`), a typealias of any of these, or another module's spelling
+///   (`Feature.Other?`). The fix reads the facts' forms of the read (`formsRead(by:)`), the same function for every
+///   spelling, and none of these names a form a declaration of `a` provides, so each takes the drawn cell's answer, `nil`,
+///   as 2.4.5 passes for a read nothing provides. A read only if available is always optional, which the macro requires.
 /// - A lazy wrapper around the loop: `LazilyInstantiated` builds its instance once, so it closes no loop of builders,
 ///   and a loop of values is rejected as a cycle (`SafeDIToolCycleTests`).
 /// - A mock root: a mock root hands its tree its own value of every read from above (`rootHandsValues`), so the facts
 ///   take none of the caller's answer, and the fix leaves mock worlds alone; the mock of `Root` is not generated here.
-/// - A seam or a fill: a fill's field is a declaration only its own call sees, so its labels are left out of the fix,
-///   and this shape has no seam.
-/// - `Root` declaring `a` as an optional (`a: A?`), or `C` spelling its read with a module prefix or an existential
-///   (`Module.Other?`, `(any P)?`): the fix reads forms, not spellings, so each is the same cell as the drawn one; the
-///   draw keeps one spelling so that each probe's expected value stays one of three.
-/// - A type other than `Root` above the loop declaring `a` (instantiating, forwarding or renaming into it): the line and
-///   this fix still refuse it where 2.4.5 passes `nil`, a cause of its own with its own queue row; a draw of it would only
-///   show the refusal.
-///
-/// Every other axis is drawn: declaration order (`rootDeclaresAFirst`, `loopDeclaredFirst`), two parents and more (`C`
-/// built beneath `A`, beneath each `B<i>`'s `inner`, and from `Root`'s `c`: `rootBuildsC`, `secondB`), the wrapper of the
-/// loop (`LoopWrapper`, four), the receive above the loop (`BReceive`, three), the module of the loop
-/// (`loopInFeatureModule`), and the integration.
+/// - The loop inside a fill: a fill's field is a declaration only its own call sees, so the fix leaves fill fields' labels
+///   out (`fillFields`). A seam whose handed `a` is the world's declaration is the hand test
+///   `generate_passesTheHandedValueToEveryC_whenSeamIsHandedTheLabelThatASiblingDeclaresAsAnotherType`.
+/// - A type other than `Root` above the loop declaring `a` (instantiating, forwarding or renaming into it), which also
+///   covers a type reached under two parents of which only one, not the root, provides the label, and `a` declared
+///   again inside the loop by `A`: the line and this fix still refuse it where 2.4.5 passes `nil`, a cause of its own with
+///   its own queue row; a draw of it would only show the refusal. `C` instantiating `a` itself makes it `C`'s own
+///   property, which reads nothing from above.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerUnanswerableReceiveInCycleOracle`).
