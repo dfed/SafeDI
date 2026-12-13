@@ -1042,18 +1042,13 @@ extension TypeKeyLayout {
 			// a wrapper of the instance where the parameter takes a wrapper of its optional, as a seam's deferred parameter
 			// beside a cycle parameter the path key types as a wrapper of an optional.
 			guard parameterType.unwrapped.lazilyInstantiatedInstanceType == declaredType, !declaredType.isOptional else {
-				guard let instanceType = declaredType.unwrapped.lazilyInstantiatedInstanceType else {
+				guard !declaredType.isOptional, let instanceType = declaredType.lazilyInstantiatedInstanceType else {
 					// An optional instance, as an only-if-available declaration holds, handed the optional wrapper a cycle function
 					// takes for an only-if-available read is mapped into the wrapper, so that the function reads its instance
 					// where it is first read.
 					return declaredType.isOptional && parameterType.isOptional && parameterType.unwrapped.lazilyInstantiatedInstanceType == declaredType.unwrapped
 						? ArgumentSource.optionalWrapper(of: .binding(label: label), wrapperType: parameterType.unwrapped).spelled
 						: nil
-				}
-				guard !declaredType.isOptional else {
-					// An optional wrapper, which a cycle function takes for an only-if-available read (`wrapperPassed`), hands
-					// a parameter of its optional instance that a text place reads its instance through the optional.
-					return parameterType.isOptional && parameterType.unwrapped == instanceType ? "\(label)?.\(Dependency.lazilyInstantiatedInstancePropertyName)" : nil
 				}
 				let instance = "\(label).\(Dependency.lazilyInstantiatedInstancePropertyName)"
 				if instanceType == parameterType || instanceType == parameterType.unwrapped {
