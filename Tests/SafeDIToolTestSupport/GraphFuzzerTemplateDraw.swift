@@ -314,13 +314,16 @@ enum GraphFuzzerTemplateOracle {
 		case generatedCodeDrawsWarning(causeLine: String)
 		case probesDoNotRun(causeLine: String)
 		case readsOtherValues(causeLine: String)
+		/// The graph compiled and has no probe, so nothing judged what it builds: it neither passes nor counts toward a
+		/// judged floor, and one such graph does not stop the rest of a draw.
+		case noProbes
 
 		/// Whether the oracle compared what the graph builds with the draw.
 		var isJudged: Bool {
 			switch self {
 			case .passed, .readsOtherValues:
 				true
-			case .valuesNotJudged, .rejected, .generatedCodeDoesNotCompile, .generatedCodeDrawsWarning, .probesDoNotRun:
+			case .valuesNotJudged, .rejected, .generatedCodeDoesNotCompile, .generatedCodeDrawsWarning, .probesDoNotRun, .noProbes:
 				false
 			}
 		}
@@ -384,6 +387,11 @@ enum GraphFuzzerTemplateOracle {
 			}
 		}
 		compiled.sort { $0.index < $1.index }
+		// A graph with no probe compiled, and nothing compares what it builds.
+		for graph in compiled where graphs[graph.index].probePaths.isEmpty {
+			outcomes[graph.index] = .noProbes
+		}
+		compiled.removeAll { graphs[$0.index].probePaths.isEmpty }
 		let valueGraphs = compiled.map { graph in
 			DifferentialValueGraph(
 				name: graphs[graph.index].name,

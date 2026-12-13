@@ -127,6 +127,18 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 		}
 	}
 
+	/// A graph with no probe is not judged: it does not pass and does not count toward the judged floor, and the graphs
+	/// beside it are judged as usual.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_sayNoProbes_whenAGraphHasNoProbe() async throws {
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: Self.reFindingSeeds.map(GraphFuzzerTemplateDraw.draw(seed:))) { draw in
+			draw.seed == Self.reFindingSeeds[0] ? [] : GraphFuzzerTemplateDraw.probePaths(of: draw)
+		}
+		#expect(outcomes == [.noProbes] + Self.reFindingSeeds.dropFirst().map { _ in .passed })
+		#expect(!GraphFuzzerTemplateOracle.Outcome.noProbes.isJudged)
+	}
+
 	/// The oracle fails a graph whose generated code does not compile, so a pass means the code was compiled.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles generated code, which happens only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
