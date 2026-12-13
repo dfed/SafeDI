@@ -51,10 +51,16 @@ import Testing
 /// - `Reader`'s receive of `hub` of the type the forwarded label has (`Hub?`): it is then a real value of `Forwarder`'s
 ///   `hub`, not a read of `nil`, so the closer hands it on rightly; the fix is about a label read only as `nil`.
 /// - `Reader`'s receive required, or of `Reader` without the optional: nothing declares a `Reader` named `hub`, so the tool
-///   rejects it as not instantiated, as 2.4.5 does.
-/// - A lazy wrapper inside the loop (`LazilyInstantiated<Reader>` and the like): it builds one instance and calls the
-///   same function, and the closer filter (`escapingReadsOfBody`) does not look at the wrapper; `Root`'s lazy `Hub` is
-///   drawn. `Forwarder` cannot be built lazily: it forwards `hub` (`instantiableHasForwardedProperty`).
+///   rejects it as not instantiated.
+/// - A lazy wrapper inside the loop (`LazilyInstantiated<Reader>` and the like, on any of the loop's builders or as the
+///   closer): it wraps the same function, and the closer filter (`escapingReadsOfBody`) reads no wrapper. Whatever
+///   wrapper splits a target's variant, the target takes one of `isPassed`'s two branches: a variant body, drawn here by
+///   the plain and erased builders of `Reader`, or a place of its own, which the hand tests of
+///   `SafeDIToolLoopCloserNilReadTests` cover. `Root`'s lazy `Hub` is drawn. `Forwarder` cannot be built lazily: it
+///   forwards `hub` (`instantiableHasForwardedProperty`).
+/// - An owner declaring a value `@Instantiated(onlyIfAvailable: true)` (as `Root`'s `hub: Hub?`): the filter compares
+///   the value `lookUp` finds and the labels a function reads as values, never the kind of declaration, so the attribute
+///   reaches it only as the declaration `lookUp` returns, as the drawn plain declarations do.
 /// - `Reader`'s builder of `Forwarder` erased: an erased builder of a type that forwards a value takes it as the erased
 ///   instantiator's argument, the same call as the plain one, and erasure is drawn on the five other builders.
 /// - A plain builder in a `Sendable` type: a `Sendable` type cannot hold a builder that is not `Sendable` (a Swift error,
@@ -143,7 +149,7 @@ import Testing
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`; the comparator's compile and probe stages, and its infrastructure errors,
 ///   by `DifferentialValueComparatorTests`.
 /// - Mocks: the shape is production's and the fix is in the production layout; a mock tree refuses a read of `nil` below
-///   a declaration of another type of its label ("is hidden in chain"), as 2.4.5 does.
+///   a declaration of another type of its label ("is hidden in chain").
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the
 /// template's oracle (`GraphFuzzerTemplateOracle`), given this draw's graphs and probes: what each probe reads follows
@@ -236,8 +242,8 @@ enum GraphFuzzerNilCloserDraw {
 		}
 
 		/// Whether this is the shape of the fix: `Hub` and `Forwarder` build `Reader` through different wrappers (one plain,
-		/// one erased). Every seed of the floor the line refuses is of this shape
-		/// (`draw_drawsTheFixsShape_inEverySeedTheLineRefuses`).
+		/// one erased). The floor's seeds recorded as refused with the closer filter reverted are of this shape
+		/// (`draw_drawsTheFixsShape_inExactlyTheSeedsRecordedAsRefusedWithTheFixRevertedAndSeedThirteen`).
 		var isTheFixShape: Bool {
 			hubReaderWrapper != forwarderReaderWrapper
 		}
@@ -270,6 +276,7 @@ enum GraphFuzzerNilCloserDraw {
 	}
 
 	/// `draw`'s graph as the template's oracle judges it.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	static func graph(of draw: Draw, probePaths: [ProbePath]) -> GraphFuzzerTemplateOracle.Graph {
 		GraphFuzzerTemplateOracle.Graph(name: "nil closer seed \(draw.seed)", modules: modules(of: draw), integration: draw.integration, probePaths: probePaths)
 	}
