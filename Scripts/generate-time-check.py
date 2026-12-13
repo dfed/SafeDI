@@ -1802,6 +1802,26 @@ def shape_mock_roots_over_lazy_alias_cycle(roots, rows=8):
 
 
 
+def shape_lazy_alias_cycle_of_labels(labels):
+    """One module: LAC's cycle with one row that reads `labels` more labels. `Root` (with a generated mock) builds `Screen`,
+    `store`, a `LazilyInstantiated<Store>` that is not `Sendable`, and each `valueI`; `Store`, an actor, builds each `valueI`
+    again and `Screen` lazily, so the lazy cycle is built two ways and each value is declared between `Screen`'s function
+    and the call that closes on it. `Screen` builds `Row` through a `SendableInstantiator`; `Row`, an actor, receives `store`
+    under the name `alias`, only if available, and every `valueI`, and builds `Cell`, which builds the store lazily. `labels`
+    is the number of labels one type reads across the cycle: each function's parameters, the lookups of a label among them
+    and the scan of the labels a class hands to its `@Sendable` calls follow it."""
+    values = [("@Instantiated", f"value{label:03d}", f"Value{label:03d}") for label in range(labels)]
+    source = "import SafeDI\n\n" + declaration("@Instantiable(isRoot: true, generateMock: true)", "Root", [("@Instantiated", "screen", "Screen"), ("@Instantiated", "store", "LazilyInstantiated<Store>")] + values)
+    source += declaration("@Instantiable", "Store", values + [("@Instantiated", "screen", "LazilyInstantiated<Screen>")]).replace("public final class Store:", "public actor Store:")
+    source += declaration("@Instantiable", "Screen", [("@Instantiated", "rowBuilder", "SendableInstantiator<Row>")])
+    source += declaration("@Instantiable", "Cell", [("@Instantiated", "store", "LazilyInstantiated<Store>")])
+    for label in range(labels):
+        source += declaration("@Instantiable", f"Value{label:03d}", []).replace(f"public final class Value{label:03d}: Instantiable", f"public final class Value{label:03d}: Instantiable, Sendable")
+    alias = ('@Received(fulfilledByDependencyNamed: "store", ofType: Store.self, onlyIfAvailable: true)', "alias", "Store?")
+    source += declaration("@Instantiable", "Row", [alias] + [("@Received", f"value{label:03d}", f"Value{label:03d}") for label in range(labels)] + [("@Instantiated", "cell", "Cell")]).replace("public final class Row:", "public actor Row:")
+    return [("Feature", [], source)]
+
+
 # The growth rows ("Growth" in the header): name -> (the shape at a number of layers, the smaller number of layers,
 # the limits that differ from `--growth-limit`, by measure: "time", "memory", "size" or "code"). A row with limits of
 # its own is a shape whose growth is known and not yet removed: each is what the shape measured, with room for noise,
@@ -1826,6 +1846,10 @@ GROWTH_ROWS = {
     # LMR: mock roots over LAC's cycle, each mock root's world holding the cycle. The mock roots double; each world's fold
     # over its calls built in `@Sendable` functions reads its own walk, so the work grows with them and no faster.
     "LMR-mock-roots-over-lazy-alias-cycle": (lambda roots: shape_mock_roots_over_lazy_alias_cycle(roots), (40, 80), {}),
+    # LAL: LAC's cycle with one row that reads many values declared between, besides the store. The labels one type reads double;
+    # each function's parameters, the lookups of a label among them and a class's scan of the labels it hands to its
+    # `@Sendable` calls grow with them and no faster.
+    "LAL-lazy-alias-cycle-of-labels": (lambda labels: shape_lazy_alias_cycle_of_labels(labels), (20, 40), {}),
     "P-seam-hole-at-every-screen": (lambda layers: shape_p(layers), 6, {"time": 13.0, "memory": 5.5, "size": 12.5}),
     "L-label-declared-again": (lambda layers: shape_l(layers), 9, {}),
     "K-mock-at-every-screen": (lambda layers: shape_k(layers), 6, {"time": 6.5, "code": 10.5}),
