@@ -41,8 +41,11 @@ import Testing
 /// The axes drawn: `C`'s read answerable or not (`CReceive`); declaration order (`rootDeclaresAFirst`,
 /// `loopDeclaredFirst`); `C` reached under several parents (beneath `A`, beneath each `B<i>`'s `inner`, and from `Root`'s
 /// `c`: `rootBuildsC`, `secondB`); the builder of the loop (`LoopWrapper`, four); the receive of `a` above the loop, only
-/// if available, required or absent (`BReceive`); the module of the loop, `Root`'s own or the feature module beneath it
-/// (`loopInFeatureModule`); and the integration (`MultiModuleIntegration`, both).
+/// if available, required or absent (`BReceive`); the type declaring `a` above the loop, `Root`, a `Holder` beneath it
+/// instantiating it or renaming `Root`'s `x` into it, or a `Holder` beside a `Sibling` that declares none, both building
+/// the `Middle` that holds the loop, so `Middle` is reached under two parents of which only one provides `a` (`Declarer`;
+/// `rootDeclaresAFirst` orders the declarer's own properties); the module of the loop, `Root`'s own or the feature module
+/// beneath it (`loopInFeatureModule`); and the integration (`MultiModuleIntegration`, both).
 ///
 /// Cells not drawn, each with its reason:
 /// - `Root` holding `a` as a wrapper (`Instantiator<A>`, `ErasedInstantiator`, `LazilyInstantiated<A>`,
@@ -71,11 +74,23 @@ import Testing
 /// - The loop inside a fill: a fill's field is a declaration only its own call sees, so the fix leaves fill fields' labels
 ///   out (`fillFields`). A seam whose handed `a` is the world's declaration is the hand test
 ///   `generate_passesTheHandedValueToEveryC_whenSeamIsHandedTheLabelThatASiblingDeclaresAsAnotherType`.
-/// - A type other than `Root` above the loop declaring `a` (instantiating, forwarding or renaming into it), which also
-///   covers a type reached under two parents of which only one, not the root, provides the label, and `a` declared
-///   again inside the loop by `A`: the line and this fix still refuse it where 2.4.5 passes `nil`, a cause of its own with
-///   its own queue row; a draw of it would only show the refusal. `C` instantiating `a` itself makes it `C`'s own
-///   property, which reads nothing from above.
+/// - `a` declared again inside the loop by `A` (as a `Marker` or an `Other`): the tool accepts it, before the fix and
+///   after, with the same code, so the fix does not reach it. `C` instantiating `a` itself makes it `C`'s own property,
+///   which reads nothing from above.
+/// - A type other than `Root` above the loop declaring `a` as another type (a `Marker`) or forwarding it: the line and
+///   this fix both refuse the root where 2.4.5 passes `nil` to every `C`, a cause of its own with its own queue row
+///   (lbB6-holder-declares-other-type-or-forwards); a draw of it would only show the refusal. A type declaring `a` by
+///   instantiating it, by renaming another property into it, or under two parents of which only it provides `a` is drawn
+///   (`Declarer`).
+/// - `Root` spelling `a` otherwise: `any P` fulfilled by `A`, a typealias, a nested or generic type, or another
+///   module's spelling. Each provides forms of what it spells, none an `Other`, so `C`'s read meets none and takes the
+///   drawn cell's answer, `nil` (probed for `any P`); which spelling answers `B<i>`'s `A?` is the form table's rule,
+///   which the fix does not change. A closure, a `@Sendable` closure or a tuple (and an optional of one) is no type an
+///   `@Instantiable` declaration fulfills, so the tool rejects `Root` (probed for `() -> A` and `(A, A)`).
+/// - `C` reading `a` through a wrapper (`Instantiator<Other>?`): the fix reads its forms with the same
+///   `formsRead(by:)`, which meet no form of `A`, so it takes the drawn cell's answer, `nil` (probed).
+/// - `B<i>` receiving `a` required as an `A?` (`@Received let a: A?`): a required optional receive only `Root`'s `A`
+///   fulfills is unsupported (`test-design.md`, "Unsupported shapes get no test or draw"), so no draw keeps it.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerUnanswerableReceiveInCycleOracle`).
@@ -132,6 +147,20 @@ enum GraphFuzzerUnanswerableReceiveInCycleDraw {
 		case absent
 	}
 
+	/// Which type declares `a` above the loop, and how.
+	enum Declarer: CaseIterable, Equatable {
+		/// `Root` instantiates `a`.
+		case root
+		/// `Holder`, which `Root` instantiates, instantiates `a` and holds the members `Root` holds otherwise.
+		case holder
+		/// `Root` instantiates `x: A`, and `Holder` receives it renamed as `a`
+		/// (`@Received(fulfilledByDependencyNamed: "x", ofType:)`).
+		case holderRenaming
+		/// `Holder` instantiates `a` and `middle: Middle`, which holds the members; `Sibling`, which declares no `a`, builds
+		/// `middle: Middle` too, so `Middle` is reached under two parents of which only one provides `a`.
+		case holderBesideSibling
+	}
+
 	/// One seed's draw, before it is spelled as source.
 	struct Draw: Equatable {
 		let seed: UInt64
@@ -150,6 +179,9 @@ enum GraphFuzzerUnanswerableReceiveInCycleDraw {
 		let loopDeclaredFirst: Bool
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
+		/// Which type declares `a` above the loop. Never `holderBesideSibling` where each `B<i>` receives `a` required,
+		/// which `Sibling`'s `Middle` cannot answer.
+		let declarer: Declarer
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -177,18 +209,23 @@ enum GraphFuzzerUnanswerableReceiveInCycleDraw {
 
 	static func draw(seed: UInt64) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
+		let loopWrapper = random.element(of: LoopWrapper.allCases)
+		// The fix's case in three graphs in five of each choice, so the floor's seeds hold it often.
+		let cReceive: CReceive = random.percentChance(75) ? .unanswerable : .answerable
+		let bReceive: BReceive = random.percentChance(70) ? .onlyIfAvailable : random.element(of: [.required, .absent])
 		return Draw(
 			seed: seed,
-			loopWrapper: random.element(of: LoopWrapper.allCases),
-			// The fix's case in three graphs in five of each choice, so the floor's seeds hold it often.
-			cReceive: random.percentChance(75) ? .unanswerable : .answerable,
-			bReceive: random.percentChance(70) ? .onlyIfAvailable : random.element(of: [.required, .absent]),
+			loopWrapper: loopWrapper,
+			cReceive: cReceive,
+			bReceive: bReceive,
 			rootBuildsC: random.percentChance(60),
 			secondB: random.percentChance(50),
 			loopInFeatureModule: random.percentChance(50),
 			rootDeclaresAFirst: random.percentChance(50),
 			loopDeclaredFirst: random.percentChance(50),
 			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+			// Drawn last, so that each earlier choice of a seed is the one it drew before this choice was added.
+			declarer: random.element(of: bReceive == .required ? [Declarer.root, .holder, .holderRenaming] : Declarer.allCases),
 		)
 	}
 
@@ -219,7 +256,32 @@ enum GraphFuzzerUnanswerableReceiveInCycleDraw {
 		let aMember = Member(attribute: "@Instantiated", label: "a", type: "\(prefix)A")
 		let otherMembers = (draw.rootBuildsC ? [Member(attribute: "@Instantiated", label: "c", type: "\(prefix)C")] : [])
 			+ (0..<draw.bCount).map { Member(attribute: "@Instantiated", label: "b\($0)", type: "\(prefix)B\($0)") }
-		let root = declaration(of: "Root", prefix: prefix, members: draw.rootDeclaresAFirst ? [aMember] + otherMembers : otherMembers + [aMember], macro: "@Instantiable(isRoot: true)")
+		func inOrder(_ first: Member, _ others: [Member]) -> [Member] {
+			draw.rootDeclaresAFirst ? [first] + others : others + [first]
+		}
+		let holderMember = Member(attribute: "@Instantiated", label: "holder", type: "\(prefix)Holder")
+		let rootMacro = "@Instantiable(isRoot: true)"
+		let root: String = switch draw.declarer {
+		case .root:
+			declaration(of: "Root", prefix: prefix, members: inOrder(aMember, otherMembers), macro: rootMacro)
+		case .holder:
+			[
+				declaration(of: "Root", prefix: prefix, members: [holderMember], macro: rootMacro),
+				declaration(of: "Holder", prefix: prefix, members: inOrder(aMember, otherMembers)),
+			].joined(separator: "\n")
+		case .holderRenaming:
+			[
+				declaration(of: "Root", prefix: prefix, members: inOrder(Member(attribute: "@Instantiated", label: "x", type: "\(prefix)A"), [holderMember]), macro: rootMacro),
+				declaration(of: "Holder", prefix: prefix, members: inOrder(Member(attribute: "@Received(fulfilledByDependencyNamed: \"x\", ofType: \(prefix)A.self)", label: "a", type: "\(prefix)A"), otherMembers)),
+			].joined(separator: "\n")
+		case .holderBesideSibling:
+			[
+				declaration(of: "Root", prefix: prefix, members: [holderMember, Member(attribute: "@Instantiated", label: "sibling", type: "\(prefix)Sibling")], macro: rootMacro),
+				declaration(of: "Holder", prefix: prefix, members: inOrder(aMember, [Member(attribute: "@Instantiated", label: "middle", type: "\(prefix)Middle")])),
+				declaration(of: "Sibling", prefix: prefix, members: [Member(attribute: "@Instantiated", label: "middle", type: "\(prefix)Middle")]),
+				declaration(of: "Middle", prefix: prefix, members: otherMembers),
+			].joined(separator: "\n")
+		}
 		// `Marking` is there for the check that the compile fails a warning, which spells it without `any`.
 		var feature = "import SafeDI\n\npublic protocol \(prefix)Marking: AnyObject, Sendable {}\n\n"
 		var app = "import Feature\nimport SafeDI\n\n"
@@ -239,34 +301,53 @@ enum GraphFuzzerUnanswerableReceiveInCycleDraw {
 	/// identity: `node0.a` for `Root`'s `a`, `nil`, or another.
 	static func probePaths(of draw: Draw) -> [ProbePath] {
 		let prefix = draw.typePrefix
-		// Beneath `Root`'s `a`, the declaration being built answers a read only if available none, so 2.4.5 passes `nil`
-		// there whatever `C` reads it as; elsewhere `Root`'s `a` answers it where its form is read.
-		let cExpected = draw.cReceive == .unanswerable ? "nil" : "node0.a"
+		// The declaration of `a` each probe compares with, and the path to the type holding `c` and the `B`s beneath it.
+		let declaration = draw.declarer == .root ? "node0.a" : "node0.holder.a"
 		func probe(named name: String, reading read: String, isOptional: Bool, expected: String) -> ProbePath {
 			let statements = [
 				"let node0 = \(prefix)Root()",
 				isOptional ? "guard let read = \(read) else { return \"nil\" }" : "let read = \(read)",
-				"return (read as AnyObject) === node0.a ? \"node0.a\" : \"other\"",
+				"return (read as AnyObject) === \(declaration) ? \"\(declaration)\" : \"other\"",
 			]
 			return ProbePath(name: name, expression: "{ () -> String in " + statements.joined(separator: "; ") + " }()", expected: expected)
 		}
+		// Beneath the declaration of `a` being built, nothing answers a read only if available of `a`, so 2.4.5 passes
+		// `nil` there whatever `C` reads it as; beneath `Root`'s `x`, which `Holder` renames, no `a` is declared at all.
+		let built = draw.declarer == .holderRenaming ? "node0.x" : declaration
+		let builtName = built.split(separator: ".").dropFirst().joined(separator: " ")
 		var probes = [
-			probe(named: "Root a cBuilder a", reading: "node0.a.cBuilder.instantiate().a", isOptional: true, expected: "nil"),
-			probe(named: "Root a cBuilder aBuilder cBuilder a", reading: "node0.a.cBuilder.instantiate().aBuilder.instantiate().cBuilder.instantiate().a", isOptional: true, expected: "nil"),
+			probe(named: "Root \(builtName) cBuilder a", reading: "\(built).cBuilder.instantiate().a", isOptional: true, expected: "nil"),
+			probe(named: "Root \(builtName) cBuilder aBuilder cBuilder a", reading: "\(built).cBuilder.instantiate().aBuilder.instantiate().cBuilder.instantiate().a", isOptional: true, expected: "nil"),
 		]
-		if draw.rootBuildsC {
-			probes.append(probe(named: "Root c a", reading: "node0.c.a", isOptional: true, expected: cExpected))
-			probes.append(probe(named: "Root c aBuilder cBuilder a", reading: "node0.c.aBuilder.instantiate().cBuilder.instantiate().a", isOptional: true, expected: cExpected))
+		// Each type holding `c` and the `B`s, with whether `a` is declared above it.
+		let holders: [(path: String, isBeneathDeclaration: Bool)] = switch draw.declarer {
+		case .root:
+			[("node0", true)]
+		case .holder, .holderRenaming:
+			[("node0.holder", true)]
+		case .holderBesideSibling:
+			[("node0.holder.middle", true), ("node0.sibling.middle", false)]
 		}
-		for index in 0..<draw.bCount {
-			probes.append(probe(named: "Root b\(index) inner cBuilder a", reading: "node0.b\(index).inner.cBuilder.instantiate().a", isOptional: true, expected: cExpected))
-			switch draw.bReceive {
-			case .onlyIfAvailable:
-				probes.append(probe(named: "Root b\(index) a", reading: "node0.b\(index).a", isOptional: true, expected: "node0.a"))
-			case .required:
-				probes.append(probe(named: "Root b\(index) a", reading: "node0.b\(index).a", isOptional: false, expected: "node0.a"))
-			case .absent:
-				break
+		for (path, isBeneathDeclaration) in holders {
+			let name = path.split(separator: ".").dropFirst().map { " \($0)" }.joined()
+			// Elsewhere the declaration answers each read of its form where it is declared above, and nothing answers a read
+			// of another form.
+			let answer = isBeneathDeclaration ? declaration : "nil"
+			let cExpected = draw.cReceive == .unanswerable ? "nil" : answer
+			if draw.rootBuildsC {
+				probes.append(probe(named: "Root\(name) c a", reading: "\(path).c.a", isOptional: true, expected: cExpected))
+				probes.append(probe(named: "Root\(name) c aBuilder cBuilder a", reading: "\(path).c.aBuilder.instantiate().cBuilder.instantiate().a", isOptional: true, expected: cExpected))
+			}
+			for index in 0..<draw.bCount {
+				probes.append(probe(named: "Root\(name) b\(index) inner cBuilder a", reading: "\(path).b\(index).inner.cBuilder.instantiate().a", isOptional: true, expected: cExpected))
+				switch draw.bReceive {
+				case .onlyIfAvailable:
+					probes.append(probe(named: "Root\(name) b\(index) a", reading: "\(path).b\(index).a", isOptional: true, expected: answer))
+				case .required:
+					probes.append(probe(named: "Root\(name) b\(index) a", reading: "\(path).b\(index).a", isOptional: false, expected: answer))
+				case .absent:
+					break
+				}
 			}
 		}
 		return probes

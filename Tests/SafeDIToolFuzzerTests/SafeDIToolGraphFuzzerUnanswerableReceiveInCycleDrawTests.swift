@@ -50,6 +50,10 @@ struct SafeDIToolGraphFuzzerUnanswerableReceiveInCycleDrawTests {
 		for integration in MultiModuleIntegration.allCases {
 			#expect(draws.contains { $0.isTheFixShape && $0.integration == integration }, "fix shape, integration \(integration)")
 		}
+		for declarer in GraphFuzzerUnanswerableReceiveInCycleDraw.Declarer.allCases {
+			#expect(draws.contains { $0.isTheFixShape && $0.declarer == declarer }, "fix shape, declarer \(declarer)")
+			#expect(draws.contains { $0.cReceive == .answerable && $0.declarer == declarer }, "answerable C, declarer \(declarer)")
+		}
 		// The loop entered from `Root`'s `c` or not, under one `B` or two, declared beside `Root` or in the feature module, in
 		// each order, each both ways in graphs of the fix's shape.
 		for value in [false, true] {
@@ -402,12 +406,20 @@ struct SafeDIToolGraphFuzzerUnanswerableReceiveInCycleDrawTests {
 
 	/// The seeds whose graphs fail today, each with its outcome. A fix that clears one fails
 	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix.
-	static let knownIssues: [UInt64: GraphFuzzerUnanswerableReceiveInCycleOracle.Outcome] = [:]
+	///
+	/// `Holder` beside `Sibling`, declaring `a` after `middle`: the line refuses the root too, where 2.4.5 generates it
+	/// and passes `nil` beneath `Sibling`; declared before `middle`, the shape generates (queue row lbB6-holder-a-after-shared-middle).
+	static let knownIssues: [UInt64: GraphFuzzerUnanswerableReceiveInCycleOracle.Outcome] = [
+		12: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `U12_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
+		27: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `U27_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
+		66: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `U66_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
+		74: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `U74_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
+	]
 
 	// MARK: Private
 
 	private static let floorSeedCount: UInt64 = 80
-	/// Half of the 80 of the 80 the tool accepts today.
+	/// Half of the 76 of the 80 the tool accepts today.
 	private static let acceptedSeedFloor = 40
 	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins").
 	private static let judgedSeedFloor = 10
