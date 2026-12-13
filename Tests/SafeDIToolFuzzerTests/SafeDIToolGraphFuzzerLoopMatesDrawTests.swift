@@ -30,8 +30,8 @@ import Testing
 ///   the draw judges it.
 /// - `outcomes_reject_whenALeafSpellsARequiredReceiveOtherThanItsDeclaration` and
 ///   `outcomes_readNil_whenALeafReceivesAnOptionalClosureOfTheTypeOnlyIfAvailable`: the template's cells for the spelling
-///   of a received type; the draw argues spelling and receive kinds (`GraphFuzzerLoopMatesDraw`), and those tests stay
-///   in the template's suite.
+///   of a received type; the draw argues spelling and draws required and only-if-available receives
+///   (`GraphFuzzerLoopMatesDraw`), and those tests stay in the template's suite.
 /// - `outcomes_pass_whenAPanelBuiltBeneathASecondHubReadsItsNearestGadget` and the draw's own probes' comparison with the
 ///   shared ones: the draw uses `GraphFuzzerLoopOwnerAgainDraw`'s probes, whose difference from the shared ones and
 ///   agreement with 2.4.5 that draw's suite shows.
@@ -81,9 +81,16 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 		for childReceivesPanelBuilder in [false, true] {
 			#expect(draws.contains { $0.isTheFixShape && $0.childReceivesPanelBuilder == childReceivesPanelBuilder }, "child receives panel builder \(childReceivesPanelBuilder)")
 		}
-		// `badge` declared and received only if available, in the fix's shape.
+		// `badge` declared required or only if available, and received required or only if available, each pair in the
+		// fix's judged shape.
 		for badgeDeclaredOnlyIfAvailable in [false, true] {
-			#expect(draws.contains { $0.isTheFixShape && !$0.isSendable && $0.badgeDeclaredOnlyIfAvailable == badgeDeclaredOnlyIfAvailable }, "badge only if available \(badgeDeclaredOnlyIfAvailable)")
+			for receivesBadgeOnlyIfAvailable in [false, true] {
+				#expect(draws.contains { $0.isTheFixShape && !$0.isSendable && $0.badgeDeclaredOnlyIfAvailable == badgeDeclaredOnlyIfAvailable && $0.receivesBadgeOnlyIfAvailable == receivesBadgeOnlyIfAvailable }, "badge declared only if available \(badgeDeclaredOnlyIfAvailable), received only if available \(receivesBadgeOnlyIfAvailable)")
+			}
+		}
+		// The loop's top in `Root`, in a seam, and in a seam whose hole `Root` fills, each in the fix's judged shape.
+		for top in GraphFuzzerLoopMatesDraw.Top.allCases {
+			#expect(draws.contains { $0.isTheFixShape && !$0.isSendable && $0.top == top }, "top \(top)")
 		}
 		#expect(draws.contains { !$0.rowBuildsOwnBadge })
 		#expect(draws.contains { !$0.rowBuildsOwnPanelBuilder })
@@ -309,14 +316,15 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 
 	/// The seeds whose graphs fail today, each with its outcome. A fix that clears one fails
 	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix. Each is the fix's shape with its
-	/// types `Sendable`: the line refuses the production root tree, with the fix and without it, where release 2.4.5
-	/// generates it (`GraphFuzzerFindings.md`, the loop mates' `Sendable` row).
+	/// types `Sendable`: the line refuses the production root tree, or the seam's own tree where a seam holds the loop,
+	/// with the fix and without it, where release 2.4.5 generates it (`GraphFuzzerFindings.md`, the loop mates'
+	/// `Sendable` row).
 	static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = [
 		1: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S1_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		9: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S9_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		13: .rejected(causeLine: "App.swift:55:1: error: SafeDI cannot yet generate code for `S13_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		17: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S17_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		18: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S18_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
+		13: .rejected(causeLine: "App.swift:55:1: error: SafeDI cannot yet generate code for `S13_Host`: seam own root tree (not laid out). Please file an issue with this graph."),
+		17: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S17_Host`: seam own root tree (not laid out). Please file an issue with this graph."),
+		18: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S18_Host`: seam own root tree (not laid out). Please file an issue with this graph."),
 		23: .rejected(causeLine: "App.swift:55:1: error: SafeDI cannot yet generate code for `S23_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		26: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S26_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		28: .rejected(causeLine: "App.swift:55:1: error: SafeDI cannot yet generate code for `S28_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
@@ -324,8 +332,8 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 		40: .rejected(causeLine: "App.swift:55:1: error: SafeDI cannot yet generate code for `S40_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		41: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S41_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		43: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S43_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		44: .rejected(causeLine: "App.swift:57:1: error: SafeDI cannot yet generate code for `S44_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		46: .rejected(causeLine: "App.swift:55:1: error: SafeDI cannot yet generate code for `S46_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
+		44: .rejected(causeLine: "App.swift:57:1: error: SafeDI cannot yet generate code for `S44_Host`: seam own root tree (not laid out). Please file an issue with this graph."),
+		46: .rejected(causeLine: "App.swift:55:1: error: SafeDI cannot yet generate code for `S46_Host`: seam own root tree (not laid out). Please file an issue with this graph."),
 	]
 
 	/// The seeds of the floor, judged in one batch.
