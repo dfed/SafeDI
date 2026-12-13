@@ -738,43 +738,131 @@ extension TypeKeyLayout {
 	// MARK: The path key's declarations
 
 	/// The nearest declaration of `label` the path key's code sees before the statement at `index` of `body`.
-	/// - Parameter step: The counted step the climb's parent bodies are recorded by, where its caller counts them.
-	func lookUp(_ label: String, inBody body: Int, before index: Int, countedBy step: GenerationWork.Step? = nil) -> PathValue {
+	func lookUp(_ label: String, inBody body: Int, before index: Int) -> PathValue {
 		var body = body
 		var index = index
-		var parentSteps = 0
-		defer { GenerationWork.record(parentSteps, by: step) }
-		while body != 0,
-		      Self.lastPosition(in: bodies[body].positionsByLabel[label], before: index) == nil,
-		      !bodies[body].forwardedLabels.contains(label),
-		      !bodies[body].cycleParameterLabels.contains(label)
-		{
-			// In a mock's layout, a body that declares the label after the statement answers a read of it inside the body,
-			// as the tree does (`bodyAnswers`): the declaration is not built yet, and hides every one above it, so the read
-			// finds none. Production keeps climbing (`hidesDeclarationsAboveLaterOnes`).
-			guard !hidesDeclarationsAboveLaterOnes || (bodies[body].positionsByLabel[label]?.last ?? index) <= index else { return .none }
-			// The statement of the parent that builds the body declares the label, and hides every declaration above it while
-			// it is being built: the walk passes `nil` to a read beneath it.
-			guard !hidesDeclarationsAboveLaterOnes || !(bodies[bodies[body].parent].positionsByLabel[label]?.contains(bodies[body].position) ?? false) else { return .none }
-			// The body's view resolved its domain's labels outside it when the walk reached it.
-			if let resolved = bodies[body].outerView[label] {
-				return resolved
+		while true {
+			switch localStep(of: label, inBody: body, before: index, state: NearestDeclarationPass.ClimbState()) {
+			case let .answer(value):
+				return value
+			case .climb:
+				index = bodies[body].position
+				body = bodies[body].parent
 			}
-			index = bodies[body].position
-			body = bodies[body].parent
-			parentSteps += 1
-		}
-		if let position = Self.lastPosition(in: bodies[body].positionsByLabel[label], before: index) {
-			return .statement(body: body, index: position)
-		} else if body == 0 {
-			return .none
-		} else if bodies[body].forwardedLabels.contains(label) {
-			return .forwarded(body: body, label: label)
-		} else {
-			return .cycleParameter(body: body, label: label)
 		}
 	}
 
+	/// What `body` alone says of `label` before the statement at `index`: the declaration a read there finds, or that the
+	/// read climbs on to the parent, before the statement that builds `body`. `lookUp(_:inBody:before:)` and the
+	/// nearest-declaration pass (`NearestDeclarationPass`) both take each step of their climbs here.
+	func localStep(of label: String, inBody body: Int, before index: Int, state _: NearestDeclarationPass.ClimbState) -> NearestDeclarationPass.LocalStep {
+		if let position = Self.lastPosition(in: bodies[body].positionsByLabel[label], before: index) {
+			return .answer(.statement(body: body, index: position))
+		} else if body == 0 {
+			return .answer(.none)
+		} else if bodies[body].forwardedLabels.contains(label) {
+			return .answer(.forwarded(body: body, label: label))
+		} else if bodies[body].cycleParameterLabels.contains(label) {
+			return .answer(.cycleParameter(body: body, label: label))
+		} else if hidesDeclarationsAboveLaterOnes, (bodies[body].positionsByLabel[label]?.last ?? index) > index {
+			// In a mock's layout, a body that declares the label after the statement answers a read of it inside the body,
+			// as the tree does (`bodyAnswers`): the declaration is not built yet, and hides every one above it, so the read
+			// finds none. Production keeps climbing (`hidesDeclarationsAboveLaterOnes`).
+			return .answer(.none)
+		} else if hidesDeclarationsAboveLaterOnes, bodies[bodies[body].parent].positionsByLabel[label]?.contains(bodies[body].position) ?? false {
+			// The statement of the parent that builds the body declares the label, and hides every declaration above it while
+			// it is being built: the walk passes `nil` to a read beneath it.
+			return .answer(.none)
+		} else if let resolved = bodies[body].outerView[label] {
+			// The body's view resolved its domain's labels outside it when the walk reached it.
+			return .answer(resolved)
+		} else {
+			return .climb
+		}
+	}
+}
+
+/// The nearest declaration of each label a read finds above a body, stored once per body and label, so that reads beneath
+/// one chain of bodies climb it once between them (`TypeKeyLayout.escapingReadsOfBody`'s closer filter).
+///
+/// The answer above a body (`lookUp` from the body's parent, before the statement that builds the body) depends only on
+/// the body and the label, since everything `localStep` reads is laid out before the reads settle and never written
+/// again: each stored answer is final. One entry per body and label a read reaches, so K closers beneath D layers that
+/// pass L labels fill at most L × (K + D) entries, never K × D.
+///
+/// The closer filter alone reads this pass today, and the memo serves only the public form of `lookUp`. The key gains
+/// whether the climb has left a variant of the per-type plan (`hasLeftVariant`, in `ClimbState`) when cycles' value reads
+/// of variants land, which keeps the bound at 2 × L × (K + D). A later cycles head moves `lookUp`'s other callers, among
+/// them the views' `outerView` resolution and the climb of screens that open each other, onto this pass, and deletes
+/// `lookUp`'s own climb, leaving its local step.
+struct NearestDeclarationPass {
+	init(bodyCount: Int) {
+		answersAbove = Array(repeating: [:], count: bodyCount)
+	}
+
+	/// What a climb carries from body to body besides the label: nothing yet.
+	struct ClimbState: Hashable {}
+
+	/// What one body says of a label (`TypeKeyLayout.localStep(of:inBody:before:state:)`).
+	enum LocalStep {
+		/// The body settles the label: the declaration a read finds, or none.
+		case answer(PathValue)
+		/// The read climbs on to the body's parent, before the statement that builds the body.
+		case climb
+	}
+
+	/// The nearest declaration of `label` before the statement at `index` of `body`, as
+	/// `TypeKeyLayout.lookUp(_:inBody:before:)` answers it.
+	mutating func answer(of label: String, inBody body: Int, before index: Int, in layout: TypeKeyLayout) -> PathValue {
+		let state = ClimbState()
+		switch layout.localStep(of: label, inBody: body, before: index, state: state) {
+		case let .answer(value):
+			return value
+		case .climb:
+			return answer(above: body, of: Key(label: label, state: state), in: layout)
+		}
+	}
+
+	/// The answer above `body`, climbing iteratively from it until a stored answer or a body that settles the label, and
+	/// storing the answer in each body passed.
+	private mutating func answer(above body: Int, of key: Key, in layout: TypeKeyLayout) -> PathValue {
+		var passedBodies = [Int]()
+		var current = body
+		var answer = PathValue.none
+		var isClimbing = true
+		while isClimbing {
+			if let stored = answersAbove[current][key] {
+				answer = stored
+				isClimbing = false
+			} else {
+				passedBodies.append(current)
+				let parent = layout.bodies[current].parent
+				switch layout.localStep(of: key.label, inBody: parent, before: layout.bodies[current].position, state: key.state) {
+				case let .answer(value):
+					answer = value
+					isClimbing = false
+				case .climb:
+					current = parent
+				}
+			}
+		}
+		GenerationWork.record(passedBodies.count, by: .climbingToNearestDeclarations)
+		for passedBody in passedBodies {
+			answersAbove[passedBody][key] = answer
+		}
+		return answer
+	}
+
+	private struct Key: Hashable {
+		let label: String
+		let state: ClimbState
+	}
+
+	/// For each body, the answer above it of each label and climb state a read asked of it.
+	private var answersAbove: [[Key: PathValue]]
+}
+
+extension TypeKeyLayout {
 	/// What `read`, made before the statement at `index` of `body`, reads in the path key's code.
 	func pathValue(of read: PlaceRead, inBody body: Int, before index: Int) -> PathValue {
 		switch read.source {
