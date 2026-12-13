@@ -54,7 +54,14 @@ import Foundation
 ///
 /// Cells not drawn, each with its reason:
 /// - Mocks: the shape is production's. `Root`'s generated mock of this loop is refused ("mock built after records
-///   refused (notLaidOut)"), a finding of its own for each branch in `Tests/GraphFuzzerFindings.md`.
+///   refused (notLaidOut)") in D-1's branch and does not compile in row213-production's, a finding of its own for each
+///   branch in `Tests/GraphFuzzerFindings.md`.
+/// - `againValue` received optionally or only if available by `Mate`, `Member` or `Owner`: every receiver has a
+///   declaration of `againValue` above it in both branches, so such a receive finds the same declaration a required one
+///   does, and the fixes decide where a builder function is declared and in which body it nests, from the calls and the
+///   bodies that declare their targets, which the receive's kind does not enter. A receive only if available with no
+///   declaration above it reads `nil`, the template's
+///   `outcomes_readNil_whenALeafReceivesAnOptionalClosureOfTheTypeOnlyIfAvailable`.
 /// - Erased and lazy wrappers around the loop's builders: an erased instantiator's function is declared as a plain
 ///   instantiator's, and a lazy wrapper builds once, so it does not build the loop again.
 ///
