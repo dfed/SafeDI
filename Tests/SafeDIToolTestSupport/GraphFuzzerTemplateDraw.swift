@@ -102,7 +102,8 @@ import Testing
 //   `outcomes_pass_whenALeafIsBuiltBeneathTwoParents` judges two parents on the shared oracle.
 // - The type's own property versus the tree's (holds when the receiver only receives the label): a type that builds
 //   its own value reads that one by the nearest-declaration rule, another read than the one under test, which
-//   `GraphFuzzerNearestDeclarationProbes` judges on its own graphs.
+//   `GraphFuzzerNearestDeclarationProbes` judges on its own graphs
+//   (`outcomes_pass_whenAPanelBuiltBeneathASecondHubReadsItsNearestGadget` fails without that judgment).
 // - Spellings of a received property's type (holds when the fix does not read how a type is spelled): a required
 //   receive spelled other than its declaration (a typealias, a module-qualified or nested name, a generic type, a
 //   `@Sendable` closure or a tuple) is rejected as 2.4.5 rejects it
@@ -116,8 +117,9 @@ import Testing
 // - A wrapper that is not `Sendable` stored in a `Sendable` type: a Swift error, not a SafeDI input.
 // - Mocks (holds when the fix is in production code and the shape declares no `generateMock`): a mock of the shape
 //   reads through its own code, which a fix there draws with `generateMock` and probes through `mock()`.
-// - Production (holds when the fix is in mock code only): the production code of the shape does not change, which
-//   the line's own corpora judge.
+// - Production (holds when the fix is in mock code only): show that the shape's production code is unchanged with a
+//   check you name: probes of the production root beside `mock()` in the draw's value batch, or the hand-back's
+//   `values:` line, whose kit run compares every production probe with 2.4.5 in both modes on the head.
 enum GraphFuzzerTemplateDraw {
 	// TEMPLATE: A mask no other draw uses (`grep -rn randomSeedMask Tests/SafeDIToolTestSupport`), such as the draw's
 	// name in ASCII.
