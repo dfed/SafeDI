@@ -172,6 +172,106 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_climbsFromLoopClosersGrowingWithTheLayers_whenTheNilReadingLoopIsBuiltBeneathLayersAtTwoDepths() async throws {
+		// The 10909127 graph (SafeDIToolLoopCloserNilReadTests), its `T6` built lazily beneath four or eight layers of
+		// builders instead of by `Root` itself. The closer filter (`escapingReadsOfBody`) looks each label its closers pass
+		// up from the closer and from the target's own place (`TypeKeyLayout.lookUp(_:inBody:before:countedBy:)`), and a
+		// climb from the loop's bodies passes the layers above them: the parent bodies climbed grow by one with each layer
+		// (7 and 11), linear in the depth, never with the paths through the loop.
+		var totals = [Int]()
+		for layerCount in [4, 8] {
+			try await totals.append(workCounts(of: Self.nilReadingLoopBeneathLayers(layerCount: layerCount), by: .climbingToNearestDeclarations).reduce(0, +))
+		}
+		#expect(totals == [7, 11])
+	}
+
+	/// The 10909127 graph of SafeDIToolLoopCloserNilReadTests, its `T6` built lazily by the last of `layerCount` layers of
+	/// builders beneath `Root`.
+	private static func nilReadingLoopBeneathLayers(layerCount: Int) -> [String] {
+		var fixture = [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let layer0Builder: Instantiator<Layer0>"]),
+			"""
+			@Instantiable
+			public final class T0: Instantiable, T0Protocol {
+			    public init(t4Builder: Instantiator<T4>, t6Builder: Instantiator<T6>, t6: T0?) {
+			        self.t4Builder = t4Builder
+			        self.t6Builder = t6Builder
+			        self.t6 = t6
+			    }
+
+			    @Instantiated let t4Builder: Instantiator<T4>
+			    @Instantiated let t6Builder: Instantiator<T6>
+			    @Received(onlyIfAvailable: true) let t6: T0?
+			}
+
+			public protocol T0Protocol: AnyObject {}
+
+			public final class AnyT0 {
+			    public init(_ value: T0) {
+			        self.value = value
+			    }
+
+			    public let value: T0
+			}
+			""",
+			"""
+			@Instantiable
+			public final class T1: Instantiable, T1Protocol {
+			    public init(t6Builder: Instantiator<T6>) {
+			        self.t6Builder = t6Builder
+			    }
+
+			    @Instantiated let t6Builder: Instantiator<T6>
+			}
+
+			public protocol T1Protocol: AnyObject {}
+
+			public final class AnyT1 {
+			    public init(_ value: T1) {
+			        self.value = value
+			    }
+
+			    public let value: T1
+			}
+			""",
+			"""
+			@Instantiable
+			public final class T4: Instantiable, T4Protocol {
+			    public init(t6: T6, t0Builder: Instantiator<T0>) {
+			        self.t6 = t6
+			        self.t0Builder = t0Builder
+			    }
+
+			    @Forwarded let t6: T6
+			    @Instantiated let t0Builder: Instantiator<T0>
+			}
+
+			public protocol T4Protocol: AnyObject {}
+			""",
+			"""
+			@Instantiable
+			public final class T6: Instantiable, T6Protocol {
+			    public init(anyT0Builder: ErasedInstantiator<(), AnyT0>, anyT1Builder: ErasedInstantiator<(), AnyT1>) {
+			        self.anyT0Builder = anyT0Builder
+			        self.anyT1Builder = anyT1Builder
+			    }
+
+			    @Instantiated(fulfilledByType: "T0", erasedToConcreteExistential: true) let anyT0Builder: ErasedInstantiator<(), AnyT0>
+			    @Instantiated(fulfilledByType: "T1", erasedToConcreteExistential: true) let anyT1Builder: ErasedInstantiator<(), AnyT1>
+			}
+
+			public protocol T6Protocol: AnyObject {}
+			""",
+		]
+		for layer in 0..<layerCount {
+			let next = layer + 1 < layerCount ? "@Instantiated let layer\(layer + 1)Builder: Instantiator<Layer\(layer + 1)>" : "@Instantiated let lazyT6: LazilyInstantiated<T6>"
+			fixture.append(seamFixtureType(named: "Layer\(layer)", isFinalClass: true, declarations: [next]))
+		}
+		return fixture
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_laysOutOneViewPerScreen_whenEachScreenReceivesTheRouterItsParentDeclares() async throws {
 		// Layers of three screens, each declaring a router of its own, receiving its parent's and opening the three screens of
 		// the next layer through an `Instantiator`. A screen's places read their parent's router, a statement of another place

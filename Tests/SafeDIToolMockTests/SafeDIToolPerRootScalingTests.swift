@@ -301,6 +301,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.checkingReadsAtEveryMember: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.layingOutRootBodyNested: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.settlingValueReadsOfViews: Unit(of: .productionRoot, asserting: .flatInRoots),
+		.climbingToNearestDeclarations: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.joiningCapturesOfCalledFunctions: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.collectingTypesOfATree: Unit(of: .tree, asserting: .listedDebt),
 		.findingReceivedValueSupplies: Unit(of: .productionRoot, asserting: .flatInRoots),
