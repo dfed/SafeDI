@@ -53,8 +53,12 @@ import Testing
 ///   (`detail: LazilyInstantiated<Detail>?` cannot be received inside a `@Sendable` function), as 2.4.5 does.
 /// - `flowCycle` where `Flow` declares `cardBuilder` before `panelBuilder`, or `Panel` declares `stepBuilder` before
 ///   `nextFlowBuilder`: the tool refuses it ("SafeDI cannot yet generate code for `App`: production root tree (kind
-///   notLaidOut)"), in production and in the mock, where 2.4.5 generates it; the fix covers only the declaration order
-///   drawn, and the other order is a defect of its own, left for a fix that draws it.
+///   notLaidOut)"), in production and in the mock, where 2.4.5 generates it, and so does the tool before this fix. In
+///   that order the `Flow` that `Step` builds is the first of its type's variants, and its `Panel`, built inside it,
+///   receives `flow` beneath the statement still building `flow`: a production look-up climbs past that statement to a
+///   cycle parameter above it, where 2.4.5 passes `nil`. That is a defect of its own, in the look-up rather than in the
+///   reads this draw covers, left for the fix that stops a production look-up at the statement still building the
+///   label, which draws it.
 /// - `Badge`, `Card` or `Panel` in the module of the root: each is part of, or built by, a cycle whose types refer to one
 ///   another, so they share a module; the read crosses the boundary at the root in every graph.
 /// - A mock passed an override of `flow` (the mock of `flowCycle` takes `flow: Flow?` in its overrides): it reads the
