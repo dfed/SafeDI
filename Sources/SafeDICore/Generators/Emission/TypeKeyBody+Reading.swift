@@ -741,10 +741,16 @@ extension TypeKeyLayout {
 	func lookUp(_ label: String, inBody body: Int, before index: Int) -> PathValue {
 		var body = body
 		var index = index
+		// A variant of the per-type plan has no place of its own: once the climb leaves one that takes no parameter of the
+		// label, a parameter of a body above it that is no variant answers nothing the variant's function sees, so the read
+		// finds the root's statement, which every call of the variant sees (`variantsReadOnlyTheirCycleParameters`). A mock's
+		// `T3` built again beneath the root's `T2`, whose record takes the root's `v1` as a captured parameter, read the `v1`
+		// parameter of `T3`'s other variant in `v1`'s own tree, and the layout gave up.
+		var hasLeftVariant = false
 		while body != 0,
 		      Self.lastPosition(in: bodies[body].positionsByLabel[label], before: index) == nil,
 		      !bodies[body].forwardedLabels.contains(label),
-		      !bodies[body].cycleParameterLabels.contains(label)
+		      !bodies[body].cycleParameterLabels.contains(label) || hasLeftVariant && !variantBodies.contains(body)
 		{
 			// In a mock's layout, a body that declares the label after the statement answers a read of it inside the body,
 			// as the tree does (`bodyAnswers`): the declaration is not built yet, and hides every one above it, so the read
@@ -757,6 +763,7 @@ extension TypeKeyLayout {
 			if let resolved = bodies[body].outerView[label] {
 				return resolved
 			}
+			hasLeftVariant = hasLeftVariant || variantBodies.contains(body)
 			index = bodies[body].position
 			body = bodies[body].parent
 		}

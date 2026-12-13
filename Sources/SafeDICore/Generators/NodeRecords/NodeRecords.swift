@@ -3237,10 +3237,35 @@ struct NodeRecords: Sendable {
 		// Today's tree passes `nil` for a parameter whose label a receive only if available reads where the nearest
 		// declaration at the call is still being built or provides no form the receive reads, unless a function between
 		// holds the label as its parameter (`Scope.cycleArgumentBinding`): `parameters` are the parameters each function
-		// between takes. A label the root's body declares, or the walk declares nowhere above the call, is left to the
-		// layout, which finds what the root's own declarations around the walk hold of it, as a seam's world holds its fill's
-		// parameters: a place several bodies share records the label as its first call saw it, which another call need not.
+		// between takes. A label the root's body declares is left to the layout, which finds what the root's own declarations
+		// around the walk hold of it, as a seam's world holds its fill's parameters: a place several bodies share records the
+		// label as its first call saw it, which another call need not. So is a label the walk declares nowhere above the call,
+		// unless the call is made in a function of the per-type plan that takes no parameter of it
+		// (`argumentPassingNilInsideCycleFunctionTakingNone(_:inBodyOf:parameters:)`).
 		func argumentPassingNilWhereNothingIsAvailable(_ argument: PlaceRead, at call: CallIntoCycle, inBodyOf callingVariant: VariantID, parameters: (VariantID) -> [TypeFactsParameter]) -> PlaceRead {
+			if let seen = nearestDeclarations[call], seen[argument.label] == nil, argument.property.typeDescription.isOptional, followedLabels.contains(argument.label) {
+				argumentPassingNilInsideCycleFunctionTakingNone(argument, inBodyOf: callingVariant, parameters: parameters)
+			} else {
+				argumentPassingNilBeneathNearestDeclaration(argument, at: call, inBodyOf: callingVariant, parameters: parameters)
+			}
+		}
+		// A call the walk sees no declaration of the label above, made in a function of the per-type plan (a cycle variant's,
+		// or one nested in it) that takes the label neither as its parameter nor as its function built two ways does, has
+		// nothing to pass: the label names no binding the function sees, and today's tree passes `nil` (a
+		// `_received` builder call inside a cycle member's function, whose label only an outer function took). Anywhere else
+		// the label is left to the layout.
+		func argumentPassingNilInsideCycleFunctionTakingNone(_ argument: PlaceRead, inBodyOf callingVariant: VariantID, parameters: (VariantID) -> [TypeFactsParameter]) -> PlaceRead {
+			var frame = callingVariant
+			while frame >= 0, cycleVariantIndex[Int(frame)] == nil {
+				guard !parameters(frame).contains(where: { $0.property.label == argument.label }) else { return argument }
+				frame = walkParent[Int(frame)]
+			}
+			guard frame >= 0, !parameters(frame).contains(where: { $0.property.label == argument.label }), !(isBuiltTwoWays && twoWaysParameters(of: frame).contains(where: { $0.property.label == argument.label })) else { return argument }
+			return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
+		}
+		// A call whose nearest declaration of the label is still being built, or provides no form the argument reads, passes
+		// `nil`, unless a function nearer than that declaration takes the label as its parameter.
+		func argumentPassingNilBeneathNearestDeclaration(_ argument: PlaceRead, at call: CallIntoCycle, inBodyOf callingVariant: VariantID, parameters: (VariantID) -> [TypeFactsParameter]) -> PlaceRead {
 			guard let nearestDeclaration = nearestDeclarations[call]?[argument.label], nearestDeclaration.depth > 0, argument.property.typeDescription.isOptional, followedLabels.contains(argument.label), !(nearestDeclaration.property.map { ScopeGenerator.provides($0, aFormReadBy: argument.property) } ?? false) else { return argument }
 			var frame = callingVariant
 			while frame >= 0, walkDepth[Int(frame)] > nearestDeclaration.depth {
