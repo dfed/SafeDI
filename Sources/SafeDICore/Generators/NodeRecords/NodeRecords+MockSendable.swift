@@ -398,6 +398,8 @@ extension NodeRecords {
 	/// found: each node of the world is stepped from at most once, however many levels share its chain
 	/// (`GenerationWork.Step.findingLevelsHidingMockOverrides`).
 	static func levelsHidingMockOverrides(among levels: Set<DeclarationID>, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> Set<DeclarationID> {
+		// A world with no loop of builders has no level, and makes no table.
+		guard !levels.isEmpty else { return [] }
 		var hidesByNode = [Bool?](repeating: nil, count: world.declarationCount)
 		var stepped = 0
 		var hiding = Set<DeclarationID>()
