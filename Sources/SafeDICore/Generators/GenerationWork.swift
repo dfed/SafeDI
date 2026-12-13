@@ -157,15 +157,17 @@ public struct GenerationWork: Sendable {
 		case layingOutRootBodyNested
 		/// Settling which labels of each type key view's reads some read inside the view reads a value of
 		/// (`TypeKeyLayout.valueReads`), in the pass that settles the view's reads (`TypeKeyLayout.computeReads()`): each
-		/// label a recompute that changes the view stores. A view's value reads are a subset of its reads, so each pass stores
-		/// at most the view's reads, and a view is recomputed only when a view it calls or closes on changed: the work grows
-		/// with the reads the views settle on, as settling the reads does, never with the places the views stand for.
+		/// label a recompute that changes the view stores, and one more for a change of the value reads alone. A view's value
+		/// reads are a subset of its reads that starts empty and only grows, so a change of the value reads alone adds a label
+		/// to them: a view stores at most as many such changes as its reads hold, each recomputing the views that call or
+		/// close on it once more than settling the reads alone would. The work grows with the reads the views settle on, as
+		/// settling the reads does, never with the places the views stand for.
 		case settlingValueReadsOfViews
 		/// Climbing from a loop closer to the nearest declaration of a label it passes, in the closer filter
-		/// (`TypeKeyLayout.escapingReadsOfBody`): each parent body the climb (`TypeKeyLayout.lookUp(_:inBody:before:countedBy:)`)
-		/// passes, from the closer's body and from the target's own place. A climb stops at the first body whose view resolved
-		/// the label outside it (`outerView`), so it grows with the closers, their labels and the bodies above the loop,
-		/// never with the paths through the loop.
+		/// (`TypeKeyLayout.escapingReadsOfBody`): each answer above a body the nearest-declaration pass
+		/// (`NearestDeclarationPass`) stores, one per body and label a climb passes, from the closer's body and from the target's
+		/// own place. Climbs beneath one chain of bodies share its answers, so K closers beneath D layers passing L labels
+		/// store at most L × (K + D), never K × D, and never grow with the paths through the loop.
 		case climbingToNearestDeclarations
 		/// Joining, for each type key class, what the functions its function calls capture
 		/// (`TypeKeyLayout.latestCapturesInReach()`): each class, each call between classes of different components, and

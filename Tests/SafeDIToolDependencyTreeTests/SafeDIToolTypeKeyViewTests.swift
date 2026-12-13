@@ -172,100 +172,111 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_climbsFromLoopClosersGrowingWithTheLayers_whenTheNilReadingLoopIsBuiltBeneathLayersAtTwoDepths() async throws {
-		// The 10909127 graph (SafeDIToolLoopCloserNilReadTests), its `T6` built lazily beneath four or eight layers of
-		// builders instead of by `Root` itself. The closer filter (`escapingReadsOfBody`) looks each label its closers pass
-		// up from the closer and from the target's own place (`TypeKeyLayout.lookUp(_:inBody:before:countedBy:)`), and a
-		// climb from the loop's bodies passes the layers above them: the parent bodies climbed grow by one with each layer
-		// (7 and 11), linear in the depth, never with the paths through the loop.
-		var totals = [Int]()
-		for layerCount in [4, 8] {
-			try await totals.append(workCounts(of: Self.nilReadingLoopBeneathLayers(layerCount: layerCount), by: .climbingToNearestDeclarations).reduce(0, +))
+	mutating func generate_climbsFromLoopClosersGrowingWithTheirSum_whenLayersLoopsAndLabelsEachDouble() async throws {
+		// Copies of the 10909127 graph's loop (SafeDIToolLoopCloserNilReadTests), each built lazily beneath the last of a
+		// chain of layers of builders, each loop's `T0` receiving only if available labels `Root` declares. The closer filter
+		// (`escapingReadsOfBody`) asks the nearest declaration of each label a closer passes from the closer and from the
+		// target's own place, and the nearest-declaration pass (`NearestDeclarationPass`) stores each answer above a body once,
+		// so climbs from the loops share the layers above them: each label passed adds one answer per layer (4 more of each
+		// of three labels with four more layers), each loop 11 and each label 12, and doubling the layers, the loops or the
+		// labels alone at most doubles the answers stored, as a sum of the three grows, never loops times layers.
+		func climbs(layerCount: Int, loopCount: Int, labelCount: Int) async throws -> Int {
+			try await workCounts(of: Self.nilReadingLoopsBeneathLayers(layerCount: layerCount, loopCount: loopCount, labelCount: labelCount), by: .climbingToNearestDeclarations).reduce(0, +)
 		}
-		#expect(totals == [7, 11])
+		let base = try await climbs(layerCount: 4, loopCount: 2, labelCount: 2)
+		let doubledLayers = try await climbs(layerCount: 8, loopCount: 2, labelCount: 2)
+		let doubledLoops = try await climbs(layerCount: 4, loopCount: 4, labelCount: 2)
+		let doubledLabels = try await climbs(layerCount: 4, loopCount: 2, labelCount: 4)
+		let counts: [Int] = [base, doubledLayers, doubledLoops, doubledLabels]
+		#expect(counts == [34, 46, 56, 58])
+		#expect(doubledLayers <= 2 * base)
+		#expect(doubledLoops <= 2 * base)
+		#expect(doubledLabels <= 2 * base)
 	}
 
-	/// The 10909127 graph of SafeDIToolLoopCloserNilReadTests, its `T6` built lazily by the last of `layerCount` layers of
-	/// builders beneath `Root`.
-	private static func nilReadingLoopBeneathLayers(layerCount: Int) -> [String] {
+	/// `loopCount` copies of the 10909127 graph's loop of SafeDIToolLoopCloserNilReadTests, the types of each prefixed by
+	/// its number, each loop's `T6` built lazily by the last of `layerCount` layers of builders beneath `Root`, and each
+	/// loop's `T0` receiving only if available, as another type, each of the `labelCount` labels `Root` declares.
+	private static func nilReadingLoopsBeneathLayers(layerCount: Int, loopCount: Int, labelCount: Int) -> [String] {
+		let labels = (0..<labelCount).map { (label: "extra\($0)", type: "Extra\($0)", receivedType: "ReceivedExtra\($0)") }
 		var fixture = [
-			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let layer0Builder: Instantiator<Layer0>"]),
-			"""
-			@Instantiable
-			public final class T0: Instantiable, T0Protocol {
-			    public init(t4Builder: Instantiator<T4>, t6Builder: Instantiator<T6>, t6: T0?) {
-			        self.t4Builder = t4Builder
-			        self.t6Builder = t6Builder
-			        self.t6 = t6
-			    }
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let layer0Builder: Instantiator<Layer0>"] + labels.map { "@Instantiated let \($0.label): \($0.type)" }),
+		] + labels.flatMap { [seamFixtureType(named: $0.type, declarations: []), seamFixtureType(named: $0.receivedType, declarations: [])] }
+		for loop in 0..<loopCount {
+			let prefix = "Loop\(loop)"
+			let extraParameters = labels.map { ", \($0.label): \($0.receivedType)?" }.joined()
+			let extraAssignments = labels.map { "\n        self.\($0.label) = \($0.label)" }.joined()
+			let extraProperties = labels.map { "\n    @Received(onlyIfAvailable: true) let \($0.label): \($0.receivedType)?" }.joined()
+			fixture += [
+				"""
+				@Instantiable
+				public final class \(prefix)T0: Instantiable {
+				    public init(t4Builder: Instantiator<\(prefix)T4>, t6Builder: Instantiator<\(prefix)T6>, t6: \(prefix)T0?\(extraParameters)) {
+				        self.t4Builder = t4Builder
+				        self.t6Builder = t6Builder
+				        self.t6 = t6\(extraAssignments)
+				    }
 
-			    @Instantiated let t4Builder: Instantiator<T4>
-			    @Instantiated let t6Builder: Instantiator<T6>
-			    @Received(onlyIfAvailable: true) let t6: T0?
-			}
+				    @Instantiated let t4Builder: Instantiator<\(prefix)T4>
+				    @Instantiated let t6Builder: Instantiator<\(prefix)T6>
+				    @Received(onlyIfAvailable: true) let t6: \(prefix)T0?\(extraProperties)
+				}
 
-			public protocol T0Protocol: AnyObject {}
+				public final class Any\(prefix)T0 {
+				    public init(_ value: \(prefix)T0) {
+				        self.value = value
+				    }
 
-			public final class AnyT0 {
-			    public init(_ value: T0) {
-			        self.value = value
-			    }
+				    public let value: \(prefix)T0
+				}
+				""",
+				"""
+				@Instantiable
+				public final class \(prefix)T1: Instantiable {
+				    public init(t6Builder: Instantiator<\(prefix)T6>) {
+				        self.t6Builder = t6Builder
+				    }
 
-			    public let value: T0
-			}
-			""",
-			"""
-			@Instantiable
-			public final class T1: Instantiable, T1Protocol {
-			    public init(t6Builder: Instantiator<T6>) {
-			        self.t6Builder = t6Builder
-			    }
+				    @Instantiated let t6Builder: Instantiator<\(prefix)T6>
+				}
 
-			    @Instantiated let t6Builder: Instantiator<T6>
-			}
+				public final class Any\(prefix)T1 {
+				    public init(_ value: \(prefix)T1) {
+				        self.value = value
+				    }
 
-			public protocol T1Protocol: AnyObject {}
+				    public let value: \(prefix)T1
+				}
+				""",
+				"""
+				@Instantiable
+				public final class \(prefix)T4: Instantiable {
+				    public init(t6: \(prefix)T6, t0Builder: Instantiator<\(prefix)T0>) {
+				        self.t6 = t6
+				        self.t0Builder = t0Builder
+				    }
 
-			public final class AnyT1 {
-			    public init(_ value: T1) {
-			        self.value = value
-			    }
+				    @Forwarded let t6: \(prefix)T6
+				    @Instantiated let t0Builder: Instantiator<\(prefix)T0>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class \(prefix)T6: Instantiable {
+				    public init(anyT0Builder: ErasedInstantiator<(), Any\(prefix)T0>, anyT1Builder: ErasedInstantiator<(), Any\(prefix)T1>) {
+				        self.anyT0Builder = anyT0Builder
+				        self.anyT1Builder = anyT1Builder
+				    }
 
-			    public let value: T1
-			}
-			""",
-			"""
-			@Instantiable
-			public final class T4: Instantiable, T4Protocol {
-			    public init(t6: T6, t0Builder: Instantiator<T0>) {
-			        self.t6 = t6
-			        self.t0Builder = t0Builder
-			    }
-
-			    @Forwarded let t6: T6
-			    @Instantiated let t0Builder: Instantiator<T0>
-			}
-
-			public protocol T4Protocol: AnyObject {}
-			""",
-			"""
-			@Instantiable
-			public final class T6: Instantiable, T6Protocol {
-			    public init(anyT0Builder: ErasedInstantiator<(), AnyT0>, anyT1Builder: ErasedInstantiator<(), AnyT1>) {
-			        self.anyT0Builder = anyT0Builder
-			        self.anyT1Builder = anyT1Builder
-			    }
-
-			    @Instantiated(fulfilledByType: "T0", erasedToConcreteExistential: true) let anyT0Builder: ErasedInstantiator<(), AnyT0>
-			    @Instantiated(fulfilledByType: "T1", erasedToConcreteExistential: true) let anyT1Builder: ErasedInstantiator<(), AnyT1>
-			}
-
-			public protocol T6Protocol: AnyObject {}
-			""",
-		]
+				    @Instantiated(fulfilledByType: "\(prefix)T0", erasedToConcreteExistential: true) let anyT0Builder: ErasedInstantiator<(), Any\(prefix)T0>
+				    @Instantiated(fulfilledByType: "\(prefix)T1", erasedToConcreteExistential: true) let anyT1Builder: ErasedInstantiator<(), Any\(prefix)T1>
+				}
+				""",
+			]
+		}
 		for layer in 0..<layerCount {
-			let next = layer + 1 < layerCount ? "@Instantiated let layer\(layer + 1)Builder: Instantiator<Layer\(layer + 1)>" : "@Instantiated let lazyT6: LazilyInstantiated<T6>"
-			fixture.append(seamFixtureType(named: "Layer\(layer)", isFinalClass: true, declarations: [next]))
+			let next = layer + 1 < layerCount ? ["@Instantiated let layer\(layer + 1)Builder: Instantiator<Layer\(layer + 1)>"] : (0..<loopCount).map { "@Instantiated let lazyLoop\($0)T6: LazilyInstantiated<Loop\($0)T6>" }
+			fixture.append(seamFixtureType(named: "Layer\(layer)", isFinalClass: true, declarations: next))
 		}
 		return fixture
 	}

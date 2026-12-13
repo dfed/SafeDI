@@ -34,14 +34,18 @@ extension TypeKeyLayout {
 		guard settle(dependents: dependents, recompute: { layout, body in
 			let bodyReads = layout.readsOfBody(body)
 			guard bodyReads.reads != layout.reads[body] || bodyReads.valueReads != layout.valueReads[body] else { return false }
+			// A change of the value reads alone recomputes the view's dependents as a change of its reads does: one more
+			// element of the step for each.
+			let changesValueReadsAlone = bodyReads.reads == layout.reads[body]
 			layout.reads[body] = bodyReads.reads
 			layout.valueReads[body] = bodyReads.valueReads
-			GenerationWork.record(bodyReads.valueReads.count, by: .settlingValueReadsOfViews)
+			GenerationWork.record(bodyReads.valueReads.count + (changesValueReadsAlone ? 1 : 0), by: .settlingValueReadsOfViews)
 			return true
 		}) else { return false }
 		escapingReads = Array(repeatedly: [String: PathValue](), count: bodies.count)
+		var nearestDeclarations = NearestDeclarationPass(bodyCount: bodies.count)
 		for body in postOrder {
-			escapingReads[body] = escapingReadsOfBody(body)
+			escapingReads[body] = escapingReadsOfBody(body, nearestDeclarations: &nearestDeclarations)
 		}
 		// A closer whose record passes a cycle argument `nil` (the path key's closer, made where the closing body declares the
 		// label only after it) passes the label `nil`, though a declaration the type key's look-up finds sits above it: the
@@ -303,7 +307,8 @@ extension TypeKeyLayout {
 				switch statement {
 				case let .built(child):
 					// A place that declares only its function makes no call of it: what its function takes as cycle parameters, the
-					// functions that call it pass.
+					// functions that call it pass. A child's value reads are its own; an alias place's function's are not
+					// (the `.function` arm below says why).
 					for label in reads[child] where bodies[child].record?.declaresOnlyItsFunction != true || !bodies[child].cycleParameterLabels.contains(label) {
 						add(label, readsValue: valueReads[child].contains(label))
 					}
@@ -311,6 +316,8 @@ extension TypeKeyLayout {
 				case let .inline(record):
 					record.constructionReads.forEach(addRead)
 				case let .closer(record, target):
+					// A closer reads what its target reads as values, as a built child does (the `.function` arm below says
+					// why an alias place's function differs).
 					if record.targetVariant == nil {
 						record.callSiteReads.forEach(addRead)
 						addReads(of: target)
@@ -335,9 +342,11 @@ extension TypeKeyLayout {
 					}
 					record.listedReads.forEach { add($0.label, readByAliasAt: index, readsValue: $0.source != .nil) }
 				case let .function(record, function):
-					// No alias place's function was found to read a `nil` (80 calls over ten suites), so each of its reads counts
-					// as a value. Were one to, the closer filter in `escapingReadsOfBody` would pass that label a declaration the
-					// function does not need, never withhold one it does.
+					// Each read of an alias place's function counts as a value, unlike a built child's or a closer's target's,
+					// whose value reads this arm's callers keep. No alias place's function was found to read a `nil` (80 calls over
+					// ten suites), and were one to, the closer filter in `escapingReadsOfBody` would pass that label a declaration
+					// the function does not need, never withhold one it does: an over-pass compiles and builds the value the tree
+					// does, while counting the function's own value reads would add a settle dependency for no shape found.
 					for label in reads[function] {
 						add(label, readsValue: true)
 					}
@@ -352,7 +361,8 @@ extension TypeKeyLayout {
 
 	/// Where the reads `readsOfBody` lists escape `body`: a label a rename reads before a binding of it keeps the value
 	/// of its first read from outside.
-	func escapingReadsOfBody(_ body: Int) -> [String: PathValue] {
+	/// - Parameter nearestDeclarations: The nearest declarations above each body the closer filter's reads have found.
+	func escapingReadsOfBody(_ body: Int, nearestDeclarations: inout NearestDeclarationPass) -> [String: PathValue] {
 		// A leaf's reads escape it nowhere: the module's pass of rows resolved each to a parameter of the row's function, a
 		// capture of the root's, or nothing, which the row's text key holds (`RowTextKey.parameters`), and its rows' reads
 		// are its own.
@@ -421,6 +431,8 @@ extension TypeKeyLayout {
 		// other declarations: the declaration above may be of a type that answers none of its reads. A target with a place of
 		// its own is still passed the declaration where its place sees that same one, looked up at each site: every call of
 		// its function is then made under the declaration the function captures, as a type's instantiator of itself is.
+		// A label an alias place's function reads counts as a value wherever it reads it (`readsOfBody`'s `.function` arm
+		// says why), so the filter may pass it a declaration it does not need, never withhold one.
 		// A target laid out from the module's pass of rows counts every read as a value (`readsOfBody`), a deliberate gap
 		// stated there: no closer targets such a row, since `MockWorldsTable` shares nothing on a cycle or beneath one
 		// and rows serve mock worlds only, whose trees refuse a read of `nil` only below a declaration of its label.
@@ -429,8 +441,8 @@ extension TypeKeyLayout {
 				// A declaration of the body's own escapes it nowhere: a closer that builds its own body again (a type's
 				// instantiator of itself) passes the body's own declaration, which the body's reads, made while it is being
 				// built, never read.
-				let value = lookUp(label, inBody: body, before: index, countedBy: .climbingToNearestDeclarations)
-				let isPassed = valueReads[target].contains(label) || !variantBodies.contains(target) && lookUp(label, inBody: bodies[target].parent, before: bodies[target].position, countedBy: .climbingToNearestDeclarations) == value
+				let value = nearestDeclarations.answer(of: label, inBody: body, before: index, in: self)
+				let isPassed = valueReads[target].contains(label) || !variantBodies.contains(target) && nearestDeclarations.answer(of: label, inBody: bodies[target].parent, before: bodies[target].position, in: self) == value
 				let isDeclaredByBody = if case let .statement(declaringBody, _) = value {
 					declaringBody == body
 				} else {
