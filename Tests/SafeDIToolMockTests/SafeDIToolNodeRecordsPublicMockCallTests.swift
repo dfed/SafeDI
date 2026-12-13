@@ -314,9 +314,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsCallItsOverrideWithoutPlaces_whenPublicMockBuildsItselfThroughSendableInstantiatorBesideCall() async throws {
+	mutating func mock_handsCallItsOverrideWithoutPlaces_whenPublicMockBuildsItselfThroughSendableInstantiatorBesideCall(integration: MultiModuleIntegration) async throws {
 		// `Panel`’s public mock builds itself again through a `SendableInstantiator` and calls `Badge`’s public mock, so
 		// the call is built inside the loop’s `@Sendable` function, which reads `Badge`’s override of `Sendable` form from
 		// the configuration it entered, and at the root, which reads the plain closure `SafeDIOverrides` holds. Neither
@@ -352,7 +352,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		defer { filesToDelete += filesMade }
 		let generated = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
 			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, filesToDelete: &filesMade)
 			}
 		}
 		continuation.finish()
@@ -361,8 +361,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			laidOut.append(report.isLaidOutFromNodeRecords)
 		}
 		#expect(laidOut == [true])
-		let output = generated.modules["App"]?.generatedFiles.values.first
-		#expect(output == generatedFileHeader + """
+		// The SwiftPM plugin writes `Panel`’s mock in a file of its own and the configuration in another, where Bazel’s
+		// integration writes both in one file per module.
+		let mock = generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
 		#endif
@@ -500,12 +501,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		            }
 		            return Panel.__safeDI_init(panelBuilder: panelBuilder, badgeBuilder: badgeBuilder, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        _ = Badge.__safeDI_Badge_mock_63D1D1017554CF58.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        _ = Badge.__safeDI_Badge_mock_63D1D1017554CF58.self // \(Self.guardComment(under: integration, moduleName: "Feature", typeName: "Badge"))
 		        @Sendable nonisolated func __safeDI_badgeBuilder(safeDIOverrides: (() -> Badge)?) -> Badge {
 		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Badge.__safeDI_mock() }
 		        }
 		        let panelBuilder = SendableInstantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_panelBuilder__overrides)) }
-		        _ = Badge.__safeDI_Badge_mock_63D1D1017554CF58.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        _ = Badge.__safeDI_Badge_mock_63D1D1017554CF58.self // \(Self.guardComment(under: integration, moduleName: "Feature", typeName: "Badge"))
 		        func __safeDI_badgeBuilder_(safeDIOverrides: (() -> Badge)?) -> Badge {
 		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Badge.__safeDI_mock() }
 		        }
@@ -520,7 +521,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		    public enum __safeDI_Panel_mock_51799E6AA5E7B634 {}
 		}
 		#endif
-
+		"""
+		let configuration = """
 		#if DEBUG
 		/// Configuration for how `Panel` is constructed within the public mock trees of module `App`.
 		nonisolated public struct __safeDI_App_Panel_MockConfiguration: Sendable {
@@ -561,7 +563,14 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 
-		""")
+		"""
+		let generatedFiles = generated.modules["App"]?.generatedFiles
+		switch integration {
+		case .moduleInfo:
+			#expect(generatedFiles?.values.first == mock + "\n\n" + configuration)
+		case .swiftPackagePlugin:
+			#expect(generatedFiles?["Panel+SafeDIMock.swift"] == mock)
+		}
 	}
 
 	@Test
