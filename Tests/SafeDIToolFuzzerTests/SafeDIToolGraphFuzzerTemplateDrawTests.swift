@@ -51,8 +51,8 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 				#expect(draws.contains { $0.receiveKind == receiveKind && $0.receiveRenamed == receiveRenamed }, "receive \(receiveKind) renamed \(receiveRenamed)")
 			}
 		}
-		for rootScreenForm in GraphFuzzerTemplateDraw.Form.allCases {
-			#expect(draws.contains { $0.rootScreenForm == rootScreenForm }, "screen \(rootScreenForm)")
+		for rootScreenWrapper in GraphFuzzerTemplateDraw.Wrapper.allCases {
+			#expect(draws.contains { $0.rootScreenWrapper == rootScreenWrapper }, "screen \(rootScreenWrapper)")
 		}
 		// Only if available beneath both forms of `service`, and the erased spelling.
 		#expect(draws.contains { $0.receiveKind == .onlyIfAvailable && $0.rootServiceOnlyIfAvailable })
@@ -66,6 +66,11 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 		}
 		#expect(draws.contains { $0.rootDeclaresServiceFirst })
 		#expect(draws.contains { !$0.rootDeclaresServiceFirst })
+	}
+
+	@Test
+	func draw_drawsTheFixShapeAtLeastTheJudgedFloor_inTheFloorsSeeds() {
+		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerTemplateDraw.draw(seed:))
 		#expect(draws.count(where: \.isTheFixShape) >= Self.judgedSeedFloor, "The fix's shape is drawn at least as often as the judged floor")
 	}
 
@@ -80,20 +85,33 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 		#expect(acceptedCount >= Self.acceptedSeedFloor, "\(acceptedCount) of \(seeds.count) accepted")
 	}
 
+	@Test
+	func knownIssues_areAmongTheFloorsSeeds_forEveryEntry() {
+		#expect(Self.knownIssues.keys.allSatisfy { $0 < Self.floorSeedCount }, "Every known issue is among the seeds judged")
+	}
+
 	/// Judges every seed of the floor, in one batch of the comparator, so that each failure is a known issue and each known
 	/// issue still fails as it says.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds() async throws {
-		let seeds = Array(UInt64(0)..<Self.floorSeedCount)
-		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: seeds.map(GraphFuzzerTemplateDraw.draw(seed:)))
-		#expect(Self.knownIssues.keys.allSatisfy { $0 < Self.floorSeedCount }, "Every known issue is among the seeds judged")
-		// A draw whose oracle judges nothing fails here.
-		let judgedCount = outcomes.count(where: \.isJudged)
-		#expect(judgedCount >= Self.judgedSeedFloor, "\(judgedCount) of \(seeds.count) judged")
-		for (seed, outcome) in zip(seeds, outcomes) {
+		let outcomes = try await Self.floorOutcomes.value
+		for (seed, outcome) in zip(UInt64(0)..<Self.floorSeedCount, outcomes) {
 			#expect(outcome == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
 		}
+	}
+
+	/// A draw whose oracle judges nothing fails here. It reads the same batch as the test above, compiled once.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_judgeAtLeastTheFloor_inTheFloorsSeeds() async throws {
+		let judgedCount = try await Self.floorOutcomes.value.count(where: \.isJudged)
+		#expect(judgedCount >= Self.judgedSeedFloor, "\(judgedCount) of \(Self.floorSeedCount) judged")
+	}
+
+	/// The floor's seeds judged in one batch, shared by the tests that read them.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private static let floorOutcomes = SharedTestWork {
+		try await GraphFuzzerTemplateOracle.outcomes(of: (UInt64(0)..<floorSeedCount).map(GraphFuzzerTemplateDraw.draw(seed:)))
 	}
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
@@ -101,14 +119,17 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 	func outcomes_pass_forTheSeedsThatReFindTheFix() async throws {
 		// TEMPLATE: Say what each seed reads with the fix reverted, and what it reads with the fix, as the pull request
 		// does. The template reverts no fix, so its seeds are only of the fix's shape.
-		#expect(!Self.reFindingSeeds.isEmpty)
-		let draws = Self.reFindingSeeds.map(GraphFuzzerTemplateDraw.draw(seed:))
-		for draw in draws {
-			#expect(draw.isTheFixShape, "Seed \(draw.seed) is not of the fix's shape")
-		}
-		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: draws)
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: Self.reFindingSeeds.map(GraphFuzzerTemplateDraw.draw(seed:)))
 		for (seed, outcome) in zip(Self.reFindingSeeds, outcomes) {
 			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+		}
+	}
+
+	@Test
+	func reFindingSeeds_areOfTheFixShape_whenDrawn() {
+		#expect(!Self.reFindingSeeds.isEmpty)
+		for draw in Self.reFindingSeeds.map(GraphFuzzerTemplateDraw.draw(seed:)) {
+			#expect(draw.isTheFixShape, "Seed \(draw.seed) is not of the fix's shape")
 		}
 	}
 
@@ -120,15 +141,17 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 			GraphFuzzerTemplateDraw.probePaths(of: draw).map { GraphFuzzerTemplateDraw.ProbePath(name: $0.name, expression: $0.expression, expected: "a read the draw never makes") }
 		}
 		for (seed, outcome) in zip(Self.reFindingSeeds, outcomes) {
-			guard case .readsOtherValues = outcome else {
-				Issue.record("Seed \(seed) is not failed by a probe that expects another instance: \(outcome)")
-				continue
+			let readsOtherValues = if case .readsOtherValues = outcome {
+				true
+			} else {
+				false
 			}
+			#expect(readsOtherValues, "Seed \(seed) is not failed by a probe that expects another instance: \(outcome)")
 		}
 	}
 
-	/// A graph with no probe is not judged: it does not pass and does not count toward the judged floor, and the graphs
-	/// beside it are judged as usual.
+	/// A graph with no probe is not judged, while the graphs beside it in the same batch are: one graph's missing probes
+	/// never change another's outcome.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_sayNoProbes_whenAGraphHasNoProbe() async throws {
@@ -136,6 +159,11 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 			draw.seed == Self.reFindingSeeds[0] ? [] : GraphFuzzerTemplateDraw.probePaths(of: draw)
 		}
 		#expect(outcomes == [.noProbes] + Self.reFindingSeeds.dropFirst().map { _ in .passed })
+	}
+
+	/// A graph with no probe does not count toward the judged floor.
+	@Test
+	func isJudged_isFalse_forAGraphWithNoProbes() {
 		#expect(!GraphFuzzerTemplateOracle.Outcome.noProbes.isJudged)
 	}
 
@@ -169,12 +197,14 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 
 	// MARK: The fix's own graph
 
-	/// The fix's smallest graph, generated whole, and its values compared with what release 2.4.5's generated code builds.
+	/// The fix's smallest graph: its values compared with what release 2.4.5's generated code builds.
 	// TEMPLATE: Replace the fixture with your fix's smallest graph, `fixedAppCode` with the code the fixed tool writes,
 	// and `release245AppCode` and `release245FeatureCode` with what `SafeDITool generate` of release 2.4.5 writes for it,
 	// run per module as Bazel runs it (the value kit's 2.4.5 tool: `generate FILES.csv --module-name M --package-name P
 	// --module-info-output M.safedi --dependent-module-info-file-path DEPENDENCIES.csv --combined-output OUT.swift`). Keep
 	// the two apart even where their text is equal: the comparison runs both, so it fails once either changes.
+	// Write each expected output as one literal, its header included, never joined from pieces (`generatedFileHeader +`):
+	// what the test compares with `==` is then the text a reader sees.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_readsTheServiceRootBuilt_whenALeafOfTheFeatureModuleIsBuiltInASendableInstantiator() async throws {
@@ -185,21 +215,200 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 			}
 		}
 		let modules = [
-			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Feature.swift": Self.featureSource]),
-			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": Self.appSource], dependencies: ["Feature"]),
+			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": Self.featureSource]),
+			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": Self.appSource], dependencies: ["Feature"]),
 		]
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		#expect(output.modules["App"]?.generatedFiles == ["App.swift": Self.fixedAppCode])
 		try await expectDifferentialValuesAgree(
 			feature: DifferentialValuePath(output: output, modules: modules),
 			knownRight: DifferentialValuePath(modules: [
-				DifferentialValueModule(name: "Feature", packageName: "featurepkg", fixtureFiles: ["Feature.swift": Self.featureSource], generatedFiles: ["Feature.swift": Self.release245FeatureCode]),
-				DifferentialValueModule(name: "App", packageName: "apppkg", dependencyModuleNames: ["Feature"], fixtureFiles: ["App.swift": Self.appSource], generatedFiles: ["App.swift": Self.release245AppCode]),
+				DifferentialValueModule(name: "Feature", packageName: "featurepackage", fixtureFiles: ["Feature.swift": Self.featureSource], generatedFiles: ["Feature.swift": Self.release245FeatureCode]),
+				DifferentialValueModule(name: "App", packageName: "apppackage", dependencyModuleNames: ["Feature"], fixtureFiles: ["App.swift": Self.appSource], generatedFiles: ["App.swift": Self.release245AppCode]),
 			]),
 			probes: [DifferentialValueProbe("Root()")],
 			filesToDelete: &filesToDelete,
 		)
 	}
+
+	/// The fix's smallest graph, generated whole as Bazel runs the tool (`.moduleInfo`): every file each module gets.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_writesTheFixedCode_whenBazelRunsTheTool() async throws {
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": Self.featureSource]),
+			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": Self.appSource], dependencies: ["Feature"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules.mapValues(\.generatedFiles) == ["Feature": ["Feature.swift": Self.fixedFeatureCode], "App": ["App.swift": Self.fixedAppCode]])
+	}
+
+	/// The same graph as the SwiftPM plugin runs the tool (`.swiftPackagePlugin`): every file each module gets, compared
+	/// whole. The plugin writes no file for `Feature`, which declares no root, and `App`'s code under the plugin's file name.
+	// TEMPLATE: Keep a case for each integration the draw runs, each comparing every module's whole `generatedFiles`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_writesTheSameAppCode_whenTheSwiftPackagePluginRunsTheTool() async throws {
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": Self.featureSource]),
+			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": Self.appSource], dependencies: ["Feature"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+		#expect(output.modules.mapValues(\.generatedFiles) == ["Feature": [:], "App": ["App+SafeDI.swift": Self.fixedAppCode]])
+	}
+
+	// MARK: Cells the draw leaves out
+
+	/// `Leaf` beneath two parents (`Root` and `Screen` each build it) reads `Root`'s `service` on both paths, under both
+	/// integrations. It stays a hand-written test rather than a draw: a second parent only adds steps above the read, which
+	/// the draw's single path already judges, and this one graph shows that.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_pass_whenALeafIsBuiltBeneathTwoParents() async throws {
+		let statements = { (steps: String) in
+			"{ () -> String in let node0 = Root(); guard let read = node0\(steps).currentService else { return \"nil\" }; return (read as AnyObject) === node0.service ? \"node0.service\" : \"other\" }()"
+		}
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: MultiModuleIntegration.allCases.map { integration in
+			GraphFuzzerTemplateOracle.Graph(
+				name: "leaf beneath two parents, \(integration)",
+				modules: [
+					ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": Self.featureSource]),
+					ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": Self.twoParentsAppSource], dependencies: ["Feature"]),
+				],
+				integration: integration,
+				probePaths: [
+					GraphFuzzerTemplateDraw.ProbePath(name: "Root leaf currentService", expression: statements(".leafBuilder.instantiate()"), expected: "node0.service"),
+					GraphFuzzerTemplateDraw.ProbePath(name: "Root screen leaf currentService", expression: statements(".screenBuilder.instantiate().leafBuilder.instantiate()"), expected: "node0.service"),
+				],
+			)
+		})
+		#expect(outcomes == MultiModuleIntegration.allCases.map { _ in .passed })
+	}
+
+	/// A required receive spelled other than its declaration's `Service` (a typealias, a module-qualified or a nested name,
+	/// a generic type, a `@Sendable` closure, which the initializer takes `@escaping` as the macro requires, a tuple) is
+	/// rejected with the same error release 2.4.5's tool reports for each (run per module on these fixtures), so the draw
+	/// spells a required receive only `Service`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_reject_whenALeafSpellsARequiredReceiveOtherThanItsDeclaration() async throws {
+		let spellings = [
+			"ServiceAlias",
+			"Feature.Service",
+			"Namespace.Service",
+			"Box<Service>",
+			"@Sendable () -> Service",
+			"(Service, Service)",
+		]
+		let cells = MultiModuleIntegration.allCases.flatMap { integration in spellings.map { (integration: integration, spelling: $0) } }
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: cells.map { cell in
+			GraphFuzzerTemplateOracle.Graph(
+				name: "Leaf receives \(cell.spelling), \(cell.integration)",
+				modules: Self.spellingModules(leafReceiving: cell.spelling, attribute: "@Received"),
+				integration: cell.integration,
+				probePaths: [],
+			)
+		})
+		#expect(outcomes == cells.map { cell in
+			.rejected(causeLine: "Feature.swift:24:5: error: @Received property `service: \(cell.spelling)` is not @Instantiated or @Forwarded in chain: Root -> Instantiator<Screen> -> Leaf. Did you mean `service: Service`?")
+		})
+	}
+
+	/// An only-if-available receive of a type nothing builds, such as an optional `@Sendable` closure returning `Service`,
+	/// is another dependency than `service`: the tool accepts it and passes `nil`, as release 2.4.5's tool does
+	/// (`Leaf(service: nil)`), so it is not a spelling of the read the draw judges.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_readNil_whenALeafReceivesAnOptionalClosureOfTheTypeOnlyIfAvailable() async throws {
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: MultiModuleIntegration.allCases.map { integration in
+			GraphFuzzerTemplateOracle.Graph(
+				name: "Leaf receives (@Sendable () -> Service)? only if available, \(integration)",
+				modules: Self.spellingModules(leafReceiving: "(@Sendable () -> Service)?", attribute: "@Received(onlyIfAvailable: true)"),
+				integration: integration,
+				probePaths: [GraphFuzzerTemplateDraw.ProbePath(
+					name: "Root screen leaf service",
+					expression: "{ () -> String in Root().screenBuilder.instantiate().leafBuilder.instantiate().service == nil ? \"nil\" : \"other\" }()",
+					expected: "nil",
+				)],
+			)
+		})
+		#expect(outcomes == MultiModuleIntegration.allCases.map { _ in .passed })
+	}
+
+	private static func spellingModules(leafReceiving type: String, attribute: String) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": featureSource(leafReceiving: type, attribute: attribute)]),
+			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": appSource], dependencies: ["Feature"]),
+		]
+	}
+
+	private static func featureSource(leafReceiving type: String, attribute: String) -> String {
+		"""
+		import SafeDI
+
+		public protocol Servicing: AnyObject, Sendable {}
+
+		public typealias ServiceAlias = Service
+
+		public enum Namespace {
+		    public typealias Service = Feature.Service
+		}
+
+		public struct Box<Wrapped>: Sendable {}
+
+		@Instantiable
+		public final class Service: Instantiable, Sendable, Servicing {
+		    public init() {}
+		}
+
+		@Instantiable
+		public final class Leaf: Instantiable, Sendable {
+		    public init(service: \(type.contains("->") && !type.hasSuffix("?") ? "@escaping " + type : type)) {
+		        self.service = service
+		    }
+
+		    \(attribute) public let service: \(type)
+		}
+		"""
+	}
+
+	private static let twoParentsAppSource = """
+	import Feature
+	import SafeDI
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(screenBuilder: Instantiator<Screen>, service: Service, leafBuilder: SendableInstantiator<Leaf>) {
+	        self.screenBuilder = screenBuilder
+	        self.service = service
+	        self.leafBuilder = leafBuilder
+	    }
+
+	    @Instantiated public let screenBuilder: Instantiator<Screen>
+	    @Instantiated public let service: Service
+	    @Instantiated public let leafBuilder: SendableInstantiator<Leaf>
+	}
+
+	@Instantiable
+	public final class Screen: Instantiable {
+	    public init(leafBuilder: SendableInstantiator<Leaf>) {
+	        self.leafBuilder = leafBuilder
+	    }
+
+	    @Instantiated public let leafBuilder: SendableInstantiator<Leaf>
+	}
+	"""
 
 	private static let featureSource = """
 	import SafeDI
@@ -247,7 +456,11 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 	"""
 
 	/// What the fixed tool generates for `App`.
-	private static let fixedAppCode = generatedFileHeader + """
+	private static let fixedAppCode = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
 	#if canImport(Feature)
 	import Feature
 	#endif
@@ -272,9 +485,26 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 	}
 	"""
 
+	/// What the fixed tool generates for `Feature`: its imports alone, as `Feature` declares no root.
+	private static let fixedFeatureCode = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
+	#if canImport(SafeDI)
+	import SafeDI
+	#endif
+
+
+	"""
+
 	/// What release 2.4.5's `SafeDITool generate` wrote for `App`, run on the fixture per module as Bazel runs it, on
 	/// 2026-12-13 (the value kit's `SafeDITool-2.4.5`).
-	private static let release245AppCode = generatedFileHeader + """
+	private static let release245AppCode = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
 	#if canImport(Feature)
 	import Feature
 	#endif
@@ -300,7 +530,17 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 	"""
 
 	/// What release 2.4.5 wrote for `Feature` in the same run: its imports alone, as `Feature` declares no root.
-	private static let release245FeatureCode = generatedFileHeader + "#if canImport(SafeDI)\nimport SafeDI\n#endif\n\n"
+	private static let release245FeatureCode = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
+	#if canImport(SafeDI)
+	import SafeDI
+	#endif
+
+
+	"""
 
 	// MARK: Production: each receiver holds its nearest declaration's object
 
@@ -316,13 +556,13 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 		let probePaths = try GraphFuzzerNearestDeclarationProbes.probePaths(root: "App", propertiesByType: Self.rowTwoThirteenProductionProperties)
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: [GraphFuzzerTemplateOracle.Graph(
 			name: "h13-22-prod",
-			modules: [ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": Self.rowTwoThirteenProductionSource])],
+			modules: [ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": Self.rowTwoThirteenProductionSource])],
 			probePaths: probePaths,
 		)])
-		withKnownIssue("row213-production: a Panel beneath the second Hub reads the first Hub's gadget (n1.gadget)") {
+		withKnownIssue("row213-production: a Panel beneath the second Hub reads the first Hub's gadget (node1.gadget)") {
 			#expect(outcomes == [.passed])
 		} matching: { issue in
-			issue.description.contains(#"panelBuilder gadget: reads String \"n1.gadget\" where the draw reads n3.gadget"#)
+			issue.description.contains(#"panelBuilder gadget: reads String \"node1.gadget\" where the draw reads node3.gadget"#)
 		}
 	}
 
@@ -423,5 +663,5 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 	private static let judgedSeedFloor = 10
 	// TEMPLATE: The seeds that fail with the fix reverted and pass with it, each named in the pull request.
 	/// The seeds that fail with the fix reverted and pass with it (`outcomes_pass_forTheSeedsThatReFindTheFix`).
-	private static let reFindingSeeds: [UInt64] = [0, 1, 2]
+	private static let reFindingSeeds: [UInt64] = [0, 1, 4]
 }
