@@ -652,22 +652,30 @@ enum GraphFuzzerNearestDeclarationProbes {
 	}
 
 	/// The probes of the graph whose types hold `propertiesByType`, from `root`: one for each received property held by
-	/// value, on every path that visits no type more than `lapLimit + 1` times, shortest paths first.
+	/// value, on every path that visits no type more than `lapLimit + 1` times, shortest paths first. Each instance sees
+	/// the declarations of the scope it is built in: an instance a type builds is built in that type's scope, and one a
+	/// received builder builds is built in the scope of the type that declares the builder, as 2.4.5 builds it, so it
+	/// reads the declarations above that type and not those of the type that received the builder
+	/// (`outcomes_pass_whenAReceivedBuilderBuildsTheReaderInItsDeclarersScope`).
 	/// - Throws: `TooManyPathsError` when there are more than `maximumProbeCount`, so that no receiver is left unjudged.
 	static func probePaths(root: String, propertiesByType: [String: [Property]], lapLimit: Int = 2, maximumProbeCount: Int = 200) throws -> [GraphFuzzerTemplateDraw.ProbePath] {
 		var probes = [(length: Int, probe: GraphFuzzerTemplateDraw.ProbePath)]()
-		func visit(_ types: [String], _ steps: [Property]) throws {
+		func declares(_ index: Int, _ types: [String], _ property: Property, form: Property.Form) -> Bool {
+			(propertiesByType[types[index]] ?? []).contains { $0.kind == .instantiated && $0.form == form && $0.label == property.label && $0.type == property.type }
+		}
+		/// `types` is the path from the root; `scope` holds the indices into it of the instances whose declarations the
+		/// last one sees, outermost first, ending with the last one.
+		func visit(_ types: [String], _ steps: [Property], _ scope: [Int]) throws {
 			let type = types[types.count - 1]
 			for read in propertiesByType[type] ?? [] where read.kind == .received && read.form == .value {
-				let holders = types.indices.dropLast().filter { index in
-					(propertiesByType[types[index]] ?? []).contains { $0.kind == .instantiated && $0.form == .value && $0.label == read.label && $0.type == read.type }
-				}
-				guard let nearest = holders.last else { continue }
+				guard let nearest = scope.dropLast().last(where: { declares($0, types, read, form: .value) }) else { continue }
 				var statements = ["let node0 = \(root)()"]
 				for (index, step) in steps.enumerated() {
 					statements.append("let node\(index + 1) = node\(index).\(step.label)" + (step.form == .instantiator ? ".instantiate()" : ""))
 				}
 				statements.append("let read = node\(steps.count).\(read.label)")
+				// Every instance on the path that declares the label is named, so that a wrong read says which one it is.
+				let holders = types.indices.dropLast().filter { declares($0, types, read, form: .value) }
 				statements.append("return " + holders.reversed().map { "read === node\($0).\(read.label) ? \"node\($0).\(read.label)\" : " }.joined() + "\"other\"")
 				probes.append((steps.count, GraphFuzzerTemplateDraw.ProbePath(
 					name: ([root] + steps.map(\.label) + [read.label]).joined(separator: " "),
@@ -679,10 +687,17 @@ enum GraphFuzzerNearestDeclarationProbes {
 				}
 			}
 			for step in propertiesByType[type] ?? [] where propertiesByType[step.type] != nil && types.count(where: { $0 == step.type }) <= lapLimit {
-				try visit(types + [step.type], steps + [step])
+				switch step.kind {
+				case .instantiated:
+					try visit(types + [step.type], steps + [step], scope + [types.count])
+				case .received:
+					// A received builder builds in its declarer's scope; one no instance in scope declares is not walked.
+					guard let declarer = scope.dropLast().last(where: { declares($0, types, step, form: step.form) }), let position = scope.firstIndex(of: declarer) else { continue }
+					try visit(types + [step.type], steps + [step], Array(scope[...position]) + [types.count])
+				}
 			}
 		}
-		try visit([root], [])
+		try visit([root], [], [0])
 		return probes.indices.sorted { (probes[$0].length, $0) < (probes[$1].length, $1) }.map { probes[$0].probe }
 	}
 }

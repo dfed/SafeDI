@@ -566,6 +566,77 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 		}
 	}
 
+	/// The optional part takes each instance's scope where it is built: a `Mate` that a `Member` builds through the
+	/// `mateBuilder` it receives from `App` is built in `App`'s scope, as 2.4.5 builds it, so it reads `App`'s `gadget`, not
+	/// the `Member`'s. Taking the whole path as the scope expects the `Member`'s and fails here.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_pass_whenAReceivedBuilderBuildsTheReaderInItsDeclarersScope() async throws {
+		let probePaths = try GraphFuzzerNearestDeclarationProbes.probePaths(root: "App", propertiesByType: Self.receivedBuilderProperties)
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: [GraphFuzzerTemplateOracle.Graph(
+			name: "received builder builds in its declarer's scope",
+			modules: [ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": Self.receivedBuilderSource])],
+			probePaths: probePaths,
+		)])
+		#expect(outcomes == [.passed])
+	}
+
+	private static let receivedBuilderProperties: [String: [GraphFuzzerNearestDeclarationProbes.Property]] = [
+		"App": [
+			.init(label: "gadget", type: "Gadget", kind: .instantiated, form: .value),
+			.init(label: "mateBuilder", type: "Mate", kind: .instantiated, form: .instantiator),
+			.init(label: "member", type: "Member", kind: .instantiated, form: .value),
+		],
+		"Member": [
+			.init(label: "gadget", type: "Gadget", kind: .instantiated, form: .value),
+			.init(label: "mateBuilder", type: "Mate", kind: .received, form: .instantiator),
+		],
+		"Mate": [.init(label: "gadget", type: "Gadget", kind: .received, form: .value)],
+		"Gadget": [],
+	]
+
+	private static let receivedBuilderSource = """
+	import SafeDI
+
+	@Instantiable(isRoot: true)
+	public final class App: Instantiable {
+	    public init(gadget: Gadget, mateBuilder: Instantiator<Mate>, member: Member) {
+	        self.gadget = gadget
+	        self.mateBuilder = mateBuilder
+	        self.member = member
+	    }
+
+	    @Instantiated public let gadget: Gadget
+	    @Instantiated public let mateBuilder: Instantiator<Mate>
+	    @Instantiated public let member: Member
+	}
+
+	@Instantiable
+	public final class Member: Instantiable {
+	    public init(gadget: Gadget, mateBuilder: Instantiator<Mate>) {
+	        self.gadget = gadget
+	        self.mateBuilder = mateBuilder
+	    }
+
+	    @Instantiated public let gadget: Gadget
+	    @Received public let mateBuilder: Instantiator<Mate>
+	}
+
+	@Instantiable
+	public final class Mate: Instantiable {
+	    public init(gadget: Gadget) {
+	        self.gadget = gadget
+	    }
+
+	    @Received public let gadget: Gadget
+	}
+
+	@Instantiable
+	public final class Gadget: Instantiable {
+	    public init() {}
+	}
+	"""
+
 	/// Past its limit the optional part fails loudly rather than leave a receiver unjudged.
 	@Test
 	func probePaths_throw_whenTheGraphHasMorePathsThanTheLimit() {
