@@ -1002,6 +1002,104 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		try await expectValues(of: output, modules: modules, equalThoseOf: Self.oneModule(modules), probe: DifferentialValueProbe(name: "root beside what its builder builds", expression: "{ () -> Any in\n\tlet root = Root()\n\treturn (root, root.s.n0Builder.instantiate())\n}()"))
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func filledCall_handsNilOnRouteFromSeamLevel_whenCallerReceivesLabelOnlyIfAvailableAndNothingProvidesIt() async throws {
+		// `S`, a seam, reaches `N2`'s place `p1` on two routes: beneath `N1`, which builds `v0`, and as its own `n2`. `F1`,
+		// which fills the place, reads `v0` only if available, so the fill takes it as a parameter. `B`, which builds `S`,
+		// receives `v0` only if available and nothing above provides it, so `B` binds no `v0`: the route from `S`'s own
+		// level hands `nil`.
+		let modules = Self.unanswerableReceiveModules(rootBuildsV0: false)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Base)
+		import Base
+		#endif
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_p1Builder_S_N1_Scope() -> S.__safeDI_P1Carrier_N1<any P1> {
+		            .init(n2: { values_v0 in __safeDI_p1Builder_S_N2_Scope(v0: values_v0) })
+		        }
+		        func __safeDI_p1Builder_S_N2_Scope(v0: V0?) -> S.__safeDI_P1Carrier_N2<any P1> {
+		            .init(p1: {
+		                let p1: any P1 = F1(v0: v0)
+		                return p1
+		            })
+		        }
+		        func __safeDI_b() -> B {
+		            func __safeDI_s() -> S {
+		                _ = S.__safeDI_S_4A3714CC013E322B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                func __safeDI_p1Builder_S() -> S.__safeDI_P1Carrier<any P1> {
+		                    .init(n1: __safeDI_p1Builder_S_N1_Scope(), n2: { values_n1 in __safeDI_p1Builder_S_N2_Scope(v0: nil) })
+		                }
+		                return S(__safeDI_p1Builder: __safeDI_p1Builder_S())
+		            }
+		            let s: S = __safeDI_s()
+		            return B(v0: nil, s: s)
+		        }
+		        let b: B = __safeDI_b()
+		        self.init(b: b)
+		    }
+		}
+		"""])
+		try await expectValues(of: output, modules: modules, equalThoseOf: Self.oneModule(modules), probe: DifferentialValueProbe("Root()"))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func filledCall_handsCallersValueOnRouteFromSeamLevel_whenCallerReceivesLabelOnlyIfAvailableAndRootProvidesIt() async throws {
+		// As above, with `Root` building `v0`, which `B` receives: the route from `S`'s own level hands `B`'s `v0`.
+		let modules = Self.unanswerableReceiveModules(rootBuildsV0: true)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Base)
+		import Base
+		#endif
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_p1Builder_S_N1_Scope() -> S.__safeDI_P1Carrier_N1<any P1> {
+		            .init(n2: { values_v0 in __safeDI_p1Builder_S_N2_Scope(v0: values_v0) })
+		        }
+		        func __safeDI_p1Builder_S_N2_Scope(v0: V0?) -> S.__safeDI_P1Carrier_N2<any P1> {
+		            .init(p1: {
+		                let p1: any P1 = F1(v0: v0)
+		                return p1
+		            })
+		        }
+		        let v0 = V0()
+		        func __safeDI_b() -> B {
+		            func __safeDI_s() -> S {
+		                _ = S.__safeDI_S_4A3714CC013E322B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                func __safeDI_p1Builder_S() -> S.__safeDI_P1Carrier<any P1> {
+		                    .init(n1: __safeDI_p1Builder_S_N1_Scope(), n2: { values_n1 in __safeDI_p1Builder_S_N2_Scope(v0: v0) })
+		                }
+		                return S(__safeDI_p1Builder: __safeDI_p1Builder_S())
+		            }
+		            let s: S = __safeDI_s()
+		            return B(v0: v0, s: s)
+		        }
+		        let b: B = __safeDI_b()
+		        self.init(v0: v0, b: b)
+		    }
+		}
+		"""])
+		try await expectValues(of: output, modules: modules, equalThoseOf: Self.oneModule(modules), probe: DifferentialValueProbe("Root()"))
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -1470,6 +1568,86 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 	private static func probe(builders: [String]) -> DifferentialValueProbe {
 		let built = builders.map { ", root.top.outer.inner.\($0).instantiate(Tag())" }.joined()
 		return DifferentialValueProbe(name: "root beside what its builders build", expression: "{ () -> Any in\n\tlet root = Root()\n\treturn (root\(built))\n}()")
+	}
+
+	/// `Base`; `Feature`, whose seam `S` reaches `N2`'s place `p1` beneath `N1`, which builds `v0`, and as its own `n2`; and
+	/// `App`, where `F1` fills the place and reads `v0` only if available, `B` receives `v0` only if available and builds `S`,
+	/// and `Root` builds `B`, beside a `v0` of its own where `rootBuildsV0`.
+	private static func unanswerableReceiveModules(rootBuildsV0: Bool) -> [ModuleFixture] {
+		let root = if rootBuildsV0 {
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(v0: V0, b: B) { self.v0 = v0; self.b = b }
+				@Instantiated public let v0: V0
+				@Instantiated public let b: B
+			}
+			"""
+		} else {
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(b: B) { self.b = b }
+				@Instantiated public let b: B
+			}
+			"""
+		}
+		return [
+			ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: ["""
+			import SafeDI
+
+			public protocol P1 {}
+
+			@Instantiable
+			public final class V0: Instantiable {
+				public init() {}
+			}
+			"""]),
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: ["""
+			import Base
+			import SafeDI
+
+			@Instantiable
+			public final class N2: Instantiable {
+				public init(p1: any P1) { self.p1 = p1 }
+				@Instantiated public let p1: any P1
+				public static func mock(p1: any P1) -> N2 { N2(p1: p1) }
+			}
+
+			@Instantiable
+			public final class N1: Instantiable {
+				public init(n2: N2, v0: V0) { self.n2 = n2; self.v0 = v0 }
+				@Instantiated public let n2: N2
+				@Instantiated public let v0: V0
+			}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class S: Instantiable {
+				public init(n1: N1, n2: N2) { self.n1 = n1; self.n2 = n2 }
+				@Instantiated public let n1: N1
+				@Instantiated public let n2: N2
+			}
+			"""], dependencies: ["Base"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: ["""
+			import Base
+			import Feature
+			import SafeDI
+
+			@Instantiable(fulfillingAdditionalTypes: [P1.self])
+			public final class F1: Instantiable, P1 {
+				public init(v0: V0?) { self.v0 = v0 }
+				@Received(onlyIfAvailable: true) public let v0: V0?
+			}
+
+			@Instantiable
+			public final class B: Instantiable {
+				public init(v0: V0?, s: S) { self.v0 = v0; self.s = s }
+				@Received(onlyIfAvailable: true) public let v0: V0?
+				@Instantiated public let s: S
+			}
+
+			""" + root], dependencies: ["Base", "Feature"]),
+		]
 	}
 
 	/// Every declaration of `modules` in one module, which builds every seam's tree inline.

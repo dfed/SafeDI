@@ -1408,6 +1408,7 @@ struct FillCallerSources {
 			var receivedLabels = [Int32]()
 			var receivedProperties = [Property]()
 			var receivedIsForwarded = [Bool]()
+			var receivedIsOnlyIfAvailable = [Bool]()
 			builtStarts.reserveCapacity(world.declarationCount + 1)
 			receivedStarts.reserveCapacity(world.declarationCount + 1)
 			for declaration in 0..<DeclarationID(world.declarationCount) {
@@ -1423,6 +1424,7 @@ struct FillCallerSources {
 					receivedLabels.append(number(of: dependency.property.label))
 					receivedProperties.append(dependency.property)
 					receivedIsForwarded.append(dependency.source == .forwarded)
+					receivedIsOnlyIfAvailable.append(dependency.source == .received(onlyIfAvailable: true))
 				}
 			}
 			builtStarts.append(Int32(builtLabels.count))
@@ -1436,6 +1438,7 @@ struct FillCallerSources {
 			self.receivedLabels = receivedLabels
 			self.receivedProperties = receivedProperties
 			self.receivedIsForwarded = receivedIsForwarded
+			self.receivedIsOnlyIfAvailable = receivedIsOnlyIfAvailable
 		}
 
 		/// The number of `label`, or `nil` where no declaration of the world declares it.
@@ -1459,6 +1462,12 @@ struct FillCallerSources {
 			receivedIndex(of: label, by: declaration, forwardedOnly: forwardedOnly).map { receivedProperties[$0] }
 		}
 
+		/// Whether the first property of `label` that `declaration`'s type receives or forwards (only forwards, where
+		/// `forwardedOnly`) is received only if available under its own label (`.received(onlyIfAvailable: true)`).
+		func receivesOnlyIfAvailable(_ label: Int32?, by declaration: DeclarationID, forwardedOnly: Bool) -> Bool {
+			receivedIndex(of: label, by: declaration, forwardedOnly: forwardedOnly).map { receivedIsOnlyIfAvailable[$0] } ?? false
+		}
+
 		/// Whether `declaration`'s type receives or forwards (only forwards, where `forwardedOnly`) a property of `label`.
 		func receives(_ label: Int32?, by declaration: DeclarationID, forwardedOnly: Bool) -> Bool {
 			receivedIndex(of: label, by: declaration, forwardedOnly: forwardedOnly) != nil
@@ -1474,6 +1483,7 @@ struct FillCallerSources {
 		private let receivedLabels: [Int32]
 		private let receivedProperties: [Property]
 		private let receivedIsForwarded: [Bool]
+		private let receivedIsOnlyIfAvailable: [Bool]
 
 		private func builtIndex(of label: Int32?, by declaration: DeclarationID) -> Int? {
 			guard let label else { return nil }
@@ -1678,13 +1688,13 @@ struct FillCallerSources {
 				return declaration(declared, seenThrough: cycleMembersPassed)
 			} else if let bound = fillBinding(ofLabel: label, fill: caller) {
 				return declaration(bound, seenThrough: cycleMembersPassed)
-			} else if let declared = receivedDeclaration(number, by: binder), !NodeRecords.readsLazilyInstantiatedInstanceOnlyIfAvailable(label, of: binder, variant: caller, in: world) {
-				return declaration(
-					fillParameter(ofLabel: label, fill: caller)
-						?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world)
-						?? declared,
-					seenThrough: cycleMembersPassed,
-				)
+			} else if let declared = receivedDeclaration(number, by: binder),
+			          !NodeRecords.readsLazilyInstantiatedInstanceOnlyIfAvailable(label, of: binder, variant: caller, in: world),
+			          let seen = fillParameter(ofLabel: label, fill: caller)
+			          ?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world)
+			          ?? answeredReceive(declared, numbered: number, by: binder, reachedAs: caller, beneathCycleMembersPassed: cycleMembersPassed)
+			{
+				return declaration(seen, seenThrough: cycleMembersPassed)
 			} else {
 				if world.isOnCycle(binder) {
 					cycleMembersPassed.append(binder)
@@ -1693,6 +1703,35 @@ struct FillCallerSources {
 			}
 		}
 		return rootDeclarations.first { $0.label == label }.map { declaration($0, seenThrough: cycleMembersPassed) }
+	}
+
+	/// `declared`, what `binder`, reached as `variant`, receives of the label numbered `number`, where the receive binds a
+	/// value: always, but for a receive only if available under its own label that nothing answers – no declaration above
+	/// `variant`, and no function a lazy cycle closes on that takes the label as a parameter, `binder`'s, one above it, or
+	/// one of `cycleMembersPassed`, beneath it, whose parameter the read beneath reads –
+	/// which binds nothing (production builds `binder` handing it `nil`), so the climb goes on past it and a fill's caller
+	/// hands the fill `nil` for the label, as inline passes it (`seam-hole-fills.md`). A climb that stops at such a receive
+	/// elsewhere (`fillBinding(ofLabel:above:)`, `mockRootBindingApart(of:above:reading:)`) finds nothing above it either
+	/// way, since anything above that bound the label would answer the receive.
+	private func answeredReceive(_ declared: Property, numbered number: Int32?, by binder: DeclarationID, reachedAs variant: VariantID, beneathCycleMembersPassed cycleMembersPassed: [DeclarationID]) -> Property? {
+		guard ownDeclarations.receivesOnlyIfAvailable(number, by: binder, forwardedOnly: world.scope(of: binder).publicMockCall != nil),
+		      nearestDeclaration(of: declared.label, above: variant) == nil,
+		      !isTakenByFunctionOfCycle(declared.label, of: cycleMembersPassed + [binder], orAbove: variant)
+		else { return declared }
+		return nil
+	}
+
+	/// Whether the function a lazy cycle closes on of one of `declarations`, the last reached as `variant`, or of a
+	/// declaration that encloses `variant`, takes `label` as a parameter (`CycleParameter`): a declaration between that
+	/// function and a call that closes on it declares the label, so every call of the function hands it one.
+	private func isTakenByFunctionOfCycle(_ label: String, of declarations: [DeclarationID], orAbove variant: VariantID) -> Bool {
+		var enclosing = declarations
+		var variant = variant
+		while let (caller, _) = callerByVariant[Int(variant)] {
+			enclosing.append(world.declaration(of: caller))
+			variant = caller
+		}
+		return enclosing.contains { world.isOnCycle($0) && world.labelsDeclaredBetweenFunctionAndItsClosers(of: $0).contains(label) }
 	}
 
 	/// What the scopes beneath `cycleMembersPassed`, nearest first, see of `declared`, a declaration above them all: the
