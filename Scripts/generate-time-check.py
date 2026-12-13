@@ -962,6 +962,19 @@ def shape_only_if_available_cycles_in_seam(cycles):
     return [("Feature", [], source)]
 
 
+def shape_public_mock_calls_beneath_sendable_self_loop(calls):
+    """Module `Feature`: `calls` public mocks `Badge0`…. Module `App`: `Panel`, a public mock that builds itself again
+    through a `SendableInstantiator` and builds each badge through an `Instantiator`, so each badge's call is built inside
+    the loop's `@Sendable` function and at the root. Reaches the pass that clears the places of a quiet subtree built inside
+    a `@Sendable` function and outside every one (`MockEnteredSlots`), which a public mock runs for each call."""
+    feature = "import SafeDI\n\n"
+    for call in range(calls):
+        feature += declaration("@Instantiable(generateMock: .public)", f"Badge{call}", [], conformances="Instantiable, @unchecked Sendable")
+    properties = [("@Instantiated", "panelBuilder", "SendableInstantiator<Panel>")] + [("@Instantiated", f"badge{call}Builder", f"Instantiator<Badge{call}>") for call in range(calls)]
+    app = declaration("@Instantiable(generateMock: .public)", "Panel", properties, conformances="Instantiable, @unchecked Sendable")
+    return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
+
+
 def shape_public_mock_seam_chain(depth, fan=3):
     """Modules `M{depth-1}` up to `M0`, then `App`, each depending on every module beneath it. Each module declares
     `fan` seams with public mocks, `F{k}_{j}`, each receiving `service`, instantiating `any Api` (which only `LiveApi`
@@ -1779,6 +1792,9 @@ ONE_ARENA_SHAPES = frozenset(SHAPES)
 # The tool alone, on the smallest graph, peaks at about 33 MB. K (36.6 MB and 67.4 MB, 1.84) and W (52.4 MB and
 # 94.9 MB, 1.74 to 1.82 in five runs) stay under the default limit without room to spare.
 GROWTH_ROWS = {
+    # Calls of other modules' public mocks beneath a public mock that builds itself again through a SendableInstantiator:
+    # the quiet-subtree pass of MockEnteredSlots runs for each call.
+    "PSL-public-mock-calls-beneath-sendable-self-loop": (lambda calls: shape_public_mock_calls_beneath_sendable_self_loop(calls), (40, 80), {}),
     "P-seam-hole-at-every-screen": (lambda layers: shape_p(layers), 6, {"time": 13.0, "memory": 5.5, "size": 12.5}),
     "L-label-declared-again": (lambda layers: shape_l(layers), 9, {}),
     "K-mock-at-every-screen": (lambda layers: shape_k(layers), 6, {"time": 6.5, "code": 10.5}),
