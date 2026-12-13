@@ -24,19 +24,20 @@ import Testing
 /// The nil-closer draw: a loop closer that calls a function reading a label only as `nil`, below a type that forwards a
 /// label of that name as another type. `Root` (app) builds `Hub` by value, lazily or through an `Instantiator`; `Hub`
 /// builds `Reader` and `Mate`; `Mate` builds `Hub` again, closing a loop; `Reader` builds `Hub` again, closing another,
-/// builds `Forwarder`, and receives `hub` only if available as a `Reader?`, which no declaration gives, so every `Reader`
-/// is built with `nil`; `Forwarder` forwards `hub` as the `Hub` it is and builds `Reader` again. A closer of a loop through
-/// `Reader` calls `Reader`'s function, whose only read of `hub` is that `nil`: it must hand that function no `hub`. The
-/// line before the fix handed it `Forwarder`'s forwarded `hub` where one was above, and refused the root ("production root
-/// tree (kind notLaidOut)"); 2.4.5 generates every graph of the shape.
+/// builds `Forwarder`, and receives `hub` only if available as a `Reader?`, which no declaration gives, so every
+/// `Reader` is built with `nil`; `Forwarder` forwards `hub`, a `Hub` (in a drawn spelling), and builds `Reader` again.
+/// A closer of a loop through `Reader` calls `Reader`'s function, whose only read of `hub` is that `nil`: it must hand
+/// that function no `hub`. The line before the fix handed it `Forwarder`'s forwarded `hub` where one was above, and
+/// refused the root ("production root tree (kind notLaidOut)"); 2.4.5 generates every graph of the shape.
 ///
-/// Each of the five builders that forward nothing (`Hub`'s of `Reader` and of `Mate`, the closers `Reader`'s and `Mate`'s
-/// of `Hub`, and `Forwarder`'s of `Reader`) is drawn plain (`Instantiator`) or erased to a concrete existential
-/// (`ErasedInstantiator<(), AnyName>`), so that the reader is built both ways; in one graph in three every type of the
-/// loop is `Sendable` and each builder is its `Sendable` form. Each type's properties are declared in an order of their
-/// own (`Reader`'s closer before or after its builder of `Forwarder`, among others). The loop's types are in the feature
-/// module in most graphs and in the app module beside `Root` in the rest, in one file or a file per type. Every type's
-/// name starts with `S<seed>_` (`typePrefix`), so that the comparator compiles many seeds' graphs into one batch.
+/// Each of the five builders that forward nothing (`Hub`'s of `Reader` and of `Mate`, the closers `Reader`'s and
+/// `Mate`'s of `Hub`, and `Forwarder`'s of `Reader`) is drawn plain (`Instantiator`) or erased to a concrete
+/// existential (`ErasedInstantiator<(), AnyName>`), so that the reader is built both ways; in one graph in three every
+/// type of the loop is `Sendable` and each builder is its `Sendable` form. Each type's properties are declared in an
+/// order of their own (`Reader`'s closer before or after its builder of `Forwarder`, among others), and `Forwarder`
+/// forwards `hub` as `Hub`, `Hub?` or `any Hubbing` (`ForwardedSpelling`). The loop's types are in the feature module
+/// in most graphs and in the app module beside `Root` in the rest, in one file or a file per type. Every type's name
+/// starts with `S<seed>_` (`typePrefix`), so that the comparator compiles many seeds' graphs into one batch.
 ///
 /// The tool runs on the modules as Bazel runs it (`.moduleInfo`) in half the graphs, and as the SwiftPM plugin does
 /// (`.swiftPackagePlugin`) in the rest.
@@ -62,7 +63,27 @@ import Testing
 /// - The loop split across the two modules: its types refer to each other, so they share a module; `Root` in the other
 ///   module, or beside them, is drawn.
 /// - `Optional<Reader>`, a typealias, a nested or a module-qualified name, or any other spelling of the received type: the
-///   tool rejects it ("Did you mean …?"), as 2.4.5 does.
+///   tool rejects it ("Did you mean …?"), as 2.4.5 does; a closure, tuple or generic type is not a type SafeDI builds.
+/// - `Forwarder`'s forwarded `hub` as `Hub?` and as `any Hubbing` is drawn beside the plain `Hub`. In a wrapper
+///   (`Instantiator<Hub>`): a builder forwarded under the label `hub` is one more declaration of `hub` of another type than
+///   `Reader?`, as the drawn spellings are, and the fix decides by whether the function's read of the label is a value,
+///   never by the forwarded declaration's type, so it reads as the drawn cases do.
+/// - Forwarded as a closure or a tuple: not a type SafeDI forwards to a built type and reads apart from its label in
+///   this decision; as for a wrapper, the closer's filter looks at the label only, so it cannot change the fix.
+/// - Forwarded as a typealias of `Hub`, a nested name or a module-qualified name (`Feature.Hub`): the same declaration of
+///   `hub` under another spelling of its type; the closer filter compares no types, so it cannot change the fix.
+/// - Forwarded as another module's type: the loop's types share a module (below), and a forwarded value of a type from a
+///   module beneath it is a declaration of `hub` of another type than `Reader?`, as drawn; the fix is the same.
+/// - A call inside a fill: fills are a seam's or a mock's (`generateDependencyTree: true`, `mock()`), and the fix is in
+///   the production layout's closers; seams and mocks draw their own shapes.
+/// - Under an in-between type: `Reader` is drawn beneath `Forwarder`, a type between `Hub` and the read; one more type
+///   between only adds a step above the closer, which still calls `Reader`'s function beneath the forwarded `hub`.
+/// - A type under two parents: `Reader` is drawn under `Hub` and under `Forwarder`, and `Hub` under `Root`, `Reader` and
+///   `Mate`.
+/// - Received rather than instantiated: `Reader`'s `hub` is received (only if available), as drawn. A builder received
+///   rather than instantiated (`Forwarder` receiving `readerBuilder`) is the builder declared above `Forwarder`, so it
+///   builds `Reader` above the forwarded `hub` and no closer calls `Reader`'s function beneath it: the fix's shape is
+///   gone. A received closer of `Hub` is the same: the loop is then closed by the declaration above.
 /// - Mocks: the shape is production's and the fix is in the production layout; a mock tree refuses a read of `nil` below
 ///   a declaration of another type of its label ("is hidden in chain"), as 2.4.5 does.
 ///
@@ -77,6 +98,16 @@ enum GraphFuzzerNilCloserDraw {
 		case value
 		case lazy
 		case instantiator
+	}
+
+	/// How `Forwarder` spells the `hub` it forwards.
+	enum ForwardedSpelling: CaseIterable, Equatable {
+		/// `Hub`.
+		case plain
+		/// `Hub?`.
+		case optional
+		/// `any Hubbing`, a protocol `Hub` conforms to.
+		case existential
 	}
 
 	/// How a type of the loop holds a builder of a type that forwards nothing.
@@ -121,6 +152,8 @@ enum GraphFuzzerNilCloserDraw {
 		let declaresEachTypeInItsOwnFile: Bool
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
+		/// How `Forwarder` spells the `hub` it forwards.
+		let forwardedSpelling: ForwardedSpelling
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -183,6 +216,8 @@ enum GraphFuzzerNilCloserDraw {
 			loopInFeatureModule: random.percentChance(75),
 			declaresEachTypeInItsOwnFile: random.percentChance(40),
 			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+			// Drawn last, so that every other field of a seed is drawn as before it.
+			forwardedSpelling: random.percentChance(50) ? .plain : random.element(of: [.optional, .existential]),
 		)
 	}
 
@@ -210,16 +245,27 @@ enum GraphFuzzerNilCloserDraw {
 			Member(attribute: "@Instantiated", label: "forwarderBuilder", type: (draw.isSendable ? "SendableInstantiator" : "Instantiator") + "<\(prefix)Forwarder>"),
 			Member(attribute: "@Received(onlyIfAvailable: true)", label: "hub", type: "\(prefix)Reader?"),
 		]
+		let forwardedType = switch draw.forwardedSpelling {
+		case .plain:
+			"\(prefix)Hub"
+		case .optional:
+			"\(prefix)Hub?"
+		case .existential:
+			"any \(prefix)Hubbing"
+		}
 		let forwarderMembers = [
-			Member(attribute: "@Forwarded", label: "hub", type: "\(prefix)Hub"),
+			Member(attribute: "@Forwarded", label: "hub", type: forwardedType),
 			builders[4],
 		]
 		var loopTypes = [
-			("Hub", declaration(of: "Hub", prefix: prefix, members: draw.hubOrder.map { hubMembers[$0] }, conformances: sendable)),
+			("Hub", declaration(of: "Hub", prefix: prefix, members: draw.hubOrder.map { hubMembers[$0] }, conformances: sendable + (draw.forwardedSpelling == .existential ? ", \(prefix)Hubbing" : ""))),
 			("Mate", declaration(of: "Mate", prefix: prefix, members: [builders[3]], conformances: sendable)),
 			("Reader", declaration(of: "Reader", prefix: prefix, members: draw.readerOrder.map { readerMembers[$0] }, conformances: sendable)),
 			("Forwarder", declaration(of: "Forwarder", prefix: prefix, members: draw.forwarderOrder.map { forwarderMembers[$0] }, conformances: sendable)),
 		]
+		if draw.forwardedSpelling == .existential {
+			loopTypes.append(("Hubbing", "public protocol \(prefix)Hubbing: AnyObject\(sendable) {}\n"))
+		}
 		for type in erasedTypes {
 			loopTypes.append(("Any\(type)", "public final class \(prefix)Any\(type)\(draw.isSendable ? ": Sendable" : "") {\n    public init(_ value: \(prefix)\(type)) {\n        self.value = value\n    }\n\n    public let value: \(prefix)\(type)\n}\n"))
 		}
