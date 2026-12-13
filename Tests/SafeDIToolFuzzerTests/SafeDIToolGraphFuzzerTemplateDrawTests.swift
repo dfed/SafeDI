@@ -110,7 +110,7 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 	}
 
 	/// The floor's seeds judged in one batch, shared by the tests that read them.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private static let floorOutcomes = Task {
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private static let floorOutcomes = SharedTestWork {
 		try await GraphFuzzerTemplateOracle.outcomes(of: (UInt64(0)..<floorSeedCount).map(GraphFuzzerTemplateDraw.draw(seed:)))
 	}
 
@@ -317,8 +317,9 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 	}
 
 	/// A required receive spelled other than its declaration's `Service` (a typealias, a module-qualified or a nested name,
-	/// a generic type, a `@Sendable` closure, a tuple) is rejected with the same error release 2.4.5's tool reports for each
-	/// (run per module on these fixtures), so the draw spells a required receive only `Service`.
+	/// a generic type, a `@Sendable` closure, which the initializer takes `@escaping` as the macro requires, a tuple) is
+	/// rejected with the same error release 2.4.5's tool reports for each (run per module on these fixtures), so the draw
+	/// spells a required receive only `Service`.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_reject_whenALeafSpellsARequiredReceiveOtherThanItsDeclaration() async throws {
@@ -388,7 +389,7 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 
 		@Instantiable
 		public final class Leaf: Instantiable, Sendable {
-		    public init(service: \(type)) {
+		    public init(service: \(type.contains("->") && !type.hasSuffix("?") ? "@escaping " + type : type)) {
 		        self.service = service
 		    }
 

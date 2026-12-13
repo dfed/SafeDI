@@ -48,7 +48,7 @@ import Testing
 ///   reads that one by the nearest-declaration rule, a different read from the one under test; the optional part below
 ///   judges nearest declarations on its own graph.
 /// - The spelling of the property's type: `Service`, `Service?` and `(any Servicing)?` are drawn. A required receive
-///   spelled as a typealias, a module-qualified or a nested name, a generic type, a `@Sendable` closure or a tuple is
+///   spelled as a typealias, a module-qualified or a nested name, a generic type, a `@Sendable` closure (taken `@escaping` by the initializer) or a tuple is
 ///   rejected as 2.4.5 rejects it (`outcomes_reject_whenALeafSpellsARequiredReceiveOtherThanItsDeclaration`); a plain
 ///   closure cannot be a stored property of the `Sendable` `Leaf`. An optional closure received only if available is
 ///   another dependency, which reads `nil` as in 2.4.5
