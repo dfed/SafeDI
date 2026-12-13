@@ -61,6 +61,9 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 		// Reads across the module boundary and within one module.
 		#expect(draws.contains { $0.leafInFeatureModule })
 		#expect(draws.contains { !$0.leafInFeatureModule })
+		for integration in MultiModuleIntegration.allCases {
+			#expect(draws.contains { $0.integration == integration }, "integration \(integration)")
+		}
 		#expect(draws.contains { $0.rootDeclaresServiceFirst })
 		#expect(draws.contains { !$0.rootDeclaresServiceFirst })
 		#expect(draws.count(where: \.isTheFixShape) >= Self.judgedSeedFloor, "The fix's shape is drawn at least as often as the judged floor")
@@ -154,10 +157,12 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 
 	// MARK: The fix's own graph
 
-	/// The fix's smallest graph, generated whole, and its values compared with what 2.4.5's generated code builds.
-	// TEMPLATE: Replace the fixture with your fix's smallest graph, its literal with the code the fixed tool writes, and
-	// `release245AppCode` with what `SafeDITool generate` of release 2.4.5 writes for it (the value kit's 2.4.5 tool, run per
-	// module as Bazel runs it). Where 2.4.5 writes the same code, keep one literal for both, as here.
+	/// The fix's smallest graph, generated whole, and its values compared with what release 2.4.5's generated code builds.
+	// TEMPLATE: Replace the fixture with your fix's smallest graph, `fixedAppCode` with the code the fixed tool writes,
+	// and `release245AppCode` and `release245FeatureCode` with what `SafeDITool generate` of release 2.4.5 writes for it,
+	// run per module as Bazel runs it (the value kit's 2.4.5 tool: `generate FILES.csv --module-name M --package-name P
+	// --module-info-output M.safedi --dependent-module-info-file-path DEPENDENCIES.csv --combined-output OUT.swift`). Keep
+	// the two apart even where their text is equal: the comparison runs both, so it fails once either changes.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_readsTheServiceRootBuilt_whenALeafOfTheFeatureModuleIsBuiltInASendableInstantiator() async throws {
@@ -172,11 +177,11 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": Self.appSource], dependencies: ["Feature"]),
 		]
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		#expect(output.modules["App"]?.generatedFiles == ["App.swift": Self.release245AppCode])
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": Self.fixedAppCode])
 		try await expectDifferentialValuesAgree(
 			feature: DifferentialValuePath(output: output, modules: modules),
 			knownRight: DifferentialValuePath(modules: [
-				DifferentialValueModule(name: "Feature", packageName: "featurepkg", fixtureFiles: ["Feature.swift": Self.featureSource], generatedFiles: output.modules["Feature"]?.generatedFiles ?? [:]),
+				DifferentialValueModule(name: "Feature", packageName: "featurepkg", fixtureFiles: ["Feature.swift": Self.featureSource], generatedFiles: ["Feature.swift": Self.release245FeatureCode]),
 				DifferentialValueModule(name: "App", packageName: "apppkg", dependencyModuleNames: ["Feature"], fixtureFiles: ["App.swift": Self.appSource], generatedFiles: ["App.swift": Self.release245AppCode]),
 			]),
 			probes: [DifferentialValueProbe("Root()")],
@@ -229,7 +234,34 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 	}
 	"""
 
-	/// What release 2.4.5 generates for `App`, which the fixed tool generates too.
+	/// What the fixed tool generates for `App`.
+	private static let fixedAppCode = generatedFileHeader + """
+	#if canImport(Feature)
+	import Feature
+	#endif
+	#if canImport(SafeDI)
+	import SafeDI
+	#endif
+
+	extension Root {
+	    public convenience init() {
+	        let service = Service()
+	        @Sendable nonisolated func __safeDI_leafBuilder() -> Leaf {
+	            let currentService: (any Servicing)? = service // Declared as Leaf.currentService
+	            return Leaf(currentService: currentService)
+	        }
+	        func __safeDI_screenBuilder() -> Screen {
+	            let leafBuilder = SendableInstantiator<Leaf>(__safeDI_leafBuilder)
+	            return Screen(leafBuilder: leafBuilder)
+	        }
+	        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+	        self.init(screenBuilder: screenBuilder, service: service)
+	    }
+	}
+	"""
+
+	/// What release 2.4.5's `SafeDITool generate` wrote for `App`, run on the fixture per module as Bazel runs it, on
+	/// 2026-12-13 (the value kit's `SafeDITool-2.4.5`).
 	private static let release245AppCode = generatedFileHeader + """
 	#if canImport(Feature)
 	import Feature
@@ -252,6 +284,97 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 	        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
 	        self.init(screenBuilder: screenBuilder, service: service)
 	    }
+	}
+	"""
+
+	/// What release 2.4.5 wrote for `Feature` in the same run: its imports alone, as `Feature` declares no root.
+	private static let release245FeatureCode = generatedFileHeader + "#if canImport(SafeDI)\nimport SafeDI\n#endif\n\n"
+
+	// MARK: Production: each receiver holds its nearest declaration's object
+
+	/// The optional part (`GraphFuzzerNearestDeclarationProbes`) on a production graph of the holes draw (board row
+	/// h13-22-prod, cause row213-production, owned by place tree): a `Panel` that a second `Hub` builds through a
+	/// `Pane` reads the first `Hub`'s `gadget`, where the nearest declaration is the second `Hub`'s. This pins the defect
+	/// as it is on the line, so it shows the check firing on a real one; the fix makes the outcome `.passed`, and the
+	/// expectation goes with it.
+	// TEMPLATE: Optional. Replace the graph with your own production shape's, and expect `.passed` once your fix holds.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_readOtherValues_whenAPanelBuiltBeneathASecondHubReadsTheFirstHubsGadget() async throws {
+		let probePaths = GraphFuzzerNearestDeclarationProbes.probePaths(root: "App", propertiesByType: [
+			"App": [.init(label: "hub", type: "Hub", kind: .instantiated, form: .value)],
+			"Hub": [
+				.init(label: "paneBuilder", type: "Pane", kind: .instantiated, form: .instantiator),
+				.init(label: "gadget", type: "Gadget", kind: .instantiated, form: .value),
+				.init(label: "panelBuilder", type: "Panel", kind: .instantiated, form: .instantiator),
+			],
+			"Pane": [.init(label: "panelBuilder", type: "Panel", kind: .received, form: .instantiator)],
+			"Gadget": [],
+			"Panel": [
+				.init(label: "paneBuilder", type: "Pane", kind: .received, form: .instantiator),
+				.init(label: "hubBuilder", type: "Hub", kind: .instantiated, form: .instantiator),
+				.init(label: "gadget", type: "Gadget", kind: .received, form: .value),
+			],
+		])
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: [GraphFuzzerTemplateOracle.Graph(
+			name: "h13-22-prod",
+			modules: [ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": Self.rowTwoThirteenProductionSource])],
+			probePaths: probePaths,
+		)])
+		#expect(outcomes == [.readsOtherValues(causeLine: #"App hub paneBuilder panelBuilder paneBuilder panelBuilder hubBuilder paneBuilder panelBuilder gadget: reads String "n1.gadget" where the draw reads n6.gadget"#)])
+	}
+
+	private static let rowTwoThirteenProductionSource = """
+	import SafeDI
+
+	@Instantiable(isRoot: true)
+	public final class App: Instantiable {
+	    public init(hub: Hub) {
+	        self.hub = hub
+	    }
+
+	    @Instantiated public let hub: Hub
+	}
+
+	@Instantiable
+	public final class Hub: Instantiable {
+	    public init(paneBuilder: Instantiator<Pane>, gadget: Gadget, panelBuilder: Instantiator<Panel>) {
+	        self.paneBuilder = paneBuilder
+	        self.gadget = gadget
+	        self.panelBuilder = panelBuilder
+	    }
+
+	    @Instantiated public let paneBuilder: Instantiator<Pane>
+	    @Instantiated public let gadget: Gadget
+	    @Instantiated public let panelBuilder: Instantiator<Panel>
+	}
+
+	@Instantiable
+	public final class Pane: Instantiable {
+	    public init(panelBuilder: Instantiator<Panel>) {
+	        self.panelBuilder = panelBuilder
+	    }
+
+	    @Received public let panelBuilder: Instantiator<Panel>
+	}
+
+	@Instantiable
+	public final class Gadget: Instantiable {
+	    public init() {
+	    }
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable {
+	    public init(paneBuilder: Instantiator<Pane>, hubBuilder: Instantiator<Hub>, gadget: Gadget) {
+	        self.paneBuilder = paneBuilder
+	        self.hubBuilder = hubBuilder
+	        self.gadget = gadget
+	    }
+
+	    @Received public let paneBuilder: Instantiator<Pane>
+	    @Instantiated public let hubBuilder: Instantiator<Hub>
+	    @Received public let gadget: Gadget
 	}
 	"""
 
