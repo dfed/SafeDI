@@ -110,8 +110,7 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 	}
 
 	/// The floor's seeds judged in one batch, shared by the tests that read them.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private static let floorOutcomes = Task {
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private static let floorOutcomes = Task {
 		try await GraphFuzzerTemplateOracle.outcomes(of: (UInt64(0)..<floorSeedCount).map(GraphFuzzerTemplateDraw.draw(seed:)))
 	}
 
@@ -142,7 +141,11 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 			GraphFuzzerTemplateDraw.probePaths(of: draw).map { GraphFuzzerTemplateDraw.ProbePath(name: $0.name, expression: $0.expression, expected: "a read the draw never makes") }
 		}
 		for (seed, outcome) in zip(Self.reFindingSeeds, outcomes) {
-			let readsOtherValues = if case .readsOtherValues = outcome { true } else { false }
+			let readsOtherValues = if case .readsOtherValues = outcome {
+				true
+			} else {
+				false
+			}
 			#expect(readsOtherValues, "Seed \(seed) is not failed by a probe that expects another instance: \(outcome)")
 		}
 	}
