@@ -52,6 +52,13 @@ import Testing
 /// `Root` builds each hold the `CloseT0` they were handed: `nnnff`.
 ///
 /// Cells not drawn, each with its reason:
+/// - Declaration order: drawn, not left out: each loop type's properties come in an order of their own (both orders of
+///   every type with two), and the loop's types are in one file or a file per type.
+/// - Integration: drawn, not left out: Bazel's per-module `generate` (`.moduleInfo`) and the SwiftPM plugin's each run
+///   half the graphs; Tuist's run differs from Bazel's only by omitting `--compiler-receives-input-paths-unchanged`
+///   (`fuzzer-corpora.md`, "Multi-module partition"), which the closer's hand-on never reads.
+/// - Optional: the reader's receive is drawn optional (only if available), as the fix needs; see the receive below for
+///   the required and non-optional forms.
 /// - The receive of the forwarded label's own type (`CloseT2?` in row 34, `CloseT0?` in row 45): it is then a real value
 ///   of the forwarded label, read as a value everywhere, not the read only as `nil` that the closer must look past.
 /// - The receive required, or not optional: nothing declares a `CloseT4` named `closeT2` (or a `CloseT1` named
