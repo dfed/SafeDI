@@ -115,10 +115,11 @@ struct SafeDIToolCallingMockFillOnlyLeafTests: ~Copyable {
 		        }
 		        let panel: Panel = __safeDI_panel()
 		        func __safeDI_apiBuilder(id: Int, safeDIOverrides: LiveApi.SafeDIMockConfiguration) -> any Api {
+		            if let liveApi_ApiBuilder, safeDIOverrides.safeDIBuilder == nil { return liveApi_ApiBuilder(id) }
 		            let part = Instantiator<Part> {
 		                __safeDI_part(safeDIOverrides: safeDIOverrides.part)
 		            }
-		            return if let liveApi_ApiBuilder, safeDIOverrides.safeDIBuilder == nil { liveApi_ApiBuilder(id) } else if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(id, part) } else { LiveApi(id: id, part: part) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(id, part) } else { LiveApi(id: id, part: part) }
 		        }
 		        func __safeDI_part(safeDIOverrides: (() -> Part)?) -> Part {
 		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Part() }

@@ -67,7 +67,7 @@ extension BuiltPlaceRecord {
 			for value in alternative.requiresAbsent {
 				requiresAbsent.append(shapes.shape(of: value))
 			}
-			shape.append("alternative|\(shapes.shape(of: alternative.closure))|\(alternative.bindingName ?? "")|\(requiresAbsent.joined(separator: ","))|\(alternative.use)|\(alternative.resultWrapper?.asSource ?? "")")
+			shape.append("alternative|\(shapes.shape(of: alternative.closure))|\(alternative.bindingName ?? "")|\(requiresAbsent.joined(separator: ","))|\(alternative.use)|\(alternative.resultWrapper?.asSource ?? "")|\(alternative.answersBeforeBody)")
 		}
 		for (position, value) in argumentValues.sorted(by: { $0.key < $1.key }) {
 			shape.append("argumentValue|\(position)|\(shapes.shape(of: value))")
@@ -392,9 +392,30 @@ extension TypeKeyLayout {
 		return construction
 	}
 
-	/// The conditions under which `alternative`, one of `record`'s, gives the place's value, each spelled, and the value it
-	/// gives, read at `index` of `owner`'s body; `nil` where a value it reads is not spelled there.
-	func spelledAlternative(_ alternative: ConstructionAlternative, of record: BuiltPlaceRecord, argumentValues: [String], argumentValuesAsRead: (Set<Int>) -> [String]?, erasingKeptCallTo keptCallErasure: TypeDescription?, inClass owner: Int, before index: Int) -> (conditions: [String], value: String)? {
+	/// The statements a function whose body builds `record`'s children writes before them, each returning the value of one
+	/// of the record's first alternatives that answer with nothing the body builds (`ConstructionAlternative.answersBeforeBody`)
+	/// where its conditions hold, so the function builds no child where one answers, as 2.4.5 decides at the place's
+	/// wrapper; and `record` without those alternatives, whose construction the function returns after its body. The
+	/// arguments are those of
+	/// `spelledConstruction(of:call:argumentValues:argumentValuesAsRead:erasingKeptCallTo:inClass:before:)`.
+	func spelledEarlyReturns(of record: BuiltPlaceRecord, argumentValues: [String], argumentValuesAsRead: (Set<Int>) -> [String]?, erasingKeptCallTo keptCallErasure: TypeDescription?, inClass owner: Int, before index: Int) -> (statements: [String], record: BuiltPlaceRecord)? {
+		var statements = [String]()
+		var record = record
+		// An alternative with no condition, neither bound nor requiring a value absent, answers always: it is left to the
+		// construction.
+		while let alternative = record.alternatives.first, alternative.answersBeforeBody, alternative.bindingName != nil || !alternative.requiresAbsent.isEmpty {
+			guard let spelled = spelledAlternative(alternative, of: record, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, erasingKeptCallTo: keptCallErasure, inClass: owner, before: index) else { return nil }
+			statements.append("if \(spelled.conditions.joined(separator: ", ")) { return \(spelled.value) }")
+			record.alternatives.removeFirst()
+		}
+		GenerationWork.record(statements.count, by: .spellingEarlyReturns)
+		return (statements, record)
+	}
+
+	/// The conditions under which `alternative` of `record` answers, and the value it answers with, made before `index` of
+	/// `owner`'s body, with the arguments of
+	/// `spelledConstruction(of:call:argumentValues:argumentValuesAsRead:erasingKeptCallTo:inClass:before:)`.
+	private func spelledAlternative(_ alternative: ConstructionAlternative, of record: BuiltPlaceRecord, argumentValues: [String], argumentValuesAsRead: (Set<Int>) -> [String]?, erasingKeptCallTo keptCallErasure: TypeDescription?, inClass owner: Int, before index: Int) -> (conditions: [String], value: String)? {
 		guard let closure = spelledValuePath(alternative.closure, inClass: owner, before: index) else { return nil }
 		var conditions = [String]()
 		if let bindingName = alternative.bindingName {
@@ -438,20 +459,6 @@ extension TypeKeyLayout {
 			Self.spelledCall(of: record, keeping: positions.map { (calledWith[$0], record.arguments[$0]) }, erasedTo: keptCallErasure)
 		}
 		return (conditions, alternative.resultWrapper.map { "\($0.asSource)(\(result))" } ?? result)
-	}
-
-	/// The statement a body writes before the statements that build `record`'s children where the construction's first
-	/// alternative is tried before them (`ConstructionAlternative.isTriedBeforeChildren`): `if <conditions> { return
-	/// <value> }`, read at the body's start. `nil` where it has no such alternative, or the alternative reads a value the
-	/// body's start does not spell, which leaves it to the construction.
-	func spelledReturnBeforeChildren(of record: BuiltPlaceRecord, argumentValues: [String], erasingKeptCallTo keptCallErasure: TypeDescription?, inClass owner: Int) -> String? {
-		guard let alternative = record.alternatives.first,
-		      alternative.isTriedBeforeChildren,
-		      alternative.positionsCalledWithArgumentAsRead.isEmpty,
-		      let (conditions, value) = spelledAlternative(alternative, of: record, argumentValues: argumentValues, argumentValuesAsRead: { _ in nil }, erasingKeptCallTo: keptCallErasure, inClass: owner, before: 0),
-		      !conditions.isEmpty
-		else { return nil }
-		return "if \(conditions.joined(separator: ", ")) { return \(value) }"
 	}
 }
 

@@ -43,7 +43,10 @@ extension NodeRecords {
 			use: builderUse(of: record, takesForwardedValue: builder.takesForwardedValue),
 			resultWrapper: nil,
 		)
-		alternative.isTriedBeforeChildren = true
+		// A wrapper's builder is called with what the wrapper forwards alone, so the place builds no child where it answers,
+		// as 2.4.5 decides at the wrapper. 2.4.5 builds a constant's children before it reads the builder, and so does its
+		// function here.
+		alternative.answersBeforeBody = !record.property.propertyType.isConstant
 		record.alternatives.insert(alternative, at: 0)
 		return record
 	}
