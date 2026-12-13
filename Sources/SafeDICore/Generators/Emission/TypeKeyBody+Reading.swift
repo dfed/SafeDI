@@ -757,27 +757,27 @@ extension TypeKeyLayout {
 	/// nearest-declaration pass (`NearestDeclarationPass`) both take each step of their climbs here.
 	func localStep(of label: String, inBody body: Int, before index: Int, state _: NearestDeclarationPass.ClimbState) -> NearestDeclarationPass.LocalStep {
 		if let position = Self.lastPosition(in: bodies[body].positionsByLabel[label], before: index) {
-			return .answer(.statement(body: body, index: position))
+			.answer(.statement(body: body, index: position))
 		} else if body == 0 {
-			return .answer(.none)
+			.answer(.none)
 		} else if bodies[body].forwardedLabels.contains(label) {
-			return .answer(.forwarded(body: body, label: label))
+			.answer(.forwarded(body: body, label: label))
 		} else if bodies[body].cycleParameterLabels.contains(label) {
-			return .answer(.cycleParameter(body: body, label: label))
+			.answer(.cycleParameter(body: body, label: label))
 		} else if hidesDeclarationsAboveLaterOnes, (bodies[body].positionsByLabel[label]?.last ?? index) > index {
 			// In a mock's layout, a body that declares the label after the statement answers a read of it inside the body,
 			// as the tree does (`bodyAnswers`): the declaration is not built yet, and hides every one above it, so the read
 			// finds none. Production keeps climbing (`hidesDeclarationsAboveLaterOnes`).
-			return .answer(.none)
+			.answer(.none)
 		} else if hidesDeclarationsAboveLaterOnes, bodies[bodies[body].parent].positionsByLabel[label]?.contains(bodies[body].position) ?? false {
 			// The statement of the parent that builds the body declares the label, and hides every declaration above it while
 			// it is being built: the walk passes `nil` to a read beneath it.
-			return .answer(.none)
+			.answer(.none)
 		} else if let resolved = bodies[body].outerView[label] {
 			// The body's view resolved its domain's labels outside it when the walk reached it.
-			return .answer(resolved)
+			.answer(resolved)
 		} else {
-			return .climb
+			.climb
 		}
 	}
 }
