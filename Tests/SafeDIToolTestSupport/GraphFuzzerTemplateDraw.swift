@@ -596,11 +596,22 @@ enum GraphFuzzerNearestDeclarationProbes {
 		let form: Form
 	}
 
-	/// The probes of the graph whose types hold `propertiesByType`, from `root`: the `limit` shortest paths, in
-	/// depth-first order among paths of one length, that visit no type more than `lapLimit + 1` times.
-	static func probePaths(root: String, propertiesByType: [String: [Property]], lapLimit: Int = 2, limit: Int = 40) -> [GraphFuzzerTemplateDraw.ProbePath] {
+	/// The graph has more paths within `lapLimit` than `maximumProbeCount`: the probes would not judge every receiver.
+	struct TooManyPathsError: Error, CustomStringConvertible {
+		let probeCount: Int
+		let maximumProbeCount: Int
+
+		var description: String {
+			"\(probeCount) probes past the limit of \(maximumProbeCount): lower `lapLimit` or raise `maximumProbeCount`"
+		}
+	}
+
+	/// The probes of the graph whose types hold `propertiesByType`, from `root`: one for each received property held by
+	/// value, on every path that visits no type more than `lapLimit + 1` times, shortest paths first.
+	/// - Throws: `TooManyPathsError` when there are more than `maximumProbeCount`, so that no receiver is left unjudged.
+	static func probePaths(root: String, propertiesByType: [String: [Property]], lapLimit: Int = 2, maximumProbeCount: Int = 200) throws -> [GraphFuzzerTemplateDraw.ProbePath] {
 		var probes = [(length: Int, probe: GraphFuzzerTemplateDraw.ProbePath)]()
-		func visit(_ types: [String], _ steps: [Property]) {
+		func visit(_ types: [String], _ steps: [Property]) throws {
 			let type = types[types.count - 1]
 			for read in propertiesByType[type] ?? [] where read.kind == .received && read.form == .value {
 				let holders = types.indices.dropLast().filter { index in
@@ -621,12 +632,15 @@ enum GraphFuzzerNearestDeclarationProbes {
 					expression: "{ () -> String in " + statements.joined(separator: "; ") + " }()",
 					expected: "n\(nearest).\(read.label)",
 				)))
+				guard probes.count <= maximumProbeCount else {
+					throw TooManyPathsError(probeCount: probes.count, maximumProbeCount: maximumProbeCount)
+				}
 			}
 			for step in propertiesByType[type] ?? [] where propertiesByType[step.type] != nil && types.count(where: { $0 == step.type }) <= lapLimit {
-				visit(types + [step.type], steps + [step])
+				try visit(types + [step.type], steps + [step])
 			}
 		}
-		visit([root], [])
-		return Array(probes.indices.sorted { (probes[$0].length, $0) < (probes[$1].length, $1) }.prefix(limit).sorted().map { probes[$0].probe })
+		try visit([root], [])
+		return probes.indices.sorted { (probes[$0].length, $0) < (probes[$1].length, $1) }.map { probes[$0].probe }
 	}
 }

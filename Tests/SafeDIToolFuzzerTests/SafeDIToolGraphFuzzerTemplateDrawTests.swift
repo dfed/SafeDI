@@ -293,36 +293,50 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 	// MARK: Production: each receiver holds its nearest declaration's object
 
 	/// The optional part (`GraphFuzzerNearestDeclarationProbes`) on a production graph of the holes draw (board row
-	/// h13-22-prod, cause row213-production, owned by place tree): a `Panel` that a second `Hub` builds through a
-	/// `Pane` reads the first `Hub`'s `gadget`, where the nearest declaration is the second `Hub`'s. This pins the defect
-	/// as it is on the line, so it shows the check firing on a real one; the fix makes the outcome `.passed`, and the
-	/// expectation goes with it.
+	/// h13-22-prod, cause row213-production): every receiver reads its nearest declaration's object. Today a `Panel`
+	/// that a second `Hub` builds through a `Pane` reads the first `Hub`'s `gadget`, where the nearest declaration is the
+	/// second `Hub`'s, so the expectation of `.passed` is a known issue (`Tests/GraphFuzzerFindings.md`), whose wrong read
+	/// shows the check firing on a real defect. The fix of row213-production removes `withKnownIssue`.
 	// TEMPLATE: Optional. Replace the graph with your own production shape's, and expect `.passed` once your fix holds.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func outcomes_readOtherValues_whenAPanelBuiltBeneathASecondHubReadsTheFirstHubsGadget() async throws {
-		let probePaths = GraphFuzzerNearestDeclarationProbes.probePaths(root: "App", propertiesByType: [
-			"App": [.init(label: "hub", type: "Hub", kind: .instantiated, form: .value)],
-			"Hub": [
-				.init(label: "paneBuilder", type: "Pane", kind: .instantiated, form: .instantiator),
-				.init(label: "gadget", type: "Gadget", kind: .instantiated, form: .value),
-				.init(label: "panelBuilder", type: "Panel", kind: .instantiated, form: .instantiator),
-			],
-			"Pane": [.init(label: "panelBuilder", type: "Panel", kind: .received, form: .instantiator)],
-			"Gadget": [],
-			"Panel": [
-				.init(label: "paneBuilder", type: "Pane", kind: .received, form: .instantiator),
-				.init(label: "hubBuilder", type: "Hub", kind: .instantiated, form: .instantiator),
-				.init(label: "gadget", type: "Gadget", kind: .received, form: .value),
-			],
-		])
+	func outcomes_pass_whenAPanelBuiltBeneathASecondHubReadsItsNearestGadget() async throws {
+		let probePaths = try GraphFuzzerNearestDeclarationProbes.probePaths(root: "App", propertiesByType: Self.rowTwoThirteenProductionProperties)
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: [GraphFuzzerTemplateOracle.Graph(
 			name: "h13-22-prod",
 			modules: [ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": Self.rowTwoThirteenProductionSource])],
 			probePaths: probePaths,
 		)])
-		#expect(outcomes == [.readsOtherValues(causeLine: #"App hub paneBuilder panelBuilder paneBuilder panelBuilder hubBuilder paneBuilder panelBuilder gadget: reads String "n1.gadget" where the draw reads n6.gadget"#)])
+		withKnownIssue("row213-production: a Panel beneath the second Hub reads the first Hub's gadget (n1.gadget)") {
+			#expect(outcomes == [.passed])
+		} matching: { issue in
+			issue.description.contains(#"panelBuilder gadget: reads String \"n1.gadget\" where the draw reads n3.gadget"#)
+		}
 	}
+
+	/// Past its limit the optional part fails loudly rather than leave a receiver unjudged.
+	@Test
+	func probePaths_throw_whenTheGraphHasMorePathsThanTheLimit() {
+		#expect(throws: GraphFuzzerNearestDeclarationProbes.TooManyPathsError.self) {
+			try GraphFuzzerNearestDeclarationProbes.probePaths(root: "App", propertiesByType: Self.rowTwoThirteenProductionProperties, maximumProbeCount: 1)
+		}
+	}
+
+	private static let rowTwoThirteenProductionProperties: [String: [GraphFuzzerNearestDeclarationProbes.Property]] = [
+		"App": [.init(label: "hub", type: "Hub", kind: .instantiated, form: .value)],
+		"Hub": [
+			.init(label: "paneBuilder", type: "Pane", kind: .instantiated, form: .instantiator),
+			.init(label: "gadget", type: "Gadget", kind: .instantiated, form: .value),
+			.init(label: "panelBuilder", type: "Panel", kind: .instantiated, form: .instantiator),
+		],
+		"Pane": [.init(label: "panelBuilder", type: "Panel", kind: .received, form: .instantiator)],
+		"Gadget": [],
+		"Panel": [
+			.init(label: "paneBuilder", type: "Pane", kind: .received, form: .instantiator),
+			.init(label: "hubBuilder", type: "Hub", kind: .instantiated, form: .instantiator),
+			.init(label: "gadget", type: "Gadget", kind: .received, form: .value),
+		],
+	]
 
 	private static let rowTwoThirteenProductionSource = """
 	import SafeDI
