@@ -1005,6 +1005,7 @@ struct NodeRecords: Sendable {
 			isMadeSendable: Bool,
 			cycleParameters: [Property],
 			labelsTakenAsParameters: Set<String> = [],
+			planParameterLabels: Set<String> = [],
 			rebindingCalls: [DeclarationID: ClosingPlaceRecord] = [:],
 			rebindingCallsTakingNoLevel: Set<DeclarationID> = [],
 			callCycleArguments: [PlaceRead],
@@ -1034,6 +1035,7 @@ struct NodeRecords: Sendable {
 				isMadeSendable: isMadeSendable,
 				cycleParameters: cycleParameters,
 				labelsTakenAsParameters: labelsTakenAsParameters,
+				planParameterLabels: planParameterLabels,
 				rebindingCalls: rebindingCalls,
 				rebindingCallsTakingNoLevel: rebindingCallsTakingNoLevel,
 				callCycleArguments: callCycleArguments,
@@ -3241,6 +3243,14 @@ struct NodeRecords: Sendable {
 		// layout, which finds what the root's own declarations around the walk hold of it, as a seam's world holds its fill's
 		// parameters: a place several bodies share records the label as its first call saw it, which another call need not.
 		func argumentPassingNilWhereNothingIsAvailable(_ argument: PlaceRead, at call: CallIntoCycle, inBodyOf callingVariant: VariantID, parameters: (VariantID) -> [TypeFactsParameter]) -> PlaceRead {
+			if let seen = nearestDeclarations[call], seen[argument.label] == nil, argument.property.typeDescription.isOptional, followedLabels.contains(argument.label) {
+				var frame = callingVariant
+				while frame >= 0 {
+					guard !parameters(frame).contains(where: { $0.property.label == argument.label }) else { return argument }
+					frame = walkParent[Int(frame)]
+				}
+				return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
+			}
 			guard let nearestDeclaration = nearestDeclarations[call]?[argument.label], nearestDeclaration.depth > 0, argument.property.typeDescription.isOptional, followedLabels.contains(argument.label), !(nearestDeclaration.property.map { ScopeGenerator.provides($0, aFormReadBy: argument.property) } ?? false) else { return argument }
 			var frame = callingVariant
 			while frame >= 0, walkDepth[Int(frame)] > nearestDeclaration.depth {
@@ -3331,12 +3341,19 @@ struct NodeRecords: Sendable {
 				return foldedLabelsAnsweredByVariantsBuiltAlike
 			}
 			var labels = [BuiltAlike: Set<WorldLabelID>]()
+			var keysOnCycles = Set<BuiltAlike>()
 			for variant in 0..<Int32(world.variantCount) {
 				let declaration = world.declaration(of: variant)
 				guard let key = builtAlike(variant) else { continue }
+				if world.isOnCycle(declaration) {
+					keysOnCycles.insert(key)
+				}
 				for (position, read) in world.reads(of: declaration).enumerated() where !world.callAnswers(of: variant, at: position).subtracting(.nilValue).isEmpty {
 					labels[key, default: []].insert(world.read(read).label)
 				}
+			}
+			for key in keysOnCycles {
+				labels[key] = nil
 			}
 			foldedLabelsAnsweredByVariantsBuiltAlike = labels
 			return labels
@@ -4000,6 +4017,7 @@ struct NodeRecords: Sendable {
 				// A variant of the per-type plan takes its parameters as the plan's function, where its loop's members are made
 				// again by the `_received` function that calls it (`receivedFunctionRebindingsByBody`).
 				labelsTakenAsParameters: isBuiltTwoWays && cycleVariantIndex[Int(variant)] != nil && !world.isMockWorld && makesMatesAgain(variant) ? Set(twoWaysParameters(of: variant).map(\.property.label)) : [],
+				planParameterLabels: isBuiltTwoWays && cycleVariantIndex[Int(variant)] != nil && !world.isMockWorld ? Set(twoWaysParameters(of: variant).map(\.property.label)) : [],
 				rebindingCalls: try rebindingCalls(of: variant),
 				rebindingCallsTakingNoLevel: parentByVariant[variant].flatMap { receivedFunctionsTakingNoLevelByBody[$0] } ?? [],
 				callCycleArguments: (isBuiltTwoWays
@@ -4586,6 +4604,7 @@ extension NodeRecords {
 			isMadeSendable: Bool,
 			cycleParameters: [Property],
 			labelsTakenAsParameters: Set<String>,
+			planParameterLabels: Set<String> = [],
 			rebindingCalls: [DeclarationID: ClosingPlaceRecord] = [:],
 			rebindingCallsTakingNoLevel: Set<DeclarationID> = [],
 			callCycleArguments: [PlaceRead],
@@ -4684,7 +4703,7 @@ extension NodeRecords {
 					variant: variant,
 					in: world,
 					answers: onlyIfAvailableAnswers,
-					cycleParameterLabels: Set(cycleParameters.map(\.label)),
+					cycleParameterLabels: Set(cycleParameters.map(\.label)).union(planParameterLabels),
 					lazilyInstantiatedInstanceProperties: instanceProperties,
 					typesDeclaredEscaping: escaping,
 					children: children,
