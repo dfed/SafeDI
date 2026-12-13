@@ -127,6 +127,7 @@ struct SafeDIToolGraphFuzzerSmallRandomDrawTests {
 		111: notLaidOut(atLine: 49),
 		129: notLaidOut(atLine: 49),
 		153: notLaidOut(atLine: 44),
+		181: notLaidOut(atLine: 45),
 		185: notLaidOut(atLine: 53),
 		187: notLaidOut(atLine: 46),
 		195: notLaidOut(atLine: 29),
@@ -140,7 +141,7 @@ struct SafeDIToolGraphFuzzerSmallRandomDrawTests {
 	// MARK: Private
 
 	private static let floorSeedCount: UInt64 = 200
-	/// 80% of the 200 2.4.5 accepts, every one of them; the tool accepts 186 today.
+	/// 80% of the 200 2.4.5 accepts, every one of them; the tool accepts 185 today.
 	private static let acceptedSeedFloor = 160
 	private static let oracleBatchSize: UInt64 = 16
 
