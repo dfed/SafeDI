@@ -42,27 +42,42 @@
 ///   shape has them, and receives them from above in the rest (`rowBuildsOwnBadge`, `rowBuildsOwnPanelBuilder`).
 /// - Wrapper kinds: drawn. `Panel` holds `Row` by value in a fifth of the graphs and in each of the six builder and lazy
 ///   wrappers in the rest (`panelRowWrapper`, each `Sendable` where the types are); the loop's builders (`screenBuilder`,
-///   `panelBuilder`) are plain or erased (`loopWrapper`, each `Sendable` where the types are). A lazy wrapper on a loop
-///   builder is argued: a lazy `Screen` built inside its own subtree is a cycle of instances that no instantiator
-///   closes, which the tool rejects. Every
-///   `Sendable` graph of the fix's shape is refused today ("production root tree (kind notLaidOut)") on the line with
-///   the fix and without it, where 2.4.5 generates it: the tests' `knownIssues`, board cause loopmates-sendable. The
-///   `Sendable` half is drawn so that its fix fails `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds` until it moves
-///   the entries; the fix's shape is judged in its plain half (21 graphs of the floor).
-/// - Receive kinds: required, drawn. A receive only if available, renamed or erased is argued: the fix decides where a
-///   member's function is declared from the call its `_received` function returns (`buildingSite(of:memberSet:)`), and
-///   reads no receive's kind; what a received label resolves to is the function's place, which the drawn receives probe.
+///   `panelBuilder`) are plain or erased (`loopWrapper`, each `Sendable` where the types are). Every `Sendable` graph of
+///   the fix's shape is refused today ("production root tree (kind notLaidOut)") on the line with the fix and without
+///   it, where 2.4.5 generates it: the tests' `knownIssues`, board cause loopmates-sendable. The `Sendable` half is drawn
+///   so that its fix fails `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds` until it moves the entries; the fix's shape
+///   is judged in its plain half (21 graphs of the floor).
+/// - A loop builder lazy: argued. A lazy `Screen` built inside its own subtree is a cycle of instances that no
+///   instantiator closes, which the tool rejects.
+/// - A loop builder's type held by value, where every other holder keeps the builder: argued, a known issue. `Row`
+///   holding `screen: Screen` by value is refused ("production root tree (kind notLaidOut)") on the line with the fix and
+///   without it, where 2.4.5 generates it; board cause loopmates-row-holds-screen. Every holder by value is a cycle of
+///   instances the tool rejects.
+/// - A wrapper that is not `Sendable` stored in a `Sendable` type: argued, a Swift error, not a SafeDI input.
+/// - Receive kinds: required, and only if available, drawn: in about a third of the graphs every type that builds
+///   `badge` declares it `@Instantiated(onlyIfAvailable: true)` as `Badge?` and every receiver receives it
+///   `@Received(onlyIfAvailable: true)` (`badgeDeclaredOnlyIfAvailable`). A renamed receive is argued: the fix decides
+///   where a member's function is declared from the call its `_received` function returns
+///   (`buildingSite(of:memberSet:)`), and reads no receive's label; what a received label resolves to is the function's
+///   place, which the drawn receives probe. An erased receive under its own label, or not only if available, is a macro
+///   error. A required receive of `T?` where the provider builds `T` by value is an unsupported shape ("Unsupported
+///   shapes get no test or draw", `test-design.md`).
 /// - The spelling of the types: plain and `Sendable` (`isSendable`), drawn. Another spelling is argued: the fix reads
 ///   statements and call sites, never a type's text.
 /// - Two readers of `panelBuilder` beneath `Screen`: drawn (`childReceivesPanelBuilder`), the neighbour the hand test
 ///   `…_whenTwoMatesReceiveTheBuilderItMakesAgain` covers.
 /// - The boundary type itself and beneath it: drawn. Where the loop is in the feature module, `Screen` and `Panel` are
 ///   the types `Root` (app) builds across the boundary, and the loop's members are beneath them.
-/// - Inside a fill: argued. The shape declares no seam and no public mock, so no fill exists in it.
+/// - Inside a seam and a fill: argued from runs. With `Row` a seam (`generateDependencyTree: true`), building its own
+///   `badge`, or receiving it as a hole that `Panel` fills, `Row` is its seam's root, so its `Screen` is laid out in its
+///   own body: the line, the fix and 2.4.5 give the same values on both graphs.
 /// - Both integrations: drawn (`integration`), and each fix shape under each (`draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds`).
 ///
 /// Cells not drawn, each with its reason:
-/// - Mocks: the shape is production's, and the fix is in the production layout's nesting.
+/// - Mocks: a known issue. The fix also runs where a mock's layout nests a loop, but the mock of the fix's smallest
+///   graph (`generateMock: true` on `Root`) is refused ("mock built after records refused (notLaidOut)") on the line
+///   with the fix and without it, where 2.4.5 generates it; board cause loopmates-mock. Its fix draws `generateMock`
+///   with probes through `mock()`.
 /// - `Row` built under two labels of one loop member (`Panel` holding `rowBuilder` and `otherRowBuilder`): a known issue,
 ///   not the fix's. `Row` then has two building sites, the component is not nested, and each `Row`'s `Screen` reads the
 ///   root's `Panel` and `Badge` on the line and on the fix alike; board cause loopmates-two-labels, owned by cycles.
@@ -93,7 +108,8 @@ enum GraphFuzzerLoopMatesDraw {
 		/// How the loop's builders (`screenBuilder`, `panelBuilder`) are held: plain or erased, each `Sendable` where the
 		/// types are.
 		let loopWrapper: GraphFuzzerTemplateDraw.Wrapper
-		/// How `Panel` holds `Row`: a builder or a lazy wrapper, plain or erased, each `Sendable` where the types are.
+		/// How `Panel` holds `Row`: by value, or a builder or a lazy wrapper, plain or erased, each `Sendable` where the
+		/// types are.
 		let panelRowWrapper: GraphFuzzerTemplateDraw.Wrapper
 		/// Whether `Child` receives `panelBuilder` too, a second reader of it beneath `Screen`.
 		let childReceivesPanelBuilder: Bool
@@ -101,6 +117,9 @@ enum GraphFuzzerLoopMatesDraw {
 		let rowBuildsOwnBadge: Bool
 		/// Whether `Row` builds its own `panelBuilder`, rather than receiving it.
 		let rowBuildsOwnPanelBuilder: Bool
+		/// Whether every type that builds `badge` declares it `@Instantiated(onlyIfAvailable: true)`, as `Badge?`, and every
+		/// receiver receives it `@Received(onlyIfAvailable: true)`, as `Badge?`.
+		let badgeDeclaredOnlyIfAvailable: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -132,6 +151,7 @@ enum GraphFuzzerLoopMatesDraw {
 		let rowBuildsOwnPanelBuilder = random.percentChance(80)
 		// `Row` by value is drawn after every other field.
 		let panelRowWrapper: GraphFuzzerTemplateDraw.Wrapper = random.percentChance(20) ? .value : panelRowBuilder
+		let badgeDeclaredOnlyIfAvailable = random.percentChance(30)
 		return Draw(
 			seed: seed,
 			isSendable: isSendable,
@@ -147,6 +167,7 @@ enum GraphFuzzerLoopMatesDraw {
 			childReceivesPanelBuilder: childReceivesPanelBuilder,
 			rowBuildsOwnBadge: rowBuildsOwnBadge,
 			rowBuildsOwnPanelBuilder: rowBuildsOwnPanelBuilder,
+			badgeDeclaredOnlyIfAvailable: badgeDeclaredOnlyIfAvailable,
 		)
 	}
 
@@ -197,6 +218,18 @@ enum GraphFuzzerLoopMatesDraw {
 				step: wrapper.step(to: name),
 			)
 		}
+		func badge(_ kind: GraphFuzzerNearestDeclarationProbes.Property.Kind) -> GraphFuzzerLoopOwnerAgainDraw.DrawnProperty {
+			let declared = property(kind, "badge", "Badge")
+			guard draw.badgeDeclaredOnlyIfAvailable else {
+				return declared
+			}
+			return GraphFuzzerLoopOwnerAgainDraw.DrawnProperty(
+				property: declared.property,
+				attribute: kind == .instantiated ? "@Instantiated(onlyIfAvailable: true)" : "@Received(onlyIfAvailable: true)",
+				spelling: declared.spelling + "?",
+				step: declared.step,
+			)
+		}
 		func ordered(_ members: [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty], reversed isReversed: Bool) -> [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty] {
 			isReversed ? members.reversed() : members
 		}
@@ -204,25 +237,25 @@ enum GraphFuzzerLoopMatesDraw {
 		return [
 			("Root", ordered([
 				property(.instantiated, "screen", "Screen", wrapper: loop),
-				property(.instantiated, "badge", "Badge"),
+				badge(.instantiated),
 				property(.instantiated, "panel", "Panel", wrapper: loop),
 			], reversed: draw.rootReversed)),
 			("Screen", ordered([
 				property(.received, "panel", "Panel", wrapper: loop),
-				property(.received, "badge", "Badge"),
+				badge(.received),
 				property(.instantiated, "child", "Child", wrapper: loop),
 			], reversed: draw.screenReversed)),
 			("Child", ordered([
-				property(.instantiated, "badge", "Badge"),
+				badge(.instantiated),
 				property(.instantiated, "screen", "Screen", wrapper: loop),
 			] + (draw.childReceivesPanelBuilder ? [property(.received, "panel", "Panel", wrapper: loop)] : []), reversed: draw.childReversed)),
 			("Panel", ordered([
 				property(.received, "screen", "Screen", wrapper: loop),
 				property(.instantiated, "row", "Row", wrapper: draw.panelRowWrapper),
-				property(.received, "badge", "Badge"),
+				badge(.received),
 			], reversed: draw.panelReversed)),
 			("Row", ordered([
-				property(draw.rowBuildsOwnBadge ? .instantiated : .received, "badge", "Badge"),
+				badge(draw.rowBuildsOwnBadge ? .instantiated : .received),
 				property(.instantiated, "screen", "Screen", wrapper: loop),
 				property(draw.rowBuildsOwnPanelBuilder ? .instantiated : .received, "panel", "Panel", wrapper: loop),
 			], reversed: draw.rowReversed)),
