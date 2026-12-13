@@ -306,12 +306,26 @@ extension NodeRecords {
 	/// configurations' fields hold their members in: the build order without a child that holds a place starting after
 	/// its siblings (`TypeFactsEdge.inlinePosition`, as `ScopeGenerator.inlineOrdered(_:property:)` orders the walk's).
 	/// A call that closes a cycle keeps its slot. The entries themselves where no child of `parent` holds a place.
+	///
+	/// Where the world's entered places carry builders, a call's carriers read the members of its level, so a body can
+	/// build a sibling, or close a cycle on one, before a sibling its type declares first: there every entry, a call that
+	/// closes a cycle too, takes its child's inline position, as 2.4.5 holds the fields (`MockCarriedPayloads`).
 	func inlineOrdered(_ entries: [BodyEntry], of parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordEdgeFacts) -> [BodyEntry] {
 		let edges = world.edgeFacts(from: parent)
-		guard edges.contains(where: \.isCarrier) else { return entries }
+		let ordersEveryEntry = mockEnteredPlacesUse?.carriesHolePayloads ?? false
+		guard ordersEveryEntry || edges.contains(where: \.isCarrier) else { return entries }
 		var inlinePositionByChild = [DeclarationID: Int32]()
 		for edge in edges where inlinePositionByChild[edge.child] == nil {
 			inlinePositionByChild[edge.child] = edge.inlinePosition
+		}
+		if ordersEveryEntry {
+			let positioned = entries.enumerated().map { offset, entry in
+				switch entry {
+				case let .place(variant): (inlinePositionByChild[declarationByVariant[Int(variant)]] ?? Int32.max, offset)
+				case let .closer(_, building: closedOn): (inlinePositionByChild[closedOn] ?? Int32.max, offset)
+				}
+			}
+			return positioned.indices.sorted { positioned[$0] < positioned[$1] }.map { entries[$0] }
 		}
 		var placeSlots = [Int]()
 		var places = [(variant: VariantID, inlinePosition: Int32)]()
