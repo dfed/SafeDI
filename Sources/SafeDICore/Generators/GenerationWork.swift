@@ -234,6 +234,10 @@ public struct GenerationWork: Sendable {
 		/// (`MockLowering.inlinePlaceBuilders(in:builders:foreignPublicMocks:)`): each edge of the world its walk
 		/// follows and each declaration it then asks about, once, on a world of a root whose calls fill a builder.
 		case findingInlinePlaceBuildersOfMockRoot
+		/// Spelling the returns a function writes before its body where a builder a public mock's caller passes answers for its
+		/// place (`TypeKeyLayout.spelledEarlyReturns(of:argumentValues:argumentValuesAsRead:erasingKeptCallTo:inClass:before:)`):
+		/// each alternative taken off the front of a function's record, once per function laid out.
+		case spellingEarlyReturns
 		/// Walking a mock root's world in generation order, inside and outside `@Sendable` builder functions, for its tree
 		/// names: each (declaration, inside-`@Sendable`) state the walk visits.
 		case readingMockTreeNamesInGenerationOrder

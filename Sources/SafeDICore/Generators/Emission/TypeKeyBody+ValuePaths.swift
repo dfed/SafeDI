@@ -408,6 +408,7 @@ extension TypeKeyLayout {
 			statements.append("if \(spelled.conditions.joined(separator: ", ")) { return \(spelled.value) }")
 			record.alternatives.removeFirst()
 		}
+		GenerationWork.record(statements.count, by: .spellingEarlyReturns)
 		return (statements, record)
 	}
 
