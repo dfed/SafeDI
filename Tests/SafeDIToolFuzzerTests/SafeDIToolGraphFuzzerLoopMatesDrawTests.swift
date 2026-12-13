@@ -68,12 +68,12 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 				#expect(draws.contains { $0.isTheFixShape && $0.integration == integration && $0.loopInFeatureModule == loopInFeatureModule }, "integration \(integration) feature module \(loopInFeatureModule)")
 			}
 		}
-		// The loop's builders plain or erased, and `Panel`'s `Row` in each builder and lazy wrapper, in the `Sendable` half
-		// and the other, each in the fix's shape.
+		// The loop's builders plain or erased, and `Panel`'s `Row` by value and in each builder and lazy wrapper, in the
+		// `Sendable` half and the other, each in the fix's shape.
 		for wrapper in [GraphFuzzerTemplateDraw.Wrapper.instantiator, .erasedInstantiator, .sendableInstantiator, .sendableErasedInstantiator] {
 			#expect(draws.contains { $0.isTheFixShape && $0.loopWrapper == wrapper }, "loop wrapper \(wrapper)")
 		}
-		for wrapper in [GraphFuzzerTemplateDraw.Wrapper.instantiator, .erasedInstantiator, .lazy, .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy] {
+		for wrapper in GraphFuzzerTemplateDraw.Wrapper.allCases {
 			#expect(draws.contains { $0.isTheFixShape && $0.panelRowWrapper == wrapper }, "row wrapper \(wrapper)")
 		}
 		// A second reader of `panelBuilder` beneath `Screen` or none, and the fix's neighbours, where `Row` receives its

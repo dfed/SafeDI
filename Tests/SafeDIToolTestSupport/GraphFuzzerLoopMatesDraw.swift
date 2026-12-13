@@ -40,10 +40,11 @@
 ///   and by `Row`; `Badge` by `Root`, `Child` and `Row`. Each reads the declarations of the scope it is built in.
 /// - The type's own property versus the tree's: drawn. `Row` builds its own `badge` and `panelBuilder` where the fix's
 ///   shape has them, and receives them from above in the rest (`rowBuildsOwnBadge`, `rowBuildsOwnPanelBuilder`).
-/// - Wrapper kinds: drawn. `Panel` holds `Row` in each of the six builder and lazy wrappers (`panelRowWrapper`, each
-///   `Sendable` where the types are); the loop's builders (`screenBuilder`, `panelBuilder`) are plain or erased
-///   (`loopWrapper`, each `Sendable` where the types are). A lazy wrapper on a loop builder is argued: a lazy `Screen`
-///   built inside its own subtree is a cycle of instances that no instantiator closes, which the tool rejects. Every
+/// - Wrapper kinds: drawn. `Panel` holds `Row` by value in a fifth of the graphs and in each of the six builder and lazy
+///   wrappers in the rest (`panelRowWrapper`, each `Sendable` where the types are); the loop's builders (`screenBuilder`,
+///   `panelBuilder`) are plain or erased (`loopWrapper`, each `Sendable` where the types are). A lazy wrapper on a loop
+///   builder is argued: a lazy `Screen` built inside its own subtree is a cycle of instances that no instantiator
+///   closes, which the tool rejects. Every
 ///   `Sendable` graph of the fix's shape is refused today ("production root tree (kind notLaidOut)") on the line with
 ///   the fix and without it, where 2.4.5 generates it: the tests' `knownIssues`, board cause loopmates-sendable. The
 ///   `Sendable` half is drawn so that its fix fails `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds` until it moves
@@ -125,10 +126,12 @@ enum GraphFuzzerLoopMatesDraw {
 		let integration: MultiModuleIntegration = random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin
 		let builders: [GraphFuzzerTemplateDraw.Wrapper] = isSendable ? [.sendableInstantiator, .sendableErasedInstantiator] : [.instantiator, .erasedInstantiator]
 		let loopWrapper = random.element(of: builders)
-		let panelRowWrapper = random.element(of: builders + (isSendable ? [.sendableLazy] : [.lazy]))
+		let panelRowBuilder = random.element(of: builders + (isSendable ? [.sendableLazy] : [.lazy]))
 		let childReceivesPanelBuilder = random.percentChance(50)
 		let rowBuildsOwnBadge = random.percentChance(80)
 		let rowBuildsOwnPanelBuilder = random.percentChance(80)
+		// `Row` by value is drawn after every other field.
+		let panelRowWrapper: GraphFuzzerTemplateDraw.Wrapper = random.percentChance(20) ? .value : panelRowBuilder
 		return Draw(
 			seed: seed,
 			isSendable: isSendable,
