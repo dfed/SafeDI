@@ -28,9 +28,10 @@ import Testing
 // oracle can fail. Delete the `TEMPLATE:` comments once filled.
 
 /// The template draw: a value built in a feature module's type, received two levels down through a type of the app module.
-/// `Root` (app) builds `Service` (feature) as `service`, by value or only if available (`Service?`), and `Screen` (app) by
-/// value or through an `Instantiator`; `Screen` builds `Leaf` in one of seven wrappers (`Wrapper`: by value, plain,
-/// `Sendable` and erased instantiators, a `Sendable` erased instantiator, and the two lazy wrappers), and `Leaf` receives
+/// `Root` (app) builds `Service` (feature) as `service`, by value or only if available (`Service?`), and `Screen` (app) in
+/// one of seven wrappers (`Wrapper`: by value, plain, `Sendable` and erased instantiators, a `Sendable` erased
+/// instantiator, and the two lazy wrappers); `Screen` builds `Leaf` in one of the seven too, a `Sendable` one or by value
+/// when `Root`'s wrapper of `Screen` is `Sendable`, which makes `Screen` `Sendable`; and `Leaf` receives
 /// `service` in one of three kinds (`ReceiveKind`: required, required of the optional form, only if available), under its
 /// own label or renamed (`fulfilledByDependencyNamed: "service"`, `currentService`), and, renamed and only if available,
 /// now and then erased to `(any Servicing)?`. `Leaf` lives in the feature module in most graphs and in the app module in
@@ -41,36 +42,58 @@ import Testing
 /// The tool runs on the modules as Bazel runs it (`.moduleInfo`) in half the graphs, and as the SwiftPM plugin does
 /// (`.swiftPackagePlugin`) in the rest.
 ///
+/// The axes of the shape matrix, each drawn or argued:
+/// - Declaration order: drawn (`rootDeclaresServiceFirst` puts `service` before or after `screen` in `Root`).
+/// - The wrapper the holder holds: `Root`'s of `Screen` and `Screen`'s of `Leaf` are drawn, each in all seven.
+/// - What the receiver holds of the received value: `Leaf` holds `service` itself; a receive of a lazy wrapper or an
+///   instantiator of `Service` would need `Root` to declare that wrapper, another dependency than the instance this
+///   example reads. A fix about the received wrapper draws it as this draw draws the holders' wrappers.
+/// - A position inside a fill: the shape holds no seam and no public mock, so no fill exists in it; a fix in a fill draws
+///   the seam or public mock that makes one.
+/// - A type reached under two parents: covered by a hand-written test under both integrations
+///   (`outcomes_pass_whenALeafIsBuiltBeneathTwoParents`), not drawn: a second parent only adds steps above the read,
+///   which the draw's single path judges.
+/// - The type's own property versus the tree's: `Leaf` only receives `service`. A `Leaf` that builds its own `Service`
+///   reads that one by the nearest-declaration rule, a different read from the one under test; the optional part below
+///   judges nearest declarations on its own graph.
+/// - The spelling of the property's type: `Service`, `Service?` and `(any Servicing)?` are drawn. A required receive
+///   spelled as a typealias, a module-qualified or a nested name, a generic type, a `@Sendable` closure (taken `@escaping` by the initializer) or a tuple is
+///   rejected as 2.4.5 rejects it (`outcomes_reject_whenALeafSpellsARequiredReceiveOtherThanItsDeclaration`); a plain
+///   closure cannot be a stored property of the `Sendable` `Leaf`. An optional closure received only if available is
+///   another dependency, which reads `nil` as in 2.4.5
+///   (`outcomes_readNil_whenALeafReceivesAnOptionalClosureOfTheTypeOnlyIfAvailable`). Both tests run under both
+///   integrations. `Optional<Service>` received only
+///   if available is a macro error ("must be optional, spelled with `?`", `FixableInjectableError`), which no tool run
+///   sees.
+/// - The fixed shape's neighbouring cases: the other receive kinds, the other wrappers, a rename and an erased receive,
+///   and the read within one module as well as across the boundary are drawn beside the fixed one (`isTheFixShape`).
+///
 /// Cells not drawn, each with its reason:
-/// - A required receive of `Service?` where `Root` builds `Service` by value: the tool rejects it as not instantiated, as
-///   2.4.5 does.
-/// - `Optional<Service>`, a typealias, a nested or a module-qualified name, or any other spelling of the received type than
-///   its declaration's: the tool rejects it ("Did you mean `service: Service?`?"), as 2.4.5 does. A tuple, closure or
-///   generic type is not a type SafeDI builds, so `Service` cannot be one; the erased form, `(any Servicing)?`, is drawn.
+/// - A required receive of `Service?` where `Root` builds `Service` by value: an unsupported shape ("Unsupported shapes
+///   get no test or draw", `test-design.md`).
 /// - An erased receive under its own label or not only if available: the macro rejects it.
 /// - Mocks: the shape is production's, and a mock of it reads the same `service`; a fix in mock code draws `generateMock`
 ///   and probes through `mock()` in its own shape.
-/// - `Leaf` beneath two parents, and `Root` holding `Screen` in the other wrappers: each only adds steps above the read,
-///   which still reads `Root`'s `service`; the seven wrappers are drawn at the read itself, and the optional part below
-///   walks every path of a graph with several parents.
+/// - A plain or lazy wrapper of `Leaf` beneath a `Sendable` wrapper of `Screen`: `Screen` must then be `Sendable`, which a
+///   stored wrapper that is not `Sendable` cannot be (a Swift error, not a SafeDI input).
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerTemplateOracle`): what each `Leaf` reads follows from the draw alone, as 2.4.5 reads it: the `service`
 /// `Root` built.
 // TEMPLATE: Describe your shape here, what each probe reads by the draw in the terms of 2.4.5's output, and each cell of
-// your shape matrix (`test-design.md`) the draw leaves out, with the rejection that rules it out.
+// your shape matrix (`test-design.md`) the draw leaves out, with the rejection that rules it out. Argue each of these
+// axes in a line, or draw it: declaration order; a type reached under two parents; the type's own property versus the
+// tree's; and each spelling of the property's type (closure, `@Sendable` closure, optional closure, tuple, `any P`,
+// nested, generic, typealias); and the fixed shape's neighbouring cases. Write each expected output a test compares
+// with `==` as one literal, its header included, never joined from pieces; compare every module's whole
+// `generatedFiles` in a case per integration. Add the draw's compiles to the "Ordinary suite" entry of
+// `.claude/rules/fuzzer-overview.md`.
 enum GraphFuzzerTemplateDraw {
 	// TEMPLATE: A mask no other draw uses (`grep -rn randomSeedMask Tests/SafeDIToolTestSupport`), such as the draw's
 	// name in ASCII.
 	static let randomSeedMask: UInt64 = 0x54656D706C617465
 
-	/// How `Root` holds `Screen`.
-	enum Form: CaseIterable, Equatable {
-		case value
-		case instantiator
-	}
-
-	/// How `Screen` holds `Leaf`.
+	/// How `Root` holds `Screen`, and how `Screen` holds `Leaf`.
 	// TEMPLATE: Draw every wrapper the fixed code meets, not only the one the defect was found in.
 	enum Wrapper: CaseIterable, Equatable {
 		case value
@@ -81,25 +104,35 @@ enum GraphFuzzerTemplateDraw {
 		case lazy
 		case sendableLazy
 
-		/// The property's label in `Screen`.
-		var label: String {
+		/// The label of a property holding `name` (`leaf`, `screen`) in this wrapper.
+		func label(of name: String) -> String {
 			switch self {
 			case .value:
-				"leaf"
+				name
 			case .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator:
-				"leafBuilder"
+				name + "Builder"
 			case .lazy, .sendableLazy:
-				"lazyLeaf"
+				"lazy" + name.prefix(1).uppercased() + name.dropFirst()
 			}
 		}
 
-		/// The property's attribute in `Screen`: an erased instantiator names the type it builds.
-		func attribute(prefix: String) -> String {
+		/// The property's attribute: an erased instantiator names the type it builds.
+		func attribute(building type: String) -> String {
 			switch self {
 			case .erasedInstantiator, .sendableErasedInstantiator:
-				"@Instantiated(fulfilledByType: \"\(prefix)Leaf\")"
+				"@Instantiated(fulfilledByType: \"\(type)\")"
 			case .value, .instantiator, .sendableInstantiator, .lazy, .sendableLazy:
 				"@Instantiated"
+			}
+		}
+
+		/// Whether the wrapper is `Sendable`, which needs the type it builds, and so what that type holds, to be `Sendable`.
+		var isSendable: Bool {
+			switch self {
+			case .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy:
+				true
+			case .value, .instantiator, .erasedInstantiator, .lazy:
+				false
 			}
 		}
 
@@ -122,15 +155,15 @@ enum GraphFuzzerTemplateDraw {
 			}
 		}
 
-		/// The step a probe takes from the holder to the built instance.
-		var step: String {
+		/// The step a probe takes from the holder to the built instance of `name`.
+		func step(to name: String) -> String {
 			switch self {
 			case .value:
-				".\(label)"
+				".\(label(of: name))"
 			case .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator:
-				".\(label).instantiate()"
+				".\(label(of: name)).instantiate()"
 			case .lazy, .sendableLazy:
-				".\(label).instance"
+				".\(label(of: name)).instance"
 			}
 		}
 	}
@@ -152,7 +185,7 @@ enum GraphFuzzerTemplateDraw {
 		/// Whether `Root` builds `service` only if available, as `Service?`.
 		let rootServiceOnlyIfAvailable: Bool
 		/// How `Root` holds `Screen`.
-		let rootScreenForm: Form
+		let rootScreenWrapper: Wrapper
 		/// How `Screen` holds `Leaf`.
 		let screenLeafWrapper: Wrapper
 		/// How `Leaf` receives `service`.
@@ -206,11 +239,14 @@ enum GraphFuzzerTemplateDraw {
 			random.percentChance(50)
 		}
 		let receiveRenamed = random.percentChance(40)
+		let rootScreenWrapper = random.element(of: Wrapper.allCases)
+		// A `Sendable` wrapper of `Screen` needs `Screen` to be `Sendable`, so what it holds of `Leaf` must be too.
+		let screenLeafWrappers = rootScreenWrapper.isSendable ? Wrapper.allCases.filter { $0 == .value || $0.isSendable } : Wrapper.allCases
 		return Draw(
 			seed: seed,
 			rootServiceOnlyIfAvailable: rootServiceOnlyIfAvailable,
-			rootScreenForm: random.percentChance(50) ? .instantiator : .value,
-			screenLeafWrapper: random.element(of: Wrapper.allCases),
+			rootScreenWrapper: rootScreenWrapper,
+			screenLeafWrapper: random.element(of: screenLeafWrappers),
 			receiveKind: receiveKind,
 			receiveRenamed: receiveRenamed,
 			receiveErased: receiveRenamed && receiveKind == .onlyIfAvailable && random.percentChance(50),
@@ -246,16 +282,16 @@ enum GraphFuzzerTemplateDraw {
 			app += leaf + "\n"
 		}
 		let serviceMember = Member(attribute: draw.rootServiceOnlyIfAvailable ? "@Instantiated(onlyIfAvailable: true)" : "@Instantiated", label: "service", type: providedType)
-		let screenMember = Member(attribute: "@Instantiated", label: draw.rootScreenForm == .value ? "screen" : "screenBuilder", type: draw.rootScreenForm == .value ? "\(prefix)Screen" : "Instantiator<\(prefix)Screen>")
+		let screenMember = Member(attribute: draw.rootScreenWrapper.attribute(building: "\(prefix)Screen"), label: draw.rootScreenWrapper.label(of: "screen"), type: draw.rootScreenWrapper.spelling(of: "\(prefix)Screen"))
 		app += declaration(of: "Root", prefix: prefix, members: draw.rootDeclaresServiceFirst ? [serviceMember, screenMember] : [screenMember, serviceMember], macro: "@Instantiable(isRoot: true)")
-		app += "\n" + declaration(of: "Screen", prefix: prefix, members: [Member(attribute: draw.screenLeafWrapper.attribute(prefix: prefix), label: draw.screenLeafWrapper.label, type: draw.screenLeafWrapper.spelling(of: "\(prefix)Leaf"))])
+		app += "\n" + declaration(of: "Screen", prefix: prefix, members: [Member(attribute: draw.screenLeafWrapper.attribute(building: "\(prefix)Leaf"), label: draw.screenLeafWrapper.label(of: "leaf"), type: draw.screenLeafWrapper.spelling(of: "\(prefix)Leaf"))], conformances: draw.rootScreenWrapper.isSendable ? ", Sendable" : "")
 		return [
-			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Feature.swift": feature]),
-			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": app], dependencies: ["Feature"]),
+			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": feature]),
+			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": app], dependencies: ["Feature"]),
 		]
 	}
 
-	/// The probes of `draw`'s graph: each binds the instances on its path from `Root` as `n<index>`, and names the
+	/// The probes of `draw`'s graph: each binds the instances on its path from `Root` as `node<index>`, and names the
 	/// instance above that the read is, by identity.
 	// TEMPLATE: One probe per place your fix changes what is read, each with what 2.4.5 reads there. Compare by identity
 	// (`===`) and return a name, so that a difference prints which instance was read instead.
@@ -263,18 +299,17 @@ enum GraphFuzzerTemplateDraw {
 		let prefix = draw.typePrefix
 		let receiveIsOptional = draw.receiveKind != .required
 		let statements = [
-			"let n0 = \(prefix)Root()",
-			"let n1 = n0" + (draw.rootScreenForm == .value ? ".screen" : ".screenBuilder.instantiate()"),
-			"let n2 = n1\(draw.screenLeafWrapper.step)",
-			receiveIsOptional ? "guard let read = n2.\(draw.receiveLabel) else { return \"nil\" }" : "let read = n2.\(draw.receiveLabel)",
-			draw.rootServiceOnlyIfAvailable ? "guard let provided = n0.service else { return \"other\" }" : "let provided = n0.service",
-			"if (read as AnyObject) === provided { return \"n0.service\" }",
-			"return \"other\"",
+			"let node0 = \(prefix)Root()",
+			"let node1 = node0\(draw.rootScreenWrapper.step(to: "screen"))",
+			"let node2 = node1\(draw.screenLeafWrapper.step(to: "leaf"))",
+			receiveIsOptional ? "guard let read = node2.\(draw.receiveLabel) else { return \"nil\" }" : "let read = node2.\(draw.receiveLabel)",
+			draw.rootServiceOnlyIfAvailable ? "guard let provided = node0.service else { return \"other\" }" : "let provided = node0.service",
+			"return (read as AnyObject) === provided ? \"node0.service\" : \"other\"",
 		]
 		return [ProbePath(
 			name: "Root screen leaf \(draw.receiveLabel)",
 			expression: "{ () -> String in " + statements.joined(separator: "; ") + " }()",
-			expected: "n0.service",
+			expected: "node0.service",
 		)]
 	}
 
@@ -427,8 +462,8 @@ enum GraphFuzzerTemplateOracle {
 				name: name,
 				packageName: packageName,
 				dependencyModuleNames: dependencies,
-				fixtureFiles: Dictionary(uniqueKeysWithValues: fixtureFiles.map { (prefix + $0.key, $0.value) }),
-				generatedFiles: Dictionary(uniqueKeysWithValues: generatedFiles.map { (prefix + $0.key, $0.value) }),
+				fixtureFiles: Dictionary(fixtureFiles.map { (prefix + $0.key, $0.value) }, uniquingKeysWith: { first, _ in first }),
+				generatedFiles: Dictionary(generatedFiles.map { (prefix + $0.key, $0.value) }, uniquingKeysWith: { first, _ in first }),
 			)
 		}
 	}
@@ -513,29 +548,31 @@ enum GraphFuzzerTemplateOracle {
 		guard let compilation = try await verifyModulesCompile(sources, recordsIssues: false, passedCheckCache: nil, filesToDelete: &filesToDelete) else {
 			return batch.map { ($0.index, .valuesNotJudged) }
 		}
-		if let failure = compilation.failure {
-			guard batch.count > 1 else {
-				// Fixture source that does not compile on its own is the draw's error, not the generator's.
-				if case let .inputsFailedOnTheirOwn(result) = failure.failure {
-					throw GraphFuzzerInfrastructureError(description: "The fixture of graph \(batch[0].index) does not compile on its own: " + firstErrorLine(of: result.stderr + result.stdout))
+		guard let failure = compilation.failure else {
+			return batch.map { graph in
+				let prefix = "g\(graph.index)_"
+				let warnings = compilation.modules.lazy.compactMap { module in
+					module.generatedCodeWarnings.first(where: { $0.contains("/" + prefix) || $0.hasPrefix(prefix) }).map { "\(module.moduleName): " + causeLine(of: $0) }
 				}
+				if let warning = warnings.first {
+					return (graph.index, .generatedCodeDrawsWarning(causeLine: warning))
+				} else {
+					return (graph.index, nil)
+				}
+			}
+		}
+		guard batch.count > 1 else {
+			// Fixture source that does not compile on its own is the draw's error, not the generator's.
+			guard case let .inputsFailedOnTheirOwn(result) = failure.failure else {
 				return [(batch[0].index, .generatedCodeDoesNotCompile(causeLine: "\(failure.moduleName): " + causeLine(of: firstErrorLine(of: failure.result.stderr + failure.result.stdout))))]
 			}
-			var outcomes = [(Int, Outcome?)]()
-			for graph in batch {
-				try await outcomes += compileOutcomes(of: [graph])
-			}
-			return outcomes
+			throw GraphFuzzerInfrastructureError(description: "The fixture of graph \(batch[0].index) does not compile on its own: " + firstErrorLine(of: result.stderr + result.stdout))
 		}
-		return batch.map { graph in
-			let prefix = "g\(graph.index)_"
-			for module in compilation.modules {
-				if let warning = module.generatedCodeWarnings.first(where: { $0.contains("/" + prefix) || $0.hasPrefix(prefix) }) {
-					return (graph.index, .generatedCodeDrawsWarning(causeLine: "\(module.moduleName): " + causeLine(of: warning)))
-				}
-			}
-			return (graph.index, nil)
+		var outcomes = [(Int, Outcome?)]()
+		for graph in batch {
+			try await outcomes += compileOutcomes(of: [graph])
 		}
+		return outcomes
 	}
 
 	/// The outcome of one graph's comparison, whose pairs are `probePaths`' probes beside what the draw says each reads.
@@ -626,19 +663,16 @@ enum GraphFuzzerNearestDeclarationProbes {
 					(propertiesByType[types[index]] ?? []).contains { $0.kind == .instantiated && $0.form == .value && $0.label == read.label && $0.type == read.type }
 				}
 				guard let nearest = holders.last else { continue }
-				var statements = ["let n0 = \(root)()"]
+				var statements = ["let node0 = \(root)()"]
 				for (index, step) in steps.enumerated() {
-					statements.append("let n\(index + 1) = n\(index).\(step.label)" + (step.form == .instantiator ? ".instantiate()" : ""))
+					statements.append("let node\(index + 1) = node\(index).\(step.label)" + (step.form == .instantiator ? ".instantiate()" : ""))
 				}
-				statements.append("let read = n\(steps.count).\(read.label)")
-				for holder in holders.reversed() {
-					statements.append("if read === n\(holder).\(read.label) { return \"n\(holder).\(read.label)\" }")
-				}
-				statements.append("return \"other\"")
+				statements.append("let read = node\(steps.count).\(read.label)")
+				statements.append("return " + holders.reversed().map { "read === node\($0).\(read.label) ? \"node\($0).\(read.label)\" : " }.joined() + "\"other\"")
 				probes.append((steps.count, GraphFuzzerTemplateDraw.ProbePath(
 					name: ([root] + steps.map(\.label) + [read.label]).joined(separator: " "),
 					expression: "{ () -> String in " + statements.joined(separator: "; ") + " }()",
-					expected: "n\(nearest).\(read.label)",
+					expected: "node\(nearest).\(read.label)",
 				)))
 				guard probes.count <= maximumProbeCount else {
 					throw TooManyPathsError(probeCount: probes.count, maximumProbeCount: maximumProbeCount)
