@@ -167,10 +167,12 @@ extension NodeRecords {
 		guard !use.passes, !use.leavesOut, !use.readsFieldBeforeNearest, !use.sharesWalkKeys, !use.entersNearest else { return nil }
 		// A call of another module's seam or public mock may fill a place whose loop of builders calls the cycle's functions
 		// (`cycleVariantsMadeBefore`), which would then have to hand carriers too: such a world keeps the payloads its calls pass.
+		GenerationWork.record(kinds.count, by: .carryingHoleBuildersOnEnteredPlaces)
 		guard !kinds.contains(where: { $0 == .seamCall || $0 == .publicMockCall }) else { return nil }
 		var owners = Set<TypeDescription>()
 		for declaration in kinds.indices where kinds[declaration] == .seamHole {
 			for parent in world.parents(of: DeclarationID(declaration)) {
+				GenerationWork.record(1, by: .carryingHoleBuildersOnEnteredPlaces)
 				owners.insert(MockCarriedPayloads.concreteType(of: parent.parent, in: world))
 			}
 		}
@@ -194,7 +196,7 @@ extension NodeRecords {
 				let declaration = world.declaration(of: callee)
 				guard !slots.handsSendablePlaces(to: declaration) else { return nil }
 				let bindings = edgeBindings(entry, body)
-				GenerationWork.record(bindings.count + 1, by: .foldingEdgeBindingParameters)
+				GenerationWork.record(bindings.count + 1, by: .carryingHoleBuildersOnEnteredPlaces)
 				guard bindings.count <= 1 else { return nil }
 				calls.append((caller: body, callee: callee, isBound: !bindings.isEmpty))
 				guard let binding = bindings.first else {
@@ -225,11 +227,12 @@ extension NodeRecords {
 		for variant in namesByVariant.keys.sorted() where variant != rootVariant {
 			variantsByType[MockCarriedPayloads.concreteType(of: world.declaration(of: variant), in: world), default: []].append(variant)
 		}
+		GenerationWork.record(namesByVariant.count + world.variantCount, by: .carryingHoleBuildersOnEnteredPlaces)
 		var known = (0..<Int32(world.variantCount)).filter { payloads.level(of: $0, in: world) != nil }
 		var visited = Set(known)
 		while let caller = known.popLast() {
 			for callee in unboundCallsByCaller[caller] ?? [] {
-				GenerationWork.record(1, by: .foldingEdgeBindingParameters)
+				GenerationWork.record(1, by: .carryingHoleBuildersOnEnteredPlaces)
 				guard let binding = payloads.unboundCarriers(of: callee, from: caller, in: world, seamHoles: seamHoles) else { continue }
 				let concreteType = MockCarriedPayloads.concreteType(of: world.declaration(of: callee), in: world)
 				guard payloads.typeByConcreteType[concreteType].map({ $0 == binding.boundType }) ?? true else { return nil }
@@ -238,12 +241,14 @@ extension NodeRecords {
 					payloads.namesByVariant[callee] = [ReservedName.mockCarriersLocalName]
 				}
 				// Every function of the type now reads a level, by the names its own calls read it under.
+				GenerationWork.record(1 + (variantsByType[concreteType]?.count ?? 0), by: .carryingHoleBuildersOnEnteredPlaces)
 				for variant in [callee] + (variantsByType[concreteType] ?? []) where payloads.namesByVariant[variant] != nil && visited.insert(variant).inserted {
 					known.append(variant)
 				}
 			}
 		}
 		// Every call of a type that carries a level hands one, and every call of a type that carries none hands none.
+		GenerationWork.record(3 * calls.count, by: .carryingHoleBuildersOnEnteredPlaces)
 		for call in calls where payloads.carriersType(of: world.declaration(of: call.callee), in: world) != nil {
 			guard call.isBound || payloads.unboundCarriers(of: call.callee, from: call.caller, in: world, seamHoles: seamHoles)?.boundType == payloads.carriersType(of: world.declaration(of: call.callee), in: world) else { return nil }
 		}

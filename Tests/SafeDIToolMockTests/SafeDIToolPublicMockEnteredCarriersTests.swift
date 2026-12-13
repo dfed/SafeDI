@@ -2866,7 +2866,7 @@ struct SafeDIToolPublicMockEnteredCarriersTests: ~Copyable {
 				try await executeSafeDIToolTest(swiftFileContent: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 			}
 			#expect(output.generatedFiles?["Two+SafeDIMock.swift"]?.components(separatedBy: "var __safeDI_").count == ringLength + 3, "\(ringLength) types on the ring")
-			for recorded in workTotals.recorded where recorded.step == .foldingEdgeBindingParameters {
+			for recorded in workTotals.recorded where recorded.step == .carryingHoleBuildersOnEnteredPlaces {
 				work[ringLength, default: 0] += recorded.elementCount
 			}
 		}

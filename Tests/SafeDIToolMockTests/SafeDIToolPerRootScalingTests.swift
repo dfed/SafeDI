@@ -418,6 +418,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.foldingTwinsLabelsTakenBetween: Unit(of: .record, asserting: .flatInRoots),
 		.foldingLabelsCallsAnswerApart: Unit(of: .record, asserting: .flatInRoots),
 		.foldingEdgeBindingParameters: Unit(of: .world, asserting: .noInteraction),
+		.carryingHoleBuildersOnEnteredPlaces: Unit(of: .world, asserting: .noInteraction),
 		.joiningCycleLabelsNoCallAnswers: Unit(of: .record, asserting: .flatInRoots),
 		.findingReceivesOfOwnLabel: Unit(of: .record, asserting: .flatInRoots),
 		.gatheringFillReferences: Unit(of: .world, asserting: .noInteraction),

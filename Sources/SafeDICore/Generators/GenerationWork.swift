@@ -577,6 +577,10 @@ public struct GenerationWork: Sendable {
 		/// binds (`NodeRecords.edgeBindings(of:inBodyOf:)`): one element per body entry of each variant, plus, per call, its
 		/// edge's bindings times the callee's edge parameters found so far, once per world that binds holes' payloads.
 		case foldingEdgeBindingParameters
+		/// Finding, in a mock world whose cycle has one type that owns a hole, the builder each entered place carries
+		/// (`NodeRecords.carriedPayloads`): each declaration kind and each parent of a hole once, each body entry's edge bindings,
+		/// each variant once in the worklist with the variants of its type, and each call three times, once per world.
+		case carryingHoleBuildersOnEnteredPlaces
 		/// Joining to the facts' parameters of each variant's function a cycle closes on the labels today's tree takes that no
 		/// call answers (`NodeRecords`' `joiningLabelsNoCallAnswers(to:of:in:)`): once per variant, through the per-variant
 		/// cache of `cycleParameters(of:)`, each label received only if available that the variant's tree reads from above it.
