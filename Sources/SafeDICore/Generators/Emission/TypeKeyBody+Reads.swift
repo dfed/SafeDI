@@ -265,8 +265,7 @@ extension TypeKeyLayout {
 	/// reads its label before binding it, so its read stays one from outside.
 	func readsOfBody(_ body: Int) -> (reads: [String], valueReads: Set<String>) {
 		if let skeleton = skeletonsByBody[body] {
-			// A row the module's pass laid out lists no source of its reads: each counts as reading a value.
-			return (skeleton.reads, Set(skeleton.reads))
+			return (skeleton.reads, skeleton.valueReads)
 		}
 		var seen = Set<String>()
 		var list = [String]()
