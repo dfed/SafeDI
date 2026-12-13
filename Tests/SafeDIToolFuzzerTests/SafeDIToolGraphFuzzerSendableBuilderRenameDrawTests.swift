@@ -25,8 +25,8 @@ import Testing
 
 /// The base corpus's draw of an only-if-available rename read in a `@Sendable` builder whose body declares the renamed
 /// label after the reader (`addingRenameInSendableBuilderDeclaringItsLabelLater`), judged by default: the corpora draw it
-/// only where read-review finds are drawn, so these tests switch the draw on, and judge the graphs the tool accepts by
-/// the code 2.4.5 writes for `SendRenameRoot` and, for seed 64, by compiling it.
+/// only where read-review finds are drawn, so these tests switch the draw on. The tool accepts the first ten graphs of the
+/// draw it reaches, and writes each one's `SendRenameRoot` file as 2.4.5 writes it; seed 64's compiles.
 struct SafeDIToolGraphFuzzerSendableBuilderRenameDrawTests {
 	@Test
 	func baseCorpus_drawsRenameInSendableBuilderDeclaringItsLabelLater_inPinnedNumberOfGraphs() {
@@ -51,20 +51,51 @@ struct SafeDIToolGraphFuzzerSendableBuilderRenameDrawTests {
 	}
 
 	@Test
-	func generate_writesTheRootAs245Does_whenSendableBuilderDeclaresRenamedLabelAfterReader() async throws {
-		// In each of the first ten graphs of the draw the tool accepts, `SendRenameRoot`'s code is the code 2.4.5 writes,
-		// so it builds 2.4.5's values: the root's cache reads the root's store, and the session's, in its `@Sendable`
-		// function, `nil`. A graph whose other types the tool rejects is not this draw's to judge; a refusal ("cannot yet
-		// generate") fails the test. Not compiled, so the run stays short; seed 64 below compiles.
-		var judged = [UInt64]()
-		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) where judged.count < Self.acceptedGraphFloor {
-			let source = Self.source(forSeed: seed)
-			guard Self.drawsSendableBuilderRename(source, seed: seed), let root = try await Self.generatedRoot(forSeed: seed, compiling: false) else { continue }
-			#expect(root == Self.rootAs245WritesIt(source, seed: seed), "seed \(seed)")
-			judged.append(seed)
+	func generate_acceptsTheFirstTenGraphsOfTheDraw_whenSendableBuilderDeclaresRenamedLabelAfterReader() async throws {
+		// The tool generates each of the first ten graphs of the draw that it accepts, which the test below judges. A graph
+		// whose other types the tool rejects is not this draw's to judge; a refusal of `SendRenameRoot` ("cannot yet
+		// generate") fails the test.
+		var accepted = [UInt64]()
+		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) where accepted.count < Self.acceptedGraphFloor {
+			guard Self.drawsSendableBuilderRename(Self.source(forSeed: seed), seed: seed), try await Self.generatedFiles(forSeed: seed, compiling: false) != nil else { continue }
+			accepted.append(seed)
 		}
-		#expect(judged.count == Self.acceptedGraphFloor)
-		#expect(judged == [64, 99, 121, 187, 204, 206, 212, 219, 277, 304])
+		#expect(accepted.count == Self.acceptedGraphFloor)
+		#expect(accepted == DrawnGraph.firstAccepted.map(\.seed))
+	}
+
+	@Test(arguments: DrawnGraph.firstAccepted)
+	func generate_writesTheRootAs245Does_whenSendableBuilderDeclaresRenamedLabelAfterReader(graph: DrawnGraph) async throws {
+		// `SendRenameRoot`'s file is the one 2.4.5 writes, so it builds 2.4.5's values: the root's cache reads the root's
+		// store, and the session's, in its `@Sendable` function, `nil`. Not compiled, so the run stays short; seed 64
+		// below compiles.
+		let source = Self.source(forSeed: graph.seed)
+		#expect(Self.buildsSessionLazily(source, seed: graph.seed) == graph.buildsSessionLazily)
+		#expect(Self.declaresSessionAfterStore(source, seed: graph.seed) == graph.declaresSessionAfterStore)
+		let files = try await Self.generatedFiles(forSeed: graph.seed, compiling: false)
+		#expect(files?[graph.rootFileName] == generatedFileHeader + """
+		extension S\(graph.seed)_SendRenameRoot {
+		    public convenience init() {
+		        let sendRenameStore = S\(graph.seed)_SendRenameStore(sendRenameCache: nil)
+		        func __safeDI_sendRenameCache() -> S\(graph.seed)_SendRenameCache {
+		            let sendRenameStoreIfAny: S\(graph.seed)_SendRenameStore? = sendRenameStore // Declared as S\(graph.seed)_SendRenameCache.sendRenameStoreIfAny
+		            return S\(graph.seed)_SendRenameCache(sendRenameStoreIfAny: sendRenameStoreIfAny)
+		        }
+		        let sendRenameCache: S\(graph.seed)_SendRenameCache = __safeDI_sendRenameCache()
+		        @Sendable nonisolated func __safeDI_sendRenameCache_() -> S\(graph.seed)_SendRenameCache {
+		            let sendRenameStoreIfAny: S\(graph.seed)_SendRenameStore? = nil // Declared as S\(graph.seed)_SendRenameCache.sendRenameStoreIfAny
+		            return S\(graph.seed)_SendRenameCache(sendRenameStoreIfAny: sendRenameStoreIfAny)
+		        }
+		        @Sendable nonisolated func __safeDI_\(graph.sessionLabel)() -> S\(graph.seed)_SendRenameSession {
+		            let sendRenameCache: S\(graph.seed)_SendRenameCache = __safeDI_sendRenameCache_()
+		            let sendRenameStore = S\(graph.seed)_SendRenameStore(sendRenameCache: sendRenameCache)
+		            return S\(graph.seed)_SendRenameSession(sendRenameStore: sendRenameStore, sendRenameCache: sendRenameCache)
+		        }
+		        let \(graph.sessionLabel) = \(graph.sessionWrapper)<S\(graph.seed)_SendRenameSession>(__safeDI_\(graph.sessionLabel))
+		        self.init(\(graph.initializerArguments))
+		    }
+		}
+		""")
 	}
 
 	@Test
@@ -72,15 +103,78 @@ struct SafeDIToolGraphFuzzerSendableBuilderRenameDrawTests {
 		// Seed 64, the first graph of the draw the tool accepts, refused as "production root tree (kind notLaidOut)" where
 		// the type key's look-up read the root's store in the session's `@Sendable` function. Its code compiles and is
 		// 2.4.5's.
-		let source = Self.source(forSeed: 64)
-		let root = try await Self.generatedRoot(forSeed: 64, compiling: true)
-		#expect(root == Self.rootAs245WritesIt(source, seed: 64))
+		let files = try await Self.generatedFiles(forSeed: 64, compiling: true)
+		#expect(files?["F014+SafeDI.swift"] == generatedFileHeader + """
+		extension S64_SendRenameRoot {
+		    public convenience init() {
+		        let sendRenameStore = S64_SendRenameStore(sendRenameCache: nil)
+		        func __safeDI_sendRenameCache() -> S64_SendRenameCache {
+		            let sendRenameStoreIfAny: S64_SendRenameStore? = sendRenameStore // Declared as S64_SendRenameCache.sendRenameStoreIfAny
+		            return S64_SendRenameCache(sendRenameStoreIfAny: sendRenameStoreIfAny)
+		        }
+		        let sendRenameCache: S64_SendRenameCache = __safeDI_sendRenameCache()
+		        @Sendable nonisolated func __safeDI_sendRenameCache_() -> S64_SendRenameCache {
+		            let sendRenameStoreIfAny: S64_SendRenameStore? = nil // Declared as S64_SendRenameCache.sendRenameStoreIfAny
+		            return S64_SendRenameCache(sendRenameStoreIfAny: sendRenameStoreIfAny)
+		        }
+		        @Sendable nonisolated func __safeDI_sendRenameSessionBuilder() -> S64_SendRenameSession {
+		            let sendRenameCache: S64_SendRenameCache = __safeDI_sendRenameCache_()
+		            let sendRenameStore = S64_SendRenameStore(sendRenameCache: sendRenameCache)
+		            return S64_SendRenameSession(sendRenameStore: sendRenameStore, sendRenameCache: sendRenameCache)
+		        }
+		        let sendRenameSessionBuilder = SendableInstantiator<S64_SendRenameSession>(__safeDI_sendRenameSessionBuilder)
+		        self.init(sendRenameCache: sendRenameCache, sendRenameSessionBuilder: sendRenameSessionBuilder, sendRenameStore: sendRenameStore)
+		    }
+		}
+		""")
 	}
 
 	// MARK: Private
 
-	/// The number of the draw's graphs the tool accepts that the layout test judges.
+	/// The number of the draw's graphs the tool accepts that the tests judge.
 	private static let acceptedGraphFloor = 10
+
+	/// One graph of the draw the tool accepts: its seed, the file the tool writes `SendRenameRoot` to, and the two choices
+	/// the draw makes.
+	struct DrawnGraph: Sendable, CustomTestStringConvertible {
+		let seed: UInt64
+		let rootFileName: String
+		let buildsSessionLazily: Bool
+		let declaresSessionAfterStore: Bool
+
+		/// The first ten graphs of the draw the tool accepts, in seed order.
+		static let firstAccepted = [
+			DrawnGraph(seed: 64, rootFileName: "F014+SafeDI.swift", buildsSessionLazily: false, declaresSessionAfterStore: false),
+			DrawnGraph(seed: 99, rootFileName: "F019+SafeDI.swift", buildsSessionLazily: false, declaresSessionAfterStore: true),
+			DrawnGraph(seed: 121, rootFileName: "F027+SafeDI.swift", buildsSessionLazily: false, declaresSessionAfterStore: false),
+			DrawnGraph(seed: 187, rootFileName: "F015+SafeDI.swift", buildsSessionLazily: true, declaresSessionAfterStore: true),
+			DrawnGraph(seed: 204, rootFileName: "F017+SafeDI.swift", buildsSessionLazily: true, declaresSessionAfterStore: true),
+			DrawnGraph(seed: 206, rootFileName: "F018+SafeDI.swift", buildsSessionLazily: true, declaresSessionAfterStore: false),
+			DrawnGraph(seed: 212, rootFileName: "F019+SafeDI.swift", buildsSessionLazily: true, declaresSessionAfterStore: false),
+			DrawnGraph(seed: 219, rootFileName: "F015+SafeDI.swift", buildsSessionLazily: false, declaresSessionAfterStore: false),
+			DrawnGraph(seed: 277, rootFileName: "F033+SafeDI.swift", buildsSessionLazily: true, declaresSessionAfterStore: false),
+			DrawnGraph(seed: 304, rootFileName: "F026+SafeDI.swift", buildsSessionLazily: false, declaresSessionAfterStore: true),
+		]
+
+		var sessionLabel: String {
+			buildsSessionLazily ? "sendRenameSession" : "sendRenameSessionBuilder"
+		}
+
+		var sessionWrapper: String {
+			buildsSessionLazily ? "SendableLazilyInstantiated" : "SendableInstantiator"
+		}
+
+		/// The root's initializer's arguments, in the order the root declares its properties.
+		var initializerArguments: String {
+			declaresSessionAfterStore
+				? "sendRenameCache: sendRenameCache, sendRenameStore: sendRenameStore, \(sessionLabel): \(sessionLabel)"
+				: "sendRenameCache: sendRenameCache, \(sessionLabel): \(sessionLabel), sendRenameStore: sendRenameStore"
+		}
+
+		var testDescription: String {
+			"seed \(seed)"
+		}
+	}
 
 	private static func source(forSeed seed: UInt64) -> String {
 		fixture(forSeed: seed).swiftFileContent.joined(separator: "\n")
@@ -111,9 +205,9 @@ struct SafeDIToolGraphFuzzerSendableBuilderRenameDrawTests {
 		return source[initializer.upperBound...].hasPrefix("sendRenameStore:")
 	}
 
-	/// The extension the tool generates for seed `seed`'s `SendRenameRoot`, or `nil` where the tool rejects the graph. A
-	/// refusal of the root records an issue.
-	private static func generatedRoot(forSeed seed: UInt64, compiling: Bool) async throws -> String? {
+	/// The files the tool generates for seed `seed`'s graph, or `nil` where the tool rejects the graph. A refusal of the
+	/// draw's root records an issue.
+	private static func generatedFiles(forSeed seed: UInt64, compiling: Bool) async throws -> [String: String]? {
 		var files = [String: String]()
 		for (index, content) in fixture(forSeed: seed).swiftFileContent.enumerated() {
 			files[String(format: "F%03d.swift", index)] = content
@@ -122,54 +216,12 @@ struct SafeDIToolGraphFuzzerSendableBuilderRenameDrawTests {
 		defer { for file in filesToDelete {
 			try? FileManager.default.removeItem(at: file)
 		} }
-		let output: TestOutput
 		do {
-			output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: !compiling)
+			return try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: !compiling).generatedFiles
 		} catch {
 			let messages = "\(error)".split(separator: "\n").map { $0.components(separatedBy: ": error: ").last ?? String($0) }
 			#expect(messages.filter { $0.hasPrefix("SafeDI cannot yet generate code for `S\(seed)_SendRenameRoot`") } == [], "seed \(seed)")
 			return nil
 		}
-		let opening = "extension S\(seed)_SendRenameRoot {"
-		let file = output.generatedFiles?.values.first { $0.range(of: opening) != nil } ?? ""
-		// The extension ends at the first line that closes it, which may end the file.
-		guard let start = file.range(of: opening), let end = file.range(of: "\n}", range: start.lowerBound..<file.endIndex) else { return "" }
-		return String(file[start.lowerBound..<end.upperBound]) + "\n"
-	}
-
-	/// The extension 2.4.5 writes for seed `seed`'s `SendRenameRoot`, whose session is built through the wrapper and
-	/// declared in the order `source` draws.
-	private static func rootAs245WritesIt(_ source: String, seed: UInt64) -> String {
-		let isLazy = buildsSessionLazily(source, seed: seed)
-		let label = isLazy ? "sendRenameSession" : "sendRenameSessionBuilder"
-		let wrapper = isLazy ? "SendableLazilyInstantiated" : "SendableInstantiator"
-		let arguments = declaresSessionAfterStore(source, seed: seed)
-			? "sendRenameCache: sendRenameCache, sendRenameStore: sendRenameStore, \(label): \(label)"
-			: "sendRenameCache: sendRenameCache, \(label): \(label), sendRenameStore: sendRenameStore"
-		let prefix = "S\(seed)_"
-		return """
-		extension \(prefix)SendRenameRoot {
-		    public convenience init() {
-		        let sendRenameStore = \(prefix)SendRenameStore(sendRenameCache: nil)
-		        func __safeDI_sendRenameCache() -> \(prefix)SendRenameCache {
-		            let sendRenameStoreIfAny: \(prefix)SendRenameStore? = sendRenameStore // Declared as \(prefix)SendRenameCache.sendRenameStoreIfAny
-		            return \(prefix)SendRenameCache(sendRenameStoreIfAny: sendRenameStoreIfAny)
-		        }
-		        let sendRenameCache: \(prefix)SendRenameCache = __safeDI_sendRenameCache()
-		        @Sendable nonisolated func __safeDI_sendRenameCache_() -> \(prefix)SendRenameCache {
-		            let sendRenameStoreIfAny: \(prefix)SendRenameStore? = nil // Declared as \(prefix)SendRenameCache.sendRenameStoreIfAny
-		            return \(prefix)SendRenameCache(sendRenameStoreIfAny: sendRenameStoreIfAny)
-		        }
-		        @Sendable nonisolated func __safeDI_\(label)() -> \(prefix)SendRenameSession {
-		            let sendRenameCache: \(prefix)SendRenameCache = __safeDI_sendRenameCache_()
-		            let sendRenameStore = \(prefix)SendRenameStore(sendRenameCache: sendRenameCache)
-		            return \(prefix)SendRenameSession(sendRenameStore: sendRenameStore, sendRenameCache: sendRenameCache)
-		        }
-		        let \(label) = \(wrapper)<\(prefix)SendRenameSession>(__safeDI_\(label))
-		        self.init(\(arguments))
-		    }
-		}
-
-		"""
 	}
 }
