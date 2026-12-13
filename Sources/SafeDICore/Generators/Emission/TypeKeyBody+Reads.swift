@@ -412,22 +412,26 @@ extension TypeKeyLayout {
 		// path key's function captures from above the loop: where the body's own reads of the label read `nil`, as a receive
 		// only if available of another type does, the label escapes with the declaration the closer passes, so the body's
 		// function takes it from its calls. A label the function reads only as `nil` (`valueReads`), as where its one read is
-		// that same receive, is passed nothing: the declaration above may be of a type that answers none of its reads.
+		// that same receive, is passed nothing where the target is a variant of the per-type plan, called from places under
+		// other declarations: the declaration above may be of a type that answers none of its reads. A target with a place of
+		// its own is still passed the declaration where its place sees that same one, looked up at each site: every call of
+		// its function is then made under the declaration the function captures, as a type's instantiator of itself is.
 		// A target laid out from the module's pass of rows counts every read as a value (`readsOfBody`), a deliberate gap
 		// stated there: no closer targets such a row, since `MockWorldsTable` shares nothing on a cycle or beneath one
 		// and rows serve mock worlds only, whose trees refuse a read of `nil` only below a declaration of its label.
 		for case let (index, .closer(_, target)) in statements.enumerated() {
-			for label in reads[target] where escaping[label] == PathValue.none && !bodies[target].cycleParameterLabels.contains(label) && valueReads[target].contains(label) {
+			for label in reads[target] where escaping[label] == PathValue.none && !bodies[target].cycleParameterLabels.contains(label) {
 				// A declaration of the body's own escapes it nowhere: a closer that builds its own body again (a type's
 				// instantiator of itself) passes the body's own declaration, which the body's reads, made while it is being
 				// built, never read.
 				let value = lookUp(label, inBody: body, before: index)
+				let isPassed = valueReads[target].contains(label) || !variantBodies.contains(target) && lookUp(label, inBody: bodies[target].parent, before: bodies[target].position) == value
 				let isDeclaredByBody = if case let .statement(declaringBody, _) = value {
 					declaringBody == body
 				} else {
 					false
 				}
-				if value != PathValue.none, !isDeclaredByBody {
+				if isPassed, value != PathValue.none, !isDeclaredByBody {
 					escaping[label] = value
 				}
 			}
