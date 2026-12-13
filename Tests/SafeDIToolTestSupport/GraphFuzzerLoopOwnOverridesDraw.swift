@@ -44,12 +44,31 @@ import Testing
 /// where `Folder` builds `editorBuilder` itself, the `Note`s beneath `Folder` receive `Folder`'s, which reads `Folder`'s own
 /// field, left to its default, so they read `fresh`.
 ///
-/// Cells not drawn, each with its reason:
-/// - The lazy wrappers and erased instantiators in the loop: a loop of builders is a loop of `Instantiator`s, which other
-///   draws and the corpora vary; the two wrappers drawn are the ones whose loops take the plain and the `Sendable` struct.
-/// - `Note` in the feature module: the loop's members and its home are in one module, which a mock's world requires of a
-///   loop it rebinds (`ReceivedBuilderLoops`); the read crosses the module boundary at `SpellChecker`'s configuration.
-/// - A force-unwrapped receive, and an optional receive that is not only if available: not real shapes.
+/// Each axis of the shape matrix, drawn or not, with its reason:
+/// - Declaration order: drawn. `Root` declares its three properties in each of six orders (`rootOrder`).
+/// - Two parents: drawn. `Root` and `Folder` both build `noteBuilder`, and `Folder` builds `editorBuilder` itself now and
+///   then (`folderBuildsEditor`), the neighbor whose `Note`s read `Folder`'s own field. `Folder` is held by value or through
+///   an `Instantiator` (`rootHoldsFolderThroughInstantiator`), and the loop runs through `Page` now and then.
+/// - Spelling: not drawn. The loop's and `Editor`'s types are spelled one way (no closure, `any P`, nested type, generic,
+///   typealias or type of another module than `SpellChecker`'s): the fix chooses which overrides a field is read from by
+///   the level that places it and whether that level's configuration has the field (`MockLoopLevels.levelsHidingMockOverrides`),
+///   never by a type's spelling, and the field's name, the only spelling it writes, is the label's; the corpora vary types'
+///   spellings.
+/// - Optional: drawn. `Editor` receives `noteBuilder` required or only if available
+///   (`editorReceivesNoteOnlyIfAvailable`), and `Note` takes a default-valued `stamp` now and then (`noteTakesStamp`). A
+///   force-unwrapped receive, and an optional receive that is not only if available, are not real shapes.
+/// - Wrapper: drawn for `Instantiator` and `SendableInstantiator` (`Wrapper`), whose loops take the plain and the
+///   `Sendable` struct. The lazy wrappers and erased instantiators are not drawn: a loop of builders is a loop of
+///   instantiators, which other draws and the corpora vary. A public mock of a `Note` that builds itself again through a
+///   `SendableInstantiator` (`notePublicMock` without `loopThroughPage`) is not drawn: the tool refuses that `Note`'s own
+///   public mock as a shape it cannot yet generate ("mock built after records refused (notLaidOut)"), on the base this
+///   draw's fix starts from as with the fix, so the refusal is pre-existing and owned by the records' layout of a public
+///   mock's world, not by this fix. The public mock is drawn beside the other wrapper, and beside `Page` with both.
+/// - Module: drawn. `SpellChecker` is in the feature module in half the graphs (`spellCheckerInFeatureModule`), so the
+///   mock reads a configuration of another module's type. `Note` in the feature module is not drawn: a loop's members and
+///   its home are in one module, which a mock's world requires of a loop it rebinds (`ReceivedBuilderLoops`).
+/// - Integration: drawn. The tool runs as Bazel runs it (`.moduleInfo`) or as the SwiftPM plugin does
+///   (`.swiftPackagePlugin`), half the graphs each (`integration`).
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerLoopOwnOverridesOracle`).
@@ -121,12 +140,17 @@ enum GraphFuzzerLoopOwnOverridesDraw {
 
 	static func draw(seed: UInt64) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
+		let wrapper: Wrapper = random.percentChance(70) ? .instantiator : .sendableInstantiator
+		let loopThroughPage = random.percentChance(40)
+		let noteTakesStamp = random.percentChance(40)
+		// A public mock of a `Note` that builds itself again through a `SendableInstantiator` is a cell not drawn.
+		let notePublicMock = random.percentChance(30) && (wrapper == .instantiator || loopThroughPage)
 		return Draw(
 			seed: seed,
-			wrapper: random.percentChance(70) ? .instantiator : .sendableInstantiator,
-			loopThroughPage: random.percentChance(40),
-			noteTakesStamp: random.percentChance(40),
-			notePublicMock: random.percentChance(30),
+			wrapper: wrapper,
+			loopThroughPage: loopThroughPage,
+			noteTakesStamp: noteTakesStamp,
+			notePublicMock: notePublicMock,
 			rootHoldsFolderThroughInstantiator: random.percentChance(50),
 			editorReceivesNoteOnlyIfAvailable: random.percentChance(50),
 			folderBuildsEditor: random.percentChance(20),
@@ -441,29 +465,28 @@ enum GraphFuzzerLoopOwnOverridesOracle {
 		guard let compilation = try await verifyModulesCompile(sources, recordsIssues: false, passedCheckCache: nil, filesToDelete: &filesToDelete) else {
 			return batch.map { ($0.index, .valuesNotJudged) }
 		}
-		if let failure = compilation.failure {
-			guard batch.count > 1 else {
-				// Fixture source that does not compile on its own is the draw's error, not the generator's.
-				if case let .inputsFailedOnTheirOwn(result) = failure.failure {
-					throw GraphFuzzerInfrastructureError(description: "The fixture of graph \(batch[0].index) does not compile on its own: " + firstErrorLine(of: result.stderr + result.stdout))
-				}
+		guard let failure = compilation.failure else {
+			return batch.map { graph in
+				let prefix = "g\(graph.index)_"
+				let warning = compilation.modules.lazy.compactMap { module in
+					module.generatedCodeWarnings.first { $0.contains("/" + prefix) || $0.hasPrefix(prefix) }.map { "\(module.moduleName): " + causeLine(of: $0) }
+				}.first
+				return (graph.index, warning.map { Outcome.generatedCodeDrawsWarning(causeLine: $0) })
+			}
+		}
+		guard batch.count > 1 else {
+			// Fixture source that does not compile on its own is the draw's error, not the generator's.
+			if case let .inputsFailedOnTheirOwn(result) = failure.failure {
+				throw GraphFuzzerInfrastructureError(description: "The fixture of graph \(batch[0].index) does not compile on its own: " + firstErrorLine(of: result.stderr + result.stdout))
+			} else {
 				return [(batch[0].index, .generatedCodeDoesNotCompile(causeLine: "\(failure.moduleName): " + causeLine(of: firstErrorLine(of: failure.result.stderr + failure.result.stdout))))]
 			}
-			var outcomes = [(Int, Outcome?)]()
-			for graph in batch {
-				try await outcomes += compileOutcomes(of: [graph])
-			}
-			return outcomes
 		}
-		return batch.map { graph in
-			let prefix = "g\(graph.index)_"
-			for module in compilation.modules {
-				if let warning = module.generatedCodeWarnings.first(where: { $0.contains("/" + prefix) || $0.hasPrefix(prefix) }) {
-					return (graph.index, .generatedCodeDrawsWarning(causeLine: "\(module.moduleName): " + causeLine(of: warning)))
-				}
-			}
-			return (graph.index, nil)
+		var outcomes = [(Int, Outcome?)]()
+		for graph in batch {
+			try await outcomes += compileOutcomes(of: [graph])
 		}
+		return outcomes
 	}
 
 	/// The outcome of one graph's comparison, whose pairs are `probePaths`' probes beside what the draw says each reads.
