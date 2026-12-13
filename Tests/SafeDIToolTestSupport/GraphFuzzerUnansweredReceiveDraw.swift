@@ -58,6 +58,10 @@ import Testing
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerUnansweredReceiveOracle`): what each probe reads follows from the draw alone, as 2.4.5 reads it.
+///
+/// The default run judges seeds 0 to 9; the scheduled run (`SAFEDI_UNANSWERED_RECEIVE_COUNT`, 100 seeds) judges the rest,
+/// among them the known issues 52, 79 and 84: `Owner` on a cycle through `Back` beside `Panel`'s lazy `token`, whose
+/// second lap hands the fill a by-value `token` mapped as an optional, which does not compile (`Tests/GraphFuzzerFindings.md`).
 enum GraphFuzzerUnansweredReceiveDraw {
 	/// "Unanswer" in ASCII.
 	static let randomSeedMask: UInt64 = 0x556E616E73776572

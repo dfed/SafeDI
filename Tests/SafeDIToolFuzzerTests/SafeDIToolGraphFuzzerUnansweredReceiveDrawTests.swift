@@ -24,10 +24,14 @@ import Testing
 
 /// The unanswered receive draw (`GraphFuzzerUnansweredReceiveDraw`): a filled seam call beneath a type that receives the
 /// fill's label only if available, judged by `GraphFuzzerUnansweredReceiveOracle`.
+///
+/// By default the tests that generate judge the first `defaultFloorSeedCount` seeds, within about 30 seconds. The scheduled
+/// run sets `SAFEDI_UNANSWERED_RECEIVE_COUNT` (100 covers every pin) to judge that many, with every re-finding seed in range
+/// and the known issues 52, 79 and 84 (`knownIssues`, `Tests/GraphFuzzerFindings.md`).
 struct SafeDIToolGraphFuzzerUnansweredReceiveDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
-		for seed in UInt64(0)..<Self.floorSeedCount {
+		for seed in UInt64(0)..<Self.shapeSeedCount {
 			let first = GraphFuzzerUnansweredReceiveDraw.draw(seed: seed)
 			let second = GraphFuzzerUnansweredReceiveDraw.draw(seed: seed)
 			#expect(first == second, "Seed \(seed)")
@@ -38,7 +42,7 @@ struct SafeDIToolGraphFuzzerUnansweredReceiveDrawTests {
 
 	@Test
 	func draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds() {
-		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerUnansweredReceiveDraw.draw(seed:))
+		let draws = (UInt64(0)..<Self.shapeSeedCount).map(GraphFuzzerUnansweredReceiveDraw.draw(seed:))
 		for rootBuildsToken in [false, true] {
 			for middle in GraphFuzzerUnansweredReceiveDraw.Middle.allCases {
 				#expect(draws.contains { $0.rootBuildsToken == rootBuildsToken && $0.middle == middle }, "root builds token \(rootBuildsToken) middle \(middle)")
@@ -94,7 +98,7 @@ struct SafeDIToolGraphFuzzerUnansweredReceiveDrawTests {
 	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds() async throws {
 		let seeds = Array(UInt64(0)..<Self.floorSeedCount)
 		let outcomes = try await GraphFuzzerUnansweredReceiveOracle.outcomes(of: seeds.map(GraphFuzzerUnansweredReceiveDraw.draw(seed:)))
-		#expect(Self.knownIssues.keys.allSatisfy { $0 < Self.floorSeedCount }, "Every known issue is among the seeds judged")
+		#expect(Self.reFindingSeeds.count >= Self.reFindingSeedFloor, "\(Self.reFindingSeeds.count) seeds that re-find the fix among those judged")
 		// A draw whose oracle judges nothing fails here.
 		let judgedCount = outcomes.count(where: \.isJudged)
 		#expect(judgedCount >= Self.judgedSeedFloor, "\(judgedCount) of \(seeds.count) judged")
@@ -422,8 +426,9 @@ struct SafeDIToolGraphFuzzerUnansweredReceiveDrawTests {
 
 	// MARK: Known issues
 
-	/// The seeds whose graphs fail today, each with its outcome. A fix that clears one fails
-	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix.
+	/// The seeds whose graphs fail today, each with its outcome, all beyond the default run's seeds: the scheduled run
+	/// judges them. A fix that clears one fails `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds` there, so the entry goes
+	/// with the fix.
 	static let knownIssues: [UInt64: GraphFuzzerUnansweredReceiveOracle.Outcome] = [
 		// `Owner`, on a cycle through `Back`, which builds `token` by value, receives it only if available, and `Panel` builds
 		// it lazily: the second lap's function takes `token` by value, and its call of `Seam` hands the fill
@@ -436,11 +441,30 @@ struct SafeDIToolGraphFuzzerUnansweredReceiveDrawTests {
 
 	// MARK: Private
 
-	private static let floorSeedCount: UInt64 = 100
-	/// Half of the 100 of the 100 the tool accepts today.
-	private static let acceptedSeedFloor = 50
+	/// The seeds the draw's shape checks read, which generate nothing.
+	private static let shapeSeedCount: UInt64 = 100
+	/// The seeds the default run generates and judges: the fewest that hold `judgedSeedFloor` judged graphs and
+	/// `reFindingSeedFloor` seeds that re-find the fix (seeds 1, 7, 8 and 9).
+	private static let defaultFloorSeedCount: UInt64 = 10
+	/// The seeds the tests that generate judge: `defaultFloorSeedCount`, or the count `SAFEDI_UNANSWERED_RECEIVE_COUNT`
+	/// sets for the scheduled run.
+	private static var floorSeedCount: UInt64 {
+		ProcessInfo.processInfo.environment["SAFEDI_UNANSWERED_RECEIVE_COUNT"].flatMap(UInt64.init) ?? defaultFloorSeedCount
+	}
+
+	/// Half of the seeds judged: the tool accepts every one of the first 100 today.
+	private static var acceptedSeedFloor: Int {
+		Int(floorSeedCount / 2)
+	}
+
 	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins").
 	private static let judgedSeedFloor = 10
-	/// The seeds that fail with the fix reverted and pass with it (`outcomes_pass_forTheSeedsThatReFindTheFix`).
-	private static let reFindingSeeds: [UInt64] = [1, 7, 8, 9, 11, 15, 20, 23, 24, 31, 40, 41, 43, 45, 61, 62, 71, 72, 76, 87, 93, 96, 98, 99]
+	/// The floor on the seeds judged that re-find the fix.
+	private static let reFindingSeedFloor = 3
+	/// Every seed of the first 100 that fails with the fix reverted and passes with it.
+	private static let allReFindingSeeds: [UInt64] = [1, 7, 8, 9, 11, 15, 20, 23, 24, 31, 40, 41, 43, 45, 61, 62, 71, 72, 76, 87, 93, 96, 98, 99]
+	/// The re-finding seeds among those judged (`outcomes_pass_forTheSeedsThatReFindTheFix`).
+	private static var reFindingSeeds: [UInt64] {
+		allReFindingSeeds.filter { $0 < floorSeedCount }
+	}
 }
