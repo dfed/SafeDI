@@ -3298,9 +3298,10 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			laidOutByFamilyCount.append(reports.map(\.isLaidOutFromNodeRecords))
 		}
 		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
-		// Linear in the families: each function is climbed once, for each of the two kinds of parameters, extending the climb
-		// of the function above it, however many calls are made in it and however many families the root holds.
-		#expect(workByFamilyCount == [1_052, 2_102, 4_202, 8_402])
+		// Linear in the families: each function is numbered and climbed once, for each of the two kinds of parameters, from
+		// the climb of the function above it, and each call asks one binary search of the takers beneath its own family's
+		// cycle function, however many families the root holds.
+		#expect(workByFamilyCount == [1_453, 2_903, 5_803, 11_603])
 	}
 
 	@Test
@@ -3326,7 +3327,54 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(laidOutByDepth == [[true], [true], [true], [true]])
 		// Linear in the depth: each function, of each kind of parameters, is climbed once from the climb of the function
 		// above it, so no call climbs the links above its own.
-		#expect(workByDepth == [172, 342, 682, 1_362])
+		#expect(workByDepth == [323, 643, 1_283, 2_563])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func climbs_growLinearly_whenChainOfFunctionsEachTakingLabelOfItsOwnBeneathOneCycleFunctionDoubles() {
+		// One cycle function and a chain of functions beneath it, each nested in the one before and taking a label of its
+		// own, as a function between a call and its cycle function takes the labels declared between. Every function asks
+		// for the label the top of the chain takes. Copying the labels taken on the way down into each function would grow
+		// with the square of the chain; each function keeps only its own.
+		var workByLength = [Int]()
+		var answersByLength = [[Bool]]()
+		for length in [64, 128, 256, 512] {
+			let workTotals = GenerationWorkTotals()
+			let answers = GenerationWork.$observer.withValue(workTotals.observer) {
+				let climbs = ClimbsToCycleFunction(
+					walkParent: [-1] + (0..<length).map { VariantID($0) },
+					isCycleFunction: { $0 == 0 },
+					labelsTaken: { function, _ in function == 0 ? [] : ["label\(function)"] },
+				)
+				return (1...length).map { climbs.isTaken("label1", from: VariantID($0), takesTwoWaysParameters: false) }
+					+ [climbs.isTaken("label\(length)", from: VariantID(length / 2), takesTwoWaysParameters: false)]
+			}
+			workByLength.append(workTotals.recorded.filter { $0.step == .climbingToCycleFunctionTakingNone }.reduce(0) { $0 + $1.elementCount })
+			answersByLength.append(answers)
+		}
+		#expect(answersByLength == [64, 128, 256, 512].map { Array(repeating: true, count: $0) + [false] })
+		// Linear in the chain: one element per function numbered and climbed for each kind, per label taken, and per step of
+		// each binary search of the takers listed, of which only the top of the chain is listed for `label1`.
+		#expect(workByLength == [453, 901, 1_797, 3_589])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func climbs_findLabelOnlyOnTheWayUpToTheNearestCycleFunction_whenSiblingAndNestedCycleFunctionSurroundTheTaker() {
+		// 0 is a cycle function; 1, beneath it, takes `a`, and 2 is beneath 1; 3 is 1's sibling beneath 0; 4, beneath 2, is a
+		// cycle function of its own, with 5 beneath it; 6 is beneath no cycle function. Of the two kinds, only 1's function
+		// built two ways takes `b`.
+		let climbs = ClimbsToCycleFunction(
+			walkParent: [-1, 0, 1, 0, 2, 4, -1],
+			isCycleFunction: { $0 == 0 || $0 == 4 },
+			labelsTaken: { function, takesTwoWaysParameters in function == 1 ? (takesTwoWaysParameters ? ["b"] : ["a"]) : [] },
+		)
+		#expect([1, 2, 3, 5, 6].map { climbs.isTaken("a", from: $0, takesTwoWaysParameters: false) } == [true, true, false, false, false])
+		#expect([1, 2].map { climbs.isTaken("b", from: $0, takesTwoWaysParameters: false) } == [false, false])
+		#expect([1, 2].map { climbs.isTaken("b", from: $0, takesTwoWaysParameters: true) } == [true, true])
+		#expect([2, 5, 6, -1].map { climbs.cycleFunction(of: $0, takesTwoWaysParameters: false) } == [0, 4, -1, -1])
+		#expect([climbs.takes("a", function: 1, takesTwoWaysParameters: false), climbs.takes("a", function: 2, takesTwoWaysParameters: false)] == [true, false])
 	}
 
 	@Test

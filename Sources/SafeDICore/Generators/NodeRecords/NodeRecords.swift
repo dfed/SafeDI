@@ -3260,8 +3260,8 @@ struct NodeRecords: Sendable {
 		// `_received` builder call inside a cycle member's function, whose label only an outer function took). Anywhere else
 		// the label is left to the layout.
 		func argumentPassingNilInsideCycleFunctionTakingNone(_ argument: PlaceRead, inBodyOf callingVariant: VariantID, takesTwoWaysParameters: Bool) -> PlaceRead {
-			let climb = climbsToCycleFunction.climb(from: callingVariant, takesTwoWaysParameters: takesTwoWaysParameters)
-			guard climb.cycleFunction >= 0, !climb.takenLabels.contains(argument.label), !(isBuiltTwoWays && twoWaysParameters(of: climb.cycleFunction).contains(where: { $0.property.label == argument.label })) else { return argument }
+			let cycleFunction = climbsToCycleFunction.cycleFunction(of: callingVariant, takesTwoWaysParameters: takesTwoWaysParameters)
+			guard cycleFunction >= 0, !climbsToCycleFunction.isTaken(argument.label, from: callingVariant, takesTwoWaysParameters: takesTwoWaysParameters), !(isBuiltTwoWays && climbsToCycleFunction.takes(argument.label, function: cycleFunction, takesTwoWaysParameters: true)) else { return argument }
 			return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
 		}
 		// A call whose nearest declaration of the label is still being built, or provides no form the argument reads, passes
