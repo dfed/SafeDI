@@ -583,9 +583,9 @@ public struct GenerationWork: Sendable {
 		case joiningCycleLabelsNoCallAnswers
 		/// Climbing from a call into a cycle, made inside a function of the per-type plan, to the nearest cycle variant's
 		/// function, whose parameters decide whether the call passes `nil` (`NodeRecords`'
-		/// `argumentPassingNilInsideCycleFunctionTakingNone(_:inBodyOf:parameters:)`): one element per function climbed, for
-		/// each optional followed label no declaration answers at the call. The climb stops at the nearest variant's
-		/// function, so the step grows with the calls and the functions nested inside each variant, never with the paths.
+		/// `climbToCycleFunction(from:takesTwoWaysParameters:)`): one element per function climbed and per parameter it
+		/// takes. Each function's climb is kept, so a function is climbed once for all the calls made in it and in the
+		/// functions nested inside it, and the step grows with the functions, never with the calls or the paths.
 		case climbingToCycleFunctionTakingNone
 		/// Finding the aliases of a scope record that receive a label under that same label (`ScopeRecord.receivesOfOwnLabel`):
 		/// one element per property the record generates, plus one, once per record of the module, when it is made.

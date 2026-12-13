@@ -44,21 +44,36 @@ import Testing
 /// The root has `generateMock: true` in some graphs, whose probes start from `mock()`, and from the root's initializer in
 /// the rest; a mock with no overrides reads what production reads, in both shapes, as 2.4.5's does. The types of `Feature`
 /// are declared in one order or its reverse, and the members whose order the fixed code accepts in either are drawn in
-/// both orders. Every class is `@unchecked Sendable`, which 2.4.5 needs of the `Sendable` wrappers. The tool runs on the
+/// both orders. In a fifth of the `flowCycle` graphs, `Flow` declares `cardBuilder` before `panelBuilder`, `Panel` declares
+/// `stepBuilder` before `nextFlowBuilder`, or both: the tool refuses that order today ("SafeDI cannot yet generate code
+/// for `App`: production root tree (kind notLaidOut)"), in production and in the mock, where 2.4.5 generates it, and so
+/// does the tool before this fix. In that order the `Flow` that `Step` builds is the first of its type's variants, and its
+/// `Panel`, built inside it, receives `flow` beneath the statement still building `flow`: a production look-up climbs past
+/// that statement to a cycle parameter above it, where 2.4.5 passes `nil`. That is a defect of its own, in the look-up
+/// rather than in the reads this draw covers, so those graphs are the draw's known issues, for the fix that stops a
+/// production look-up at the statement still building the label to clear. Every class is `@unchecked Sendable`, which 2.4.5 needs of the `Sendable` wrappers. The tool runs on the
 /// modules as Bazel runs it (`.moduleInfo`) in half the graphs, and as the SwiftPM plugin does (`.swiftPackagePlugin`) in
 /// the rest.
 ///
 /// Cells not drawn, each with its reason:
 /// - `lazyDetail` with a `LazilyInstantiated` `detail` and a `SendableInstantiator` `detailBuilder`: the tool rejects it
 ///   (`detail: LazilyInstantiated<Detail>?` cannot be received inside a `@Sendable` function), as 2.4.5 does.
-/// - `flowCycle` where `Flow` declares `cardBuilder` before `panelBuilder`, or `Panel` declares `stepBuilder` before
-///   `nextFlowBuilder`: the tool refuses it ("SafeDI cannot yet generate code for `App`: production root tree (kind
-///   notLaidOut)"), in production and in the mock, where 2.4.5 generates it, and so does the tool before this fix. In
-///   that order the `Flow` that `Step` builds is the first of its type's variants, and its `Panel`, built inside it,
-///   receives `flow` beneath the statement still building `flow`: a production look-up climbs past that statement to a
-///   cycle parameter above it, where 2.4.5 passes `nil`. That is a defect of its own, in the look-up rather than in the
-///   reads this draw covers, left for the fix that stops a production look-up at the statement still building the
-///   label, which draws it.
+/// - A required receive (`@Received` without `onlyIfAvailable`) of `detail` or `flow`: the label is not available at
+///   every read (inside the root `detail`'s tree, and in a `Card` or `Panel` a `Flow` builds), so the tool rejects the
+///   graph as missing a dependency, as 2.4.5 does; the fix decides only what an optional read passes.
+/// - An owner that holds `detail` or `flow` as an optional, or receives it only if available itself: the fix reads the
+///   root's own statement or passes `nil`, and an owner nearer than the root would be the nearest declaration, which the
+///   reads before this fix already answer.
+/// - `detail` or `flow` of a closure type: an `@Instantiable` type is a nominal type, so neither label can hold a closure.
+/// - `detail` or `flow` of a tuple type: the same, a tuple is not `@Instantiable`.
+/// - `detail` or `flow` received as `any P` (`fulfilledByDependencyNamed` with an erased type): the fix decides by label
+///   and by whether a cycle function takes it, never by the property's type, and the erased forms are the corpora's.
+/// - A nested type (`Outer.Detail`) for `Detail` or `Flow`: the fix compares labels only, and nested qualification is the
+///   corpora's (`reserved-names-and-spelling.md`).
+/// - A generic type for `Detail` or `Flow`: the same; the fix reads no type argument.
+/// - A typealias of `Detail` or `Flow` at the receive: the same; the type a receive spells is the corpora's.
+/// - `Detail` or `Flow` of a third module, neither the root's nor `Feature`: the read already crosses a module boundary at
+///   the root, and a third module changes only the imports, which the seam corpus draws.
 /// - `Badge`, `Card` or `Panel` in the module of the root: each is part of, or built by, a cycle whose types refer to one
 ///   another, so they share a module; the read crosses the boundary at the root in every graph.
 /// - A mock passed an override of `flow` (the mock of `flowCycle` takes `flow: Flow?` in its overrides): it reads the
@@ -157,6 +172,17 @@ enum GraphFuzzerVariantReadsRootStatementDraw {
 		let stepDeclaresCardFirst: Bool
 		/// Whether `Card` declares `nextStepBuilder` before its receive of `flow`.
 		let cardDeclaresBuilderFirst: Bool
+		/// Whether `Flow` declares `cardBuilder` before `panelBuilder`: the other order of `Flow`'s members, which the tool
+		/// refuses today (`knownIssues` of the draw's tests).
+		var flowDeclaresCardBuilderFirst = false
+		/// Whether `Panel` declares `stepBuilder` before `nextFlowBuilder`: the other order of `Panel`'s builders, which the
+		/// tool refuses today (`knownIssues` of the draw's tests).
+		var panelDeclaresStepBuilderFirst = false
+
+		/// Whether `Flow` or `Panel` declares its members in the other order, which the tool refuses today.
+		var declaresMembersInOtherOrder: Bool {
+			flowDeclaresCardBuilderFirst || panelDeclaresStepBuilderFirst
+		}
 
 		var cardReceiveLabel: String {
 			cardReceiveRenamed ? "currentFlow" : "flow"
@@ -181,14 +207,15 @@ enum GraphFuzzerVariantReadsRootStatementDraw {
 
 		/// Whether this is the shape of the fix: the shape whose graphs fail with the fix reverted. A mock of a
 		/// `SendableLazilyInstantiated` `detail` with a `SendableInstantiator` `detailBuilder` is refused without the read
-		/// from the root's statement (`notLaidOut`), and every `flowCycle` graph without the `nil` from a cycle function
-		/// (`production root tree (kind notLaidOut)`).
+		/// from the root's statement (`notLaidOut`), and every `flowCycle` graph whose `Flow` and `Panel` declare their
+		/// members in the order the fix accepts without the `nil` from a cycle function (`production root tree (kind
+		/// notLaidOut)`).
 		var isTheFixShape: Bool {
 			switch shape {
 			case let .lazyDetail(lazyDetail):
 				mock && lazyDetail.detailWrapper == .sendableLazy && lazyDetail.detailBuilderSendable
-			case .flowCycle:
-				true
+			case let .flowCycle(flowCycle):
+				!flowCycle.declaresMembersInOtherOrder
 			}
 		}
 	}
@@ -202,7 +229,7 @@ enum GraphFuzzerVariantReadsRootStatementDraw {
 
 	static func draw(seed: UInt64) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
-		let shape: Shape
+		var shape: Shape
 		if random.percentChance(50) {
 			// A `LazilyInstantiated` cannot be received inside the `@Sendable` function a `SendableInstantiator` builds in.
 			let detailWrapper = random.percentChance(50) ? DetailWrapper.sendableLazy : random.element(of: [DetailWrapper.lazy, .value])
@@ -222,13 +249,18 @@ enum GraphFuzzerVariantReadsRootStatementDraw {
 				cardDeclaresBuilderFirst: random.percentChance(50),
 			))
 		}
-		return Draw(
-			seed: seed,
-			shape: shape,
-			mock: random.percentChance(60),
-			featureTypesReversed: random.percentChance(50),
-			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
-		)
+		let mock = random.percentChance(60)
+		let featureTypesReversed = random.percentChance(50)
+		let integration: MultiModuleIntegration = random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin
+		// The other order of `Flow`'s or `Panel`'s members is drawn last, so that every choice above is what it was before
+		// that order was drawn.
+		if case var .flowCycle(flowCycle) = shape, random.percentChance(20) {
+			let otherOrder = random.element(of: [(flow: true, panel: false), (flow: false, panel: true), (flow: true, panel: true)])
+			flowCycle.flowDeclaresCardBuilderFirst = otherOrder.flow
+			flowCycle.panelDeclaresStepBuilderFirst = otherOrder.panel
+			shape = .flowCycle(flowCycle)
+		}
+		return Draw(seed: seed, shape: shape, mock: mock, featureTypesReversed: featureTypesReversed, integration: integration)
 	}
 
 	/// The modules of `draw`: `Feature`, which holds the cycle, and `App`, which holds the root and depends on it, each in a
@@ -263,15 +295,17 @@ enum GraphFuzzerVariantReadsRootStatementDraw {
 					: Member(attribute: "@Received(fulfilledByDependencyNamed: \"flow\", ofType: Flow.self, onlyIfAvailable: true)", label: label, type: "Flow?")
 			}
 			let stepMembers = [Member(attribute: "@Instantiated", label: "card", type: "Card"), Member(attribute: "@Instantiated", label: "flow", type: "Flow")]
-			var panelMembers = [Member(attribute: "@Instantiated", label: "nextFlowBuilder", type: "\(builder)<Flow>"), Member(attribute: "@Instantiated", label: "stepBuilder", type: "\(builder)<Step>")]
+			let panelBuilders = [Member(attribute: "@Instantiated", label: "nextFlowBuilder", type: "\(builder)<Flow>"), Member(attribute: "@Instantiated", label: "stepBuilder", type: "\(builder)<Step>")]
+			var panelMembers = flowCycle.panelDeclaresStepBuilderFirst ? panelBuilders.reversed() : panelBuilders
 			if let panelLabel = flowCycle.panelReceive.label {
 				panelMembers.append(receive(label: panelLabel))
 			}
 			let cardMembers = [Member(attribute: "@Instantiated", label: "nextStepBuilder", type: "\(builder)<Step>"), receive(label: flowCycle.cardReceiveLabel)]
+			let flowMembers = [Member(attribute: "@Instantiated", label: "panelBuilder", type: "\(builder)<Panel>"), Member(attribute: "@Instantiated", label: "cardBuilder", type: "\(builder)<Card>")]
 			featureTypes = [
 				declaration(of: "Step", members: flowCycle.stepDeclaresCardFirst ? stepMembers : stepMembers.reversed()),
 				declaration(of: "Panel", members: panelMembers),
-				declaration(of: "Flow", members: [Member(attribute: "@Instantiated", label: "panelBuilder", type: "\(builder)<Panel>"), Member(attribute: "@Instantiated", label: "cardBuilder", type: "\(builder)<Card>")]),
+				declaration(of: "Flow", members: flowCycle.flowDeclaresCardBuilderFirst ? flowMembers.reversed() : flowMembers),
 				declaration(of: "Card", members: flowCycle.cardDeclaresBuilderFirst ? cardMembers : cardMembers.reversed()),
 			]
 		}

@@ -3215,6 +3215,10 @@ struct NodeRecords: Sendable {
 			}
 		}
 		try wrapMatesMadeAgainThroughReceivedFunctions()
+		// For each function of the per-type plan, by whether the parameters asked are those a function built two ways takes:
+		// the nearest cycle variant's function at or above it, and the labels the functions from it up to that one take
+		// (`climbToCycleFunction(from:takesTwoWaysParameters:)`).
+		var climbsToCycleFunction = [[VariantID: (cycleFunction: VariantID, takenLabels: Set<String>)]](repeatedly: [:], count: 2)
 		// What the body of `variant` reads as a wrapper's instance, where a call in it closes a cycle: its function's, but for
 		// the labels it declares itself, whose own declarations are nearer.
 		func instancePropertiesInBody(of variant: VariantID) -> Set<Property> {
@@ -3232,7 +3236,7 @@ struct NodeRecords: Sendable {
 				of: cycleParameters(of: variant),
 				lazilyInstantiatedInstanceProperties: instanceProperties,
 			).map { argumentReadingNameSeen($0, byCallOf: variant, inBodyOf: callingVariant) }.map { world.isMockWorld && callingVariant >= 0 ? argumentReadingNameApart($0, inBodyOf: callingVariant) : $0 }
-			return arguments.map { argumentPassingNilWhereNothingIsAvailable($0, at: call, inBodyOf: callingVariant, parameters: cycleParameters(of:)) }
+			return arguments.map { argumentPassingNilWhereNothingIsAvailable($0, at: call, inBodyOf: callingVariant, takesTwoWaysParameters: false) }
 		}
 		// Today's tree passes `nil` for a parameter whose label a receive only if available reads where the nearest
 		// declaration at the call is still being built or provides no form the receive reads, unless a function between
@@ -3241,12 +3245,12 @@ struct NodeRecords: Sendable {
 		// around the walk hold of it, as a seam's world holds its fill's parameters: a place several bodies share records the
 		// label as its first call saw it, which another call need not. So is a label the walk declares nowhere above the call,
 		// unless the call is made in a function of the per-type plan that takes no parameter of it
-		// (`argumentPassingNilInsideCycleFunctionTakingNone(_:inBodyOf:parameters:)`).
-		func argumentPassingNilWhereNothingIsAvailable(_ argument: PlaceRead, at call: CallIntoCycle, inBodyOf callingVariant: VariantID, parameters: (VariantID) -> [TypeFactsParameter]) -> PlaceRead {
+		// (`argumentPassingNilInsideCycleFunctionTakingNone(_:inBodyOf:takesTwoWaysParameters:)`).
+		func argumentPassingNilWhereNothingIsAvailable(_ argument: PlaceRead, at call: CallIntoCycle, inBodyOf callingVariant: VariantID, takesTwoWaysParameters: Bool) -> PlaceRead {
 			if let seen = nearestDeclarations[call], seen[argument.label] == nil, argument.property.typeDescription.isOptional, followedLabels.contains(argument.label) {
-				argumentPassingNilInsideCycleFunctionTakingNone(argument, inBodyOf: callingVariant, parameters: parameters)
+				argumentPassingNilInsideCycleFunctionTakingNone(argument, inBodyOf: callingVariant, takesTwoWaysParameters: takesTwoWaysParameters)
 			} else {
-				argumentPassingNilBeneathNearestDeclaration(argument, at: call, inBodyOf: callingVariant, parameters: parameters)
+				argumentPassingNilBeneathNearestDeclaration(argument, at: call, inBodyOf: callingVariant, parameters: takesTwoWaysParameters ? twoWaysParameters(of:) : cycleParameters(of:))
 			}
 		}
 		// A call the walk sees no declaration of the label above, made in a function of the per-type plan (a cycle variant's,
@@ -3254,17 +3258,39 @@ struct NodeRecords: Sendable {
 		// nothing to pass: the label names no binding the function sees, and today's tree passes `nil` (a
 		// `_received` builder call inside a cycle member's function, whose label only an outer function took). Anywhere else
 		// the label is left to the layout.
-		func argumentPassingNilInsideCycleFunctionTakingNone(_ argument: PlaceRead, inBodyOf callingVariant: VariantID, parameters: (VariantID) -> [TypeFactsParameter]) -> PlaceRead {
-			var frame = callingVariant
-			var climbedFunctionCount = 1
-			defer { GenerationWork.record(climbedFunctionCount, by: .climbingToCycleFunctionTakingNone) }
-			while frame >= 0, cycleVariantIndex[Int(frame)] == nil {
-				guard !parameters(frame).contains(where: { $0.property.label == argument.label }) else { return argument }
-				frame = walkParent[Int(frame)]
-				climbedFunctionCount += 1
-			}
-			guard frame >= 0, !parameters(frame).contains(where: { $0.property.label == argument.label }), !(isBuiltTwoWays && twoWaysParameters(of: frame).contains(where: { $0.property.label == argument.label })) else { return argument }
+		func argumentPassingNilInsideCycleFunctionTakingNone(_ argument: PlaceRead, inBodyOf callingVariant: VariantID, takesTwoWaysParameters: Bool) -> PlaceRead {
+			let climb = climbToCycleFunction(from: callingVariant, takesTwoWaysParameters: takesTwoWaysParameters)
+			guard climb.cycleFunction >= 0, !climb.takenLabels.contains(argument.label), !(isBuiltTwoWays && twoWaysParameters(of: climb.cycleFunction).contains(where: { $0.property.label == argument.label })) else { return argument }
 			return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
+		}
+		// The nearest cycle variant's function at or above `start`, `-1` where there is none, and the labels taken by the
+		// functions from `start` up to it, that one included. Each function's answer is kept, so a chain of functions nested
+		// inside one variant is climbed once however many calls are made in it.
+		func climbToCycleFunction(from start: VariantID, takesTwoWaysParameters: Bool) -> (cycleFunction: VariantID, takenLabels: Set<String>) {
+			let kind = takesTwoWaysParameters ? 1 : 0
+			var functionsBelow = [VariantID]()
+			var frame = start
+			var climb: (cycleFunction: VariantID, takenLabels: Set<String>) = (cycleFunction: -1, takenLabels: [])
+			while frame >= 0 {
+				if let known = climbsToCycleFunction[kind][frame] {
+					climb = known
+					break
+				} else if cycleVariantIndex[Int(frame)] != nil {
+					functionsBelow.append(frame)
+					climb = (cycleFunction: frame, takenLabels: [])
+					break
+				} else {
+					functionsBelow.append(frame)
+					frame = walkParent[Int(frame)]
+				}
+			}
+			for function in functionsBelow.reversed() {
+				let parameters = takesTwoWaysParameters ? twoWaysParameters(of: function) : cycleParameters(of: function)
+				GenerationWork.record(parameters.count + 1, by: .climbingToCycleFunctionTakingNone)
+				climb.takenLabels.formUnion(parameters.map(\.property.label))
+				climbsToCycleFunction[kind][function] = climb
+			}
+			return climb
 		}
 		// A call whose nearest declaration of the label is still being built, or provides no form the argument reads, passes
 		// `nil`, unless a function nearer than that declaration takes the label as its parameter.
@@ -3487,19 +3513,19 @@ struct NodeRecords: Sendable {
 				case let .closer(closingOn: _, building: declaration): (declaration, .closer(inBodyOf: variant, entry: entryIndex))
 				}
 				// Each call passes `nil` where nothing is available to it, as a call of a function a cycle closes on passes
-				// (`argumentPassingNilWhereNothingIsAvailable(_:at:inBodyOf:parameters:)`), rather than a label its body would
+				// (`argumentPassingNilWhereNothingIsAvailable(_:at:inBodyOf:takesTwoWaysParameters:)`), rather than a label its body would
 				// look up past the declaration still being built.
 				var record = try Self.callPlaceRecord(
 					callingVariant: index,
 					of: builtDeclaration,
-					cycleArguments: Self.cycleArguments(of: twoWaysParameters(of: callee), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 }.map { argument in call.map { argumentPassingNilWhereNothingIsAvailable(argument, at: $0, inBodyOf: variant, parameters: twoWaysParameters(of:)) } ?? argument },
+					cycleArguments: Self.cycleArguments(of: twoWaysParameters(of: callee), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 }.map { argument in call.map { argumentPassingNilWhereNothingIsAvailable(argument, at: $0, inBodyOf: variant, takesTwoWaysParameters: true) } ?? argument },
 					from: variant,
 					in: world,
 					enteredSlots: enteredSlots,
 				)
 				// A call of a member whose world's places capture labels enters the member's place, or returns to it.
 				if let captured = capturedParameters(of: callee), case var .closer(closer) = record {
-					let reads = Self.cycleArguments(of: captured, lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 }.map { argument in call.map { argumentPassingNilWhereNothingIsAvailable(argument, at: $0, inBodyOf: variant, parameters: twoWaysParameters(of:)) } ?? argument }
+					let reads = Self.cycleArguments(of: captured, lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 }.map { argument in call.map { argumentPassingNilWhereNothingIsAvailable(argument, at: $0, inBodyOf: variant, takesTwoWaysParameters: true) } ?? argument }
 					let handed = Self.capturedValuesHanded(reads: reads, captured: captured, byCallerCapturing: cycleVariantIndex[Int(variant)] != nil ? capturedParameters(of: variant) ?? [] : [], building: builtDeclaration, from: world.declaration(of: variant), in: world)
 					closer.passedArguments = [Self.capturedPlacesArgument(slot: index, captured: captured, handed: handed, takesPlaces: cycleVariantIndex[Int(variant)] != nil)]
 					record = .closer(closer)

@@ -3298,7 +3298,32 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
 		// Linear in the families: each call into a family's cycle climbs only the functions between it and the nearest
 		// variant's function, however many families the root holds.
-		#expect(workByFamilyCount == [250, 500, 1_000, 2_000])
+		#expect(workByFamilyCount == [101, 201, 401, 801])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_climbsEachFunctionOnce_whenChainOfNestedFunctionsGrowsAndEachEntersCycleOfItsOwn() async throws {
+		// A chain of links, each a function nested in the one before through a builder, and each entering a cycle of its own
+		// at a `Leaf` that receives its `Loop` only if available, with nothing above declaring it: the call into the cycle in
+		// each `Leaf` climbs every link above it, unless each link's climb is kept.
+		var workByDepth = [Int]()
+		var laidOutByDepth = [[Bool]]()
+		for depth in [10, 20, 40, 80] {
+			let (work, reports) = try await Self.countingWork(of: .climbingToCycleFunctionTakingNone, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.chainOfLinksEnteringCycles(depth: depth)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			workByDepth.append(work)
+			laidOutByDepth.append(reports.map(\.isLaidOutFromNodeRecords))
+		}
+		#expect(laidOutByDepth == [[true], [true], [true], [true]])
+		// Linear in the depth: each link's climb is kept, so the call in each `Leaf` climbs only its own `Leaf` and link.
+		#expect(workByDepth == [81, 161, 321, 641])
 	}
 
 	@Test
@@ -3404,6 +3429,48 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		}
 
 		""" + families
+	}
+
+	/// A root that builds a chain of `depth` links, each built by the one before through a builder; each link builds a
+	/// `Leaf` of a cycle `Loop -> Leaf -> Loop` of its own, whose `Leaf` receives its `Loop` only if available, and a
+	/// `Holder` that declares that `Loop`.
+	private static func chainOfLinksEnteringCycles(depth: Int) -> String {
+		var source = """
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		    @Instantiated let linkBuilder: Instantiator<Linkx1>
+		    public init(linkBuilder: Instantiator<Linkx1>) { self.linkBuilder = linkBuilder }
+		}
+
+		"""
+		for link in 1...depth {
+			let next = link < depth ? "\n    @Instantiated let linkBuilder: Instantiator<Linkx\(link + 1)>" : ""
+			let nextParameter = link < depth ? ", linkBuilder: Instantiator<Linkx\(link + 1)>" : ""
+			let nextAssignment = link < depth ? "; self.linkBuilder = linkBuilder" : ""
+			source += """
+			@Instantiable public final class Linkx\(link): Instantiable {
+			    @Instantiated let leafBuilder: Instantiator<Leafx\(link)>
+			    @Instantiated let holderBuilder: Instantiator<Holderx\(link)>\(next)
+			    public init(leafBuilder: Instantiator<Leafx\(link)>, holderBuilder: Instantiator<Holderx\(link)>\(nextParameter)) { self.leafBuilder = leafBuilder; self.holderBuilder = holderBuilder\(nextAssignment) }
+			}
+			@Instantiable public final class Holderx\(link): Instantiable {
+			    @Instantiated let loopx\(link): Loopx\(link)
+			    @Instantiated let loopBuilder: Instantiator<Loopx\(link)>
+			    public init(loopx\(link): Loopx\(link), loopBuilder: Instantiator<Loopx\(link)>) { self.loopx\(link) = loopx\(link); self.loopBuilder = loopBuilder }
+			}
+			@Instantiable public final class Loopx\(link): Instantiable {
+			    @Instantiated let leaf: Leafx\(link)
+			    public init(leaf: Leafx\(link)) { self.leaf = leaf }
+			}
+			@Instantiable public final class Leafx\(link): Instantiable {
+			    @Instantiated let loopBuilder: Instantiator<Loopx\(link)>
+			    @Instantiated let otherLoopBuilder: Instantiator<Loopx\(link)>
+			    @Received(onlyIfAvailable: true) let loopx\(link): Loopx\(link)?
+			    public init(loopBuilder: Instantiator<Loopx\(link)>, otherLoopBuilder: Instantiator<Loopx\(link)>, loopx\(link): Loopx\(link)?) { self.loopBuilder = loopBuilder; self.otherLoopBuilder = otherLoopBuilder; self.loopx\(link) = loopx\(link) }
+			}
+
+			"""
+		}
+		return source
 	}
 
 	/// A root that builds `count` families of a cycle `Flow -> Panel -> Step -> Flow`, whose `Card` and `Panel` receive
