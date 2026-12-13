@@ -1676,25 +1676,41 @@ struct FillCallerSources {
 	/// (`NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf:of:variant:in:)`). A fill's node is one variant for every
 	/// route to it, keyed by the route met first, while its function takes the wrapper where any route hands it one: what
 	/// the fill takes of the label is its function's parameter (`fillParameter(ofLabel:fill:)`).
+	///
+	/// A receive only if available under its own label binds a value only where something answers it: a declaration or
+	/// binding above it, or a function a lazy cycle closes on that takes the label as a parameter, of a declaration the
+	/// climb passes. One that nothing answers binds nothing (production builds its type handing it `nil`), so the read
+	/// is `nil` there, and a fill's caller hands the fill `nil` for the label, as inline passes it (`seam-hole-fills.md`).
+	/// The climb keeps the nearest such receive as a candidate and goes on: whatever it meets above answers the candidate,
+	/// which is then the nearest declaration; at the top only a cycle function among the declarations it passed does. So
+	/// a read is one pass up its declaration's enclosing scopes, however many such receives it passes. A climb that stops
+	/// at such a receive elsewhere (`fillBinding(ofLabel:above:)`, `mockRootBindingApart(of:above:reading:)`) finds nothing
+	/// above it either way, since anything above that bound the label would answer the receive.
 	private func nearestDeclaration(of label: String, above variant: VariantID) -> Property? {
 		let number = ownDeclarations.number(ofLabel: label)
 		var variant = variant
 		// The types on a cycle the walk passes before it meets a declaration, nearest first: each is built by a function a
 		// lazy cycle closes on, which may take the label as a parameter.
 		var cycleMembersPassed = [DeclarationID]()
+		// The nearest receive only if available the climb passed, seen through the cycle members beneath it, which the
+		// first declaration, binding or cycle function found above answers.
+		var candidate: Property?
 		while let (caller, _) = callerByVariant[Int(variant)] {
 			let binder = world.declaration(of: caller)
-			if let declared = ownDeclarations.built(number, by: binder) {
-				return declaration(declared, seenThrough: cycleMembersPassed)
+			let found: Property? = if let declared = ownDeclarations.built(number, by: binder) {
+				declaration(declared, seenThrough: cycleMembersPassed)
 			} else if let bound = fillBinding(ofLabel: label, fill: caller) {
-				return declaration(bound, seenThrough: cycleMembersPassed)
-			} else if let declared = receivedDeclaration(number, by: binder),
-			          !NodeRecords.readsLazilyInstantiatedInstanceOnlyIfAvailable(label, of: binder, variant: caller, in: world),
-			          let seen = fillParameter(ofLabel: label, fill: caller)
-			          ?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world)
-			          ?? answeredReceive(declared, numbered: number, by: binder, reachedAs: caller, beneathCycleMembersPassed: cycleMembersPassed)
-			{
-				return declaration(seen, seenThrough: cycleMembersPassed)
+				declaration(bound, seenThrough: cycleMembersPassed)
+			} else if let declared = receivedDeclaration(number, by: binder), !NodeRecords.readsLazilyInstantiatedInstanceOnlyIfAvailable(label, of: binder, variant: caller, in: world) {
+				fillParameter(ofLabel: label, fill: caller)
+					.map { declaration($0, seenThrough: cycleMembersPassed) }
+					?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world).map { declaration($0, seenThrough: cycleMembersPassed) }
+					?? receiveAnsweredOnlyFromAbove(declared, numbered: number, by: binder, candidate: &candidate, cycleMembersPassed: cycleMembersPassed)
+			} else {
+				nil
+			}
+			if let found {
+				return candidate ?? found
 			} else {
 				if world.isOnCycle(binder) {
 					cycleMembersPassed.append(binder)
@@ -1702,36 +1718,27 @@ struct FillCallerSources {
 				variant = caller
 			}
 		}
-		return rootDeclarations.first { $0.label == label }.map { declaration($0, seenThrough: cycleMembersPassed) }
-	}
-
-	/// `declared`, what `binder`, reached as `variant`, receives of the label numbered `number`, where the receive binds a
-	/// value: always, but for a receive only if available under its own label that nothing answers – no declaration above
-	/// `variant`, and no function a lazy cycle closes on that takes the label as a parameter, `binder`'s, one above it, or
-	/// one of `cycleMembersPassed`, beneath it, whose parameter the read beneath reads –
-	/// which binds nothing (production builds `binder` handing it `nil`), so the climb goes on past it and a fill's caller
-	/// hands the fill `nil` for the label, as inline passes it (`seam-hole-fills.md`). A climb that stops at such a receive
-	/// elsewhere (`fillBinding(ofLabel:above:)`, `mockRootBindingApart(of:above:reading:)`) finds nothing above it either
-	/// way, since anything above that bound the label would answer the receive.
-	private func answeredReceive(_ declared: Property, numbered number: Int32?, by binder: DeclarationID, reachedAs variant: VariantID, beneathCycleMembersPassed cycleMembersPassed: [DeclarationID]) -> Property? {
-		guard ownDeclarations.receivesOnlyIfAvailable(number, by: binder, forwardedOnly: world.scope(of: binder).publicMockCall != nil),
-		      nearestDeclaration(of: declared.label, above: variant) == nil,
-		      !isTakenByFunctionOfCycle(declared.label, of: cycleMembersPassed + [binder], orAbove: variant)
-		else { return declared }
-		return nil
-	}
-
-	/// Whether the function a lazy cycle closes on of one of `declarations`, the last reached as `variant`, or of a
-	/// declaration that encloses `variant`, takes `label` as a parameter (`CycleParameter`): a declaration between that
-	/// function and a call that closes on it declares the label, so every call of the function hands it one.
-	private func isTakenByFunctionOfCycle(_ label: String, of declarations: [DeclarationID], orAbove variant: VariantID) -> Bool {
-		var enclosing = declarations
-		var variant = variant
-		while let (caller, _) = callerByVariant[Int(variant)] {
-			enclosing.append(world.declaration(of: caller))
-			variant = caller
+		if let rootDeclaration = rootDeclarations.first(where: { $0.label == label }) {
+			return candidate ?? declaration(rootDeclaration, seenThrough: cycleMembersPassed)
+		} else {
+			return candidate.flatMap { candidate in
+				cycleMembersPassed.contains { world.labelsDeclaredBetweenFunctionAndItsClosers(of: $0).contains(label) } ? candidate : nil
+			}
 		}
-		return enclosing.contains { world.isOnCycle($0) && world.labelsDeclaredBetweenFunctionAndItsClosers(of: $0).contains(label) }
+	}
+
+	/// `declared`, what `binder` receives of the label numbered `number`, seen through `cycleMembersPassed`, where the
+	/// receive binds a value whatever is above it; `nil` for a receive only if available under its own label, which binds
+	/// one only where something above answers it (`nearestDeclaration(of:above:)`): the nearest such receive becomes
+	/// `candidate`, and one above a candidate leaves it.
+	private func receiveAnsweredOnlyFromAbove(_ declared: Property, numbered number: Int32?, by binder: DeclarationID, candidate: inout Property?, cycleMembersPassed: [DeclarationID]) -> Property? {
+		guard ownDeclarations.receivesOnlyIfAvailable(number, by: binder, forwardedOnly: world.scope(of: binder).publicMockCall != nil) else {
+			return declaration(declared, seenThrough: cycleMembersPassed)
+		}
+		if candidate == nil {
+			candidate = declaration(declared, seenThrough: cycleMembersPassed)
+		}
+		return nil
 	}
 
 	/// What the scopes beneath `cycleMembersPassed`, nearest first, see of `declared`, a declaration above them all: the
