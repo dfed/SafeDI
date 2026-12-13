@@ -843,9 +843,7 @@ struct NodeRecords: Sendable {
 		// (`MockLoopLevels.levelsHidingMockOverrides`).
 		let loopLevels = madeMockLoopLevels.loopLevelsByMember.values.reduce(into: Set<DeclarationID>()) { $0.formUnion($1) }
 			.union(madeMockLoopLevels.levelsHandingRootFieldByMember.values.joined())
-		for level in loopLevels where level != world.rootDeclaration && Self.mockOverridesOfChildrenHideMockOwn(of: level, in: world, slots: enteredSlots) {
-			madeMockLoopLevels.levelsHidingMockOverrides.insert(level)
-		}
+		madeMockLoopLevels.levelsHidingMockOverrides = Self.levelsHidingMockOverrides(among: loopLevels, in: world, slots: enteredSlots)
 		// Held as a constant once made: the bodies and places below hand it to a function at every place, and a variable
 		// they capture is copied out of its box for each such call.
 		let mockLoopLevels = madeMockLoopLevels
@@ -4156,15 +4154,14 @@ struct NodeRecords: Sendable {
 		declarationByVariant = (0..<Int32(world.variantCount)).map(world.declaration(of:))
 		self.onlyIfAvailableAnswers = onlyIfAvailableAnswers
 		membersReadingNoLevel = membersTakingNoLevel.isEmpty ? Self.membersReadingNoLevel(records: records, in: world, levels: mockLoopLevels) : []
-		readsMockOwnOverridesApart = !mockLoopLevels.levelsHidingMockOverrides.isEmpty
-			&& Self.codeReads(localNamed: ReservedName.mockOwnOverridesName, in: rootBody + self.cycleVariants.map { .place(PlacePlan(code: .empty, record: .built($0.record))) })
+		hidesMockOwnOverrides = !mockLoopLevels.levelsHidingMockOverrides.isEmpty
 	}
 
-	/// Whether a record of the mock root's body, or of a function the body declares, reads `mock()`'s own overrides through
-	/// the name `mock()` binds them under (`ReservedName.mockOwnOverridesName`), which `mock()` then binds as its first
-	/// statement: a loop's level of another type hides `safeDIOverrides` where it places a member of the loop
-	/// (`MockLoopLevels.levelsHidingMockOverrides`).
-	let readsMockOwnOverridesApart: Bool
+	/// Whether a loop's level of another type hides `safeDIOverrides` where it places a member of the loop
+	/// (`MockLoopLevels.levelsHidingMockOverrides`), so that a record may read `mock()`'s own overrides through the name
+	/// `mock()` binds them under (`ReservedName.mockOwnOverridesName`); `mock()` binds that name first where its laid out
+	/// statements read it (`MockLowering.readsMockOwnOverridesApart(_:)`).
+	let hidesMockOwnOverrides: Bool
 
 	/// The members of a mock's loops of builders taking their level (`MockLoopLevels.takingLevel`) whose every function
 	/// `records` makes takes the level and reads none of it (`functionReads(passedArgumentNamed:of:)`).

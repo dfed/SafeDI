@@ -138,17 +138,21 @@ extension ScopeGenerator {
 		} else {
 			nodeRecords.mockRootSurface(in: world, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 		}
-		// The statements laid out bind `mock()`'s own overrides apart where a level's parameter hides them
-		// (`NodeRecords.readsMockOwnOverridesApart`); a call of the root's own home, which replaces them, reads none.
-		var layoutBindings = bindings
-		layoutBindings.readsMockOwnOverridesApart = nodeRecords.readsMockOwnOverridesApart
+		// The statements laid out bind `mock()`'s own overrides apart where a level's parameter hides them and a statement
+		// reads them so (`NodeRecords.hidesMockOwnOverrides`, `MockLowering.readsMockOwnOverridesApart(_:)`); a call of the
+		// root's own home, which replaces them, reads none.
+		func layoutBindings(readingFrom statements: String) -> MockLowering.RootBindings {
+			var layoutBindings = bindings
+			layoutBindings.readsMockOwnOverridesApart = nodeRecords.hidesMockOwnOverrides && MockLowering.readsMockOwnOverridesApart(statements)
+			return layoutBindings
+		}
 		// A clean world reads each row the module's pass laid out (`TypeKeyBody.modulePassOfRows(_:)`), and lays its
 		// records out whole where that read refuses.
 		let layout = surface.flatMap { surface in
 			// A world with variants of a cycle reads no prelaid rows, which lay out no variant.
 			((nodeRecords.cycleVariants.isEmpty ? prelaidRows : nil).flatMap { prelaid in TypeKeyBody.spelledStatementsReadingPrelaidRows(ofRootBody: nodeRecords.rootBody, leadingStatements: enteredPlaces, outerDeclarations: outerDeclarations, prelaid: prelaid, mockAttributes: instantiable.mockAttributes) }
 				?? TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, outerDeclarations: outerDeclarations, namesInScope: Set(outerDeclarations.map(\.label)), rootPassedArgumentNames: [ReservedName.mockOverridesParameterName], laysOutEveryLoop: true, hidesDeclarationsAboveLaterOnes: true, nestsLoopMembersWhereReadsResolveOtherwise: true, variants: nodeRecords.cycleVariants).map { (text: GeneratedCode.lines(enteredPlaces + $0).spelled(), calledHomeRows: [], homeClaims: nil) })
-				.map { (statements: $0.text, surface: surface, bindings: layoutBindings, calledHomeRows: $0.calledHomeRows, homeClaims: $0.homeClaims, callsOwnHome: false, moduleEnteredPlacesUse: moduleEnteredPlacesUse) }
+				.map { (statements: $0.text, surface: surface, bindings: layoutBindings(readingFrom: $0.text), calledHomeRows: $0.calledHomeRows, homeClaims: $0.homeClaims, callsOwnHome: false, moduleEnteredPlacesUse: moduleEnteredPlacesUse) }
 		}
 		report(refusal: layout == nil ? .notLaidOut : nil, everyRefusal: { [] }, isLaidOut: layout != nil, recordCount: nodeRecords.recordCount)
 		// A root whose own type's home also captures values its level binds as nodes keeps the statements that bind them,
@@ -166,6 +170,15 @@ extension ScopeGenerator {
 }
 
 extension MockLowering {
+	/// Whether `statements`, the statements laid out for a mock root, read `mock()`'s own overrides through the name `mock()`
+	/// binds them under: a record reads them only as a member of that name (`NodeRecords+Loops.swift`'s
+	/// `mockOwnOverridesField`), and no other generated name is spelled so, since a builder function is `__safeDI_<label>`
+	/// and the macro rejects the label `safeDIOverrides`. One search of the text the layout just wrote, run only where a
+	/// level hides `safeDIOverrides` (`NodeRecords.hidesMockOwnOverrides`), in place of a second walk of the records.
+	static func readsMockOwnOverridesApart(_ statements: String) -> Bool {
+		statements.contains("\(ReservedName.mockOwnOverridesName).")
+	}
+
 	/// What a mock root's records lay out (`ScopeGenerator.nodeRecordsMockStatements`): its statements, its surface, what it
 	/// binds beside its nodes, the rows of the homes it calls, its home claims, whether it calls its own type's home, and its
 	/// use of the module's entered places.

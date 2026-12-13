@@ -401,7 +401,7 @@ extension NodeRecords {
 		/// from the empty configuration it was entered with, whose defaults the walk does not make.
 		var plainStructLevelsMayBeEnteredLeftOut = Set<DeclarationID>()
 		/// The levels other than the mock root whose bodies read their children's overrides of a `safeDIOverrides` parameter
-		/// of their own function's, which hides `mock()`'s own (`mockOverridesOfChildrenHideMockOwn(of:in:slots:)`): a value
+		/// of their own function's, which hides `mock()`'s own (`levelsHidingMockOverrides(among:in:slots:)`): a value
 		/// such a level places that reads a field of `mock()`'s own overrides reads it through the name `mock()` binds them
 		/// under (`ReservedName.mockOwnOverridesName`), as does the one value every level of a loop is handed alike.
 		var levelsHidingMockOverrides = Set<DeclarationID>()
@@ -836,7 +836,7 @@ extension NodeRecords {
 	/// place it: of `safeDIOverrides`, or, where one of those levels' bodies hides `safeDIOverrides`
 	/// (`MockLoopLevels.levelsHidingMockOverrides`) and its configuration has no field of `label`, of the name `mock()`
 	/// binds its overrides under, a root declaration `mock()` binds only where a record reads it
-	/// (`NodeRecords.readsMockOwnOverridesApart`). A hiding level whose configuration has the field reads its own there,
+	/// (`MockLowering.readsMockOwnOverridesApart(_:)`). A hiding level whose configuration has the field reads its own there,
 	/// the configuration 2.4.5 reads beneath that level. A hiding level is on no cycle, so it leaves no member out
 	/// (`mockConfigurationLeavesOut(_:builtBy:in:)` leaves out only an edge of a cycle of types, beneath whose parent the
 	/// tree closes the cycle): the field `mockLoopLeftOutFieldValue(of:level:in:levels:)` hands, and a field of another loop

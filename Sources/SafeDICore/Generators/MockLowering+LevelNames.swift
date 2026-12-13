@@ -66,7 +66,7 @@ extension MockLowering {
 		/// The properties `receiverBindingLines` bind.
 		let receivesBoundAgain: [Property]
 		/// Whether `mock()` binds its own overrides under `ReservedName.mockOwnOverridesName` first, where a loop of builders
-		/// reads a field of them beneath a level whose parameter hides `safeDIOverrides` (`NodeRecords.readsMockOwnOverridesApart`).
+		/// reads a field of them beneath a level whose parameter hides `safeDIOverrides` (`NodeRecords.hidesMockOwnOverrides`, `MockLowering.readsMockOwnOverridesApart(_:)`).
 		var readsMockOwnOverridesApart = false
 	}
 

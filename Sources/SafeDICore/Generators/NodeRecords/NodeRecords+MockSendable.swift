@@ -391,11 +391,40 @@ extension NodeRecords {
 		return .members(found.members, of: found.overrides)
 	}
 
-	/// Whether the body of `parent`, a node of a mock root's world, reads its children's overrides of a `safeDIOverrides`
-	/// parameter of a function other than `mock()`, its own or one enclosing it, which hides `mock()`'s own there.
-	static func mockOverridesOfChildrenHideMockOwn(of parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> Bool {
-		let found = mockOverridesOfChildrenAndTheirHolder(of: parent, in: world, slots: slots)
-		return found.holder != world.rootDeclaration && found.overrides == .passedArgument(ReservedName.mockOverridesParameterName)
+	/// The members of `levels`, nodes of a mock root's world, whose body reads its children's overrides of a
+	/// `safeDIOverrides` parameter of a function other than `mock()`, its own or one enclosing it, which hides `mock()`'s
+	/// own there. Each node's answer is its holder's (`mockOverridesOfChildrenAndTheirHolder(of:in:slots:)`), so a climb
+	/// that meets a node an earlier climb answered takes that answer, and every node a climb passes keeps the answer it
+	/// found: each node of the world is stepped from at most once, however many levels share its chain
+	/// (`GenerationWork.Step.findingLevelsHidingMockOverrides`).
+	static func levelsHidingMockOverrides(among levels: Set<DeclarationID>, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> Set<DeclarationID> {
+		var hidesByNode = [Bool?](repeating: nil, count: world.declarationCount)
+		var stepped = 0
+		var hiding = Set<DeclarationID>()
+		for level in levels where level != world.rootDeclaration {
+			var climbed = [DeclarationID]()
+			var node = level
+			var answer = hidesByNode[Int(node)]
+			while answer == nil {
+				climbed.append(node)
+				stepped += 1
+				switch mockOverridesOfChildrenStep(of: node, in: world, slots: slots) {
+				case let .overrides(overrides):
+					answer = node != world.rootDeclaration && overrides == .passedArgument(ReservedName.mockOverridesParameterName)
+				case let .field(_, of: parentsParent):
+					node = parentsParent
+					answer = hidesByNode[Int(parentsParent)]
+				}
+			}
+			for climbedNode in climbed {
+				hidesByNode[Int(climbedNode)] = answer
+			}
+			if answer == true {
+				hiding.insert(level)
+			}
+		}
+		GenerationWork.record(stepped, by: .findingLevelsHidingMockOverrides)
+		return hiding
 	}
 
 	/// The overrides `mockOverridesOfChildren(of:in:slots:)` reads, the members it reads of them, and the node whose body

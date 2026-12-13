@@ -390,9 +390,16 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                `Editor` receives `noteBuilder`) and `folder<k>` of 100 and 200 folder types, each of
                                which builds `noteBuilder`: every folder is a level of the loop whose function takes its
                                own `safeDIOverrides`, which hides `mock()`'s (`MockLoopLevels.levelsHidingMockOverrides`),
-                               so each reads `editorBuilder` of the overrides `mock()` binds apart, which one walk of
-                               the mock's records finds (`NodeRecords.readsMockOwnOverridesApart`). Its larger graph is
+                               so each reads `editorBuilder` of the overrides `mock()` binds apart, which one search of
+                               the laid-out text finds (`MockLowering.readsMockOwnOverridesApart`). Its larger graph is
                                twice its smaller one, so its limits are that doubling's.
+  LHR-mock-roots-with-hiding-levels
+                               `shape_mock_roots_with_hiding_levels`: one module of 100 and 200 roots with generated
+                               mocks, each with a loop of builders of its own types and one folder whose function takes
+                               its own `safeDIOverrides`: every mock root finds its hiding levels once
+                               (`NodeRecords.levelsHidingMockOverrides`) and searches its own laid-out text once
+                               (`MockLowering.readsMockOwnOverridesApart`). Its larger graph is twice its smaller one,
+                               so its limits are that doubling's.
 
 As the SwiftPM plugin generates: every other row is generated per module with `.safedi` files, as the comparison's
 shapes are. A Swift package's modules write none: the SafeDIGenerator plugin hands each module's `generate` the sources
@@ -924,6 +931,20 @@ def shape_loop_levels_hiding_mock_overrides(folders):
     source += declaration("@Instantiable", "Editor", [("@Received", "noteBuilder", "Instantiator<Note>"), ("@Instantiated", "spellChecker", "SpellChecker")])
     for index in range(folders):
         source += declaration("@Instantiable", f"Folder{index}", [("@Instantiated", "noteBuilder", "Instantiator<Note>")])
+    return [("Feature", [], source)]
+
+
+def shape_mock_roots_with_hiding_levels(roots):
+    """One module: `roots` roots with a generated mock each, every one the shape of
+    `shape_loop_levels_hiding_mock_overrides` with one folder and types of its own (`Root<k>`, `Note<k>`, `Editor<k>`,
+    `Folder<k>`): each mock root's world holds a loop level that hides `mock()`'s overrides, so each finds its hiding
+    levels and searches its laid-out text for the name `mock()` binds its overrides under once."""
+    source = "import SafeDI\n\n"
+    for index in range(roots):
+        source += declaration("@Instantiable(isRoot: true, generateMock: true)", f"Root{index}", [("@Instantiated", "noteBuilder", f"Instantiator<Note{index}>"), ("@Instantiated", "editorBuilder", f"Instantiator<Editor{index}>"), ("@Instantiated", "folder", f"Folder{index}")])
+        source += declaration("@Instantiable", f"Note{index}", [("@Instantiated", "noteBuilder", f"Instantiator<Note{index}>"), ("@Received", "editorBuilder", f"Instantiator<Editor{index}>")])
+        source += declaration("@Instantiable", f"Editor{index}", [("@Received", "noteBuilder", f"Instantiator<Note{index}>")])
+        source += declaration("@Instantiable", f"Folder{index}", [("@Instantiated", "noteBuilder", f"Instantiator<Note{index}>")])
     return [("Feature", [], source)]
 
 
@@ -1904,6 +1925,7 @@ GROWTH_ROWS = {
     # (1.71), 53.1 MB and 57.0 MB (1.07), 10,656 and 21,360 bytes of `.safedi` (2.00), 271,412 and 535,112 bytes of code
     # (1.97).
     "LH-loop-levels-hiding-mock-overrides": (lambda folders: shape_loop_levels_hiding_mock_overrides(folders), (100, 200), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    "LHR-mock-roots-with-hiding-levels": (lambda roots: shape_mock_roots_with_hiding_levels(roots), (100, 200), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     "CH-chain-of-instantiators": (lambda features: shape_c(features, mock=False), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # RG took 0.592 s and 1.973 s (3.33; at 400 and 800 screens 2.36), 63.3 MB and 87.5 MB (1.38), and 2.04 times the
     # `.safedi` and code, on the 2.4.3 release: the fold of what each node's subtree reads from above it

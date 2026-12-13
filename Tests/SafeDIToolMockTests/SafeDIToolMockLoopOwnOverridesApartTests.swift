@@ -493,6 +493,92 @@ struct SafeDIToolMockLoopOwnOverridesApartTests: ~Copyable {
 
 	/// The root builds `noteBuilder`, `editorBuilder` and `folder`; `Note` builds itself again and receives
 	/// `editorBuilder`, `Editor` receives `noteBuilder` and builds `spellChecker`, and `Folder` builds `noteBuilder`.
+	/// The nodes `generate` steps from to find the loop's levels that hide `mock()`'s overrides
+	/// (`GenerationWork.Step.findingLevelsHidingMockOverrides`), with `folderCount` folders, each a level of the root's loop
+	/// whose function builds `noteBuilder`, at the end of a chain `chainDepth` types deep beneath the root. Where
+	/// `isSendable`, the loop's builders and the root's `chain0` are `SendableInstantiator`s, so the chain's types are built
+	/// in a `@Sendable` function and each climbs to its parent's overrides. Each node keeps the answer a climb finds, so
+	/// the steps grow with the folders and the chain's types the climbs share, never with their product.
+	@Test(arguments: [(1, 16, false), (16, 1, false), (16, 16, false), (1, 16, true), (16, 1, true), (16, 16, true)])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_stepsFromEachNodeOnce_whenFoldersBeneathChainAreLevelsOfLoop(folderCount: Int, chainDepth: Int, isSendable: Bool) async throws {
+		let builder = isSendable ? "SendableInstantiator" : "Instantiator"
+		let folders = (0..<folderCount).map { "Folder\($0)" }
+		var fixture = [
+			"""
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class Root: Instantiable {
+			    public init(noteBuilder: \(builder)<Note>, editorBuilder: \(builder)<Editor>, chain0: \(isSendable ? "SendableInstantiator<Chain0>" : "Chain0")) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let noteBuilder: \(builder)<Note>
+			    @Instantiated let editorBuilder: \(builder)<Editor>
+			    @Instantiated let chain0: \(isSendable ? "SendableInstantiator<Chain0>" : "Chain0")
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Note: Instantiable {
+			    public init(noteBuilder: \(builder)<Note>, editorBuilder: \(builder)<Editor>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let noteBuilder: \(builder)<Note>
+			    @Received let editorBuilder: \(builder)<Editor>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Editor: Instantiable {
+			    public init(noteBuilder: \(builder)<Note>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Received let noteBuilder: \(builder)<Note>
+			}
+			""",
+		]
+		for depth in 0..<chainDepth {
+			let children = depth + 1 < chainDepth ? [("chain\(depth + 1)", "Chain\(depth + 1)")] : folders.map { ("child\($0)", $0) }
+			fixture.append("""
+			@Instantiable
+			public final class Chain\(depth): Instantiable {
+			    public init(\(children.map { "\($0.0): \($0.1)" }.joined(separator: ", "))) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			\(children.map { "    @Instantiated let \($0.0): \($0.1)" }.joined(separator: "\n"))
+			}
+			""")
+		}
+		for folder in folders {
+			fixture.append("""
+			@Instantiable
+			public final class \(folder): Instantiable {
+			    public init(noteBuilder: \(builder)<Note>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let noteBuilder: \(builder)<Note>
+			}
+			""")
+		}
+		let workLog = GenerationWorkLog(of: [.findingLevelsHidingMockOverrides])
+		_ = try await GenerationWork.$observer.withValue(workLog.observer) {
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		var steps = [Int]()
+		for counted in workLog.recorded where counted.step == .findingLevelsHidingMockOverrides {
+			steps.append(counted.elementCount)
+		}
+		// The production world has no loop of builders and steps from none. In the mock's world each folder steps from
+		// itself; where the chain is built in a `@Sendable` function, the first folder's climb steps from each type of the
+		// chain too, and every later folder's climb stops at the chain's last type, which keeps its answer. Climbing each
+		// level's chain apart stepped from `folderCount * (chainDepth + 1)` nodes there.
+		#expect(steps == [0, folderCount + (isSendable ? chainDepth : 0)])
+	}
+
 	private static func fixture(noteAttributes: String, noteTakesStamp: Bool) -> [String] {
 		[
 			"""

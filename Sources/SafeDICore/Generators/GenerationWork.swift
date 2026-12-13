@@ -102,6 +102,11 @@ public struct GenerationWork: Sendable {
 		/// asked whether its loop refuses nothing, so the step grows with the world times the members of the root's loop,
 		/// never with a module's roots alone.
 		case findingMockLoopLevelsBeneathEveryPlace
+		/// Finding the levels of a mock root's loops of builders whose body reads its children's overrides of a parameter
+		/// that hides `mock()`'s own (`NodeRecords.levelsHidingMockOverrides(among:in:slots:)`): one element per node a
+		/// climb steps from. A node keeps the answer a climb finds, so each node of a world is stepped from at most once
+		/// however many levels share its chain, and a world with no loop of builders steps from none.
+		case findingLevelsHidingMockOverrides
 		/// Making the key of a call of another module's public mock from its scope (`PublicMockCallKey(callOf:)`): one
 		/// element per place the call fills or passes up, each spelled and hashed. The driver makes one per call record and
 		/// stores it (`MockWorldsCallParts.key(ofCallOf:)`), so a root that reads the key spells none.
