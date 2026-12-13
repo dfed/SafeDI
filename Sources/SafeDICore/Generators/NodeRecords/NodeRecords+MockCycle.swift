@@ -211,7 +211,9 @@ extension NodeRecords {
 			// `@Sendable` function of its own reads a local its parent's body binds, outside the function, to the field of the
 			// configuration (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`), which the
 			// choice cannot read inside that function, so it keeps the field.
-			let parentMayBeEnteredLeftOut = slots.mayBeEnteredLeftOutByDeclaration[Int(parent)] && !built.isSendable
+			// A call of another module's public mock reads `nil` for its override where its place was entered left out
+			// (`callReadingOverrides(of:declaration:placedBy:in:)`): it has no configuration type to make afresh.
+			let parentMayBeEnteredLeftOut = slots.mayBeEnteredLeftOutByDeclaration[Int(parent)] && !built.isSendable && !built.target.isPublicMockCall
 			guard read != firstParentsRead || parentMayBeEnteredLeftOut else { return code }
 			let configurationType = mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)
 			// The local a `@Sendable` function reads its configuration from, bound just before it in this body, which is outside
