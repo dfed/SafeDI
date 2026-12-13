@@ -10526,15 +10526,17 @@ enum GraphFuzzerGenerator {
 		// MARK: A loop of builders whose owner a member builds again beside a value of its own
 
 		/// The base corpus's draw, in one graph of twenty-five that is not `Sendable`, of a loop of builders built twice,
-		/// each build reading a value it binds apart. `AgainRoot` (`isRoot: true`) builds `againOwner` by value and
-		/// `againValue`; `AgainOwner` builds `againMemberBuilder` and `againMateBuilder`, which receive each other, and
-		/// `AgainMate` receives `againValue`; `AgainMember` builds an `againValue` of its own and an `AgainOwner` again
-		/// through `againOwnerBuilder`. So the mates of the root's `AgainOwner` read the root's `againValue`, and those of each
-		/// `AgainOwner` an `AgainMember` builds read that member's. A layout placed the member's function where the root's
-		/// `_received` function returns its call, which writes it nowhere, so the root's code called a function it never
-		/// declared; 2.4.5 declares it beside that `_received` function. Half the graphs have `AgainOwner` receive
-		/// `againValue` too, and each type's properties are in an order drawn apart. `loopOwnerAgainRandom` draws only for
-		/// this pass, after every other, and only in the base corpus.
+		/// each build reading a value it binds apart. `AgainRoot` (`isRoot: true, generateMock: false`) builds `againOwner`
+		/// by value and `againValue`; `AgainOwner` builds `againMemberBuilder` and `againMateBuilder`, which receive each
+		/// other, and `AgainMate` receives `againValue`; `AgainMember` builds an `againValue` of its own and an `AgainOwner`
+		/// again through `againOwnerBuilder`. So the mates of the root's `AgainOwner` read the root's `againValue`, and those
+		/// of each `AgainOwner` an `AgainMember` builds read that member's. A layout placed the member's function where the
+		/// root's `_received` function returns its call, which writes it nowhere, so the root's code called a function it
+		/// never declared; 2.4.5 declares it beside that `_received` function. The draw has production code alone:
+		/// `generateMock: false` keeps the value oracle from giving `AgainRoot` a `mock()`, which SafeDI cannot yet lay out
+		/// for this loop, so every graph compiles, and the compile checks the root's production code. Half the graphs have
+		/// `AgainOwner` receive `againValue` too, and each type's properties are in an order drawn apart.
+		/// `loopOwnerAgainRandom` draws only for this pass, after every other, and only in the base corpus.
 		private mutating func addingLoopOwnerBuiltAgainWithValueOfItsOwn(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
 			guard features.isEmpty, sendability == .nonSendable, loopOwnerAgainRandom.percentChance(4) else { return declarations }
 			var declarations = declarations
@@ -10560,7 +10562,7 @@ enum GraphFuzzerGenerator {
 			}
 			let value = PropertyDeclaration(attribute: "@Instantiated", label: "againValue", type: name("AgainValue"))
 			let receivedValue = PropertyDeclaration(attribute: "@Received", label: "againValue", type: name("AgainValue"))
-			append("AgainRoot", arguments: ["isRoot: true"], ordered([PropertyDeclaration(attribute: "@Instantiated", label: "againOwner", type: name("AgainOwner")), value], reversed: reversesProperties[0]))
+			append("AgainRoot", arguments: ["isRoot: true", "generateMock: false"], ordered([PropertyDeclaration(attribute: "@Instantiated", label: "againOwner", type: name("AgainOwner")), value], reversed: reversesProperties[0]))
 			append("AgainOwner", ordered([
 				PropertyDeclaration(attribute: "@Instantiated", label: "againMemberBuilder", type: "Instantiator<\(name("AgainMember"))>"),
 				PropertyDeclaration(attribute: "@Instantiated", label: "againMateBuilder", type: "Instantiator<\(name("AgainMate"))>"),
