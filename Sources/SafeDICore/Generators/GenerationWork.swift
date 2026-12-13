@@ -131,6 +131,11 @@ public struct GenerationWork: Sendable {
 		/// (`TypeKeyLayout.computeDecoratorsAndNames()`): each call site of a class the layout reads, at most once, so the
 		/// work grows with the layout's call sites, not with the places they stand for.
 		case findingSendableCloserCallSites
+		/// Finding, in a production world, the forms each label's declarations provide, once per world (`TypeFactsGraph`): each
+		/// declaration of a distinct scope and of the root once; and, at a call binding nothing for a read only if available,
+		/// each receive of the label beneath the callee the table already holds once. The work grows with the world's
+		/// declarations and the receives the table holds, not with the paths that reach them.
+		case findingFormsDeclaredByLabel
 		/// Finding the root functions a root's body holds (`RootFunctionHoisting`): each level of the plan the walk reads.
 		/// A place records whether a root function is beneath it, so the walk reads no tree of a place that holds none.
 		/// A root's body is walked once, and the type key's layout reads that walk's result. Where a root reaches a filled

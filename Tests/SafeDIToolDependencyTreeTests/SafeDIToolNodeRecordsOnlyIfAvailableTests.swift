@@ -853,6 +853,176 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsFormsDeclaredByLabelInWorkLinearInTheWorld_whenCycleIsBuiltByEachOfManyTypes() async throws {
+		// The loop of builders `A` and `C` is built from the root's `a` and `c` and from each `B<i>`'s `inner`; `C` receives
+		// `a` only if available as an `Other?` that no declaration of `a` provides, and each `B<i>` receives the root's `a`.
+		// The forms each label's declarations provide are found once per world, a look at each declaration, and each call
+		// binding nothing for `a` looks at the receives of `a` the table holds beneath it: doubling the `B`s doubles the
+		// part of the work they add, and no product of them appears.
+		var totals = [Int]()
+		for count in [4, 8, 16] {
+			let workLog = GenerationWorkLog(of: [.findingFormsDeclaredByLabel])
+			_ = try await GenerationWork.$observer.withValue(workLog.observer) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: Self.cycleBuiltByEachOf(count: count),
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					// The code is what `generate_passesNilInCycleBuiltSeveralWays…` compares; this test counts the work.
+					skipCompileVerification: true,
+				)
+			}
+			totals.append(workLog.recorded.filter { $0.step == .findingFormsDeclaredByLabel }.map(\.elementCount).reduce(0, +))
+		}
+		// 24 plus 6 for each `B`: each step of four `B`s adds the same work.
+		#expect(totals == [48, 72, 120])
+	}
+
+	/// `Root`, which declares `a: A`, `c: C` and `b<i>: B<i>` for each of `count` types `B<i>`; `A` and `C`, a loop of
+	/// builders, where `C` receives `a` only if available as an `Other?`; each `B<i>` builds `inner: A` and receives `a`
+	/// only if available as an `A?`.
+	private static func cycleBuiltByEachOf(count: Int) -> [String] {
+		let bDeclarations = (0..<count).map { "@Instantiated let b\($0): B\($0)" }
+		var files = [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(a: A, c: C, \((0..<count).map { "b\($0): B\($0)" }.joined(separator: ", "))) {
+			        self.a = a
+			        self.c = c
+			\((0..<count).map { "        self.b\($0) = b\($0)" }.joined(separator: "\n"))
+			    }
+			    @Instantiated let a: A
+			    @Instantiated let c: C
+			\(bDeclarations.map { "    " + $0 }.joined(separator: "\n"))
+			}
+			""",
+			"""
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(cBuilder: Instantiator<C>) {
+			        self.cBuilder = cBuilder
+			    }
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(aBuilder: Instantiator<A>, a: Other?) {
+			        self.aBuilder = aBuilder
+			        self.a = a
+			    }
+			    @Instantiated let aBuilder: Instantiator<A>
+			    @Received(onlyIfAvailable: true) let a: Other?
+			}
+			""",
+			"""
+			public final class Other {}
+			""",
+		]
+		for index in 0..<count {
+			files.append("""
+			@Instantiable
+			public final class B\(index): Instantiable {
+			    public init(inner: A, a: A?) {
+			        self.inner = inner
+			        self.a = a
+			    }
+			    @Instantiated let inner: A
+			    @Received(onlyIfAvailable: true) let a: A?
+			}
+			""")
+		}
+		return files
+	}
+
+	@Test
+	mutating func generate_passesNilInCycleBuiltSeveralWays_whenOnlyIfAvailableReceiveReadsLabelDeclaredAboveOnlyInAnotherType() async throws {
+		// `A` and `C` form a loop of builders, built from `Root`'s `a`, `Root`'s `c` and `B`'s `inner`. `C` receives `a` only if
+		// available as an `Other?`, which no declaration of `a` provides: the root's `a` is an `A`, which `B` receives only if
+		// available. So every call of `C` passes `nil`, and no function takes `a`.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(a: A, b: B, c: C) {
+			        self.a = a
+			        self.b = b
+			        self.c = c
+			    }
+			    @Instantiated let a: A
+			    @Instantiated let b: B
+			    @Instantiated let c: C
+			}
+			""",
+			"""
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(cBuilder: Instantiator<C>) {
+			        self.cBuilder = cBuilder
+			    }
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(inner: A, a: A?) {
+			        self.inner = inner
+			        self.a = a
+			    }
+			    @Instantiated let inner: A
+			    @Received(onlyIfAvailable: true) let a: A?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(aBuilder: Instantiator<A>, a: Other?) {
+			        self.aBuilder = aBuilder
+			        self.a = a
+			    }
+			    @Instantiated let aBuilder: Instantiator<A>
+			    @Received(onlyIfAvailable: true) let a: Other?
+			}
+
+			public final class Other {}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_a() -> A {
+		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		            return A(cBuilder: cBuilder)
+		        }
+		        func __safeDI_cBuilder() -> C {
+		            let aBuilder = Instantiator<A>(__safeDI_a)
+		            return C(aBuilder: aBuilder, a: nil)
+		        }
+		        let a: A = __safeDI_a()
+		        func __safeDI_inner() -> A {
+		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		            return A(cBuilder: cBuilder)
+		        }
+		        func __safeDI_b() -> B {
+		            let inner: A = __safeDI_inner()
+		            return B(inner: inner, a: a)
+		        }
+		        let b: B = __safeDI_b()
+		        func __safeDI_c() -> C {
+		            let aBuilder = Instantiator<A>(__safeDI_a)
+		            return C(aBuilder: aBuilder, a: nil)
+		        }
+		        let c: C = __safeDI_c()
+		        self.init(a: a, b: b, c: c)
+		    }
+		}
+		"""])
+	}
+
 	private static func layingOutRoots<Output>(
 		filesToDelete: inout [URL],
 		_ body: (inout [URL]) async throws -> Output,
