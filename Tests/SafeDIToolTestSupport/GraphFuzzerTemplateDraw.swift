@@ -41,12 +41,20 @@ import Testing
 /// The tool runs on the modules as Bazel runs it (`.moduleInfo`) in half the graphs, and as the SwiftPM plugin does
 /// (`.swiftPackagePlugin`) in the rest.
 ///
+/// The axes of the shape matrix, each drawn or argued:
+/// - Declaration order: drawn (`rootDeclaresServiceFirst` puts `service` before or after `screen` in `Root`).
+/// - A type reached under two parents: argued below (`Leaf` beneath two parents).
+/// - The type's own property versus the tree's: `Leaf` only receives `service`. A `Leaf` that builds its own `Service`
+///   reads that one by the nearest-declaration rule, a different read from the one under test; the optional part below
+///   judges nearest declarations on its own graph.
+/// - The spelling of the property's type: `Service`, `Service?` and `(any Servicing)?` are drawn. A closure, a
+///   `@Sendable` closure, an optional closure, a tuple and a generic type are not types SafeDI builds, so `Service`
+///   cannot be one. A typealias, a nested or a module-qualified name, `Optional<Service>`, or any other spelling of the
+///   received type than its declaration's: the tool rejects it ("Did you mean `service: Service?`?"), as 2.4.5 does.
+///
 /// Cells not drawn, each with its reason:
 /// - A required receive of `Service?` where `Root` builds `Service` by value: the tool rejects it as not instantiated, as
 ///   2.4.5 does.
-/// - `Optional<Service>`, a typealias, a nested or a module-qualified name, or any other spelling of the received type than
-///   its declaration's: the tool rejects it ("Did you mean `service: Service?`?"), as 2.4.5 does. A tuple, closure or
-///   generic type is not a type SafeDI builds, so `Service` cannot be one; the erased form, `(any Servicing)?`, is drawn.
 /// - An erased receive under its own label or not only if available: the macro rejects it.
 /// - Mocks: the shape is production's, and a mock of it reads the same `service`; a fix in mock code draws `generateMock`
 ///   and probes through `mock()` in its own shape.
@@ -58,7 +66,11 @@ import Testing
 /// (`GraphFuzzerTemplateOracle`): what each `Leaf` reads follows from the draw alone, as 2.4.5 reads it: the `service`
 /// `Root` built.
 // TEMPLATE: Describe your shape here, what each probe reads by the draw in the terms of 2.4.5's output, and each cell of
-// your shape matrix (`test-design.md`) the draw leaves out, with the rejection that rules it out.
+// your shape matrix (`test-design.md`) the draw leaves out, with the rejection that rules it out. Argue each of these
+// axes in a line, or draw it: declaration order; a type reached under two parents; the type's own property versus the
+// tree's; and each spelling of the property's type (closure, `@Sendable` closure, optional closure, tuple, `any P`,
+// nested, generic, typealias). Write each expected output a test compares with `==` as one literal, its header
+// included, never joined from pieces.
 enum GraphFuzzerTemplateDraw {
 	// TEMPLATE: A mask no other draw uses (`grep -rn randomSeedMask Tests/SafeDIToolTestSupport`), such as the draw's
 	// name in ASCII.
