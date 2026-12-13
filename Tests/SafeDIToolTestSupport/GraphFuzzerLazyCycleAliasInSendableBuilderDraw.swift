@@ -33,24 +33,41 @@ import Testing
 /// nested in an enum, or `(any LazyAliasStoring)?`. In a
 /// `Sendable` builder the wrapper may not cross into the row's function, so the screen's function takes what the row
 /// reads; a tool that reads the wrapper inside the builder refuses the graph. The row's two built properties come in
-/// either order, and in half the graphs the root and the screen generate mocks too. Every type's name starts with
+/// either order, and in half the graphs the root and the screen generate mocks too, public in half of those. In half the
+/// graphs `LazyAliasMid`, which the root builds and which receives the root's wrapper, builds the screen in the root's
+/// place (`screenBuiltBeneathReceiver`). Where the builder is `Sendable`, a second holder may build the screen or the store
+/// again (`SecondHolder`): a class depot the root holds lazily holds the screen lazily, and its row reads the root's
+/// store too; where the depot is an actor, or a hub holds the store again, the closure that builds the screen captures the
+/// root's wrapper and would be sent to an actor's initializer, and the tool refuses the graph as the line, 2.4.5 and 2.4.6
+/// do (2.4.5's code for the hub does not compile). Every type's name starts with
 /// `S<seed>_` (`typePrefix`), so that the comparator compiles many seeds' graphs into one batch.
 ///
 /// The tool runs on the modules as Bazel runs it (`.moduleInfo`) in half the graphs, and as the SwiftPM plugin does
 /// (`.swiftPackagePlugin`) in the rest.
 ///
-/// The read is probed from `LazyAliasRoot()`, and from `LazyAliasRoot.mock()` where mocks are generated, through
+/// The read is probed from `LazyAliasRoot()`, and from `LazyAliasRoot.mock()` where mocks are generated (and through the
+/// depot's screen where a class depot holds one), through
 /// the row's `nonisolated` accessor `probedAlias`: 2.4.5's generated code hands the row the instance of the root's
 /// `lazyAliasStore`, which the probe compares by identity with `node0.lazyAliasStore.instance`. Where the store builds
 /// the screen through an `Instantiator`, 2.4.5 and 2.4.6 refuse the graph with the line's refusal ("cannot be received
 /// inside a `@Sendable` function"), so no release shows the read; the probe expects what the Manual's "`@Received`"
 /// says, the object of the label's nearest declaration above the row, the root's store, as 2.4.5 reads it where the
-/// store builds the screen lazily.
+/// store builds the screen lazily. Where mocks are generated, `LazyAliasScreen.mock()`'s row is probed too: no parent of
+/// that mock provides the label, so the row reads `nil`, as the Manual's "`@Received`" says of a read only if available.
 ///
 /// The axes of the shape matrix, each drawn or argued:
 /// - Declaration order: drawn (`rootDeclaresScreenFirst` in the root, `rowDeclaresReadFirst` in the row).
 /// - A type reached under two parents: drawn in every graph, since the screen is built by the root and again by the
-///   store, and the store by the root and again by the cell.
+///   store, and the store by the root and again by the cell; a third parent of the screen (a depot) or of the store (a
+///   hub) is drawn too (`SecondHolder`). The parent that provides no label, the screen's own mock, is probed.
+/// - The owner of the label: drawn, the root instantiating it, or `LazyAliasMid` receiving it from the root and building
+///   the screen beneath it (`screenBuiltBeneathReceiver`).
+/// - An actor between the label's declaration and the `Sendable` builder, sent a closure that reads the wrapper's
+///   instance: drawn (`SecondHolder.depotActor`, `.hub`), refused as the line refuses it; a class there is drawn beside it
+///   (`.depotClass`).
+/// - Mocks: drawn, internal and public (`mocksArePublic`), with production in every graph.
+/// - Integrations: both are drawn, `.moduleInfo` as Bazel and Tuist run the tool in half the graphs and
+///   `.swiftPackagePlugin` in the rest.
 /// - The type's own property versus the tree's: drawn in every graph, since the cell beneath the row builds a store of
 ///   its own while the row reads the root's.
 /// - The spelling of the property's type: the five spellings the tool and 2.4.5 accept are drawn (`ReadSpelling`). A
@@ -73,8 +90,23 @@ import Testing
 ///   in a `Sendable` builder the tool rejects it, as 2.4.5 does ("cannot be received inside a `@Sendable` function"); in
 ///   a plain one 2.4.5's code does not compile either, since the actor's initializer takes a wrapper that is not
 ///   `Sendable` ("sending 'lazyAliasStore' risks causing data races").
-/// - The store, the screen or the cell in the feature module: the cycle runs through the root's module, and a module
-///   cannot import the module that imports it; the read crosses the module boundary through `LazyAliasNote` only.
+/// - The store, the screen or the cell in the feature module, or a reader beneath a feature type: the cycle runs through
+///   the root's module, and a module cannot import the module that imports it, so no type of `Feature` can name the store
+///   or build a type that reads it; the read crosses the module boundary through `LazyAliasNote` only.
+/// - A position inside a fill: the shape has no seam, and its public mocks fill no seam's hole, so no fill exists in the
+///   shape.
+/// - An owner that forwards the store (`@Forwarded`, built through an `Instantiator`): the line refuses the root ("cannot
+///   yet generate code ... (notLaidOut)") with this fix and without it, where 2.4.5 compiles it, a cause of its own in the
+///   work queue (`lz-alias-forwarded-owner`); it joins the draw with that cause's fix. An owner instantiated only if
+///   available does not exist: `@Instantiated` has no such form.
+/// - The store held through an `Instantiator` or a `SendableInstantiator`: no lazy wrapper's instance is read, so the fix
+///   never meets it (`NodeRecords.crossesIntoSendableFunction(_:)` asks for a `LazilyInstantiated`); the tool writes the
+///   line's code for it, which 2.4.5 also compiles, and all three refuse its mock alike ("is hidden in chain").
+/// - The row reading the other wrapper (`ofType: SendableLazilyInstantiated<LazyAliasStore>.self`): a dependency of
+///   another type than the declaration, which the fix never reads; the tool, the line and 2.4.5 compile its production
+///   code alike and refuse its mock alike.
+/// - A second holder beside a plain `Instantiator` of the row: no `@Sendable` function is built, so no wrapper crosses
+///   into one and the fix never meets it; the row captures the wrapper as on the line.
 /// - `SendableLazilyInstantiated` for the store: a `Sendable` wrapper crosses into the `@Sendable` function as 2.4.5
 ///   passes it, so the fix never meets it.
 /// - The row as a class: a type a `Sendable` builder builds must be `Sendable`, and the row holds the cell, which holds a
@@ -142,6 +174,32 @@ enum GraphFuzzerLazyCycleAliasInSendableBuilderDraw {
 		case instantiator
 	}
 
+	/// What, beside the root and the store, builds the screen or the store again on a path of its own from the root.
+	enum SecondHolder: CaseIterable, Equatable {
+		case none
+		/// `LazyAliasDepot`, a class the root holds lazily, holds the screen lazily: the row beneath it reads the root's store.
+		case depotClass
+		/// The same depot as an actor: the closure that builds its screen reads the root's store wrapper's instance, so it
+		/// captures the wrapper, which is not `Sendable`, and is sent to the actor's initializer. The tool refuses the graph
+		/// with the line's refusal, as 2.4.5 and 2.4.6 do.
+		case depotActor
+		/// `LazyAliasHub`, a class the root builds, holds the store again lazily under a label of its own: the store's
+		/// screen beneath it is built in a closure sent to the store's initializer, an actor's, which reads the root's store
+		/// wrapper's instance, so the tool refuses the graph as above (2.4.5's code for it does not compile).
+		case hub
+
+		/// Whether the tool refuses the graph: an actor's initializer would be sent a closure that captures the root's
+		/// wrapper.
+		var sendsWrapperToActor: Bool {
+			switch self {
+			case .none, .depotClass:
+				false
+			case .depotActor, .hub:
+				true
+			}
+		}
+	}
+
 	/// How the row spells the type of its read.
 	enum ReadSpelling: CaseIterable, Equatable {
 		/// `LazyAliasStore?`.
@@ -186,6 +244,13 @@ enum GraphFuzzerLazyCycleAliasInSendableBuilderDraw {
 		let rowDeclaresReadFirst: Bool
 		/// Whether the root and the screen generate mocks.
 		let generatesMocks: Bool
+		/// Whether the mocks are public (`generateMock: .public`).
+		let mocksArePublic: Bool
+		/// What builds the screen or the store again on a path of its own.
+		let secondHolder: SecondHolder
+		/// Whether the root's screen is built by `LazyAliasMid`, which the root builds and which receives the root's
+		/// `lazyAliasStore` wrapper, rather than by the root itself.
+		let screenBuiltBeneathReceiver: Bool
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
 
@@ -196,7 +261,7 @@ enum GraphFuzzerLazyCycleAliasInSendableBuilderDraw {
 
 		/// Whether this is the shape of the fix: the shape whose graphs fail with the fix reverted.
 		var isTheFixShape: Bool {
-			rowBuilder.isSendable
+			rowBuilder.isSendable && !secondHolder.sendsWrapperToActor
 		}
 	}
 
@@ -218,6 +283,12 @@ enum GraphFuzzerLazyCycleAliasInSendableBuilderDraw {
 		// Mocks beside a plain `Instantiator` of the row are not drawn ("Cells not drawn"); the choice is still taken from the
 		// stream, so every other graph is the one its seed named before.
 		let generatesMocks = random.percentChance(50) && rowBuilder.isSendable
+		let integration: MultiModuleIntegration = random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin
+		// Drawn after every choice above, so that each of those is the one its seed named before. A second holder beneath a
+		// plain builder is not drawn ("Cells not drawn").
+		let mocksArePublic = random.percentChance(50) && generatesMocks
+		let secondHolder = random.element(of: SecondHolder.allCases)
+		let screenBuiltBeneathReceiver = random.percentChance(50)
 		return Draw(
 			seed: seed,
 			rootDeclaresScreenFirst: rootDeclaresScreenFirst,
@@ -226,7 +297,10 @@ enum GraphFuzzerLazyCycleAliasInSendableBuilderDraw {
 			readSpelling: readSpelling,
 			rowDeclaresReadFirst: rowDeclaresReadFirst,
 			generatesMocks: generatesMocks,
-			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+			mocksArePublic: mocksArePublic,
+			secondHolder: rowBuilder.isSendable ? secondHolder : .none,
+			screenBuiltBeneathReceiver: screenBuiltBeneathReceiver,
+			integration: integration,
 		)
 	}
 
@@ -238,9 +312,20 @@ enum GraphFuzzerLazyCycleAliasInSendableBuilderDraw {
 		let lazyStore = Member(attribute: "@Instantiated", label: "lazyAliasStore", type: "LazilyInstantiated<\(store)>")
 		let configuration = "import SafeDI\n\n#SafeDIConfiguration(mockConditionalCompilation: nil)\n"
 		let feature = "import SafeDI\n\n" + declaration(of: "LazyAliasNote", prefix: prefix, members: [], conformances: ", Sendable")
-		let mock = draw.generatesMocks ? ", generateMock: true" : ""
+		let mock = draw.generatesMocks ? (draw.mocksArePublic ? ", generateMock: .public" : ", generateMock: true") : ""
 		let screen = Member(attribute: "@Instantiated", label: "lazyAliasScreen", type: "\(prefix)LazyAliasScreen")
-		let rootMembers = draw.rootDeclaresScreenFirst ? [screen, lazyStore] : [lazyStore, screen]
+		let mid = Member(attribute: "@Instantiated", label: "lazyAliasMid", type: "\(prefix)LazyAliasMid")
+		let screenOwner = draw.screenBuiltBeneathReceiver ? mid : screen
+		var rootMembers = draw.rootDeclaresScreenFirst ? [screenOwner, lazyStore] : [lazyStore, screenOwner]
+		let depotScreen = Member(attribute: "@Instantiated", label: "lazyAliasDepotScreen", type: "LazilyInstantiated<\(prefix)LazyAliasScreen>")
+		switch draw.secondHolder {
+		case .none:
+			break
+		case .depotClass, .depotActor:
+			rootMembers.append(Member(attribute: "@Instantiated", label: "lazyAliasDepot", type: "LazilyInstantiated<\(prefix)LazyAliasDepot>"))
+		case .hub:
+			rootMembers.append(Member(attribute: "@Instantiated", label: "lazyAliasHub", type: "\(prefix)LazyAliasHub"))
+		}
 		let storeScreen = switch draw.screenHold {
 		case .lazy:
 			Member(attribute: "@Instantiated", label: "lazyAliasScreen", type: "LazilyInstantiated<\(prefix)LazyAliasScreen>")
@@ -258,7 +343,21 @@ enum GraphFuzzerLazyCycleAliasInSendableBuilderDraw {
 		app += "public protocol \(prefix)LazyAliasStoring: Actor {}\n\npublic typealias \(prefix)LazyAliasStoreAlias = \(store)\n\n"
 		app += "public enum \(prefix)LazyAliasNamespace {\n    public typealias LazyAliasStore = App.\(store)\n}\n\n"
 		app += declaration(of: "LazyAliasRoot", prefix: prefix, members: rootMembers, macro: "@Instantiable(isRoot: true\(mock))")
-		app += "\n" + declaration(of: "LazyAliasScreen", prefix: prefix, members: [Member(attribute: draw.rowBuilder.attribute(prefix: prefix), label: "lazyAliasRowBuilder", type: draw.rowBuilder.spelling(of: "\(prefix)LazyAliasRow"))], macro: draw.generatesMocks ? "@Instantiable(generateMock: true)" : "@Instantiable")
+		app += "\n" + declaration(of: "LazyAliasScreen", prefix: prefix, members: [Member(attribute: draw.rowBuilder.attribute(prefix: prefix), label: "lazyAliasRowBuilder", type: draw.rowBuilder.spelling(of: "\(prefix)LazyAliasRow"))], macro: draw.generatesMocks ? "@Instantiable(\(mock.dropFirst(2)))" : "@Instantiable")
+		if draw.screenBuiltBeneathReceiver {
+			let receivedStore = Member(attribute: "@Received", label: "lazyAliasStore", type: "LazilyInstantiated<\(store)>")
+			app += "\n" + declaration(of: "LazyAliasMid", prefix: prefix, members: [receivedStore, screen], macro: draw.generatesMocks ? "@Instantiable(\(mock.dropFirst(2)))" : "@Instantiable")
+		}
+		switch draw.secondHolder {
+		case .none:
+			break
+		case .depotClass:
+			app += "\n" + declaration(of: "LazyAliasDepot", prefix: prefix, members: [depotScreen])
+		case .depotActor:
+			app += "\n" + declaration(of: "LazyAliasDepot", prefix: prefix, members: [depotScreen], kind: "actor")
+		case .hub:
+			app += "\n" + declaration(of: "LazyAliasHub", prefix: prefix, members: [Member(attribute: "@Instantiated", label: "lazyAliasHubStore", type: "LazilyInstantiated<\(store)>")])
+		}
 		app += "\n" + declaration(of: "LazyAliasStore", prefix: prefix, members: [storeScreen], kind: "actor", conformances: ", \(prefix)LazyAliasStoring")
 		app += "\n" + declaration(of: "LazyAliasRow", prefix: prefix, members: draw.rowDeclaresReadFirst ? [read] + built : built + [read], kind: "actor", extraLines: accessor)
 		app += "\n" + declaration(of: "LazyAliasCell", prefix: prefix, members: [lazyStore])
@@ -275,16 +374,44 @@ enum GraphFuzzerLazyCycleAliasInSendableBuilderDraw {
 		func read(_ name: String, root: String) -> ProbePath {
 			let statements = [
 				"let node0 = \(root)",
-				"let node1 = node0.lazyAliasScreen",
+				draw.screenBuiltBeneathReceiver ? "let node1 = node0.lazyAliasMid.lazyAliasScreen" : "let node1 = node0.lazyAliasScreen",
 				"let node2 = node1.lazyAliasRowBuilder.instantiate()",
 				"guard let read = node2.probedAlias else { return \"nil\" }",
 				"return read === node0.lazyAliasStore.instance ? \"node0.lazyAliasStore\" : \"other\"",
 			]
 			return ProbePath(name: name, expression: "{ () -> String in " + statements.joined(separator: "; ") + " }()", expected: "node0.lazyAliasStore")
 		}
-		var paths = [read("root screen row lazyAliasStoreAlias", root: "\(prefix)LazyAliasRoot()")]
+		// The row beneath the depot's screen, a class's, reads the root's store as the row beneath the root's screen does.
+		func readThroughDepot(_ name: String, root: String) -> ProbePath {
+			let statements = [
+				"let node0 = \(root)",
+				"let node1 = node0.lazyAliasDepot.instance",
+				"let node2 = node1.lazyAliasDepotScreen.instance",
+				"let node3 = node2.lazyAliasRowBuilder.instantiate()",
+				"guard let read = node3.probedAlias else { return \"nil\" }",
+				"return read === node0.lazyAliasStore.instance ? \"node0.lazyAliasStore\" : \"other\"",
+			]
+			return ProbePath(name: name, expression: "{ () -> String in " + statements.joined(separator: "; ") + " }()", expected: "node0.lazyAliasStore")
+		}
+		var roots = [(name: "root", expression: "\(prefix)LazyAliasRoot()")]
 		if draw.generatesMocks {
-			paths.append(read("mock root screen row lazyAliasStoreAlias", root: "\(prefix)LazyAliasRoot.mock()"))
+			roots.append((name: "mock root", expression: "\(prefix)LazyAliasRoot.mock()"))
+		}
+		var paths = [ProbePath]()
+		if draw.generatesMocks {
+			// The screen's own mock has no store above the row: the row's read of a label no parent provides reads `nil`.
+			let statements = [
+				"let node0 = \(prefix)LazyAliasScreen.mock()",
+				"let node1 = node0.lazyAliasRowBuilder.instantiate()",
+				"return node1.probedAlias == nil ? \"nil\" : \"other\"",
+			]
+			paths.append(ProbePath(name: "screen mock row lazyAliasStoreAlias", expression: "{ () -> String in " + statements.joined(separator: "; ") + " }()", expected: "nil"))
+		}
+		for root in roots {
+			paths.append(read("\(root.name) screen row lazyAliasStoreAlias", root: root.expression))
+			if draw.secondHolder == .depotClass {
+				paths.append(readThroughDepot("\(root.name) depot screen row lazyAliasStoreAlias", root: root.expression))
+			}
 		}
 		return paths
 	}

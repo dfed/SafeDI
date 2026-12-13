@@ -1629,11 +1629,27 @@ struct NodeRecords: Sendable {
 		// functions take that wrapper's value (`valueForm(of:)`); every other world's take what the plan keeps. Asked once the
 		// cycle's variants are indexed, of the parameters each member's function takes anyway (`factsParameters(of:in:)`), so
 		// it adds no pass of its own over the world's types.
+		// A world where the closure that reads such a wrapper's instance is sent to an actor's initializer keeps the plan's
+		// form (`sendsCapturedWrapperToActor(valueTakingLabelsByType:in:)`).
 		let worldCrossesIntoSendableFunction = isBuiltTwoWays && world.cycleFacts.map { cycleFacts in
-			cycleVariants.contains { variant in
-				Self.buildsInSendableFunction(world.declaration(of: variant), in: world)
-					&& factsParameters(of: variant, in: cycleFacts).contains(where: Self.crossesIntoSendableFunction)
+			var crossingLabelsByType = [TypeDescription: Set<String>]()
+			for variant in cycleVariants where Self.buildsInSendableFunction(world.declaration(of: variant), in: world) {
+				for parameter in factsParameters(of: variant, in: cycleFacts) where Self.crossesIntoSendableFunction(parameter) {
+					crossingLabelsByType[world.scope(of: world.declaration(of: variant)).instantiable.concreteInstantiable, default: []].insert(parameter.property.label)
+				}
 			}
+			// The types whose functions take the value too: a member whose call of such a member is made inside its `@Sendable`
+			// builder hands it the value (`takingValuesHandedIntoSendableBuilders(_:by:in:)`).
+			var valueTakingLabelsByType = crossingLabelsByType
+			for variant in cycleVariants {
+				let declared = Self.labelsDeclared(by: world.declaration(of: variant), in: world)
+				for callee in world.calls(of: variant) where cycleVariantIndex[Int(callee)] != nil && Self.buildsInSendableFunction(world.declaration(of: callee), in: world) {
+					for label in crossingLabelsByType[world.scope(of: world.declaration(of: callee)).instantiable.concreteInstantiable] ?? [] where !declared.contains(label) {
+						valueTakingLabelsByType[world.scope(of: world.declaration(of: variant)).instantiable.concreteInstantiable, default: []].insert(label)
+					}
+				}
+			}
+			return !crossingLabelsByType.isEmpty && !Self.sendsCapturedWrapperToActor(valueTakingLabelsByType: valueTakingLabelsByType, in: world)
 		} ?? false
 		// Each place, made after the places its body holds.
 		// Every place a body holds is made before it (`postOrder`), so none reads `.empty`.

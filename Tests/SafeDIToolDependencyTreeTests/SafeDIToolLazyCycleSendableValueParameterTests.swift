@@ -824,6 +824,94 @@ struct SafeDIToolLazyCycleSendableValueParameterTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_throwsError_whenActorInitializerWouldBeSentClosureReadingLazyCycleWrapper() async {
+		// `Depot`, an actor `Root` holds lazily, holds `Screen` lazily: the closure that builds that screen would read the
+		// instance of `Root`’s `store: LazilyInstantiated<Store>` for the row of `Screen`’s `SendableInstantiator<Row>`, so it
+		// captures the wrapper, which is not `Sendable`, and `Depot`’s initializer cannot be sent it. The tool keeps the
+		// refusal of the read inside the `@Sendable` builder, as 2.4.5 and 2.4.6 refuse the graph.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Row.swift"]):8:5: error: @Received property `store: LazilyInstantiated<Store>?` cannot be received inside a `@Sendable` function in chain: Root -> Depot -> Screen -> Row. SafeDI builds `rowBuilder: SendableInstantiator<Row>` on `Screen` in a `@Sendable` function, which cannot capture `store: LazilyInstantiated<Store>` on `Root`, because `LazilyInstantiated<Store>` is not `Sendable`. Declare `store` on `Root`, and this property, as `SendableLazilyInstantiated<Store>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Store`, to be `Sendable`.
+				\(fixtures["Root.swift"]):9:5: note: `store: LazilyInstantiated<Store>` is declared here
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable {
+					    public init(depot: LazilyInstantiated<Depot>, store: LazilyInstantiated<Store>) {
+					        self.depot = depot
+					        self.store = store
+					    }
+
+					    @Instantiated let depot: LazilyInstantiated<Depot>
+					    @Instantiated let store: LazilyInstantiated<Store>
+					}
+					""",
+					"""
+					@Instantiable
+					public actor Depot: Instantiable {
+					    public init(depotScreen: LazilyInstantiated<Screen>) {
+					        self.depotScreen = depotScreen
+					    }
+
+					    @Instantiated let depotScreen: LazilyInstantiated<Screen>
+					}
+					""",
+					"""
+					@Instantiable
+					public actor Store: Instantiable {
+					    public init(screen: Screen) {
+					        self.screen = screen
+					    }
+
+					    @Instantiated let screen: Screen
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Screen: Instantiable {
+					    public init(rowBuilder: SendableInstantiator<Row>) {
+					        self.rowBuilder = rowBuilder
+					    }
+
+					    @Instantiated let rowBuilder: SendableInstantiator<Row>
+					}
+					""",
+					"""
+					@Instantiable
+					public actor Row: Instantiable {
+					    public init(storeAlias: Store?, cell: Cell) {
+					        self.storeAlias = storeAlias
+					        self.cell = cell
+					    }
+
+					    @Received(fulfilledByDependencyNamed: "store", ofType: Store.self, onlyIfAvailable: true) let storeAlias: Store?
+					    @Instantiated let cell: Cell
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Cell: Instantiable {
+					    public init(store: LazilyInstantiated<Store>) {
+					        self.store = store
+					    }
+
+					    @Instantiated let store: LazilyInstantiated<Store>
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

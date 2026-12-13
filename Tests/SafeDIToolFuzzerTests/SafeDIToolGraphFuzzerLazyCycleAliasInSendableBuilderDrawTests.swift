@@ -51,8 +51,15 @@ struct SafeDIToolGraphFuzzerLazyCycleAliasInSendableBuilderDrawTests {
 		for rowDeclaresReadFirst in [false, true] {
 			#expect(draws.contains { $0.rowDeclaresReadFirst == rowDeclaresReadFirst && $0.isTheFixShape }, "row declares its read first: \(rowDeclaresReadFirst)")
 		}
-		// Mocks of the fix's shape, read through a renamed alias, so that a probe judges them.
-		#expect(draws.contains { $0.generatesMocks && $0.isTheFixShape })
+		// Mocks of the fix's shape, read through a renamed alias, so that a probe judges them, internal and public.
+		#expect(draws.contains { $0.generatesMocks && !$0.mocksArePublic && $0.isTheFixShape })
+		#expect(draws.contains { $0.generatesMocks && $0.mocksArePublic && $0.isTheFixShape })
+		for screenBuiltBeneathReceiver in [false, true] {
+			#expect(draws.contains { $0.screenBuiltBeneathReceiver == screenBuiltBeneathReceiver && $0.isTheFixShape }, "screen built beneath a receiver: \(screenBuiltBeneathReceiver)")
+		}
+		for secondHolder in GraphFuzzerLazyCycleAliasInSendableBuilderDraw.SecondHolder.allCases {
+			#expect(draws.contains { $0.secondHolder == secondHolder }, "second holder \(secondHolder)")
+		}
 		#expect(draws.contains { !$0.generatesMocks && $0.isTheFixShape })
 		for readSpelling in GraphFuzzerLazyCycleAliasInSendableBuilderDraw.ReadSpelling.allCases {
 			#expect(draws.contains { $0.readSpelling == readSpelling && $0.isTheFixShape }, "read spelled \(readSpelling)")
@@ -79,15 +86,37 @@ struct SafeDIToolGraphFuzzerLazyCycleAliasInSendableBuilderDrawTests {
 		#expect(acceptedCount >= Self.acceptedSeedFloor, "\(acceptedCount) of \(seeds.count) accepted")
 	}
 
-	/// Judges every seed of the floor, in one batch of the comparator: none fails.
+	/// Judges every seed of the floor, in one batch of the comparator: none fails, apart from the graphs where an actor would
+	/// be sent the root's wrapper, which `outcomes_reject_whenAnActorWouldBeSentTheRootsWrapper_inTheFloorsSeeds` judges.
 	/// This replaces the template’s `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`: the draw has no known issue, since the one shape whose fix is still open (mocks beside a plain builder) is left out under “Cells not drawn”.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_inTheFloorsSeeds() async throws {
 		let outcomes = try await Self.floorOutcomes.value
 		#expect(outcomes.count == Int(Self.floorSeedCount))
-		for (seed, outcome) in zip(UInt64(0)..<Self.floorSeedCount, outcomes) {
-			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+		for (draw, outcome) in zip((UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerLazyCycleAliasInSendableBuilderDraw.draw(seed:)), outcomes) where !draw.secondHolder.sendsWrapperToActor {
+			#expect(outcome == .passed, "Seed \(draw.seed) fails: \(outcome)")
+		}
+	}
+
+	/// Where the depot that holds a screen is an actor, or a hub holds the store again, the closure that builds the screen
+	/// reads the root's wrapper's instance and would be sent to an actor's initializer: the tool refuses the graph with the
+	/// line's refusal, as 2.4.5 and 2.4.6 refuse the depot (2.4.5's code for the hub does not compile), where the code it
+	/// generated without this refusal did not compile ("sending 'lazyAliasDepotScreen' risks causing data races").
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_reject_whenAnActorWouldBeSentTheRootsWrapper_inTheFloorsSeeds() async throws {
+		let outcomes = try await Self.floorOutcomes.value
+		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerLazyCycleAliasInSendableBuilderDraw.draw(seed:))
+		#expect(draws.map(\.seed).filter { draws[Int($0)].secondHolder.sendsWrapperToActor } == Self.actorSentWrapperSeeds)
+		for seed in Self.actorSentWrapperSeeds {
+			let outcome = outcomes[Int(seed)]
+			let causeLine = if case let .rejected(causeLine) = outcome {
+				causeLine
+			} else {
+				""
+			}
+			#expect(causeLine.contains("cannot be received inside a `@Sendable` function"), "Seed \(seed) is not refused as the line refuses it: \(outcome)")
 		}
 	}
 
@@ -596,14 +625,19 @@ struct SafeDIToolGraphFuzzerLazyCycleAliasInSendableBuilderDrawTests {
 
 	// MARK: Private
 
-	/// Enough seeds that the fix's shape is drawn at least `judgedSeedFloor` times (27 times today).
-	private static let floorSeedCount: UInt64 = 40
-	/// Half of the 40 the tool accepts today.
-	private static let acceptedSeedFloor = 20
+	/// Enough seeds that the fix's shape is drawn at least `judgedSeedFloor` times (22 times today).
+	private static let floorSeedCount: UInt64 = 80
+	/// Half of the 49 the tool accepts today (every seed but the 31 of `actorSentWrapperSeeds`).
+	private static let acceptedSeedFloor = 24
 	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins").
 	private static let judgedSeedFloor = 10
-	/// Ten of the 27 seeds that fail with the fix reverted and pass with it (`outcomes_pass_forTheSeedsThatReFindTheFix`):
-	/// both builders, both holds of the screen, every spelling of the read, mocks and both integrations. The first is run as
-	/// Bazel runs it, so that the firing tests edit the one file it generates for `App`.
-	private static let reFindingSeeds: [UInt64] = [8, 4, 6, 9, 10, 11, 12, 13, 14, 17]
+	/// Ten of the 22 seeds of the floor that fail with the fix reverted and pass with it
+	/// (`outcomes_pass_forTheSeedsThatReFindTheFix`): both builders, both holds of the screen, every spelling of the read,
+	/// internal and public mocks, the class depot, the screen built beneath a receiver of the wrapper, and both
+	/// integrations. The first is run as Bazel runs it, so that the firing tests edit the one file it generates for `App`.
+	private static let reFindingSeeds: [UInt64] = [8, 6, 12, 19, 20, 24, 38, 53, 56, 65]
+	/// The floor's seeds whose actor would be sent the root's wrapper (`SecondHolder.sendsWrapperToActor`): with the
+	/// refusal reverted, the tool generates code for each that does not compile ("sending 'lazyAliasDepotScreen' risks
+	/// causing data races", or the store's screen in its place).
+	private static let actorSentWrapperSeeds: [UInt64] = [4, 9, 10, 11, 13, 14, 17, 18, 23, 26, 28, 29, 31, 32, 34, 35, 37, 39, 45, 50, 52, 55, 57, 61, 63, 64, 71, 73, 74, 75, 78]
 }

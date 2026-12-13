@@ -73,6 +73,85 @@ extension NodeRecords {
 		return TypeFactsParameter(property: parameter.property.typeDescription.isOptional ? instance.asOptionalProperty : instance, readsInstanceOfWrapper: false)
 	}
 
+	/// The crossing labels declared above a variant, those of them an actor between holds, and those of them a closure
+	/// beneath such an actor captures.
+	private struct ActorCaptureLabels {
+		var declared = Set<String>()
+		var heldByActor = Set<String>()
+		var capturedForActor = Set<String>()
+
+		func isSubset(of other: ActorCaptureLabels) -> Bool {
+			declared.isSubset(of: other.declared) && heldByActor.isSubset(of: other.heldByActor) && capturedForActor.isSubset(of: other.capturedForActor)
+		}
+
+		func union(_ other: ActorCaptureLabels) -> ActorCaptureLabels {
+			ActorCaptureLabels(declared: declared.union(other.declared), heldByActor: heldByActor.union(other.heldByActor), capturedForActor: capturedForActor.union(other.capturedForActor))
+		}
+
+		mutating func remove(_ label: String) {
+			declared.remove(label)
+			heldByActor.remove(label)
+			capturedForActor.remove(label)
+		}
+	}
+
+	/// Whether a closure outside every `@Sendable` function that captures a lazy wrapper crossing into a `@Sendable` function
+	/// (`crossesIntoSendableFunction(_:)`) is sent to an actor's initializer. The functions of the types in
+	/// `valueTakingLabelsByType` take the wrapper's value (`valueForm(of:)`); the first such function on a path from the
+	/// wrapper's declaration is called with the wrapper's instance, read in its caller's function, which captures the
+	/// wrapper, as does every closure made beneath the declaration that calls that function: the closure of a lazy wrapper or
+	/// an `Instantiator` that builds the first such node, or a node between it and the declaration. Where an actor built
+	/// with its initializer (`isActorBuiltWithInitializer(_:in:)`) is between the declaration and such a closure, its
+	/// initializer would be sent the closure, which captures the wrapper, which is not `Sendable`. Such a world keeps the
+	/// plan's form, which refuses the read inside the `@Sendable` function, as 2.4.5 and 2.4.6 refuse it. A node whose caller
+	/// takes the value already, or that its caller builds at once, captures nothing, and beneath the wrapper of the label
+	/// being built each call passes `nil` (`passingNil(ofLabelBeingBuilt:for:)`). One walk over the world's variants: a
+	/// variant two paths share is walked again only with a label that no walk of it had before in the same place, so each is
+	/// walked a few times per crossing label.
+	static func sendsCapturedWrapperToActor(valueTakingLabelsByType: [TypeDescription: Set<String>], in world: some NodeRecordWholeWorld) -> Bool {
+		let crossingLabels = valueTakingLabelsByType.values.reduce(into: Set<String>()) { $0.formUnion($1) }
+		// The labels of the walks of each variant so far.
+		var walked = [ActorCaptureLabels?](repeating: nil, count: world.variantCount)
+		var stack = [(variant: world.rootVariant, above: ActorCaptureLabels())]
+		walked[Int(world.rootVariant)] = ActorCaptureLabels()
+		while let (variant, above) = stack.popLast() {
+			let declaration = world.declaration(of: variant)
+			// The labels still read from the wrapper above whose value this variant's function takes.
+			let takesValue = (valueTakingLabelsByType[world.scope(of: declaration).instantiable.concreteInstantiable] ?? []).intersection(above.declared)
+			var labels = above
+			switch world.kind(of: declaration) {
+			case .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy:
+				guard takesValue.isDisjoint(with: above.capturedForActor) else { return true }
+				// Nothing inside a `@Sendable` function captures the wrapper.
+				continue
+			case .instantiator, .erasedInstantiator, .lazy:
+				// The closure that builds the variant is made in its parent's function, beneath the actors above it: where the
+				// variant's function takes the value, the closure reads the instance, and otherwise it calls a function that does.
+				guard takesValue.isDisjoint(with: above.capturedForActor.union(above.heldByActor)) else { return true }
+				labels.capturedForActor.formUnion(above.heldByActor)
+			case .constant, .alias, .hole:
+				guard takesValue.isDisjoint(with: above.capturedForActor) else { return true }
+			}
+			if variant != world.rootVariant, isActorBuiltWithInitializer(declaration, in: world) {
+				labels.heldByActor.formUnion(above.declared)
+			}
+			// Beneath a function that takes the value, and beneath the wrapper of the label being built, nothing reads the
+			// wrapper.
+			for label in takesValue.union(world.property(of: declaration).map { [$0.label] } ?? []) {
+				labels.remove(label)
+			}
+			for label in labelsDeclared(by: declaration, in: world) where crossingLabels.contains(label) {
+				labels.remove(label)
+				labels.declared.insert(label)
+			}
+			for callee in world.calls(of: variant) where walked[Int(callee)].map({ !labels.isSubset(of: $0) }) ?? true {
+				walked[Int(callee)] = walked[Int(callee)]?.union(labels) ?? labels
+				stack.append((callee, labels))
+			}
+		}
+		return false
+	}
+
 	/// Whether `declaration` is built in a `@Sendable` function of its own.
 	static func buildsInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
 		switch world.kind(of: declaration) {
