@@ -93,7 +93,8 @@ struct SafeDIToolGraphFuzzerSendableLoopPublicCallDrawTests {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_forTheSeedsThatReFindTheFix() async throws {
 		// With the fix reverted each seed's `App` does not compile ("type '() -> Badge' does not conform to the 'Sendable'
-		// protocol"); with it, each reads the overriding `Badge`.
+		// protocol"); with it, each reads what 2.4.5 reads at every probe: the overriding `Badge` at `Panel`'s and `Root`'s,
+		// another at `Card`'s.
 		#expect(!Self.reFindingSeeds.isEmpty)
 		let draws = Self.reFindingSeeds.map(GraphFuzzerSendableLoopPublicCallDraw.draw(seed:))
 		for draw in draws {

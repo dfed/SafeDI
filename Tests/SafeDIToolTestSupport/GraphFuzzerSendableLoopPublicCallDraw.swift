@@ -293,7 +293,7 @@ enum GraphFuzzerSendableLoopPublicCallDraw {
 		if draw.cardMemberBuildsBadge {
 			// `Panel`'s configuration leaves `Card`'s out (the cycle closes through it), so no field of `Root`'s overrides
 			// reaches `Card`'s `Badge`: 2.4.5 builds it with its own mock, another instance than the overriding one.
-			probes.append(probe(named: "Root panelBuilder cardBuilder \(cardBadgeLabel) not overridden", reading: "let n2 = n0.panelBuilder.instantiate().cardBuilder.instantiate().\(cardBadgeLabel)\(badgeStep)", expected: "other"))
+			probes.append(probe(named: "Root panelBuilder cardBuilder \(cardBadgeLabel) another instance than Panel's override", reading: "let n2 = n0.panelBuilder.instantiate().cardBuilder.instantiate().\(cardBadgeLabel)\(badgeStep)", expected: "other"))
 		}
 		if draw.rootAlsoBuildsBadge {
 			probes.append(probe(named: "Root \(rootBadgeLabel) overridden", reading: "let n2 = n0.\(rootBadgeLabel)\(badgeStep)"))
