@@ -88,6 +88,36 @@ import Testing
 // with `==` as one literal, its header included, never joined from pieces; compare every module's whole
 // `generatedFiles` in a case per integration. Add the draw's compiles to the "Ordinary suite" entry of
 // `.claude/rules/fuzzer-overview.md`.
+// TEMPLATE: The standard cells. Copy into your shape's documentation each line below whose condition holds for your
+// draw, without the condition, and write a line of your own only for a cell these do not settle. Each line also goes in
+// the hand-back's cell table (`fuzzer-corpora.md`), as argued, with this file's line of it.
+// - Integrations (holds while the draw keeps `integration`): both are drawn, `.moduleInfo` as Bazel and Tuist run the
+//   tool in half the graphs and `.swiftPackagePlugin` in the rest, and each hand test of a cell runs under both.
+// - Module boundary (holds while the draw keeps a type in either module): the read across the boundary and the read
+//   within one module are both drawn.
+// - A position inside a fill (holds when the shape has no seam and no `generateMock: .public` type): no fill exists in
+//   the shape; a fix in a fill draws the seam or public mock that makes one.
+// - A type reached under two parents (holds when the fix does not choose between providers): a second parent adds
+//   steps above the read and changes nothing at it; the template's
+//   `outcomes_pass_whenALeafIsBuiltBeneathTwoParents` judges two parents on the shared oracle.
+// - The type's own property versus the tree's (holds when the receiver only receives the label): a type that builds
+//   its own value reads that one by the nearest-declaration rule, another read than the one under test, which
+//   `GraphFuzzerNearestDeclarationProbes` judges on its own graphs.
+// - Spellings of a received property's type (holds when the fix does not read how a type is spelled): a required
+//   receive spelled other than its declaration (a typealias, a module-qualified or nested name, a generic type, a
+//   `@Sendable` closure or a tuple) is rejected as 2.4.5 rejects it
+//   (`outcomes_reject_whenALeafSpellsARequiredReceiveOtherThanItsDeclaration`); a plain closure cannot be a stored
+//   property of a `Sendable` type; an optional closure received only if available is another dependency, which reads
+//   `nil` as in 2.4.5 (`outcomes_readNil_whenALeafReceivesAnOptionalClosureOfTheTypeOnlyIfAvailable`);
+//   `Optional<T>` received only if available is a macro error, which no tool run sees.
+// - An erased receive under its own label, or not only if available: the macro rejects it.
+// - A required receive of `T?` where the provider builds `T` by value: an unsupported shape ("Unsupported shapes get no
+//   test or draw", `test-design.md`).
+// - A wrapper that is not `Sendable` stored in a `Sendable` type: a Swift error, not a SafeDI input.
+// - Mocks (holds when the fix is in production code and the shape declares no `generateMock`): a mock of the shape
+//   reads through its own code, which a fix there draws with `generateMock` and probes through `mock()`.
+// - Production (holds when the fix is in mock code only): the production code of the shape does not change, which
+//   the line's own corpora judge.
 enum GraphFuzzerTemplateDraw {
 	// TEMPLATE: A mask no other draw uses (`grep -rn randomSeedMask Tests/SafeDIToolTestSupport`), such as the draw's
 	// name in ASCII.
