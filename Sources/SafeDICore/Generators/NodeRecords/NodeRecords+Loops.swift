@@ -699,7 +699,7 @@ extension NodeRecords {
 	/// its default, which makes the member again with no override, as the walk does beneath `level`'s own edge.
 	private static func mockLoopLeftOutFieldValue(of member: DeclarationID, level: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> ValueSegment? {
 		if levels.levelsHandingRootFieldByMember[member]?.contains(level) == true, let property = world.property(of: member) {
-			mockOwnOverridesField((world.rootLevelNames.nameApart(of: property) ?? property.label).spelledAsMemberDeclarationName, label: property.label, placedBy: [level], in: world, levels: levels)
+			.text("\(ReservedName.mockOverridesParameterName).\((world.rootLevelNames.nameApart(of: property) ?? property.label).spelledAsMemberDeclarationName)")
 		} else if mockLoopLevelIsOfTypeOf(member, level: level, in: world) {
 			.value(.handedToChildrenByPlacingBody)
 		} else {
@@ -789,15 +789,19 @@ extension NodeRecords {
 				// field of another home is optional below). A member with no configuration takes `nil` everywhere. That `nil` is a deliberate difference from 2.4.5, which
 				// hands the home's existing configuration; the values are the same, since nothing reads the field. `.init()` would
 				// make the configuration again on every call, evaluating each of its defaults where 2.4.5 evaluates them once.
+				// Only the mock root's home reaches the field of `mock()`'s own overrides below: at any other home the configured
+				// field is optional. `level` is not the root, and every node's function is declared in `mock()`'s body, so
+				// `safeDIOverrides` names `mock()`'s own parameter unless `level`'s function declares one of that name, as the
+				// function of a level off every cycle that is handed its configuration does
+				// (`MockLoopLevels.levelsHidingMockOverrides`). Such a level never reaches here: it leaves no member of its loop
+				// out, which only a level on a cycle does (`mockConfigurationLeavesOut(_:builtBy:in:)` leaves out an edge of a
+				// cycle of types, beneath whose parent the tree closes the cycle), so it places its loop's members with the
+				// value that serves every level, and each field of another loop it builds no member of is one it lacks, `nil`
+				// above (`mockLoopPlainStructFieldsLackedByLevel(in:levels:)`).
 				if field.type.isOptional || field.isOptional || !isConfigured(field.member, in: world) {
 					segments.append(.text("nil"))
 				} else {
-					// Only the mock root's home reaches here: at any other home the configured field is optional (above). `level`
-					// is not the root, and every node's function is declared in `mock()`'s body, so `safeDIOverrides` names
-					// `mock()`'s own parameter unless `level`'s function declares one of that name, as the function of a level
-					// off every cycle that is handed its configuration does; there the field reads the name `mock()` binds its
-					// overrides under (`mockOwnOverridesField(_:label:placedBy:in:levels:)`).
-					segments.append(mockOwnOverridesField((world.property(of: field.member).flatMap { world.rootLevelNames.nameApart(of: $0) } ?? label).spelledAsMemberDeclarationName, label: label, placedBy: [level], in: world, levels: levels))
+					segments.append(.text("\(ReservedName.mockOverridesParameterName).\((world.property(of: field.member).flatMap { world.rootLevelNames.nameApart(of: $0) } ?? label).spelledAsMemberDeclarationName)"))
 				}
 			} else if let component, component.contains(field.member),
 			          mockLoopLevelsPlacing(component, placedBy: level, levels: levels).contains(where: { !mockLoopLevel($0, buildsMemberLabeled: label, in: world) }),
@@ -833,10 +837,14 @@ extension NodeRecords {
 	/// (`MockLoopLevels.levelsHidingMockOverrides`) and its configuration has no field of `label`, of the name `mock()`
 	/// binds its overrides under, a root declaration `mock()` binds only where a record reads it
 	/// (`NodeRecords.readsMockOwnOverridesApart`). A hiding level whose configuration has the field reads its own there,
-	/// the configuration 2.4.5 reads beneath that level.
+	/// the configuration 2.4.5 reads beneath that level. A hiding level is on no cycle, so it leaves no member out
+	/// (`mockConfigurationLeavesOut(_:builtBy:in:)` leaves out only an edge of a cycle of types, beneath whose parent the
+	/// tree closes the cycle): the field `mockLoopLeftOutFieldValue(of:level:in:levels:)` hands, and a field of another loop
+	/// in `mockLoopPlainStructValue(_:placedBy:component:in:levels:)`, which only a level that leaves a member out reaches,
+	/// read `safeDIOverrides` there.
 	private static func mockOwnOverridesField(_ name: String, label: String, placedBy placingLevels: Set<DeclarationID>, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, levels: MockLoopLevels) -> ValueSegment {
 		let readsApart = placingLevels.contains { level in
-			levels.levelsHidingMockOverrides.contains(level) && (!mockLoopLevel(level, buildsMemberLabeled: label, in: world) || mockLoopLevel(level, leavesOutMemberLabeled: label, in: world))
+			levels.levelsHidingMockOverrides.contains(level) && !mockLoopLevel(level, buildsMemberLabeled: label, in: world)
 		}
 		return if readsApart {
 			.value(.member(name, of: .rootDeclaration(ReservedName.mockOwnOverridesName)))
