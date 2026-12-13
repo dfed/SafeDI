@@ -19,116 +19,457 @@
 // SOFTWARE.
 
 import Foundation
-import SafeDICore
 import Testing
 @testable import SafeDIToolTestSupport
 
-/// The base corpus's draw of a loop of builders whose closer calls a function that reads a label only as `nil`, below a
-/// type that forwards the label as another type (`addingLoopCloserOverNilReceiveBelowForwardedLabel`): `NilCloserReader`
-/// receives `nilCloserHub` only if available as a type no declaration gives, inside the loops `NilCloserHub` closes
-/// through `NilCloserReader` and `NilCloserMate`, and `NilCloserForwarder`, which `NilCloserReader` builds, forwards
-/// `nilCloserHub` as the `NilCloserHub` it is. The corpora draw no `NilCloserRoot`
-/// (`drawsLoopCloserOverNilReceiveBelowForwardedLabel`), so these tests switch the draw on.
+/// The nil-closer draw (`GraphFuzzerNilCloserDraw`): a loop closer that calls a function reading a label only as `nil`,
+/// below a type that forwards a label of that name as another type, judged by `GraphFuzzerNilCloserOracle`.
 struct SafeDIToolGraphFuzzerNilCloserDrawTests {
 	@Test
-	func baseCorpus_drawsLoopCloserOverNilReceiveBelowForwardedLabel_inPinnedNumberOfGraphs() {
-		// The draw is deterministic, so a change in its share is a reviewed diff.
-		var drawn = 0
-		var erasedReader = 0
-		var lazyRoot = 0
-		var closerFirst = 0
-		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
-			let source = Self.source(ofSeed: seed)
-			guard source.contains("_NilCloserRoot") else { continue }
-			drawn += 1
-			if source.contains("ErasedInstantiator<(), S\(seed)_AnyNilCloserReader>") {
-				erasedReader += 1
-			}
-			if source.contains("LazilyInstantiated<S\(seed)_NilCloserHub>") {
-				lazyRoot += 1
-			}
-			if Self.readerDeclaresCloserFirst(in: source, seed: seed) {
-				closerFirst += 1
+	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
+		for seed in UInt64(0)..<Self.floorSeedCount {
+			let first = GraphFuzzerNilCloserDraw.draw(seed: seed)
+			let second = GraphFuzzerNilCloserDraw.draw(seed: seed)
+			#expect(first == second, "Seed \(seed)")
+			#expect(GraphFuzzerNilCloserDraw.modules(of: first).map(\.swiftFileContentByFilePath) == GraphFuzzerNilCloserDraw.modules(of: second).map(\.swiftFileContentByFilePath), "Seed \(seed)")
+			#expect(GraphFuzzerNilCloserDraw.probePaths(of: first) == GraphFuzzerNilCloserDraw.probePaths(of: second), "Seed \(seed)")
+		}
+	}
+
+	@Test
+	func draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds() {
+		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerNilCloserDraw.draw(seed:))
+		for form in GraphFuzzerNilCloserDraw.Form.allCases {
+			#expect(draws.contains { $0.rootHubForm == form && $0.isTheFixShape }, "root \(form)")
+		}
+		// Each of the five builders plain and erased, in loops of plain and of `Sendable` types: the reader is built through
+		// a plain `Instantiator`, whose `nil` read the probe reads directly, and through an erased one.
+		for isSendable in [false, true] {
+			for builder in 0..<5 {
+				for wrapper in GraphFuzzerNilCloserDraw.Wrapper.allCases {
+					#expect(draws.contains { $0.isSendable == isSendable && $0.builders[builder].wrapper == wrapper && $0.isTheFixShape }, "sendable \(isSendable) builder \(builder) \(wrapper)")
+				}
 			}
 		}
-		let counts: [Int] = [drawn, erasedReader, lazyRoot, closerFirst]
-		#expect(counts == [278, 126, 100, 134])
-		// The roll's seeds declare `NilCloserReader`'s closer both before and after the builder of the forwarding child.
-		#expect(Set(Self.rollSeeds.map { Self.readerDeclaresCloserFirst(in: Self.source(ofSeed: $0), seed: $0) }) == [true, false])
+		// `Reader`'s closer declared before and after its builder of `Forwarder`, and each order of `Hub`'s and
+		// `Forwarder`'s properties.
+		#expect(draws.contains { $0.readerDeclaresCloserFirst && $0.isTheFixShape })
+		#expect(draws.contains { !$0.readerDeclaresCloserFirst && $0.isTheFixShape })
+		#expect(Set(draws.map(\.readerOrder)).count == 6)
+		#expect(Set(draws.map(\.hubOrder)).count == 2)
+		#expect(Set(draws.map(\.forwarderOrder)).count == 2)
+		// Reads across the module boundary and within one module, each in the fix's shape, and in one file and a file per type.
+		for loopInFeatureModule in [false, true] {
+			#expect(draws.contains { $0.isTheFixShape && $0.loopInFeatureModule == loopInFeatureModule }, "feature \(loopInFeatureModule)")
+			for declaresEachTypeInItsOwnFile in [false, true] {
+				#expect(draws.contains { $0.loopInFeatureModule == loopInFeatureModule && $0.declaresEachTypeInItsOwnFile == declaresEachTypeInItsOwnFile }, "feature \(loopInFeatureModule) own files \(declaresEachTypeInItsOwnFile)")
+			}
+		}
+		#expect(draws.contains { $0.isTheFixShape && $0.loopInFeatureModule && $0.declaresEachTypeInItsOwnFile })
+		for integration in MultiModuleIntegration.allCases {
+			#expect(draws.contains { $0.isTheFixShape && $0.integration == integration }, "integration \(integration)")
+		}
+		#expect(draws.count(where: \.isTheFixShape) >= Self.judgedSeedFloor, "The fix's shape is drawn at least as often as the judged floor")
+	}
+
+	/// Every seed the line refuses is of the fix's shape: with the closer filter reverted, the tool refused these seeds'
+	/// roots and generated every other seed's, recorded once on this head (`outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`
+	/// failed on exactly these seeds). Of the fix's shape, only seed 13 (`Reader`'s closer declared first, `Hub`'s builder of
+	/// `Reader` before `Mate`'s, types not `Sendable`) is generated by the line too.
+	@Test
+	func draw_drawsTheFixsShape_inEverySeedTheLineRefuses() {
+		let seeds = (UInt64(0)..<Self.floorSeedCount).filter { GraphFuzzerNilCloserDraw.draw(seed: $0).isTheFixShape }
+		#expect(seeds == (Self.seedsRefusedWithTheFixReverted + [13]).sorted())
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func baseCorpus_acceptsTenOrMoreDrawnGraphs_whenTheFirstThirtyDrawnSeedsAreGenerated() async throws {
-		// The draw stands in for unit tests of its shape only while the tool accepts ten or more of its graphs. The first
-		// thirty drawn seeds are generated, without compiling, as their corpus would generate them.
-		let drawnSeeds = (0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount)).lazy.filter { Self.source(ofSeed: $0).contains("_NilCloserRoot") }.prefix(30)
-		var accepted = 0
-		for seed in drawnSeeds {
-			let fixture = GraphFuzzerGenerator.$drawsLoopCloserOverNilReceiveBelowForwardedLabel.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed) }
-			if case .accepted = try await GraphFuzzerOracle.toolOutcome(of: fixture) {
-				accepted += 1
+	func isAccepted_acceptsAtLeastTheFloor_ofTheFloorsSeeds() async throws {
+		let seeds = Array(UInt64(0)..<Self.floorSeedCount)
+		let accepted = try await GraphFuzzerOracle.valuesInOrder(of: seeds, concurrent: ProcessInfo.processInfo.activeProcessorCount) { seed in
+			try await GraphFuzzerNilCloserOracle.isAccepted(GraphFuzzerNilCloserDraw.draw(seed: seed))
+		}
+		let acceptedCount = accepted.count(where: \.self)
+		#expect(acceptedCount >= Self.acceptedSeedFloor, "\(acceptedCount) of \(seeds.count) accepted")
+	}
+
+	/// Judges every seed of the floor, in one batch of the comparator, so that each failure is a known issue and each known
+	/// issue still fails as it says.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds() async throws {
+		let seeds = Array(UInt64(0)..<Self.floorSeedCount)
+		let outcomes = try await GraphFuzzerNilCloserOracle.outcomes(of: seeds.map(GraphFuzzerNilCloserDraw.draw(seed:)))
+		#expect(Self.knownIssues.keys.allSatisfy { $0 < Self.floorSeedCount }, "Every known issue is among the seeds judged")
+		// A draw whose oracle judges nothing fails here.
+		let judgedCount = outcomes.count(where: \.isJudged)
+		#expect(judgedCount >= Self.judgedSeedFloor, "\(judgedCount) of \(seeds.count) judged")
+		for (seed, outcome) in zip(seeds, outcomes) {
+			#expect(outcome == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
+		}
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_pass_forTheSeedsThatReFindTheFix() async throws {
+		// With the closer filter reverted (`valueReads[target].contains(label)` in `escapingReadsOfBody`,
+		// TypeKeyBody+Reads.swift), the tool refuses each of these seeds' roots ("production root tree (kind notLaidOut)");
+		// with the fix, each is generated, compiles, and reads `nnnnnf`: every `Reader`'s `hub` is `nil`.
+		#expect(!Self.reFindingSeeds.isEmpty)
+		let draws = Self.reFindingSeeds.map(GraphFuzzerNilCloserDraw.draw(seed:))
+		for draw in draws {
+			#expect(draw.isTheFixShape, "Seed \(draw.seed) is not of the fix's shape")
+		}
+		let outcomes = try await GraphFuzzerNilCloserOracle.outcomes(of: draws)
+		for (seed, outcome) in zip(Self.reFindingSeeds, outcomes) {
+			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+		}
+	}
+
+	/// The oracle fails a graph whose probe expects what the graph does not read, so a pass means the values were compared.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_readOtherValues_whenEveryProbeExpectsAnotherInstance() async throws {
+		let outcomes = try await GraphFuzzerNilCloserOracle.outcomes(of: Self.reFindingSeeds.map(GraphFuzzerNilCloserDraw.draw(seed:))) { draw in
+			GraphFuzzerNilCloserDraw.probePaths(of: draw).map { GraphFuzzerNilCloserDraw.ProbePath(name: $0.name, expression: $0.expression, expected: "a read the draw never makes") }
+		}
+		for (seed, outcome) in zip(Self.reFindingSeeds, outcomes) {
+			guard case .readsOtherValues = outcome else {
+				Issue.record("Seed \(seed) is not failed by a probe that expects another instance: \(outcome)")
+				continue
 			}
 		}
-		#expect(accepted >= 10, "\(accepted) of the first thirty drawn graphs are accepted")
 	}
 
-	@Test(arguments: rollSeeds)
+	/// A graph with no probe is not judged: it does not pass and does not count toward the judged floor, and the graphs
+	/// beside it are judged as usual.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func generate_acceptsNilCloserRoot_whenLoopCloserCallsFunctionReadingLabelOnlyAsNil(seed: UInt64) async throws {
-		// Each graph's `NilCloserHub` builds `NilCloserReader` through a builder erased to `AnyNilCloserReader`; 15 and 153
-		// build `NilCloserHub` lazily from the root and 18 and 819 do not, and 153 and 819 erase `NilCloserMate`'s builder
-		// too. The tool accepts each graph. Without the closer handing its function only the labels it reads a value of, the
-		// closer of a loop through `NilCloserReader` hands that function `NilCloserForwarder`'s `nilCloserHub` for the
-		// receive it reads only as `nil`, a variant of the reader's function then reads a declaration it takes no parameter
-		// of, and the tool refuses the root ("production root tree (kind notLaidOut)").
-		let fixture = GraphFuzzerGenerator.$drawsLoopCloserOverNilReceiveBelowForwardedLabel.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed) }
-		#expect(fixture.swiftFileContent.joined(separator: "\n").contains("S\(seed)_NilCloserRoot"))
-		let outcome = try await GraphFuzzerOracle.toolOutcome(of: fixture)
-		guard case .accepted = outcome else {
-			Issue.record("seed \(seed) is refused: \(outcome)")
-			return
+	func outcomes_sayNoProbes_whenAGraphHasNoProbe() async throws {
+		let outcomes = try await GraphFuzzerNilCloserOracle.outcomes(of: Self.reFindingSeeds.map(GraphFuzzerNilCloserDraw.draw(seed:))) { draw in
+			draw.seed == Self.reFindingSeeds[0] ? [] : GraphFuzzerNilCloserDraw.probePaths(of: draw)
 		}
+		#expect(outcomes == [.noProbes] + Self.reFindingSeeds.dropFirst().map { _ in .passed })
+		#expect(!GraphFuzzerNilCloserOracle.Outcome.noProbes.isJudged)
 	}
 
-	@Test(.enabled(if: compileVerificationIsEnabled, "The roll's graphs are compiled and their values compared only when compile verification is enabled"), arguments: rollSeeds)
+	/// The oracle fails a graph whose generated code does not compile, so a pass means the code was compiled.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles generated code, which happens only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func generate_compilesNilCloserRootWithTheValueOraclesValues_whenLoopCloserCallsFunctionReadingLabelOnlyAsNil(seed: UInt64) async throws {
-		// The graphs above compile, and the base corpus's value oracle finds every mock building the values production
-		// builds. The value oracle's fixture of each graph is generated, so the comparison judges something.
-		let fixture = GraphFuzzerGenerator.$drawsLoopCloserOverNilReceiveBelowForwardedLabel.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed) }
-		let toolRuns = try await GraphFuzzerOracle.toolRuns(of: fixture, renamings: [])
-		guard case .accepted = toolRuns.firstOutcome else {
-			Issue.record("seed \(seed) is refused: \(toolRuns.firstOutcome)")
-			return
+	func outcomes_sayGeneratedCodeDoesNotCompile_whenTheGeneratedCodeIsBroken() async throws {
+		let outcomes = try await GraphFuzzerNilCloserOracle.outcomes(of: [GraphFuzzerNilCloserDraw.draw(seed: Self.reFindingSeeds[0])], editingGeneratedCode: { generatedCode in
+			generatedCode + "\nprivate let brokenOnPurpose: Int = \"not an integer\"\n"
+		})
+		#expect(outcomes == [.generatedCodeDoesNotCompile(causeLine: #"App: App+SafeDI.swift:43:36: error: cannot convert value of type 'String' to specified type 'Int'"#)])
+	}
+
+	/// The oracle fails a graph whose generated code draws a warning its fixture does not, with `ExistentialAny` on.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles generated code, which happens only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_sayGeneratedCodeDrawsWarning_whenTheGeneratedCodeDropsAnAny() async throws {
+		let outcomes = try await GraphFuzzerNilCloserOracle.outcomes(of: [GraphFuzzerNilCloserDraw.draw(seed: Self.reFindingSeeds[0])], editingGeneratedCode: { generatedCode in
+			generatedCode + "\nprivate protocol DrawsAWarningOnPurpose {}\nprivate func drawsAWarningOnPurpose(_ value: DrawsAWarningOnPurpose) {}\n"
+		})
+		#expect(outcomes == [.generatedCodeDrawsWarning(causeLine: "App: App+SafeDI.swift:44:46: warning: use of protocol 'DrawsAWarningOnPurpose' as a type must be written 'any DrawsAWarningOnPurpose'; this will be an error in a future Swift language mode [#ExistentialAny]")])
+	}
+
+	/// Where compile verification is off, nothing judges what a graph builds, so no accepted graph passes.
+	@Test(.enabled(if: !compileVerificationIsEnabled, "Shows what the oracle says when compile verification is disabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_sayValuesWereNotJudged_whenCompileVerificationIsDisabled() async throws {
+		let outcomes = try await GraphFuzzerNilCloserOracle.outcomes(of: Self.reFindingSeeds.map(GraphFuzzerNilCloserDraw.draw(seed:)))
+		#expect(outcomes == Self.reFindingSeeds.map { _ in .valuesNotJudged })
+	}
+
+	// MARK: The fix's own graph
+
+	/// The fix's smallest graph, generated whole, and its values compared with what release 2.4.5's generated code builds:
+	/// the loop in `Feature`, `Root` in `App`. `Hub` builds `Reader` through an `Instantiator` and `Forwarder` through an
+	/// erased builder, and `Mate` erased; the closers of the loops through `Reader` call `Reader`'s function, which reads
+	/// `hub` only as `nil`, beneath `Forwarder`'s forwarded `hub`. The line refuses the root ("production root tree (kind
+	/// notLaidOut)"); the fixed tool hands that function no `hub`, so `Reader`'s function is one function of the root.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_buildsEveryReaderWithNil_whenLoopClosersOfTheFeatureModuleCallAReaderBeneathAForwardedHub() async throws {
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
 		}
-		let compilationFailures = try await GraphFuzzerOracle.compilationFailures(of: [toolRuns])
-		#expect(compilationFailures.isEmpty, "\(compilationFailures.values.map { String(describing: $0) }.joined(separator: "\n"))")
-		#expect(toolRuns.valueOracle?.outcome != nil)
-		let valueFailures = try await GraphFuzzerOracle.valueFailures(of: [toolRuns])
-		#expect(valueFailures.isEmpty, "\(valueFailures.values.joined().map(\.details).joined(separator: "\n"))")
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Feature.swift": Self.featureSource]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": Self.appSource], dependencies: ["Feature"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": Self.fixedAppCode])
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: DifferentialValuePath(modules: [
+				DifferentialValueModule(name: "Feature", packageName: "featurepkg", fixtureFiles: ["Feature.swift": Self.featureSource], generatedFiles: ["Feature.swift": Self.release245FeatureCode]),
+				DifferentialValueModule(name: "App", packageName: "apppkg", dependencyModuleNames: ["Feature"], fixtureFiles: ["App.swift": Self.appSource], generatedFiles: ["App.swift": Self.release245AppCode]),
+			]),
+			probes: [DifferentialValueProbe(Self.fixProbe)],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
-	/// Seeds the tool refuses where a loop's closer hands the function it calls every label that function reads, even one
-	/// it reads only as `nil`, rather than only the labels it reads a value of.
-	private static let rollSeeds: [UInt64] = [15, 18, 153, 819]
+	/// The five reads of `Reader`'s `hub` and `Forwarder`'s read of its own, as the draw's probe takes them.
+	private static let fixProbe = "{ () -> String in let root = Root(); let hub = root.hub; let reader = hub.readerBuilder.instantiate(); let forwarded = reader.hubBuilder.instantiate(); let forwarder = reader.forwarderBuilder.instantiate(forwarded); let readerBelowForwarder = forwarder.anyReaderBuilder.instantiate().value; let readerClosedByReader = forwarded.readerBuilder.instantiate(); let mate = hub.anyMateBuilder.instantiate().value; let readerClosedByMate = mate.hubBuilder.instantiate().readerBuilder.instantiate(); let readerClosedBelowForwarder = readerBelowForwarder.hubBuilder.instantiate().readerBuilder.instantiate(); let reads = [reader, readerBelowForwarder, readerClosedByReader, readerClosedByMate, readerClosedBelowForwarder].map { $0.hub == nil ? \"n\" : \"v\" }.joined(); return reads + (forwarder.hub === forwarded ? \"f\" : \"o\") }()"
 
-	/// Whether `NilCloserReader` declares `nilCloserHubBuilder`, the builder that closes the loop through the hub, before
-	/// `nilCloserForwarderBuilder`, the builder of the child that forwards `nilCloserHub`.
-	private static func readerDeclaresCloserFirst(in source: String, seed: UInt64) -> Bool {
-		guard let reader = source.range(of: "class S\(seed)_NilCloserReader") else { return false }
-		let rest = source[reader.upperBound...]
-		// The class's own declaration ends at its closing brace, at the start of a line.
-		let declaration = rest[..<(rest.range(of: "\n}")?.lowerBound ?? rest.endIndex)]
-		let closer = declaration.range(of: "@Instantiated let nilCloserHubBuilder")
-		let forwarder = declaration.range(of: "@Instantiated let nilCloserForwarderBuilder")
-		guard let closer, let forwarder else { return false }
-		return closer.lowerBound < forwarder.lowerBound
+	private static let featureSource = """
+	import SafeDI
+
+	@Instantiable
+	public final class Hub: Instantiable {
+	    public init(anyMateBuilder: ErasedInstantiator<(), AnyMate>, readerBuilder: Instantiator<Reader>) {
+	        self.anyMateBuilder = anyMateBuilder
+	        self.readerBuilder = readerBuilder
+	    }
+
+	    @Instantiated(fulfilledByType: "Mate", erasedToConcreteExistential: true) public let anyMateBuilder: ErasedInstantiator<(), AnyMate>
+	    @Instantiated public let readerBuilder: Instantiator<Reader>
 	}
 
-	private static func source(ofSeed seed: UInt64) -> String {
-		GraphFuzzerGenerator.$drawsLoopCloserOverNilReceiveBelowForwardedLabel.withValueInItsOwnFrame(true) {
-			GraphFuzzerGenerator.fixture(forSeed: seed).swiftFileContent.joined(separator: "\n")
-		}
+	@Instantiable
+	public final class Mate: Instantiable {
+	    public init(hubBuilder: Instantiator<Hub>) {
+	        self.hubBuilder = hubBuilder
+	    }
+
+	    @Instantiated public let hubBuilder: Instantiator<Hub>
 	}
+
+	@Instantiable
+	public final class Reader: Instantiable {
+	    public init(hub: Reader?, forwarderBuilder: Instantiator<Forwarder>, hubBuilder: Instantiator<Hub>) {
+	        self.hub = hub
+	        self.forwarderBuilder = forwarderBuilder
+	        self.hubBuilder = hubBuilder
+	    }
+
+	    @Received(onlyIfAvailable: true) public let hub: Reader?
+	    @Instantiated public let forwarderBuilder: Instantiator<Forwarder>
+	    @Instantiated public let hubBuilder: Instantiator<Hub>
+	}
+
+	@Instantiable
+	public final class Forwarder: Instantiable {
+	    public init(anyReaderBuilder: ErasedInstantiator<(), AnyReader>, hub: Hub) {
+	        self.anyReaderBuilder = anyReaderBuilder
+	        self.hub = hub
+	    }
+
+	    @Instantiated(fulfilledByType: "Reader", erasedToConcreteExistential: true) public let anyReaderBuilder: ErasedInstantiator<(), AnyReader>
+	    @Forwarded public let hub: Hub
+	}
+
+	public final class AnyMate {
+	    public init(_ value: Mate) {
+	        self.value = value
+	    }
+
+	    public let value: Mate
+	}
+
+	public final class AnyReader {
+	    public init(_ value: Reader) {
+	        self.value = value
+	    }
+
+	    public let value: Reader
+	}
+	"""
+
+	private static let appSource = """
+	import Feature
+	import SafeDI
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(hub: Hub) {
+	        self.hub = hub
+	    }
+
+	    @Instantiated public let hub: Hub
+	}
+	"""
+
+	/// What the fixed tool generates for `App`: one function of the root per type, each `Reader` built with `nil`.
+	private static let fixedAppCode = generatedFileHeader + """
+	#if canImport(Feature)
+	import Feature
+	#endif
+	#if canImport(SafeDI)
+	import SafeDI
+	#endif
+
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_hub() -> Hub {
+	            let anyMateBuilder = ErasedInstantiator<(), AnyMate> {
+	                AnyMate(__safeDI_anyMateBuilder())
+	            }
+	            let readerBuilder = Instantiator<Reader>(__safeDI_readerBuilder)
+	            return Hub(anyMateBuilder: anyMateBuilder, readerBuilder: readerBuilder)
+	        }
+	        func __safeDI_anyMateBuilder() -> Mate {
+	            let hubBuilder = Instantiator<Hub>(__safeDI_hub)
+	            return Mate(hubBuilder: hubBuilder)
+	        }
+	        func __safeDI_readerBuilder() -> Reader {
+	            let forwarderBuilder = Instantiator<Forwarder> {
+	                __safeDI_forwarderBuilder(hub: $0)
+	            }
+	            let hubBuilder = Instantiator<Hub>(__safeDI_hub)
+	            return Reader(hub: nil, forwarderBuilder: forwarderBuilder, hubBuilder: hubBuilder)
+	        }
+	        func __safeDI_forwarderBuilder(hub: Hub) -> Forwarder {
+	            let anyReaderBuilder = ErasedInstantiator<(), AnyReader> {
+	                AnyReader(__safeDI_readerBuilder())
+	            }
+	            return Forwarder(anyReaderBuilder: anyReaderBuilder, hub: hub)
+	        }
+	        let hub: Hub = __safeDI_hub()
+	        self.init(hub: hub)
+	    }
+	}
+	"""
+
+	/// What release 2.4.5's `SafeDITool generate` wrote for `App`, run on the fixture per module as Bazel runs it, on
+	/// 2026-12-13 (the value kit's `SafeDITool-2.4.5`).
+	private static let release245AppCode = generatedFileHeader + """
+	#if canImport(Feature)
+	import Feature
+	#endif
+	#if canImport(SafeDI)
+	import SafeDI
+	#endif
+
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_hub() -> Hub {
+	            func __safeDI_anyMateBuilder(hub: Reader?) -> Mate {
+	                func __safeDI_hubBuilder(hub: Reader?) -> Hub {
+	                    let anyMateBuilder = ErasedInstantiator<(), AnyMate> {
+	                        AnyMate(__safeDI_anyMateBuilder(hub: hub))
+	                    }
+	                    func __safeDI_readerBuilder() -> Reader {
+	                        func __safeDI_forwarderBuilder(hub: Hub) -> Forwarder {
+	                            func __safeDI_anyReaderBuilder() -> Reader {
+	                                let forwarderBuilder = Instantiator<Forwarder> {
+	                                    __safeDI_forwarderBuilder(hub: $0)
+	                                }
+	                                let hubBuilder = Instantiator<Hub> {
+	                                    __safeDI_hubBuilder(hub: nil)
+	                                }
+	                                return Reader(hub: nil, forwarderBuilder: forwarderBuilder, hubBuilder: hubBuilder)
+	                            }
+	                            let anyReaderBuilder = ErasedInstantiator<(), AnyReader> {
+	                                AnyReader(__safeDI_anyReaderBuilder())
+	                            }
+	                            return Forwarder(anyReaderBuilder: anyReaderBuilder, hub: hub)
+	                        }
+	                        let forwarderBuilder = Instantiator<Forwarder> {
+	                            __safeDI_forwarderBuilder(hub: $0)
+	                        }
+	                        let hubBuilder = Instantiator<Hub> {
+	                            __safeDI_hubBuilder(hub: hub)
+	                        }
+	                        return Reader(hub: hub, forwarderBuilder: forwarderBuilder, hubBuilder: hubBuilder)
+	                    }
+	                    let readerBuilder = Instantiator<Reader>(__safeDI_readerBuilder)
+	                    return Hub(anyMateBuilder: anyMateBuilder, readerBuilder: readerBuilder)
+	                }
+	                let hubBuilder = Instantiator<Hub> {
+	                    __safeDI_hubBuilder(hub: hub)
+	                }
+	                return Mate(hubBuilder: hubBuilder)
+	            }
+	            let anyMateBuilder = ErasedInstantiator<(), AnyMate> {
+	                AnyMate(__safeDI_anyMateBuilder(hub: nil))
+	            }
+	            func __safeDI_readerBuilder(hub: Reader?) -> Reader {
+	                func __safeDI_forwarderBuilder(hub: Hub) -> Forwarder {
+	                    func __safeDI_anyReaderBuilder() -> Reader {
+	                        let forwarderBuilder = Instantiator<Forwarder> {
+	                            __safeDI_forwarderBuilder(hub: $0)
+	                        }
+	                        func __safeDI_hubBuilder() -> Hub {
+	                            func __safeDI_anyMateBuilder() -> Mate {
+	                                let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder)
+	                                return Mate(hubBuilder: hubBuilder)
+	                            }
+	                            let anyMateBuilder = ErasedInstantiator<(), AnyMate> {
+	                                AnyMate(__safeDI_anyMateBuilder())
+	                            }
+	                            let readerBuilder = Instantiator<Reader> {
+	                                __safeDI_readerBuilder(hub: nil)
+	                            }
+	                            return Hub(anyMateBuilder: anyMateBuilder, readerBuilder: readerBuilder)
+	                        }
+	                        let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder)
+	                        return Reader(hub: nil, forwarderBuilder: forwarderBuilder, hubBuilder: hubBuilder)
+	                    }
+	                    let anyReaderBuilder = ErasedInstantiator<(), AnyReader> {
+	                        AnyReader(__safeDI_anyReaderBuilder())
+	                    }
+	                    return Forwarder(anyReaderBuilder: anyReaderBuilder, hub: hub)
+	                }
+	                let forwarderBuilder = Instantiator<Forwarder> {
+	                    __safeDI_forwarderBuilder(hub: $0)
+	                }
+	                func __safeDI_hubBuilder() -> Hub {
+	                    func __safeDI_anyMateBuilder() -> Mate {
+	                        let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder)
+	                        return Mate(hubBuilder: hubBuilder)
+	                    }
+	                    let anyMateBuilder = ErasedInstantiator<(), AnyMate> {
+	                        AnyMate(__safeDI_anyMateBuilder())
+	                    }
+	                    let readerBuilder = Instantiator<Reader> {
+	                        __safeDI_readerBuilder(hub: hub)
+	                    }
+	                    return Hub(anyMateBuilder: anyMateBuilder, readerBuilder: readerBuilder)
+	                }
+	                let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder)
+	                return Reader(hub: hub, forwarderBuilder: forwarderBuilder, hubBuilder: hubBuilder)
+	            }
+	            let readerBuilder = Instantiator<Reader> {
+	                __safeDI_readerBuilder(hub: nil)
+	            }
+	            return Hub(anyMateBuilder: anyMateBuilder, readerBuilder: readerBuilder)
+	        }
+	        let hub: Hub = __safeDI_hub()
+	        self.init(hub: hub)
+	    }
+	}
+	"""
+
+	/// What release 2.4.5 wrote for `Feature` in the same run: its imports alone, as `Feature` declares no root.
+	private static let release245FeatureCode = generatedFileHeader + "#if canImport(SafeDI)\nimport SafeDI\n#endif\n\n"
+
+	// MARK: Known issues
+
+	/// The seeds whose graphs fail today, each with its outcome. A fix that clears one fails
+	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix.
+	/// None: every one of the floor's 50 seeds passes.
+	static let knownIssues: [UInt64: GraphFuzzerNilCloserOracle.Outcome] = [:]
+
+	// MARK: Private
+
+	private static let floorSeedCount: UInt64 = 50
+	/// Half of the 50 of the 50 the tool accepts today.
+	private static let acceptedSeedFloor = 25
+	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins").
+	private static let judgedSeedFloor = 10
+	/// The seeds that fail with the fix reverted and pass with it (`outcomes_pass_forTheSeedsThatReFindTheFix`). Seed 1:
+	/// `Root` builds `Hub` lazily, `Hub` builds `Reader` through a plain `Instantiator` and `Forwarder` builds it erased;
+	/// seed 9: a `Sendable` loop, `Hub`'s builder of `Reader` erased and `Forwarder`'s plain; seed 11: `Root` holds `Hub`
+	/// by value, `Hub`'s builder of `Reader` plain and `Forwarder`'s erased.
+	private static let reFindingSeeds: [UInt64] = [1, 9, 11]
+	/// The floor's seeds whose roots the tool refuses with the fix reverted ("production root tree (kind notLaidOut)"):
+	/// 22 of the 50, each of the fix's shape (`Hub` and `Forwarder` build `Reader` through different wrappers). The 28
+	/// others are generated with the fix reverted too: the 27 whose two builders of `Reader` share a wrapper, and seed 13.
+	private static let seedsRefusedWithTheFixReverted: [UInt64] = [1, 9, 11, 12, 15, 16, 18, 19, 20, 21, 24, 25, 26, 30, 32, 36, 39, 40, 41, 42, 43, 48]
 }

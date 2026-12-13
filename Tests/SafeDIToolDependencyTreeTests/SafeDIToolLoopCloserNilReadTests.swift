@@ -25,8 +25,8 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// A closer of a loop of builders hands the function it calls only the labels that function reads a value of. The order of
-/// the closer and the forwarding child's builder, and the other forms of the loop's edges, are the fuzzer's axes: the base
-/// corpus's draw `addingLoopCloserOverNilReceiveBelowForwardedLabel` pins how many of its graphs declare the closer first
+/// the closer and the forwarding child's builder, and the other forms of the loop's edges, are the fuzzer's axes: the draw
+/// `GraphFuzzerNilCloserDraw` draws each, and its oracle compares every judged graph's reads with 2.4.5's
 /// (`SafeDIToolGraphFuzzerNilCloserDrawTests`).
 struct SafeDIToolLoopCloserNilReadTests: ~Copyable {
 	// MARK: Initialization
