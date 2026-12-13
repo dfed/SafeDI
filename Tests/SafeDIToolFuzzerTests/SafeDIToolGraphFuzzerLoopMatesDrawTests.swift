@@ -81,6 +81,10 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 		for childReceivesPanelBuilder in [false, true] {
 			#expect(draws.contains { $0.isTheFixShape && $0.childReceivesPanelBuilder == childReceivesPanelBuilder }, "child receives panel builder \(childReceivesPanelBuilder)")
 		}
+		// `badge` declared and received only if available, in the fix's shape.
+		for badgeDeclaredOnlyIfAvailable in [false, true] {
+			#expect(draws.contains { $0.isTheFixShape && !$0.isSendable && $0.badgeDeclaredOnlyIfAvailable == badgeDeclaredOnlyIfAvailable }, "badge only if available \(badgeDeclaredOnlyIfAvailable)")
+		}
 		#expect(draws.contains { !$0.rowBuildsOwnBadge })
 		#expect(draws.contains { !$0.rowBuildsOwnPanelBuilder })
 	}
@@ -304,8 +308,8 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 	// MARK: Known issues
 
 	/// The seeds whose graphs fail today, each with its outcome. A fix that clears one fails
-	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix. Each is the fix's shape with every
-	/// wrapper `Sendable`: the line refuses the production root tree, with the fix and without it, where release 2.4.5
+	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix. Each is the fix's shape with its
+	/// types `Sendable`: the line refuses the production root tree, with the fix and without it, where release 2.4.5
 	/// generates it (`GraphFuzzerFindings.md`, the loop mates' `Sendable` row).
 	static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = [
 		1: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S1_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
@@ -326,7 +330,7 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 
 	/// The seeds of the floor, judged in one batch.
 	private static let floorSeedCount: UInt64 = 50
-	/// Half of the 50 seeds.
+	/// Half of the 50 seeds; 36 are accepted today (the 14 known issues are the rest).
 	private static let acceptedSeedFloor = 25
 	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins"), overall and
 	/// in the fix's shape.
