@@ -3215,10 +3215,11 @@ struct NodeRecords: Sendable {
 			}
 		}
 		try wrapMatesMadeAgainThroughReceivedFunctions()
-		// For each function of the per-type plan, by whether the parameters asked are those a function built two ways takes:
-		// the nearest cycle variant's function at or above it, and the labels the functions from it up to that one take
-		// (`climbToCycleFunction(from:takesTwoWaysParameters:)`).
-		var climbsToCycleFunction = [[VariantID: (cycleFunction: VariantID, takenLabels: Set<String>)]](repeatedly: [:], count: 2)
+		// Each function's climb to the nearest cycle variant's function above it in the walk, built once from the walk's
+		// parents before any call's arguments are found below, which read it.
+		let climbsToCycleFunction = ClimbsToCycleFunction(walkParent: walkParent, isCycleFunction: { cycleVariantIndex[Int($0)] != nil }, labelsTaken: { function, takesTwoWaysParameters in
+			(takesTwoWaysParameters ? twoWaysParameters(of: function) : cycleParameters(of: function)).map(\.property.label)
+		})
 		// What the body of `variant` reads as a wrapper's instance, where a call in it closes a cycle: its function's, but for
 		// the labels it declares itself, whose own declarations are nearer.
 		func instancePropertiesInBody(of variant: VariantID) -> Set<Property> {
@@ -3259,38 +3260,9 @@ struct NodeRecords: Sendable {
 		// `_received` builder call inside a cycle member's function, whose label only an outer function took). Anywhere else
 		// the label is left to the layout.
 		func argumentPassingNilInsideCycleFunctionTakingNone(_ argument: PlaceRead, inBodyOf callingVariant: VariantID, takesTwoWaysParameters: Bool) -> PlaceRead {
-			let climb = climbToCycleFunction(from: callingVariant, takesTwoWaysParameters: takesTwoWaysParameters)
+			let climb = climbsToCycleFunction.climb(from: callingVariant, takesTwoWaysParameters: takesTwoWaysParameters)
 			guard climb.cycleFunction >= 0, !climb.takenLabels.contains(argument.label), !(isBuiltTwoWays && twoWaysParameters(of: climb.cycleFunction).contains(where: { $0.property.label == argument.label })) else { return argument }
 			return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
-		}
-		// The nearest cycle variant's function at or above `start`, `-1` where there is none, and the labels taken by the
-		// functions from `start` up to it, that one included. Each function's answer is kept, so a chain of functions nested
-		// inside one variant is climbed once however many calls are made in it.
-		func climbToCycleFunction(from start: VariantID, takesTwoWaysParameters: Bool) -> (cycleFunction: VariantID, takenLabels: Set<String>) {
-			let kind = takesTwoWaysParameters ? 1 : 0
-			var functionsBelow = [VariantID]()
-			var frame = start
-			var climb: (cycleFunction: VariantID, takenLabels: Set<String>) = (cycleFunction: -1, takenLabels: [])
-			while frame >= 0 {
-				if let known = climbsToCycleFunction[kind][frame] {
-					climb = known
-					break
-				} else if cycleVariantIndex[Int(frame)] != nil {
-					functionsBelow.append(frame)
-					climb = (cycleFunction: frame, takenLabels: [])
-					break
-				} else {
-					functionsBelow.append(frame)
-					frame = walkParent[Int(frame)]
-				}
-			}
-			for function in functionsBelow.reversed() {
-				let parameters = takesTwoWaysParameters ? twoWaysParameters(of: function) : cycleParameters(of: function)
-				GenerationWork.record(parameters.count + 1, by: .climbingToCycleFunctionTakingNone)
-				climb.takenLabels.formUnion(parameters.map(\.property.label))
-				climbsToCycleFunction[kind][function] = climb
-			}
-			return climb
 		}
 		// A call whose nearest declaration of the label is still being built, or provides no form the argument reads, passes
 		// `nil`, unless a function nearer than that declaration takes the label as its parameter.

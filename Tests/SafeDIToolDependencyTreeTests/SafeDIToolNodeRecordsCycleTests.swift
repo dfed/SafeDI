@@ -3245,8 +3245,10 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
 		// Linear in the families: each variant's parameters are folded once, and the callers of each variant whose tree reads
 		// a label from above are asked once, however many calls and places ask for them. Each body whose calls pass `nil` has
-		// its calls indexed by callee once, the root's two calls a family among them.
-		#expect(workByFamilyCount == [1_251, 2_501, 5_001, 10_001])
+		// its calls indexed by callee once, the root's two calls a family among them. The climbs to each cycle function, built
+		// once for every function a cycle variant's function holds (`ClimbsToCycleFunction`), ask each such function's
+		// parameters once more.
+		#expect(workByFamilyCount == [1_401, 2_801, 5_601, 11_201])
 	}
 
 	@Test
@@ -3296,9 +3298,9 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			laidOutByFamilyCount.append(reports.map(\.isLaidOutFromNodeRecords))
 		}
 		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
-		// Linear in the families: each call into a family's cycle climbs only the functions between it and the nearest
-		// variant's function, however many families the root holds.
-		#expect(workByFamilyCount == [101, 201, 401, 801])
+		// Linear in the families: each function is climbed once, for each of the two kinds of parameters, extending the climb
+		// of the function above it, however many calls are made in it and however many families the root holds.
+		#expect(workByFamilyCount == [1_052, 2_102, 4_202, 8_402])
 	}
 
 	@Test
@@ -3306,7 +3308,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	mutating func generate_climbsEachFunctionOnce_whenChainOfNestedFunctionsGrowsAndEachEntersCycleOfItsOwn() async throws {
 		// A chain of links, each a function nested in the one before through a builder, and each entering a cycle of its own
 		// at a `Leaf` that receives its `Loop` only if available, with nothing above declaring it: the call into the cycle in
-		// each `Leaf` climbs every link above it, unless each link's climb is kept.
+		// each `Leaf` climbs every link above it, unless each function extends the climb of the function above it.
 		var workByDepth = [Int]()
 		var laidOutByDepth = [[Bool]]()
 		for depth in [10, 20, 40, 80] {
@@ -3322,8 +3324,9 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			laidOutByDepth.append(reports.map(\.isLaidOutFromNodeRecords))
 		}
 		#expect(laidOutByDepth == [[true], [true], [true], [true]])
-		// Linear in the depth: each link's climb is kept, so the call in each `Leaf` climbs only its own `Leaf` and link.
-		#expect(workByDepth == [81, 161, 321, 641])
+		// Linear in the depth: each function, of each kind of parameters, is climbed once from the climb of the function
+		// above it, so no call climbs the links above its own.
+		#expect(workByDepth == [172, 342, 682, 1_362])
 	}
 
 	@Test

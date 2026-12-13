@@ -121,6 +121,58 @@ struct SafeDIToolGraphFuzzerVariantReadsRootStatementDrawTests {
 		#expect(acceptedFlowCycles >= Self.acceptedSeedFloorOfEachShape, "\(acceptedFlowCycles) flow cycle graphs accepted")
 	}
 
+	/// Each roll the draw stands on in place of a unit test is accepted at least `acceptedSeedFloorOfEachRoll` times: each
+	/// wrapper of `detail` with each builder the tool accepts beside it, in a mock and in production, and each value of every
+	/// other roll. The tool alone decides acceptance, so these seeds cost no compile.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func isAccepted_acceptsEachRollAtLeastTheFloor_ofTheRollsSeeds() async throws {
+		let seeds = Array(UInt64(0)..<Self.rollFloorSeedCount)
+		let accepted = try await GraphFuzzerOracle.valuesInOrder(of: seeds, concurrent: ProcessInfo.processInfo.activeProcessorCount) { seed in
+			try await GraphFuzzerVariantReadsRootStatementOracle.isAccepted(GraphFuzzerVariantReadsRootStatementDraw.draw(seed: seed))
+		}
+		let acceptedDraws = zip(seeds, accepted).filter(\.1).map { GraphFuzzerVariantReadsRootStatementDraw.draw(seed: $0.0) }
+		let lazyDetails = acceptedDraws.compactMap { draw -> (draw: GraphFuzzerVariantReadsRootStatementDraw.Draw, shape: GraphFuzzerVariantReadsRootStatementDraw.LazyDetail)? in
+			guard case let .lazyDetail(lazyDetail) = draw.shape else { return nil }
+			return (draw, lazyDetail)
+		}
+		let flowCycles = acceptedDraws.compactMap { draw -> (draw: GraphFuzzerVariantReadsRootStatementDraw.Draw, shape: GraphFuzzerVariantReadsRootStatementDraw.FlowCycle)? in
+			guard case let .flowCycle(flowCycle) = draw.shape else { return nil }
+			return (draw, flowCycle)
+		}
+		var acceptedCountByRoll = [(roll: String, count: Int)]()
+		for detailWrapper in GraphFuzzerVariantReadsRootStatementDraw.DetailWrapper.allCases {
+			for detailBuilderSendable in detailWrapper == .lazy ? [false] : [false, true] {
+				for mock in [false, true] {
+					acceptedCountByRoll.append(("detail \(detailWrapper) sendable builder \(detailBuilderSendable) mock \(mock)", lazyDetails.count { $0.shape.detailWrapper == detailWrapper && $0.shape.detailBuilderSendable == detailBuilderSendable && $0.draw.mock == mock }))
+				}
+			}
+		}
+		for value in [false, true] {
+			acceptedCountByRoll += [
+				("badge renamed \(value)", lazyDetails.count { $0.shape.receiveRenamed == value }),
+				("home declares detail first \(value)", lazyDetails.count { $0.shape.homeDeclaresDetailFirst == value }),
+				("card declares badge first \(value)", lazyDetails.count { $0.shape.cardDeclaresBadgeFirst == value }),
+				("card renamed \(value)", flowCycles.count { $0.shape.cardReceiveRenamed == value }),
+				("sendable builders \(value)", flowCycles.count { $0.shape.buildersSendable == value }),
+				("step declares card first \(value)", flowCycles.count { $0.shape.stepDeclaresCardFirst == value }),
+				("card declares builder first \(value)", flowCycles.count { $0.shape.cardDeclaresBuilderFirst == value }),
+				("lazy detail reversed \(value)", lazyDetails.count { $0.draw.featureTypesReversed == value }),
+				("flow cycle reversed \(value)", flowCycles.count { $0.draw.featureTypesReversed == value }),
+				("flow cycle mock \(value)", flowCycles.count { $0.draw.mock == value }),
+			]
+		}
+		for panelReceive in GraphFuzzerVariantReadsRootStatementDraw.PanelReceive.allCases {
+			acceptedCountByRoll.append(("panel receive \(panelReceive)", flowCycles.count { $0.shape.panelReceive == panelReceive }))
+		}
+		for integration in MultiModuleIntegration.allCases {
+			acceptedCountByRoll.append(("integration \(integration)", acceptedDraws.count { $0.integration == integration }))
+		}
+		for (roll, count) in acceptedCountByRoll {
+			#expect(count >= Self.acceptedSeedFloorOfEachRoll, "\(roll): \(count) of \(seeds.count) accepted")
+		}
+	}
+
 	/// Judges every seed of the floor, in one batch of the comparator, so that each failure is a known issue and each known
 	/// issue still fails as it says.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
@@ -554,6 +606,12 @@ struct SafeDIToolGraphFuzzerVariantReadsRootStatementDrawTests {
 	private static let acceptedSeedFloorOfEachShape = 10
 	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins").
 	private static let judgedSeedFloor = 10
+	/// Enough seeds that each roll is accepted at least `acceptedSeedFloorOfEachRoll` times
+	/// (`isAccepted_acceptsEachRollAtLeastTheFloor_ofTheRollsSeeds`, about 25 seconds), the rarest being a `Detail` held by
+	/// value beside a plain `detailBuilder` in production, 16 of the 600.
+	private static let rollFloorSeedCount: UInt64 = 600
+	/// The floor on the accepted graphs of each roll (`fuzzer-corpora.md`, "Floors beside the pins").
+	private static let acceptedSeedFloorOfEachRoll = 10
 	/// The seeds that fail with the fix reverted and pass with it (`outcomes_pass_forTheSeedsThatReFindTheFix`).
 	private static let reFindingSeeds: [UInt64] = [1, 3, 7, 20, 25, 28]
 }

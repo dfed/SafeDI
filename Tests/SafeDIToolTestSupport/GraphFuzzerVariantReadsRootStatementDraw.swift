@@ -55,6 +55,13 @@ import Testing
 /// modules as Bazel runs it (`.moduleInfo`) in half the graphs, and as the SwiftPM plugin does (`.swiftPackagePlugin`) in
 /// the rest.
 ///
+/// Each axis, drawn or argued below: declaration order (the members whose order matters, and `Feature`'s types, both
+/// orders); two parents (in `flowCycle`, `Card` is built by `Flow` and by `Step`, and `Flow` by the root, by `Step` and
+/// by `Panel`); spelling (renamed receives drawn; `any P`, nested, generic and typealias argued);
+/// optional (the receive is optional in every graph; a required receive and an optional owner argued); wrapper (`detail`'s
+/// three forms and both builder wrappers drawn; erased instantiators argued); module (two modules drawn; a third argued);
+/// integration (both drawn).
+///
 /// Cells not drawn, each with its reason:
 /// - `lazyDetail` with a `LazilyInstantiated` `detail` and a `SendableInstantiator` `detailBuilder`: the tool rejects it
 ///   (`detail: LazilyInstantiated<Detail>?` cannot be received inside a `@Sendable` function), as 2.4.5 does.
@@ -78,6 +85,9 @@ import Testing
 ///   another, so they share a module; the read crosses the boundary at the root in every graph.
 /// - A mock passed an override of `flow` (the mock of `flowCycle` takes `flow: Flow?` in its overrides): it reads the
 ///   override rather than the fix's `nil`, which is the overrides' rule and not this fix's.
+/// - A cycle function inside a seam's fill: a fill's handed values are the root parameters of the seam's world, which the
+///   walk records as declared at its root (`NodeRecords`' `walkFromTheRoot()`), so every call in that world sees a
+///   declaration of the label, and the `nil` the fix passes is taken only where the walk sees none.
 /// - The other builder wrappers (erased instantiators) and forwarded properties: neither shape's read passes through one,
 ///   and the fixed reads are of a label no cycle function takes, which the wrapper of the edge does not change beyond the
 ///   `Sendable` choice drawn.
@@ -426,9 +436,11 @@ enum GraphFuzzerVariantReadsRootStatementDraw {
 }
 
 /// The judge of a graph of `GraphFuzzerVariantReadsRootStatementDraw`, built from the shared oracles alone. The tool generates each module
-/// as Bazel does (`.moduleInfo`); the shared compile check (`verifyModulesCompile`) compiles each module with its
-/// generated code, with `-package-name`, `ExistentialAny` enabled and the verifier's warning filter, so that generated
-/// code that does not compile, or draws a warning its fixture does not, fails the graph; and the shared value comparator
+/// under the draw's integration (`.moduleInfo`, as Bazel and Tuist run it, or `.swiftPackagePlugin`); the shared compile
+/// check (`verifyModulesCompile`) compiles each module with its generated code, with `-package-name`, `ExistentialAny`
+/// enabled and the verifier's warning filter, so that generated code that does not compile fails the graph
+/// (`outcomes_sayGeneratedCodeDoesNotCompile_whenTheGeneratedCodeIsBroken` fails without that check), as does generated code
+/// that draws a warning its fixture does not (`outcomes_sayGeneratedCodeDrawsWarning_whenTheGeneratedCodeDropsAnAny`); and the shared value comparator
 /// (`DifferentialValueOracle.compare(graphs:)`) runs every probe of every graph that compiled in one batch, each a pair of
 /// the probe and the `String` the draw says it reads, so that a batch costs one compile of each module and one link.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -664,10 +676,10 @@ enum GraphFuzzerVariantReadsRootStatementOracle {
 		if let failure = compilation.failure {
 			guard batch.count > 1 else {
 				// Fixture source that does not compile on its own is the draw's error, not the generator's.
-				if case let .inputsFailedOnTheirOwn(result) = failure.failure {
-					throw GraphFuzzerInfrastructureError(description: "The fixture of graph \(batch[0].index) does not compile on its own: " + firstErrorLine(of: result.stderr + result.stdout))
+				guard case let .inputsFailedOnTheirOwn(result) = failure.failure else {
+					return [(batch[0].index, .generatedCodeDoesNotCompile(causeLine: "\(failure.moduleName): " + causeLine(of: firstErrorLine(of: failure.result.stderr + failure.result.stdout))))]
 				}
-				return [(batch[0].index, .generatedCodeDoesNotCompile(causeLine: "\(failure.moduleName): " + causeLine(of: firstErrorLine(of: failure.result.stderr + failure.result.stdout))))]
+				throw GraphFuzzerInfrastructureError(description: "The fixture of graph \(batch[0].index) does not compile on its own: " + firstErrorLine(of: result.stderr + result.stdout))
 			}
 			var outcomes = [(Int, Outcome?)]()
 			for graph in batch {
@@ -677,12 +689,10 @@ enum GraphFuzzerVariantReadsRootStatementOracle {
 		}
 		return batch.map { graph in
 			let prefix = "g\(graph.index)_"
-			for module in compilation.modules {
-				if let warning = module.generatedCodeWarnings.first(where: { $0.contains("/" + prefix) || $0.hasPrefix(prefix) }) {
-					return (graph.index, .generatedCodeDrawsWarning(causeLine: "\(module.moduleName): " + causeLine(of: warning)))
-				}
+			guard let found = compilation.modules.lazy.compactMap({ module in module.generatedCodeWarnings.first(where: { $0.contains("/" + prefix) || $0.hasPrefix(prefix) }).map { (moduleName: module.moduleName, warning: $0) } }).first else {
+				return (graph.index, nil)
 			}
-			return (graph.index, nil)
+			return (graph.index, .generatedCodeDrawsWarning(causeLine: "\(found.moduleName): " + causeLine(of: found.warning)))
 		}
 	}
 
