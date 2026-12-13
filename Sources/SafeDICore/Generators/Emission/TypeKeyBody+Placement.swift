@@ -271,21 +271,41 @@ extension TypeKeyLayout {
 		return true
 	}
 
+	/// Where the call at `site` builds its callee, for the nesting of a component whose classes are `memberSet`: the
+	/// statement itself where it builds a place of a member, or, where it is the call a mate's `_received` function
+	/// returns (a function a place written as text declares, `isCallingFunctionClass`), that function's statement in the
+	/// mate's body. 2.4.5 declares the function that call names beside the `_received` function, in the body of the build
+	/// that declares it, so a `_received` function the callee names is that build's, never an outer one of the same name;
+	/// `nil` for any other call.
+	func buildingSite(of site: CallSite, memberSet: Set<Int>) -> CallSite? {
+		guard memberSet.contains(site.owner) else { return nil }
+		if case .built = statements(ofClass: site.owner)[site.index] {
+			return site
+		} else if isCallingFunctionClass(site.owner), membersByClass[site.owner].count == 1, site.index == statements(ofClass: site.owner).count - 1 {
+			let function = membersByClass[site.owner][0]
+			let statementSite = CallSite(owner: classByBody[bodies[function].parent], index: bodies[function].position)
+			return memberSet.contains(statementSite.owner) ? statementSite : nil
+		} else {
+			return nil
+		}
+	}
+
 	/// The member of `members`, a component of the calls between classes, that a body outside it calls, and each other
-	/// member with the statement of a member's body that builds it, entry first and each member after the one whose body
-	/// builds it: or `nil` where the component has several entries, a member that no one statement of the component
-	/// builds, which the path key would write in several places, or a closing call inside it whose target the nesting
-	/// declares in a body that does not enclose the call, where Swift would not find the name. A closing call names a
-	/// function and builds nothing. The members' bodies are read from the places' nesting, so the bodies that build them
-	/// form a tree under the entry, and a walk of it reaches every member.
+	/// member with the statement of a member's body that builds it (`buildingSite(of:memberSet:)`), entry first and each
+	/// member after the one whose body builds it: or `nil` where the component has several entries, a member that no one
+	/// statement of the component builds, which the path key would write in several places, or a closing call inside it
+	/// whose target the nesting declares in a body that does not enclose the call, where Swift would not find the name. A
+	/// closing call names a function and builds nothing. The members' bodies are read from the places' nesting: a member
+	/// is built at a statement of the body enclosing its place, or, through a mate's `_received` function, at the
+	/// statement of the body declaring that function, which encloses the function's place in turn, so the bodies that
+	/// build them form a tree under the entry, and a walk of it reaches every member.
 	func nestingAsThePathKeyDoes(_ members: [Int], memberSet: Set<Int>) -> (entry: Int, nested: [(member: Int, site: CallSite)])? {
 		let entries = members.filter { callSitesByClass[$0].contains { !memberSet.contains($0.owner) } }
 		var builtByOwner = [Int: [(member: Int, site: CallSite)]]()
 		var isBuiltOnce = true
 		for member in members where !entries.contains(member) {
-			let buildingSites = callSitesByClass[member].filter { site in
-				guard memberSet.contains(site.owner), case .built = statements(ofClass: site.owner)[site.index] else { return false }
-				return true
+			let buildingSites = callSitesByClass[member].compactMap { site in
+				buildingSite(of: site, memberSet: memberSet)
 			}
 			isBuiltOnce = isBuiltOnce && buildingSites.count == 1
 			if let site = buildingSites.first {
