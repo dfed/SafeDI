@@ -1805,51 +1805,11 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_bindsRenameOnlyIfAvailableToNilInSendableBuilder_whenRootDeclaresBuilderAfterFulfillingLabel() async throws {
-		// As above, with the root declaring `sessionBuilder` last: the generated body is the same but for the initializer's
-		// arguments. The reduction's reordered twin, written out by hand beside the draw that reaches both orders
-		// (SafeDIToolGraphFuzzerSendableBuilderRenameDrawTests), so that a reader sees the order the refusal did not hang on.
-		let (output, reports) = try await Self.observingRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.renameInSendableBuilderFixtureFiles(rootDeclarations: [
-				"@Instantiated let cache: Cache",
-				"@Instantiated let store: Store",
-				"@Instantiated let sessionBuilder: SendableInstantiator<Session>",
-			]), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(output.generatedFiles?["Root+SafeDI.swift"] == generatedFileHeader + """
-		extension Root {
-		    public convenience init() {
-		        let store = Store(cache: nil)
-		        func __safeDI_cache() -> Cache {
-		            let storeIfAny: Store? = store // Declared as Cache.storeIfAny
-		            return Cache(storeIfAny: storeIfAny)
-		        }
-		        let cache: Cache = __safeDI_cache()
-		        @Sendable nonisolated func __safeDI_cache_() -> Cache {
-		            let storeIfAny: Store? = nil // Declared as Cache.storeIfAny
-		            return Cache(storeIfAny: storeIfAny)
-		        }
-		        @Sendable nonisolated func __safeDI_sessionBuilder() -> Session {
-		            let cache: Cache = __safeDI_cache_()
-		            let store = Store(cache: cache)
-		            return Session(store: store, cache: cache)
-		        }
-		        let sessionBuilder = SendableInstantiator<Session>(__safeDI_sessionBuilder)
-		        self.init(cache: cache, store: store, sessionBuilder: sessionBuilder)
-		    }
-		}
-		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-	}
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]
 
-	/// The fixture of the `generate_bindsRenameOnlyIfAvailableToNilInSendableBuilder_…` tests: `Root` declares
+	/// The fixture of `generate_bindsRenameOnlyIfAvailableToNilInSendableBuilder_whenBuilderDeclaresFulfillingLabelAfterReader`: `Root` declares
 	/// `rootDeclarations`, which build `Cache`, `Store` and, in a `@Sendable` builder, `Session`; the three are
 	/// `Sendable`. `Session` builds `cache`
 	/// before `store`, since `Store` receives `cache` only if available, and `Cache` renames `store` only if available.
