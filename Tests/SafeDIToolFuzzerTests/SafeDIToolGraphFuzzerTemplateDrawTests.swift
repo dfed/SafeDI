@@ -547,7 +547,10 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 	/// The optional part (`GraphFuzzerNearestDeclarationProbes`) on a production graph of the holes draw (board row
 	/// h13-22-prod, cause row213-production): every receiver reads its nearest declaration's object. A `Panel` that a
 	/// second `Hub` builds through a `Pane` reads the second `Hub`'s `gadget`, its nearest declaration; before the fix of
-	/// row213-production it read the first `Hub`'s (`node1.gadget`), which showed the check firing on a real defect.
+	/// row213-production it read the first `Hub`'s (`node1.gadget`). The test that shows the nearest-declaration check
+	/// firing on that defect today is the loop owner again draw's: with row213-production's fix reverted, seed 4 of
+	/// `SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests.outcomes_pass_forTheSeedsThatReFindRowTwoThirteenProductionsFix`
+	/// reads the outer `Owner`'s `againValue` (`node1.againValue`) where its probes expect the inner one's (`node3`).
 	// TEMPLATE: Optional. Replace the graph with your own production shape's, and expect `.passed` once your fix holds.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
