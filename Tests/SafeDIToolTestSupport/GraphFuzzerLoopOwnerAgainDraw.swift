@@ -40,47 +40,57 @@ import Foundation
 /// tool runs as Bazel runs it (`.moduleInfo`) in half the graphs, and as the SwiftPM plugin does in the rest.
 ///
 /// The axes of the shape matrix, each drawn or argued:
-/// - Declaration order: drawn (each type's properties are in an order drawn apart).
-/// - A type reached under two parents: `Member` and `Mate` are each reached from `Owner` and from each other, and `Owner`
-///   from `Root` and from `Member`; every path is probed.
-/// - The type's own property versus the tree's: both are drawn, since `Member` builds `againValue` in one branch and
-///   receives it in the other.
-/// - The spelling of the property's type: `Instantiator` and, in the `Sendable` half, `SendableInstantiator` are drawn
-///   for the loop's builders. The fixes decide where a builder function is declared, which no spelling of `againValue`
-///   changes: a closure, tuple, `any P`, nested, generic or typealias spelling of a received value is the template's
-///   `outcomes_reject_whenALeafSpellsARequiredReceiveOtherThanItsDeclaration`, rejected as 2.4.5 rejects it.
+/// - Declaration order: drawn (`rootReversed`, `ownerReversed`, `memberReversed`, `mateReversed` reverse each type's
+///   properties), and `Member` builds `Owner` inside the loop's own tree, beneath the `Owner` it builds again.
+/// - A type reached under two parents: drawn. `Member` and `Mate` are each reached from `Owner` and, through the builder
+///   each receives, from each other; `Owner` from `Root` and from `Member`. A probe's scope is where each instance is
+///   built (`probePaths`), so a `Mate` that a `Member` builds through the builder it receives reads the `againValue`
+///   above the `Owner` that declares that builder. Only one of the two parents declares `againValue` (`Owner` in the
+///   `.owner` branch, `Root` and `Member` in the other), so the nearest declaration differs by parent.
+/// - The type's own property versus the tree's: drawn, since `Member` builds `againValue` in one branch and receives it in
+///   the other.
+/// - Wrapper kinds: drawn. `Root` holds `Owner` in each of the seven wrappers (`rootOwnerWrapper`); `Member` holds the
+///   `Owner` it builds again plain, erased or lazy (`memberOwnerWrapper`, each `Sendable` where the types are; by value
+///   would be a cycle of values the compiler rejects); `Owner` holds `Member`'s and `Mate`'s builders plain or erased
+///   (`loopWrapper`). A lazy wrapper there is argued: the draw with it is rejected as the dependency cycle `@Instantiated
+///   lazyAgainMate -> @Received lazyAgainMember -> @Received lazyAgainMate`, which no instantiator closes (run over 100
+///   seeds, 29 rejected with exactly that error and none with another).
+/// - The spelling of the property's type: plain and `Sendable` spellings are drawn (`isSendable`); `againValue` is
+///   spelled by its own class. A closure, tuple, `any P`, nested, generic or typealias spelling of `Value` is argued: the
+///   fixes read labels and builders, not the received type's text, and a received type spelled otherwise than its
+///   declaration is rejected (`outcomes_reject_whenALeafSpellsARequiredReceiveOtherThanItsDeclaration`, the template's); a
+///   spelling that matches its declaration is, to the tool, the same type name.
+/// - Receive kinds: drawn. Every receiver of `againValue` receives it required or, in half the graphs, `onlyIfAvailable` as
+///   `Value?` (`receivesOnlyIfAvailable`), and `Mate` receives it under its own label or, in half the graphs, renamed
+///   (`fulfilledByDependencyNamed`, `matesValueRenamed`). A receive of `Value?` that is required (`@Received let againValue:
+///   Value?` over a non-optional declaration) is the shape the macro rejects (test-design.md, optional receives), so it
+///   is argued by that rejection.
+/// - `againValue` declared optionally or only if available by its owner (`@Instantiated let againValue: Value?`): argued;
+///   the macro rejects an optional `@Instantiated` property, which is the one-line argument.
 /// - The fixed shapes' neighbouring cases: both branches are drawn beside each other, with and without `Owner`
 ///   receiving `againValue`.
 /// - The boundary type itself: drawn. Where the loop is in the feature module, `Owner` is the type `Root` (app) builds
 ///   across the boundary (`loopInFeatureModule`).
 /// - Beneath the boundary type: drawn. `Member` and `Mate`, and the `Owner` each `Member` builds again, are beneath it in
-///   the feature module, and every path through them is probed.
+///   the feature module, and every path through them (one lap of the loop again, `lapLimit: 1`) is probed.
 /// - Inside a fill: argued. The shape declares no seam and no public mock, so no fill exists in it; a fix in a fill draws
 ///   the seam or public mock that makes one.
-/// - Both integrations: drawn (`integration`, `.moduleInfo` as Bazel and Tuist run the tool, `.swiftPackagePlugin` as
-///   the plugin's scan does).
+/// - Both integrations: drawn (`integration`, `.moduleInfo` as Bazel and Tuist run the tool, `.swiftPackagePlugin` as the
+///   plugin's scan does), and each position across the boundary and each fix's shape is drawn under each
+///   (`draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds`).
 /// - What the caller holds of `againValue` (the instance, a lazy wrapper, the other lazy wrapper): argued. Every
-///   declaration of `againValue` builds the instance; a `LazilyInstantiated` or `SendableLazilyInstantiated` declaration
-///   of it is another dependency than the instance the receivers read, and the fixes decide where a builder function is
-///   declared and nested, from the calls and the bodies that declare their targets, which the declaration's wrapper does
-///   not enter.
-/// - `againValue` declared optionally or only if available by its owner (`@Instantiated(onlyIfAvailable: true)`):
-///   argued. A receiver of such a declaration receives `againValue` optionally, and the fixes' decisions read no
-///   receive's kind, as the line on optional receives below says; the declaration's kind changes only what value it
-///   binds, never where a builder function is declared.
+///   declaration of `againValue` builds the instance, and a receiver holds the instance; a lazy declaration of it is another
+///   dependency than the instance the receivers read, which the template draws as a wrapper of its holder, not of the
+///   received value (GraphFuzzerTemplateDraw's "What the receiver holds").
 ///
 /// Cells not drawn, each with its reason:
 /// - Mocks: the shape is production's. `Root`'s generated mock of this loop is refused ("mock built after records
 ///   refused (notLaidOut)") in D-1's branch and does not compile in row213-production's, a finding of its own for each
-///   branch in `Tests/GraphFuzzerFindings.md`.
-/// - `againValue` received optionally or only if available by `Mate`, `Member` or `Owner`: every receiver has a
-///   declaration of `againValue` above it in both branches, so such a receive finds the same declaration a required one
-///   does, and the fixes decide where a builder function is declared and in which body it nests, from the calls and the
-///   bodies that declare their targets, which the receive's kind does not enter. A receive only if available with no
-///   declaration above it reads `nil`, the template's
-///   `outcomes_readNil_whenALeafReceivesAnOptionalClosureOfTheTypeOnlyIfAvailable`.
-/// - Erased and lazy wrappers around the loop's builders: an erased instantiator's function is declared as a plain
-///   instantiator's, and a lazy wrapper builds once, so it does not build the loop again.
+///   branch in `Tests/GraphFuzzerFindings.md`, with the plan stated there.
+/// - A rename of the loop's builders: the rename is drawn for `againValue` on `Mate`; the loop's builders keep their labels,
+///   since a renamed builder is a received builder of another label, read by the lookup that reads the renamed
+///   `againValue`; an erased receive of `againValue` (`fulfilledByType` on a receive) is not a SafeDI input, as a receive
+///   names a dependency by label and type.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`), and its probes are `GraphFuzzerNearestDeclarationProbes`' with each instance's scope
@@ -118,6 +128,20 @@ enum GraphFuzzerLoopOwnerAgainDraw {
 		let loopInFeatureModule: Bool
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
+		/// How `Root` holds `Owner`, in any of the template's seven wrappers (a `Sendable` one only where the types are
+		/// `Sendable`).
+		let rootOwnerWrapper: GraphFuzzerTemplateDraw.Wrapper
+		/// How `Member` holds the `Owner` it builds again, in the plain, erased or lazy wrapper, each `Sendable` where the types
+		/// are (a `Sendable` class stores only `Sendable` wrappers; by value it would be a cycle of values the compiler rejects).
+		let memberOwnerWrapper: GraphFuzzerTemplateDraw.Wrapper
+		/// Whether `Mate` receives `againValue` under another label (`renamedAgainValue`, `fulfilledByDependencyNamed`).
+		let matesValueRenamed: Bool
+		/// How `Owner` holds the builders of `Member` and `Mate`, which `Member` and `Mate` receive from each other: the
+		/// plain or erased instantiator, each `Sendable` where the types are (a lazy wrapper there is the dependency cycle the
+		/// tool rejects, since no instantiator closes it).
+		let loopWrapper: GraphFuzzerTemplateDraw.Wrapper
+		/// Whether every receiver of `againValue` receives it `onlyIfAvailable`, as `Value?`, which each finds declared above it.
+		let receivesOnlyIfAvailable: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -139,17 +163,36 @@ enum GraphFuzzerLoopOwnerAgainDraw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
 		let valueSource = random.element(of: ValueSource.allCases)
 		let ownerReceivesValue = random.percentChance(50)
+		let isSendable = random.percentChance(50)
+		let rootReversed = random.percentChance(50)
+		let ownerReversed = random.percentChance(50)
+		let memberReversed = random.percentChance(50)
+		let mateReversed = random.percentChance(50)
+		let loopInFeatureModule = random.percentChance(50)
+		let integration: MultiModuleIntegration = random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin
+		let rootOwnerWrappers = GraphFuzzerTemplateDraw.Wrapper.allCases.filter { isSendable || !$0.isSendable }
+		let rootOwnerWrapper = random.element(of: rootOwnerWrappers)
+		let memberOwnerWrappers: [GraphFuzzerTemplateDraw.Wrapper] = isSendable ? [.sendableInstantiator, .sendableErasedInstantiator, .sendableLazy] : [.instantiator, .erasedInstantiator, .lazy]
+		let memberOwnerWrapper = random.element(of: memberOwnerWrappers)
+		let matesValueRenamed = random.percentChance(50)
+		let loopWrapper = random.element(of: memberOwnerWrappers.filter { $0 != .lazy && $0 != .sendableLazy })
+		let receivesOnlyIfAvailable = random.percentChance(50)
 		return Draw(
 			seed: seed,
 			valueSource: valueSource,
 			ownerReceivesValue: valueSource == .memberAndRoot && ownerReceivesValue,
-			isSendable: random.percentChance(50),
-			rootReversed: random.percentChance(50),
-			ownerReversed: random.percentChance(50),
-			memberReversed: random.percentChance(50),
-			mateReversed: random.percentChance(50),
-			loopInFeatureModule: random.percentChance(50),
-			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+			isSendable: isSendable,
+			rootReversed: rootReversed,
+			ownerReversed: ownerReversed,
+			memberReversed: memberReversed,
+			mateReversed: mateReversed,
+			loopInFeatureModule: loopInFeatureModule,
+			integration: integration,
+			rootOwnerWrapper: rootOwnerWrapper,
+			memberOwnerWrapper: memberOwnerWrapper,
+			matesValueRenamed: matesValueRenamed,
+			loopWrapper: loopWrapper,
+			receivesOnlyIfAvailable: receivesOnlyIfAvailable,
 		)
 	}
 
@@ -179,12 +222,16 @@ enum GraphFuzzerLoopOwnerAgainDraw {
 	/// the scope it is built in.
 	static func probePaths(of draw: Draw) throws -> [GraphFuzzerTemplateDraw.ProbePath] {
 		var propertiesByType = [String: [GraphFuzzerNearestDeclarationProbes.Property]]()
+		var stepsByLabel = [String: String]()
 		for (type, members) in properties(of: draw) {
 			propertiesByType[draw.typePrefix + type] = members.map(\.property)
+			for member in members {
+				stepsByLabel[member.property.label] = member.step
+			}
 		}
 		// One lap of the loop again reaches the inner build, where both fixes' reads differ, and keeps the batch's probes
 		// to a size its one compile checks in seconds.
-		return try probePaths(root: draw.typePrefix + "Root", propertiesByType: propertiesByType, lapLimit: 1)
+		return try probePaths(root: draw.typePrefix + "Root", propertiesByType: propertiesByType, stepsByLabel: stepsByLabel, declaredLabels: draw.matesValueRenamed ? ["renamedAgainValue": "againValue"] : [:], lapLimit: 1)
 	}
 
 	/// The nearest-declaration probes of `GraphFuzzerNearestDeclarationProbes`, with each instance's scope taken where it
@@ -193,15 +240,16 @@ enum GraphFuzzerLoopOwnerAgainDraw {
 	/// reads the `againValue` above that `Owner`, not the `Member`'s). `GraphFuzzerNearestDeclarationProbes` takes the
 	/// whole path as the scope, so it expects the `Member`'s there.
 	/// - Throws: `GraphFuzzerNearestDeclarationProbes.TooManyPathsError` past `maximumProbeCount` probes.
-	static func probePaths(root: String, propertiesByType: [String: [GraphFuzzerNearestDeclarationProbes.Property]], lapLimit: Int = 2, maximumProbeCount: Int = 200) throws -> [GraphFuzzerTemplateDraw.ProbePath] {
+	static func probePaths(root: String, propertiesByType: [String: [GraphFuzzerNearestDeclarationProbes.Property]], stepsByLabel: [String: String] = [:], declaredLabels: [String: String] = [:], lapLimit: Int = 2, maximumProbeCount: Int = 200) throws -> [GraphFuzzerTemplateDraw.ProbePath] {
 		var probes = [(length: Int, probe: GraphFuzzerTemplateDraw.ProbePath)]()
 		/// `types` is the path from the root; `scope`, the indices into it of the instances whose declarations the last
 		/// one sees, outermost first, ending with the last one.
 		func visit(_ types: [String], _ steps: [GraphFuzzerNearestDeclarationProbes.Property], _ scope: [Int]) throws {
 			let type = types[types.count - 1]
 			func declarers(of property: GraphFuzzerNearestDeclarationProbes.Property) -> [Int] {
-				scope.dropLast().filter { index in
-					(propertiesByType[types[index]] ?? []).contains { $0.kind == .instantiated && $0.form == property.form && $0.label == property.label && $0.type == property.type }
+				let declaredLabel = declaredLabels[property.label] ?? property.label
+				return scope.dropLast().filter { index in
+					(propertiesByType[types[index]] ?? []).contains { $0.kind == .instantiated && $0.form == property.form && $0.label == declaredLabel && $0.type == property.type }
 				}
 			}
 			for read in propertiesByType[type] ?? [] where read.kind == .received && read.form == .value {
@@ -209,18 +257,19 @@ enum GraphFuzzerLoopOwnerAgainDraw {
 				guard let nearest = holders.last else { continue }
 				var statements = ["let node0 = \(root)()"]
 				for (index, step) in steps.enumerated() {
-					statements.append("let node\(index + 1) = node\(index).\(step.label)" + (step.form == .instantiator ? ".instantiate()" : ""))
+					statements.append("let node\(index + 1) = node\(index)\(stepsByLabel[step.label] ?? ".\(step.label)")")
 				}
 				statements.append("let read = node\(steps.count).\(read.label)")
 				// Every instance on the path that holds the label is named, so that a wrong read says which one it is.
+				let declaredLabel = declaredLabels[read.label] ?? read.label
 				let pathHolders = types.indices.dropLast().filter { index in
-					(propertiesByType[types[index]] ?? []).contains { $0.kind == .instantiated && $0.form == .value && $0.label == read.label && $0.type == read.type }
+					(propertiesByType[types[index]] ?? []).contains { $0.kind == .instantiated && $0.form == .value && $0.label == declaredLabel && $0.type == read.type }
 				}
-				statements.append("return " + pathHolders.reversed().map { "read === node\($0).\(read.label) ? \"node\($0).\(read.label)\" : " }.joined() + "\"other\"")
+				statements.append("return " + pathHolders.reversed().map { "read === node\($0).\(declaredLabel) ? \"node\($0).\(declaredLabel)\" : " }.joined() + "\"other\"")
 				probes.append((steps.count, GraphFuzzerTemplateDraw.ProbePath(
 					name: ([root] + steps.map(\.label) + [read.label]).joined(separator: " "),
 					expression: "{ () -> String in " + statements.joined(separator: "; ") + " }()",
-					expected: "node\(nearest).\(read.label)",
+					expected: "node\(nearest).\(declaredLabel)",
 				)))
 				guard probes.count <= maximumProbeCount else {
 					throw GraphFuzzerNearestDeclarationProbes.TooManyPathsError(probeCount: probes.count, maximumProbeCount: maximumProbeCount)
@@ -247,25 +296,36 @@ enum GraphFuzzerLoopOwnerAgainDraw {
 		let property: GraphFuzzerNearestDeclarationProbes.Property
 		let attribute: String
 		let spelling: String
+		/// The step a probe takes from the holder to the built instance, in the property's wrapper.
+		let step: String
 	}
 
 	/// Each type of `draw` with its properties, in declaration order.
 	static func properties(of draw: Draw) -> [(type: String, members: [DrawnProperty])] {
 		let prefix = draw.typePrefix
-		let builder = draw.isSendable ? "SendableInstantiator" : "Instantiator"
-		func property(_ kind: GraphFuzzerNearestDeclarationProbes.Property.Kind, _ label: String, _ type: String, builds: Bool) -> DrawnProperty {
-			DrawnProperty(
-				property: .init(label: label, type: prefix + type, kind: kind, form: builds ? .instantiator : .value),
-				attribute: kind == .instantiated ? "@Instantiated" : "@Received",
-				spelling: builds ? "\(builder)<\(prefix)\(type)>" : prefix + type,
+		let loopWrapper = draw.loopWrapper
+		func property(_ kind: GraphFuzzerNearestDeclarationProbes.Property.Kind, _ name: String, _ type: String, wrapper: GraphFuzzerTemplateDraw.Wrapper? = nil, attribute: String? = nil) -> DrawnProperty {
+			let heldBy = wrapper ?? .value
+			let attributeText = attribute ?? (kind == .instantiated ? heldBy.attribute(building: prefix + type) : "@Received")
+			return DrawnProperty(
+				property: .init(label: heldBy.label(of: name), type: prefix + type, kind: kind, form: heldBy == .value ? .value : .instantiator),
+				attribute: attributeText,
+				spelling: heldBy.spelling(of: prefix + type),
+				step: heldBy.step(to: name),
 			)
 		}
 		func ordered(_ members: [DrawnProperty], reversed isReversed: Bool) -> [DrawnProperty] {
 			isReversed ? members.reversed() : members
 		}
-		let builtValue = property(.instantiated, "againValue", "Value", builds: false)
-		let receivedValue = property(.received, "againValue", "Value", builds: false)
-		let rootMembers = [property(.instantiated, "againOwner", "Owner", builds: false)] + (draw.valueSource == .memberAndRoot ? [builtValue] : [])
+		let builtValue = property(.instantiated, "againValue", "Value")
+		let onlyIfAvailableText = draw.receivesOnlyIfAvailable ? ", onlyIfAvailable: true" : ""
+		func receive(_ label: String, attribute: String) -> DrawnProperty {
+			let value = property(.received, label, "Value", attribute: attribute)
+			return DrawnProperty(property: value.property, attribute: value.attribute, spelling: value.spelling + (draw.receivesOnlyIfAvailable ? "?" : ""), step: value.step)
+		}
+		let receivedValue = receive("againValue", attribute: draw.receivesOnlyIfAvailable ? "@Received(onlyIfAvailable: true)" : "@Received")
+		let matesValue = draw.matesValueRenamed ? receive("renamedAgainValue", attribute: "@Received(fulfilledByDependencyNamed: \"againValue\", ofType: \(prefix)Value.self\(onlyIfAvailableText))") : receivedValue
+		let rootMembers = [property(.instantiated, "againOwner", "Owner", wrapper: draw.rootOwnerWrapper)] + (draw.valueSource == .memberAndRoot ? [builtValue] : [])
 		let ownersValue: [DrawnProperty] = switch draw.valueSource {
 		case .memberAndRoot:
 			draw.ownerReceivesValue ? [receivedValue] : []
@@ -275,17 +335,17 @@ enum GraphFuzzerLoopOwnerAgainDraw {
 		return [
 			("Root", ordered(rootMembers, reversed: draw.rootReversed)),
 			("Owner", ordered([
-				property(.instantiated, "againMemberBuilder", "Member", builds: true),
-				property(.instantiated, "againMateBuilder", "Mate", builds: true),
+				property(.instantiated, "againMember", "Member", wrapper: loopWrapper),
+				property(.instantiated, "againMate", "Mate", wrapper: loopWrapper),
 			] + ownersValue, reversed: draw.ownerReversed)),
 			("Member", ordered([
-				property(.received, "againMateBuilder", "Mate", builds: true),
+				property(.received, "againMate", "Mate", wrapper: loopWrapper),
 				draw.valueSource == .memberAndRoot ? builtValue : receivedValue,
-				property(.instantiated, "againOwnerBuilder", "Owner", builds: true),
+				property(.instantiated, "againOwner", "Owner", wrapper: draw.memberOwnerWrapper),
 			], reversed: draw.memberReversed)),
 			("Mate", ordered([
-				property(.received, "againMemberBuilder", "Member", builds: true),
-				receivedValue,
+				property(.received, "againMember", "Member", wrapper: loopWrapper),
+				matesValue,
 			], reversed: draw.mateReversed)),
 			("Value", []),
 		]
