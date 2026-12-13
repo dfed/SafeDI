@@ -51,8 +51,9 @@ import Testing
 ///   `Folder` is held by value or through an `Instantiator` (`rootHoldsFolderThroughInstantiator`), and the loop runs
 ///   through `Page` now and then (`loopThroughPage`).
 /// - Required, optional and only if available: drawn. `Editor` receives `noteBuilder` required or only if available
-///   (`editorReceivesNoteOnlyIfAvailable`), and `Note` takes a default-valued `stamp` now and then (`noteTakesStamp`),
-///   which makes the root hand its loop a struct of the members' fields.
+///   (`editorReceivesNoteOnlyIfAvailable`); `Note` and `Page` receive `editorBuilder`, the field the fix reads, required or
+///   only if available (`noteReceivesEditorOnlyIfAvailable`); and `Note` takes a default-valued `stamp` now and then
+///   (`noteTakesStamp`), which makes the root hand its loop a struct of the members' fields.
 /// - The wrapper the loop holds: drawn for `Instantiator`, `SendableInstantiator`, `ErasedInstantiator` and
 ///   `SendableErasedInstantiator` (`Wrapper`), whose loops take the plain and the `Sendable` struct.
 /// - What the receiver holds: `Editor` and `Page` hold the builder itself (`Instantiator<Note>`, `Instantiator<Editor>`),
@@ -62,7 +63,7 @@ import Testing
 /// - Module boundary: drawn. `SpellChecker` is in the feature module in half the graphs (`spellCheckerInFeatureModule`),
 ///   so the mock reads a configuration of another module's type, and of its own module's in the rest. The loop's types
 ///   are in the feature module now and then (`loopInFeatureModule`), so the app module's mock rebinds a loop of another
-///   module's types.
+///   module's types, and `Folder`, the level that hides `mock()`'s overrides, is too (`folderInFeatureModule`).
 /// - Integrations: both are drawn, `.moduleInfo` as Bazel and Tuist run the tool in half the graphs and
 ///   `.swiftPackagePlugin` in the rest (`integration`); the fix's smallest graph is compared whole under each.
 /// - The fixed shape's neighbouring cases: a level whose configuration has the field itself (`folderBuildsEditor`), the
@@ -89,8 +90,9 @@ import Testing
 ///   above; `Editor` builds `spellChecker` by value only, the configuration the overrides hold.
 /// - A required receive of `Instantiator<Note>?` where `Note` builds `noteBuilder` by value: an unsupported shape ("Unsupported
 ///   shapes get no test or draw", `test-design.md`), which 2.4.5 rejects.
-/// - Production: the fix is in mock code only; the shape's production code is shown unchanged by the hand-back's
-///   `values:` line, whose kit run compares every production probe with 2.4.5 in both modes on the head.
+/// - Production: the fix is in mock code only. The fix graph's whole output, `Root`'s production initializer with it, is
+///   compared by `SafeDIToolGraphFuzzerLoopOwnOverridesDrawTests.generate_writesTheFixedCode_whenBazelRunsTheTool`, which
+///   fails if the production code changes.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerLoopOwnOverridesOracle`).
@@ -172,6 +174,11 @@ enum GraphFuzzerLoopOwnOverridesDraw {
 		/// Whether the loop's types (`Note`, `Editor`, `Page`) are declared in the feature module, beneath the app module's
 		/// `Root` and `Folder`.
 		let loopInFeatureModule: Bool
+		/// Whether `Folder`, the level whose function takes its own overrides, is declared in the feature module too (always
+		/// with the loop's types, which it builds).
+		let folderInFeatureModule: Bool
+		/// Whether `Note` and `Page` receive `editorBuilder` only if available, as an optional.
+		let noteReceivesEditorOnlyIfAvailable: Bool
 		/// Which of the six orders `Root` declares its three properties in.
 		let rootOrder: Int
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
@@ -215,7 +222,9 @@ enum GraphFuzzerLoopOwnOverridesDraw {
 		let integration: MultiModuleIntegration = random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin
 		// Drawn last, so that the fields above stay what earlier seeds drew.
 		let wrapper = random.percentChance(30) ? unerasedWrapper.erased : unerasedWrapper
-		let loopInFeatureModule = random.percentChance(30)
+		let folderInFeatureModule = random.percentChance(35)
+		let loopInFeatureModule = random.percentChance(30) || folderInFeatureModule
+		let noteReceivesEditorOnlyIfAvailable = random.percentChance(30)
 		return Draw(
 			seed: seed,
 			wrapper: wrapper,
@@ -227,6 +236,8 @@ enum GraphFuzzerLoopOwnOverridesDraw {
 			folderBuildsEditor: folderBuildsEditor,
 			spellCheckerInFeatureModule: spellCheckerInFeatureModule || loopInFeatureModule,
 			loopInFeatureModule: loopInFeatureModule,
+			folderInFeatureModule: folderInFeatureModule,
+			noteReceivesEditorOnlyIfAvailable: noteReceivesEditorOnlyIfAvailable,
 			rootOrder: rootOrder,
 			integration: integration,
 		)
@@ -248,14 +259,21 @@ enum GraphFuzzerLoopOwnOverridesDraw {
 		}
 		let noteBuilder = Member(attribute: wrapper.instantiatedAttribute(of: "\(prefix)Note"), label: "noteBuilder", type: wrapper.spelling(of: "\(prefix)Note"))
 		let editorBuilder = Member(attribute: wrapper.instantiatedAttribute(of: "\(prefix)Editor"), label: "editorBuilder", type: wrapper.spelling(of: "\(prefix)Editor"))
-		let receivedEditorBuilder = Member(attribute: "@Received", label: "editorBuilder", type: wrapper.spelling(of: "\(prefix)Editor"))
+		let receivedEditorBuilder = draw.noteReceivesEditorOnlyIfAvailable
+			? Member(attribute: "@Received(onlyIfAvailable: true)", label: "editorBuilder", type: wrapper.spelling(of: "\(prefix)Editor") + "?")
+			: Member(attribute: "@Received", label: "editorBuilder", type: wrapper.spelling(of: "\(prefix)Editor"))
 		let folder = draw.rootHoldsFolderThroughInstantiator
 			? Member(attribute: "@Instantiated", label: "folderBuilder", type: "Instantiator<\(prefix)Folder>")
 			: Member(attribute: "@Instantiated", label: "folder", type: "\(prefix)Folder")
 		let rootMembers = [noteBuilder, editorBuilder, folder]
 		let orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
 		app += "\n" + declaration(of: "Root", prefix: prefix, members: orders[draw.rootOrder].map { rootMembers[$0] }, macro: "@Instantiable(isRoot: true, generateMock: true)")
-		app += "\n" + declaration(of: "Folder", prefix: prefix, members: [noteBuilder] + (draw.folderBuildsEditor ? [editorBuilder] : []), conformances: sendable)
+		let folderDeclaration = "\n" + declaration(of: "Folder", prefix: prefix, members: [noteBuilder] + (draw.folderBuildsEditor ? [editorBuilder] : []), conformances: sendable)
+		if draw.folderInFeatureModule {
+			feature += folderDeclaration
+		} else {
+			app += folderDeclaration
+		}
 		let noteLoop = draw.loopThroughPage
 			? Member(attribute: wrapper.instantiatedAttribute(of: "\(prefix)Page"), label: "pageBuilder", type: wrapper.spelling(of: "\(prefix)Page"))
 			: noteBuilder
@@ -279,7 +297,7 @@ enum GraphFuzzerLoopOwnOverridesDraw {
 	}
 
 	/// The probes of `draw`'s graph: each calls `Root.mock` with `editorBuilder`'s `spellChecker` overridden to return one
-	/// `marker`, binds the instances on its path from the mock as `n<index>`, and names whether the `Editor` it reaches holds
+	/// `marker`, binds the instances on its path from the mock as `instance<index>`, and names whether the `Editor` it reaches holds
 	/// the marker.
 	static func probePaths(of draw: Draw) -> [ProbePath] {
 		let prefix = draw.typePrefix
@@ -287,24 +305,25 @@ enum GraphFuzzerLoopOwnOverridesDraw {
 		let lap = draw.loopThroughPage ? [".pageBuilder.instantiate()", ".noteBuilder.instantiate()"] : [".noteBuilder.instantiate()"]
 		let beneathFolder = draw.folderBuildsEditor ? "fresh" : "override"
 		let editorsNote = draw.editorReceivesNoteOnlyIfAvailable ? ".noteBuilder?.instantiate()" : ".noteBuilder.instantiate()"
+		let notesEditor = draw.noteReceivesEditorOnlyIfAvailable ? ".editorBuilder?.instantiate()" : ".editorBuilder.instantiate()"
 		func probe(_ name: String, _ steps: [String], expected: String) -> ProbePath {
 			var statements = [
 				"let marker = \(prefix)SpellChecker()",
-				"let n0 = \(prefix)Root.mock(safeDIOverrides: .init(editorBuilder: .init(spellChecker: { marker })))",
+				"let instance0 = \(prefix)Root.mock(safeDIOverrides: .init(editorBuilder: .init(spellChecker: { marker })))",
 			]
 			for (index, step) in steps.enumerated() {
-				statements.append(step.contains("?") ? "guard let n\(index + 1) = n\(index)\(step) else { return \"nil\" }" : "let n\(index + 1) = n\(index)\(step)")
+				statements.append(step.contains("?") ? "guard let instance\(index + 1) = instance\(index)\(step) else { return \"nil\" }" : "let instance\(index + 1) = instance\(index)\(step)")
 			}
-			statements.append("return n\(steps.count).spellChecker === marker ? \"override\" : \"fresh\"")
+			statements.append("return instance\(steps.count).spellChecker === marker ? \"override\" : \"fresh\"")
 			return ProbePath(name: name, expression: "{ () -> String in " + statements.joined(separator: "; ") + " }()", expected: expected)
 		}
 		return [
 			probe("Root editorBuilder", [".editorBuilder.instantiate()"], expected: "override"),
-			probe("Root noteBuilder editorBuilder", [".noteBuilder.instantiate()", ".editorBuilder.instantiate()"], expected: "override"),
-			probe("Root noteBuilder lap editorBuilder", [".noteBuilder.instantiate()"] + lap + [".editorBuilder.instantiate()"], expected: "override"),
-			probe("Root \(draw.folderLabel) noteBuilder editorBuilder", [folderStep, ".noteBuilder.instantiate()", ".editorBuilder.instantiate()"], expected: beneathFolder),
-			probe("Root \(draw.folderLabel) noteBuilder lap editorBuilder", [folderStep, ".noteBuilder.instantiate()"] + lap + [".editorBuilder.instantiate()"], expected: beneathFolder),
-			probe("Root editorBuilder noteBuilder editorBuilder", [".editorBuilder.instantiate()", editorsNote, ".editorBuilder.instantiate()"], expected: "override"),
+			probe("Root noteBuilder editorBuilder", [".noteBuilder.instantiate()", notesEditor], expected: "override"),
+			probe("Root noteBuilder lap editorBuilder", [".noteBuilder.instantiate()"] + lap + [notesEditor], expected: "override"),
+			probe("Root \(draw.folderLabel) noteBuilder editorBuilder", [folderStep, ".noteBuilder.instantiate()", notesEditor], expected: beneathFolder),
+			probe("Root \(draw.folderLabel) noteBuilder lap editorBuilder", [folderStep, ".noteBuilder.instantiate()"] + lap + [notesEditor], expected: beneathFolder),
+			probe("Root editorBuilder noteBuilder editorBuilder", [".editorBuilder.instantiate()", editorsNote, notesEditor], expected: "override"),
 		]
 	}
 

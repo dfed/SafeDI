@@ -70,6 +70,14 @@ struct SafeDIToolGraphFuzzerLoopOwnOverridesDrawTests {
 		for loopInFeatureModule in [false, true] {
 			#expect(draws.contains { $0.loopInFeatureModule == loopInFeatureModule && $0.isTheFixShape }, "loop in feature module \(loopInFeatureModule)")
 		}
+		// `Folder`, the level that hides `mock()`'s overrides, in the feature module and in the app module.
+		for folderInFeatureModule in [false, true] {
+			#expect(draws.contains { $0.folderInFeatureModule == folderInFeatureModule && $0.isTheFixShape }, "folder in feature module \(folderInFeatureModule)")
+		}
+		// `Note` and `Page` receiving `editorBuilder`, the field the fix reads, required and only if available.
+		for onlyIfAvailable in [false, true] {
+			#expect(draws.contains { $0.noteReceivesEditorOnlyIfAvailable == onlyIfAvailable && $0.isTheFixShape }, "note receives editor only if available \(onlyIfAvailable)")
+		}
 		for integration in MultiModuleIntegration.allCases {
 			#expect(draws.contains { $0.integration == integration }, "integration \(integration)")
 		}
@@ -100,6 +108,7 @@ struct SafeDIToolGraphFuzzerLoopOwnOverridesDrawTests {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_inTheFloorsSeeds() async throws {
 		let outcomes = try await Self.floorOutcomes.value
+		try #require(outcomes.count == Int(Self.floorSeedCount))
 		for (seed, outcome) in zip(UInt64(0)..<Self.floorSeedCount, outcomes) {
 			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
 		}
@@ -124,6 +133,7 @@ struct SafeDIToolGraphFuzzerLoopOwnOverridesDrawTests {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_forTheSeedsThatReFindTheFix() async throws {
 		let outcomes = try await GraphFuzzerLoopOwnOverridesOracle.outcomes(of: Self.reFindingSeeds.map(GraphFuzzerLoopOwnOverridesDraw.draw(seed:)))
+		try #require(outcomes.count == Self.reFindingSeeds.count)
 		for (seed, outcome) in zip(Self.reFindingSeeds, outcomes) {
 			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
 		}
@@ -1218,8 +1228,9 @@ struct SafeDIToolGraphFuzzerLoopOwnOverridesDrawTests {
 	private static let judgedSeedFloor = 10
 	/// The seeds that fail with the fix reverted and pass with it (`outcomes_pass_forTheSeedsThatReFindTheFix`). With the
 	/// fix reverted, 9 of the floor's 16 seeds' mocks do not compile (1, 2, 6, 7, 8, 9, 12, 13 and 15), each with "value of
-	/// type 'S<seed>_Folder.SafeDIMockConfiguration' has no member 'editorBuilder'"; of these, 1 and 2 hold an `Instantiator`
-	/// loop in the app module, 6 an `ErasedInstantiator` loop, and 9 a loop in the feature module.
+	/// type 'S<seed>_Folder.SafeDIMockConfiguration' has no member 'editorBuilder'"; of these, 1 holds an `Instantiator` loop in
+	/// the feature module, 2 one in the app module whose `Note` receives `editorBuilder` only if available, 6 an
+	/// `ErasedInstantiator` loop, and 9 a loop and its `Folder` in the feature module.
 	private static let reFindingSeeds: [UInt64] = [1, 2, 6, 9]
 	/// A seed the tool generates as Bazel does (`.moduleInfo`), one file per module, so that the checks that the compile can
 	/// fail add their declaration to each module once.
