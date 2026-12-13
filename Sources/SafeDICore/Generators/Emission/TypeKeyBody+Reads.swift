@@ -274,74 +274,75 @@ extension TypeKeyLayout {
 			// of its label of another type (`receiveIsHidden` with `rootBindsEveryReceive`, in the hidden-receive validation
 			// of `validatePropertiesAreFulfillable`).
 			return (skeleton.reads, Set(skeleton.reads))
-		}
-		var seen = Set<String>()
-		var list = [String]()
-		var labelsReadAsValues = Set<String>()
-		var variantCallSiteReads = [(label: String, readsValue: Bool)]()
-		func add(_ label: String, readByAliasAt aliasIndex: Int? = nil, readsValue: Bool) {
-			guard !bodyAnswers(label, inBody: body, readByAliasAt: aliasIndex) else { return }
-			if seen.insert(label).inserted {
-				list.append(label)
-			}
-			if readsValue {
-				labelsReadAsValues.insert(label)
-			}
-		}
-		func addRead(_ read: PlaceRead) {
-			add(read.label, readsValue: read.source != .nil)
-		}
-		func addReads(of view: Int) {
-			for label in reads[view] {
-				add(label, readsValue: valueReads[view].contains(label))
-			}
-		}
-		for argument in bodies[body].record?.constructionReads ?? [] {
-			addRead(argument)
-		}
-		for (index, statement) in bodies[body].statements.enumerated() {
-			switch statement {
-			case let .built(child):
-				// A place that declares only its function makes no call of it: what its function takes as cycle parameters, the
-				// functions that call it pass.
-				for label in reads[child] where bodies[child].record?.declaresOnlyItsFunction != true || !bodies[child].cycleParameterLabels.contains(label) {
-					add(label, readsValue: valueReads[child].contains(label))
+		} else {
+			var seen = Set<String>()
+			var list = [String]()
+			var labelsReadAsValues = Set<String>()
+			var variantCallSiteReads = [(label: String, readsValue: Bool)]()
+			func add(_ label: String, readByAliasAt aliasIndex: Int? = nil, readsValue: Bool) {
+				guard !bodyAnswers(label, inBody: body, readByAliasAt: aliasIndex) else { return }
+				if seen.insert(label).inserted {
+					list.append(label)
 				}
-				callSiteReads(ofCallOf: child, at: index, inBody: body).forEach(addRead)
-			case let .inline(record):
-				record.constructionReads.forEach(addRead)
-			case let .closer(record, target):
-				if record.targetVariant == nil {
-					record.callSiteReads.forEach(addRead)
-					addReads(of: target)
-				} else {
-					// A call of a variant of the per-type plan stands where today's tree builds the child or closes the cycle;
-					// it reads what the variant's body reads, in the body's order, as a built child does. A call of the body's
-					// own variant reads nothing new, and what the calls pass comes after every read of the body, so that a
-					// function takes its parameters in the order today's walk of its body first meets them
-					// (`inOrderTheBodyFirstReceives`) rather than in the order a call's arguments settled on a pass before.
-					if target != body {
-						addReads(of: target)
+				if readsValue {
+					labelsReadAsValues.insert(label)
+				}
+			}
+			func addRead(_ read: PlaceRead) {
+				add(read.label, readsValue: read.source != .nil)
+			}
+			func addReads(of view: Int) {
+				for label in reads[view] {
+					add(label, readsValue: valueReads[view].contains(label))
+				}
+			}
+			for argument in bodies[body].record?.constructionReads ?? [] {
+				addRead(argument)
+			}
+			for (index, statement) in bodies[body].statements.enumerated() {
+				switch statement {
+				case let .built(child):
+					// A place that declares only its function makes no call of it: what its function takes as cycle parameters, the
+					// functions that call it pass.
+					for label in reads[child] where bodies[child].record?.declaresOnlyItsFunction != true || !bodies[child].cycleParameterLabels.contains(label) {
+						add(label, readsValue: valueReads[child].contains(label))
 					}
-					// A cycle argument is read only where the variant called reads its parameter: the reads start empty and
-					// settle on the least set, so a label the members of a loop only hand one another, which no statement of
-					// theirs reads, is no parameter of theirs (a seam's run struct bound between the loop's places).
-					variantCallSiteReads += record.cycleArguments.filter { reads[target].contains($0.argumentLabel) }.map { (label: $0.label, readsValue: $0.source != .nil) }
-					variantCallSiteReads += record.passedArguments.flatMap(\.value.reads).map { (label: $0.label, readsValue: $0.source != .nil) }
+					callSiteReads(ofCallOf: child, at: index, inBody: body).forEach(addRead)
+				case let .inline(record):
+					record.constructionReads.forEach(addRead)
+				case let .closer(record, target):
+					if record.targetVariant == nil {
+						record.callSiteReads.forEach(addRead)
+						addReads(of: target)
+					} else {
+						// A call of a variant of the per-type plan stands where today's tree builds the child or closes the cycle;
+						// it reads what the variant's body reads, in the body's order, as a built child does. A call of the body's
+						// own variant reads nothing new, and what the calls pass comes after every read of the body, so that a
+						// function takes its parameters in the order today's walk of its body first meets them
+						// (`inOrderTheBodyFirstReceives`) rather than in the order a call's arguments settled on a pass before.
+						if target != body {
+							addReads(of: target)
+						}
+						// A cycle argument is read only where the variant called reads its parameter: the reads start empty and
+						// settle on the least set, so a label the members of a loop only hand one another, which no statement of
+						// theirs reads, is no parameter of theirs (a seam's run struct bound between the loop's places).
+						variantCallSiteReads += record.cycleArguments.filter { reads[target].contains($0.argumentLabel) }.map { (label: $0.label, readsValue: $0.source != .nil) }
+						variantCallSiteReads += record.passedArguments.flatMap(\.value.reads).map { (label: $0.label, readsValue: $0.source != .nil) }
+					}
+				case let .alias(record):
+					if let fulfillingProperty = record.fulfillingProperty {
+						add(fulfillingProperty.label, readByAliasAt: index, readsValue: true)
+					}
+					record.listedReads.forEach { add($0.label, readByAliasAt: index, readsValue: $0.source != .nil) }
+				case let .function(record, function):
+					addReads(of: function)
+					record.listedReads.forEach(addRead)
 				}
-			case let .alias(record):
-				if let fulfillingProperty = record.fulfillingProperty {
-					add(fulfillingProperty.label, readByAliasAt: index, readsValue: true)
-				}
-				record.listedReads.forEach { add($0.label, readByAliasAt: index, readsValue: $0.source != .nil) }
-			case let .function(record, function):
-				addReads(of: function)
-				record.listedReads.forEach(addRead)
 			}
+			variantCallSiteReads.forEach { add($0.label, readsValue: $0.readsValue) }
+			let forwardedLabels = bodies[body].forwardedLabels
+			return (list.filter { !forwardedLabels.contains($0) }, labelsReadAsValues.subtracting(forwardedLabels))
 		}
-		variantCallSiteReads.forEach { add($0.label, readsValue: $0.readsValue) }
-		let forwardedLabels = bodies[body].forwardedLabels
-		return (list.filter { !forwardedLabels.contains($0) }, labelsReadAsValues.subtracting(forwardedLabels))
 	}
 
 	/// Where the reads `readsOfBody` lists escape `body`: a label a rename reads before a binding of it keeps the value
