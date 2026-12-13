@@ -50,6 +50,21 @@ import Testing
 /// - A plain (not `Sendable`) cycle around the call: its places are not `Sendable`, so its closure keeps the plain form;
 ///   such a cycle building a `SendableInstantiator<Badge>` fails on the line in left-out configurations, a queue row of
 ///   its own.
+/// - Declaration order: `Root` is always declared before `Panel`, in one file per module. Nothing the generator writes or
+///   accepts may follow declaration order (CLAUDE.md, "Determinism"), the base corpus's renaming oracles check that for
+///   every shape, and the fix reads no order: it reads whether the function that builds the call is handed `Sendable`
+///   places. Inside `Panel`'s own tree the call is its only child, so there is no second position to order.
+/// - `Badge` reached under two parents (`Root` also building it, or two cycle members each building it): the closure's
+///   form follows the function that builds each call alone, so each parent's call is the cell drawn here or the plain
+///   one the line already gets right; the reader's graphs g14, g15, g16 and g17 (`lanes/laneB/readerB4/`) built both and
+///   equal 2.4.5.
+/// - `Badge` as `Panel`'s own property versus a property of the tree above `Panel` (received): a received `Badge` is not
+///   built in `Panel`'s function, so no call there takes the closure (the received cell above).
+/// - Spellings of the property's type: a closure, a `@Sendable` closure, an optional closure and a tuple name no
+///   `@Instantiable` type, so no public mock call builds them. `any P` (`fulfilledByType:`), a nested type, a generic
+///   argument and a typealias change only the type the override closure returns, as `publicMockCallOverrideType` spells it
+///   for the line; the fix adds `@Sendable` around that spelling and changes nothing inside it, so a spelling the line
+///   gets right stays right. Only a plain class is drawn.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerSendableLoopPublicCallOracle`).
