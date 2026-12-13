@@ -674,7 +674,10 @@ extension ScopeGenerator {
 		let passedUpBuilderLabels = Set(signature.passedUpBuilders.map(\.label))
 		let builderNamesApart = signature.passedUpBuilders.map { (label: $0.label, internalName: $0.internalName) }
 			+ signature.seamMockBuilders.filter { !passedUpBuilderLabels.contains($0.label) }.map { (label: $0.label, internalName: $0.internalName) }
-		var bindingLines = builderNamesApart
+		// A loop of builders that reads a field of `mock()`'s own overrides where a level's parameter hides `safeDIOverrides`
+		// reads it through a name `mock()` binds first (`NodeRecords.readsMockOwnOverridesApart`).
+		var bindingLines = layout.readsMockOwnOverridesApart ? ["\(bodyIndent)let \(ReservedName.mockOwnOverridesName) = \(ReservedName.mockOverridesParameterName)"] : []
+		bindingLines += builderNamesApart
 			.filter { $0.internalName != $0.label }
 			.enumerated()
 			.sorted { ($0.element.label, $0.offset) < ($1.element.label, $1.offset) }

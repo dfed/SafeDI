@@ -839,6 +839,13 @@ struct NodeRecords: Sendable {
 			}
 		}
 		markOptionalHomes()
+		// A loop's level whose own function is handed its configuration as `safeDIOverrides` hides `mock()`'s own there
+		// (`MockLoopLevels.levelsHidingMockOverrides`).
+		let loopLevels = madeMockLoopLevels.loopLevelsByMember.values.reduce(into: Set<DeclarationID>()) { $0.formUnion($1) }
+			.union(madeMockLoopLevels.levelsHandingRootFieldByMember.values.joined())
+		for level in loopLevels where level != world.rootDeclaration && Self.mockOverridesOfChildrenHideMockOwn(of: level, in: world, slots: enteredSlots) {
+			madeMockLoopLevels.levelsHidingMockOverrides.insert(level)
+		}
 		// Held as a constant once made: the bodies and places below hand it to a function at every place, and a variable
 		// they capture is copied out of its box for each such call.
 		let mockLoopLevels = madeMockLoopLevels
@@ -4149,7 +4156,15 @@ struct NodeRecords: Sendable {
 		declarationByVariant = (0..<Int32(world.variantCount)).map(world.declaration(of:))
 		self.onlyIfAvailableAnswers = onlyIfAvailableAnswers
 		membersReadingNoLevel = membersTakingNoLevel.isEmpty ? Self.membersReadingNoLevel(records: records, in: world, levels: mockLoopLevels) : []
+		readsMockOwnOverridesApart = !mockLoopLevels.levelsHidingMockOverrides.isEmpty
+			&& Self.codeReads(localNamed: ReservedName.mockOwnOverridesName, in: rootBody + self.cycleVariants.map { .place(PlacePlan(code: .empty, record: .built($0.record))) })
 	}
+
+	/// Whether a record of the mock root's body, or of a function the body declares, reads `mock()`'s own overrides through
+	/// the name `mock()` binds them under (`ReservedName.mockOwnOverridesName`), which `mock()` then binds as its first
+	/// statement: a loop's level of another type hides `safeDIOverrides` where it places a member of the loop
+	/// (`MockLoopLevels.levelsHidingMockOverrides`).
+	let readsMockOwnOverridesApart: Bool
 
 	/// The members of a mock's loops of builders taking their level (`MockLoopLevels.takingLevel`) whose every function
 	/// `records` makes takes the level and reads none of it (`functionReads(passedArgumentNamed:of:)`).

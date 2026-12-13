@@ -73,6 +73,11 @@ public enum ReservedName: Hashable, Sendable {
 	/// The name of the parameter through which a generated `mock()` takes its overrides. Callers of a generated
 	/// `mock()` spell it, so it never changes.
 	public static let mockOverridesParameterName = "safeDIOverrides"
+	/// The name `mock()` binds its own overrides under, as its first statement, where a loop of builders reads a field of
+	/// them in a function whose own `safeDIOverrides` parameter hides `mock()`'s (`MockLoopLevels.levelsHidingMockOverrides`).
+	/// No generated function takes it: a builder function is `__safeDI_<label>`, and the macro rejects the label
+	/// `safeDIOverrides`.
+	static let mockOwnOverridesName = "\(builderFunctionNamePrefix)\(mockOverridesParameterName)"
 	/// The name of the `static func` a mocked type's extension declares that builds the type as every `mock()` of its
 	/// module builds it, which each of those mocks calls (`MockHomes`): its home.
 	static let mockBuilderFunctionName = "__safeDI_mockBuilder"
