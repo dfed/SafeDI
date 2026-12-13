@@ -23,6 +23,8 @@
 /// by the functions from it up to that one, that one included. It is built once from the walk's parents, before any
 /// call's arguments are found, and every call that asks reads it: each function is climbed once per kind, extending the
 /// answer of the function above it, and a function no cycle variant's function holds asks no parameters at all.
+/// It holds, for each of the two kinds, one function and one set of labels per variant of the world, and lives as long as
+/// the world's records are made: a local of `NodeRecords.init(walking:…)`, dropped when it returns.
 struct ClimbsToCycleFunction {
 	/// Climbs every function of a world whose walk gave each function `walkParent`, `-1` above the root.
 	/// - Parameters:
