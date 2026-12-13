@@ -63,8 +63,8 @@ struct SafeDIToolGraphFuzzerSmallRandomDrawTests {
 
 	@Test
 	func modules_spellTheGraphAsSwift_forAPinnedSeed() {
-		let modules = GraphFuzzerSmallRandomDraw.modules(of: GraphFuzzerSmallRandomDraw.draw(seed: Self.redeclaredBuilderSeed))
-		#expect(modules.map(\.swiftFileContentByFilePath) == [["Graph.swift": Self.redeclaredBuilderSource]])
+		let modules = GraphFuzzerSmallRandomDraw.modules(of: GraphFuzzerSmallRandomDraw.draw(seed: Self.pinnedCycleSeed))
+		#expect(modules.map(\.swiftFileContentByFilePath) == [["Graph.swift": Self.pinnedCycleSource]])
 	}
 
 	@Test
@@ -109,16 +109,13 @@ struct SafeDIToolGraphFuzzerSmallRandomDrawTests {
 	/// `outcome_failsOnlyAsKnownIssues_forTheOracleBatch` where the batch holds it, so the entry goes with the fix.
 	static let knownIssues: [UInt64: GraphFuzzerSmallRandomOracle.Outcome] = [
 		// `Two`'s mock declares one builder function of the hole twice, in a cycle of instantiators through a type that
-		// holds the hole (44364 draws rand seed 357's graph); 2.4.5 compiles both graphs.
+		// holds the hole; 2.4.5 compiles each graph.
 		138: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:244:17: error: invalid redeclaration of '__safeDI_engineBuilder_b_make'"),
 		149: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:259:17: error: invalid redeclaration of '__safeDI_engineBuilder_b_make'"),
 		163: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:232:17: error: invalid redeclaration of '__safeDI_engineBuilder_a_make'"),
 		191: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:252:17: error: invalid redeclaration of '__safeDI_engineBuilder_b_make'"),
-		// `Two`'s mock passes an argument to a builder function of the hole that takes none, where `A` holds the hole and
-		// builds `B`, which builds `A` again; 2.4.5 compiles the graph.
-		// Node records cannot lay `Two`'s mock out, where 2.4.5 generates it: 13728 draws rand seed 1496's graph (a variant
-		// reads a label it takes no parameter of), 44216 rand seed 877's (a statement is not spelled); the refusals of
-		// the first 200 seeds are not told apart by step.
+		// Node records cannot lay `Two`'s mock out, where 2.4.5 generates it; the refusals of the first 200 seeds are not
+		// told apart by step.
 		19: notLaidOut(atLine: 31),
 		34: notLaidOut(atLine: 53),
 		43: notLaidOut(atLine: 44),
@@ -143,12 +140,12 @@ struct SafeDIToolGraphFuzzerSmallRandomDrawTests {
 	// MARK: Private
 
 	private static let floorSeedCount: UInt64 = 200
-	/// 80% of the 200 2.4.5 accepts, every one of them; the tool accepts 181 today.
+	/// 80% of the 200 2.4.5 accepts, every one of them; the tool accepts 186 today.
 	private static let acceptedSeedFloor = 160
 	private static let oracleBatchSize: UInt64 = 16
 
-	/// The seeds the oracle batch runs beside its first seeds, one for each way the line fails today, with the graph each
-	/// draws.
+	/// The seeds the oracle batch runs beside its first seeds, each a cycle of instantiators through the one type that holds
+	/// the hole, whose places carry its builder, with the graph each draws.
 	private static let pinnedSpecs: [(seed: UInt64, spec: String)] = [
 		(26, "A: c=I:C, b=I:B\nB: c=I:C, a=I:A\nC: engine=H:Engine, b=I:B, a=I:A\nroot Two: b=I:B, c=I:C"),
 		(13_728, "A: b=I:B, two=I:Two\nB: engine=H:Engine\nroot Two: a=I:A, b=I:B, two=I:Two"),
@@ -157,9 +154,9 @@ struct SafeDIToolGraphFuzzerSmallRandomDrawTests {
 		(152_928, "A: engine=H:Engine, b=I:B\nB: a=I:A\nroot Two: b=I:B, a=I:A, two=I:Two"),
 	]
 
-	/// The seed that draws rand seed 357's graph, whose mock declares one builder function twice.
-	private static let redeclaredBuilderSeed: UInt64 = 44_364
-	private static let redeclaredBuilderSource = """
+	/// A pinned seed, whose graph is a cycle of instantiators through the one type that holds the hole.
+	private static let pinnedCycleSeed: UInt64 = 44_364
+	private static let pinnedCycleSource = """
 	import SafeDI
 
 	public final class Engine {
