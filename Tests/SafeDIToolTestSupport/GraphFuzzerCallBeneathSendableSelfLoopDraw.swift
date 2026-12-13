@@ -44,6 +44,24 @@ import Testing
 /// - Erased and lazy wrappers of `LapBadge` and of the loop: each reaches the same call function and the same entered
 ///   configuration as the instantiator of the same `Sendable` form, which the draw holds.
 /// - A production root: the defect is in mock code alone, and production code of this shape builds no configuration.
+/// - The call inside a fill beneath the loop: `LapBadge` declares no hole, so nothing fills it; a call made inside another
+///   public mock's fill is the fills' own cause (queue row 96-2, a hole of a call inside a fill is not carried up), which
+///   fails on the line and with this fix alike, and waits on the fills' owner.
+/// - The call beneath a type between `LapPanel` and it, inside the loop (`Row` building `LapBadge`): the line and this fix
+///   both fail it while 2.4.5 compiles it, a cause of its own (queue rows r141f-r25 and r141f-r12, found by this fix's
+///   reader); drawing it would only add known issues this fix does not touch.
+/// - `LapBadge` received rather than built (required, of the optional form, or only if available), inside the loop from
+///   the root or from a type between: likewise a separate cause the line and this fix fail alike (queue rows r141f-r09,
+///   r141f-r24 and r141f-r14). A received `LapBadge` is no call, so the places this fix clears are not its.
+/// - `LapBadge` built under two parents (the root and `LapPanel`, or two mocks): the fix decides for each call declaration
+///   alone (`NodeRecords+MockEnteredSlots.swift`, the public mock call filter), so a second parent adds a second call of the
+///   drawn kind and no new decision; the root's own call outside the loop is what the root probes read.
+/// - `LapBadge` spelled otherwise than its plain name: a generic type cannot declare a public mock (the macro's
+///   `publicMockOnGenericType`, `FixableInstantiableError.swift`); a typealias names no `@Instantiable` type, so the property
+///   is a hole the mock takes rather than a call (the tool reports a public mock's hole of an internal alias), which this fix
+///   does not reach; `any P` through `fulfillingAdditionalTypes` needs an erased builder,
+///   left out above; and a nested type changes only how the call is spelled, which the public mock corpus draws, not which
+///   places the call takes.
 /// - Differing mock conditions in the two modules: a consumer's mock then cannot call the public mock ("Calling a public
 ///   mock from another module"), as in the public mock corpus.
 ///
