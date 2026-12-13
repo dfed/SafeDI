@@ -24,6 +24,18 @@ import Testing
 
 /// The draw of a loop owner built again with a value of its own (`GraphFuzzerLoopOwnerAgainDraw`), from the template,
 /// judged by `GraphFuzzerTemplateOracle`.
+///
+/// The template's tests not copied, each with its reason:
+/// - `outcomes_pass_whenALeafIsBuiltBeneathTwoParents`: the template's hand-written cell for a second parent. Here every
+///   type of the loop is reached under two parents in every graph, and every path is probed, so the draw judges it.
+/// - `outcomes_reject_whenALeafSpellsARequiredReceiveOtherThanItsDeclaration` and
+///   `outcomes_readNil_whenALeafReceivesAnOptionalClosureOfTheTypeOnlyIfAvailable`: the template's cells for the spelling
+///   of a received type; the draw's spelling line (`GraphFuzzerLoopOwnerAgainDraw`) argues them by those tests, which
+///   stay in the template's suite.
+/// - `outcomes_pass_whenAPanelBuiltBeneathASecondHubReadsItsNearestGadget`: the template's example of its optional
+///   probes on another graph (h13-22). The draw uses probes of its own, which take each instance's scope where it is
+///   built; `probePaths_expectTheDeclarationAboveTheBuildersDeclarer_whereTheSharedProbesExpectTheReceiversOwn` shows
+///   where the two differ and which one 2.4.5 agrees with.
 struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() throws {
@@ -76,11 +88,20 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 		#expect(acceptedCount >= Self.acceptedSeedFloor, "\(acceptedCount) of \(seeds.count) accepted")
 	}
 
-	/// Judges every seed of the floor, in one batch of the comparator: every graph passes, as the draw has no known issue.
+	@Test
+	func knownIssues_areAmongTheFloorsSeeds_forEveryEntry() {
+		#expect(Self.knownIssues.keys.allSatisfy { $0 < Self.floorSeedCount }, "Every known issue is among the seeds judged")
+	}
+
+	/// Judges every seed of the floor, in one batch of the comparator, so that each failure is a known issue and each known
+	/// issue still fails as it says. The draw has no known issue today, so every graph passes.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func outcomes_pass_inTheFloorsSeeds() async throws {
-		#expect(try await Self.floorOutcomes.value == (UInt64(0)..<Self.floorSeedCount).map { _ in .passed })
+	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds() async throws {
+		let outcomes = try await Self.floorOutcomes.value
+		for (seed, outcome) in zip(UInt64(0)..<Self.floorSeedCount, outcomes) {
+			#expect(outcome == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
+		}
 	}
 
 	/// A draw whose oracle judges nothing fails here. It reads the same batch as the test above, compiled once.
@@ -137,6 +158,25 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 		#expect(outcomes == [.readsOtherValues(causeLine: "S4_Root againOwner againMateBuilder againValue: reads String \"node1.againValue\" where the draw reads a read the draw never makes")])
 	}
 
+	/// A graph with no probe is not judged, while the graphs beside it in the same batch are: one graph's missing probes
+	/// never change another's outcome.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_sayNoProbes_whenAGraphHasNoProbe() async throws {
+		let seeds = Self.dOneReFindingSeeds + Self.rowTwoThirteenReFindingSeeds
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: seeds.map { seed in
+			let graph = try Self.graph(of: GraphFuzzerLoopOwnerAgainDraw.draw(seed: seed))
+			return GraphFuzzerTemplateOracle.Graph(name: graph.name, modules: graph.modules, integration: graph.integration, probePaths: seed == seeds[0] ? [] : graph.probePaths)
+		})
+		#expect(outcomes == [.noProbes] + seeds.dropFirst().map { _ in .passed })
+	}
+
+	/// A graph with no probe does not count toward the judged floor.
+	@Test
+	func isJudged_isFalse_forAGraphWithNoProbes() {
+		#expect(!GraphFuzzerTemplateOracle.Outcome.noProbes.isJudged)
+	}
+
 	/// The oracle fails a graph whose generated code does not compile, so a pass means the code was compiled.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles generated code, which happens only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -165,6 +205,58 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 		let seeds = Self.dOneReFindingSeeds + Self.rowTwoThirteenReFindingSeeds
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: seeds.map { try Self.graph(of: GraphFuzzerLoopOwnerAgainDraw.draw(seed: $0)) })
 		#expect(outcomes == seeds.map { _ in .valuesNotJudged })
+	}
+
+	// MARK: The draw's own probes
+
+	/// Past its limit the draw's own probes fail loudly rather than leave a receiver unjudged, as the template's do.
+	@Test
+	func probePaths_throw_whenTheGraphHasMorePathsThanTheLimit() {
+		let draw = GraphFuzzerLoopOwnerAgainDraw.draw(seed: Self.rowTwoThirteenReFindingSeeds[0])
+		#expect(throws: GraphFuzzerNearestDeclarationProbes.TooManyPathsError.self) {
+			try GraphFuzzerLoopOwnerAgainDraw.probePaths(root: draw.typePrefix + "Root", propertiesByType: Self.propertiesByType(of: draw), lapLimit: 1, maximumProbeCount: 1)
+		}
+	}
+
+	/// On seed 0 a `Mate` that a `Member` builds through the `againMateBuilder` it receives is built in the scope of the
+	/// `Owner` that declares that builder. The draw's probes expect it to read the `againValue` above that `Owner`, the
+	/// root's (`node0`), while the template's shared probes, which take the whole path as the scope, expect the `Member`'s
+	/// (`node2`). Release 2.4.5's code for the graph, run on that probe, reads the root's, so the draw's probes are the
+	/// ones that agree with 2.4.5.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func probePaths_expectTheDeclarationAboveTheBuildersDeclarer_whereTheSharedProbesExpectTheReceiversOwn() async throws {
+		let draw = GraphFuzzerLoopOwnerAgainDraw.draw(seed: 0)
+		let name = "S0_Root againOwner againMemberBuilder againMateBuilder againValue"
+		let expression = "{ () -> String in let node0 = S0_Root(); let node1 = node0.againOwner; let node2 = node1.againMemberBuilder.instantiate(); let node3 = node2.againMateBuilder.instantiate(); let read = node3.againValue; return read === node2.againValue ? \"node2.againValue\" : read === node0.againValue ? \"node0.againValue\" : \"other\" }()"
+		let drawsProbe = try GraphFuzzerLoopOwnerAgainDraw.probePaths(of: draw).first { $0.name == name }
+		let sharedProbe = try GraphFuzzerNearestDeclarationProbes.probePaths(root: "S0_Root", propertiesByType: Self.propertiesByType(of: draw), lapLimit: 1).first { $0.name == name }
+		#expect(drawsProbe == GraphFuzzerTemplateDraw.ProbePath(name: name, expression: expression, expected: "node0.againValue"))
+		#expect(sharedProbe == GraphFuzzerTemplateDraw.ProbePath(name: name, expression: expression, expected: "node2.againValue"))
+		let modules = GraphFuzzerLoopOwnerAgainDraw.modules(of: draw)
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		let comparisons = try await DifferentialValueOracle.compare(graphs: [DifferentialValueGraph(
+			name: "loop owner again seed 0, release 2.4.5",
+			path: DifferentialValuePath(modules: [
+				DifferentialValueModule(name: "Feature", packageName: "featurepackage", fixtureFiles: modules[0].swiftFileContentByFilePath, generatedFiles: ["Feature.swift": Self.release245FeatureCode]),
+				DifferentialValueModule(name: "App", packageName: "apppackage", dependencyModuleNames: ["Feature"], fixtureFiles: modules[1].swiftFileContentByFilePath, generatedFiles: ["App.swift": Self.seedZeroRelease245AppCode]),
+			]),
+			probePairs: [DifferentialValueProbePair(name: name, featureExpression: expression, knownRightExpression: "\"node0.againValue\"")],
+		)], filesToDelete: &filesToDelete)
+		#expect(try comparisons?.map { try $0.result.get().differences.map(\.description) } == [[]])
+	}
+
+	private static func propertiesByType(of draw: GraphFuzzerLoopOwnerAgainDraw.Draw) -> [String: [GraphFuzzerNearestDeclarationProbes.Property]] {
+		var propertiesByType = [String: [GraphFuzzerNearestDeclarationProbes.Property]]()
+		for (type, members) in GraphFuzzerLoopOwnerAgainDraw.properties(of: draw) {
+			propertiesByType[draw.typePrefix + type] = members.map(\.property)
+		}
+		return propertiesByType
 	}
 
 	// MARK: The fixes' own graphs
@@ -668,6 +760,67 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 
 
 	"""
+
+	/// What release 2.4.5's `SafeDITool generate` wrote for seed 0's `App`, run on the draw's modules per module as Bazel
+	/// runs it, on 2026-12-13 (the value kit's `SafeDITool-2.4.5`): the `Mate` a `Member` builds through its received
+	/// `againMateBuilder` is the outer `Owner`'s `__safeDI_againMateBuilder`, which reads the root's `againValue`.
+	private static let seedZeroRelease245AppCode = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
+	#if canImport(Feature)
+	import Feature
+	#endif
+	#if canImport(SafeDI)
+	import SafeDI
+	#endif
+
+	extension S0_Root {
+	    public convenience init() {
+	        let againValue = S0_Value()
+	        func __safeDI_againOwner() -> S0_Owner {
+	            func __safeDI_againMemberBuilder(againMateBuilder: Instantiator<S0_Mate>) -> S0_Member {
+	                let againValue = S0_Value()
+	                func __safeDI_againOwnerBuilder() -> S0_Owner {
+	                    func __safeDI_againMemberBuilder_received() -> S0_Member {
+	                        let againMateBuilder = Instantiator<S0_Mate>(__safeDI_againMateBuilder)
+	                        return __safeDI_againMemberBuilder(againMateBuilder: againMateBuilder)
+	                    }
+	                    let againMemberBuilder = Instantiator<S0_Member>(__safeDI_againMemberBuilder_received)
+	                    func __safeDI_againMateBuilder() -> S0_Mate {
+	                        let againMemberBuilder = Instantiator<S0_Member>(__safeDI_againMemberBuilder_received)
+	                        return S0_Mate(againValue: againValue, againMemberBuilder: againMemberBuilder)
+	                    }
+	                    let againMateBuilder = Instantiator<S0_Mate>(__safeDI_againMateBuilder)
+	                    return S0_Owner(againMemberBuilder: againMemberBuilder, againMateBuilder: againMateBuilder, againValue: againValue)
+	                }
+	                let againOwnerBuilder = Instantiator<S0_Owner>(__safeDI_againOwnerBuilder)
+	                return S0_Member(againOwnerBuilder: againOwnerBuilder, againValue: againValue, againMateBuilder: againMateBuilder)
+	            }
+	            func __safeDI_againMemberBuilder_received() -> S0_Member {
+	                let againMateBuilder = Instantiator<S0_Mate>(__safeDI_againMateBuilder)
+	                return __safeDI_againMemberBuilder(againMateBuilder: againMateBuilder)
+	            }
+	            let againMemberBuilder = Instantiator<S0_Member>(__safeDI_againMemberBuilder_received)
+	            func __safeDI_againMateBuilder() -> S0_Mate {
+	                let againMemberBuilder = Instantiator<S0_Member>(__safeDI_againMemberBuilder_received)
+	                return S0_Mate(againValue: againValue, againMemberBuilder: againMemberBuilder)
+	            }
+	            let againMateBuilder = Instantiator<S0_Mate>(__safeDI_againMateBuilder)
+	            return S0_Owner(againMemberBuilder: againMemberBuilder, againMateBuilder: againMateBuilder, againValue: againValue)
+	        }
+	        let againOwner: S0_Owner = __safeDI_againOwner()
+	        self.init(againValue: againValue, againOwner: againOwner)
+	    }
+	}
+	"""
+
+	// MARK: Known issues
+
+	/// The seeds whose graphs fail today, each with its outcome. A fix that clears one fails
+	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix. The draw has none.
+	static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = [:]
 
 	/// The seeds of the floor, judged in one batch.
 	private static let floorSeedCount: UInt64 = 50
