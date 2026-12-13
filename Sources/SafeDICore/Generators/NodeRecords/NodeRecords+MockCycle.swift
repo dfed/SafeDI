@@ -249,7 +249,8 @@ extension NodeRecords {
 		// A member of a loop of builders that hands the places on to a member it makes again
 		// (`MockEnteredSlots.takesEnteredPlacesByDeclaration`) can be one a closure overrides, which has no configuration:
 		// it takes its closure with the places.
-		let configurationType: TypeDescription = if let overrides = publicMockCallEnteredOverrides(of: declaration, in: world) {
+		let handsSendablePlaces = slots.handsSendablePlaces(to: declaration)
+		let configurationType: TypeDescription = if let overrides = publicMockCallEnteredOverrides(of: declaration, isHandedSendablePlaces: handsSendablePlaces, in: world) {
 			overrides.type
 		} else if !isConfigured(declaration, in: world), let property = world.property(of: declaration) {
 			mockOverrideClosureType(of: declaration, builtAs: property, in: world)
@@ -287,7 +288,7 @@ extension NodeRecords {
 			parameterName: ReservedName.mockEnteredPlacesParameterName,
 			type: .simple(name: mockEnteredPlacesDeclarationForm(handedTo: declaration, in: slots).enteredTypeName, generics: [configurationType]),
 			value: value,
-			staysOutsideSendableFunctions: !slots.handsSendablePlaces(to: declaration),
+			staysOutsideSendableFunctions: !handsSendablePlaces,
 		)
 	}
 
