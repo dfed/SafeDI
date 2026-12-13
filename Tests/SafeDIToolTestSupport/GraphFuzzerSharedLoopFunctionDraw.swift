@@ -166,6 +166,8 @@ enum GraphFuzzerSharedLoopFunctionOracle {
 	/// How a graph fared: accepted and judged sound, or the first way it failed.
 	enum Outcome: Equatable {
 		case passed
+		/// Accepted and generated, but nothing compiled, so no value was judged: compile verification is off.
+		case acceptedNotCompiled
 		case rejected(causeLine: String)
 		case generatedCodeDoesNotCompile(causeLine: String)
 		case probesDoNotRun(causeLine: String)
@@ -175,7 +177,7 @@ enum GraphFuzzerSharedLoopFunctionOracle {
 			switch self {
 			case .rejected:
 				false
-			case .passed, .generatedCodeDoesNotCompile, .probesDoNotRun, .readsOtherValues:
+			case .passed, .acceptedNotCompiled, .generatedCodeDoesNotCompile, .probesDoNotRun, .readsOtherValues:
 				true
 			}
 		}
@@ -193,8 +195,10 @@ enum GraphFuzzerSharedLoopFunctionOracle {
 		}
 	}
 
-	/// Judges `draw`'s graph. Where compile verification is disabled, only acceptance is judged.
-	static func outcome(of draw: GraphFuzzerSharedLoopFunctionDraw.Draw) async throws -> Outcome {
+	/// Judges `draw`'s graph. Where compile verification is disabled, only acceptance is judged, and an accepted graph is
+	/// `.acceptedNotCompiled`, never `.passed`. `editingGeneratedCode` rewrites each generated file before it is compiled,
+	/// so that a test can show the value check firing on code that reads another value.
+	static func outcome(of draw: GraphFuzzerSharedLoopFunctionDraw.Draw, editingGeneratedCode: (String) -> String = { $0 }) async throws -> Outcome {
 		let fixtureFiles = GraphFuzzerSharedLoopFunctionDraw.files(of: draw)
 		var filesToDelete = [URL]()
 		defer { deleting(filesToDelete) }
@@ -207,7 +211,7 @@ enum GraphFuzzerSharedLoopFunctionOracle {
 		let description: String?
 		do {
 			description = try await DifferentialValueOracle.describe(
-				DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: output.generatedFiles ?? [:]),
+				DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: (output.generatedFiles ?? [:]).mapValues(editingGeneratedCode)),
 				probes: GraphFuzzerSharedLoopFunctionDraw.probes(of: draw),
 				filesToDelete: &filesToDelete,
 			)
@@ -220,7 +224,7 @@ enum GraphFuzzerSharedLoopFunctionOracle {
 			}
 		}
 		// Nothing is described where compile verification is off.
-		guard let description else { return .passed }
+		guard let description else { return .acceptedNotCompiled }
 		let expectedDescription = expectedDescription(of: draw)
 		guard description == expectedDescription else {
 			return .readsOtherValues(causeLine: "Expected:\n\(expectedDescription)Described:\n\(description)")
