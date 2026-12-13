@@ -165,7 +165,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// draws: `SafeDIToolLazyCycleNearestDeclarationTests` counts it. Finding a record's receives of its own label runs once per
 		// record of the module, however many paths reach it: `SafeDIToolNodeRecordsCycleTests` counts it. Finding the builders a
 		// cycle's entered places carry runs only in a public mock's world whose cycle has one type that owns a hole, which no seam
-		// shape here draws, and nothing records it before the carriers that follow record it.
+		// shape here draws: `SafeDIToolPublicMockEnteredCarriersTests` counts it
+		// (`generate_carriesBuildersWithWorkLinearInTheCycle_whenPublicMockCycleRunsThroughManyTypes`).
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
