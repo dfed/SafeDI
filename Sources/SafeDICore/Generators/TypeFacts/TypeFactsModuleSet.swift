@@ -99,6 +99,11 @@ actor TypeFactsModuleSet {
 			let heldEdges = recordFacts.tables.columns[forMockGeneration ? 1 : 0].graph.elementCount
 			recordFacts.tables.columns[forMockGeneration ? 1 : 0].graph.take(edgesOf: world, moduleIDs: view.moduleIDs)
 			GenerationWork.record(recordFacts.tables.columns[forMockGeneration ? 1 : 0].graph.elementCount - heldEdges, by: .holdingModuleGraphColumns)
+			// Each clean declaration's rows of what it declares and reads only if available beneath it, which the module holds
+			// once (`TypeFactsModuleFormRows`); a mock world has none.
+			let heldFormRows = recordFacts.tables.columns[0].formsBeneath.elementCount
+			recordFacts.tables.columns[0].formsBeneath.take(rowsOf: world)
+			GenerationWork.record(recordFacts.tables.columns[0].formsBeneath.elementCount - heldFormRows, by: .holdingModuleFormRows)
 			if let observer = TypeFactsModuleIDsObservation.observer {
 				observer(TypeFactsModuleIDsObservation(world: world, moduleIDs: view.moduleIDs))
 			}

@@ -28,4 +28,6 @@ struct TypeFactsModuleColumns: Sendable {
 	var graph = TypeFactsModuleGraph()
 	/// The kind, construction and declared edges' build order of each clean declaration.
 	var edges = TypeFactsModuleEdges()
+	/// The forms each clean declaration of a production world declares and reads only if available beneath it.
+	var formsBeneath = TypeFactsModuleFormRows()
 }

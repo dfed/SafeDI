@@ -392,6 +392,12 @@ struct TypeFactsWorldIDs: Sendable {
 		tables.columns[forMockGeneration ? 1 : 0].reads.servedReadRow(of: declaration)
 	}
 
+	/// The module's rows of what the subtree of the declaration of module ID `declaration` declares and reads only if
+	/// available (`TypeFactsFormsBeneath`), where an earlier production world of the tables handed the module them.
+	func formRowsBeneath(of declaration: Int32) -> (declared: [Int64], read: [Int64])? {
+		tables.columns[0].formsBeneath.rows(of: declaration)
+	}
+
 	/// The module's rows of reads in the world's mode, which the world's nodes read at `rowByNode`
 	/// (`TypeFactsModuleReads.readRowsInIDOrder`).
 	func servedReadRows(rowByNode: [Int32], forMockGeneration: Bool) -> ServedReadRows {

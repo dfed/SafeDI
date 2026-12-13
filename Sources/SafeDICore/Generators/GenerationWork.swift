@@ -131,10 +131,10 @@ public struct GenerationWork: Sendable {
 		/// (`TypeKeyLayout.computeDecoratorsAndNames()`): each call site of a class the layout reads, at most once, so the
 		/// work grows with the layout's call sites, not with the places they stand for.
 		case findingSendableCloserCallSites
-		/// Finding, in a production world, the forms each label's declarations provide, once per world (`TypeFactsGraph`): each
-		/// declaration of a distinct scope and of the root once; and, at a call binding nothing for a read only if available,
-		/// each receive of the label beneath the callee the table already holds once. The work grows with the world's
-		/// declarations and the receives the table holds, not with the paths that reach them.
+		/// Looking up, at a call of a production world binding nothing for a read only if available, whether a receive of the
+		/// label beneath the callee reads a form the world declares (`TypeFactsGraph.AnswerTable.binding(at:of:)`): each form
+		/// of the label the world's declarations provide, looked up once in the callee's row of `TypeFactsFormsBeneath`. The
+		/// work grows with the calls and the forms of the label, not with the receives beneath the callee.
 		case findingFormsDeclaredByLabel
 		/// Finding the root functions a root's body holds (`RootFunctionHoisting`): each level of the plan the walk reads.
 		/// A place records whether a root function is beneath it, so the walk reads no tree of a place that holds none.
@@ -496,6 +496,16 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsModuleGraph`): the elements each world's build adds, which a declaration an earlier world reached adds
 		/// nothing to.
 		case holdingModuleGraphColumns
+		/// Folding what each node of a production world declares and reads only if available beneath it
+		/// (`TypeFactsFormsBeneath`): the keys each folded node merges from its own declarations and receives and its edges'
+		/// targets, once per node a world folds, and again for a member of a cycle only while a member it reaches gains a key.
+		/// A clean declaration an earlier world folded is not folded again, so a second root over the same declarations
+		/// folds only what it alone holds.
+		case foldingFormsBeneath
+		/// Holding the rows of what each clean declaration of a module's production worlds declares and reads only if
+		/// available beneath it, once per declaration for the module (`TypeFactsModuleFormRows`): the elements each world's
+		/// build adds, which a declaration an earlier world handed rows adds nothing to.
+		case holdingModuleFormRows
 		/// Numbering the declarations no freeze numbers (`TypeFactsModuleIDs.DeclarationBuilder`): a world's root, its own
 		/// slots, and a record a table holds beyond its map's, counted as each world first gives one, so that the builder
 		/// grows only by what each root itself adds.

@@ -375,6 +375,8 @@ struct TypeFactsGraph: Sendable {
 		let owedFactsByNode: [TypeFactsOwedFacts]
 		let isCleanNode: [Bool]
 		let moduleDeclarationIDs: [Int32]
+		/// What each node declares and reads only if available beneath it, in a production world (`TypeFactsFormsBeneath`).
+		let formsBeneath: TypeFactsFormsBeneath?
 		/// The dispatchers of each call that passes fills, as the walk's store made them for its record.
 		let callDispatchers: TypeFactsCallDispatchers
 
@@ -615,6 +617,21 @@ struct TypeFactsGraph: Sendable {
 			let rootDeclarationIDs = rootDeclarations.map { (property: $0, id: ids.id(of: $0)) }
 			let answeredPropertyFacts = ids.hasPropertiesWithoutFacts ? ids.propertyFacts(comparesForms: comparesForms) : propertyFacts
 			self.propertyFacts = answeredPropertyFacts
+			// What each node declares and reads only if available beneath it, which a call binding nothing for such a read
+			// looks up (`AnswerTable.binding(at:of:)`): a production world takes a clean node's rows from the module and folds
+			// the rest (`TypeFactsFormsBeneath`). A mock root hands its tree its own value of every such read, so no mock world
+			// has them.
+			let formsBeneath: TypeFactsFormsBeneath? = seeds != nil || forMockGeneration ? nil : TypeFactsGraph.formsBeneath(
+				of: graph,
+				isCleanNode: isCleanNode,
+				moduleDeclarationIDs: moduleDeclarationIDs,
+				ownOnlyIfAvailable: ownOnlyIfAvailable,
+				bindings: bindings,
+				bindingOffsets: bindingOffsets,
+				propertyFacts: answeredPropertyFacts,
+				ids: &ids,
+			)
+			self.formsBeneath = formsBeneath
 			let published = PublishedIDs(&ids)
 			propertyTable = published.propertyTable
 			typeIDs = published.typeIDs
@@ -636,6 +653,7 @@ struct TypeFactsGraph: Sendable {
 					onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired,
 					firstFieldPositionByLabelByRunStart: fillColumns.firstFieldPositionByLabelByRunStart,
 					declaredPropertyFormsTextsByRecord: declaredPropertyFormsTextsByRecord,
+					formsBeneath: formsBeneath,
 				),
 				reads: reads,
 				readTable: readTable,
@@ -743,6 +761,12 @@ struct TypeFactsGraph: Sendable {
 	/// The module ID of each node's declaration, which every world of the module gives it alike (`TypeFactsModuleIDs`).
 	var moduleDeclarationIDs: [Int32] {
 		storage.fields.moduleDeclarationIDs
+	}
+
+	/// What each node declares and reads only if available beneath it, in a production world built with no seed
+	/// (`TypeFactsFormsBeneath`): `nil` in every other world.
+	var formsBeneath: TypeFactsFormsBeneath? {
+		storage.fields.formsBeneath
 	}
 
 	/// Each node's cycle identity, dense in first-reach order: the property as cycle validation sees it and the
@@ -1325,6 +1349,7 @@ struct TypeFactsGraph: Sendable {
 			onlyIfAvailableUnwrappedIncludingRequired: BitRows = .empty,
 			firstFieldPositionByLabelByRunStart: [Int32: [String: Int32]] = [:],
 			declaredPropertyFormsTextsByRecord: [ObjectIdentifier: [String]] = [:],
+			formsBeneath: TypeFactsFormsBeneath? = nil,
 		) {
 			self.ids = ids
 			self.propertyLabels = propertyLabels
@@ -1336,6 +1361,7 @@ struct TypeFactsGraph: Sendable {
 			self.onlyIfAvailableUnwrappedIncludingRequired = onlyIfAvailableUnwrappedIncludingRequired
 			self.firstFieldPositionByLabelByRunStart = firstFieldPositionByLabelByRunStart
 			self.declaredPropertyFormsTextsByRecord = declaredPropertyFormsTextsByRecord
+			self.formsBeneath = formsBeneath
 		}
 
 		/// These inputs with `ids` in place of their own: a round's, whose seeds interned their properties after the graph's.
@@ -1351,6 +1377,7 @@ struct TypeFactsGraph: Sendable {
 				onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired,
 				firstFieldPositionByLabelByRunStart: firstFieldPositionByLabelByRunStart,
 				declaredPropertyFormsTextsByRecord: declaredPropertyFormsTextsByRecord,
+				formsBeneath: formsBeneath,
 			)
 		}
 
@@ -1373,6 +1400,8 @@ struct TypeFactsGraph: Sendable {
 		/// frontier, has its record's texts spelled where the answers are made. Each key's record is alive while a node
 		/// of the graph holds it.
 		let declaredPropertyFormsTextsByRecord: [ObjectIdentifier: [String]]
+		/// What each node declares and reads only if available beneath it, in a production world (`TypeFactsFormsBeneath`).
+		let formsBeneath: TypeFactsFormsBeneath?
 	}
 
 	/// What a world publishes of its IDs once it has given every property it reads one: its properties, the types and
@@ -1914,30 +1943,25 @@ struct TypeFactsGraph: Sendable {
 					rootDeclarationByLabel[label] = (declaration.property, declaration.id, CycleParameter.spelledForms(providedBy: declaration.property))
 				}
 			}
-			// By label, the forms its declarations in the world provide, in a production world: a read only if available that a
-			// call hands down through nodes binding nothing for it is answered none where no receive of its label at or beneath
-			// the callee reads a form of these, as 2.4.5 passes `nil` (`binding(at:of:)`). Made once per world, one look at each
-			// declaration of a distinct scope and of the root. A mock root hands its tree its own value of every such read, and a
-			// fill's field is a declaration only its own call sees, so neither world has one.
-			var formsDeclaredByLabel = [Int32: Set<Int32>]()
-			if hasRoot, !rootHandsValues {
-				let fieldLabels = Set(fillFields.map(\.label))
-				var declarationCount = 0
-				for declarations in declarationsByLabelByDistinctScope {
-					for (label, declared) in declarations where !fieldLabels.contains(label) {
-						for declaration in declared where declaration.worldProperty >= 0 {
-							formsDeclaredByLabel[label, default: []].formUnion(propertyFacts.formsProvided(by: declaration.worldProperty))
-							declarationCount += 1
-						}
-					}
+			// What each node declares and reads only if available beneath it, in a production world: a read only if available
+			// that a call hands down through nodes binding nothing for it is answered none where no receive of its label at or
+			// beneath the callee reads a form a declaration of the world provides, as 2.4.5 passes `nil` (`binding(at:of:)`).
+			// The module folds a clean node's rows once (`TypeFactsFormsBeneath`); the root's row holds every declaration of
+			// the world, and the root's own declarations are added here. A mock root hands its tree its own value of every such
+			// read, and a fill's field is a declaration only its own call sees, so neither looks one up.
+			if hasRoot, !rootHandsValues, let formsBeneath = inputs.formsBeneath {
+				self.formsBeneath = formsBeneath
+				var rootFormsByLabel = [Int32: [Int32]]()
+				for (label, declaration) in rootDeclarationByLabel {
+					rootFormsByLabel[label, default: []].append(contentsOf: propertyFacts.formsProvided(by: declaration.id))
 				}
-				for (label, declaration) in rootDeclarationByLabel where !fieldLabels.contains(label) {
-					formsDeclaredByLabel[label, default: []].formUnion(propertyFacts.formsProvided(by: declaration.id))
-					declarationCount += 1
-				}
-				GenerationWork.record(declarationCount, by: .findingFormsDeclaredByLabel)
+				self.rootFormsByLabel = rootFormsByLabel
+				fillFieldLabels = Set(fillFields.map(\.label))
+			} else {
+				formsBeneath = nil
+				rootFormsByLabel = [:]
+				fillFieldLabels = []
 			}
-			self.formsDeclaredByLabel = formsDeclaredByLabel
 			// Rule A's second stage: `nil` passes through an optional wrapper parameter as well as through the declared form's,
 			// so where no answer in the declared form reaches a read and a wrapper of its value does, `nil` keys with the
 			// wrapper (the lazy one where both kinds reach), and its call shares that wrapper's function. What reaches a read is
@@ -2283,12 +2307,11 @@ struct TypeFactsGraph: Sendable {
 						"\(read.channel.name) \(formsText(of: place))"
 					}
 					return VariantBinding(answer: answer(text: text, beingBuilt: true, keyText: keyText, kind: place.propertyType, property: placeID), declaration: Int32(node))
-				} else if read.channel == .optional || read.channel == .optionalValue, let declaredForms = formsDeclaredByLabel[read.label], let receives = onlyIfAvailableReceivesByLabel[Int(edgeTargets[edge])][read.label] {
+				} else if read.channel == .optional || read.channel == .optionalValue, let isRead = isAFormDeclaredRead(ofLabel: read.label, beneath: Int(edgeTargets[edge])) {
 					// Nothing here binds the label, so the caller's answer would pass down; where no declaration of the world
 					// provides a form any receive of it beneath reads, that answer, which a receive of another type above read,
 					// is none here.
-					GenerationWork.record(receives.count, by: .findingFormsDeclaredByLabel)
-					guard receives.contains(where: { propertyFacts.formsRead(by: $0).contains(where: declaredForms.contains) }) else {
+					guard isRead else {
 						return VariantBinding(answer: -1, declaration: Int32(node))
 					}
 					return nil
@@ -2538,8 +2561,27 @@ struct TypeFactsGraph: Sendable {
 		/// Whether each node is a call that fills a place, or reaches one through its edges (`optionalParameterKeyFillingCall`).
 		private let reachesFillingCall: [Bool]
 
-		/// By label, the forms the world's declarations of it provide; empty in every world but a production one.
-		private let formsDeclaredByLabel: [Int32: Set<Int32>]
+		/// What each node declares and reads only if available beneath it; `nil` in every world but a production one.
+		private let formsBeneath: TypeFactsFormsBeneath?
+		/// By label, the forms the root's own declarations of it provide, in a production world.
+		private let rootFormsByLabel: [Int32: [Int32]]
+		/// The labels of the world's fill fields, whose reads no lookup of `formsBeneath` answers.
+		private let fillFieldLabels: Set<Int32>
+
+		/// Whether a receive only if available of `label` at or beneath `node` reads a form a declaration of the world
+		/// provides; `nil` where the world declares no form of the label outside a fill's fields, or nothing beneath reads
+		/// one. Its work is the forms the world declares of the label, each looked up in the node's row
+		/// (`GenerationWork.Step.findingFormsDeclaredByLabel`), not the receives beneath.
+		private func isAFormDeclaredRead(ofLabel label: Int32, beneath node: Int) -> Bool? {
+			guard let formsBeneath, !fillFieldLabels.contains(label) else { return nil }
+			let readRow = formsBeneath.read[node]
+			let declaredKeys = TypeFactsFormsBeneath.forms(ofLabel: label, in: formsBeneath.declared[0])
+			let rootForms = rootFormsByLabel[label] ?? []
+			guard !declaredKeys.isEmpty || !rootForms.isEmpty, !TypeFactsFormsBeneath.forms(ofLabel: label, in: readRow).isEmpty else { return nil }
+			GenerationWork.record(declaredKeys.count + rootForms.count, by: .findingFormsDeclaredByLabel)
+			return declaredKeys.contains { TypeFactsFormsBeneath.row(readRow, holds: $0) }
+				|| rootForms.contains { TypeFactsFormsBeneath.row(readRow, holds: TypeFactsFormsBeneath.key(label: label, form: $0)) }
+		}
 
 		/// What each public mock of another module built inline binds of its places' builders, by node and label: whether its
 		/// places read `mock()`'s builder (`TypeFactsInlinePlaceBuilderReads.answersByBinder`). Empty in every world that
