@@ -939,6 +939,137 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 	}
 
 	@Test
+	mutating func generate_passesTheHandedValueToEveryC_whenSeamIsHandedTheLabelThatASiblingDeclaresAsAnotherType() async throws {
+		// The seam `Panel` builds the loop of `A` and `C` from `B`'s `inner` and from its own `c`. `C` receives `a` only if
+		// available as an `Other?`, which the seam is handed from outside; its sibling `X` declares `a` as a `Marker`, which no
+		// receive reads. The handed `a` is a declaration of the seam's world too, so every `C` reads it, as 2.4.5's does.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(a: Other, panel: Panel) {
+			        self.a = a
+			        self.panel = panel
+			    }
+			    @Instantiated let a: Other
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class Panel: Instantiable {
+			    public init(x: X, b: B, c: C) {
+			        self.x = x
+			        self.b = b
+			        self.c = c
+			    }
+			    @Instantiated let x: X
+			    @Instantiated let b: B
+			    @Instantiated let c: C
+			}
+			""",
+			"""
+			@Instantiable
+			public final class X: Instantiable {
+			    public init(a: Marker) {
+			        self.a = a
+			    }
+			    @Instantiated let a: Marker
+			}
+			""",
+			"""
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(cBuilder: Instantiator<C>) {
+			        self.cBuilder = cBuilder
+			    }
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(inner: A) {
+			        self.inner = inner
+			    }
+			    @Instantiated let inner: A
+			}
+			""",
+			"""
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(aBuilder: Instantiator<A>, a: Other?) {
+			        self.aBuilder = aBuilder
+			        self.a = a
+			    }
+			    @Instantiated let aBuilder: Instantiator<A>
+			    @Received(onlyIfAvailable: true) let a: Other?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Other: Instantiable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Marker: Instantiable {
+			    public init() {}
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        let a = Other()
+		        func __safeDI_panel() -> Panel {
+		            _ = Panel.__safeDI_Panel_69082C37D09491DA.self
+		            return Panel(__safeDI_a: a)
+		        }
+		        let panel: Panel = __safeDI_panel()
+		        self.init(a: a, panel: panel)
+		    }
+		}
+		""",
+			"Panel+SafeDI.swift": generatedFileHeader + """
+		extension Panel {
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_a __safeDI_a_: @autoclosure @escaping () -> Other?) {
+		        let a = LazilyInstantiated<Other?>(__safeDI_a_)
+		        @inline(never) func __safeDI_x() -> X {
+		            let a = Marker()
+		            return X(a: a)
+		        }
+		        let x: X = __safeDI_x()
+		        @inline(never) func __safeDI_inner() -> A {
+		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		            return A(cBuilder: cBuilder)
+		        }
+		        @inline(never) func __safeDI_cBuilder() -> C {
+		            let aBuilder = Instantiator<A>(__safeDI_inner)
+		            return C(aBuilder: aBuilder, a: a.instance)
+		        }
+		        @inline(never) func __safeDI_b() -> B {
+		            let inner: A = __safeDI_inner()
+		            return B(inner: inner)
+		        }
+		        let b: B = __safeDI_b()
+		        let c: C = __safeDI_cBuilder()
+		        self.init(x: x, b: b, c: c)
+		    }
+		}
+
+		extension Panel {
+		    public enum __safeDI_Panel_69082C37D09491DA {}
+		}
+		""",
+		])
+	}
+
+	@Test
 	mutating func generate_passesNilInCycleBuiltSeveralWays_whenOnlyIfAvailableReceiveReadsLabelDeclaredAboveOnlyInAnotherType() async throws {
 		// `A` and `C` form a loop of builders, built from `Root`'s `a`, `Root`'s `c` and `B`'s `inner`. `C` receives `a` only if
 		// available as an `Other?`, which no declaration of `a` provides: the root's `a` is an `A`, which `B` receives only if
