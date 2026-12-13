@@ -172,36 +172,41 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_climbsFromLoopClosersGrowingWithTheirSum_whenLayersLoopsAndLabelsEachDouble() async throws {
+	mutating func generate_climbsFromLoopClosersGrowingWithTheirSum_whenLayersLoopsLabelsAndRootsEachDouble() async throws {
 		// Copies of the 10909127 graph's loop (SafeDIToolLoopCloserNilReadTests), each built lazily beneath the last of a
-		// chain of layers of builders, each loop's `T0` receiving only if available labels `Root` declares. The closer filter
+		// chain of layers of builders, each loop's `T0` receiving only if available labels each root declares. The closer filter
 		// (`escapingReadsOfBody`) asks the nearest declaration of each label a closer passes from the closer and from the
 		// target's own place, and the nearest-declaration pass (`NearestDeclarationPass`) stores each answer above a body once,
 		// so climbs from the loops share the layers above them: each label passed adds one answer per layer (4 more of each
 		// of three labels with four more layers), each loop 11 and each label 12, and doubling the layers, the loops or the
-		// labels alone at most doubles the answers stored, as a sum of the three grows, never loops times layers.
-		func climbs(layerCount: Int, loopCount: Int, labelCount: Int) async throws -> Int {
-			try await workCounts(of: Self.nilReadingLoopsBeneathLayers(layerCount: layerCount, loopCount: loopCount, labelCount: labelCount), by: .climbingToNearestDeclarations).reduce(0, +)
+		// labels alone at most doubles the answers stored, as a sum of the three grows, never loops times layers. Each root
+		// lays its own tree out (`TypeKeyLayout`), and so stores its own answers: two roots over the same types store twice
+		// one root's, as the root's own layout of views does.
+		func climbs(layerCount: Int, loopCount: Int, labelCount: Int, rootCount: Int) async throws -> Int {
+			try await workCounts(of: Self.nilReadingLoopsBeneathLayers(layerCount: layerCount, loopCount: loopCount, labelCount: labelCount, rootCount: rootCount), by: .climbingToNearestDeclarations).reduce(0, +)
 		}
-		let base = try await climbs(layerCount: 4, loopCount: 2, labelCount: 2)
-		let doubledLayers = try await climbs(layerCount: 8, loopCount: 2, labelCount: 2)
-		let doubledLoops = try await climbs(layerCount: 4, loopCount: 4, labelCount: 2)
-		let doubledLabels = try await climbs(layerCount: 4, loopCount: 2, labelCount: 4)
-		let counts: [Int] = [base, doubledLayers, doubledLoops, doubledLabels]
-		#expect(counts == [34, 46, 56, 58])
+		let base = try await climbs(layerCount: 4, loopCount: 2, labelCount: 2, rootCount: 1)
+		let doubledLayers = try await climbs(layerCount: 8, loopCount: 2, labelCount: 2, rootCount: 1)
+		let doubledLoops = try await climbs(layerCount: 4, loopCount: 4, labelCount: 2, rootCount: 1)
+		let doubledLabels = try await climbs(layerCount: 4, loopCount: 2, labelCount: 4, rootCount: 1)
+		let doubledRoots = try await climbs(layerCount: 4, loopCount: 2, labelCount: 2, rootCount: 2)
+		let counts: [Int] = [base, doubledLayers, doubledLoops, doubledLabels, doubledRoots]
+		#expect(counts == [34, 46, 56, 58, 68])
 		#expect(doubledLayers <= 2 * base)
 		#expect(doubledLoops <= 2 * base)
 		#expect(doubledLabels <= 2 * base)
+		#expect(doubledRoots <= 2 * base)
 	}
 
 	/// `loopCount` copies of the 10909127 graph's loop of SafeDIToolLoopCloserNilReadTests, the types of each prefixed by
-	/// its number, each loop's `T6` built lazily by the last of `layerCount` layers of builders beneath `Root`, and each
-	/// loop's `T0` receiving only if available, as another type, each of the `labelCount` labels `Root` declares.
-	private static func nilReadingLoopsBeneathLayers(layerCount: Int, loopCount: Int, labelCount: Int) -> [String] {
+	/// its number, each loop's `T6` built lazily by the last of `layerCount` layers of builders beneath each of `rootCount`
+	/// roots, and each loop's `T0` receiving only if available, as another type, each of the `labelCount` labels every
+	/// root declares.
+	private static func nilReadingLoopsBeneathLayers(layerCount: Int, loopCount: Int, labelCount: Int, rootCount: Int) -> [String] {
 		let labels = (0..<labelCount).map { (label: "extra\($0)", type: "Extra\($0)", receivedType: "ReceivedExtra\($0)") }
-		var fixture = [
-			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let layer0Builder: Instantiator<Layer0>"] + labels.map { "@Instantiated let \($0.label): \($0.type)" }),
-		] + labels.flatMap { [seamFixtureType(named: $0.type, declarations: []), seamFixtureType(named: $0.receivedType, declarations: [])] }
+		var fixture = (0..<rootCount).map { root in
+			seamFixtureType(named: "Root\(root)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let layer0Builder: Instantiator<Layer0>"] + labels.map { "@Instantiated let \($0.label): \($0.type)" })
+		} + labels.flatMap { [seamFixtureType(named: $0.type, declarations: []), seamFixtureType(named: $0.receivedType, declarations: [])] }
 		for loop in 0..<loopCount {
 			let prefix = "Loop\(loop)"
 			let extraParameters = labels.map { ", \($0.label): \($0.receivedType)?" }.joined()
