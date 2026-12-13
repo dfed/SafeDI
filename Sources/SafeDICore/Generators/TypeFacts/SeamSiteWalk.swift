@@ -118,7 +118,8 @@ struct SeamRouteKey: Hashable, Sendable {
 	/// For a fill's own scope, the fill's edge index among the call's edges, whose one child is what the fill builds; -1
 	/// for the variant's own scope.
 	let fillEdge: Int32
-	/// The cycle identities on the route above that recur beneath the scope, sorted: the closings the subtree can meet.
+	/// The cycle identities on the route above that recur beneath the scope along calls some route builds in line, sorted:
+	/// the closings the subtree can meet. A call no route builds in line closes on every route whatever the key keeps.
 	let cyclesAbove: [CycleID]
 	/// The cycle identities of the fills above that recur beneath the scope, sorted: a fill's route starts again from them.
 	let fillCyclesAbove: [CycleID]
@@ -195,10 +196,11 @@ struct SeamSiteWalk {
 		}
 		self.fillByEdge = fillByEdge
 		leadsOn = Self.variantsLeadingOn(world: world, buildsInLine: buildsInLine)
-		reach = Self.reachSets(of: world)
+		reach = Self.reachSets(of: world, buildsInLine: buildsInLine)
 		rootKey = SeamRouteKey(variant: view.rootVariant, fillEdge: -1, cyclesAbove: [], fillCyclesAbove: [], fillsTakenAbove: [])
 		frames = []
-		frames = [Frame(key: rootKey, children: children(of: rootKey), next: 0)]
+		routeView = routeViewFromRoot()
+		frames = [Frame(key: rootKey, children: routeView.childrenByKey[rootKey] ?? [], next: 0)]
 	}
 
 	/// The key of the seam's root scope.
@@ -234,12 +236,44 @@ struct SeamSiteWalk {
 				placeCount += 1
 				return .place(site: SeamSiteID(ordinal: placeCount - 1), hole: child.step.step(after: route.last))
 			}
-			guard let childKey = child.childKey, child.leadsOn else { continue }
+			guard let childKey = child.childKey, child.leadsOn, routeView.isSilentByKey[childKey] != true else { continue }
 			route.append(child.step.step(after: route.last))
-			frames.append(Frame(key: childKey, children: children(of: childKey), next: 0))
+			frames.append(Frame(key: childKey, children: routeView.childrenByKey[childKey] ?? [], next: 0))
 			return .enter
 		}
 		return nil
+	}
+
+	/// The route keys the walk can reach from the root, each with its children and whether the walk beneath it is silent:
+	/// it meets no place, no call that passes builders up and no call that enters a fill again, only scopes, which no
+	/// reader of the walk keeps anything of, so the walk passes it by. Built once per seam, before the walk, in one pass
+	/// over the keys; every route to a key builds the same subtree, so a walk through layers of builders that lead on only
+	/// to the call that closes their cycle enters none of their routes.
+	private mutating func routeViewFromRoot() -> RouteView {
+		var view = RouteView()
+		// Each key's children are found when it is first reached and its silence once every key beneath it has its own,
+		// deepest first: no key is beneath itself, as the walk ends.
+		var pending = [(key: rootKey, isExpanded: false)]
+		while let (top, isExpanded) = pending.popLast() {
+			if isExpanded {
+				let children = view.childrenByKey[top] ?? []
+				let declaration = world.declaration(of: top.variant)
+				view.isSilentByKey[top] = !children.contains(where: \.isHole)
+					&& !(top.fillEdge < 0 && passesUpBuilders(declaration))
+					&& reenteredFills(of: top).isEmpty
+					&& children.allSatisfy { child in !child.leadsOn || child.childKey.map { view.isSilentByKey[$0] == true } ?? true }
+			} else if view.childrenByKey[top] == nil {
+				let children = children(of: top)
+				view.childrenByKey[top] = children
+				pending.append((top, true))
+				for child in children where child.leadsOn {
+					if let childKey = child.childKey, view.childrenByKey[childKey] == nil {
+						pending.append((childKey, false))
+					}
+				}
+			}
+		}
+		return view
 	}
 
 	/// Each edge of `key`'s scope in build order, as the seam's tree takes it: the step down it, and the key of the scope
@@ -285,7 +319,7 @@ struct SeamSiteWalk {
 				children.append(child(along: edgeIndex, of: key, above: above, isBuiltInLine: isBuiltInLine))
 			}
 		}
-		return children
+		return GenerationWork.taking(children, by: .findingSeamRouteChildren)
 	}
 
 	/// The fills the call at `key`'s scope passes by name that a call above built, in edge order, each with the hole of the
@@ -738,6 +772,17 @@ struct SeamSiteWalk {
 	private var fillHolesByCall = [DeclarationID: [SeamSignature.Hole]]()
 	/// Events still to hand, last first.
 	private var pendingEvents = [SeamSiteWalkEvent]()
+	/// The seam's route keys with their children and silence (`routeViewFromRoot()`), built once before the walk and only
+	/// read by it.
+	private var routeView = RouteView()
+
+	/// Each route key the walk of one seam can reach from its root along children that lead on: its children in build order
+	/// (`children(of:)`) and whether the walk beneath it is silent. It holds one entry per such key, is built once when the
+	/// walk is made, before its first event, and is freed with the walk.
+	private struct RouteView {
+		var childrenByKey = [SeamRouteKey: [SeamRouteChild]]()
+		var isSilentByKey = [SeamRouteKey: Bool]()
+	}
 
 	private mutating func leave() -> SeamSiteWalkEvent? {
 		let frame = frames.removeLast()
@@ -798,7 +843,9 @@ struct SeamSiteWalk {
 		} else {
 			childAbove.some.insert(world.cycle(of: declaration))
 		}
-		let closesCycle = edge.isCallEdge && childAbove.some.contains(world.cycle(of: calleeDeclaration))
+		// A call no route builds in line closes on every route (`SeamPlacesDrafts.routeFold(of:)`), where the key keeps none
+		// of the identities above it, as nothing beneath reads them.
+		let closesCycle = edge.isCallEdge && (childAbove.some.contains(world.cycle(of: calleeDeclaration)) || !isBuiltInLine && !isTakenAbove)
 		let buildsBeneath = isBuiltInLine && !isTakenAbove && emitsCode && !closesCycle
 		let step: SeamSiteWalkStep.OwnPart
 		let childKey: SeamRouteKey?
@@ -905,10 +952,11 @@ struct SeamSiteWalk {
 
 	/// Whether each variant's tree holds a hole or a call that passes builders up on a route built in line: a fold up the
 	/// calls that build in line.
-	/// `ReachSets` of `world`: each variant's own bits, joined into every variant that reaches it along any edge, until
-	/// nothing changes. Each variant changes at most once per bit, so the fold is linear in the edges for a bounded count
+	/// `ReachSets` of `world`: each variant's own bits, joined into every variant that reaches it along a call some route
+	/// builds in line (`buildsInLine`), until nothing changes: the walk goes beneath no other call, and a call no route
+	/// builds in line closes on every route, so no identity above it need be kept for it. Each variant changes at most once per bit, so the fold is linear in the edges for a bounded count
 	/// of recurring identities and fill targets.
-	private static func reachSets(of world: TypeFactsGraph) -> ReachSets {
+	private static func reachSets(of world: TypeFactsGraph, buildsInLine: [Bool]) -> ReachSets {
 		let declarationCount = world.graph.nodes.count
 		var nodeCountByCycle = [CycleID: Int]()
 		var cycleIsOnCycle = Set<CycleID>()
@@ -947,7 +995,9 @@ struct SeamSiteWalk {
 					set(bit, of: Int(variant))
 				}
 			}
-			for callee in world.calls(of: variant) where callee >= 0 {
+			// Only the calls some route builds in line: the walk goes beneath no other.
+			let callOffset = world.variants.callOffset(of: Int(variant))
+			for (index, callee) in world.calls(of: variant).enumerated() where callee >= 0 && buildsInLine[callOffset + index] {
 				callers[Int(callee)].append(variant)
 			}
 		}
