@@ -322,11 +322,13 @@ extension NodeRecords {
 	/// The overrides `declaration`, a call of another module's public mock, is handed with the places entered where its
 	/// function takes them (`takesMockEnteredPlaces(_:in:)`), in place of a configuration of the call's type, which has none:
 	/// the called mock's own overrides, or the closure that overrides the call where the mock takes none, with the value a
-	/// call along an edge the configurations leave out hands. `nil` for any other node.
-	static func publicMockCallEnteredOverrides(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> (type: TypeDescription, none: ValuePath)? {
+	/// call along an edge the configurations leave out hands. `nil` for any other node. Handed `Sendable` places
+	/// (`isHandedSendablePlaces`), a closure that overrides the call is the `@Sendable` one the configuration it is read
+	/// from holds; the called mock's own overrides are `Sendable` as they are.
+	static func publicMockCallEnteredOverrides(of declaration: DeclarationID, isHandedSendablePlaces: Bool = false, in world: some NodeRecordVariantFacts) -> (type: TypeDescription, none: ValuePath)? {
 		let scope = world.scope(of: declaration)
 		guard world.construction(of: declaration) == .publicMockCall, let call = scope.publicMockCall, let property = world.property(of: declaration), let calledFunction = calledMockFunction(of: scope.instantiable, builtAs: property) else { return nil }
-		let type = publicMockCallOverrideType(of: call, calledType: scope.instantiable.concreteInstantiable, instantiable: scope.instantiable, calledFunction: calledFunction, builtAs: property)
+		let type = publicMockCallOverrideType(of: call, calledType: scope.instantiable.concreteInstantiable, instantiable: scope.instantiable, calledFunction: calledFunction, builtAs: property, isSendable: isHandedSendablePlaces && !call.takesOverrides)
 		return (type, call.takesOverrides ? .emptyInitialization(type) : .spliced([.text("nil")]))
 	}
 
