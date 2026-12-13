@@ -157,6 +157,224 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToOwnLabelReadOnlyIfAvailable_whenTypeBuiltBeneathItsOwnLabelSharesFunctionWithRootsLazyWrapper() async throws {
+		// `Editor` builds a `Page` as `page`, which receives `page` only if available: its own label, still being built, so
+		// it and the `Page` its `Section` builds again read `nil`, as the app's lazy `page` does, never the app's `page`
+		// above `Editor`. The call passes `nil` to the function the app's wrapper calls too, rather than a function of its
+		// own that would read the app's `page` where the function is declared.
+		let fixture = [
+			seamFixtureType(named: "App", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let editorBuilder: Instantiator<Editor>", "@Instantiated let library: Library", "@Instantiated let page: LazilyInstantiated<Page>"]),
+			seamFixtureType(named: "Page", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let page: Page?", "@Instantiated let sectionBuilder: Instantiator<Section>"]),
+			seamFixtureType(named: "Library", isFinalClass: true, declarations: ["@Instantiated let pageBuilder: Instantiator<Page>"]),
+			seamFixtureType(named: "Section", isFinalClass: true, declarations: ["@Instantiated let pageBuilder: Instantiator<Page>"]),
+			seamFixtureType(named: "Editor", isFinalClass: true, declarations: ["@Instantiated let libraryBuilder: Instantiator<Library>", #"@Received(fulfilledByDependencyNamed: "library", ofType: Library.self, onlyIfAvailable: true) let currentLibrary: Library?"#, "@Instantiated let page: Page"]),
+		]
+		try await expectGeneratedTree(of: fixture, root: "App", equals: { _ in """
+		extension App {
+		    public convenience init() {
+		        func __safeDI_page(page: Page?) -> Page {
+		            let sectionBuilder = Instantiator<Section> {
+		                __safeDI_sectionBuilder(page: page)
+		            }
+		            return Page(page: page, sectionBuilder: sectionBuilder)
+		        }
+		        func __safeDI_sectionBuilder(page: Page?) -> Section {
+		            let pageBuilder = Instantiator<Page> {
+		                __safeDI_page(page: page)
+		            }
+		            return Section(pageBuilder: pageBuilder)
+		        }
+		        let page = LazilyInstantiated<Page> {
+		            __safeDI_page(page: nil)
+		        }
+		        func __safeDI_pageBuilder() -> Page {
+		            let sectionBuilder = Instantiator<Section>(__safeDI_sectionBuilder_)
+		            return Page(page: page.instance, sectionBuilder: sectionBuilder)
+		        }
+		        func __safeDI_sectionBuilder_() -> Section {
+		            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+		            return Section(pageBuilder: pageBuilder)
+		        }
+		        func __safeDI_library() -> Library {
+		            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+		            return Library(pageBuilder: pageBuilder)
+		        }
+		        let library: Library = __safeDI_library()
+		        func __safeDI_libraryBuilder(page: Page?) -> Library {
+		            let pageBuilder = Instantiator<Page> {
+		                __safeDI_page(page: page)
+		            }
+		            return Library(pageBuilder: pageBuilder)
+		        }
+		        func __safeDI_editorBuilder() -> Editor {
+		            let page: Page = __safeDI_page(page: nil)
+		            let libraryBuilder = Instantiator<Library> {
+		                __safeDI_libraryBuilder(page: page)
+		            }
+		            let currentLibrary: Library? = library // Declared as Editor.currentLibrary
+		            return Editor(libraryBuilder: libraryBuilder, currentLibrary: currentLibrary, page: page)
+		        }
+		        let editorBuilder = Instantiator<Editor>(__safeDI_editorBuilder)
+		        self.init(editorBuilder: editorBuilder, library: library, page: page)
+		    }
+		}
+		""" }, buildsTheSameValuesAs: """
+		extension App {
+		    public convenience init() {
+		        func page(_ above: Page?) -> Page {
+		            Page(page: above, sectionBuilder: Instantiator<Section> { Section(pageBuilder: Instantiator<Page> { page(above) }) })
+		        }
+		        let appPage = LazilyInstantiated<Page> { page(nil) }
+		        let library = Library(pageBuilder: Instantiator<Page> { page(appPage.instance) })
+		        self.init(
+		            editorBuilder: Instantiator<Editor> {
+		                let editorPage = page(nil)
+		                return Editor(libraryBuilder: Instantiator<Library> { Library(pageBuilder: Instantiator<Page> { page(editorPage) }) }, currentLibrary: library, page: editorPage)
+		            },
+		            library: library,
+		            page: appPage
+		        )
+		    }
+		}
+		""", probes: [
+			DifferentialValueProbe("App().editorBuilder.instantiate().page.page"),
+			DifferentialValueProbe("App().editorBuilder.instantiate().page.sectionBuilder.instantiate().pageBuilder.instantiate().page"),
+			DifferentialValueProbe("App().library.pageBuilder.instantiate().page"),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesWhatReceiveOfOwnLabelReads_whenCycleBuildsTypeAgainBeneathItsErasedReceiveOfThatLabel() async throws {
+		// `Screen` receives `screen` only if available under its own label, erased to `(any Displayable)?`. The `Screen` its
+		// `Detail` builds again reads what the first `Screen` read from above it, as 2.4.5 passes it: the app's `screen`
+		// beneath `Flow`, and `nil` beneath the app's own `screen`, still being built. The erased receive declares nothing
+		// new, so it hides nothing from the cycle.
+		let fixture = [
+			"public protocol Displayable {}",
+			seamFixtureType(named: "App", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let flow: Flow", "@Instantiated let screen: Screen"]),
+			seamFixtureType(named: "Flow", isFinalClass: true, declarations: ["@Instantiated let screenBuilder: Instantiator<Screen>"]),
+			seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Instantiated let detailBuilder: Instantiator<Detail>", #"@Received(fulfilledByDependencyNamed: "screen", ofType: Screen.self, onlyIfAvailable: true) let screen: (any Displayable)?"#], conformances: ", Displayable"),
+			seamFixtureType(named: "Detail", isFinalClass: true, declarations: ["@Instantiated let screenBuilder: Instantiator<Screen>"]),
+		]
+		try await expectGeneratedTree(of: fixture, root: "App", equals: { _ in """
+		extension App {
+		    public convenience init() {
+		        func __safeDI_screen(screen: Screen?) -> Screen {
+		            let detailBuilder = Instantiator<Detail> {
+		                __safeDI_detailBuilder(screen: screen)
+		            }
+		            let screen: (any Displayable)? = screen // Declared as Screen.screen
+		            return Screen(detailBuilder: detailBuilder, screen: screen)
+		        }
+		        func __safeDI_detailBuilder(screen: Screen?) -> Detail {
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screen(screen: screen)
+		            }
+		            return Detail(screenBuilder: screenBuilder)
+		        }
+		        let screen: Screen = __safeDI_screen(screen: nil)
+		        func __safeDI_flow() -> Flow {
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screen(screen: screen)
+		            }
+		            return Flow(screenBuilder: screenBuilder)
+		        }
+		        let flow: Flow = __safeDI_flow()
+		        self.init(flow: flow, screen: screen)
+		    }
+		}
+		""" }, buildsTheSameValuesAs: """
+		extension App {
+		    public convenience init() {
+		        func screen(_ above: Screen?) -> Screen {
+		            Screen(detailBuilder: Instantiator<Detail> { Detail(screenBuilder: Instantiator<Screen> { screen(above) }) }, screen: above)
+		        }
+		        let appScreen = screen(nil)
+		        self.init(flow: Flow(screenBuilder: Instantiator<Screen> { screen(appScreen) }), screen: appScreen)
+		    }
+		}
+		""", probes: [
+			DifferentialValueProbe("App().flow.screenBuilder.instantiate().detailBuilder.instantiate().screenBuilder.instantiate().screen"),
+			DifferentialValueProbe("App().screen.detailBuilder.instantiate().screenBuilder.instantiate().screen"),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToRenameOfOwnLabel_whenLoopMemberBuiltBeneathItsOwnLabelSharesFunctionWithRootsLazyWrapper() async throws {
+		// `Page` renames `page` only if available under that same label and builds itself again through `Section`, so its one
+		// function takes `page` from each call. `Editor` builds a `Page` as `page`, still being built there, which hides the
+		// app's lazy `page`: the call passes `nil`, as the app's wrapper does, and the `Page` that `Flow` builds reads
+		// `Editor`'s `page`, as 2.4.5 does.
+		let fixture = [
+			"public protocol Displayable: AnyObject {}",
+			seamFixtureType(named: "App", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let page: LazilyInstantiated<Page>", "@Instantiated let editor: Editor"]),
+			seamFixtureType(named: "Flow", isFinalClass: true, declarations: ["@Instantiated let pageBuilder: Instantiator<Page>"]),
+			seamFixtureType(named: "Editor", isFinalClass: true, declarations: ["@Instantiated let page: Page", "@Instantiated let flowBuilder: Instantiator<Flow>"]),
+			seamFixtureType(named: "Page", isFinalClass: true, declarations: ["@Instantiated let sectionBuilder: Instantiator<Section>", #"@Received(fulfilledByDependencyNamed: "page", ofType: Page.self, onlyIfAvailable: true) let page: (any Displayable)?"#], conformances: ", Displayable"),
+			seamFixtureType(named: "Section", isFinalClass: true, declarations: ["@Instantiated let pageBuilder: Instantiator<Page>"]),
+		]
+		try await expectGeneratedTree(of: fixture, root: "App", equals: { _ in """
+		extension App {
+		    public convenience init() {
+		        func __safeDI_page(page: Page?) -> Page {
+		            let sectionBuilder = Instantiator<Section> {
+		                __safeDI_sectionBuilder(page: page)
+		            }
+		            let page: (any Displayable)? = page // Declared as Page.page
+		            return Page(sectionBuilder: sectionBuilder, page: page)
+		        }
+		        func __safeDI_sectionBuilder(page: Page?) -> Section {
+		            let pageBuilder = Instantiator<Page> {
+		                __safeDI_page(page: page)
+		            }
+		            return Section(pageBuilder: pageBuilder)
+		        }
+		        let page = LazilyInstantiated<Page> {
+		            __safeDI_page(page: nil)
+		        }
+		        func __safeDI_flowBuilder(page: Page?) -> Flow {
+		            let pageBuilder = Instantiator<Page> {
+		                __safeDI_page(page: page)
+		            }
+		            return Flow(pageBuilder: pageBuilder)
+		        }
+		        func __safeDI_editor() -> Editor {
+		            let page: Page = __safeDI_page(page: nil)
+		            let flowBuilder = Instantiator<Flow> {
+		                __safeDI_flowBuilder(page: page)
+		            }
+		            return Editor(page: page, flowBuilder: flowBuilder)
+		        }
+		        let editor: Editor = __safeDI_editor()
+		        self.init(page: page, editor: editor)
+		    }
+		}
+		""" }, buildsTheSameValuesAs: """
+		extension App {
+		    public convenience init() {
+		        func page(_ above: Page?) -> Page {
+		            Page(sectionBuilder: Instantiator<Section> { Section(pageBuilder: Instantiator<Page> { page(above) }) }, page: above)
+		        }
+		        let editorPage = page(nil)
+		        self.init(
+		            page: LazilyInstantiated<Page> { page(nil) },
+		            editor: Editor(page: editorPage, flowBuilder: Instantiator<Flow> { Flow(pageBuilder: Instantiator<Page> { page(editorPage) }) })
+		        )
+		    }
+		}
+		""", probes: [
+			DifferentialValueProbe("App().page.instance.page"),
+			DifferentialValueProbe("App().editor.page.page"),
+			DifferentialValueProbe("App().editor.page.sectionBuilder.instantiate().pageBuilder.instantiate().page"),
+			DifferentialValueProbe("App().editor.flowBuilder.instantiate().pageBuilder.instantiate().page"),
+			DifferentialValueProbe("App().editor.flowBuilder.instantiate().pageBuilder.instantiate().sectionBuilder.instantiate().pageBuilder.instantiate().page"),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesNearestInstantiator_whenScopeBetweenCycleClosingScopeAndClosedOnScopeDeclaresIt() async throws {
 		try await expectGeneratedTree(of: Self.instantiatorCycleFixture(t0Declares: "@Instantiated let t1Builder: Instantiator<T1>"), root: "Root", equals: """
 		extension Root {
@@ -2963,6 +3181,194 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesCallersParameterToMemberOfCycle_whenCallersFunctionTakesLabelForItsTwins() async throws {
+		// `C`'s mock builds `v3`, whose `v2` builds `T1`, and `H`, whose `v5Builder` builds `T5`, which builds `T1` again
+		// lazily; `T1`'s `X` receives `v2` only if available. Every call into `T5` answers `v2` `nil` in its own reads, but
+		// `T5`'s function takes `v2` for the twins it closes on, so the call of `T1` in `T5`'s body hands on `T5`'s parameter
+		// rather than `nil`: `H`'s `T5` passes the mock's `v2`, and the `T1` beneath `v3`'s `v2`, still being built, `nil`.
+		let fixture = Self.callerTakingLabelForItsTwinsFixture
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["C+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension C {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            v3: T3.SafeDIMockConfiguration = .init(),
+		            h: H.SafeDIMockConfiguration = .init(),
+		            v2: T2? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                v3: v3,
+		                h: h
+		            )
+		            self.v2 = v2
+		        }
+
+		        var v3: T3.SafeDIMockConfiguration { __safeDI_storage.v3 }
+		        var h: H.SafeDIMockConfiguration { __safeDI_storage.h }
+		        let v2: T2?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                v3: T3.SafeDIMockConfiguration,
+		                h: H.SafeDIMockConfiguration
+		            ) {
+		                self.v3 = v3
+		                self.h = h
+		            }
+
+		            let v3: T3.SafeDIMockConfiguration
+		            let h: H.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> C {
+		        let v2: T2? = safeDIOverrides.v2
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_v2(safeDIOverrides: T2.SafeDIMockConfiguration) -> T2 {
+		            let v1: T1 = __safeDI_v1(v2: nil, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.v1))
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(v1) } else { T2(v1: v1) }
+		        }
+		        func __safeDI_v1(v2: T2?, __safeDI_entered: __safeDI_Entered<T1.SafeDIMockConfiguration>) -> T1 {
+		            let x = if let safeDIBuilder = __safeDI_entered.configuration.x { safeDIBuilder(v2) } else { X(v2: v2) }
+		            let v5Builder = Instantiator<T5> { __safeDI_v5Builder(v2: v2, __safeDI_entered: __safeDI_entered.entering(1, T5.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(x, v5Builder) } else { T1(x: x, v5Builder: v5Builder) }
+		        }
+		        func __safeDI_v5Builder(v2: T2?, __safeDI_entered: __safeDI_Entered<T5.SafeDIMockConfiguration>) -> T5 {
+		            let v1 = LazilyInstantiated<T1> {
+		                __safeDI_v1(v2: v2, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.v1))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(v1) } else { T5(v1: v1) }
+		        }
+		        func __safeDI_v3(safeDIOverrides: T3.SafeDIMockConfiguration) -> T3 {
+		            let v2: T2 = __safeDI_v2(safeDIOverrides: safeDIOverrides.v2)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(v2) } else { T3(v2: v2) }
+		        }
+		        let v3: T3 = __safeDI_v3(safeDIOverrides: safeDIOverrides.v3)
+		        func __safeDI_h(safeDIOverrides: H.SafeDIMockConfiguration) -> H {
+		            let v5Builder = Instantiator<T5> { __safeDI_v5Builder(v2: v2, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.v5Builder)) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(v5Builder) } else { H(v5Builder: v5Builder) }
+		        }
+		        let h: H = __safeDI_h(safeDIOverrides: safeDIOverrides.h)
+		        return C(v3: v3, h: h)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesNoParameterOfLabelForTwin_whenNoScopeAroundOneCallHidesLabelItsCallsAnswerApart() async throws {
+		// `T4`'s mock builds `T3` lazily, whose lazy `T2` builds `T0`, `T4` and `T1` through instantiators, and `T0` builds `T2`
+		// again. `T1` receives `t3` only if available, which its calls answer apart, but no scope around one call hides `t3`, so
+		// the function of `T1`'s twin takes no optional parameter of it, and `T1` is passed `nil` as 2.4.5 passes it.
+		let fixture = Self.twinWithLabelAnsweredApartNoScopeHidesFixture
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["T4+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension T4 {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            t3: T3.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                t3: t3
+		            )
+		        }
+
+		        var t3: T3.SafeDIMockConfiguration { __safeDI_storage.t3 }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                t3: T3.SafeDIMockConfiguration
+		            ) {
+		                self.t3 = t3
+		            }
+
+		            let t3: T3.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> T4 {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_t3(__safeDI_entered: __safeDI_Entered<T3.SafeDIMockConfiguration>) -> T3 {
+		            let t2 = LazilyInstantiated<T2> { __safeDI_t2(__safeDI_entered: __safeDI_entered.entering(1, T2.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t2) } else { T3(t2: t2) }
+		        }
+		        func __safeDI_t2(__safeDI_entered: __safeDI_Entered<T2.SafeDIMockConfiguration>) -> T2 {
+		            let t0Builder = Instantiator<T0> { __safeDI_t0Builder(__safeDI_entered: __safeDI_entered.entering(2, T0.SafeDIMockConfiguration())) }
+		            let t4Builder = Instantiator<T4> { __safeDI_t4Builder(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.t4Builder)) }
+		            let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
+		            return T2(t0Builder: t0Builder, t4Builder: t4Builder, t1Builder: t1Builder)
+		        }
+		        func __safeDI_t0Builder(__safeDI_entered: __safeDI_Entered<T0.SafeDIMockConfiguration>) -> T0 {
+		            let t2: T2 = __safeDI_t2(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.t2))
+		            return T0(t2: t2)
+		        }
+		        func __safeDI_t4Builder(__safeDI_entered: __safeDI_Entered<T4.SafeDIMockConfiguration>) -> T4 {
+		            let t3 = LazilyInstantiated<T3> { __safeDI_t3(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.t3)) }
+		            return T4(t3: t3)
+		        }
+		        func __safeDI_t1Builder() -> T1 {
+		            T1(t3: nil)
+		        }
+		        let t3 = LazilyInstantiated<T3> { __safeDI_t3(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.t3)) }
+		        return T4(t3: t3)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension T4 {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            t3: T3.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((LazilyInstantiated<T3>) -> T4)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                t3: t3,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var t3: T3.SafeDIMockConfiguration { __safeDI_storage.t3 }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((LazilyInstantiated<T3>) -> T4)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                t3: T3.SafeDIMockConfiguration,
+		                safeDIBuilder: ((LazilyInstantiated<T3>) -> T4)?
+		            ) {
+		                self.t3 = t3
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let t3: T3.SafeDIMockConfiguration
+		            let safeDIBuilder: ((LazilyInstantiated<T3>) -> T4)?
+		        }
+		    }
+		}
+		#endif
+		""")
 	}
 
 	@Test
@@ -6626,6 +7032,28 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		}
 		"""
 	}
+
+	/// `C`'s mock builds `v3`, beneath whose `v2` `T1` is built, and `H`, whose `T5` builds `T1` again lazily; `T1`'s `X`
+	/// receives `v2` only if available.
+	private static let callerTakingLabelForItsTwinsFixture = [
+		seamFixtureType(named: "C", isFinalClass: true, declarations: ["@Instantiated let v3: T3", "@Instantiated let h: H"]).replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
+		seamFixtureType(named: "H", isFinalClass: true, declarations: ["@Instantiated let v5Builder: Instantiator<T5>"]),
+		seamFixtureType(named: "T1", isFinalClass: true, declarations: ["@Instantiated let x: X", "@Instantiated let v5Builder: Instantiator<T5>"]),
+		seamFixtureType(named: "T5", isFinalClass: true, declarations: ["@Instantiated let v1: LazilyInstantiated<T1>"]),
+		seamFixtureType(named: "T2", isFinalClass: true, declarations: ["@Instantiated let v1: T1"]),
+		seamFixtureType(named: "T3", isFinalClass: true, declarations: ["@Instantiated let v2: T2"]),
+		seamFixtureType(named: "X", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let v2: T2?"]),
+	]
+
+	/// `T4`'s mock builds `T3` lazily, whose lazy `T2` builds `T0`, `T4` and `T1` through instantiators; `T0` builds `T2` again,
+	/// and `T1` receives `t3` only if available.
+	private static let twinWithLabelAnsweredApartNoScopeHidesFixture = [
+		seamFixtureType(named: "T0", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let t2: T2"]),
+		seamFixtureType(named: "T1", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let t3: T3?"]),
+		seamFixtureType(named: "T2", isFinalClass: true, declarations: ["@Instantiated let t0Builder: Instantiator<T0>", "@Instantiated let t4Builder: Instantiator<T4>", "@Instantiated let t1Builder: Instantiator<T1>"]),
+		seamFixtureType(named: "T3", isFinalClass: true, declarations: ["@Instantiated let t2: LazilyInstantiated<T2>"]),
+		seamFixtureType(named: "T4", isFinalClass: true, declarations: ["@Instantiated let t3: LazilyInstantiated<T3>"]).replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
+	]
 
 	/// `Root` declares `v2: Other` and builds `C`, which receives it and builds `Mid`, beneath which `T1` is built, and `H`,
 	/// which declares `v2: T2` beside its builder of `T5`; `T5` receives `v2: T2?` only if available and builds `T1` again

@@ -2687,6 +2687,20 @@ enum GraphFuzzerGenerator {
 	/// wrong fails its oracles; on in the draws' own rolls, which generate and compile them, and in the value hunts, which
 	/// draw them so that they compare each reader with 2.4.5's from now on.
 	@TaskLocal static var drawsReadReviewFinds = false
+	/// Whether a graph may gain `RenameNilRoot`'s tree (`addingRenameFindingWrapperBesideSendableFunctionFindingNone`). Off
+	/// in the corpora, whose graphs drew no `RenameNilRoot` until a rename's variant that finds no declaration kept `nil`
+	/// where another variant of it finds a lazy wrapper; on in the draw's own rolls, which generate and compile its mock.
+	@TaskLocal static var drawsRenameFindingWrapperBesideSendableFunctionFindingNone = false
+
+	/// Whether a graph gains `TwinApartRoot`'s tree (`addingMockCycleAnsweringLabelApart`). Off in the corpora, whose graphs
+	/// drew no such mock until its cycle's members took the label their calls answer apart; on in the draw's own rolls,
+	/// which generate and compile the mock.
+	@TaskLocal static var drawsMockCycleAnsweringLabelApart = false
+
+	/// Whether a graph gains `AnotherFormM`'s tree (`addingCallerDeclaringLabelInAnotherFormBesideCycle`). Off in the
+	/// corpora, whose graphs drew no such mock until a call beside a cycle passed the mock root's value where its caller
+	/// declares the label in another form; on in the draw's own rolls, which generate and compile the mocks.
+	@TaskLocal static var drawsCallerDeclaringLabelInAnotherFormBesideCycle = false
 
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
@@ -2762,6 +2776,38 @@ enum GraphFuzzerGenerator {
 	/// everything and inlines today's internal mock of each `.public` type.
 	static func knownRightPublicMockFixture(forSeed seed: UInt64, storingEveryParameter: Bool = false) -> GraphFuzzerFixture {
 		GraphFuzzerFixture(seed: seed, swiftFileContent: GraphFuzzerPublicMockDraw(seed: seed).swiftFileContent(storingEveryParameter: storingEveryParameter, isKnownRight: true))
+	}
+
+	/// Whether `fixture` is the graph this generator draws for its seed and the features it shows: a corpus graph, whose
+	/// variants the oracles draw again from its seed. A graph of another draw, which has a generator and a random stream
+	/// of its own, shares a corpus graph's seed and names, so the oracles judge it through itself instead
+	/// (`storingFixture(of:)`, `knownRightPublicMockFixture(of:storingEveryParameter:)`, `narrowerTypeAccess(of:)`).
+	static func isCorpusDraw(_ fixture: GraphFuzzerFixture) -> Bool {
+		self.fixture(forSeed: fixture.seed, features: GraphFuzzerGeneratorFeature.features(drawnIn: fixture)).swiftFileContent == fixture.swiftFileContent
+	}
+
+	/// The graph the value comparator compiles for `fixture`: the corpus graph of its seed drawn storing every parameter,
+	/// or, for a graph of another draw, `fixture` itself, which declares no default-valued parameter to store.
+	static func storingFixture(of fixture: GraphFuzzerFixture) -> GraphFuzzerFixture {
+		guard isCorpusDraw(fixture) else { return fixture }
+		return self.fixture(forSeed: fixture.seed, features: GraphFuzzerGeneratorFeature.features(drawnIn: fixture), storingEveryParameter: true)
+	}
+
+	/// The known-right path of a `generateMockPublic` graph: the corpus's for its seed
+	/// (`knownRightPublicMockFixture(forSeed:storingEveryParameter:)`), or, for a graph of another draw, which declares every
+	/// type `public`, `fixture` with every `generateMock: .public` turned into `true`.
+	static func knownRightPublicMockFixture(of fixture: GraphFuzzerFixture, storingEveryParameter: Bool = false) -> GraphFuzzerFixture {
+		guard isCorpusDraw(fixture) else {
+			return GraphFuzzerFixture(seed: fixture.seed, swiftFileContent: fixture.swiftFileContent.map { $0.replacingOccurrences(of: "generateMock: .public", with: "generateMock: true") })
+		}
+		return knownRightPublicMockFixture(forSeed: fixture.seed, storingEveryParameter: storingEveryParameter)
+	}
+
+	/// The access narrower than `public` of each type `fixture` declares (`narrowerTypeAccess(forSeed:features:)`), or none
+	/// for a graph of another draw, which declares every type `public`.
+	static func narrowerTypeAccess(of fixture: GraphFuzzerFixture) -> [String: AccessLevel] {
+		guard isCorpusDraw(fixture) else { return [:] }
+		return narrowerTypeAccess(forSeed: fixture.seed, features: GraphFuzzerGeneratorFeature.features(drawnIn: fixture))
 	}
 
 	/// The access the generator gave each type of the graph it draws for `seed` and `features` that is narrower than
@@ -3165,6 +3211,9 @@ enum GraphFuzzerGenerator {
 			declarerAndReceiverRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.declarerAndReceiverRandomSeedMask)
 			lazyRenameRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.lazyRenameRandomSeedMask)
 			holeRenameRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.holeRenameRandomSeedMask)
+			renameNilRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.renameNilRandomSeedMask)
+			mockCycleApartRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.mockCycleApartRandomSeedMask)
+			anotherFormBesideCycleRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.anotherFormBesideCycleRandomSeedMask)
 			sendableBuilderRenameRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sendableBuilderRenameRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
@@ -3297,6 +3346,12 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingOnlyIfAvailableReaderBeneathDeclarerAndReceiver(to: finalDeclarations)
 			finalDeclarations = addingLazyRenameReadBeforeAndAfterItsValue(to: finalDeclarations)
 			finalDeclarations = addingOnlyIfAvailableRenameInsideHoleFill(to: finalDeclarations)
+			finalDeclarations = addingRenameFindingWrapperBesideSendableFunctionFindingNone(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingMockCycleAnsweringLabelApart(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingCallerDeclaringLabelInAnotherFormBesideCycle(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingRenameInSendableBuilderDeclaringItsLabelLater(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
@@ -3896,6 +3951,13 @@ enum GraphFuzzerGenerator {
 		private var lazyRenameRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingOnlyIfAvailableRenameInsideHoleFill`'s choices.
 		private var holeRenameRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingRenameFindingWrapperBesideSendableFunctionFindingNone`'s choices: whether a graph gains
+		/// `RenameNilRoot`'s tree, and every shape of it.
+		private var renameNilRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingMockCycleAnsweringLabelApart`'s choices.
+		private var mockCycleApartRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingCallerDeclaringLabelInAnotherFormBesideCycle`'s choices.
+		private var anotherFormBesideCycleRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingRenameInSendableBuilderDeclaringItsLabelLater`'s choices.
 		private var sendableBuilderRenameRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
@@ -10520,7 +10582,6 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let holeRenameRandomSeedMask: UInt64 = 0x486F6C6552656E61
-
 		// MARK: An only-if-available rename in a `@Sendable` builder that declares the renamed label after it
 
 		/// The base corpus's draw, in about one graph of eight with `Sendable` types when read-review finds are drawn, of a
@@ -10574,6 +10635,137 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let sendableBuilderRenameRandomSeedMask: UInt64 = 0x53656E6452656E61
+
+
+		/// The base corpus's draw of a rename one variant finds a lazy wrapper for and another, built in a `@Sendable`
+		/// function, finds nothing for. `RenameNilRoot` (`generateMock: true`) declares `renameNilScreen` as a
+		/// `SendableLazilyInstantiated<RenameNilScreen>` and builds `RenameNilDetail`, by value or through an `Instantiator`,
+		/// in either order. `RenameNilScreen` receives `renameNilScreen` only if available under another label, a rename,
+		/// and builds `RenameNilDetail` through an `Instantiator` or a `SendableInstantiator`; `RenameNilDetail` builds
+		/// `RenameNilScreen` through an `Instantiator`. The plain screen beneath the detail finds the root's wrapper and reads
+		/// its instance; the `@Sendable` function building the root's lazy screen finds no declaration above it, so it reads
+		/// `nil`, as 2.4.5's mock does. A variant that took the wrapper another variant found read the screen inside the
+		/// wrapper's own builder.
+		/// `renameNilRandom` draws only for this pass, after every other, and only in the base corpus.
+		private mutating func addingRenameFindingWrapperBesideSendableFunctionFindingNone(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability == .mixed, renameNilRandom.percentChance(10), GraphFuzzerGenerator.drawsRenameFindingWrapperBesideSendableFunctionFindingNone else { return declarations }
+			var declarations = declarations
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			func append(_ suffix: String, arguments: [String] = [], _ properties: [PropertyDeclaration]) {
+				declarations.append(TypeDeclaration(
+					name: name(suffix),
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: ["@unchecked Sendable"],
+				))
+			}
+			let screen = PropertyDeclaration(attribute: "@Instantiated", label: "renameNilScreen", type: "SendableLazilyInstantiated<\(name("RenameNilScreen"))>")
+			let detail = renameNilRandom.percentChance(50)
+				? PropertyDeclaration(attribute: "@Instantiated", label: "renameNilDetail", type: name("RenameNilDetail"))
+				: PropertyDeclaration(attribute: "@Instantiated", label: "renameNilDetailBuilder", type: "Instantiator<\(name("RenameNilDetail"))>")
+			append("RenameNilRoot", arguments: ["generateMock: true"], renameNilRandom.percentChance(50) ? [screen, detail] : [detail, screen])
+			let screensDetailBuilder = renameNilRandom.percentChance(50) ? "Instantiator" : "SendableInstantiator"
+			append("RenameNilScreen", [
+				PropertyDeclaration(attribute: "@Received(fulfilledByDependencyNamed: \"renameNilScreen\", ofType: \(name("RenameNilScreen")).self, onlyIfAvailable: true)", label: "renameNilParent", type: "\(name("RenameNilScreen"))?"),
+				PropertyDeclaration(attribute: "@Instantiated", label: "renameNilDetailBuilder", type: "\(screensDetailBuilder)<\(name("RenameNilDetail"))>"),
+			])
+			append("RenameNilDetail", [PropertyDeclaration(attribute: "@Instantiated", label: "renameNilScreenBuilder", type: "Instantiator<\(name("RenameNilScreen"))>")])
+			return declarations
+		}
+
+		/// "RenamNil" in ASCII.
+		private static let renameNilRandomSeedMask: UInt64 = 0x52656E616D4E696C
+
+		// MARK: A mock's cycle whose members' calls answer a label apart
+
+		/// Where it is switched on (`drawsMockCycleAnsweringLabelApart`), every graph of the base corpus gains a mocked root,
+		/// `TwinApartRoot`, whose cycle is built two ways: `TwinApartT5` receives `apartV2` only if available and builds
+		/// `TwinApartT1` again lazily, and `TwinApartT1` builds `TwinApartT5` through an instantiator, so one function serves
+		/// every member, and its calls answer `apartV2` apart: `nil` beneath the `TwinApartT2` still being built, a value
+		/// elsewhere. Half the graphs draw `TwinApartRoot` building `TwinApartT1` and a `TwinApartH` that declares `apartV2`
+		/// lazily, and half `TwinApartRoot` building `TwinApartT3`, whose `apartV2` builds `TwinApartT1`, beside a lazy
+		/// `TwinApartT1`. Before each member took the labels its calls answer apart, the mock was refused (2.4.5 generates it).
+		/// `mockCycleApartRandom` draws only for this pass, after every other, and only in the base corpus.
+		private mutating func addingMockCycleAnsweringLabelApart(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, GraphFuzzerGenerator.drawsMockCycleAnsweringLabelApart else { return declarations }
+			var declarations = declarations
+			func name(_ suffix: String) -> String {
+				"\(prefix)TwinApart\(suffix)"
+			}
+			func append(_ suffix: String, arguments: [String] = [], _ properties: [PropertyDeclaration]) {
+				declarations.append(TypeDeclaration(name: name(suffix), instantiableArguments: arguments, properties: properties, declaresHelperTypes: false, additionalConformances: ["@unchecked Sendable"]))
+			}
+			func property(_ label: String, _ type: String, attribute: String = "@Instantiated") -> PropertyDeclaration {
+				PropertyDeclaration(attribute: attribute, label: label, type: type)
+			}
+			let receivesV2 = property("apartV2", "\(name("T2"))?", attribute: "@Received(onlyIfAvailable: true)")
+			let lazyT1 = property("apartV1", "LazilyInstantiated<\(name("T1"))>")
+			append("T1", [property("apartV5Builder", "Instantiator<\(name("T5"))>")])
+			if mockCycleApartRandom.percentChance(50) {
+				append("Root", arguments: ["isRoot: true", "generateMock: true"], [property("apartV1", name("T1")), property("apartH", name("H"))])
+				append("H", [property("apartV2", "LazilyInstantiated<\(name("T2"))>")])
+				append("T5", [lazyT1, receivesV2])
+				append("T2", [property("apartV5Builder", "Instantiator<\(name("T5"))>")])
+			} else {
+				append("Root", arguments: ["isRoot: true", "generateMock: true"], [property("apartV3", name("T3")), lazyT1])
+				append("T5", [receivesV2, lazyT1])
+				append("T2", [property("apartV1", name("T1"))])
+				append("T3", [property("apartV2", name("T2"))])
+			}
+			return declarations
+		}
+
+		/// "TwinApar" in ASCII.
+		private static let mockCycleApartRandomSeedMask: UInt64 = 0x5477696E41706172
+
+		// MARK: A call beside a cycle whose caller declares the label in another form
+
+		/// Where it is switched on (`drawsCallerDeclaringLabelInAnotherFormBesideCycle`), every graph of the base corpus
+		/// gains mocked `AnotherFormM`, which builds `AnotherFormG`; `AnotherFormG` receives `anotherX` only if available as
+		/// the concrete `AnotherFormX`, and builds `AnotherFormA`, which receives `anotherX` as `(any AnotherFormP)?`, and
+		/// `AnotherFormH`, which builds its own `anotherX: any AnotherFormP` and an `AnotherFormA`. The world holds a cycle
+		/// beside them: half the graphs draw `AnotherFormM` building `AnotherFormZ`, whose `AnotherFormZ2` builds it again,
+		/// and half `AnotherFormG` building `AnotherFormC`, which builds `AnotherFormM` again. `AnotherFormG`'s call of
+		/// `AnotherFormA`'s function, which takes `anotherX` as a cycle parameter, passes the value the mock root names apart,
+		/// since `AnotherFormG`'s own `anotherX` provides no form `AnotherFormA` reads; before, the mock was refused (2.4.5
+		/// generates it). `anotherFormBesideCycleRandom` draws only for this pass, after every other, and only in the base corpus.
+		private mutating func addingCallerDeclaringLabelInAnotherFormBesideCycle(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, GraphFuzzerGenerator.drawsCallerDeclaringLabelInAnotherFormBesideCycle else { return declarations }
+			var declarations = declarations
+			func name(_ suffix: String) -> String {
+				"\(prefix)AnotherForm\(suffix)"
+			}
+			func append(_ suffix: String, arguments: [String] = [], conformances: [String] = [], additionalDeclarations: [String] = [], _ properties: [PropertyDeclaration]) {
+				var declaration = TypeDeclaration(name: name(suffix), instantiableArguments: arguments, properties: properties, declaresHelperTypes: false, additionalConformances: conformances + ["@unchecked Sendable"])
+				declaration.additionalDeclarations = additionalDeclarations
+				declarations.append(declaration)
+			}
+			func property(_ label: String, _ type: String, attribute: String = "@Instantiated") -> PropertyDeclaration {
+				PropertyDeclaration(attribute: attribute, label: label, type: type)
+			}
+			let protocolName = name("P")
+			let receivesAny = "@Received(onlyIfAvailable: true)"
+			let cycleThroughZ = anotherFormBesideCycleRandom.percentChance(50)
+			append("M", arguments: ["generateMock: true"], [property("anotherG", name("G"))] + (cycleThroughZ ? [property("anotherZ", name("Z"))] : []))
+			append("G", arguments: ["generateMock: true"], [property("anotherX", "\(name("X"))?", attribute: receivesAny)] + (cycleThroughZ ? [] : [property("anotherC", name("C"))]) + [property("anotherA", name("A")), property("anotherH", name("H"))])
+			append("H", arguments: ["generateMock: true"], [property("anotherX", "any \(protocolName)"), property("anotherA", name("A"))])
+			append("A", arguments: ["generateMock: true"], [property("anotherX", "(any \(protocolName))?", attribute: receivesAny), property("anotherD", name("D"))])
+			append("D", [property("anotherW", "(any \(protocolName))?", attribute: receivesAny)])
+			append("X", arguments: ["fulfillingAdditionalTypes: [\(protocolName).self]"], conformances: [protocolName], additionalDeclarations: ["public protocol \(protocolName) {}"], [])
+			if cycleThroughZ {
+				append("Z", [property("anotherZ2", name("Z2"))])
+				append("Z2", [property("anotherZBuilder", "Instantiator<\(name("Z"))>")])
+			} else {
+				append("C", [property("anotherMBuilder", "Instantiator<\(name("M"))>")])
+			}
+			return declarations
+		}
+
+		/// "A34Cycle" in ASCII.
+		private static let anotherFormBesideCycleRandomSeedMask: UInt64 = 0x4133344379636C65
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
@@ -18361,7 +18553,7 @@ struct GraphFuzzerToolRuns {
 		guard knownRightOutcome == nil, case let .accepted(seamFiles, _) = firstOutcome else { return nil }
 		let findings = GraphFuzzerOracle.tiersWiderThanParameterTypes(
 			in: seamFiles,
-			typeAccess: GraphFuzzerGenerator.narrowerTypeAccess(forSeed: fixture.seed, features: GraphFuzzerGeneratorFeature.features(drawnIn: fixture)),
+			typeAccess: GraphFuzzerGenerator.narrowerTypeAccess(of: fixture),
 		)
 		guard !findings.isEmpty else { return nil }
 		return GraphFuzzerFailure(seed: fixture.seed, kind: .seamTierWiderThanParameterType, details: "\(findings.joined(separator: "\n"))\nThis graph:\n\(firstOutcome.description)")
@@ -19006,7 +19198,7 @@ enum GraphFuzzerOracle {
 		}
 		let visibleGraphs = visibleRuns.compactMap { runs -> (runs: GraphFuzzerToolRuns, graph: DifferentialValueGraph)? in
 			guard case let .accepted(holeFiles, _) = runs.firstOutcome, case let .accepted(visibleFiles, _) = runs.visibleOutcome else { return nil }
-			let storingFixture = GraphFuzzerGenerator.fixture(forSeed: runs.fixture.seed, features: GraphFuzzerGeneratorFeature.features(drawnIn: runs.fixture), storingEveryParameter: true)
+			let storingFixture = GraphFuzzerGenerator.storingFixture(of: runs.fixture)
 			return (runs, DifferentialValueGraph(
 				name: "seed \(runs.fixture.seed), visible build",
 				feature: DifferentialValuePath(fixture: storingFixture, generatedFiles: holeFiles),
@@ -19205,7 +19397,7 @@ enum GraphFuzzerOracle {
 
 	static func seamValueGraph(of runs: GraphFuzzerToolRuns) -> DifferentialValueGraph? {
 		guard case let .accepted(seamFiles, _) = runs.firstOutcome, case let .accepted(inlineFiles, _) = runs.inlineOutcome else { return nil }
-		let storingFixture = GraphFuzzerGenerator.fixture(forSeed: runs.fixture.seed, features: GraphFuzzerGeneratorFeature.features(drawnIn: runs.fixture), storingEveryParameter: true)
+		let storingFixture = GraphFuzzerGenerator.storingFixture(of: runs.fixture)
 		return DifferentialValueGraph(
 			name: "seed \(runs.fixture.seed)",
 			feature: DifferentialValuePath(fixture: storingFixture, generatedFiles: seamFiles),
@@ -19224,7 +19416,7 @@ enum GraphFuzzerOracle {
 	static func listOrderGraphs(of runs: GraphFuzzerToolRuns, beside graph: DifferentialValueGraph) -> [(renamedIndex: Int, graph: DifferentialValueGraph)] {
 		let renamedGraphs = runs.renamedOutcomesDifferingInListOrder
 		guard !renamedGraphs.isEmpty else { return [] }
-		let storingFixture = GraphFuzzerGenerator.fixture(forSeed: runs.fixture.seed, features: GraphFuzzerGeneratorFeature.features(drawnIn: runs.fixture), storingEveryParameter: true)
+		let storingFixture = GraphFuzzerGenerator.storingFixture(of: runs.fixture)
 		return renamedGraphs.map { renamedIndex, generatedFiles in
 			(renamedIndex, DifferentialValueGraph(
 				name: "seed \(runs.fixture.seed), \(runs.renamedOutcomes[renamedIndex].renaming.description)",
@@ -19786,7 +19978,7 @@ enum GraphFuzzerOracle {
 		// mock `true`: the two must accept the same graphs but for a public mock's own errors
 		// (`publicMockAcceptanceFailure`), and build the same values (`valueFailures`).
 		let knownRightOutcome: GraphFuzzerToolOutcome? = GraphFuzzerGeneratorFeature.features(drawnIn: fixture).contains(.generateMockPublic)
-			? try await toolOutcome(of: GraphFuzzerGenerator.knownRightPublicMockFixture(forSeed: fixture.seed), listsTransitiveDependencies: true)
+			? try await toolOutcome(of: GraphFuzzerGenerator.knownRightPublicMockFixture(of: fixture), listsTransitiveDependencies: true)
 			: nil
 		// A graph split across modules is run again as the SwiftPM plugin runs the tool, which computes every seam
 		// signature, tier and public mock from source: the two must agree (`integrationsDisagreeFailure`). A graph with a
