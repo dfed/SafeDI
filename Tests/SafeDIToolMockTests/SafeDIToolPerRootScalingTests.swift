@@ -300,6 +300,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.filingMemoEntryReads: Unit(of: .tree, asserting: .listedDebt),
 		.checkingReadsAtEveryMember: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.settlingValueReadsOfViews: Unit(of: .productionRoot, asserting: .flatInRoots),
+		.layingOutRootBodyNested: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.joiningCapturesOfCalledFunctions: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.collectingTypesOfATree: Unit(of: .tree, asserting: .listedDebt),
 		.findingReceivedValueSupplies: Unit(of: .productionRoot, asserting: .flatInRoots),

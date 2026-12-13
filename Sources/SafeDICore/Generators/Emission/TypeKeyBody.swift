@@ -57,7 +57,8 @@ enum TypeKeyBody {
 	///   resolving otherwise lays the body out again with each function declared as the path key nests it, loops included: a
 	///   loop member that makes a mate again at the top of its function, before its own declaration of a label the mate's
 	///   function reads, then calls that function where it captures the value the path key's does, which no argument named
-	///   in the member's function could pass. A mock's layout sets it.
+	///   in the member's function could pass, and a function two root builders share, whose loop member reads a label its
+	///   caller forwards beside a mate's own of the same name. A mock's layout and a production root's set it.
 	/// - Parameter functionNamesCallsReferTo: The functions declared around the body that a call in it may refer to by name,
 	///   the fills and level functions of a call whose fill the body is, from which a function the layout declares is named
 	///   apart by the type it builds (`TypeKeyLayout.functionNamesCallsReferTo`).
@@ -96,6 +97,7 @@ enum TypeKeyBody {
 			return statements
 		case var (.failure(.readResolvesOtherwise), nested?):
 			nested.nestsEveryFunctionAsThePathKeyDoes = true
+			GenerationWork.record(1, by: .layingOutRootBodyNested)
 			guard case let .success(statements) = layOut(rootBody, in: &nested, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, nestsFunctionsWhereNoLoopIs: true, hoisting: hoisting, indentation: indentation) else { return nil }
 			return statements
 		case (.failure, _):

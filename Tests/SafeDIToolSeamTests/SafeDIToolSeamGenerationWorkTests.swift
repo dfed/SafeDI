@@ -255,6 +255,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.judgingSeamTierOmissionsFromPlaces,
 			.layingOutMockRootSendableNamesPerPath,
 			.layingOutMockWorldsSendableNamesPerPath,
+			.layingOutRootBodyNested,
 			.layingOutTypeKeyViews,
 			.listingFilledFamiliesOfCalls,
 			.makingBuildersOfFilledFamilies,
