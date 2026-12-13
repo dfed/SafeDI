@@ -10582,6 +10582,7 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let holeRenameRandomSeedMask: UInt64 = 0x486F6C6552656E61
+
 		// MARK: An only-if-available rename in a `@Sendable` builder that declares the renamed label after it
 
 		/// The base corpus's draw, in about one graph of eight with `Sendable` types when read-review finds are drawn, of a
@@ -10635,7 +10636,6 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let sendableBuilderRenameRandomSeedMask: UInt64 = 0x53656E6452656E61
-
 
 		/// The base corpus's draw of a rename one variant finds a lazy wrapper for and another, built in a `@Sendable`
 		/// function, finds nothing for. `RenameNilRoot` (`generateMock: true`) declares `renameNilScreen` as a
