@@ -317,8 +317,8 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 
 	private static func spellingModules(leafReceiving type: String, attribute: String) -> [ModuleFixture] {
 		[
-			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Feature.swift": Self.featureSource(leafReceiving: type, attribute: attribute)]),
-			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": Self.appSource], dependencies: ["Feature"]),
+			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Feature.swift": featureSource(leafReceiving: type, attribute: attribute)]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": appSource], dependencies: ["Feature"]),
 		]
 	}
 
