@@ -262,7 +262,9 @@ enum SeamDeclarationGraph {
 			var buildsVisited = 0
 			defer { GenerationWork.record(buildsVisited, by: .readingPlacesOfEveryHoleType) }
 			// A build reads nothing a build of the same generator into the same node with the same hole types read before: a tree
-			// read from facts shares one node per route key (`SeamFactsNode`), which every route to it reaches.
+			// read from facts shares one node per route key (`SeamFactsNode`), which every route to it reaches. The set holds one
+			// entry per (generator, node, hole types) build this walk visits and dies when `init` returns: the "set of the nodes
+			// one building walk has already seen" exception of "Share work by construction" (`.claude/rules/generator-design.md`).
 			var visited = Set<Visit>()
 			while let (generator, node, placeHoleTypes) = generatorsToVisit.popLast() {
 				guard visited.insert(Visit(generator: ObjectIdentifier(generator), node: node, placeHoleTypes: placeHoleTypes)).inserted else { continue }

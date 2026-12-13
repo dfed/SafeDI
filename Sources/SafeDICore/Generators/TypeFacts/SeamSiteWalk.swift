@@ -199,7 +199,8 @@ struct SeamSiteWalk {
 		reach = Self.reachSets(of: world, buildsInLine: buildsInLine)
 		rootKey = SeamRouteKey(variant: view.rootVariant, fillEdge: -1, cyclesAbove: [], fillCyclesAbove: [], fillsTakenAbove: [])
 		frames = []
-		frames = [Frame(key: rootKey, children: walkedChildren(of: rootKey), next: 0)]
+		routeView = routeViewFromRoot()
+		frames = [Frame(key: rootKey, children: routeView.childrenByKey[rootKey] ?? [], next: 0)]
 	}
 
 	/// The key of the seam's root scope.
@@ -235,50 +236,44 @@ struct SeamSiteWalk {
 				placeCount += 1
 				return .place(site: SeamSiteID(ordinal: placeCount - 1), hole: child.step.step(after: route.last))
 			}
-			guard let childKey = child.childKey, child.leadsOn, !isSilent(childKey) else { continue }
+			guard let childKey = child.childKey, child.leadsOn, routeView.isSilentByKey[childKey] != true else { continue }
 			route.append(child.step.step(after: route.last))
-			frames.append(Frame(key: childKey, children: walkedChildren(of: childKey), next: 0))
+			frames.append(Frame(key: childKey, children: routeView.childrenByKey[childKey] ?? [], next: 0))
 			return .enter
 		}
 		return nil
 	}
 
-	/// `children(of:)`, found once per key for the walk.
-	private mutating func walkedChildren(of key: SeamRouteKey) -> [SeamRouteChild] {
-		guard let known = walkedChildrenByKey[key] else {
-			let found = children(of: key)
-			walkedChildrenByKey[key] = found
-			return found
-		}
-		return known
-	}
-
-	/// Whether the walk beneath `key`'s scope meets no place, no call that passes builders up and no call that enters a fill
-	/// again: only scopes, which no reader of the walk keeps anything of, so the walk passes it by. Every route to a key
-	/// builds the same subtree, so each key is answered once, and a walk through layers of builders that lead on only to the
-	/// call that closes their cycle enters none of their routes.
-	private mutating func isSilent(_ key: SeamRouteKey) -> Bool {
-		guard isSilentByKey[key] == nil else {
-			return isSilentByKey[key] == true
-		}
-		// Each key's children are read before its answer, deepest first: no key is beneath itself, as the walk ends.
-		var pending = [(key: key, isExpanded: false)]
+	/// The route keys the walk can reach from the root, each with its children and whether the walk beneath it is silent:
+	/// it meets no place, no call that passes builders up and no call that enters a fill again, only scopes, which no
+	/// reader of the walk keeps anything of, so the walk passes it by. Built once per seam, before the walk, in one pass
+	/// over the keys; every route to a key builds the same subtree, so a walk through layers of builders that lead on only
+	/// to the call that closes their cycle enters none of their routes.
+	private mutating func routeViewFromRoot() -> RouteView {
+		var view = RouteView()
+		// Each key's children are found when it is first reached and its silence once every key beneath it has its own,
+		// deepest first: no key is beneath itself, as the walk ends.
+		var pending = [(key: rootKey, isExpanded: false)]
 		while let (top, isExpanded) = pending.popLast() {
-			guard isSilentByKey[top] == nil else { continue }
-			let children = walkedChildren(of: top)
-			let beneath = children.compactMap { child in child.leadsOn ? child.childKey : nil }
-			if !isExpanded {
+			if isExpanded {
+				let children = view.childrenByKey[top] ?? []
+				let declaration = world.declaration(of: top.variant)
+				view.isSilentByKey[top] = !children.contains(where: \.isHole)
+					&& !(top.fillEdge < 0 && passesUpBuilders(declaration))
+					&& reenteredFills(of: top).isEmpty
+					&& children.allSatisfy { child in !child.leadsOn || child.childKey.map { view.isSilentByKey[$0] == true } ?? true }
+			} else if view.childrenByKey[top] == nil {
+				let children = children(of: top)
+				view.childrenByKey[top] = children
 				pending.append((top, true))
-				pending += beneath.filter { isSilentByKey[$0] == nil }.map { ($0, false) }
-				continue
+				for child in children where child.leadsOn {
+					if let childKey = child.childKey, view.childrenByKey[childKey] == nil {
+						pending.append((childKey, false))
+					}
+				}
 			}
-			let declaration = world.declaration(of: top.variant)
-			isSilentByKey[top] = !children.contains(where: \.isHole)
-				&& !(top.fillEdge < 0 && passesUpBuilders(declaration))
-				&& reenteredFills(of: top).isEmpty
-				&& beneath.allSatisfy { isSilentByKey[$0] == true }
 		}
-		return isSilentByKey[key] ?? false
+		return view
 	}
 
 	/// Each edge of `key`'s scope in build order, as the seam's tree takes it: the step down it, and the key of the scope
@@ -777,12 +772,17 @@ struct SeamSiteWalk {
 	private var fillHolesByCall = [DeclarationID: [SeamSignature.Hole]]()
 	/// Events still to hand, last first.
 	private var pendingEvents = [SeamSiteWalkEvent]()
-	/// By key, its children (`walkedChildren(of:)`) and whether the walk beneath it is silent (`isSilent(_:)`): the keys this
-	/// one walk has already seen, the second of the exceptions "Share work by construction" in
-	/// `.claude/rules/generator-design.md` allows. They hold one entry per route key of this seam's walk, and die with the
-	/// walk: nothing outside it reads them.
-	private var walkedChildrenByKey = [SeamRouteKey: [SeamRouteChild]]()
-	private var isSilentByKey = [SeamRouteKey: Bool]()
+	/// The seam's route keys with their children and silence (`routeViewFromRoot()`), built once before the walk and only
+	/// read by it.
+	private var routeView = RouteView()
+
+	/// Each route key the walk of one seam can reach from its root along children that lead on: its children in build order
+	/// (`children(of:)`) and whether the walk beneath it is silent. It holds one entry per such key, is built once when the
+	/// walk is made, before its first event, and is freed with the walk.
+	private struct RouteView {
+		var childrenByKey = [SeamRouteKey: [SeamRouteChild]]()
+		var isSilentByKey = [SeamRouteKey: Bool]()
+	}
 
 	private mutating func leave() -> SeamSiteWalkEvent? {
 		let frame = frames.removeLast()
