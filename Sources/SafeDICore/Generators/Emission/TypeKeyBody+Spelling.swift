@@ -70,6 +70,14 @@ extension TypeKeyLayout {
 		isDecorated = membersByClass.indices.map { owner in
 			owner != 0 && membersByClass[owner].contains { bodies[$0].record?.isSendable == true || bodies[$0].callingFunction?.isSendable == true }
 		}
+		// A call that hands a `Sendable` wrapper the function it closes on makes that function `@Sendable`, as the tree's
+		// closer does (`ScopeGenerator.buildsInSendableFunction`): the wrapper takes only a `@Sendable` function. One pass
+		// over each class's statements, which the layout walks for its call sites too.
+		for owner in membersByClass.indices {
+			for case let .closer(record, target) in statements(ofClass: owner) where record.property.propertyType.isSendable {
+				isDecorated[classByBody[target]] = true
+			}
+		}
 		// A function a `@Sendable` function declared beneath it calls is captured by that function, so it is `@Sendable` too.
 		var changed = true
 		while changed {
