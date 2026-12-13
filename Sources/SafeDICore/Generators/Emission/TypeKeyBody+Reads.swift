@@ -265,7 +265,14 @@ extension TypeKeyLayout {
 	/// reads its label before binding it, so its read stays one from outside.
 	func readsOfBody(_ body: Int) -> (reads: [String], valueReads: Set<String>) {
 		if let skeleton = skeletonsByBody[body] {
-			// A row the module's pass laid out lists no source of its reads: each counts as reading a value.
+			// A row the module's pass laid out lists no source of its reads: each counts as reading a value. A deliberate
+			// gap from the closer filter in `escapingReadsOfBody`, which reads these value reads, stated there too: no closer
+			// can target such a row. Rows serve mock worlds only (`prelaidRows` and `statementsReadingPrelaidRows` run only
+			// with the mock overrides parameter, RowPrelay.swift), a row is made only of a declaration the mock worlds
+			// share, and `MockWorldsTable` shares no declaration on a cycle or beneath one, nor one receiving only if
+			// available a label a mock root may pin. Every mock tree also refuses a read of `nil` only below a declaration
+			// of its label of another type (`receiveIsHidden` with `rootBindsEveryReceive`, in the hidden-receive validation
+			// of `validatePropertiesAreFulfillable`).
 			return (skeleton.reads, Set(skeleton.reads))
 		}
 		var seen = Set<String>()
@@ -405,6 +412,9 @@ extension TypeKeyLayout {
 		// only if available of another type does, the label escapes with the declaration the closer passes, so the body's
 		// function takes it from its calls. A label the function reads only as `nil` (`valueReads`), as where its one read is
 		// that same receive, is passed nothing: the declaration above may be of a type that answers none of its reads.
+		// A target laid out from the module's pass of rows counts every read as a value (`readsOfBody`), a deliberate gap
+		// stated there: no closer targets such a row, since `MockWorldsTable` shares nothing on a cycle or beneath one
+		// and rows serve mock worlds only, whose trees refuse a read of `nil` only below a declaration of its label.
 		for case let (index, .closer(_, target)) in statements.enumerated() {
 			for label in reads[target] where escaping[label] == PathValue.none && !bodies[target].cycleParameterLabels.contains(label) && valueReads[target].contains(label) {
 				// A declaration of the body's own escapes it nowhere: a closer that builds its own body again (a type's
