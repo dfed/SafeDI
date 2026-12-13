@@ -75,10 +75,10 @@
 ///   `badge`, and `Root` builds `Host`. The seam's own tree lays the loop out with the fixed code.
 /// - Inside a fill: drawn (`top == .fill`, where the loop is in the feature module). `Host` instantiates
 ///   `any Dashboarding`, a hole only the app module fulfills (`Dashboard`, `fulfillingAdditionalTypes`), and the fill
-///   `Root`'s code builds for it lays out `Dashboard`, which builds the loop's builders and `badge`. One graph of the floor
-///   outside the fix's shape (seed 42: `Row` receives `badge`, `Child` receives `panelBuilder`, `Panel` holds `Row`
-///   erased) is refused there ("seam-world root tree (kind notLaidOut)") on the line with the fix and without it, where
-///   2.4.5 generates it: a known issue, board cause loopmates-fill-received.
+///   `Root`'s code builds for it lays out `Dashboard`, which builds the loop's builders and `badge`. A fill where `Row`
+///   receives `badge` and builds its own `panelBuilder` (seed 42 of the floor; 23 of the first 1,500 seeds, plain and
+///   `Sendable`) is refused there ("seam-world root tree (kind notLaidOut)") on the line with the fix and without it,
+///   where 2.4.5 generates it: a known issue, board cause loopmates-fill-received.
 /// - Both integrations: drawn (`integration`), and each fix shape under each (`draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds`).
 ///
 /// Cells not drawn, each with its reason:
@@ -142,8 +142,8 @@ enum GraphFuzzerLoopMatesDraw {
 		/// Whether every receiver of `badge` receives it `@Received(onlyIfAvailable: true)`, as `Badge?`, beneath either
 		/// declaration.
 		let receivesBadgeOnlyIfAvailable: Bool
-		/// Where the loop's top sits: in `Root`, or in a seam `Host` that `Root` builds, which builds the loop's builders
-		/// and builds `badge` or receives it as a hole that `Root` fills.
+		/// Where the loop's top sits: in `Root`, in a seam `Host` that `Root` builds, or in the `Dashboard` that `Root`'s
+		/// fill of `Host`'s hole builds (`Top`).
 		let top: Top
 
 		/// What starts the name of each of the graph's types.

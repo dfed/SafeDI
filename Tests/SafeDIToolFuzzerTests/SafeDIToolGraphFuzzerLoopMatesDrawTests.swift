@@ -92,6 +92,9 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 		for top in GraphFuzzerLoopMatesDraw.Top.allCases {
 			#expect(draws.contains { $0.isTheFixShape && !$0.isSendable && $0.top == top }, "top \(top)")
 		}
+		// The seam in the feature module, called across the boundary, in the fix's judged shape. The floor draws it under
+		// the SwiftPM plugin; the stream draws it under `.moduleInfo` too, which the fill's seam covers in the floor.
+		#expect(draws.contains { $0.isTheFixShape && !$0.isSendable && $0.top == .seam && $0.loopInFeatureModule })
 		#expect(draws.contains { !$0.rowBuildsOwnBadge })
 		#expect(draws.contains { !$0.rowBuildsOwnPanelBuilder })
 	}
