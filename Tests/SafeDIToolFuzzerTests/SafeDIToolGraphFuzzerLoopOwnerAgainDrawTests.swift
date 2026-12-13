@@ -1,0 +1,518 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import Testing
+@testable import SafeDIToolTestSupport
+
+/// The draw of a loop owner built again with a value of its own (`GraphFuzzerLoopOwnerAgainDraw`), from the template,
+/// judged by `GraphFuzzerTemplateOracle`.
+struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
+	@Test
+	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() throws {
+		for seed in UInt64(0)..<Self.floorSeedCount {
+			let first = GraphFuzzerLoopOwnerAgainDraw.draw(seed: seed)
+			let second = GraphFuzzerLoopOwnerAgainDraw.draw(seed: seed)
+			#expect(first == second, "Seed \(seed)")
+			#expect(GraphFuzzerLoopOwnerAgainDraw.modules(of: first).map(\.swiftFileContentByFilePath) == GraphFuzzerLoopOwnerAgainDraw.modules(of: second).map(\.swiftFileContentByFilePath), "Seed \(seed)")
+			#expect(try GraphFuzzerLoopOwnerAgainDraw.probePaths(of: first) == GraphFuzzerLoopOwnerAgainDraw.probePaths(of: second), "Seed \(seed)")
+		}
+	}
+
+	@Test
+	func draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds() {
+		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerLoopOwnerAgainDraw.draw(seed:))
+		for valueSource in GraphFuzzerLoopOwnerAgainDraw.ValueSource.allCases {
+			for isSendable in [false, true] {
+				for loopInFeatureModule in [false, true] {
+					#expect(draws.contains { $0.valueSource == valueSource && $0.isSendable == isSendable && $0.loopInFeatureModule == loopInFeatureModule }, "value \(valueSource) sendable \(isSendable) feature module \(loopInFeatureModule)")
+				}
+			}
+		}
+		#expect(draws.contains { $0.valueSource == .memberAndRoot && $0.ownerReceivesValue })
+		#expect(draws.contains { $0.valueSource == .memberAndRoot && !$0.ownerReceivesValue })
+		for reversed in [false, true] {
+			#expect(draws.contains { $0.rootReversed == reversed })
+			#expect(draws.contains { $0.ownerReversed == reversed })
+			#expect(draws.contains { $0.memberReversed == reversed })
+			#expect(draws.contains { $0.mateReversed == reversed })
+		}
+		for integration in MultiModuleIntegration.allCases {
+			#expect(draws.contains { $0.integration == integration }, "integration \(integration)")
+		}
+		#expect(draws.count(where: \.isDOneShape) >= Self.judgedSeedFloor, "D-1's shape is drawn at least as often as the judged floor")
+		#expect(draws.count(where: \.isRowTwoThirteenShape) >= Self.judgedSeedFloor, "row213-production's shape is drawn at least as often as the judged floor")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func isAccepted_acceptsAtLeastTheFloor_ofTheFloorsSeeds() async throws {
+		let seeds = Array(UInt64(0)..<Self.floorSeedCount)
+		let accepted = try await GraphFuzzerOracle.valuesInOrder(of: seeds, concurrent: ProcessInfo.processInfo.activeProcessorCount) { seed in
+			try await GraphFuzzerTemplateOracle.isAccepted(Self.graph(of: GraphFuzzerLoopOwnerAgainDraw.draw(seed: seed)))
+		}
+		let acceptedCount = accepted.count(where: \.self)
+		#expect(acceptedCount >= Self.acceptedSeedFloor, "\(acceptedCount) of \(seeds.count) accepted")
+	}
+
+	/// Judges every seed of the floor, in one batch of the comparator, so that each failure is a known issue and each known
+	/// issue still fails as it says.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds() async throws {
+		let seeds = Array(UInt64(0)..<Self.floorSeedCount)
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: seeds.map { try Self.graph(of: GraphFuzzerLoopOwnerAgainDraw.draw(seed: $0)) })
+		// A draw whose oracle judges nothing fails here.
+		let judgedCount = outcomes.count(where: \.isJudged)
+		#expect(judgedCount >= Self.judgedSeedFloor, "\(judgedCount) of \(seeds.count) judged")
+		#expect(outcomes == seeds.map { _ in .passed })
+	}
+
+	/// D-1's seeds: with D-1's change to `declaringSites` reverted, the root's code calls `Member`'s function, which it
+	/// never declares, so the generated code does not compile; with the fix, it compiles and every receiver reads its
+	/// nearest declaration. row213-production's seeds: with its change to `nestingAsThePathKeyDoes` reverted, the
+	/// `Member` the inner `Mate` builds reads the outer `Owner`'s `againValue` (`n1.againValue` where the draw reads
+	/// `n3.againValue`); with the fix, each build reads its own owner's.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_pass_forTheSeedsThatReFindTheFixes() async throws {
+		let dOneDraws = Self.dOneReFindingSeeds.map(GraphFuzzerLoopOwnerAgainDraw.draw(seed:))
+		let rowTwoThirteenDraws = Self.rowTwoThirteenReFindingSeeds.map(GraphFuzzerLoopOwnerAgainDraw.draw(seed:))
+		#expect(dOneDraws.map(\.isDOneShape) == dOneDraws.map { _ in true })
+		#expect(rowTwoThirteenDraws.map(\.isRowTwoThirteenShape) == rowTwoThirteenDraws.map { _ in true })
+		let draws = dOneDraws + rowTwoThirteenDraws
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: draws.map { try Self.graph(of: $0) })
+		#expect(outcomes == draws.map { _ in .passed })
+	}
+
+	/// The oracle fails a graph whose probe expects what the graph does not read, so a pass means the values were compared.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_readOtherValues_whenEveryProbeExpectsAnotherInstance() async throws {
+		let draw = GraphFuzzerLoopOwnerAgainDraw.draw(seed: Self.rowTwoThirteenReFindingSeeds[0])
+		let graph = try Self.graph(of: draw)
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: [GraphFuzzerTemplateOracle.Graph(
+			name: graph.name,
+			modules: graph.modules,
+			integration: graph.integration,
+			probePaths: graph.probePaths.map { GraphFuzzerTemplateDraw.ProbePath(name: $0.name, expression: $0.expression, expected: "a read the draw never makes") },
+		)])
+		#expect(outcomes == [.readsOtherValues(causeLine: "PLACEHOLDER")])
+	}
+
+	/// The oracle fails a graph whose generated code does not compile, so a pass means the code was compiled.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles generated code, which happens only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_sayGeneratedCodeDoesNotCompile_whenTheGeneratedCodeIsBroken() async throws {
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: [Self.graph(of: GraphFuzzerLoopOwnerAgainDraw.draw(seed: Self.dOneReFindingSeeds[0]))], editingGeneratedCode: { generatedCode in
+			generatedCode + "\nlet brokenOnPurpose: Int = \"not an integer\"\n"
+		})
+		#expect(outcomes == [.generatedCodeDoesNotCompile(causeLine: "PLACEHOLDER")])
+	}
+
+	/// The oracle fails a graph whose generated code draws a warning its fixture does not, with `ExistentialAny` on.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles generated code, which happens only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_sayGeneratedCodeDrawsWarning_whenTheGeneratedCodeDropsAnAny() async throws {
+		let draw = GraphFuzzerLoopOwnerAgainDraw.draw(seed: Self.dOneReFindingSeeds[0])
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: [Self.graph(of: draw)], editingGeneratedCode: { generatedCode in
+			generatedCode + "\nfunc drawsAWarningOnPurpose(_ valuing: \(draw.typePrefix)Valuing) {}\n"
+		})
+		#expect(outcomes == [.generatedCodeDrawsWarning(causeLine: "PLACEHOLDER")])
+	}
+
+	/// Where compile verification is off, nothing judges what a graph builds, so no accepted graph passes.
+	@Test(.enabled(if: !compileVerificationIsEnabled, "Shows what the oracle says when compile verification is disabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_sayValuesWereNotJudged_whenCompileVerificationIsDisabled() async throws {
+		let seeds = Self.dOneReFindingSeeds + Self.rowTwoThirteenReFindingSeeds
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: seeds.map { try Self.graph(of: GraphFuzzerLoopOwnerAgainDraw.draw(seed: $0)) })
+		#expect(outcomes == seeds.map { _ in .valuesNotJudged })
+	}
+
+	// MARK: The fixes' own graphs
+
+	/// D-1's smallest graph, generated whole as Bazel runs the tool, and its values compared with what release 2.4.5's
+	/// generated code builds.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_declaresTheMembersFunction_whenTheRootAndTheMemberEachBuildTheValue() async throws {
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		let modules = Self.smallestModules(app: Self.dOneAppSource, feature: Self.dOneFeatureSource)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules.mapValues(\.generatedFiles) == ["Feature": ["Feature.swift": Self.fixedFeatureCode], "App": ["App.swift": Self.dOneFixedAppCode]])
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: Self.release245Path(app: Self.dOneAppSource, appCode: Self.dOneRelease245AppCode, feature: Self.dOneFeatureSource),
+			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	/// row213-production's smallest graph, generated whole as Bazel runs the tool, and its values compared with what
+	/// release 2.4.5's generated code builds.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_handsEachBuildItsOwnersValue_whenTheOwnerBuildsTheValueItsMemberReceives() async throws {
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		let modules = Self.smallestModules(app: Self.rowTwoThirteenAppSource, feature: Self.rowTwoThirteenFeatureSource)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules.mapValues(\.generatedFiles) == ["Feature": ["Feature.swift": Self.fixedFeatureCode], "App": ["App.swift": Self.rowTwoThirteenFixedAppCode]])
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: Self.release245Path(app: Self.rowTwoThirteenAppSource, appCode: Self.rowTwoThirteenRelease245AppCode, feature: Self.rowTwoThirteenFeatureSource),
+			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	/// The same two graphs as the SwiftPM plugin runs the tool: every file each module gets, compared whole. The plugin
+	/// writes no file for `Feature`, which declares no root, and `App`'s code under the plugin's file name.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_writesTheSameAppCode_whenTheSwiftPackagePluginRunsTheTool() async throws {
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		let dOne = try await executeSafeDIToolMultiModuleTest(modules: Self.smallestModules(app: Self.dOneAppSource, feature: Self.dOneFeatureSource), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+		#expect(dOne.modules.mapValues(\.generatedFiles) == ["Feature": [:], "App": ["App+SafeDI.swift": Self.dOneFixedAppCode]])
+		let rowTwoThirteen = try await executeSafeDIToolMultiModuleTest(modules: Self.smallestModules(app: Self.rowTwoThirteenAppSource, feature: Self.rowTwoThirteenFeatureSource), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+		#expect(rowTwoThirteen.modules.mapValues(\.generatedFiles) == ["Feature": [:], "App": ["App+SafeDI.swift": Self.rowTwoThirteenFixedAppCode]])
+	}
+
+	// MARK: Private
+
+	/// The draw's graph of `draw`, judged by the template's oracle.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func graph(of draw: GraphFuzzerLoopOwnerAgainDraw.Draw) throws -> GraphFuzzerTemplateOracle.Graph {
+		try GraphFuzzerTemplateOracle.Graph(
+			name: "loop owner again seed \(draw.seed)",
+			modules: GraphFuzzerLoopOwnerAgainDraw.modules(of: draw),
+			integration: draw.integration,
+			probePaths: GraphFuzzerLoopOwnerAgainDraw.probePaths(of: draw),
+		)
+	}
+
+	private static func smallestModules(app: String, feature: String) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Feature.swift": feature]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": app], dependencies: ["Feature"]),
+		]
+	}
+
+	private static func release245Path(app: String, appCode: String, feature: String) -> DifferentialValuePath {
+		DifferentialValuePath(modules: [
+			DifferentialValueModule(name: "Feature", packageName: "featurepkg", fixtureFiles: ["Feature.swift": feature], generatedFiles: ["Feature.swift": release245FeatureCode]),
+			DifferentialValueModule(name: "App", packageName: "apppkg", dependencyModuleNames: ["Feature"], fixtureFiles: ["App.swift": app], generatedFiles: ["App.swift": appCode]),
+		])
+	}
+
+	/// D-1's smallest graph: the loop in `Feature`, `Root` in `App`; `Root` and `Member` each build `againValue`.
+	private static let dOneFeatureSource = """
+	import SafeDI
+
+	@Instantiable
+	public final class Value: Instantiable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Owner: Instantiable {
+	    public init(againMemberBuilder: Instantiator<Member>, againMateBuilder: Instantiator<Mate>) {
+	        self.againMemberBuilder = againMemberBuilder
+	        self.againMateBuilder = againMateBuilder
+	    }
+
+	    @Instantiated public let againMemberBuilder: Instantiator<Member>
+	    @Instantiated public let againMateBuilder: Instantiator<Mate>
+	}
+
+	@Instantiable
+	public final class Member: Instantiable {
+	    public init(againMateBuilder: Instantiator<Mate>, againValue: Value, againOwnerBuilder: Instantiator<Owner>) {
+	        self.againMateBuilder = againMateBuilder
+	        self.againValue = againValue
+	        self.againOwnerBuilder = againOwnerBuilder
+	    }
+
+	    @Received public let againMateBuilder: Instantiator<Mate>
+	    @Instantiated public let againValue: Value
+	    @Instantiated public let againOwnerBuilder: Instantiator<Owner>
+	}
+
+	@Instantiable
+	public final class Mate: Instantiable {
+	    public init(againMemberBuilder: Instantiator<Member>, againValue: Value) {
+	        self.againMemberBuilder = againMemberBuilder
+	        self.againValue = againValue
+	    }
+
+	    @Received public let againMemberBuilder: Instantiator<Member>
+	    @Received public let againValue: Value
+	}
+	"""
+
+	private static let dOneAppSource = """
+	import Feature
+	import SafeDI
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(againOwner: Owner, againValue: Value) {
+	        self.againOwner = againOwner
+	        self.againValue = againValue
+	    }
+
+	    @Instantiated public let againOwner: Owner
+	    @Instantiated public let againValue: Value
+	}
+	"""
+
+	/// row213-production's smallest graph: the loop in `Feature`, `Root` in `App`; `Owner` builds `againValue`, which
+	/// `Member` and `Mate` receive.
+	private static let rowTwoThirteenFeatureSource = """
+	import SafeDI
+
+	@Instantiable
+	public final class Value: Instantiable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Owner: Instantiable {
+	    public init(againMemberBuilder: Instantiator<Member>, againMateBuilder: Instantiator<Mate>, againValue: Value) {
+	        self.againMemberBuilder = againMemberBuilder
+	        self.againMateBuilder = againMateBuilder
+	        self.againValue = againValue
+	    }
+
+	    @Instantiated public let againMemberBuilder: Instantiator<Member>
+	    @Instantiated public let againMateBuilder: Instantiator<Mate>
+	    @Instantiated public let againValue: Value
+	}
+
+	@Instantiable
+	public final class Member: Instantiable {
+	    public init(againMateBuilder: Instantiator<Mate>, againValue: Value, againOwnerBuilder: Instantiator<Owner>) {
+	        self.againMateBuilder = againMateBuilder
+	        self.againValue = againValue
+	        self.againOwnerBuilder = againOwnerBuilder
+	    }
+
+	    @Received public let againMateBuilder: Instantiator<Mate>
+	    @Received public let againValue: Value
+	    @Instantiated public let againOwnerBuilder: Instantiator<Owner>
+	}
+
+	@Instantiable
+	public final class Mate: Instantiable {
+	    public init(againMemberBuilder: Instantiator<Member>, againValue: Value) {
+	        self.againMemberBuilder = againMemberBuilder
+	        self.againValue = againValue
+	    }
+
+	    @Received public let againMemberBuilder: Instantiator<Member>
+	    @Received public let againValue: Value
+	}
+	"""
+
+	private static let rowTwoThirteenAppSource = """
+	import Feature
+	import SafeDI
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(againOwner: Owner) {
+	        self.againOwner = againOwner
+	    }
+
+	    @Instantiated public let againOwner: Owner
+	}
+	"""
+
+	/// What the fixed tool generates for `App` of D-1's graph.
+	private static let dOneFixedAppCode = """
+	PLACEHOLDER
+	"""
+
+	/// What release 2.4.5's `SafeDITool generate` wrote for `App` of D-1's graph, run per module as Bazel runs it, on
+	/// 2026-12-13 with the `SafeDITool` binary published with release 2.4.5.
+	private static let dOneRelease245AppCode = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
+	#if canImport(Feature)
+	import Feature
+	#endif
+	#if canImport(SafeDI)
+	import SafeDI
+	#endif
+
+	extension Root {
+	    public convenience init() {
+	        let againValue = Value()
+	        func __safeDI_againOwner() -> Owner {
+	            func __safeDI_againMemberBuilder(againMateBuilder: Instantiator<Mate>) -> Member {
+	                let againValue = Value()
+	                func __safeDI_againOwnerBuilder() -> Owner {
+	                    func __safeDI_againMemberBuilder_received() -> Member {
+	                        let againMateBuilder = Instantiator<Mate>(__safeDI_againMateBuilder)
+	                        return __safeDI_againMemberBuilder(againMateBuilder: againMateBuilder)
+	                    }
+	                    let againMemberBuilder = Instantiator<Member>(__safeDI_againMemberBuilder_received)
+	                    func __safeDI_againMateBuilder() -> Mate {
+	                        let againMemberBuilder = Instantiator<Member>(__safeDI_againMemberBuilder_received)
+	                        return Mate(againMemberBuilder: againMemberBuilder, againValue: againValue)
+	                    }
+	                    let againMateBuilder = Instantiator<Mate>(__safeDI_againMateBuilder)
+	                    return Owner(againMemberBuilder: againMemberBuilder, againMateBuilder: againMateBuilder)
+	                }
+	                let againOwnerBuilder = Instantiator<Owner>(__safeDI_againOwnerBuilder)
+	                return Member(againMateBuilder: againMateBuilder, againValue: againValue, againOwnerBuilder: againOwnerBuilder)
+	            }
+	            func __safeDI_againMemberBuilder_received() -> Member {
+	                let againMateBuilder = Instantiator<Mate>(__safeDI_againMateBuilder)
+	                return __safeDI_againMemberBuilder(againMateBuilder: againMateBuilder)
+	            }
+	            let againMemberBuilder = Instantiator<Member>(__safeDI_againMemberBuilder_received)
+	            func __safeDI_againMateBuilder() -> Mate {
+	                let againMemberBuilder = Instantiator<Member>(__safeDI_againMemberBuilder_received)
+	                return Mate(againMemberBuilder: againMemberBuilder, againValue: againValue)
+	            }
+	            let againMateBuilder = Instantiator<Mate>(__safeDI_againMateBuilder)
+	            return Owner(againMemberBuilder: againMemberBuilder, againMateBuilder: againMateBuilder)
+	        }
+	        let againOwner: Owner = __safeDI_againOwner()
+	        self.init(againOwner: againOwner, againValue: againValue)
+	    }
+	}
+	"""
+
+	/// What the fixed tool generates for `App` of row213-production's graph.
+	private static let rowTwoThirteenFixedAppCode = """
+	PLACEHOLDER
+	"""
+
+	/// What release 2.4.5's `SafeDITool generate` wrote for `App` of row213-production's graph, run per module as Bazel
+	/// runs it, on 2026-12-13 with the `SafeDITool` binary published with release 2.4.5.
+	private static let rowTwoThirteenRelease245AppCode = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
+	#if canImport(Feature)
+	import Feature
+	#endif
+	#if canImport(SafeDI)
+	import SafeDI
+	#endif
+
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_againOwner() -> Owner {
+	            let againValue = Value()
+	            func __safeDI_againMemberBuilder(againMateBuilder: Instantiator<Mate>, againValue: Value) -> Member {
+	                func __safeDI_againOwnerBuilder() -> Owner {
+	                    let againValue = Value()
+	                    func __safeDI_againMemberBuilder_received() -> Member {
+	                        let againMateBuilder = Instantiator<Mate>(__safeDI_againMateBuilder)
+	                        return __safeDI_againMemberBuilder(againMateBuilder: againMateBuilder, againValue: againValue)
+	                    }
+	                    let againMemberBuilder = Instantiator<Member>(__safeDI_againMemberBuilder_received)
+	                    func __safeDI_againMateBuilder() -> Mate {
+	                        let againMemberBuilder = Instantiator<Member>(__safeDI_againMemberBuilder_received)
+	                        return Mate(againMemberBuilder: againMemberBuilder, againValue: againValue)
+	                    }
+	                    let againMateBuilder = Instantiator<Mate>(__safeDI_againMateBuilder)
+	                    return Owner(againMemberBuilder: againMemberBuilder, againMateBuilder: againMateBuilder, againValue: againValue)
+	                }
+	                let againOwnerBuilder = Instantiator<Owner>(__safeDI_againOwnerBuilder)
+	                return Member(againMateBuilder: againMateBuilder, againValue: againValue, againOwnerBuilder: againOwnerBuilder)
+	            }
+	            func __safeDI_againMemberBuilder_received() -> Member {
+	                let againMateBuilder = Instantiator<Mate>(__safeDI_againMateBuilder)
+	                return __safeDI_againMemberBuilder(againMateBuilder: againMateBuilder, againValue: againValue)
+	            }
+	            let againMemberBuilder = Instantiator<Member>(__safeDI_againMemberBuilder_received)
+	            func __safeDI_againMateBuilder() -> Mate {
+	                let againMemberBuilder = Instantiator<Member>(__safeDI_againMemberBuilder_received)
+	                return Mate(againMemberBuilder: againMemberBuilder, againValue: againValue)
+	            }
+	            let againMateBuilder = Instantiator<Mate>(__safeDI_againMateBuilder)
+	            return Owner(againMemberBuilder: againMemberBuilder, againMateBuilder: againMateBuilder, againValue: againValue)
+	        }
+	        let againOwner: Owner = __safeDI_againOwner()
+	        self.init(againOwner: againOwner)
+	    }
+	}
+	"""
+
+	/// What the fixed tool generates for `Feature`: its imports alone, as `Feature` declares no root.
+	private static let fixedFeatureCode = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
+	#if canImport(SafeDI)
+	import SafeDI
+	#endif
+
+
+	"""
+
+	/// What release 2.4.5 wrote for `Feature` in the same runs, with the same binary: its imports alone, as `Feature`
+	/// declares no root.
+	private static let release245FeatureCode = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
+	#if canImport(SafeDI)
+	import SafeDI
+	#endif
+
+
+	"""
+
+	/// The seeds of the floor, judged in one batch.
+	private static let floorSeedCount: UInt64 = 100
+	/// Half of the PLACEHOLDER of the 100 the tool accepts today.
+	private static let acceptedSeedFloor = 50
+	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins").
+	private static let judgedSeedFloor = 10
+	/// The seeds whose generated code does not compile with D-1's fix reverted, and passes with it.
+	private static let dOneReFindingSeeds: [UInt64] = [0]
+	/// The seeds that read another owner's value with row213-production's fix reverted, and pass with it.
+	private static let rowTwoThirteenReFindingSeeds: [UInt64] = [1]
+}

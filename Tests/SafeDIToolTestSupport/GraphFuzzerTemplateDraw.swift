@@ -352,7 +352,13 @@ enum GraphFuzzerTemplateOracle {
 
 	/// Whether the tool accepts `draw`'s graph, without compiling anything.
 	static func isAccepted(_ draw: GraphFuzzerTemplateDraw.Draw) async throws -> Bool {
-		try await generation(of: Graph(name: "template seed \(draw.seed)", modules: GraphFuzzerTemplateDraw.modules(of: draw), integration: draw.integration, probePaths: [])).isAccepted
+		try await isAccepted(Graph(name: "template seed \(draw.seed)", modules: GraphFuzzerTemplateDraw.modules(of: draw), integration: draw.integration, probePaths: []))
+	}
+
+	/// Whether the tool accepts `graph`, without compiling anything: for a draw copied from the template that builds its
+	/// own `Graph`s.
+	static func isAccepted(_ graph: Graph) async throws -> Bool {
+		try await generation(of: graph).isAccepted
 	}
 
 	/// One graph to judge: its name, its modules, and its probes with what each reads.
@@ -539,8 +545,9 @@ enum GraphFuzzerTemplateOracle {
 				// Fixture source that does not compile on its own is the draw's error, not the generator's.
 				if case let .inputsFailedOnTheirOwn(result) = failure.failure {
 					throw GraphFuzzerInfrastructureError(description: "The fixture of graph \(batch[0].index) does not compile on its own: " + firstErrorLine(of: result.stderr + result.stdout))
+				} else {
+					return [(batch[0].index, .generatedCodeDoesNotCompile(causeLine: "\(failure.moduleName): " + causeLine(of: firstErrorLine(of: failure.result.stderr + failure.result.stdout))))]
 				}
-				return [(batch[0].index, .generatedCodeDoesNotCompile(causeLine: "\(failure.moduleName): " + causeLine(of: firstErrorLine(of: failure.result.stderr + failure.result.stdout))))]
 			}
 			var outcomes = [(Int, Outcome?)]()
 			for graph in batch {
@@ -550,12 +557,10 @@ enum GraphFuzzerTemplateOracle {
 		}
 		return batch.map { graph in
 			let prefix = "g\(graph.index)_"
-			for module in compilation.modules {
-				if let warning = module.generatedCodeWarnings.first(where: { $0.contains("/" + prefix) || $0.hasPrefix(prefix) }) {
-					return (graph.index, .generatedCodeDrawsWarning(causeLine: "\(module.moduleName): " + causeLine(of: warning)))
-				}
-			}
-			return (graph.index, nil)
+			let warning = compilation.modules.lazy.compactMap { module in
+				module.generatedCodeWarnings.first(where: { $0.contains("/" + prefix) || $0.hasPrefix(prefix) }).map { "\(module.moduleName): " + causeLine(of: $0) }
+			}.first
+			return (graph.index, warning.map { Outcome.generatedCodeDrawsWarning(causeLine: $0) })
 		}
 	}
 
