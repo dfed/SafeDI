@@ -293,10 +293,12 @@ extension TypeKeyLayout {
 	/// The member of `members`, a component of the calls between classes, that a body outside it calls, and each other
 	/// member with the statement of a member's body that builds it (`buildingSite(of:memberSet:)`), entry first and each
 	/// member after the one whose body builds it: or `nil` where the component has several entries, a member that no one
-	/// statement of the component builds, which the path key would write in several places, or a closing call inside it whose target the nesting
-	/// declares in a body that does not enclose the call, where Swift would not find the name. A closing call names a
-	/// function and builds nothing. The members' bodies are read from the places' nesting, so the bodies that build them
-	/// form a tree under the entry, and a walk of it reaches every member.
+	/// statement of the component builds, which the path key would write in several places, or a closing call inside it
+	/// whose target the nesting declares in a body that does not enclose the call, where Swift would not find the name. A
+	/// closing call names a function and builds nothing. The members' bodies are read from the places' nesting: a member
+	/// is built at a statement of the body enclosing its place, or, through a mate's `_received` function, at the
+	/// statement of the body declaring that function, which encloses the function's place in turn, so the bodies that
+	/// build them form a tree under the entry, and a walk of it reaches every member.
 	func nestingAsThePathKeyDoes(_ members: [Int], memberSet: Set<Int>) -> (entry: Int, nested: [(member: Int, site: CallSite)])? {
 		let entries = members.filter { callSitesByClass[$0].contains { !memberSet.contains($0.owner) } }
 		var builtByOwner = [Int: [(member: Int, site: CallSite)]]()
