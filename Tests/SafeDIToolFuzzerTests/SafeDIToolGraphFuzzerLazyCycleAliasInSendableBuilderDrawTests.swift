@@ -54,9 +54,17 @@ struct SafeDIToolGraphFuzzerLazyCycleAliasInSendableBuilderDrawTests {
 		// Mocks of the fix's shape, read through a renamed alias, so that a probe judges them.
 		#expect(draws.contains { $0.generatesMocks && $0.isTheFixShape })
 		#expect(draws.contains { !$0.generatesMocks && $0.isTheFixShape })
+		for readSpelling in GraphFuzzerLazyCycleAliasInSendableBuilderDraw.ReadSpelling.allCases {
+			#expect(draws.contains { $0.readSpelling == readSpelling && $0.isTheFixShape }, "read spelled \(readSpelling)")
+		}
 		for integration in MultiModuleIntegration.allCases {
 			#expect(draws.contains { $0.integration == integration && $0.isTheFixShape }, "integration \(integration)")
 		}
+	}
+
+	@Test
+	func draw_drawsTheFixShapeAtLeastTheJudgedFloor_inTheFloorsSeeds() {
+		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerLazyCycleAliasInSendableBuilderDraw.draw(seed:))
 		#expect(draws.count(where: \.isTheFixShape) >= Self.judgedSeedFloor, "The fix's shape is drawn at least as often as the judged floor")
 	}
 
@@ -71,20 +79,33 @@ struct SafeDIToolGraphFuzzerLazyCycleAliasInSendableBuilderDrawTests {
 		#expect(acceptedCount >= Self.acceptedSeedFloor, "\(acceptedCount) of \(seeds.count) accepted")
 	}
 
+	@Test
+	func knownIssues_areAmongTheFloorsSeeds_forEveryEntry() {
+		#expect(Self.knownIssues.keys.allSatisfy { $0 < Self.floorSeedCount }, "Every known issue is among the seeds judged")
+	}
+
 	/// Judges every seed of the floor, in one batch of the comparator, so that each failure is a known issue and each known
 	/// issue still fails as it says.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds() async throws {
-		let seeds = Array(UInt64(0)..<Self.floorSeedCount)
-		let outcomes = try await GraphFuzzerLazyCycleAliasInSendableBuilderOracle.outcomes(of: seeds.map(GraphFuzzerLazyCycleAliasInSendableBuilderDraw.draw(seed:)))
-		#expect(Self.knownIssues.keys.allSatisfy { $0 < Self.floorSeedCount }, "Every known issue is among the seeds judged")
-		// A draw whose oracle judges nothing fails here.
-		let judgedCount = outcomes.count(where: \.isJudged)
-		#expect(judgedCount >= Self.judgedSeedFloor, "\(judgedCount) of \(seeds.count) judged")
-		for (seed, outcome) in zip(seeds, outcomes) {
+		let outcomes = try await Self.floorOutcomes.value
+		for (seed, outcome) in zip(UInt64(0)..<Self.floorSeedCount, outcomes) {
 			#expect(outcome == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
 		}
+	}
+
+	/// A draw whose oracle judges nothing fails here. It reads the same batch as the test above, compiled once.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_judgeAtLeastTheFloor_inTheFloorsSeeds() async throws {
+		let judgedCount = try await Self.floorOutcomes.value.count(where: \.isJudged)
+		#expect(judgedCount >= Self.judgedSeedFloor, "\(judgedCount) of \(Self.floorSeedCount) judged")
+	}
+
+	/// The floor's seeds judged in one batch, shared by the tests that read them.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private static let floorOutcomes = SharedTestWork {
+		try await GraphFuzzerLazyCycleAliasInSendableBuilderOracle.outcomes(of: (UInt64(0)..<floorSeedCount).map(GraphFuzzerLazyCycleAliasInSendableBuilderDraw.draw(seed:)))
 	}
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
@@ -93,14 +114,17 @@ struct SafeDIToolGraphFuzzerLazyCycleAliasInSendableBuilderDrawTests {
 		// With the fix reverted, the tool refuses each of these graphs: "@Received property `lazyAliasStore:
 		// LazilyInstantiated<LazyAliasStore>?` cannot be received inside a `@Sendable` function", naming the row's renamed
 		// read. With the fix, the screen's function takes the store's instance, and each row reads the store the root built.
-		#expect(!Self.reFindingSeeds.isEmpty)
-		let draws = Self.reFindingSeeds.map(GraphFuzzerLazyCycleAliasInSendableBuilderDraw.draw(seed:))
-		for draw in draws {
-			#expect(draw.isTheFixShape, "Seed \(draw.seed) is not of the fix's shape")
-		}
-		let outcomes = try await GraphFuzzerLazyCycleAliasInSendableBuilderOracle.outcomes(of: draws)
+		let outcomes = try await GraphFuzzerLazyCycleAliasInSendableBuilderOracle.outcomes(of: Self.reFindingSeeds.map(GraphFuzzerLazyCycleAliasInSendableBuilderDraw.draw(seed:)))
 		for (seed, outcome) in zip(Self.reFindingSeeds, outcomes) {
 			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+		}
+	}
+
+	@Test
+	func reFindingSeeds_areOfTheFixShape_whenDrawn() {
+		#expect(!Self.reFindingSeeds.isEmpty)
+		for draw in Self.reFindingSeeds.map(GraphFuzzerLazyCycleAliasInSendableBuilderDraw.draw(seed:)) {
+			#expect(draw.isTheFixShape, "Seed \(draw.seed) is not of the fix's shape")
 		}
 	}
 
@@ -112,15 +136,17 @@ struct SafeDIToolGraphFuzzerLazyCycleAliasInSendableBuilderDrawTests {
 			GraphFuzzerLazyCycleAliasInSendableBuilderDraw.probePaths(of: draw).map { GraphFuzzerLazyCycleAliasInSendableBuilderDraw.ProbePath(name: $0.name, expression: $0.expression, expected: "a read the draw never makes") }
 		}
 		for (seed, outcome) in zip(Self.reFindingSeeds, outcomes) {
-			guard case .readsOtherValues = outcome else {
-				Issue.record("Seed \(seed) is not failed by a probe that expects another instance: \(outcome)")
-				continue
+			let readsOtherValues = if case .readsOtherValues = outcome {
+				true
+			} else {
+				false
 			}
+			#expect(readsOtherValues, "Seed \(seed) is not failed by a probe that expects another instance: \(outcome)")
 		}
 	}
 
-	/// A graph with no probe is not judged: it does not pass and does not count toward the judged floor, and the graphs
-	/// beside it are judged as usual.
+	/// A graph with no probe is not judged, while the graphs beside it in the same batch are: one graph's missing probes
+	/// never change another's outcome.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_sayNoProbes_whenAGraphHasNoProbe() async throws {
@@ -128,6 +154,11 @@ struct SafeDIToolGraphFuzzerLazyCycleAliasInSendableBuilderDrawTests {
 			draw.seed == Self.reFindingSeeds[0] ? [] : GraphFuzzerLazyCycleAliasInSendableBuilderDraw.probePaths(of: draw)
 		}
 		#expect(outcomes == [.noProbes] + Self.reFindingSeeds.dropFirst().map { _ in .passed })
+	}
+
+	/// A graph with no probe does not count toward the judged floor.
+	@Test
+	func isJudged_isFalse_forAGraphWithNoProbes() {
 		#expect(!GraphFuzzerLazyCycleAliasInSendableBuilderOracle.Outcome.noProbes.isJudged)
 	}
 
@@ -161,9 +192,9 @@ struct SafeDIToolGraphFuzzerLazyCycleAliasInSendableBuilderDrawTests {
 
 	// MARK: The fix's own graph
 
-	/// The fix's smallest graph, generated whole, and its values compared with what release 2.4.5's generated code builds:
-	/// the row, built in the screen's `Sendable` builder, reads the store the root built, which the screen's function takes
-	/// as an instance (`lazyAliasStore.instance`) where the line read the wrapper inside the builder and refused the graph.
+	/// The fix's smallest graph: its values compared with what release 2.4.5's generated code builds. The row, built in
+	/// the screen's `Sendable` builder, reads the store the root built, which the screen's function takes as an instance
+	/// (`lazyAliasStore.instance`), where the line read the wrapper inside the builder and refused the graph.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_handsRowTheStoreRootBuilt_whenLazyCycleWrapperIsReadRenamedInsideSendableBuilder() async throws {
@@ -174,20 +205,195 @@ struct SafeDIToolGraphFuzzerLazyCycleAliasInSendableBuilderDrawTests {
 			}
 		}
 		let modules = [
-			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Feature.swift": Self.featureSource]),
-			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": Self.appSource], dependencies: ["Feature"]),
+			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": Self.featureSource]),
+			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": Self.appSource], dependencies: ["Feature"]),
 		]
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		#expect(output.modules["App"]?.generatedFiles == ["App.swift": Self.fixedAppCode])
 		try await expectDifferentialValuesAgree(
 			feature: DifferentialValuePath(output: output, modules: modules),
 			knownRight: DifferentialValuePath(modules: [
-				DifferentialValueModule(name: "Feature", packageName: "featurepkg", fixtureFiles: ["Feature.swift": Self.featureSource], generatedFiles: ["Feature.swift": Self.release245FeatureCode]),
-				DifferentialValueModule(name: "App", packageName: "apppkg", dependencyModuleNames: ["Feature"], fixtureFiles: ["App.swift": Self.appSource], generatedFiles: ["App.swift": Self.release245AppCode]),
+				DifferentialValueModule(name: "Feature", packageName: "featurepackage", fixtureFiles: ["Feature.swift": Self.featureSource], generatedFiles: ["Feature.swift": Self.release245FeatureCode]),
+				DifferentialValueModule(name: "App", packageName: "apppackage", dependencyModuleNames: ["Feature"], fixtureFiles: ["App.swift": Self.appSource], generatedFiles: ["App.swift": Self.release245AppCode]),
 			]),
 			probes: [DifferentialValueProbe("LazyAliasRoot()")],
 			filesToDelete: &filesToDelete,
 		)
+	}
+
+	/// The fix's smallest graph, generated whole as Bazel runs the tool (`.moduleInfo`): every file each module gets.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_writesTheFixedCode_whenBazelRunsTheTool() async throws {
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": Self.featureSource]),
+			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": Self.appSource], dependencies: ["Feature"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules.mapValues(\.generatedFiles) == ["Feature": ["Feature.swift": Self.fixedFeatureCode], "App": ["App.swift": Self.fixedAppCode]])
+	}
+
+	/// The same graph as the SwiftPM plugin runs the tool (`.swiftPackagePlugin`): every file each module gets, compared
+	/// whole. The plugin writes no file for `Feature`, which declares no root, and `App`'s code under the plugin's file name.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_writesTheSameAppCode_whenTheSwiftPackagePluginRunsTheTool() async throws {
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": Self.featureSource]),
+			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": Self.appSource], dependencies: ["Feature"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+		#expect(output.modules.mapValues(\.generatedFiles) == ["Feature": [:], "App": ["App+SafeDI.swift": Self.fixedAppCode]])
+	}
+
+	// MARK: Cells the draw leaves out
+
+	/// A read spelled as a type that cannot hold the `LazyAliasStore` it is `ofType:` (a generic type, a closure, a
+	/// `@Sendable` closure, a tuple) is the user's error: the generated code does not compile, with the error release
+	/// 2.4.5's code draws for each (run per module on these fixtures), so the draw spells the read only as types that hold
+	/// the store.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles generated code, which happens only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_doNotCompile_whenTheRowSpellsItsReadAsATypeThatCannotHoldTheStore() async throws {
+		// Each spelling, with the column of the generated assignment the compiler names.
+		let spellingsAndColumns = [
+			("LazyAliasBox<LazyAliasStore>?", 70),
+			("(() -> LazyAliasStore)?", 64),
+			("(@Sendable () -> LazyAliasStore)?", 74),
+			("(LazyAliasStore, LazyAliasStore)?", 74),
+		]
+		let outcomes = try await GraphFuzzerLazyCycleAliasInSendableBuilderOracle.outcomes(of: spellingsAndColumns.map { spelling, _ in
+			GraphFuzzerLazyCycleAliasInSendableBuilderOracle.Graph(
+				name: "row reads \(spelling)",
+				modules: Self.cellModules(appSource: Self.appSource(read: "@Received(fulfilledByDependencyNamed: \"lazyAliasStore\", ofType: LazyAliasStore.self, onlyIfAvailable: true) public let lazyAliasStoreAlias: \(spelling)", rowBuilder: "SendableInstantiator<LazyAliasRow>")),
+				probePaths: [],
+			)
+		})
+		#expect(outcomes == spellingsAndColumns.map { spelling, column in
+			.generatedCodeDoesNotCompile(causeLine: "App: App.swift:30:\(column): error: cannot assign value of type 'LazyAliasStore?' to type '\(spelling)'")
+		})
+	}
+
+	/// The renamed read required rather than only if available is rejected, with the error release 2.4.5's tool reports:
+	/// the store's own path builds the row while the store is being built.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_reject_whenTheRowRequiresTheStoreItIsBuiltBeneath() async throws {
+		let outcomes = try await GraphFuzzerLazyCycleAliasInSendableBuilderOracle.outcomes(of: [GraphFuzzerLazyCycleAliasInSendableBuilderOracle.Graph(
+			name: "row requires the store",
+			modules: Self.cellModules(appSource: Self.appSource(read: "@Received(fulfilledByDependencyNamed: \"lazyAliasStore\", ofType: LazyAliasStore.self) public let lazyAliasStoreAlias: LazyAliasStore", rowBuilder: "SendableInstantiator<LazyAliasRow>")),
+			probePaths: [],
+		)])
+		#expect(outcomes == [.rejected(causeLine: "App.swift:45:5: error: Dependency cycle: `LazyAliasStore` -> `LazyAliasScreen` -> `SendableInstantiator<LazyAliasRow>` -> `LazyAliasStore`. `LazyAliasRow` receives `lazyAliasStoreAlias: LazyAliasStore`, which is still being built when `LazyAliasRow` is built. Remove this @Received property, or receive it with `onlyIfAvailable: true` and an optional type so that it is not required.")])
+	}
+
+	/// The wrapper read under its own label inside the `Sendable` builder is rejected, as release 2.4.5's tool rejects it:
+	/// a `LazilyInstantiated` is not `Sendable`, so no `@Sendable` function may receive it. The line's message names the
+	/// screen's function built again in a `@Sendable` function, and the cell's declaration beside the root's, where 2.4.5's
+	/// named the row's builder and the root's declaration alone; the line's own wording, not this fix's.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_reject_whenTheRowReadsTheWrapperInsideTheSendableBuilder() async throws {
+		let outcomes = try await GraphFuzzerLazyCycleAliasInSendableBuilderOracle.outcomes(of: [GraphFuzzerLazyCycleAliasInSendableBuilderOracle.Graph(
+			name: "row reads the wrapper in a Sendable builder",
+			modules: Self.cellModules(appSource: Self.appSource(read: "@Received(onlyIfAvailable: true) public let lazyAliasStore: LazilyInstantiated<LazyAliasStore>?", rowBuilder: "SendableInstantiator<LazyAliasRow>")),
+			probePaths: [],
+		)])
+		#expect(outcomes == [.rejected(causeLine: "App.swift:45:5: error: @Received property `lazyAliasStore: LazilyInstantiated<LazyAliasStore>?` cannot be received inside a `@Sendable` function in chain: LazyAliasRoot -> LazyAliasScreen -> LazyAliasRow. SafeDI builds `lazyAliasScreen: LazyAliasScreen` on `LazyAliasRoot` in a `@Sendable` function (a `@Sendable` builder function in the tree of `LazyAliasScreen` builds it again), which cannot capture `lazyAliasStore: LazilyInstantiated<LazyAliasStore>` on `LazyAliasRoot`, because `LazilyInstantiated<LazyAliasStore>` is not `Sendable`. Declare `lazyAliasStore` on `LazyAliasRoot` and `LazyAliasCell`, and this property, as `SendableLazilyInstantiated<LazyAliasStore>` to fix. A `SendableLazilyInstantiated` requires its instance type, `LazyAliasStore`, to be `Sendable`.")])
+	}
+
+	/// The wrapper read under its own label in a plain builder does not compile, as release 2.4.5's code does not: the
+	/// row, an actor, takes a wrapper that is not `Sendable`.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles generated code, which happens only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_doNotCompile_whenTheRowReadsTheWrapperInsideAPlainBuilder() async throws {
+		let outcomes = try await GraphFuzzerLazyCycleAliasInSendableBuilderOracle.outcomes(of: [GraphFuzzerLazyCycleAliasInSendableBuilderOracle.Graph(
+			name: "row reads the wrapper in a plain builder",
+			modules: Self.cellModules(appSource: Self.appSource(read: "@Received(onlyIfAvailable: true) public let lazyAliasStore: LazilyInstantiated<LazyAliasStore>?", rowBuilder: "Instantiator<LazyAliasRow>")),
+			probePaths: [],
+		)])
+		#expect(outcomes == [.generatedCodeDoesNotCompile(causeLine: "App: App.swift:28:20: error: sending 'lazyAliasStore' risks causing data races [#SendingRisksDataRace]")])
+	}
+
+	private static func cellModules(appSource: String) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": featureSource]),
+			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": appSource], dependencies: ["Feature"]),
+		]
+	}
+
+	/// The smallest graph's `App`, with the row's read and the screen's builder of the row given.
+	private static func appSource(read: String, rowBuilder: String) -> String {
+		let readParameter = read.components(separatedBy: " public let ")[1]
+		let readLabel = readParameter.components(separatedBy: ":")[0]
+		return """
+		import Feature
+		import SafeDI
+
+		public struct LazyAliasBox<Wrapped>: Sendable {}
+
+		@Instantiable(isRoot: true)
+		public final class LazyAliasRoot: Instantiable {
+		    public init(lazyAliasScreen: LazyAliasScreen, lazyAliasStore: LazilyInstantiated<LazyAliasStore>) {
+		        self.lazyAliasScreen = lazyAliasScreen
+		        self.lazyAliasStore = lazyAliasStore
+		    }
+
+		    @Instantiated public let lazyAliasScreen: LazyAliasScreen
+		    @Instantiated public let lazyAliasStore: LazilyInstantiated<LazyAliasStore>
+		}
+
+		@Instantiable
+		public final class LazyAliasScreen: Instantiable {
+		    public init(lazyAliasRowBuilder: \(rowBuilder)) {
+		        self.lazyAliasRowBuilder = lazyAliasRowBuilder
+		    }
+
+		    @Instantiated public let lazyAliasRowBuilder: \(rowBuilder)
+		}
+
+		@Instantiable
+		public actor LazyAliasStore: Instantiable {
+		    public init(lazyAliasScreen: LazilyInstantiated<LazyAliasScreen>) {
+		        self.lazyAliasScreen = lazyAliasScreen
+		    }
+
+		    @Instantiated public let lazyAliasScreen: LazilyInstantiated<LazyAliasScreen>
+		}
+
+		@Instantiable
+		public actor LazyAliasRow: Instantiable {
+		    public init(lazyAliasCell: LazyAliasCell, lazyAliasNote: LazyAliasNote, \(readParameter)) {
+		        self.lazyAliasCell = lazyAliasCell
+		        self.lazyAliasNote = lazyAliasNote
+		        self.\(readLabel) = \(readLabel)
+		    }
+
+		    @Instantiated public let lazyAliasCell: LazyAliasCell
+		    @Instantiated public let lazyAliasNote: LazyAliasNote
+		    \(read)
+		}
+
+		@Instantiable
+		public final class LazyAliasCell: Instantiable {
+		    public init(lazyAliasStore: LazilyInstantiated<LazyAliasStore>) {
+		        self.lazyAliasStore = lazyAliasStore
+		    }
+
+		    @Instantiated public let lazyAliasStore: LazilyInstantiated<LazyAliasStore>
+		}
+		"""
 	}
 
 	private static let featureSource = """
@@ -240,10 +446,6 @@ struct SafeDIToolGraphFuzzerLazyCycleAliasInSendableBuilderDrawTests {
 	        self.lazyAliasStoreAlias = lazyAliasStoreAlias
 	    }
 
-	    public nonisolated var probedAlias: LazyAliasStore? {
-	        lazyAliasStoreAlias
-	    }
-
 	    @Instantiated public let lazyAliasCell: LazyAliasCell
 	    @Instantiated public let lazyAliasNote: LazyAliasNote
 	    @Received(fulfilledByDependencyNamed: "lazyAliasStore", ofType: LazyAliasStore.self, onlyIfAvailable: true) public let lazyAliasStoreAlias: LazyAliasStore?
@@ -260,7 +462,11 @@ struct SafeDIToolGraphFuzzerLazyCycleAliasInSendableBuilderDrawTests {
 	"""
 
 	/// What the fixed tool generates for `App`.
-	private static let fixedAppCode = generatedFileHeader + """
+	private static let fixedAppCode = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
 	#if canImport(Feature)
 	import Feature
 	#endif
@@ -305,9 +511,26 @@ struct SafeDIToolGraphFuzzerLazyCycleAliasInSendableBuilderDrawTests {
 	}
 	"""
 
+	/// What the fixed tool generates for `Feature`: its imports alone, as `Feature` declares no root.
+	private static let fixedFeatureCode = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
+	#if canImport(SafeDI)
+	import SafeDI
+	#endif
+
+
+	"""
+
 	/// What release 2.4.5's `SafeDITool generate` wrote for `App`, run on the fixture per module as Bazel runs it, on
 	/// 2026-12-13 (the value kit's `SafeDITool-2.4.5`).
-	private static let release245AppCode = generatedFileHeader + """
+	private static let release245AppCode = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
 	#if canImport(Feature)
 	import Feature
 	#endif
@@ -363,24 +586,37 @@ struct SafeDIToolGraphFuzzerLazyCycleAliasInSendableBuilderDrawTests {
 	"""
 
 	/// What release 2.4.5 wrote for `Feature` in the same run: its imports alone, as `Feature` declares no root.
-	private static let release245FeatureCode = generatedFileHeader + "#if canImport(SafeDI)\nimport SafeDI\n#endif\n\n"
+	private static let release245FeatureCode = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
+	#if canImport(SafeDI)
+	import SafeDI
+	#endif
+
+
+	"""
+
+	// MARK: Known issues
 
 	/// The seeds that fail today, each with how. Every one is a plain `Instantiator` of the row with mocks generated, which
-	/// the line refuses and 2.4.5 generates and compiles (`Tests/GraphFuzzerFindings.md`, row lz-alias-mock-plain).
-	static let knownIssues: [UInt64: GraphFuzzerLazyCycleAliasInSendableBuilderOracle.Outcome] = Dictionary(uniqueKeysWithValues: [1, 2, 3, 5, 21, 22, 30].map { seed in
-		(UInt64(seed), .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S\(seed)_LazyAliasRoot`: mock built after records refused (notLaidOut). Please file an issue with this graph."))
+	/// the line refuses and 2.4.5 generates and compiles (`Tests/GraphFuzzerFindings.md`, row lz-alias-mock-plain). A fix
+	/// that clears one fails `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix.
+	static let knownIssues: [UInt64: GraphFuzzerLazyCycleAliasInSendableBuilderOracle.Outcome] = Dictionary(uniqueKeysWithValues: [0, 1, 3, 5, 7, 16, 21, 22].map { seed in
+		(UInt64(seed), .rejected(causeLine: "App.swift:12:1: error: SafeDI cannot yet generate code for `S\(seed)_LazyAliasRoot`: mock built after records refused (notLaidOut). Please file an issue with this graph."))
 	})
 
 	// MARK: Private
 
 	/// Enough seeds that the fix's shape is drawn at least `judgedSeedFloor` times (27 times today).
 	private static let floorSeedCount: UInt64 = 40
-	/// Half of the 33 of the 40 the tool accepts today.
+	/// Half of the 32 of the 40 the tool accepts today.
 	private static let acceptedSeedFloor = 16
 	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins").
 	private static let judgedSeedFloor = 10
 	/// Ten of the 27 seeds that fail with the fix reverted and pass with it (`outcomes_pass_forTheSeedsThatReFindTheFix`):
-	/// both builders, both holds of the screen, mocks and both integrations. The first is run as Bazel runs it, so that the
-	/// firing tests edit the one file it generates for `App`.
-	private static let reFindingSeeds: [UInt64] = [6, 4, 8, 9, 10, 11, 12, 13, 14, 17]
+	/// both builders, both holds of the screen, every spelling of the read, mocks and both integrations. The first is run as
+	/// Bazel runs it, so that the firing tests edit the one file it generates for `App`.
+	private static let reFindingSeeds: [UInt64] = [8, 4, 6, 9, 10, 11, 12, 13, 14, 17]
 }

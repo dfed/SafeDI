@@ -28,7 +28,9 @@ import Testing
 /// built it first. The screen builds `LazyAliasRow`, an actor, in one of three builders (`RowBuilder`: a plain, a
 /// `Sendable` and a `Sendable` erased instantiator); the row builds `LazyAliasCell`, which builds the store lazily, and
 /// `LazyAliasNote` of the feature module, and reads the root's store renamed and only if available:
-/// `@Received(fulfilledByDependencyNamed: "lazyAliasStore", ofType: LazyAliasStore.self, onlyIfAvailable: true)`. In a
+/// `@Received(fulfilledByDependencyNamed: "lazyAliasStore", ofType: LazyAliasStore.self, onlyIfAvailable: true)`, its
+/// type spelled in one of five ways (`ReadSpelling`): `LazyAliasStore?`, a typealias, the module-qualified name, a name
+/// nested in an enum, or `(any LazyAliasStoring)?`. In a
 /// `Sendable` builder the wrapper may not cross into the row's function, so the screen's function takes what the row
 /// reads; a tool that reads the wrapper inside the builder refuses the graph. The row's two built properties come in
 /// either order, and in half the graphs the root and the screen generate mocks too. Every type's name starts with
@@ -39,10 +41,25 @@ import Testing
 ///
 /// The read is probed from `LazyAliasRoot()`, and from `LazyAliasRoot.mock()` where mocks are generated, through
 /// the row's `nonisolated` accessor `probedAlias`: 2.4.5's generated code hands the row the instance of the root's
-/// `lazyAliasStore`, which the probe compares by identity with `n0.lazyAliasStore.instance`.
+/// `lazyAliasStore`, which the probe compares by identity with `node0.lazyAliasStore.instance`.
+///
+/// The axes of the shape matrix, each drawn or argued:
+/// - Declaration order: drawn (`rootDeclaresScreenFirst` in the root, `rowDeclaresReadFirst` in the row).
+/// - A type reached under two parents: drawn in every graph, since the screen is built by the root and again by the
+///   store, and the store by the root and again by the cell.
+/// - The type's own property versus the tree's: drawn in every graph, since the cell beneath the row builds a store of
+///   its own while the row reads the root's.
+/// - The spelling of the property's type: the five spellings the tool and 2.4.5 accept are drawn (`ReadSpelling`). A
+///   generic type (`Box<LazyAliasStore>?`), a closure, a `@Sendable` closure, an optional closure or a tuple of the store
+///   is a type that cannot hold the `LazyAliasStore` the read is `ofType:`, so the code 2.4.5 and the tool generate for
+///   it does not compile alike ("cannot assign value of type 'LazyAliasStore?'"), the user's error, which
+///   `outcomes_doNotCompile_whenTheRowSpellsItsReadAsATypeThatCannotHoldTheStore` shows; `Optional<LazyAliasStore>` is a
+///   macro error ("must be optional, spelled with `?`"), which no tool run sees.
+/// - The fixed shape's neighbouring cases: the plain `Instantiator` of the row beside the two `Sendable` builders, and
+///   both holds of the screen in the store, are drawn beside the fixed one (`isTheFixShape`).
 ///
 /// Cells not drawn, each with its reason:
-/// - A read of the store on the path that begins at the store itself (`n0.lazyAliasStore.instance`'s screen's row): the
+/// - A read of the store on the path that begins at the store itself (`node0.lazyAliasStore.instance`'s screen's row): the
 ///   store and the row are actors, and the screen is not `Sendable`, so no synchronous probe reaches that row; the
 ///   hand-written tests of `SafeDIToolLazyCycleSendableValueParameterTests` compare that path's code whole.
 /// - The renamed read required, not only if available: the tool rejects it, as 2.4.5 does ("Dependency cycle: ... which
@@ -58,8 +75,6 @@ import Testing
 ///   passes it, so the fix never meets it.
 /// - The row as a class: a type a `Sendable` builder builds must be `Sendable`, and the row holds the cell, which holds a
 ///   wrapper that is not, so only an actor fits without `@unchecked Sendable`.
-/// - An erased read of the store: `LazyAliasStore` conforms to no protocol the graph names, and an erased read changes
-///   only the spelling of the parameter the screen's function takes.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerLazyCycleAliasInSendableBuilderOracle`): what each row reads follows from the draw alone, as 2.4.5 reads
@@ -112,6 +127,35 @@ enum GraphFuzzerLazyCycleAliasInSendableBuilderDraw {
 		case instantiator
 	}
 
+	/// How the row spells the type of its read.
+	enum ReadSpelling: CaseIterable, Equatable {
+		/// `LazyAliasStore?`.
+		case plain
+		/// `LazyAliasStoreAlias?`, where `typealias LazyAliasStoreAlias = LazyAliasStore`.
+		case typeAlias
+		/// `App.LazyAliasStore?`.
+		case moduleQualified
+		/// `LazyAliasNamespace.LazyAliasStore?`, a typealias nested in an enum.
+		case nested
+		/// `(any LazyAliasStoring)?`, a protocol the store conforms to.
+		case existential
+
+		func spelling(prefix: String) -> String {
+			switch self {
+			case .plain:
+				"\(prefix)LazyAliasStore?"
+			case .typeAlias:
+				"\(prefix)LazyAliasStoreAlias?"
+			case .moduleQualified:
+				"App.\(prefix)LazyAliasStore?"
+			case .nested:
+				"\(prefix)LazyAliasNamespace.LazyAliasStore?"
+			case .existential:
+				"(any \(prefix)LazyAliasStoring)?"
+			}
+		}
+	}
+
 	/// One seed's draw, before it is spelled as source.
 	struct Draw: Equatable {
 		let seed: UInt64
@@ -121,6 +165,8 @@ enum GraphFuzzerLazyCycleAliasInSendableBuilderDraw {
 		let rowBuilder: RowBuilder
 		/// How the store builds the screen.
 		let screenHold: ScreenHold
+		/// How the row spells the type of its read.
+		let readSpelling: ReadSpelling
 		/// Whether the row declares its read before the properties it builds.
 		let rowDeclaresReadFirst: Bool
 		/// Whether the root and the screen generate mocks.
@@ -154,6 +200,7 @@ enum GraphFuzzerLazyCycleAliasInSendableBuilderDraw {
 			rootDeclaresScreenFirst: random.percentChance(50),
 			rowBuilder: random.element(of: RowBuilder.allCases),
 			screenHold: random.element(of: ScreenHold.allCases),
+			readSpelling: random.element(of: ReadSpelling.allCases),
 			rowDeclaresReadFirst: random.percentChance(50),
 			generatesMocks: random.percentChance(50),
 			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
@@ -177,38 +224,40 @@ enum GraphFuzzerLazyCycleAliasInSendableBuilderDraw {
 		case .instantiator:
 			Member(attribute: "@Instantiated", label: "lazyAliasScreenBuilder", type: "Instantiator<\(prefix)LazyAliasScreen>")
 		}
-		let read = Member(attribute: "@Received(fulfilledByDependencyNamed: \"lazyAliasStore\", ofType: \(store).self, onlyIfAvailable: true)", label: "lazyAliasStoreAlias", type: store + "?")
+		let read = Member(attribute: "@Received(fulfilledByDependencyNamed: \"lazyAliasStore\", ofType: \(store).self, onlyIfAvailable: true)", label: "lazyAliasStoreAlias", type: draw.readSpelling.spelling(prefix: prefix))
 		let built = [
 			Member(attribute: "@Instantiated", label: "lazyAliasCell", type: "\(prefix)LazyAliasCell"),
 			Member(attribute: "@Instantiated", label: "lazyAliasNote", type: "\(prefix)LazyAliasNote"),
 		]
 		// The row's read, handed out of the actor for the probes: the store is an actor, so `Sendable`.
-		let accessor = ["    public nonisolated var probedAlias: \(store)? {", "        lazyAliasStoreAlias", "    }", ""]
+		let accessor = ["    public nonisolated var probedAlias: AnyObject? {", "        lazyAliasStoreAlias", "    }", ""]
 		var app = "import Feature\nimport SafeDI\n\n"
+		app += "public protocol \(prefix)LazyAliasStoring: Actor {}\n\npublic typealias \(prefix)LazyAliasStoreAlias = \(store)\n\n"
+		app += "public enum \(prefix)LazyAliasNamespace {\n    public typealias LazyAliasStore = App.\(store)\n}\n\n"
 		app += declaration(of: "LazyAliasRoot", prefix: prefix, members: rootMembers, macro: "@Instantiable(isRoot: true\(mock))")
 		app += "\n" + declaration(of: "LazyAliasScreen", prefix: prefix, members: [Member(attribute: draw.rowBuilder.attribute(prefix: prefix), label: "lazyAliasRowBuilder", type: draw.rowBuilder.spelling(of: "\(prefix)LazyAliasRow"))], macro: draw.generatesMocks ? "@Instantiable(generateMock: true)" : "@Instantiable")
-		app += "\n" + declaration(of: "LazyAliasStore", prefix: prefix, members: [storeScreen], kind: "actor")
+		app += "\n" + declaration(of: "LazyAliasStore", prefix: prefix, members: [storeScreen], kind: "actor", conformances: ", \(prefix)LazyAliasStoring")
 		app += "\n" + declaration(of: "LazyAliasRow", prefix: prefix, members: draw.rowDeclaresReadFirst ? [read] + built : built + [read], kind: "actor", extraLines: accessor)
 		app += "\n" + declaration(of: "LazyAliasCell", prefix: prefix, members: [lazyStore])
 		return [
-			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Feature.swift": feature, "SafeDIConfiguration.swift": configuration]),
-			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": app, "SafeDIConfiguration.swift": configuration], dependencies: ["Feature"]),
+			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": feature, "SafeDIConfiguration.swift": configuration]),
+			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": app, "SafeDIConfiguration.swift": configuration], dependencies: ["Feature"]),
 		]
 	}
 
-	/// The probes of `draw`'s graph: each binds the instances on its path from the root as `n<index>`, and names the
+	/// The probes of `draw`'s graph: each binds the instances on its path from the root as `node<index>`, and names the
 	/// instance the row's read is, by identity.
 	static func probePaths(of draw: Draw) -> [ProbePath] {
 		let prefix = draw.typePrefix
 		func read(_ name: String, root: String) -> ProbePath {
 			let statements = [
-				"let n0 = \(root)",
-				"let n1 = n0.lazyAliasScreen",
-				"let n2 = n1.lazyAliasRowBuilder.instantiate()",
-				"guard let read = n2.probedAlias else { return \"nil\" }",
-				"return read === n0.lazyAliasStore.instance ? \"n0.lazyAliasStore\" : \"other\"",
+				"let node0 = \(root)",
+				"let node1 = node0.lazyAliasScreen",
+				"let node2 = node1.lazyAliasRowBuilder.instantiate()",
+				"guard let read = node2.probedAlias else { return \"nil\" }",
+				"return read === node0.lazyAliasStore.instance ? \"node0.lazyAliasStore\" : \"other\"",
 			]
-			return ProbePath(name: name, expression: "{ () -> String in " + statements.joined(separator: "; ") + " }()", expected: "n0.lazyAliasStore")
+			return ProbePath(name: name, expression: "{ () -> String in " + statements.joined(separator: "; ") + " }()", expected: "node0.lazyAliasStore")
 		}
 		var paths = [read("root screen row lazyAliasStoreAlias", root: "\(prefix)LazyAliasRoot()")]
 		if draw.generatesMocks {
@@ -366,8 +415,8 @@ enum GraphFuzzerLazyCycleAliasInSendableBuilderOracle {
 				name: name,
 				packageName: packageName,
 				dependencyModuleNames: dependencies,
-				fixtureFiles: Dictionary(uniqueKeysWithValues: fixtureFiles.map { (prefix + $0.key, $0.value) }),
-				generatedFiles: Dictionary(uniqueKeysWithValues: generatedFiles.map { (prefix + $0.key, $0.value) }),
+				fixtureFiles: Dictionary(fixtureFiles.map { (prefix + $0.key, $0.value) }, uniquingKeysWith: { first, _ in first }),
+				generatedFiles: Dictionary(generatedFiles.map { (prefix + $0.key, $0.value) }, uniquingKeysWith: { first, _ in first }),
 			)
 		}
 	}
@@ -458,19 +507,19 @@ enum GraphFuzzerLazyCycleAliasInSendableBuilderOracle {
 				let warnings = compilation.modules.lazy.compactMap { module in
 					module.generatedCodeWarnings.first(where: { $0.contains("/" + prefix) || $0.hasPrefix(prefix) }).map { "\(module.moduleName): " + causeLine(of: $0) }
 				}
-				guard let warning = warnings.first else {
+				if let warning = warnings.first {
+					return (graph.index, .generatedCodeDrawsWarning(causeLine: warning))
+				} else {
 					return (graph.index, nil)
 				}
-				return (graph.index, .generatedCodeDrawsWarning(causeLine: warning))
 			}
 		}
 		guard batch.count > 1 else {
 			// Fixture source that does not compile on its own is the draw's error, not the generator's.
-			if case let .inputsFailedOnTheirOwn(result) = failure.failure {
-				throw GraphFuzzerInfrastructureError(description: "The fixture of graph \(batch[0].index) does not compile on its own: " + firstErrorLine(of: result.stderr + result.stdout))
-			} else {
+			guard case let .inputsFailedOnTheirOwn(result) = failure.failure else {
 				return [(batch[0].index, .generatedCodeDoesNotCompile(causeLine: "\(failure.moduleName): " + causeLine(of: firstErrorLine(of: failure.result.stderr + failure.result.stdout))))]
 			}
+			throw GraphFuzzerInfrastructureError(description: "The fixture of graph \(batch[0].index) does not compile on its own: " + firstErrorLine(of: result.stderr + result.stdout))
 		}
 		var outcomes = [(Int, Outcome?)]()
 		for graph in batch {
