@@ -100,6 +100,11 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 		}
 		#expect(draws.contains { $0.valueDeclaredOnlyIfAvailable && !$0.receivesOnlyIfAvailable && $0.matesValueRenamed })
 		#expect(draws.contains { !$0.valueDeclaredOnlyIfAvailable })
+		// `Mate`'s renamed receive retyped to `any Valuing`, required and only if available.
+		for receivesOptional in [false, true] {
+			#expect(draws.contains { $0.matesValueRetyped && ($0.receivesOnlyIfAvailable || $0.valueDeclaredOnlyIfAvailable) == receivesOptional }, "retyped, optional \(receivesOptional)")
+		}
+		#expect(draws.contains { $0.matesValueRenamed && !$0.matesValueRetyped })
 	}
 
 	@Test
@@ -267,7 +272,7 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 	func probePaths_expectTheDeclarationAboveTheBuildersDeclarer_whereTheSharedProbesExpectTheReceiversOwn() async throws {
 		// Seed 0's draw with every wrapper plain, which is the graph release 2.4.5's code below was written for.
 		let drawn = GraphFuzzerLoopOwnerAgainDraw.draw(seed: 0)
-		let draw = GraphFuzzerLoopOwnerAgainDraw.Draw(seed: drawn.seed, valueSource: drawn.valueSource, ownerReceivesValue: drawn.ownerReceivesValue, isSendable: drawn.isSendable, rootReversed: drawn.rootReversed, ownerReversed: drawn.ownerReversed, memberReversed: drawn.memberReversed, mateReversed: drawn.mateReversed, loopInFeatureModule: drawn.loopInFeatureModule, integration: drawn.integration, rootOwnerWrapper: .value, memberOwnerWrapper: .instantiator, matesValueRenamed: false, loopWrapper: .instantiator, receivesOnlyIfAvailable: false, valueDeclaredOnlyIfAvailable: false)
+		let draw = GraphFuzzerLoopOwnerAgainDraw.Draw(seed: drawn.seed, valueSource: drawn.valueSource, ownerReceivesValue: drawn.ownerReceivesValue, isSendable: drawn.isSendable, rootReversed: drawn.rootReversed, ownerReversed: drawn.ownerReversed, memberReversed: drawn.memberReversed, mateReversed: drawn.mateReversed, loopInFeatureModule: drawn.loopInFeatureModule, integration: drawn.integration, rootOwnerWrapper: .value, memberOwnerWrapper: .instantiator, matesValueRenamed: false, loopWrapper: .instantiator, receivesOnlyIfAvailable: false, valueDeclaredOnlyIfAvailable: false, matesValueRetyped: false)
 		let name = "S0_Root againOwner againMemberBuilder againMateBuilder againValue"
 		let expression = "{ () -> String in let node0 = S0_Root(); let node1 = node0.againOwner; let node2 = node1.againMemberBuilder.instantiate(); let node3 = node2.againMateBuilder.instantiate(); let read = node3.againValue; return read === node2.againValue ? \"node2.againValue\" : read === node0.againValue ? \"node0.againValue\" : \"other\" }()"
 		let drawsProbe = try GraphFuzzerLoopOwnerAgainDraw.probePaths(of: draw).first { $0.name == name }
@@ -865,7 +870,7 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 
 	/// The seeds of the floor, judged in one batch.
 	private static let floorSeedCount: UInt64 = 50
-	/// Half of the 50 of the 50 the tool accepts today.
+	/// Half of the 50 seeds; the tool accepts all 50 today.
 	private static let acceptedSeedFloor = 25
 	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins"), overall and
 	/// in each fix's shape.
