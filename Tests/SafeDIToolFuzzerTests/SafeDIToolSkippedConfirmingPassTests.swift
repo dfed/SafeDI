@@ -27,23 +27,25 @@ import Testing
 struct SafeDIToolSkippedConfirmingPassTests {
 	/// Every run through the test executors confirms each skipped pass (`SkippedConfirmingPassChecks`); this test makes
 	/// that check non-vacuous over the seam smoke seeds: the tool skips confirming passes there, seams with holes among them.
+	/// The seeds run in order until both kinds of skipped pass have been seen, since each later seed would only add to counts
+	/// that already pass.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_skipsConfirmingPassesOfSeamsWithHoles_whenSeamSmokeSeedsRun() async throws {
-		let (stream, continuation) = AsyncStream.makeStream(of: SkippedConfirmingPass.self)
-		try await SeamSignatureObservation.$confirmsSkippedPasses.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			for seed in SafeDIToolGraphFuzzerTests.seamSmokeSeeds {
+		var skippedPassCount = 0
+		var skippedPassesOfSeamsWithHolesCount = 0
+		for seed in SafeDIToolGraphFuzzerTests.seamSmokeSeeds where skippedPassCount == 0 || skippedPassesOfSeamsWithHolesCount == 0 {
+			let (stream, continuation) = AsyncStream.makeStream(of: SkippedConfirmingPass.self)
+			try await SeamSignatureObservation.$confirmsSkippedPasses.withValue(TaskLocalFunction { continuation.yield($0) }) {
 				let fixture = GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateDependencyTree])
 				_ = try await GraphFuzzerOracle.toolOutcome(of: fixture)
 			}
-		}
-		continuation.finish()
-		var skippedPassCount = 0
-		var skippedPassesOfSeamsWithHolesCount = 0
-		for await skippedPass in stream {
-			skippedPassCount += 1
-			if skippedPass.skipped.signature?.holes.isEmpty == false {
-				skippedPassesOfSeamsWithHolesCount += 1
+			continuation.finish()
+			for await skippedPass in stream {
+				skippedPassCount += 1
+				if skippedPass.skipped.signature?.holes.isEmpty == false {
+					skippedPassesOfSeamsWithHolesCount += 1
+				}
 			}
 		}
 		#expect(skippedPassCount > 0)

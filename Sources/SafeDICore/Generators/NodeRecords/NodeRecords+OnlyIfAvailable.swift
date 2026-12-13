@@ -889,7 +889,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 				guard case let .bound(_, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance, readsWrapperFromOptionalParameter, readsOptionalWrapper, readsOptionalCycleParameter) = renameBindingByVariant[found.rename] else { continue }
 				let binding = RenameBinding.bound(fulfillingBindingIsOptional: true, fulfillingBindingIsLazyWrapper: fulfillingBindingIsLazyWrapper, readsRootWrappersInstance: readsRootWrappersInstance, readsWrapperFromOptionalParameter: readsWrapperFromOptionalParameter, readsOptionalWrapper: readsOptionalWrapper, readsOptionalCycleParameter: readsOptionalCycleParameter)
 				let declaration = world.declaration(of: VariantID(found.rename))
-				if let earlier = renameBindingFoundByDeclaration[declaration] {
+				if fulfillingBindingIsLazyWrapper {
+					renameBindingFoundByDeclaration[declaration] = RenameBinding?.none
+				} else if let earlier = renameBindingFoundByDeclaration[declaration] {
 					renameBindingFoundByDeclaration[declaration] = earlier == binding ? binding : RenameBinding?.none
 				} else {
 					renameBindingFoundByDeclaration[declaration] = binding

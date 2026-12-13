@@ -1730,12 +1730,13 @@ enum GraphFuzzerMirrorFailure: Error, Equatable {
 struct GraphFuzzerValueOraclePlan {
 	/// Plans the comparison of `fixture`, a base corpus graph the tool accepted, from the files the tool generated for it.
 	/// - Parameter storingFixture: The same graph storing every parameter, which the comparator compiles, or `nil` for
-	///   the corpus graph of `fixture`'s seed drawn so (`GraphFuzzerGenerator.fixture(forSeed:storingEveryParameter:)`).
+	///   the corpus graph of `fixture`’s seed drawn so, or `fixture` itself for a graph of another draw
+	///   (`GraphFuzzerGenerator.storingFixture(of:)`).
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	init(fixture: GraphFuzzerFixture, generatedFiles: [String: String], storingFixture: GraphFuzzerFixture? = nil) {
 		let model = GraphFuzzerMockMirrorModel(fixture: fixture)
 		self.fixture = fixture
-		self.storingFixture = storingFixture ?? GraphFuzzerGenerator.fixture(forSeed: fixture.seed, storingEveryParameter: true)
+		self.storingFixture = storingFixture ?? GraphFuzzerGenerator.storingFixture(of: fixture)
 		rootTypeNames = model.typeOrder.filter { model.types[$0]?.isRoot == true }
 		actorTypeNames = model.actorTypeNames
 		creationOrderScope = DifferentialValueCreationOrderScope(labelsNotBuiltByTypeName: model.types.mapValues { type in
