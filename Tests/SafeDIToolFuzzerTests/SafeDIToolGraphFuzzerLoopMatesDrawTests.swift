@@ -157,7 +157,8 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 	}
 
 	/// With the fix's change to `nestingAsThePathKeyDoes` reverted, the `Screen` that `Row`'s `screenBuilder` builds in each
-	/// of these seeds reads `Root`'s `Panel` and `Badge`; with the fix, it reads `Row`'s.
+	/// of these seeds reads the `Panel` and `Badge` of the loop's top (`Root`, the seam `Host` or the fill's `Dashboard`);
+	/// with the fix, it reads `Row`'s.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_forTheSeedsThatReFindTheFix() async throws {
@@ -243,8 +244,8 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 
 	// MARK: The fix's own graph
 
-	/// The fix's smallest graph (seed 4's, without its prefix): the loop in `App`, `Badge` in `Feature`; `Row` builds its
-	/// own `badge` and its own `panelBuilder`. Its values compared with what release 2.4.5's generated code builds: the
+	/// The fix's smallest graph (seed 4's shape with required receives and no prefix): the loop in `App`, `Badge` in
+	/// `Feature`; `Row` builds its own `badge` and its own `panelBuilder`. Its values compared with what release 2.4.5's generated code builds: the
 	/// `Screen` that `Row`'s `screenBuilder` builds, and the `Panel` that `Screen` receives, read `Row`'s `badge`.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -315,22 +316,23 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 	// MARK: Known issues
 
 	/// The seeds whose graphs fail today, each with its outcome. A fix that clears one fails
-	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix. Each is the fix's shape with its
-	/// types `Sendable`: the line refuses the production root tree, or the seam's own tree where a seam holds the loop,
-	/// with the fix and without it, where release 2.4.5 generates it (`GraphFuzzerFindings.md`, the loop mates'
-	/// `Sendable` row).
+	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix. All but seed 42 are the fix's
+	/// shape with its types `Sendable`: the line refuses the production root tree, the seam's own tree or the fill's
+	/// tree, with the fix and without it, where release 2.4.5 generates it (`GraphFuzzerFindings.md`, the loop mates'
+	/// `Sendable` row). Seed 42 is a plain fill outside the fix's shape, refused the same way (the loop mates' fill row).
 	static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = [
 		1: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S1_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		9: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S9_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		13: .rejected(causeLine: "App.swift:55:1: error: SafeDI cannot yet generate code for `S13_Host`: seam own root tree (not laid out). Please file an issue with this graph."),
-		17: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S17_Host`: seam own root tree (not laid out). Please file an issue with this graph."),
-		18: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S18_Host`: seam own root tree (not laid out). Please file an issue with this graph."),
+		17: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S17_Root`: seam-world root tree (kind notLaidOut). Please file an issue with this graph."),
+		18: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S18_Root`: seam-world root tree (kind notLaidOut). Please file an issue with this graph."),
 		23: .rejected(causeLine: "App.swift:55:1: error: SafeDI cannot yet generate code for `S23_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		26: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S26_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		28: .rejected(causeLine: "App.swift:55:1: error: SafeDI cannot yet generate code for `S28_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		36: .rejected(causeLine: "App.swift:55:1: error: SafeDI cannot yet generate code for `S36_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		40: .rejected(causeLine: "App.swift:55:1: error: SafeDI cannot yet generate code for `S40_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		41: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S41_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
+		42: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S42_Root`: seam-world root tree (kind notLaidOut). Please file an issue with this graph."),
 		43: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S43_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		44: .rejected(causeLine: "App.swift:57:1: error: SafeDI cannot yet generate code for `S44_Host`: seam own root tree (not laid out). Please file an issue with this graph."),
 		46: .rejected(causeLine: "App.swift:55:1: error: SafeDI cannot yet generate code for `S46_Host`: seam own root tree (not laid out). Please file an issue with this graph."),
@@ -338,12 +340,12 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 
 	/// The seeds of the floor, judged in one batch.
 	private static let floorSeedCount: UInt64 = 50
-	/// Half of the 50 seeds; 36 are accepted today (the 14 known issues are the rest).
+	/// Half of the 50 seeds; 35 are accepted today (the 15 known issues are the rest).
 	private static let acceptedSeedFloor = 25
 	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins"), overall and
 	/// in the fix's shape.
 	private static let judgedSeedFloor = 10
-	/// The seeds whose `Row`'s `Screen` reads `Root`'s `Panel` and `Badge` with the fix reverted, and pass with it.
+	/// The seeds whose `Row`'s `Screen` reads the top's `Panel` and `Badge` with the fix reverted, and pass with it.
 	private static let reFindingSeeds: [UInt64] = [2, 3, 4, 5, 6, 7, 10, 11, 12, 14]
 
 	// MARK: The fix's own graph's text

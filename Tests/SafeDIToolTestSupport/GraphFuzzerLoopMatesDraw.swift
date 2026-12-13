@@ -43,8 +43,8 @@
 /// - Wrapper kinds: drawn. `Panel` holds `Row` by value in a fifth of the graphs and in each of the six builder and lazy
 ///   wrappers in the rest (`panelRowWrapper`, each `Sendable` where the types are); the loop's builders (`screenBuilder`,
 ///   `panelBuilder`) are plain or erased (`loopWrapper`, each `Sendable` where the types are). Every `Sendable` graph of
-///   the fix's shape is refused today ("production root tree (kind notLaidOut)", or "seam own root tree (not laid out)"
-///   beneath a seam) on the line with the fix and without it, where 2.4.5 generates it: the tests' `knownIssues`, board
+///   the fix's shape is refused today ("production root tree (kind notLaidOut)", "seam own root tree (not laid out)"
+///   beneath a seam, or "seam-world root tree (kind notLaidOut)" in a fill) on the line with the fix and without it, where 2.4.5 generates it: the tests' `knownIssues`, board
 ///   cause loopmates-sendable. The `Sendable` half is drawn so that its fix fails
 ///   `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds` until it moves the entries; the fix's shape is judged in its plain
 ///   half (21 graphs of the floor).
@@ -70,10 +70,15 @@
 ///   `…_whenTwoMatesReceiveTheBuilderItMakesAgain` covers.
 /// - The boundary type itself and beneath it: drawn. Where the loop is in the feature module, `Screen` and `Panel` are
 ///   the types `Root` (app) builds across the boundary, and the loop's members are beneath them.
-/// - Beneath a seam and inside a fill: drawn (`top`). In about two fifths of the graphs a seam `Host`
-///   (`generateDependencyTree: true`) builds the loop's builders, and `Root` builds `Host`; in half of those `Host`
-///   receives `badge` as a hole that `Root` fills. The seam's own tree and the fill's body lay the loop out with the
-///   fixed code.
+/// - Beneath a seam: drawn (`top == .seam`). A seam `Host` (`generateDependencyTree: true`), declared beside the loop
+///   (in the feature module, called across the boundary, where the loop is there), builds the loop's builders and
+///   `badge`, and `Root` builds `Host`. The seam's own tree lays the loop out with the fixed code.
+/// - Inside a fill: drawn (`top == .fill`, where the loop is in the feature module). `Host` instantiates
+///   `any Dashboarding`, a hole only the app module fulfills (`Dashboard`, `fulfillingAdditionalTypes`), and the fill
+///   `Root`'s code builds for it lays out `Dashboard`, which builds the loop's builders and `badge`. One graph of the floor
+///   outside the fix's shape (seed 42: `Row` receives `badge`, `Child` receives `panelBuilder`, `Panel` holds `Row`
+///   erased) is refused there ("seam-world root tree (kind notLaidOut)") on the line with the fix and without it, where
+///   2.4.5 generates it: a known issue, board cause loopmates-fill-received.
 /// - Both integrations: drawn (`integration`), and each fix shape under each (`draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds`).
 ///
 /// Cells not drawn, each with its reason:
@@ -97,10 +102,11 @@ enum GraphFuzzerLoopMatesDraw {
 	enum Top: CaseIterable, Equatable {
 		/// `Root` builds the loop's builders and `badge`.
 		case root
-		/// A seam `Host` builds them, and `Root` builds `Host`.
+		/// A seam `Host`, declared beside the loop, builds them, and `Root` builds `Host`.
 		case seam
-		/// A seam `Host` builds the loop's builders and receives `badge`, a hole that `Root` fills.
-		case seamReceivingBadge
+		/// A seam `Host` in the feature module instantiates `any Dashboarding`, a hole only the app module fulfills:
+		/// `Root`'s fill of it builds a `Dashboard`, which builds the loop's builders and `badge`.
+		case fill
 	}
 
 	/// One seed's draw, before it is spelled as source.
@@ -172,8 +178,10 @@ enum GraphFuzzerLoopMatesDraw {
 		let panelRowWrapper: GraphFuzzerTemplateDraw.Wrapper = random.percentChance(20) ? .value : panelRowBuilder
 		let badgeDeclaredOnlyIfAvailable = random.percentChance(30)
 		let receivesBadgeOnlyIfAvailable = random.percentChance(30)
+		// A hole's fulfiller names the loop's types from the module that fulfills the hole, and the seam's protocol names
+		// them from the feature module, so a fill is drawn where the loop is in the feature module.
 		let top: Top = if random.percentChance(40) {
-			random.percentChance(50) ? .seamReceivingBadge : .seam
+			random.percentChance(50) && loopInFeatureModule ? .fill : .seam
 		} else {
 			.root
 		}
@@ -201,22 +209,30 @@ enum GraphFuzzerLoopMatesDraw {
 	/// The modules of `draw`: `Feature`, and `App`, which depends on it, each in a package of its own.
 	static func modules(of draw: Draw) -> [ModuleFixture] {
 		let prefix = draw.typePrefix
+		let properties = properties(of: draw)
+		func members(of type: String) -> [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty]? {
+			properties.first { $0.type == type }?.members
+		}
 		var feature = "import SafeDI\n\n" + declaration(of: "Badge", prefix: prefix, members: [], isSendable: draw.isSendable)
 		var app = "import Feature\nimport SafeDI\n\n"
 		var loop = ""
-		for (type, members) in properties(of: draw) where type != "Root" && type != "Host" && type != "Badge" {
+		for (type, members) in properties where !["Root", "Host", "Dashboard", "Badge"].contains(type) {
 			loop += "\n" + declaration(of: type, prefix: prefix, members: members, isSendable: draw.isSendable)
+		}
+		if let hostMembers = members(of: "Host") {
+			loop += "\n" + declaration(of: "Host", prefix: prefix, members: hostMembers, isSendable: draw.isSendable, macro: "@Instantiable(generateDependencyTree: true)")
+		}
+		if let dashboardMembers = members(of: "Dashboard") {
+			let requirements = dashboardMembers.map { "    var \($0.property.label): \($0.spelling) { get }" }
+			loop += "\n" + (["public protocol \(prefix)Dashboarding: AnyObject\(draw.isSendable ? ", Sendable" : "") {"] + requirements + ["}", ""]).joined(separator: "\n")
+			app += declaration(of: "Dashboard", prefix: prefix, members: dashboardMembers, isSendable: draw.isSendable, macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Dashboarding).self])", conformances: ", \(prefix)Dashboarding") + "\n"
 		}
 		if draw.loopInFeatureModule {
 			feature += loop
 		} else {
 			app += loop + "\n"
 		}
-		if let hostMembers = properties(of: draw).first(where: { $0.type == "Host" })?.members {
-			app += declaration(of: "Host", prefix: prefix, members: hostMembers, isSendable: draw.isSendable, macro: "@Instantiable(generateDependencyTree: true)") + "\n"
-		}
-		let rootMembers = properties(of: draw).first { $0.type == "Root" }?.members ?? []
-		app += declaration(of: "Root", prefix: prefix, members: rootMembers, isSendable: false, macro: "@Instantiable(isRoot: true)")
+		app += declaration(of: "Root", prefix: prefix, members: members(of: "Root") ?? [], isSendable: false, macro: "@Instantiable(isRoot: true)")
 		return [
 			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": feature]),
 			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": app], dependencies: ["Feature"]),
@@ -264,7 +280,7 @@ enum GraphFuzzerLoopMatesDraw {
 		let loop = draw.loopWrapper
 		let top = ordered([
 			property(.instantiated, "screen", "Screen", wrapper: loop),
-			badge(draw.top == .seamReceivingBadge ? .received : .instantiated),
+			badge(.instantiated),
 			property(.instantiated, "panel", "Panel", wrapper: loop),
 		], reversed: draw.rootReversed)
 		let roots: [(type: String, members: [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty])] = switch draw.top {
@@ -272,8 +288,12 @@ enum GraphFuzzerLoopMatesDraw {
 			[("Root", top)]
 		case .seam:
 			[("Root", [property(.instantiated, "host", "Host")]), ("Host", top)]
-		case .seamReceivingBadge:
-			[("Root", ordered([badge(.instantiated), property(.instantiated, "host", "Host")], reversed: draw.rootReversed)), ("Host", top)]
+		case .fill:
+			[
+				("Root", [property(.instantiated, "host", "Host")]),
+				("Host", [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty(property: .init(label: "dashboard", type: prefix + "Dashboard", kind: .instantiated, form: .value), attribute: "@Instantiated", spelling: "any \(prefix)Dashboarding", step: ".dashboard")]),
+				("Dashboard", top),
+			]
 		}
 		return roots + [
 			("Screen", ordered([
@@ -299,9 +319,9 @@ enum GraphFuzzerLoopMatesDraw {
 		]
 	}
 
-	private static func declaration(of type: String, prefix: String, members: [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty], isSendable: Bool, macro: String = "@Instantiable") -> String {
+	private static func declaration(of type: String, prefix: String, members: [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty], isSendable: Bool, macro: String = "@Instantiable", conformances: String = "") -> String {
 		let parameters = members.map { "\($0.property.label): \($0.spelling)" }.joined(separator: ", ")
-		var lines = [macro, "public final class \(prefix)\(type): Instantiable\(isSendable ? ", Sendable" : "") {", "    public init(\(parameters)) {"]
+		var lines = [macro, "public final class \(prefix)\(type): Instantiable\(conformances)\(isSendable ? ", Sendable" : "") {", "    public init(\(parameters)) {"]
 		lines += members.map { "        self.\($0.property.label) = \($0.property.label)" }
 		lines += ["    }", ""]
 		lines += members.map { "    \($0.attribute) public let \($0.property.label): \($0.spelling)" }
