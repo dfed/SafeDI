@@ -7551,9 +7551,9 @@ struct SafeDIToolGraphFuzzerTests {
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
 	static let corpusSeedCount = 5_000
 
-	static let corpusFixtureHash: UInt64 = 0x9F1A905F5EF82963
+	static let corpusFixtureHash: UInt64 = 0xD2EAEEB467442AF6
 
-	static let corpusPartitionHash: UInt64 = 0xD180073595472003
+	static let corpusPartitionHash: UInt64 = 0x5F988E49EC67C5B4
 
 	/// How many of the corpus's graphs the tool accepts, and which ones, as a `GraphFuzzerSeedSetSum`, which
 	/// shards of the corpus can add up.
@@ -7565,9 +7565,9 @@ struct SafeDIToolGraphFuzzerTests {
 	/// corpus, so a generator change that stops drawing a feature, or a tool change that stops accepting the graphs that
 	/// draw it, changes these and must update them deliberately, with the hashes and the accepted-seed pins.
 	static let corpusAcceptedFeatureCounts: [GraphFuzzerFeature: Int] = [
-		.constantProperty: 2_641,
+		.constantProperty: 2_642,
 		.erasedConstantProperty: 560,
-		.instantiatorProperty: 2_218,
+		.instantiatorProperty: 2_219,
 		.sendableInstantiatorProperty: 933,
 		.erasedInstantiatorProperty: 1_487,
 		.sendableErasedInstantiatorProperty: 524,
@@ -7578,7 +7578,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.receivedLazilyInstantiatedInstance: 400,
 		.forwardedProperty: 1_714,
 		.optionalForwardedProperty: 889,
-		.requiredReceive: 2_554,
+		.requiredReceive: 2_556,
 		.requiredOptionalReceive: 371,
 		.onlyIfAvailableReceive: 2_362,
 		.requiredAlias: 1_446,
@@ -7610,16 +7610,17 @@ struct SafeDIToolGraphFuzzerTests {
 		.forwardedTupleKeywordLabel: 173,
 		.forwardedPropertiesTypealiasArgument: 156,
 		.forwardedTupleBuilderReceivedByMockedType: 137,
-		.multipleRoots: 2_134,
+		.multipleRoots: 2_153,
 		.generateMock: 2_556,
-		.lazyCycle: 1_524,
+		.lazyCycle: 1_558,
 		.constantCycleCloser: 366,
 		.builderReceivedInsideItsTree: 179,
 		.sendableBuilderReceivedInsideItsTree: 68,
 		.builderReceivedInsideItsTreeBesideBuilderLeftNil: 40,
-		.buildersReceivingEachOther: 246,
+		.buildersReceivingEachOther: 307,
 		.sendableBuildersReceivingEachOther: 80,
-		.receivedLoopMemberWithCycleParameters: 21,
+		.receivedLoopMemberWithCycleParameters: 95,
+		.loopOwnerBuiltAgainWithValueOfItsOwn: 76,
 		.sendableReceivedLoopMemberWithCycleParameters: 14,
 		.sameLabelWithDifferentTypes: 1_405,
 		.labelSpelledAsGeneratedName: 699,
