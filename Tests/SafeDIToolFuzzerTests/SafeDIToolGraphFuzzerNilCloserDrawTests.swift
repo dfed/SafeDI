@@ -23,21 +23,13 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// The nil-closer draw (`GraphFuzzerNilCloserDraw`): a loop closer that calls a function reading a label only as `nil`,
-/// below a type that forwards a label of that name as another type, judged by `GraphFuzzerNilCloserOracle`.
+/// below a type that forwards a label of that name as another type, judged by the template's oracle
+/// (`GraphFuzzerTemplateOracle`).
 ///
-/// The template's tests (`SafeDIToolGraphFuzzerTemplateDrawTests`) each have a counterpart here or a reason:
-/// `draw_drawsTheFixShapeAtLeastTheJudgedFloor_inTheFloorsSeeds` and `reFindingSeeds_areOfTheFixShape_whenDrawn` are
-/// `draw_drawsTheFixsShape_inEverySeedTheLineRefuses`, which pins the fix's shape in every seed the line refuses, the
-/// re-finding seeds among them; `outcomes_judgeAtLeastTheFloor_inTheFloorsSeeds` and
-/// `isJudged_isFalse_forAGraphWithNoProbes` are folded into `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds` and
-/// `outcomes_sayNoProbes_whenAGraphHasNoProbe`; `knownIssues_areAmongTheFloorsSeeds_forEveryEntry` has nothing to check,
-/// since `knownIssues` is empty; `generate_writesTheFixedCode_whenBazelRunsTheTool` and
-/// `generate_writesTheSameAppCode_whenTheSwiftPackagePluginRunsTheTool` are the two `generate_buildsEveryReaderWithNil_…`
-/// tests; `outcomes_pass_whenALeafIsBuiltBeneathTwoParents` is drawn here (`Reader` under `Hub` and `Forwarder`);
-/// `outcomes_reject_whenALeafSpellsARequiredReceiveOtherThanItsDeclaration` and
-/// `outcomes_readNil_whenALeafReceivesAnOptionalClosureOfTheTypeOnlyIfAvailable` judge the template's required receive,
-/// which this shape does not have (its receive is only if available; the spellings are argued in the draw's "Cells not
-/// drawn"); `outcomes_pass_whenAPanelBuiltBeneathASecondHubReadsItsNearestGadget` and
+/// The template's tests (`SafeDIToolGraphFuzzerTemplateDrawTests`) each have a counterpart here of the same name, or a
+/// reason: `generate_readsTheServiceRootBuilt_whenALeafOfTheFeatureModuleIsBuiltInASendableInstantiator` pins the
+/// template's own shape, and this draw's shape is pinned whole by the two `generate_buildsEveryReaderWithNil_…` tests;
+/// `outcomes_pass_whenAPanelBuiltBeneathASecondHubReadsItsNearestGadget` and
 /// `probePaths_throw_whenTheGraphHasMorePathsThanTheLimit` belong to the optional nearest-declaration part, which this
 /// draw does not use.
 struct SafeDIToolGraphFuzzerNilCloserDrawTests {
@@ -106,7 +98,7 @@ struct SafeDIToolGraphFuzzerNilCloserDrawTests {
 	func isAccepted_acceptsAtLeastTheFloor_ofTheFloorsSeeds() async throws {
 		let seeds = Array(UInt64(0)..<Self.floorSeedCount)
 		let accepted = try await GraphFuzzerOracle.valuesInOrder(of: seeds, concurrent: ProcessInfo.processInfo.activeProcessorCount) { seed in
-			try await GraphFuzzerNilCloserOracle.isAccepted(GraphFuzzerNilCloserDraw.draw(seed: seed))
+			try await GraphFuzzerNilCloserDraw.isAccepted(GraphFuzzerNilCloserDraw.draw(seed: seed))
 		}
 		let acceptedCount = accepted.count(where: \.self)
 		#expect(acceptedCount >= Self.acceptedSeedFloor, "\(acceptedCount) of \(seeds.count) accepted")
@@ -118,7 +110,7 @@ struct SafeDIToolGraphFuzzerNilCloserDrawTests {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds() async throws {
 		let seeds = Array(UInt64(0)..<Self.floorSeedCount)
-		let outcomes = try await GraphFuzzerNilCloserOracle.outcomes(of: seeds.map(GraphFuzzerNilCloserDraw.draw(seed:)))
+		let outcomes = try await GraphFuzzerNilCloserDraw.outcomes(of: seeds.map(GraphFuzzerNilCloserDraw.draw(seed:)))
 		#expect(Self.knownIssues.keys.allSatisfy { $0 < Self.floorSeedCount }, "Every known issue is among the seeds judged")
 		// A draw whose oracle judges nothing fails here.
 		let judgedCount = outcomes.count(where: \.isJudged)
@@ -139,7 +131,7 @@ struct SafeDIToolGraphFuzzerNilCloserDrawTests {
 		for draw in draws {
 			#expect(draw.isTheFixShape, "Seed \(draw.seed) is not of the fix's shape")
 		}
-		let outcomes = try await GraphFuzzerNilCloserOracle.outcomes(of: draws)
+		let outcomes = try await GraphFuzzerNilCloserDraw.outcomes(of: draws)
 		for (seed, outcome) in zip(Self.reFindingSeeds, outcomes) {
 			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
 		}
@@ -149,7 +141,7 @@ struct SafeDIToolGraphFuzzerNilCloserDrawTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_readOtherValues_whenEveryProbeExpectsAnotherInstance() async throws {
-		let outcomes = try await GraphFuzzerNilCloserOracle.outcomes(of: Self.reFindingSeeds.map(GraphFuzzerNilCloserDraw.draw(seed:))) { draw in
+		let outcomes = try await GraphFuzzerNilCloserDraw.outcomes(of: Self.reFindingSeeds.map(GraphFuzzerNilCloserDraw.draw(seed:))) { draw in
 			GraphFuzzerNilCloserDraw.probePaths(of: draw).map { GraphFuzzerNilCloserDraw.ProbePath(name: $0.name, expression: $0.expression, expected: "a read the draw never makes") }
 		}
 		for (seed, outcome) in zip(Self.reFindingSeeds, outcomes) {
@@ -165,7 +157,7 @@ struct SafeDIToolGraphFuzzerNilCloserDrawTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_readOtherValues_whenTheForwarderIsHandedAnotherHub() async throws {
-		let outcomes = try await GraphFuzzerNilCloserOracle.outcomes(of: [GraphFuzzerNilCloserDraw.draw(seed: Self.reFindingSeeds[0])]) { draw in
+		let outcomes = try await GraphFuzzerNilCloserDraw.outcomes(of: [GraphFuzzerNilCloserDraw.draw(seed: Self.reFindingSeeds[0])]) { draw in
 			GraphFuzzerNilCloserDraw.probePaths(of: draw).map { GraphFuzzerNilCloserDraw.ProbePath(name: $0.name, expression: $0.expression.replacingOccurrences(of: "forwarderBuilder.instantiate(forwarded)", with: "forwarderBuilder.instantiate(hub)"), expected: $0.expected) }
 		}
 		#expect(outcomes == [.readsOtherValues(causeLine: "Root reader hub: reads String \"nnnnno\" where the draw reads nnnnnf")])
@@ -176,7 +168,7 @@ struct SafeDIToolGraphFuzzerNilCloserDrawTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_readOtherValues_whenEveryReaderIsHandedAValue() async throws {
-		let outcomes = try await GraphFuzzerNilCloserOracle.outcomes(of: [GraphFuzzerNilCloserDraw.draw(seed: Self.reFindingSeeds[0])], editingGeneratedCode: { generatedCode in
+		let outcomes = try await GraphFuzzerNilCloserDraw.outcomes(of: [GraphFuzzerNilCloserDraw.draw(seed: Self.reFindingSeeds[0])], editingGeneratedCode: { generatedCode in
 			generatedCode.split(separator: "\n", omittingEmptySubsequences: false).map { line in
 				guard line.contains("Reader("), line.contains("hub: nil"), let call = line.components(separatedBy: "return ").last else { return String(line) }
 				return line.replacingOccurrences(of: "hub: nil", with: "hub: " + call)
@@ -190,18 +182,18 @@ struct SafeDIToolGraphFuzzerNilCloserDrawTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_sayNoProbes_whenAGraphHasNoProbe() async throws {
-		let outcomes = try await GraphFuzzerNilCloserOracle.outcomes(of: Self.reFindingSeeds.map(GraphFuzzerNilCloserDraw.draw(seed:))) { draw in
+		let outcomes = try await GraphFuzzerNilCloserDraw.outcomes(of: Self.reFindingSeeds.map(GraphFuzzerNilCloserDraw.draw(seed:))) { draw in
 			draw.seed == Self.reFindingSeeds[0] ? [] : GraphFuzzerNilCloserDraw.probePaths(of: draw)
 		}
 		#expect(outcomes == [.noProbes] + Self.reFindingSeeds.dropFirst().map { _ in .passed })
-		#expect(!GraphFuzzerNilCloserOracle.Outcome.noProbes.isJudged)
+		#expect(!GraphFuzzerTemplateOracle.Outcome.noProbes.isJudged)
 	}
 
 	/// The oracle fails a graph whose generated code does not compile, so a pass means the code was compiled.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles generated code, which happens only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_sayGeneratedCodeDoesNotCompile_whenTheGeneratedCodeIsBroken() async throws {
-		let outcomes = try await GraphFuzzerNilCloserOracle.outcomes(of: [GraphFuzzerNilCloserDraw.draw(seed: Self.reFindingSeeds[0])], editingGeneratedCode: { generatedCode in
+		let outcomes = try await GraphFuzzerNilCloserDraw.outcomes(of: [GraphFuzzerNilCloserDraw.draw(seed: Self.reFindingSeeds[0])], editingGeneratedCode: { generatedCode in
 			generatedCode + "\nprivate let brokenOnPurpose: Int = \"not an integer\"\n"
 		})
 		#expect(outcomes == [.generatedCodeDoesNotCompile(causeLine: #"App: App+SafeDI.swift:43:36: error: cannot convert value of type 'String' to specified type 'Int'"#)])
@@ -211,7 +203,7 @@ struct SafeDIToolGraphFuzzerNilCloserDrawTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles generated code, which happens only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_sayGeneratedCodeDrawsWarning_whenTheGeneratedCodeDropsAnAny() async throws {
-		let outcomes = try await GraphFuzzerNilCloserOracle.outcomes(of: [GraphFuzzerNilCloserDraw.draw(seed: Self.reFindingSeeds[0])], editingGeneratedCode: { generatedCode in
+		let outcomes = try await GraphFuzzerNilCloserDraw.outcomes(of: [GraphFuzzerNilCloserDraw.draw(seed: Self.reFindingSeeds[0])], editingGeneratedCode: { generatedCode in
 			generatedCode + "\nprivate protocol DrawsAWarningOnPurpose {}\nprivate func drawsAWarningOnPurpose(_ value: DrawsAWarningOnPurpose) {}\n"
 		})
 		#expect(outcomes == [.generatedCodeDrawsWarning(causeLine: "App: App+SafeDI.swift:44:46: warning: use of protocol 'DrawsAWarningOnPurpose' as a type must be written 'any DrawsAWarningOnPurpose'; this will be an error in a future Swift language mode [#ExistentialAny]")])
@@ -221,8 +213,75 @@ struct SafeDIToolGraphFuzzerNilCloserDrawTests {
 	@Test(.enabled(if: !compileVerificationIsEnabled, "Shows what the oracle says when compile verification is disabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_sayValuesWereNotJudged_whenCompileVerificationIsDisabled() async throws {
-		let outcomes = try await GraphFuzzerNilCloserOracle.outcomes(of: Self.reFindingSeeds.map(GraphFuzzerNilCloserDraw.draw(seed:)))
+		let outcomes = try await GraphFuzzerNilCloserDraw.outcomes(of: Self.reFindingSeeds.map(GraphFuzzerNilCloserDraw.draw(seed:)))
 		#expect(outcomes == Self.reFindingSeeds.map { _ in .valuesNotJudged })
+	}
+
+	/// The template's oracle, which judges this draw, says a graph the tool refuses is rejected, with the tool's error.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_reject_whenTheToolRefusesTheGraph() async throws {
+		let draw = GraphFuzzerNilCloserDraw.draw(seed: Self.reFindingSeeds[0])
+		let graph = Self.graph(of: draw, addingToApp: "Stray.swift", content: """
+		@Instantiable(isRoot: true)
+		public final class Stray: Instantiable {
+		    public init(leaf: StrayLeaf) {
+		        self.leaf = leaf
+		    }
+
+		    @Instantiated public let leaf: StrayLeaf
+		}
+
+		@Instantiable
+		public final class StrayLeaf: Instantiable {
+		    public init(missing: StrayMissing) {
+		        self.missing = missing
+		    }
+
+		    @Received public let missing: StrayMissing
+		}
+
+		public final class StrayMissing {}
+		""")
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: [graph])
+		#expect(outcomes == [.rejected(causeLine: "Stray.swift:16:5: error: @Received property `missing: StrayMissing` is not @Instantiated or @Forwarded in chain: Stray -> StrayLeaf. No @Instantiable declaration fulfills `StrayMissing`, so SafeDI cannot instantiate it. Decorate `StrayMissing`, or an extension of it, with @Instantiable, or list `StrayMissing` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it, and declare `@Instantiated let missing: StrayMissing` on `Stray` or on another type in the chain to fix. Or declare `@Forwarded let missing: StrayMissing` on a type below `Stray` in the chain, and pass the value to the `Instantiator` that builds that type.")])
+	}
+
+	/// The template's oracle compiles each graph of a batch that does not compile alone, so that the failure is the
+	/// broken graph's and the graphs beside it are judged as usual.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles generated code, which happens only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_failOnlyTheBrokenGraph_whenItsBatchDoesNotCompile() async throws {
+		let brokenPrefix = GraphFuzzerNilCloserDraw.draw(seed: Self.reFindingSeeds[0]).typePrefix
+		let outcomes = try await GraphFuzzerNilCloserDraw.outcomes(of: Self.reFindingSeeds.map(GraphFuzzerNilCloserDraw.draw(seed:)), editingGeneratedCode: { generatedCode in
+			generatedCode.contains(brokenPrefix) ? generatedCode + "\nprivate let brokenOnPurpose: Int = \"not an integer\"\n" : generatedCode
+		})
+		#expect(outcomes == [.generatedCodeDoesNotCompile(causeLine: #"App: App+SafeDI.swift:43:36: error: cannot convert value of type 'String' to specified type 'Int'"#)] + Self.reFindingSeeds.dropFirst().map { _ in .passed })
+	}
+
+	/// The template's oracle reports a fixture that does not compile on its own as the draw's error, never as a failure
+	/// of the generated code.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles the fixture, which happens only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_throw_whenTheFixtureDoesNotCompileOnItsOwn() async throws {
+		let draw = GraphFuzzerNilCloserDraw.draw(seed: Self.reFindingSeeds[0])
+		let graph = Self.graph(of: draw, addingToApp: "Broken.swift", content: "let fixtureBrokenOnPurpose: Int = \"not an integer\"\n")
+		do {
+			let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: [graph])
+			Issue.record("A fixture that does not compile is judged: \(outcomes)")
+		} catch let error as GraphFuzzerInfrastructureError {
+			#expect(GraphFuzzerTemplateOracle.causeLine(of: error.description) == #"The fixture of graph 0 does not compile on its own: input_1_Broken.swift:2:35: error: cannot convert value of type 'String' to specified type 'Int'"#)
+		}
+	}
+
+	/// `draw`'s graph with its own probes and one more file in its `App` module.
+	private static func graph(of draw: GraphFuzzerNilCloserDraw.Draw, addingToApp fileName: String, content: String) -> GraphFuzzerTemplateOracle.Graph {
+		let modules = GraphFuzzerNilCloserDraw.modules(of: draw).map { module in
+			module.name == "App"
+				? ModuleFixture(name: module.name, packageName: module.packageName, swiftFileContentByFilePath: module.swiftFileContentByFilePath.merging([fileName: content]) { first, _ in first }, dependencies: module.dependencies)
+				: module
+		}
+		return GraphFuzzerTemplateOracle.Graph(name: "nil closer seed \(draw.seed)", modules: modules, integration: draw.integration, probePaths: GraphFuzzerNilCloserDraw.probePaths(of: draw))
 	}
 
 	// MARK: The fix's own graph
@@ -537,7 +596,7 @@ struct SafeDIToolGraphFuzzerNilCloserDrawTests {
 	/// The seeds whose graphs fail today, each with its outcome. A fix that clears one fails
 	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix.
 	/// None: every one of the floor's 50 seeds passes.
-	static let knownIssues: [UInt64: GraphFuzzerNilCloserOracle.Outcome] = [:]
+	static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = [:]
 
 	// MARK: Private
 

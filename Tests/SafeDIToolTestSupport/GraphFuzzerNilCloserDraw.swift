@@ -131,19 +131,23 @@ import Testing
 /// - Renaming labels and types: `valueReads` is read only for membership, and the order of reads still comes from the
 ///   ordered list (`readsOfBody`), so no name or order reaches the output through it.
 /// - Two runs of the tool: the same; nothing the fix adds is a `Set` or `Dictionary` order that reaches output.
-/// - The oracle's branches this draw's graphs never reach (`.rejected`, a failed batch compiled graph by graph, a fixture
-///   that does not compile on its own, a compile check that cannot run, a warning among several graphs, the comparator's
-///   compile and probe stages, and its infrastructure errors): the oracle is the template's, unchanged but for its name;
-///   the shared oracle's tests judge them, in the template's `SafeDIToolGraphFuzzerTemplateDrawTests`
-///   (`outcomes_reject_whenALeafSpellsARequiredReceiveOtherThanItsDeclaration`,
-///   `outcomes_sayGeneratedCodeDoesNotCompile_whenTheGeneratedCodeIsBroken`,
-///   `outcomes_sayGeneratedCodeDrawsWarning_whenTheGeneratedCodeDropsAnAny`, `outcomes_sayNoProbes_whenAGraphHasNoProbe`,
-///   `outcomes_sayValuesWereNotJudged_whenCompileVerificationIsDisabled`) and `DifferentialValueComparatorTests`.
+/// - The oracle's branches this draw's graphs never reach: the oracle is the template's (`GraphFuzzerTemplateOracle`),
+///   which `outcomes(of:probePaths:editingGeneratedCode:)` and `isAccepted(_:)` below call, so every test of it runs the
+///   code this draw runs. A refused graph (`.rejected`), a failed batch compiled graph by graph, and a fixture that does
+///   not compile on its own are reached by `outcomes_reject_whenTheToolRefusesTheGraph`,
+///   `outcomes_failOnlyTheBrokenGraph_whenItsBatchDoesNotCompile` and `outcomes_throw_whenTheFixtureDoesNotCompileOnItsOwn`
+///   in SafeDIToolGraphFuzzerNilCloserDrawTests; a compile that fails or warns, a graph with no probe and a compile check
+///   that cannot run by `outcomes_sayGeneratedCodeDoesNotCompile_whenTheGeneratedCodeIsBroken`,
+///   `outcomes_sayGeneratedCodeDrawsWarning_whenTheGeneratedCodeDropsAnAny`, `outcomes_sayNoProbes_whenAGraphHasNoProbe`
+///   and `outcomes_sayValuesWereNotJudged_whenCompileVerificationIsDisabled` there and in the template's
+///   `SafeDIToolGraphFuzzerTemplateDrawTests`; the comparator's compile and probe stages, and its infrastructure errors,
+///   by `DifferentialValueComparatorTests`.
 /// - Mocks: the shape is production's and the fix is in the production layout; a mock tree refuses a read of `nil` below
 ///   a declaration of another type of its label ("is hidden in chain"), as 2.4.5 does.
 ///
-/// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
-/// (`GraphFuzzerNilCloserOracle`): what each probe reads follows from the draw alone.
+/// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the
+/// template's oracle (`GraphFuzzerTemplateOracle`), given this draw's graphs and probes: what each probe reads follows
+/// from the draw alone.
 enum GraphFuzzerNilCloserDraw {
 	/// "NilReadC" in ASCII.
 	static let randomSeedMask: UInt64 = 0x4E696C5265616443
@@ -239,11 +243,33 @@ enum GraphFuzzerNilCloserDraw {
 		}
 	}
 
-	/// A read of one probe: its name, its expression, and what it reads by the draw.
-	struct ProbePath: Equatable {
-		let name: String
-		let expression: String
-		let expected: String
+	/// A read of one probe: its name, its expression, and what it reads by the draw. The template's own, since the
+	/// template's oracle judges this draw.
+	typealias ProbePath = GraphFuzzerTemplateDraw.ProbePath
+
+	/// Whether the tool accepts `draw`'s graph, without compiling anything, by the template's oracle.
+	static func isAccepted(_ draw: Draw) async throws -> Bool {
+		try await GraphFuzzerTemplateOracle.isAccepted(graph(of: draw, probePaths: []))
+	}
+
+	/// Judges each of `draws`' graphs, in the order of `draws`, with the template's oracle
+	/// (`GraphFuzzerTemplateOracle.outcomes(of:editingGeneratedCode:)`), by the probes `probePaths` gives.
+	/// - Parameters:
+	///   - probePaths: The probes of a draw, by default the draw's own; the check that the value comparison can fail
+	///     passes probes that expect what no graph reads.
+	///   - editingGeneratedCode: An edit of each generated file before anything compiles it, by default none; the checks
+	///     that the compile can fail pass one that breaks the code or adds a warning.
+	static func outcomes(
+		of draws: [Draw],
+		probePaths: (Draw) -> [ProbePath] = GraphFuzzerNilCloserDraw.probePaths(of:),
+		editingGeneratedCode: @escaping @Sendable (String) -> String = { $0 },
+	) async throws -> [GraphFuzzerTemplateOracle.Outcome] {
+		try await GraphFuzzerTemplateOracle.outcomes(of: draws.map { graph(of: $0, probePaths: probePaths($0)) }, editingGeneratedCode: editingGeneratedCode)
+	}
+
+	/// `draw`'s graph as the template's oracle judges it.
+	static func graph(of draw: Draw, probePaths: [ProbePath]) -> GraphFuzzerTemplateOracle.Graph {
+		GraphFuzzerTemplateOracle.Graph(name: "nil closer seed \(draw.seed)", modules: modules(of: draw), integration: draw.integration, probePaths: probePaths)
 	}
 
 	static func draw(seed: UInt64) -> Draw {
@@ -413,289 +439,5 @@ enum GraphFuzzerNilCloserDraw {
 		lines += members.map { "    \($0.attribute) public let \($0.label): \($0.type)" }
 		lines += ["}", ""]
 		return lines.joined(separator: "\n")
-	}
-}
-
-/// The judge of a graph of `GraphFuzzerNilCloserDraw`, built from the shared oracles alone. The tool generates each module
-/// as Bazel does (`.moduleInfo`); the shared compile check (`verifyModulesCompile`) compiles each module with its
-/// generated code, with `-package-name`, `ExistentialAny` enabled and the verifier's warning filter, so that generated
-/// code that does not compile, or draws a warning its fixture does not, fails the graph
-/// (`outcomes_sayGeneratedCodeDoesNotCompile_whenTheGeneratedCodeIsBroken` and
-/// `outcomes_sayGeneratedCodeDrawsWarning_whenTheGeneratedCodeDropsAnAny` show each); and the shared value comparator
-/// (`DifferentialValueOracle.compare(graphs:)`) runs every probe of every graph that compiled in one batch, each a pair of
-/// the probe and the `String` the draw says it reads, so that a batch costs one compile of each module and one link.
-@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-enum GraphFuzzerNilCloserOracle {
-	/// How a graph fared: accepted and judged sound, accepted and not judged, or the first way it failed.
-	enum Outcome: Equatable {
-		case passed
-		/// The tool accepts the graph, and nothing compiled it or judged what it builds: compile verification is off.
-		case valuesNotJudged
-		case rejected(causeLine: String)
-		case generatedCodeDoesNotCompile(causeLine: String)
-		case generatedCodeDrawsWarning(causeLine: String)
-		case probesDoNotRun(causeLine: String)
-		case readsOtherValues(causeLine: String)
-		/// The graph compiled and has no probe, so nothing judged what it builds: it neither passes nor counts toward a
-		/// judged floor, and one such graph does not stop the rest of a draw.
-		case noProbes
-
-		/// Whether the oracle compared what the graph builds with the draw.
-		var isJudged: Bool {
-			switch self {
-			case .passed, .readsOtherValues:
-				true
-			case .valuesNotJudged, .rejected, .generatedCodeDoesNotCompile, .generatedCodeDrawsWarning, .probesDoNotRun, .noProbes:
-				false
-			}
-		}
-	}
-
-	/// Whether the tool accepts `draw`'s graph, without compiling anything.
-	static func isAccepted(_ draw: GraphFuzzerNilCloserDraw.Draw) async throws -> Bool {
-		try await generation(of: Graph(name: "nil closer seed \(draw.seed)", modules: GraphFuzzerNilCloserDraw.modules(of: draw), integration: draw.integration, probePaths: [])).isAccepted
-	}
-
-	/// One graph to judge: its name, its modules, and its probes with what each reads.
-	struct Graph {
-		let name: String
-		let modules: [ModuleFixture]
-		var integration: MultiModuleIntegration = .moduleInfo
-		let probePaths: [GraphFuzzerNilCloserDraw.ProbePath]
-	}
-
-	/// Judges each of `draws`' graphs, in the order of `draws`, by the probes `probePaths` gives. Where compile
-	/// verification is disabled, a graph the tool accepts is `.valuesNotJudged`.
-	/// - Parameters:
-	///   - probePaths: The probes of a draw, by default the draw's own; the check that the value comparison can fail
-	///     passes probes that expect what no graph reads.
-	///   - editingGeneratedCode: An edit of each generated file before anything compiles it, by default none; the checks
-	///     that the compile can fail pass one that breaks the code or adds a warning.
-	static func outcomes(
-		of draws: [GraphFuzzerNilCloserDraw.Draw],
-		probePaths: (GraphFuzzerNilCloserDraw.Draw) -> [GraphFuzzerNilCloserDraw.ProbePath] = GraphFuzzerNilCloserDraw.probePaths(of:),
-		editingGeneratedCode: @escaping @Sendable (String) -> String = { $0 },
-	) async throws -> [Outcome] {
-		try await outcomes(of: draws.map { Graph(name: "nil closer seed \($0.seed)", modules: GraphFuzzerNilCloserDraw.modules(of: $0), integration: $0.integration, probePaths: probePaths($0)) }, editingGeneratedCode: editingGeneratedCode)
-	}
-
-	/// Judges each of `graphs`, in their order, as `outcomes(of:probePaths:editingGeneratedCode:)` judges a draw's.
-	static func outcomes(of graphs: [Graph], editingGeneratedCode: @escaping @Sendable (String) -> String = { $0 }) async throws -> [Outcome] {
-		let generations = try await GraphFuzzerOracle.valuesInOrder(of: graphs, concurrent: ProcessInfo.processInfo.activeProcessorCount) { graph in
-			try await generation(of: graph, editingGeneratedCode: editingGeneratedCode)
-		}
-		var outcomes = [Outcome?](repeating: nil, count: graphs.count)
-		var accepted = [(index: Int, modules: [GeneratedModule])]()
-		for (index, generation) in generations.enumerated() {
-			switch generation {
-			case let .rejected(causeLine):
-				outcomes[index] = .rejected(causeLine: causeLine)
-			case let .accepted(modules):
-				accepted.append((index, modules))
-			}
-		}
-		guard compileVerificationIsEnabled else {
-			return outcomes.map { $0 ?? .valuesNotJudged }
-		}
-		// One compile of each module for every graph of one layout; a graph's files carry its index (`g<index>_`).
-		var compiled = [(index: Int, modules: [GeneratedModule])]()
-		for batch in Dictionary(grouping: accepted, by: { $0.modules.map(\.layout) }).values.sorted(by: { $0[0].index < $1[0].index }) {
-			for (index, outcome) in try await compileOutcomes(of: batch) {
-				if let outcome {
-					outcomes[index] = outcome
-				} else if let graph = batch.first(where: { $0.index == index }) {
-					compiled.append(graph)
-				}
-			}
-		}
-		compiled.sort { $0.index < $1.index }
-		// A graph with no probe compiled, and nothing compares what it builds.
-		for graph in compiled where graphs[graph.index].probePaths.isEmpty {
-			outcomes[graph.index] = .noProbes
-		}
-		compiled.removeAll { graphs[$0.index].probePaths.isEmpty }
-		let valueGraphs = compiled.map { graph in
-			DifferentialValueGraph(
-				name: graphs[graph.index].name,
-				path: DifferentialValuePath(modules: graph.modules.map { $0.valueModule(prefix: "") }),
-				probePairs: graphs[graph.index].probePaths.map { DifferentialValueProbePair(name: $0.name, featureExpression: $0.expression, knownRightExpression: "\"\($0.expected)\"") },
-			)
-		}
-		var filesToDelete = [URL]()
-		defer { deleting(filesToDelete) }
-		let comparisons = try await DifferentialValueOracle.compare(graphs: valueGraphs, filesToDelete: &filesToDelete) ?? []
-		for (graph, comparison) in zip(compiled, comparisons) {
-			outcomes[graph.index] = try outcome(of: comparison.result, probePaths: graphs[graph.index].probePaths)
-		}
-		return outcomes.map { $0 ?? .valuesNotJudged }
-	}
-
-	/// One module of an accepted graph: its fixture's files and the code generated for it, both by file name.
-	private struct GeneratedModule: Sendable {
-		let name: String
-		let packageName: String
-		let dependencies: [String]
-		let fixtureFiles: [String: String]
-		let generatedFiles: [String: String]
-
-		/// What a batch of graphs must share to compile together: each module's name, package and dependencies.
-		var layout: String {
-			"\(name) \(packageName) \(dependencies.joined(separator: ","))"
-		}
-
-		/// The module for the value comparator, its files' names starting with `prefix`.
-		func valueModule(prefix: String) -> DifferentialValueModule {
-			DifferentialValueModule(
-				name: name,
-				packageName: packageName,
-				dependencyModuleNames: dependencies,
-				fixtureFiles: Dictionary(uniqueKeysWithValues: fixtureFiles.map { (prefix + $0.key, $0.value) }),
-				generatedFiles: Dictionary(uniqueKeysWithValues: generatedFiles.map { (prefix + $0.key, $0.value) }),
-			)
-		}
-	}
-
-	/// What the tool made of one graph: the error it reported, or each module's files and generated code.
-	private enum Generation: Sendable {
-		case rejected(causeLine: String)
-		case accepted([GeneratedModule])
-
-		var isAccepted: Bool {
-			switch self {
-			case .rejected:
-				false
-			case .accepted:
-				true
-			}
-		}
-	}
-
-	private static func generation(of graph: Graph, editingGeneratedCode: (String) -> String = { $0 }) async throws -> Generation {
-		var filesToDelete = [URL]()
-		defer { deleting(filesToDelete) }
-		let output: MultiModuleTestOutput
-		do {
-			// The batched compile check below compiles the generated code as the tool's own would, and the edit of the checks
-			// that it can fail applies before it.
-			output = try await executeSafeDIToolMultiModuleTest(modules: graph.modules, integration: graph.integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		} catch let error as SafeDIToolMultiModuleTestError {
-			return .rejected(causeLine: causeLine(of: error.description))
-		}
-		return try .accepted(graph.modules.map { module in
-			let sourceDirectory = output.fixtureRoot.appendingPathComponent(module.packageName).appendingPathComponent("Sources").appendingPathComponent(module.name)
-			var fixtureFiles = [String: String]()
-			for fileName in try FileManager.default.contentsOfDirectory(atPath: sourceDirectory.path) where fileName.hasSuffix(".swift") {
-				fixtureFiles[fileName] = try String(contentsOf: sourceDirectory.appendingPathComponent(fileName), encoding: .utf8)
-			}
-			return GeneratedModule(
-				name: module.name,
-				packageName: module.packageName,
-				dependencies: module.dependencies,
-				fixtureFiles: fixtureFiles,
-				generatedFiles: (output.modules[module.name]?.generatedFiles ?? [:]).mapValues(editingGeneratedCode),
-			)
-		})
-	}
-
-	/// Compiles `batch`, graphs of one layout, with the shared compile check (`verifyModulesCompile`): each module of every
-	/// graph in one compile, with `-package-name`, `ExistentialAny` and the verifier's warning filter. A warning is its
-	/// graph's by the prefix of its file's name. When the batch does not compile, each graph is compiled alone, so that a
-	/// failure is its own graph's.
-	/// - Returns: Each graph's outcome by its index: `nil` for one that compiled without a warning in its generated code.
-	private static func compileOutcomes(of batch: [(index: Int, modules: [GeneratedModule])]) async throws -> [(Int, Outcome?)] {
-		var filesToDelete = [URL]()
-		defer { deleting(filesToDelete) }
-		let directory = TestTemporaryDirectory.root.appendingPathComponent("nil-closer-draw-\(UUID().uuidString)")
-		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-		filesToDelete.append(directory)
-		var sources = [ModuleCompileSources]()
-		for (moduleIndex, module) in batch[0].modules.enumerated() {
-			var inputFiles = [URL]()
-			var generatedFiles = [String: String]()
-			for graph in batch {
-				let prefixed = graph.modules[moduleIndex].valueModule(prefix: "g\(graph.index)_")
-				for (fileName, content) in prefixed.fixtureFiles.sorted(by: { $0.key < $1.key }) {
-					let file = directory.appendingPathComponent(module.name).appendingPathComponent(fileName)
-					try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-					try content.write(to: file, atomically: true, encoding: .utf8)
-					inputFiles.append(file)
-				}
-				generatedFiles.merge(prefixed.generatedFiles) { first, _ in first }
-			}
-			sources.append(ModuleCompileSources(
-				moduleName: module.name,
-				packageName: module.packageName,
-				dependencyModuleNames: module.dependencies,
-				inputSwiftFiles: inputFiles,
-				generatedFiles: generatedFiles,
-				activeCompilationConditions: [],
-				mockConditionalCompilation: nil,
-			))
-		}
-		guard let compilation = try await verifyModulesCompile(sources, recordsIssues: false, passedCheckCache: nil, filesToDelete: &filesToDelete) else {
-			return batch.map { ($0.index, .valuesNotJudged) }
-		}
-		if let failure = compilation.failure {
-			guard batch.count > 1 else {
-				// Fixture source that does not compile on its own is the draw's error, not the generator's.
-				if case let .inputsFailedOnTheirOwn(result) = failure.failure {
-					throw GraphFuzzerInfrastructureError(description: "The fixture of graph \(batch[0].index) does not compile on its own: " + firstErrorLine(of: result.stderr + result.stdout))
-				} else {
-					return [(batch[0].index, .generatedCodeDoesNotCompile(causeLine: "\(failure.moduleName): " + causeLine(of: firstErrorLine(of: failure.result.stderr + failure.result.stdout))))]
-				}
-			}
-			var outcomes = [(Int, Outcome?)]()
-			for graph in batch {
-				try await outcomes += compileOutcomes(of: [graph])
-			}
-			return outcomes
-		} else {
-			return batch.map { graph -> (Int, Outcome?) in
-				let prefix = "g\(graph.index)_"
-				let warningLine = compilation.modules.lazy.compactMap { module in
-					module.generatedCodeWarnings.first { $0.contains("/" + prefix) || $0.hasPrefix(prefix) }.map { "\(module.moduleName): " + causeLine(of: $0) }
-				}.first
-				return (graph.index, warningLine.map { Outcome.generatedCodeDrawsWarning(causeLine: $0) })
-			}
-		}
-	}
-
-	/// The outcome of one graph's comparison, whose pairs are `probePaths`' probes beside what the draw says each reads.
-	private static func outcome(of result: Result<DifferentialValueComparison, DifferentialValueOracleError>, probePaths: [GraphFuzzerNilCloserDraw.ProbePath]) throws -> Outcome {
-		switch result {
-		case let .success(comparison):
-			guard let difference = comparison.differences.first else { return .passed }
-			let expected = probePaths.first { $0.name == difference.probe }?.expected ?? "(no probe)"
-			return .readsOtherValues(causeLine: "\(difference.probe): reads \(difference.feature) where the draw reads \(expected)")
-		case let .failure(error):
-			switch error.stage {
-			case let .compilingModule(moduleName):
-				return .generatedCodeDoesNotCompile(causeLine: "\(moduleName): " + causeLine(of: firstErrorLine(of: error.description)))
-			case .compilingProbes, .runningProbes:
-				return .probesDoNotRun(causeLine: causeLine(of: firstErrorLine(of: error.description)))
-			case .locatingBuildArtifacts, .compilingRuntime:
-				throw error
-			}
-		}
-	}
-
-	/// The first line of `details`, with every path cut to its file name, so that it names no directory of one run.
-	static func causeLine(of details: String) -> String {
-		String(details.prefix { $0 != "\n" })
-			.replacingOccurrences(of: #"\S*/([^/\s]+\.swift)"#, with: "$1", options: .regularExpression)
-			// The batched compile's names of one graph's files (`g<index>_`).
-			.replacingOccurrences(of: #"(^|[\s_/])g[0-9]+_"#, with: "$1", options: .regularExpression)
-	}
-
-	/// The first line of `output` that reports an error, or its first line where none does.
-	private static func firstErrorLine(of output: String) -> String {
-		let lines = output.components(separatedBy: "\n")
-		return lines.first { $0.contains("error:") } ?? lines.first { !$0.isEmpty } ?? ""
-	}
-
-	private static func deleting(_ files: [URL]) {
-		for file in files {
-			try? FileManager.default.removeItem(at: file)
-		}
 	}
 }
