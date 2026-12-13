@@ -181,6 +181,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.checkingForwardedPropertiesOfMockTree,
 			.checkingReadsAtEveryMember,
 			.claimingNamesBeneathHomes,
+			.climbingToNearestDeclarations,
 			.climbingToSendableNodeHandedItsConfiguration,
 			.closingTwinsInMockTreeNamesReach,
 			.collectingBuilderFunctionNames,
