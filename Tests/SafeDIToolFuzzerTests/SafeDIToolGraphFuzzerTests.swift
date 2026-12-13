@@ -7514,9 +7514,12 @@ struct SafeDIToolGraphFuzzerTests {
 	/// a builder whose own type receives it beside a receive only if available that the order leaves `nil` because the
 	/// builder it receives waits on the first through a value: its builder function must still wrap itself again, and
 	/// without that the generated code does not compile. Seed 94's type receives that builder only if available, and gets it
-	/// (`builderReceivedInsideItsTreeBesideBuilderLeftNil`). Seeds 4, 5, 7 and 70, which the tool rejects, keep the
-	/// rejected share at that quarter. Seed 98, rejected too, draws a hand-written mock's parameter whose dependency an
-	/// inactive `#if` clause declares (`addingGuardedMockParameterShapes`), so the batch applies that error's two remedies.
+	/// (`builderReceivedInsideItsTreeBesideBuilderLeftNil`). Seeds 4, 5 and 70, which the tool rejects, keep the rejected
+	/// share at that quarter. Seed 139 draws a loop of builders whose owner a member builds again beside a value of its
+	/// own (`addingLoopOwnerBuiltAgainWithValueOfItsOwn`), whose production root called a function it never declared;
+	/// seed 7, the lowest accepted graph that draws it, has a known renaming issue, so the batch would not count its
+	/// features. Seed 98, rejected too, draws a hand-written mock's parameter whose dependency an inactive `#if` clause
+	/// declares (`addingGuardedMockParameterShapes`), so the batch applies that error's two remedies.
 	/// Seeds 99, 378 and 466 draw a mock passed a label that a scope its tree builds declares again above an alias of it
 	/// (`addingMockPassedLabelAboveAliasCycle`): the trackers of 378 and 466 receive the alias's owner, a cycle the mock
 	/// reports (378's alias, spelled with the tracker's optional form, is the graph 2.2.0 accepted and generated a mock
@@ -7530,9 +7533,9 @@ struct SafeDIToolGraphFuzzerTests {
 	/// It is small because compiling generated code is what the fuzzer costs; ci.yml fuzzes the whole corpus on
 	/// every pull request. Compiling the batch is one `swiftc` invocation when nothing fails, and comparing its values
 	/// one compile and one link.
-	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
+	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 139, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0xD97E71FE6B0794D8
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0xB1D9ED7F147057A5
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -7542,7 +7545,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xBF8BD7F9D3523E9F
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xAAF16CE45E048BC4
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
