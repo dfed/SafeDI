@@ -320,11 +320,15 @@ extension TypeKeyLayout {
 			enclosed[member] = position..<(position + span[position])
 		}
 		// The entry is declared outside the component, around every member; any other member is declared in the body that
-		// builds it, which must enclose each closing call of it.
+		// builds it, which must enclose each closing call of it. A function a place written as text declares
+		// (`isCallingFunctionClass`) stays at its statement, so the body holding that statement must enclose the call: a loop
+		// member's function nested in a type built again finds the `_received` function of its mate that this build
+		// declares, as 2.4.5's does, where declared beside the entry it would find the outer build's one of the same name.
 		let everyCloserSeesItsTarget = members.allSatisfy { caller in
 			statements(ofClass: caller).allSatisfy { statement in
 				guard case let .closer(_, target) = statement, memberSet.contains(classByBody[target]), classByBody[target] != entry else { return true }
-				return declaringOwner[classByBody[target]].flatMap { enclosed[$0] }?.contains(walkIndex[caller] ?? -1) ?? false
+				let declaringBody = isCallingFunctionClass(classByBody[target]) ? classByBody[bodies[target].parent] : declaringOwner[classByBody[target]]
+				return declaringBody.flatMap { enclosed[$0] }?.contains(walkIndex[caller] ?? -1) ?? false
 			}
 		}
 		guard everyCloserSeesItsTarget else { return nil }

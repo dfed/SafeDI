@@ -335,6 +335,103 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_nestsTheInnerBuildsMemberFunctionsInsideIt_whenAMateReceivesAValueTheLoopsOwnerBuildsAgain() async throws {
+		// `Board` holds a loop of builders, `Tile` and `Tray`, beside a `marker` of its own, which `Tray` receives, and `Tray`
+		// builds a `Board` again, so the loop and the `marker` are built twice. Each build's `Tile` makes its `Tray` again
+		// through the `_received` function that build declares, which passes that build's `marker`: the `Tray` a `Tile` of
+		// the inner `Board` makes reads the inner `Board`'s `marker`, as 2.4.5's does. The inner build's `Tile` function is
+		// declared inside the inner `Board`'s function, beside the `_received` function it calls by name, as 2.4.5 declares
+		// it: declared beside the outer `Tray` function, the name found the outer build's `_received` function, and that
+		// `Tray` read the outer `Board`'s `marker`.
+		let output = try await executeSafeDIToolTest(swiftFileContent: Self.loopBuiltAgainByAMateBesideTheOwnersValue(trayReceivesMarker: true), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_board() -> Board {
+			            let marker = Marker()
+			            func __safeDI_tileBuilder() -> Tile {
+			                let trayBuilder = Instantiator<Tray>(__safeDI_trayBuilder_received)
+			                return Tile(trayBuilder: trayBuilder)
+			            }
+			            let tileBuilder = Instantiator<Tile>(__safeDI_tileBuilder)
+			            func __safeDI_trayBuilder(tileBuilder: Instantiator<Tile>, marker: Marker) -> Tray {
+			                func __safeDI_boardBuilder() -> Board {
+			                    let marker = Marker()
+			                    func __safeDI_tileBuilder() -> Tile {
+			                        let trayBuilder = Instantiator<Tray>(__safeDI_trayBuilder_received)
+			                        return Tile(trayBuilder: trayBuilder)
+			                    }
+			                    let tileBuilder = Instantiator<Tile>(__safeDI_tileBuilder)
+			                    func __safeDI_trayBuilder_received() -> Tray {
+			                        let tileBuilder = Instantiator<Tile>(__safeDI_tileBuilder)
+			                        return __safeDI_trayBuilder(tileBuilder: tileBuilder, marker: marker)
+			                    }
+			                    let trayBuilder = Instantiator<Tray>(__safeDI_trayBuilder_received)
+			                    return Board(tileBuilder: tileBuilder, marker: marker, trayBuilder: trayBuilder)
+			                }
+			                let boardBuilder = Instantiator<Board>(__safeDI_boardBuilder)
+			                return Tray(tileBuilder: tileBuilder, boardBuilder: boardBuilder, marker: marker)
+			            }
+			            func __safeDI_trayBuilder_received() -> Tray {
+			                let tileBuilder = Instantiator<Tile>(__safeDI_tileBuilder)
+			                return __safeDI_trayBuilder(tileBuilder: tileBuilder, marker: marker)
+			            }
+			            let trayBuilder = Instantiator<Tray>(__safeDI_trayBuilder_received)
+			            return Board(tileBuilder: tileBuilder, marker: marker, trayBuilder: trayBuilder)
+			        }
+			        let board: Board = __safeDI_board()
+			        self.init(board: board)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresEveryFunctionInTheRootsBody_whenNoMateReceivesAValueTheLoopsOwnerBuildsAgain() async throws {
+		// As above, without `Tray` receiving `marker`: the `_received` function reads nothing of the body around it, so it is
+		// declared in the root's body, where each `Tile` function finds the one function, and nothing is nested.
+		let output = try await executeSafeDIToolTest(swiftFileContent: Self.loopBuiltAgainByAMateBesideTheOwnersValue(trayReceivesMarker: false), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_tileBuilder() -> Tile {
+			            let trayBuilder = Instantiator<Tray>(__safeDI_trayBuilder_received)
+			            return Tile(trayBuilder: trayBuilder)
+			        }
+			        func __safeDI_trayBuilder(tileBuilder: Instantiator<Tile>) -> Tray {
+			            let boardBuilder = Instantiator<Board>(__safeDI_boardBuilder)
+			            return Tray(tileBuilder: tileBuilder, boardBuilder: boardBuilder)
+			        }
+			        func __safeDI_boardBuilder() -> Board {
+			            let tileBuilder = Instantiator<Tile>(__safeDI_tileBuilder)
+			            let trayBuilder = Instantiator<Tray>(__safeDI_trayBuilder_received)
+			            let marker = Marker()
+			            return Board(tileBuilder: tileBuilder, marker: marker, trayBuilder: trayBuilder)
+			        }
+			        func __safeDI_trayBuilder_received() -> Tray {
+			            let tileBuilder = Instantiator<Tile>(__safeDI_tileBuilder)
+			            return __safeDI_trayBuilder(tileBuilder: tileBuilder)
+			        }
+			        func __safeDI_board() -> Board {
+			            let tileBuilder = Instantiator<Tile>(__safeDI_tileBuilder)
+			            let trayBuilder = Instantiator<Tray>(__safeDI_trayBuilder_received)
+			            let marker = Marker()
+			            return Board(tileBuilder: tileBuilder, marker: marker, trayBuilder: trayBuilder)
+			        }
+			        let board: Board = __safeDI_board()
+			        self.init(board: board)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_rebindsBuilderInsideItsOwnFunction_whenTypeReceivesBuilderThatBuildsIt() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
 			Self.type("Root", attributes: "(isRoot: true)", "@Instantiated let nodeBuilder: Instantiator<Node>"),
@@ -3528,6 +3625,18 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			type("Middle", ["@Instantiated let profileBuilder: Instantiator<Profile>", "@Instantiated let followersBuilder: Instantiator<Followers>"] + (middleReceivesToken ? ["@Received let token: Token"] : [])),
 			type("Profile", "@Received let followersBuilder: Instantiator<Followers>", "@Instantiated let token: Token", "@Instantiated let middleBuilder: Instantiator<Middle>"),
 			type("Followers", "@Received let profileBuilder: Instantiator<Profile>", "@Received let token: Token"),
+		]
+	}
+
+	/// `Board` builds `tileBuilder`, `marker` and `trayBuilder`; `Tile` and `Tray` receive each other's builders, and `Tray`
+	/// builds a `Board` again. Where `trayReceivesMarker` is set, `Tray` receives the `marker` of the `Board` around it.
+	private static func loopBuiltAgainByAMateBesideTheOwnersValue(trayReceivesMarker: Bool) -> [String] {
+		[
+			type("Root", attributes: "(isRoot: true)", "@Instantiated let board: Board"),
+			type("Board", "@Instantiated let tileBuilder: Instantiator<Tile>", "@Instantiated let marker: Marker", "@Instantiated let trayBuilder: Instantiator<Tray>"),
+			type("Tile", "@Received let trayBuilder: Instantiator<Tray>"),
+			type("Marker", []),
+			type("Tray", ["@Received let tileBuilder: Instantiator<Tile>", "@Instantiated let boardBuilder: Instantiator<Board>"] + (trayReceivesMarker ? ["@Received let marker: Marker"] : [])),
 		]
 	}
 
