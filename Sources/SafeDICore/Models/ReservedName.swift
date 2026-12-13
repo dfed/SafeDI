@@ -217,7 +217,8 @@ public enum ReservedName: Hashable, Sendable {
 	static let mockCarryingNamespaceName = "\(builderFunctionNamePrefix)Carrying"
 	/// The member of a place handed with carriers that reads them.
 	static let mockEnteredCarriersMemberName = "carriers"
-	/// The name a function reads its place's carriers under where no call of it binds them under a name of a route's.
+	/// The name a function's level goes by where no call of it binds the level under a name of a route's. It is never
+	/// spelled: such a function reads its place's carriers in place (`MockCarriedPayloads.carriersValue(of:readingInstancesOf:)`).
 	static let mockCarriersLocalName = "\(builderFunctionNamePrefix)carriers"
 	/// The names of the `Sendable` twins of those three types, which such a `mock()` declares beside them where the
 	/// places of some of its cycles take their `Sendable` form and the places of others do not
