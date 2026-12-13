@@ -163,7 +163,10 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// (`generate_foldsTwinsLabelsTakenBetweenLinearlyInWhatEachFamilyDeclares_whenFamiliesDepthOrLabelsGrow`). Reading the
 		// labels a mock's calls answer apart runs only in a mock's world with a cycle built two ways, which no seam shape here
 		// draws: `SafeDIToolLazyCycleNearestDeclarationTests` counts it. Finding a record's receives of its own label runs once per
-		// record of the module, however many paths reach it: `SafeDIToolNodeRecordsCycleTests` counts it.
+		// record of the module, however many paths reach it: `SafeDIToolNodeRecordsCycleTests` counts it. Finding the builders a
+		// cycle's entered places carry runs only in a public mock's world whose cycle has one type that owns a hole, which no seam
+		// shape here draws: `SafeDIToolPublicMockEnteredCarriersTests` counts it
+		// (`generate_carriesBuildersWithWorkLinearInTheCycle_whenPublicMockCycleRunsThroughManyTypes`).
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
@@ -177,6 +180,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.buildingMockWorldsSharedGraph,
 			.buildingMockWorldTopGraphInTask,
 			.buildingTypeFactsGraphs,
+			.carryingHoleBuildersOnEnteredPlaces,
 			.carryingLabelReadsByNameUp,
 			.checkingForwardedPropertiesOfMockTree,
 			.checkingReadsAtEveryMember,
