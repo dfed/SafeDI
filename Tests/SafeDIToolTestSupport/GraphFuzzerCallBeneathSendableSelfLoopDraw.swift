@@ -62,6 +62,13 @@ import Testing
 ///   does not reach; `any P` through `fulfillingAdditionalTypes` needs an erased builder,
 ///   left out above; and a nested type changes only how the call is spelled, which the public mock corpus draws, not which
 ///   places the call takes.
+/// - `LapBadge` instantiated only if available (`@Instantiated(onlyIfAvailable: true)`): a type built only if available is
+///   one nothing builds; it is passed `nil` or a received instance, so no call of `LapBadge`'s mock is built and the places
+///   this fix clears are not reached.
+/// - A closure, `@Sendable` closure, optional closure or tuple spelling of `LapBadge`'s property: none names an
+///   `@Instantiable` type, so the property is a hole the mock takes, never a call of another module's public mock.
+/// - A type beneath `LapBadge` in its own tree: `LapBadge`'s public mock builds its own tree in its own module, and the
+///   call passes it only `LapBadge`'s override; what `LapBadge`'s tree builds is the public mock's, not the caller's places.
 /// - Differing mock conditions in the two modules: a consumer's mock then cannot call the public mock ("Calling a public
 ///   mock from another module"), as in the public mock corpus.
 ///
