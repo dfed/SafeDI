@@ -3754,6 +3754,7 @@ struct SafeDIToolPublicMockEnteredCarriersTests: ~Copyable {
 			},
 		) {
 			try await executeSafeDIToolTest(
+				swiftFileContent: [],
 				swiftFileContentByFilePath: ["Graph.swift": [
 					"import SafeDI",
 					"public final class Engine {}",
