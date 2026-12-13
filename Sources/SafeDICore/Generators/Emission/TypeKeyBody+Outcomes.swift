@@ -373,8 +373,12 @@ extension TypeKeyLayout {
 					// so setting one asks for another pass, as the calls' combined types below do.
 					if let parameter = variantParameter(labeled: label, inClass: owner) {
 						// A parameter the class's text reads, as a seam's fill or a text place does, keeps the value's type, which the
-						// text spells (`cycleParameterTypesReadAsText`).
-						var taken = cycleParameterTypesReadAsText[owner][label] == nil && !labelsTypedAsDeclared[owner].contains(label) && wrappersHeld[label, default: []].count == 1
+						// text spells (`cycleParameterTypesReadAsText`). An optional value a rename or a text place of any class reads
+						// stays the value too, as the combined parameters of the classes it calls take it
+						// (`parameterType(combining:takesOptionalWrapper:)`): a function called with the optional wrapper beside a
+						// value would take neither.
+						let optionalValueReadAsText = parameter.typeDescription.isOptional && labelsReadAsText.contains(label)
+						var taken = cycleParameterTypesReadAsText[owner][label] == nil && !labelsTypedAsDeclared[owner].contains(label) && wrappersHeld[label, default: []].count == 1 && !optionalValueReadAsText
 							? wrapperPassed(label, inClass: owner, ofValue: parameter.typeDescription) ?? parameter.typeDescription
 							: parameter.typeDescription
 						// A call of another variant built alike, which the one function serves too, passes `nil` where it answers the
@@ -521,10 +525,10 @@ extension TypeKeyLayout {
 				// A wrapper, or the optional wrapper a function above takes, beside its instance read only if available, as a
 				// cycle member's function that takes the instance optionally calls a member beneath a declaration of the
 				// wrapper: the function takes the optional wrapper, which a call holding the instance passes mapped into the
-				// wrapper (`spelledArgument(_:passing:to:)`), so that the call holding the wrapper reads no instance ("Eager instances at a lazy cycle's calls" in
-				// `cycle-generation.md`). Where a rename or a text place of the layout reads the label, or calls hold both lazy
-				// wrappers of it, the function takes the optional instance, which a call holding the wrapper passes as its
-				// `instance`, as the path key types it.
+				// wrapper (`spelledArgument(_:passing:to:)`), so that the call holding the wrapper reads no instance ("Eager
+				// instances at a lazy cycle's calls" in `cycle-generation.md`). Where a rename or a text place of the layout
+				// reads the label, or calls hold both lazy wrappers of it, the function takes the optional instance, which a
+				// call holding the wrapper passes as its `instance`, as the path key types it.
 				return takesOptionalWrapper ? .optional(wrapper) : .optional(instanceType)
 			}
 			guard instances.allSatisfy({ !$0.isOptional && $0 == instanceType }) else { return nil }

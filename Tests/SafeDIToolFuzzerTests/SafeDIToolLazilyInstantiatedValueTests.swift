@@ -527,9 +527,267 @@ struct SafeDIToolLazilyInstantiatedValueTests: ~Copyable {
 		""")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsTheValuesRelease245Builds_whenRenamedAndPlainOnlyIfAvailableReadsShareLazyCycleLabelBesideHeldValue() async throws {
+		// `Reader` receives `leaf` only if available and builds `RenamedReader`, which receives it through a rename, beside
+		// `Provider`'s held leaf and `Opener`'s lazy wrapper. Each reader holds the leaf 2.4.5's code hands it. A label a
+		// rename reads keeps the optional instance, so `Opener`'s call reads its wrapper's instance where `Opener` is
+		// built, on the hub builder's route too, where 2.4.5 reads it at the first read: a known defect ("Eager instances
+		// at a lazy cycle's calls" in `.claude/rules/cycle-generation.md`).
+		let fileName = "RenamedPlain.swift"
+		let code = try #require(await Self.generatedCode(ofSource: Self.renamedPlainSource, fileName: fileName))
+		let graph = DifferentialValueGraph(
+			name: "renamed beside plain",
+			feature: DifferentialValuePath(fixtureFiles: [fileName: Self.renamedPlainSource], generatedFiles: ["SafeDI.swift": code]),
+			knownRight: DifferentialValuePath(fixtureFiles: [fileName: Self.renamedPlainSource], generatedFiles: ["SafeDI.swift": Self.renamedPlainRelease245Code]),
+			probes: [
+				DifferentialValueProbe("RenamedPlain.leavesBuiltByTree()"),
+				DifferentialValueProbe("RenamedPlain.readersHoldTheirLeaf()"),
+			],
+		)
+		guard let comparison = try await DifferentialValueOracle.compare(graphs: [graph], filesToDelete: &filesToDelete)?.first else { return }
+		let result = try comparison.result.get()
+		#expect(result.differences.filter { $0.probe == "RenamedPlain.readersHoldTheirLeaf()" }.map(\.description) == [])
+		// 2.4.5 builds a leaf where the opener the root's hub reaches is built, none where the one the hub builder reaches is,
+		// that opener's leaf at the read beneath it, and the provider its own, which its reader holds.
+		#expect(result.knownRightDescription == """
+		probe RenamedPlain.leavesBuiltByTree()
+		Array<Int>
+		  0: Int 0
+		  1: Int 1
+		  2: Int 1
+		  3: Int 2
+		  4: Int 3
+		probe RenamedPlain.readersHoldTheirLeaf()
+		Array<Bool>
+		  0: Bool true
+		  1: Bool true
+		  2: Bool true
+
+		""")
+		withKnownIssue("A label a rename reads keeps the optional instance, so the call holding the wrapper reads it where the opener is built") {
+			#expect(result.differences.map(\.description) == [])
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	private static let renamedPlainSource = """
+	@Instantiable(isRoot: true)
+	public final class RenamedPlainRoot: Instantiable {
+	    public init(hub: RenamedPlainHub, hubBuilder: Instantiator<RenamedPlainHub>) { self.hub = hub; self.hubBuilder = hubBuilder }
+	    @Instantiated public let hub: RenamedPlainHub
+	    @Instantiated public let hubBuilder: Instantiator<RenamedPlainHub>
+	}
+
+	@Instantiable
+	public final class RenamedPlainHub: Instantiable {
+	    public init(readerBuilder: Instantiator<RenamedPlainReader>, providerBuilder: Instantiator<RenamedPlainProvider>) { self.readerBuilder = readerBuilder; self.providerBuilder = providerBuilder }
+	    @Instantiated public let readerBuilder: Instantiator<RenamedPlainReader>
+	    @Instantiated public let providerBuilder: Instantiator<RenamedPlainProvider>
+	}
+
+	@Instantiable
+	public final class RenamedPlainReader: Instantiable {
+	    public init(openerBuilder: Instantiator<RenamedPlainOpener>, leaf: RenamedPlainLeaf?, renamedReaderBuilder: Instantiator<RenamedPlainRenamedReader>) { self.openerBuilder = openerBuilder; self.leaf = leaf; self.renamedReaderBuilder = renamedReaderBuilder }
+	    @Instantiated public let openerBuilder: Instantiator<RenamedPlainOpener>
+	    @Received(onlyIfAvailable: true) public let leaf: RenamedPlainLeaf?
+	    @Instantiated public let renamedReaderBuilder: Instantiator<RenamedPlainRenamedReader>
+	}
+
+	@Instantiable
+	public final class RenamedPlainOpener: Instantiable {
+	    public init(hub: RenamedPlainHub, leaf: LazilyInstantiated<RenamedPlainLeaf>) { self.hub = hub; self.leaf = leaf }
+	    @Instantiated public let hub: RenamedPlainHub
+	    @Instantiated public let leaf: LazilyInstantiated<RenamedPlainLeaf>
+	}
+
+	@Instantiable
+	public final class RenamedPlainRenamedReader: Instantiable {
+	    public init(currentLeaf: RenamedPlainLeaf?) { self.currentLeaf = currentLeaf }
+	    @Received(fulfilledByDependencyNamed: "leaf", ofType: RenamedPlainLeaf.self, onlyIfAvailable: true) public let currentLeaf: RenamedPlainLeaf?
+	}
+
+	@Instantiable
+	public final class RenamedPlainLeaf: Instantiable {
+	    public init() {
+	        RenamedPlain.leavesBuilt += 1
+	    }
+	}
+
+	@Instantiable
+	public final class RenamedPlainProvider: Instantiable {
+	    public init(readerBuilder: Instantiator<RenamedPlainReader>, leaf: RenamedPlainLeaf) { self.readerBuilder = readerBuilder; self.leaf = leaf }
+	    @Instantiated public let readerBuilder: Instantiator<RenamedPlainReader>
+	    @Instantiated public let leaf: RenamedPlainLeaf
+	}
+
+	public enum RenamedPlain {
+	    nonisolated(unsafe) public static var leavesBuilt = 0
+
+	    /// The leaves built after the tree's root, after an opener reached through the root's hub, after an opener reached
+	    /// through the root's hub builder, after a reader beneath that opener's hub and the renamed reader it builds, and
+	    /// after a reader the provider builds.
+	    public static func leavesBuiltByTree() -> [Int] {
+	        leavesBuilt = 0
+	        let root = RenamedPlainRoot()
+	        var counts = [leavesBuilt]
+	        _ = root.hub.readerBuilder.instantiate().openerBuilder.instantiate()
+	        counts.append(leavesBuilt)
+	        let opener = root.hubBuilder.instantiate().readerBuilder.instantiate().openerBuilder.instantiate()
+	        counts.append(leavesBuilt)
+	        _ = opener.hub.readerBuilder.instantiate().renamedReaderBuilder.instantiate()
+	        counts.append(leavesBuilt)
+	        _ = root.hub.providerBuilder.instantiate().readerBuilder.instantiate()
+	        counts.append(leavesBuilt)
+	        return counts
+	    }
+
+	    /// Whether the reader beneath an opener and the renamed reader it builds hold that opener's leaf, and whether a reader
+	    /// the provider builds holds the provider's.
+	    public static func readersHoldTheirLeaf() -> [Bool] {
+	        let root = RenamedPlainRoot()
+	        let opener = root.hubBuilder.instantiate().readerBuilder.instantiate().openerBuilder.instantiate()
+	        let reader = opener.hub.readerBuilder.instantiate()
+	        let provider = root.hub.providerBuilder.instantiate()
+	        return [
+	            reader.leaf === opener.leaf.instance,
+	            reader.renamedReaderBuilder.instantiate().currentLeaf === opener.leaf.instance,
+	            provider.readerBuilder.instantiate().leaf === provider.leaf,
+	        ]
+	    }
+	}
+	"""
+
+	private static let renamedPlainRelease245Code = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
+	extension RenamedPlainRoot {
+	    public convenience init() {
+	        func __safeDI_hub(leaf: RenamedPlainLeaf?) -> RenamedPlainHub {
+	            func __safeDI_readerBuilder() -> RenamedPlainReader {
+	                func __safeDI_openerBuilder() -> RenamedPlainOpener {
+	                    func __safeDI_leaf() -> RenamedPlainLeaf {
+	                        RenamedPlainLeaf()
+	                    }
+	                    let leaf = LazilyInstantiated<RenamedPlainLeaf>(__safeDI_leaf)
+	                    let hub: RenamedPlainHub = __safeDI_hub(leaf: leaf.instance)
+	                    return RenamedPlainOpener(hub: hub, leaf: leaf)
+	                }
+	                let openerBuilder = Instantiator<RenamedPlainOpener>(__safeDI_openerBuilder)
+	                func __safeDI_renamedReaderBuilder() -> RenamedPlainRenamedReader {
+	                    let currentLeaf: RenamedPlainLeaf? = leaf // Declared as RenamedPlainRenamedReader.currentLeaf
+	                    return RenamedPlainRenamedReader(currentLeaf: currentLeaf)
+	                }
+	                let renamedReaderBuilder = Instantiator<RenamedPlainRenamedReader>(__safeDI_renamedReaderBuilder)
+	                return RenamedPlainReader(openerBuilder: openerBuilder, leaf: leaf, renamedReaderBuilder: renamedReaderBuilder)
+	            }
+	            let readerBuilder = Instantiator<RenamedPlainReader>(__safeDI_readerBuilder)
+	            func __safeDI_providerBuilder() -> RenamedPlainProvider {
+	                let leaf = RenamedPlainLeaf()
+	                func __safeDI_readerBuilder() -> RenamedPlainReader {
+	                    func __safeDI_openerBuilder() -> RenamedPlainOpener {
+	                        func __safeDI_leaf() -> RenamedPlainLeaf {
+	                            RenamedPlainLeaf()
+	                        }
+	                        let leaf = LazilyInstantiated<RenamedPlainLeaf>(__safeDI_leaf)
+	                        let hub: RenamedPlainHub = __safeDI_hub(leaf: leaf.instance)
+	                        return RenamedPlainOpener(hub: hub, leaf: leaf)
+	                    }
+	                    let openerBuilder = Instantiator<RenamedPlainOpener>(__safeDI_openerBuilder)
+	                    func __safeDI_renamedReaderBuilder() -> RenamedPlainRenamedReader {
+	                        let currentLeaf: RenamedPlainLeaf? = leaf // Declared as RenamedPlainRenamedReader.currentLeaf
+	                        return RenamedPlainRenamedReader(currentLeaf: currentLeaf)
+	                    }
+	                    let renamedReaderBuilder = Instantiator<RenamedPlainRenamedReader>(__safeDI_renamedReaderBuilder)
+	                    return RenamedPlainReader(openerBuilder: openerBuilder, leaf: leaf, renamedReaderBuilder: renamedReaderBuilder)
+	                }
+	                let readerBuilder = Instantiator<RenamedPlainReader>(__safeDI_readerBuilder)
+	                return RenamedPlainProvider(readerBuilder: readerBuilder, leaf: leaf)
+	            }
+	            let providerBuilder = Instantiator<RenamedPlainProvider>(__safeDI_providerBuilder)
+	            return RenamedPlainHub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
+	        }
+	        let hub: RenamedPlainHub = __safeDI_hub(leaf: nil)
+	        func __safeDI_hubBuilder() -> RenamedPlainHub {
+	            func __safeDI_readerBuilder(leaf: RenamedPlainLeaf?) -> RenamedPlainReader {
+	                func __safeDI_openerBuilder() -> RenamedPlainOpener {
+	                    func __safeDI_leaf() -> RenamedPlainLeaf {
+	                        RenamedPlainLeaf()
+	                    }
+	                    let leaf = LazilyInstantiated<RenamedPlainLeaf>(__safeDI_leaf)
+	                    func __safeDI_hub() -> RenamedPlainHub {
+	                        let readerBuilder = Instantiator<RenamedPlainReader> {
+	                            __safeDI_readerBuilder(leaf: leaf.instance)
+	                        }
+	                        func __safeDI_providerBuilder() -> RenamedPlainProvider {
+	                            let leaf = RenamedPlainLeaf()
+	                            let readerBuilder = Instantiator<RenamedPlainReader> {
+	                                __safeDI_readerBuilder(leaf: leaf)
+	                            }
+	                            return RenamedPlainProvider(readerBuilder: readerBuilder, leaf: leaf)
+	                        }
+	                        let providerBuilder = Instantiator<RenamedPlainProvider>(__safeDI_providerBuilder)
+	                        return RenamedPlainHub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
+	                    }
+	                    let hub: RenamedPlainHub = __safeDI_hub()
+	                    return RenamedPlainOpener(hub: hub, leaf: leaf)
+	                }
+	                let openerBuilder = Instantiator<RenamedPlainOpener>(__safeDI_openerBuilder)
+	                func __safeDI_renamedReaderBuilder() -> RenamedPlainRenamedReader {
+	                    let currentLeaf: RenamedPlainLeaf? = leaf // Declared as RenamedPlainRenamedReader.currentLeaf
+	                    return RenamedPlainRenamedReader(currentLeaf: currentLeaf)
+	                }
+	                let renamedReaderBuilder = Instantiator<RenamedPlainRenamedReader>(__safeDI_renamedReaderBuilder)
+	                return RenamedPlainReader(openerBuilder: openerBuilder, leaf: leaf, renamedReaderBuilder: renamedReaderBuilder)
+	            }
+	            let readerBuilder = Instantiator<RenamedPlainReader> {
+	                __safeDI_readerBuilder(leaf: nil)
+	            }
+	            func __safeDI_providerBuilder() -> RenamedPlainProvider {
+	                let leaf = RenamedPlainLeaf()
+	                func __safeDI_readerBuilder(leaf: RenamedPlainLeaf?) -> RenamedPlainReader {
+	                    func __safeDI_openerBuilder() -> RenamedPlainOpener {
+	                        func __safeDI_leaf() -> RenamedPlainLeaf {
+	                            RenamedPlainLeaf()
+	                        }
+	                        let leaf = LazilyInstantiated<RenamedPlainLeaf>(__safeDI_leaf)
+	                        func __safeDI_hub() -> RenamedPlainHub {
+	                            let readerBuilder = Instantiator<RenamedPlainReader> {
+	                                __safeDI_readerBuilder(leaf: leaf.instance)
+	                            }
+	                            let providerBuilder = Instantiator<RenamedPlainProvider>(__safeDI_providerBuilder)
+	                            return RenamedPlainHub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
+	                        }
+	                        let hub: RenamedPlainHub = __safeDI_hub()
+	                        return RenamedPlainOpener(hub: hub, leaf: leaf)
+	                    }
+	                    let openerBuilder = Instantiator<RenamedPlainOpener>(__safeDI_openerBuilder)
+	                    func __safeDI_renamedReaderBuilder() -> RenamedPlainRenamedReader {
+	                        let currentLeaf: RenamedPlainLeaf? = leaf // Declared as RenamedPlainRenamedReader.currentLeaf
+	                        return RenamedPlainRenamedReader(currentLeaf: currentLeaf)
+	                    }
+	                    let renamedReaderBuilder = Instantiator<RenamedPlainRenamedReader>(__safeDI_renamedReaderBuilder)
+	                    return RenamedPlainReader(openerBuilder: openerBuilder, leaf: leaf, renamedReaderBuilder: renamedReaderBuilder)
+	                }
+	                let readerBuilder = Instantiator<RenamedPlainReader> {
+	                    __safeDI_readerBuilder(leaf: leaf)
+	                }
+	                return RenamedPlainProvider(readerBuilder: readerBuilder, leaf: leaf)
+	            }
+	            let providerBuilder = Instantiator<RenamedPlainProvider>(__safeDI_providerBuilder)
+	            return RenamedPlainHub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
+	        }
+	        let hubBuilder = Instantiator<RenamedPlainHub>(__safeDI_hubBuilder)
+	        self.init(hub: hub, hubBuilder: hubBuilder)
+	    }
+	}
+	"""
 
 	private static let heldValueSource = """
 	@Instantiable(isRoot: true)
