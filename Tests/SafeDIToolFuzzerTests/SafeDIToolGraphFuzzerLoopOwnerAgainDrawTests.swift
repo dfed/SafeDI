@@ -27,7 +27,8 @@ import Testing
 /// (`addingLoopOwnerBuiltAgainWithValueOfItsOwn`): the loop is built twice, and each build's `AgainMate` reads the
 /// `againValue` that build binds. A layout that placed `AgainMember`'s function where the root's `_received` function
 /// returns its call wrote it nowhere, and the root's code called a function it never declared; 2.4.5 declares it beside
-/// that `_received` function. The draw is on in the base corpus, whose oracles judge its values against 2.4.5's.
+/// that `_received` function. The draw is on in the base corpus, with production code alone: `AgainRoot` is declared
+/// `generateMock: false`, so the value oracle gives it no `mock()` and the corpus compiles its production code.
 struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 	@Test
 	func baseCorpus_drawsLoopOwnerBuiltAgainWithValueOfItsOwn_inPinnedNumberOfGraphs() {
