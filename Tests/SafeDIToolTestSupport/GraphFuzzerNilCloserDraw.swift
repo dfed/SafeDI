@@ -125,8 +125,7 @@ import Testing
 /// - A label read both as `nil` and as a value in one function: drawn (a temporary print in `readsOfBody` showed a
 ///   function reading `hub` both ways in each of the re-finding seeds 1, 9 and 11), and pinned by
 ///   `SafeDIToolLoopCloserNilReadTests.generate_passesTheForwardedDeclarationToALoop_whenAMemberReadsItAsAValueBesideANilReceiveOfIt`.
-/// - A value read propagated from a callee: from a built child, pinned by that same test; a called function's reads
-///   (`.function`) are added by the same `addReads(of:)` with the same `valueReads`, so the built child settles it.
+/// - A value read propagated from a built child: pinned by that same test.
 /// - A cycle argument whose source is `nil`: listed as a read that is not a value, as a construction read of `nil` is
 ///   (drawn); the graphs found making one (the 11106722 family) are refused by the line and by this head alike.
 /// - Renaming labels and types: `valueReads` is read only for membership, and the order of reads still comes from the

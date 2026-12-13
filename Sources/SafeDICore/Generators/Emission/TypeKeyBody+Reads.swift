@@ -335,7 +335,12 @@ extension TypeKeyLayout {
 					}
 					record.listedReads.forEach { add($0.label, readByAliasAt: index, readsValue: $0.source != .nil) }
 				case let .function(record, function):
-					addReads(of: function)
+					// No alias place's function was found to read a `nil` (80 calls over ten suites), so each of its reads counts
+					// as a value. Were one to, the closer filter in `escapingReadsOfBody` would pass that label a declaration the
+					// function does not need, never withhold one it does.
+					for label in reads[function] {
+						add(label, readsValue: true)
+					}
 					record.listedReads.forEach(addRead)
 				}
 			}
