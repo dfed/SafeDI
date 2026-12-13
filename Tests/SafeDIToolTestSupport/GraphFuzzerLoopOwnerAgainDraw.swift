@@ -51,6 +51,23 @@ import Foundation
 ///   `outcomes_reject_whenALeafSpellsARequiredReceiveOtherThanItsDeclaration`, rejected as 2.4.5 rejects it.
 /// - The fixed shapes' neighbouring cases: both branches are drawn beside each other, with and without `Owner`
 ///   receiving `againValue`.
+/// - The boundary type itself: drawn. Where the loop is in the feature module, `Owner` is the type `Root` (app) builds
+///   across the boundary (`loopInFeatureModule`).
+/// - Beneath the boundary type: drawn. `Member` and `Mate`, and the `Owner` each `Member` builds again, are beneath it in
+///   the feature module, and every path through them is probed.
+/// - Inside a fill: argued. The shape declares no seam and no public mock, so no fill exists in it; a fix in a fill draws
+///   the seam or public mock that makes one.
+/// - Both integrations: drawn (`integration`, `.moduleInfo` as Bazel and Tuist run the tool, `.swiftPackagePlugin` as
+///   the plugin's scan does).
+/// - What the caller holds of `againValue` (the instance, a lazy wrapper, the other lazy wrapper): argued. Every
+///   declaration of `againValue` builds the instance; a `LazilyInstantiated` or `SendableLazilyInstantiated` declaration
+///   of it is another dependency than the instance the receivers read, and the fixes decide where a builder function is
+///   declared and nested, from the calls and the bodies that declare their targets, which the declaration's wrapper does
+///   not enter.
+/// - `againValue` declared optionally or only if available by its owner (`@Instantiated(onlyIfAvailable: true)`):
+///   argued. A receiver of such a declaration receives `againValue` optionally, and the fixes' decisions read no
+///   receive's kind, as the line on optional receives below says; the declaration's kind changes only what value it
+///   binds, never where a builder function is declared.
 ///
 /// Cells not drawn, each with its reason:
 /// - Mocks: the shape is production's. `Root`'s generated mock of this loop is refused ("mock built after records
