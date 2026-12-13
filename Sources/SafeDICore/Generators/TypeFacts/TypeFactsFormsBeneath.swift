@@ -60,7 +60,7 @@ struct TypeFactsFormsBeneath: Sendable {
 
 	/// The forms of label `label` in `row`, a run of it found by binary search.
 	static func forms(ofLabel label: Int32, in row: [Int64]) -> ArraySlice<Int64> {
-		let lower = Self.key(label: label, form: 0) & ~0xFFFF_FFFF
+		let lower = Self.key(label: label, form: 0) & ~0xFFFFFFFF
 		let start = firstIndex(notBelow: lower, in: row)
 		let end = firstIndex(notBelow: lower + (1 << 32), in: row)
 		return row[start..<end]
