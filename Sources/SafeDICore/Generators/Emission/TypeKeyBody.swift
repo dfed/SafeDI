@@ -443,7 +443,7 @@ struct TypeKeyLayout {
 	var hidesDeclarationsAboveLaterOnes = false
 	/// For each body whose place is a statement of its parent that declares a label, the labels at which a production
 	/// look-up climbing out of the body stops (`computeBuildingStatementStops()`); `nil` until the places are all read.
-	var labelsStoppingAtBuildingStatement: [Int: Set<String>]? = nil
+	var labelsStoppingAtBuildingStatement: [Int: Set<String>]?
 	/// The parameters of the function the root's body is written in that a value path of the root's body may name as a
 	/// passed argument.
 	var rootPassedArgumentNames = Set<String>()
