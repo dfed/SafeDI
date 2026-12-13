@@ -393,13 +393,18 @@ struct OnlyIfAvailableAnswers: Sendable {
 			// makes rather than once for each: reading the dependencies again copied each for every call.
 			let forwardedDependencyLabels = scope.instantiable.dependencies.compactMap { $0.source == .forwarded ? $0.property.label : nil }
 			let onlyIfAvailableReceivedProperties = scope.instantiable.dependencies.compactMap { $0.source == .received(onlyIfAvailable: true) ? $0.property : nil }
+			// The children's properties, read once for every call rather than once for each, in the order of their edges.
+			let childEdgeLabels = edges.compactMap { world.property(of: $0)?.label }
+			let childrenOfLabels = edges.enumerated().compactMap { siblingEdgeIndex, sibling -> (edgeIndex: Int, property: Property)? in
+				guard let property = world.property(of: sibling), labels.contains(property.label) else { return nil }
+				return (edgeIndex: siblingEdgeIndex, property: property)
+			}
 			for (edgeIndex, callee) in calls.enumerated() {
 				var calleeContext = contextInside
 				// The node's children are the nearest declarations of their labels, each built before, during or after the
 				// call's branch.
 				var childBindingsByLabel = [String: [Binding]]()
-				for (siblingEdgeIndex, sibling) in edges.enumerated() {
-					guard let property = world.property(of: sibling), labels.contains(property.label) else { continue }
+				for (siblingEdgeIndex, property) in childrenOfLabels {
 					let state: Binding.State = if siblingEdgeIndex == edgeIndex {
 						.beingBuilt
 					} else if positionByEdgeIndex[siblingEdgeIndex] < positionByEdgeIndex[edgeIndex] {
@@ -433,7 +438,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// The node's own declarations of a label hide the mock root's binding from everything it builds, and its
 					// required receives pin that binding for them; a mock root's own pin nothing in the children it promotes.
 					// The mock root's children are its bindings.
-					let declaredLabels = bindsLevelBesideParameters ? [] : Set(edges.compactMap { world.property(of: $0)?.label })
+					let declaredLabels = bindsLevelBesideParameters ? [] : Set(childEdgeLabels)
 						.union(forwardedDependencyLabels)
 						.union(scope.instantiatedDependenciesNotGenerated.map(\.property.label))
 					let pinsNothing = variant == world.rootVariant && (world.property(of: world.declaration(of: callee)).map { world.rootLevelNames.promotes($0) } ?? false)
@@ -488,10 +493,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 					}
 				}
 				var receivesAboveCallee = onlyIfAvailableReceivesAboveByVariant[Int(variant)]
-				for edge in edges {
-					if let property = world.property(of: edge) {
-						receivesAboveCallee[property.label] = nil
-					}
+				for label in childEdgeLabels {
+					receivesAboveCallee[label] = nil
 				}
 				for label in forwardedDependencyLabels {
 					receivesAboveCallee[label] = nil
