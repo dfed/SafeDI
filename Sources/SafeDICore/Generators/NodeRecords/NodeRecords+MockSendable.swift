@@ -387,6 +387,20 @@ extension NodeRecords {
 	/// local a node built in a `@Sendable` function captures; and otherwise the overrides `parent`'s body was handed, which the root's body
 	/// reads of `mock()`'s own.
 	static func mockOverridesOfChildren(of parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> ValuePath {
+		let found = mockOverridesOfChildrenAndTheirHolder(of: parent, in: world, slots: slots)
+		return .members(found.members, of: found.overrides)
+	}
+
+	/// Whether the body of `parent`, a node of a mock root's world, reads its children's overrides of a `safeDIOverrides`
+	/// parameter of a function other than `mock()`, its own or one enclosing it, which hides `mock()`'s own there.
+	static func mockOverridesOfChildrenHideMockOwn(of parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> Bool {
+		let found = mockOverridesOfChildrenAndTheirHolder(of: parent, in: world, slots: slots)
+		return found.holder != world.rootDeclaration && found.overrides == .passedArgument(ReservedName.mockOverridesParameterName)
+	}
+
+	/// The overrides `mockOverridesOfChildren(of:in:slots:)` reads, the members it reads of them, and the node whose body
+	/// is handed them.
+	private static func mockOverridesOfChildrenAndTheirHolder(of parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> (overrides: ValuePath, members: [String], holder: DeclarationID) {
 		// A node that hands its children its own field of its parent's reads it of its parent's parent's overrides, so the
 		// chain of such parents is climbed in a loop, since it is as deep as the mock's tree, and its labels are read
 		// as one chain of members, the nearest the root first.
@@ -395,7 +409,7 @@ extension NodeRecords {
 		while true {
 			switch mockOverridesOfChildrenStep(of: parent, in: world, slots: slots) {
 			case let .overrides(overrides):
-				return .members(Array(labels.reversed()), of: overrides)
+				return (overrides, Array(labels.reversed()), parent)
 			case let .field(label, of: parentsParent):
 				labels.append(label)
 				parent = parentsParent

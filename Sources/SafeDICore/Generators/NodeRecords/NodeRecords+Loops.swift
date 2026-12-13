@@ -400,6 +400,11 @@ extension NodeRecords {
 		/// members it places are made with no override, as 2.4.5's walk makes them beneath the edge left out, rather than
 		/// from the empty configuration it was entered with, whose defaults the walk does not make.
 		var plainStructLevelsMayBeEnteredLeftOut = Set<DeclarationID>()
+		/// The levels other than the mock root whose bodies read their children's overrides of a `safeDIOverrides` parameter
+		/// of their own function's, which hides `mock()`'s own (`mockOverridesOfChildrenHideMockOwn(of:in:slots:)`): a value
+		/// such a level places that reads a field of `mock()`'s own overrides reads it through the name `mock()` binds them
+		/// under (`ReservedName.mockOwnOverridesName`), as does the one value every level of a loop is handed alike.
+		var levelsHidingMockOverrides = Set<DeclarationID>()
 	}
 
 	/// A `Sendable` struct `mock()` declares for a loop of `@Sendable` members: each member's override, a `@Sendable`
@@ -677,7 +682,7 @@ extension NodeRecords {
 			let rootField: ValueSegment? = mockLoopMemberIsBuiltOnlyByRoot(field, component: component, in: world)
 				|| (mockLoopLevelsPlacing(component, placedBy: level, levels: levels).contains { !mockLoopLevel($0, buildsMemberLabeled: property.label, in: world) } && mockLoopMemberIsReadOfRootOverrides(field, component: component, in: world))
 				|| mockLoopMemberIsReadOnlyByMatesTheRootBuilds(field, component: component, in: world)
-				? .text("\(ReservedName.mockOverridesParameterName).\((world.rootLevelNames.nameApart(of: property) ?? property.label).spelledAsMemberDeclarationName)")
+				? mockOwnOverridesField((world.rootLevelNames.nameApart(of: property) ?? property.label).spelledAsMemberDeclarationName, label: property.label, placedBy: mockLoopLevelsPlacing(component, placedBy: level, levels: levels), in: world, levels: levels)
 				: nil
 			segments.append(leftOutValue ?? rootField ?? .value(.member(property.label.spelledAsMemberDeclarationName, of: .handedToChildrenByPlacingBody)))
 			index += 1
@@ -694,7 +699,7 @@ extension NodeRecords {
 	/// its default, which makes the member again with no override, as the walk does beneath `level`'s own edge.
 	private static func mockLoopLeftOutFieldValue(of member: DeclarationID, level: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> ValueSegment? {
 		if levels.levelsHandingRootFieldByMember[member]?.contains(level) == true, let property = world.property(of: member) {
-			.text("\(ReservedName.mockOverridesParameterName).\((world.rootLevelNames.nameApart(of: property) ?? property.label).spelledAsMemberDeclarationName)")
+			mockOwnOverridesField((world.rootLevelNames.nameApart(of: property) ?? property.label).spelledAsMemberDeclarationName, label: property.label, placedBy: [level], in: world, levels: levels)
 		} else if mockLoopLevelIsOfTypeOf(member, level: level, in: world) {
 			.value(.handedToChildrenByPlacingBody)
 		} else {
@@ -789,10 +794,10 @@ extension NodeRecords {
 				} else {
 					// Only the mock root's home reaches here: at any other home the configured field is optional (above). `level`
 					// is not the root, and every node's function is declared in `mock()`'s body, so `safeDIOverrides` names
-					// `mock()`'s own parameter unless `level`'s function declares one of that name, which a function handed the
-					// places entered never does (`MockEnteredSlots`: every declaration on a cycle takes them, and a level of a
-					// loop of builders other than the root is on one, or is refused as `builderLoop`).
-					segments.append(.text("\(ReservedName.mockOverridesParameterName).\((world.property(of: field.member).flatMap { world.rootLevelNames.nameApart(of: $0) } ?? label).spelledAsMemberDeclarationName)"))
+					// `mock()`'s own parameter unless `level`'s function declares one of that name, as the function of a level
+					// off every cycle that is handed its configuration does; there the field reads the name `mock()` binds its
+					// overrides under (`mockOwnOverridesField(_:label:placedBy:in:levels:)`).
+					segments.append(mockOwnOverridesField((world.property(of: field.member).flatMap { world.rootLevelNames.nameApart(of: $0) } ?? label).spelledAsMemberDeclarationName, label: label, placedBy: [level], in: world, levels: levels))
 				}
 			} else if let component, component.contains(field.member),
 			          mockLoopLevelsPlacing(component, placedBy: level, levels: levels).contains(where: { !mockLoopLevel($0, buildsMemberLabeled: label, in: world) }),
@@ -801,7 +806,7 @@ extension NodeRecords {
 			{
 				// A level that builds no member under the field's label has no field of it, and every function that reads the
 				// field reads `mock()`'s own override in 2.4.5 (`mockLoopMemberIsReadOfRootOverrides(_:component:in:)`).
-				segments.append(.text("\(ReservedName.mockOverridesParameterName).\((world.rootLevelNames.nameApart(of: property) ?? property.label).spelledAsMemberDeclarationName)"))
+				segments.append(mockOwnOverridesField((world.rootLevelNames.nameApart(of: property) ?? property.label).spelledAsMemberDeclarationName, label: property.label, placedBy: mockLoopLevelsPlacing(component, placedBy: level, levels: levels), in: world, levels: levels))
 			} else if let level, mockLoopLevel(level, leavesOutMemberLabeled: label, in: world) {
 				// The field is optional where configured (`SendableLoopStruct.Field.isNilWhereLeftOut`), so no configuration is made here.
 				segments.append(mockLoopLeftOutFieldValue(of: field.member, level: level, in: world, levels: levels) ?? .text("nil"))
@@ -821,6 +826,23 @@ extension NodeRecords {
 	/// loop's members, which the value serves alike.
 	private static func mockLoopLevelsPlacing(_ component: Set<DeclarationID>, placedBy level: DeclarationID?, levels: MockLoopLevels) -> Set<DeclarationID> {
 		level.map { [$0] } ?? component.reduce(into: Set<DeclarationID>()) { $0.formUnion(levels.loopLevelsByMember[$1] ?? []) }
+	}
+
+	/// The field `name` of `mock()`'s own overrides, for the member of a loop labeled `label`, read where `placingLevels`
+	/// place it: of `safeDIOverrides`, or, where one of those levels' bodies hides `safeDIOverrides`
+	/// (`MockLoopLevels.levelsHidingMockOverrides`) and its configuration has no field of `label`, of the name `mock()`
+	/// binds its overrides under, a root declaration `mock()` binds only where a record reads it
+	/// (`NodeRecords.readsMockOwnOverridesApart`). A hiding level whose configuration has the field reads its own there,
+	/// the configuration 2.4.5 reads beneath that level.
+	private static func mockOwnOverridesField(_ name: String, label: String, placedBy placingLevels: Set<DeclarationID>, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, levels: MockLoopLevels) -> ValueSegment {
+		let readsApart = placingLevels.contains { level in
+			levels.levelsHidingMockOverrides.contains(level) && (!mockLoopLevel(level, buildsMemberLabeled: label, in: world) || mockLoopLevel(level, leavesOutMemberLabeled: label, in: world))
+		}
+		return if readsApart {
+			.value(.member(name, of: .rootDeclaration(ReservedName.mockOwnOverridesName)))
+		} else {
+			.text("\(ReservedName.mockOverridesParameterName).\(name)")
+		}
 	}
 
 	/// Whether `level` builds a member of a loop under `label`.
