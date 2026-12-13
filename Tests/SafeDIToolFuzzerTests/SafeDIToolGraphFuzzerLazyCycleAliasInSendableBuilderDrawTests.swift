@@ -80,6 +80,7 @@ struct SafeDIToolGraphFuzzerLazyCycleAliasInSendableBuilderDrawTests {
 	}
 
 	/// Judges every seed of the floor, in one batch of the comparator: none fails.
+	/// This replaces the template’s `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`: the draw has no known issue, since the one shape whose fix is still open (mocks beside a plain builder) is left out under “Cells not drawn”.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_inTheFloorsSeeds() async throws {
