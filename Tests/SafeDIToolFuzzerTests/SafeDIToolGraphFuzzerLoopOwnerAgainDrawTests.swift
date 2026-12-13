@@ -86,65 +86,62 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 		}
 	}
 
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func generatedCode_handsEveryBuildOfTheLoopItsOwnersValue_whenCorpusGraphsOwnerBuildsTheValueItsMemberReceives() async throws {
-		// The Manual's rule that a receiver holds the object its nearest declaration binds, judged at run time in the first
-		// corpus graph of the owner-builds branch that the tool accepts. Each lap builds an `AgainOwner` again through the
-		// `AgainMember` its `AgainMate` builds, and every `AgainMember` and `AgainMate` of that lap must hold that owner's
-		// very `againValue` (`===`), which differs from the lap before. With the inner build's mate function declared beside
-		// the outer member's, the inner `AgainMember` held the outer owner's `againValue`.
-		let drawingSeeds = (0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount)).lazy.filter { seed in
-			GraphFuzzerFeature.features(of: GraphFuzzerGenerator.fixture(forSeed: seed)).contains(.loopOwnerBuildingValueItsMemberReceives)
-		}
-		var acceptedSeed: UInt64?
-		for seed in drawingSeeds where acceptedSeed == nil {
-			if try await Self.toolAccepts(GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true)) {
-				acceptedSeed = seed
+	func outcomes_pass_whenEveryAcceptedGraphOfTheOwnerBuildsBranchHandsEachBuildItsOwnersValue() async throws {
+		// The template's production part (`GraphFuzzerNearestDeclarationProbes`) on every graph of the owner-builds branch
+		// the tool accepts, in one batch: from `AgainRoot()`, along every path that goes round the loop at most twice, each
+		// `AgainMember` and `AgainMate` holds the very `againValue` of the `AgainOwner` nearest above it. With the inner
+		// build's mate function declared beside the outer member's, the `AgainMember` that the inner `AgainMate` builds held
+		// the outer owner's `againValue`; seed 7, the branch's first accepted graph, fails so with the fix reverted.
+		var graphs = [GraphFuzzerTemplateOracle.Graph]()
+		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
+			let fixture = GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true)
+			guard GraphFuzzerFeature.features(of: fixture).contains(.loopOwnerBuildingValueItsMemberReceives),
+			      try await Self.toolAccepts(fixture)
+			else { continue }
+			var files = [String: String]()
+			for (index, content) in fixture.swiftFileContent.enumerated() {
+				files[String(format: "F%03d.swift", index)] = content
 			}
+			graphs.append(try GraphFuzzerTemplateOracle.Graph(
+				name: "seed \(seed)",
+				modules: [ModuleFixture(name: "FuzzApp", packageName: "fuzzpkg", swiftFileContentByFilePath: files)],
+				probePaths: GraphFuzzerNearestDeclarationProbes.probePaths(root: "S\(seed)_AgainRoot", propertiesByType: Self.ownerBuildsValueProperties(prefix: "S\(seed)_")),
+			))
 		}
-		let seed = try #require(acceptedSeed)
-		#expect(seed == Self.firstAcceptedOwnerBuildingValueSeed)
-		let fixture = GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true)
-		var files = [String: String]()
-		for (index, content) in fixture.swiftFileContent.enumerated() {
-			files[String(format: "F%03d.swift", index)] = content
-		}
-		var filesToDelete = [URL]()
-		defer { for file in filesToDelete {
-			try? FileManager.default.removeItem(at: file)
-		} }
-		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let path = try DifferentialValuePath(fixtureFiles: files, generatedFiles: #require(output.generatedFiles))
-		let printed = try await DifferentialValueOracle.output(of: path, running: """
-		let root = S\(seed)_AgainRoot()
-		var owner = root.againOwner
-		for lap in 1...3 {
-		    let member = owner.againMemberBuilder.instantiate()
-		    let mate = owner.againMateBuilder.instantiate()
-		    let matesMember = mate.againMemberBuilder.instantiate()
-		    let membersMate = member.againMateBuilder.instantiate()
-		    print("lap \\(lap): member \\(member.againValue === owner.againValue), mate \\(mate.againValue === owner.againValue), mate's member \\(matesMember.againValue === owner.againValue), member's mate \\(membersMate.againValue === owner.againValue)")
-		    let nextOwner = matesMember.againOwnerBuilder.instantiate()
-		    print("lap \\(lap): the next owner builds a value of its own: \\(nextOwner.againValue !== owner.againValue)")
-		    owner = nextOwner
-		}
-		""", filesToDelete: &filesToDelete)
-		guard let printed else { return }
-		#expect(printed == """
-		lap 1: member true, mate true, mate's member true, member's mate true
-		lap 1: the next owner builds a value of its own: true
-		lap 2: member true, mate true, mate's member true, member's mate true
-		lap 2: the next owner builds a value of its own: true
-		lap 3: member true, mate true, mate's member true, member's mate true
-		lap 3: the next owner builds a value of its own: true
-
-		""")
+		#expect(graphs.count == Self.pinnedAcceptedOwnerBuildingValueCount)
+		#expect(graphs.count(where: { !$0.probePaths.isEmpty }) >= 10)
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: graphs)
+		#expect(outcomes == [GraphFuzzerTemplateOracle.Outcome](repeating: .passed, count: graphs.count))
 	}
 
-	/// The first graph of the base corpus whose `AgainOwner` builds the `againValue` its `AgainMember` receives and that
-	/// the tool accepts.
-	private static let firstAcceptedOwnerBuildingValueSeed: UInt64 = 7
+	/// The properties of the owner-builds branch's types, as `GraphFuzzerNearestDeclarationProbes` walks them: the root
+	/// builds `againOwner`; `AgainOwner` builds `againValue` and both builders; `AgainMember` receives `againValue` and
+	/// `againMateBuilder` and builds `againOwnerBuilder`; `AgainMate` receives `againValue` and `againMemberBuilder`.
+	private static func ownerBuildsValueProperties(prefix: String) -> [String: [GraphFuzzerNearestDeclarationProbes.Property]] {
+		[
+			"\(prefix)AgainRoot": [.init(label: "againOwner", type: "\(prefix)AgainOwner", kind: .instantiated, form: .value)],
+			"\(prefix)AgainOwner": [
+				.init(label: "againMemberBuilder", type: "\(prefix)AgainMember", kind: .instantiated, form: .instantiator),
+				.init(label: "againMateBuilder", type: "\(prefix)AgainMate", kind: .instantiated, form: .instantiator),
+				.init(label: "againValue", type: "\(prefix)AgainValue", kind: .instantiated, form: .value),
+			],
+			"\(prefix)AgainMember": [
+				.init(label: "againMateBuilder", type: "\(prefix)AgainMate", kind: .received, form: .instantiator),
+				.init(label: "againValue", type: "\(prefix)AgainValue", kind: .received, form: .value),
+				.init(label: "againOwnerBuilder", type: "\(prefix)AgainOwner", kind: .instantiated, form: .instantiator),
+			],
+			"\(prefix)AgainMate": [
+				.init(label: "againMemberBuilder", type: "\(prefix)AgainMember", kind: .received, form: .instantiator),
+				.init(label: "againValue", type: "\(prefix)AgainValue", kind: .received, form: .value),
+			],
+			"\(prefix)AgainValue": [],
+		]
+	}
+
+	/// How many graphs of the owner-builds branch the tool accepts.
+	private static let pinnedAcceptedOwnerBuildingValueCount = 33
 
 	/// How many graphs of the base corpus draw `AgainRoot`'s tree, as the corpus run counts them.
 	private static let pinnedDrawnCount = 126

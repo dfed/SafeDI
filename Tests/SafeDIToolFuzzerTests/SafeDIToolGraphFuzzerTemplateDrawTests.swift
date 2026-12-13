@@ -305,10 +305,9 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 	// MARK: Production: each receiver holds its nearest declaration's object
 
 	/// The optional part (`GraphFuzzerNearestDeclarationProbes`) on a production graph of the holes draw (board row
-	/// h13-22-prod, cause row213-production): every receiver reads its nearest declaration's object. Today a `Panel`
-	/// that a second `Hub` builds through a `Pane` reads the first `Hub`'s `gadget`, where the nearest declaration is the
-	/// second `Hub`'s, so the expectation of `.passed` is a known issue (`Tests/GraphFuzzerFindings.md`), whose wrong read
-	/// shows the check firing on a real defect. The fix of row213-production removes `withKnownIssue`.
+	/// h13-22-prod, cause row213-production): every receiver reads its nearest declaration's object. A `Panel` that a
+	/// second `Hub` builds through a `Pane` reads the second `Hub`'s `gadget`, its nearest declaration; before the fix of
+	/// row213-production it read the first `Hub`'s (`n1.gadget`), which showed the check firing on a real defect.
 	// TEMPLATE: Optional. Replace the graph with your own production shape's, and expect `.passed` once your fix holds.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -319,11 +318,7 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 			modules: [ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": Self.rowTwoThirteenProductionSource])],
 			probePaths: probePaths,
 		)])
-		withKnownIssue("row213-production: a Panel beneath the second Hub reads the first Hub's gadget (n1.gadget)") {
-			#expect(outcomes == [.passed])
-		} matching: { issue in
-			issue.description.contains(#"panelBuilder gadget: reads String \"n1.gadget\" where the draw reads n3.gadget"#)
-		}
+		#expect(outcomes == [.passed])
 	}
 
 	/// Past its limit the optional part fails loudly rather than leave a receiver unjudged.
