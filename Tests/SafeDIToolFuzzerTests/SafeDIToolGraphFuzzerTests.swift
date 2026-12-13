@@ -1321,6 +1321,14 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	@Test
+	func corpusAcceptedFeatureCounts_holdAtLeastTenGraphs_forLoopOwnerBuildingValueItsMemberReceives() {
+		// The branch of that draw whose owner builds the value the member that builds it again receives
+		// (`addingLoopOwnerBuiltAgainWithValueOfItsOwn`) stands in for unit tests of which build's `_received` function a
+		// mate's function finds only while it lands in at least ten graphs the tool accepts, which the corpus runs pin exactly.
+		#expect(Self.corpusAcceptedFeatureCounts[.loopOwnerBuildingValueItsMemberReceives, default: 0] >= Self.gatingDrawJudgedGraphFloor)
+	}
+
+	@Test
 	func corpusAcceptedFeatureCounts_holdAtLeastTenGraphs_forReceiveThroughCycleWalkedEarlier() {
 		// A mock whose walk of what its tree receives reaches a screen again before the walk that first reached it has
 		// finished (`addingReceiveThroughCycleWalkedEarlier`) stands in for unit tests of what such a mock binds only while
@@ -7518,7 +7526,8 @@ struct SafeDIToolGraphFuzzerTests {
 	/// share at that quarter. Seed 139 draws a loop of builders whose owner a member builds again beside a value of its
 	/// own (`addingLoopOwnerBuiltAgainWithValueOfItsOwn`), whose production root called a function it never declared;
 	/// seed 7, the lowest accepted graph that draws it, has a known renaming issue, so the batch would not count its
-	/// features. Seed 98, rejected too, draws a hand-written mock's parameter whose dependency an inactive `#if` clause
+	/// features. Seed 139's `AgainOwner` builds the `againValue` its `AgainMember` receives
+	/// (`loopOwnerBuildingValueItsMemberReceives`), whose inner build's member read the outer build's value. Seed 98, rejected too, draws a hand-written mock's parameter whose dependency an inactive `#if` clause
 	/// declares (`addingGuardedMockParameterShapes`), so the batch applies that error's two remedies.
 	/// Seeds 99, 378 and 466 draw a mock passed a label that a scope its tree builds declares again above an alias of it
 	/// (`addingMockPassedLabelAboveAliasCycle`): the trackers of 378 and 466 receive the alias's owner, a cycle the mock
@@ -7535,7 +7544,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one compile and one link.
 	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 139, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0xB1D9ED7F147057A5
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x9E331B6A4D8B6111
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -7545,7 +7554,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xAAF16CE45E048BC4
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0x03FE00F9829A3448
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
@@ -7580,6 +7589,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.optionalForwardedProperty: 889,
 		.requiredReceive: 2_556,
 		.loopOwnerBuiltAgainWithValueOfItsOwn: 76,
+		.loopOwnerBuildingValueItsMemberReceives: 33,
 		.requiredOptionalReceive: 371,
 		.onlyIfAvailableReceive: 2_362,
 		.requiredAlias: 1_446,

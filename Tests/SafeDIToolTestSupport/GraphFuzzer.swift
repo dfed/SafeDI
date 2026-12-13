@@ -10535,7 +10535,12 @@ enum GraphFuzzerGenerator {
 		/// never declared; 2.4.5 declares it beside that `_received` function. The draw has production code alone:
 		/// `generateMock: false` keeps the value oracle from giving `AgainRoot` a `mock()`, which SafeDI cannot yet lay out
 		/// for this loop, so every graph compiles, and the compile checks the root's production code. Half the graphs have
-		/// `AgainOwner` receive `againValue` too, and each type's properties are in an order drawn apart.
+		/// `AgainOwner` receive `againValue` too, and each type's properties are in an order drawn apart. In half the
+		/// graphs, drawn last so every other choice is drawn as before, `AgainOwner` builds `againValue` itself and
+		/// `AgainMember` receives it, with no `againValue` at the root: each build's `AgainMember`, made again by its
+		/// `AgainMate` through the `_received` function that build declares, reads that build's `againValue`. A layout
+		/// declared the inner build's mate function beside the outer member's, where its call of the `_received` function
+		/// by name found the outer build's, so the inner `AgainMember` read the outer `againValue` (row213-production).
 		/// `loopOwnerAgainRandom` draws only for this pass, after every other, and only in the base corpus.
 		private mutating func addingLoopOwnerBuiltAgainWithValueOfItsOwn(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
 			guard features.isEmpty, sendability == .nonSendable, loopOwnerAgainRandom.percentChance(4) else { return declarations }
@@ -10560,16 +10565,24 @@ enum GraphFuzzerGenerator {
 			func ordered(_ properties: [PropertyDeclaration], reversed isReversed: Bool) -> [PropertyDeclaration] {
 				isReversed ? properties.reversed() : properties
 			}
+			let ownerBuildsValue = loopOwnerAgainRandom.percentChance(50)
 			let value = PropertyDeclaration(attribute: "@Instantiated", label: "againValue", type: name("AgainValue"))
 			let receivedValue = PropertyDeclaration(attribute: "@Received", label: "againValue", type: name("AgainValue"))
-			append("AgainRoot", arguments: ["isRoot: true", "generateMock: false"], ordered([PropertyDeclaration(attribute: "@Instantiated", label: "againOwner", type: name("AgainOwner")), value], reversed: reversesProperties[0]))
+			append("AgainRoot", arguments: ["isRoot: true", "generateMock: false"], ordered([PropertyDeclaration(attribute: "@Instantiated", label: "againOwner", type: name("AgainOwner"))] + (ownerBuildsValue ? [] : [value]), reversed: reversesProperties[0]))
+			let ownersValue: [PropertyDeclaration] = if ownerBuildsValue {
+				[value]
+			} else if ownerReceivesValue {
+				[receivedValue]
+			} else {
+				[]
+			}
 			append("AgainOwner", ordered([
 				PropertyDeclaration(attribute: "@Instantiated", label: "againMemberBuilder", type: "Instantiator<\(name("AgainMember"))>"),
 				PropertyDeclaration(attribute: "@Instantiated", label: "againMateBuilder", type: "Instantiator<\(name("AgainMate"))>"),
-			], reversed: reversesProperties[1]) + (ownerReceivesValue ? [receivedValue] : []))
+			], reversed: reversesProperties[1]) + ownersValue)
 			append("AgainMember", ordered([
 				PropertyDeclaration(attribute: "@Received", label: "againMateBuilder", type: "Instantiator<\(name("AgainMate"))>"),
-				value,
+				ownerBuildsValue ? receivedValue : value,
 				PropertyDeclaration(attribute: "@Instantiated", label: "againOwnerBuilder", type: "Instantiator<\(name("AgainOwner"))>"),
 			], reversed: reversesProperties[2]))
 			append("AgainMate", ordered([PropertyDeclaration(attribute: "@Received", label: "againMemberBuilder", type: "Instantiator<\(name("AgainMember"))>"), receivedValue], reversed: reversesProperties[3]))
@@ -13606,6 +13619,9 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 	/// A loop of builders whose owner a member builds again beside a value of its own, so the loop is built twice and each
 	/// build's mate reads the value that build binds (`addingLoopOwnerBuiltAgainWithValueOfItsOwn`).
 	case loopOwnerBuiltAgainWithValueOfItsOwn
+	/// `addingLoopOwnerBuiltAgainWithValueOfItsOwn`'s graphs whose `AgainOwner` builds the `againValue` its `AgainMember`
+	/// receives, so each build of the loop reads the value of the owner around it.
+	case loopOwnerBuildingValueItsMemberReceives
 	/// An alias with `erasedToConcreteExistential: true` whose `ofType:` is not optional.
 	case erasedAlias
 	/// An alias with `erasedToConcreteExistential: true` whose `ofType:` is optional (`ofType: X?.self`), which wraps the
@@ -14335,6 +14351,10 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 		// The draw's types name nothing else of the graph, so its root names the shape.
 		if fixture.swiftFileContent.contains(where: { $0.contains("_AgainRoot") }) {
 			features.insert(.loopOwnerBuiltAgainWithValueOfItsOwn)
+			// Only the owner-builds branch leaves the root without `againValue`, so the root's file names that branch.
+			if !fixture.swiftFileContent.contains(where: { $0.contains("_AgainRoot") && $0.contains("let againValue") }) {
+				features.insert(.loopOwnerBuildingValueItsMemberReceives)
+			}
 		}
 		if unbuildablePropertiesInstantiatedByTypeName.contains(where: { ownerName, instantiatedProperties in
 			unbuildablePropertiesReceivedByTypeName.contains { receiverName, receivedProperties in
