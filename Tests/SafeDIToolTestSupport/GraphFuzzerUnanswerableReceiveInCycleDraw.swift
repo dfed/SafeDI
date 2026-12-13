@@ -45,9 +45,17 @@ import Testing
 ///   take none of the caller's answer, and the fix leaves mock worlds alone; the mock of `Root` is not generated here.
 /// - A seam or a fill: a fill's field is a declaration only its own call sees, so its labels are left out of the fix,
 ///   and this shape has no seam.
+/// - `Root` declaring `a` as an optional (`a: A?`), or `C` spelling its read with a module prefix or an existential
+///   (`Module.Other?`, `(any P)?`): the fix reads forms, not spellings, so each is the same cell as the drawn one; the
+///   draw keeps one spelling so that each probe's expected value stays one of three.
 /// - A type other than `Root` above the loop declaring `a` (instantiating, forwarding or renaming into it): the line and
 ///   this fix still refuse it where 2.4.5 passes `nil`, a cause of its own with its own queue row; a draw of it would only
 ///   show the refusal.
+///
+/// Every other axis is drawn: declaration order (`rootDeclaresAFirst`, `loopDeclaredFirst`), two parents and more (`C`
+/// built beneath `A`, beneath each `B<i>`'s `inner`, and from `Root`'s `c`: `rootBuildsC`, `secondB`), the wrapper of the
+/// loop (`LoopWrapper`, four), the receive above the loop (`BReceive`, three), the module of the loop
+/// (`loopInFeatureModule`), and the integration.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerUnanswerableReceiveInCycleOracle`).
