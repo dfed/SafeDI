@@ -385,6 +385,13 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                The last feature alone is generated, as the SwiftPM plugin generates it, in a chain of
                                five features and in a chain of ten.
 
+  MRL-many-roots-over-nil-reading-loops
+                               one module with no seam or mock: sixteen loops of builders, each built lazily beneath
+                               the last of eight layers, and the row's number of roots, each instantiating the first
+                               layer and four values that every loop's first member receives only if available as
+                               another type. It compares 20 roots with 40 over the same types: work done once for
+                               each root nears 2, and work that grows faster than the roots is over it.
+
 As the SwiftPM plugin generates: every other row is generated per module with `.safedi` files, as the comparison's
 shapes are. A Swift package's modules write none: the SafeDIGenerator plugin hands each module's `generate` the sources
 of every module beneath it. A row that names a module is generated that way, the named module alone: the check writes
@@ -1684,6 +1691,34 @@ def shape_many_roots(roots, types):
         source += declaration("@Instantiable(isRoot: true)", f"Root{root}", [("@Instantiated", "service", "Service"), builder(0)])
     return [("App", [], source)]
 
+def shape_roots_over_nil_reading_loops(roots, layers=8, loops=16, labels=4):
+    """One module with no seam or mock: `loops` loops of builders, each built lazily beneath the last of `layers`
+    layers of builders, and `roots` roots that each instantiate the first layer and `labels` values. A loop's `T0`
+    builds `T4`, which forwards `t6` and builds `T0` again, and builds `T6`, which builds `T0` and `T1` through erased
+    builders; `T0` receives only if available `t6` and every value under another type, so each reads `nil` and each
+    loop closer asks the nearest declaration of the labels it passes."""
+    source = "import SafeDI\n\n"
+    for label in range(labels):
+        source += declaration("@Instantiable", f"Value{label}", [])
+        source += declaration("@Instantiable", f"ReceivedValue{label}", [])
+    for loop in range(loops):
+        prefix = f"Loop{loop}"
+        source += declaration("@Instantiable", f"{prefix}T0", [("@Instantiated", "t4Builder", f"Instantiator<{prefix}T4>"), ("@Instantiated", "t6Builder", f"Instantiator<{prefix}T6>"), ("@Received(onlyIfAvailable: true)", "t6", f"{prefix}T0?")] + [("@Received(onlyIfAvailable: true)", f"value{label}", f"ReceivedValue{label}?") for label in range(labels)])
+        source += declaration("@Instantiable", f"{prefix}T1", [("@Instantiated", "t6Builder", f"Instantiator<{prefix}T6>")])
+        source += declaration("@Instantiable", f"{prefix}T4", [("@Forwarded", "t6", f"{prefix}T6"), ("@Instantiated", "t0Builder", f"Instantiator<{prefix}T0>")])
+        source += declaration("@Instantiable", f"{prefix}T6", [(f'@Instantiated(fulfilledByType: "{prefix}T0", erasedToConcreteExistential: true)', "anyT0Builder", f"ErasedInstantiator<(), Any{prefix}T0>"), (f'@Instantiated(fulfilledByType: "{prefix}T1", erasedToConcreteExistential: true)', "anyT1Builder", f"ErasedInstantiator<(), Any{prefix}T1>")])
+        for member in ("T0", "T1"):
+            source += f"public final class Any{prefix}{member} {{\n\tpublic init(_ value: {prefix}{member}) {{\n\t\tself.value = value\n\t}}\n\n\tpublic let value: {prefix}{member}\n}}\n\n"
+    for layer in range(layers):
+        if layer + 1 < layers:
+            properties = [("@Instantiated", f"layer{layer + 1}Builder", f"Instantiator<Layer{layer + 1}>")]
+        else:
+            properties = [("@Instantiated", f"lazyLoop{loop}T6", f"LazilyInstantiated<Loop{loop}T6>") for loop in range(loops)]
+        source += declaration("@Instantiable", f"Layer{layer}", properties)
+    for root in range(roots):
+        source += declaration("@Instantiable(isRoot: true)", f"Root{root}", [("@Instantiated", "layer0Builder", "Instantiator<Layer0>")] + [("@Instantiated", f"value{label}", f"Value{label}") for label in range(labels)])
+    return [("App", [], source)]
+
 def shape_feature_module_mocks(screens, layers=4, workers=5, dependencies=24, seed=5):
     """An app's feature module, shaped by the two reasons its mocks' shared functions are lost: module `Core`, three
     `Sendable` services and the value `User`, and module `Feature`, `workers` `Sendable` workers and `screens` screens
@@ -2026,6 +2061,9 @@ GROWTH_ROWS = {
     # 87,509 and 387,315 bytes of code (4.43). Declaring each fill once, it is 90 lines at three layers and 20 more
     # with each one, 19,445 and 25,635 bytes (1.32), so the default limit holds it to code that grows with the layers.
     "FL-fill-layers-holding-two-seam-calls": (lambda layers: shape_fill_layers_holding_two_seam_calls(layers), 6, {}),
+    # MRL: production roots over the same types. Each root lays its own tree out, so its work, the loop closers'
+    # look-ups of their nearest declarations among it, grows with the roots and nothing else.
+    "MRL-many-roots-over-nil-reading-loops": (lambda roots: shape_roots_over_nil_reading_loops(roots), (20, 40), {}),
 }
 GROWTH_STEP = 2
 GROWTH_RUNS = 3
