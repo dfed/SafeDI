@@ -59,9 +59,10 @@ import Foundation
 ///   instantiator's, and a lazy wrapper builds once, so it does not build the loop again.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
-/// (`GraphFuzzerTemplateOracle`), and each probe is `GraphFuzzerNearestDeclarationProbes`': from `Root()`, along every
-/// path that goes round the loop at most twice, each receiver holds the object of its label's nearest declaration, as
-/// 2.4.5 reads it.
+/// (`GraphFuzzerTemplateOracle`), and its probes are `GraphFuzzerNearestDeclarationProbes`' with each instance's scope
+/// taken where it is built (`probePaths(root:propertiesByType:lapLimit:maximumProbeCount:)`): from `Root()`, along every
+/// path that goes round the loop at most twice, each receiver holds the object of its label's nearest declaration above
+/// the scope it is built in, as 2.4.5 reads it.
 enum GraphFuzzerLoopOwnerAgainDraw {
 	/// "LoopOwnA" in ASCII.
 	static let randomSeedMask: UInt64 = 0x4C6F6F704F776E41
@@ -150,13 +151,69 @@ enum GraphFuzzerLoopOwnerAgainDraw {
 		]
 	}
 
-	/// The probes of `draw`'s graph: `GraphFuzzerNearestDeclarationProbes`' from `Root()`.
+	/// The probes of `draw`'s graph: the nearest-declaration probes from `Root()`, each instance seeing the declarations of
+	/// the scope it is built in.
 	static func probePaths(of draw: Draw) throws -> [GraphFuzzerTemplateDraw.ProbePath] {
 		var propertiesByType = [String: [GraphFuzzerNearestDeclarationProbes.Property]]()
 		for (type, members) in properties(of: draw) {
 			propertiesByType[draw.typePrefix + type] = members.map(\.property)
 		}
-		return try GraphFuzzerNearestDeclarationProbes.probePaths(root: draw.typePrefix + "Root", propertiesByType: propertiesByType)
+		return try probePaths(root: draw.typePrefix + "Root", propertiesByType: propertiesByType)
+	}
+
+	/// The nearest-declaration probes of `GraphFuzzerNearestDeclarationProbes`, with each instance's scope taken where it
+	/// is built: an instance a received builder builds is built in the scope of the type that declares the builder, as
+	/// 2.4.5 builds it (a `Mate` that a `Member` builds through the `againMateBuilder` it receives is the `Owner`'s, and
+	/// reads the `againValue` above that `Owner`, not the `Member`'s). `GraphFuzzerNearestDeclarationProbes` takes the
+	/// whole path as the scope, so it expects the `Member`'s there.
+	/// - Throws: `GraphFuzzerNearestDeclarationProbes.TooManyPathsError` past `maximumProbeCount` probes.
+	static func probePaths(root: String, propertiesByType: [String: [GraphFuzzerNearestDeclarationProbes.Property]], lapLimit: Int = 2, maximumProbeCount: Int = 200) throws -> [GraphFuzzerTemplateDraw.ProbePath] {
+		var probes = [(length: Int, probe: GraphFuzzerTemplateDraw.ProbePath)]()
+		/// `types` is the path from the root; `scope`, the indices into it of the instances whose declarations the last
+		/// one sees, outermost first, ending with the last one.
+		func visit(_ types: [String], _ steps: [GraphFuzzerNearestDeclarationProbes.Property], _ scope: [Int]) throws {
+			let type = types[types.count - 1]
+			func declarers(of property: GraphFuzzerNearestDeclarationProbes.Property) -> [Int] {
+				scope.dropLast().filter { index in
+					(propertiesByType[types[index]] ?? []).contains { $0.kind == .instantiated && $0.form == property.form && $0.label == property.label && $0.type == property.type }
+				}
+			}
+			for read in propertiesByType[type] ?? [] where read.kind == .received && read.form == .value {
+				let holders = declarers(of: read)
+				guard let nearest = holders.last else { continue }
+				var statements = ["let n0 = \(root)()"]
+				for (index, step) in steps.enumerated() {
+					statements.append("let n\(index + 1) = n\(index).\(step.label)" + (step.form == .instantiator ? ".instantiate()" : ""))
+				}
+				statements.append("let read = n\(steps.count).\(read.label)")
+				// Every instance on the path that holds the label is named, so that a wrong read says which one it is.
+				for holder in types.indices.dropLast().reversed() where (propertiesByType[types[holder]] ?? []).contains(where: { $0.kind == .instantiated && $0.form == .value && $0.label == read.label && $0.type == read.type }) {
+					statements.append("if read === n\(holder).\(read.label) { return \"n\(holder).\(read.label)\" }")
+				}
+				statements.append("return \"other\"")
+				probes.append((steps.count, GraphFuzzerTemplateDraw.ProbePath(
+					name: ([root] + steps.map(\.label) + [read.label]).joined(separator: " "),
+					expression: "{ () -> String in " + statements.joined(separator: "; ") + " }()",
+					expected: "n\(nearest).\(read.label)",
+				)))
+				guard probes.count <= maximumProbeCount else {
+					throw GraphFuzzerNearestDeclarationProbes.TooManyPathsError(probeCount: probes.count, maximumProbeCount: maximumProbeCount)
+				}
+			}
+			for step in propertiesByType[type] ?? [] where propertiesByType[step.type] != nil && types.count(where: { $0 == step.type }) <= lapLimit {
+				let builtScope: [Int]
+				switch step.kind {
+				case .instantiated:
+					builtScope = scope + [types.count]
+				case .received:
+					guard let declarer = declarers(of: step).last, let position = scope.firstIndex(of: declarer) else { continue }
+					builtScope = Array(scope[...position]) + [types.count]
+				}
+				try visit(types + [step.type], steps + [step], builtScope)
+			}
+		}
+		try visit([root], [], [0])
+		return probes.indices.sorted { (probes[$0].length, $0) < (probes[$1].length, $1) }.map { probes[$0].probe }
 	}
 
 	/// One property of a type of the draw, with its attribute and spelling.
