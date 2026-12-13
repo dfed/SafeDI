@@ -417,7 +417,12 @@ struct FilledCallRecords: Sendable {
 		// shared body, which is `@Sendable` as the fill's own place makes it, as the tree's is: the root marks the fill
 		// `@Sendable` where a `@Sendable` function calls it, and keeps both in place where the body cannot be declared once.
 		// A dispatcher or fill the call declares where it is spelled is inside that function, and stays plain.
-		let keysInsideSendableFunction = world.isBuiltInsideSendableFunction(call)
+		// Whether this variant of the call is built inside a `@Sendable` function, read from the variant rather than from every
+		// route to its declaration: beneath a fill a seam call passes up from inside a `Sendable` builder, a node a plain
+		// call reaches too has a plain variant and a `@Sendable` one (`TypeFactsGraph.familyOfCall`), each spelled from its
+		// own records (graph fuzzer seed 9617026).
+		let isBuiltInsideSendableFunction = world.buildsInSendableFunction(variant)
+		let keysInsideSendableFunction = isBuiltInsideSendableFunction
 			? FillEmissionDecisions.keysReached(from: levels.dispatchers)
 			.subtracting(decisions.inlinedFillKeys)
 			.intersection(decisions.rootFunctionDispatcherKeys)
@@ -444,7 +449,10 @@ struct FilledCallRecords: Sendable {
 		}
 		let callerReadParametersByCaseKey = Dictionary(allFacts.map { (ScopeGenerator.fillCaseKey(of: $0.hole), $0.parametersTakenOfCallerReads) }, uniquingKeysWith: { first, _ in first })
 		var fillVariantsByCaseKey = [String: VariantID]()
-		for (caseKey, callees) in calleesByCaseKey {
+		for (caseKey, reachedCallees) in calleesByCaseKey {
+			// A case reaching a fill node as a plain variant and a `@Sendable` one (`TypeFactsGraph.familyOfCall`) is laid out as
+			// the `@Sendable` one: the function both reach is `@Sendable`, and what it declares inside stays there.
+			let callees = reachedCallees.filter { callee in world.family(of: callee) == .sendable && reachedCallees.contains(where: { other in world.family(of: other) == .plain && world.declaration(of: other) == world.declaration(of: callee) }) } + reachedCallees
 			let typeByLabel = Dictionary((callerReadParametersByCaseKey[caseKey] ?? []).map { ($0.label, $0.typeDescription) }, uniquingKeysWith: { first, _ in first })
 			let servingVariant = callees.first { callee in
 				caseKeysByFillNode[world.declaration(of: callee), default: []].allSatisfy { otherCaseKey in
@@ -515,7 +523,7 @@ struct FilledCallRecords: Sendable {
 			}
 		}
 		let keysNamedOfEnclosing = reentersEnclosingCall ? Set(enclosing.functionNameByKey.keys) : Set(keysNamed).filter(enclosing.declares)
-		let callIsSendable = world.isBuiltInsideSendableFunction(call) || dispatchers.contains(where: \.isSendable) || fills.contains(where: \.signature.isSendable)
+		let callIsSendable = isBuiltInsideSendableFunction || dispatchers.contains(where: \.isSendable) || fills.contains(where: \.signature.isSendable)
 		let passesUpAPlace = world.scope(of: call).holeArguments.contains { argument in
 			switch argument {
 			case .passUp:
@@ -532,7 +540,7 @@ struct FilledCallRecords: Sendable {
 		// Where the call is spelled outside every `@Sendable` function, only its own `@Sendable` functions capture what they
 		// name: the enclosing keys its `@Sendable` dispatchers and fills reach along the dispatchers' cases, and each fill it
 		// passes a `@Sendable` builder by name. A plain function of its names a plain enclosing function (graph fuzzer seed 794).
-		let isSpelledInsideSendableFunction = world.isBuiltInsideSendableFunction(call) || isBeneathFunctionACycleMakesSendable(call, in: world)
+		let isSpelledInsideSendableFunction = isBuiltInsideSendableFunction || isBeneathFunctionACycleMakesSendable(call, in: world)
 		var keysReachedFromSendableFunctions = Set(dispatchers.filter(\.isSendable).map(\.key) + fills.filter(\.signature.isSendable).map(\.facts.key))
 		if !isSpelledInsideSendableFunction {
 			let targetKeysByKey = Dictionary(levels.dispatchers.map { ($0.key, $0.dispatcher.cases.compactMap(\.target?.key)) }, uniquingKeysWith: { first, _ in first })

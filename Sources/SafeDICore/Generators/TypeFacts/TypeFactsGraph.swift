@@ -3715,7 +3715,10 @@ struct TypeFactsGraph: Sendable {
 		} else if holesArePlaces {
 			{ edge, callerFamily in casesBeneath.contains(0, inRow: Int(edgeTargets[edge])) ? familyOfCall(opening: edgeOpens[edge], callerFamily: callerFamily) : .plain }
 		} else {
-			{ _, callerFamily in callerFamily }
+			// A production world keeps one body per node, except beneath a fill a seam call passes up from inside a `Sendable`
+			// builder (`.otherSendableFunction` on the fill's edge): the fill is written once plainly and once `@Sendable`, as
+			// 2.4.5 writes it, where a plain call fills the same place (graph fuzzer seed 9617026), so its bodies key on family.
+			{ edge, callerFamily in edgeOpens[edge] == .otherSendableFunction ? .sendable : callerFamily }
 		}
 	}
 
