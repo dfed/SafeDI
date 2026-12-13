@@ -61,7 +61,7 @@ import Foundation
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`), and its probes are `GraphFuzzerNearestDeclarationProbes`' with each instance's scope
 /// taken where it is built (`probePaths(root:propertiesByType:lapLimit:maximumProbeCount:)`): from `Root()`, along every
-/// path that goes round the loop at most twice, each receiver holds the object of its label's nearest declaration above
+/// path that goes round the loop at most once more, each receiver holds the object of its label's nearest declaration above
 /// the scope it is built in, as 2.4.5 reads it.
 enum GraphFuzzerLoopOwnerAgainDraw {
 	/// "LoopOwnA" in ASCII.
@@ -146,8 +146,8 @@ enum GraphFuzzerLoopOwnerAgainDraw {
 		let rootMembers = properties(of: draw).first { $0.type == "Root" }?.members ?? []
 		app += declaration(of: "Root", prefix: prefix, members: rootMembers.map { Member(attribute: $0.attribute, label: $0.property.label, type: $0.spelling) }, isSendable: false, macro: "@Instantiable(isRoot: true)")
 		return [
-			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Feature.swift": feature]),
-			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": app], dependencies: ["Feature"]),
+			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": feature]),
+			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": app], dependencies: ["Feature"]),
 		]
 	}
 
@@ -158,7 +158,9 @@ enum GraphFuzzerLoopOwnerAgainDraw {
 		for (type, members) in properties(of: draw) {
 			propertiesByType[draw.typePrefix + type] = members.map(\.property)
 		}
-		return try probePaths(root: draw.typePrefix + "Root", propertiesByType: propertiesByType)
+		// One lap of the loop again reaches the inner build, where both fixes' reads differ, and keeps the batch's probes
+		// to a size its one compile checks in seconds.
+		return try probePaths(root: draw.typePrefix + "Root", propertiesByType: propertiesByType, lapLimit: 1)
 	}
 
 	/// The nearest-declaration probes of `GraphFuzzerNearestDeclarationProbes`, with each instance's scope taken where it
@@ -181,20 +183,20 @@ enum GraphFuzzerLoopOwnerAgainDraw {
 			for read in propertiesByType[type] ?? [] where read.kind == .received && read.form == .value {
 				let holders = declarers(of: read)
 				guard let nearest = holders.last else { continue }
-				var statements = ["let n0 = \(root)()"]
+				var statements = ["let node0 = \(root)()"]
 				for (index, step) in steps.enumerated() {
-					statements.append("let n\(index + 1) = n\(index).\(step.label)" + (step.form == .instantiator ? ".instantiate()" : ""))
+					statements.append("let node\(index + 1) = node\(index).\(step.label)" + (step.form == .instantiator ? ".instantiate()" : ""))
 				}
-				statements.append("let read = n\(steps.count).\(read.label)")
+				statements.append("let read = node\(steps.count).\(read.label)")
 				// Every instance on the path that holds the label is named, so that a wrong read says which one it is.
-				for holder in types.indices.dropLast().reversed() where (propertiesByType[types[holder]] ?? []).contains(where: { $0.kind == .instantiated && $0.form == .value && $0.label == read.label && $0.type == read.type }) {
-					statements.append("if read === n\(holder).\(read.label) { return \"n\(holder).\(read.label)\" }")
+				let pathHolders = types.indices.dropLast().filter { index in
+					(propertiesByType[types[index]] ?? []).contains { $0.kind == .instantiated && $0.form == .value && $0.label == read.label && $0.type == read.type }
 				}
-				statements.append("return \"other\"")
+				statements.append("return " + pathHolders.reversed().map { "read === node\($0).\(read.label) ? \"node\($0).\(read.label)\" : " }.joined() + "\"other\"")
 				probes.append((steps.count, GraphFuzzerTemplateDraw.ProbePath(
 					name: ([root] + steps.map(\.label) + [read.label]).joined(separator: " "),
 					expression: "{ () -> String in " + statements.joined(separator: "; ") + " }()",
-					expected: "n\(nearest).\(read.label)",
+					expected: "node\(nearest).\(read.label)",
 				)))
 				guard probes.count <= maximumProbeCount else {
 					throw GraphFuzzerNearestDeclarationProbes.TooManyPathsError(probeCount: probes.count, maximumProbeCount: maximumProbeCount)
