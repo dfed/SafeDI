@@ -126,8 +126,12 @@ extension ScopeGenerator {
 		let moduleEnteredPlacesUse = declaresEnteredPlacesInModule && placesForms.contains(.plain) ? nodeRecords.mockEnteredPlacesUse : nil
 		let enteredPlacesDeclarations: [String] = nodeRecords.mockEnteredPlacesUse.map { use in
 			placesForms.flatMap { form -> [String] in
-				let declaration = MockEnteredSlot.mockEnteredPlacesDeclaration(form: form, entersNearest: use.entersNearest, passes: use.passes, leavesOut: use.leavesOut, readsFieldBeforeNearest: use.readsFieldBeforeNearest, sharesWalkKeys: use.sharesWalkKeys, slotCount: use.slotCount)
-				return form == .plain && moduleEnteredPlacesUse != nil ? Array(declaration.suffix(1)) : declaration
+				var declaration = MockEnteredSlot.mockEnteredPlacesDeclaration(form: form, entersNearest: use.entersNearest, passes: use.passes, leavesOut: use.leavesOut, readsFieldBeforeNearest: use.readsFieldBeforeNearest, sharesWalkKeys: use.sharesWalkKeys, slotCount: use.slotCount)
+				// The places' carriers go after the plain places and before the value with none entered, which is the last line.
+				// Where the module declares the plain places, `mock()` keeps its carriers' declarations beside that value.
+				let carriers = form == .plain && use.carriesHolePayloads ? MockEnteredSlot.mockEnteredCarriersDeclaration() : []
+				declaration.insert(contentsOf: carriers, at: declaration.count - 1)
+				return form == .plain && moduleEnteredPlacesUse != nil ? Array(declaration.suffix(carriers.count + 1)) : declaration
 			}
 		} ?? []
 		let enteredPlaces: [GeneratedCode] = (enteredPlacesDeclarations + nodeRecords.mockLoopSendableStructDeclarations)
