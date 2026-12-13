@@ -172,11 +172,12 @@ extension ScopeGenerator {
 extension MockLowering {
 	/// Whether `statements`, the statements laid out for a mock root, read `mock()`'s own overrides through the name `mock()`
 	/// binds them under: a record reads them only as a member of that name (`NodeRecords+Loops.swift`'s
-	/// `mockOwnOverridesField`), and no other generated name is spelled so, since a builder function is `__safeDI_<label>`
-	/// and the macro rejects the label `safeDIOverrides`. One search of the text the layout just wrote, run only where a
-	/// level hides `safeDIOverrides` (`NodeRecords.hidesMockOwnOverrides`), in place of a second walk of the records.
+	/// `mockOwnOverridesField`), and no other generated identifier is that name, since a builder function is
+	/// `__safeDI_<label>` and the macro rejects the label `safeDIOverrides`. One byte search of the text the layout just
+	/// wrote for the whole identifier (`GeneratedCodeText.containsIdentifier(_:in:)`), run only where a level hides
+	/// `safeDIOverrides` (`NodeRecords.hidesMockOwnOverrides`), in place of a second walk of the records.
 	static func readsMockOwnOverridesApart(_ statements: String) -> Bool {
-		statements.contains("\(ReservedName.mockOwnOverridesName).")
+		GeneratedCodeText.containsIdentifier(ReservedName.mockOwnOverridesName, in: statements)
 	}
 
 	/// What a mock root's records lay out (`ScopeGenerator.nodeRecordsMockStatements`): its statements, its surface, what it
