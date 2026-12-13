@@ -41,7 +41,11 @@ import Testing
 ///
 /// The read is probed from `LazyAliasRoot()`, and from `LazyAliasRoot.mock()` where mocks are generated, through
 /// the row's `nonisolated` accessor `probedAlias`: 2.4.5's generated code hands the row the instance of the root's
-/// `lazyAliasStore`, which the probe compares by identity with `node0.lazyAliasStore.instance`.
+/// `lazyAliasStore`, which the probe compares by identity with `node0.lazyAliasStore.instance`. Where the store builds
+/// the screen through an `Instantiator`, 2.4.5 and 2.4.6 refuse the graph with the line's refusal ("cannot be received
+/// inside a `@Sendable` function"), so no release shows the read; the probe expects what the Manual's "`@Received`"
+/// says, the object of the label's nearest declaration above the row, the root's store, as 2.4.5 reads it where the
+/// store builds the screen lazily.
 ///
 /// The axes of the shape matrix, each drawn or argued:
 /// - Declaration order: drawn (`rootDeclaresScreenFirst` in the root, `rowDeclaresReadFirst` in the row).
@@ -77,8 +81,8 @@ import Testing
 ///   wrapper that is not, so only an actor fits without `@unchecked Sendable`.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
-/// (`GraphFuzzerLazyCycleAliasInSendableBuilderOracle`): what each row reads follows from the draw alone, as 2.4.5 reads
-/// it: the store the root built.
+/// (`GraphFuzzerLazyCycleAliasInSendableBuilderOracle`): what each row reads follows from the draw alone: the store the
+/// root built.
 enum GraphFuzzerLazyCycleAliasInSendableBuilderDraw {
 	/// "LzCyAlSB" in ASCII.
 	static let randomSeedMask: UInt64 = 0x4C7A4379416C5342
