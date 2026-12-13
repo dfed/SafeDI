@@ -24,6 +24,22 @@ import Testing
 
 /// The nil-closer draw (`GraphFuzzerNilCloserDraw`): a loop closer that calls a function reading a label only as `nil`,
 /// below a type that forwards a label of that name as another type, judged by `GraphFuzzerNilCloserOracle`.
+///
+/// The template's tests (`SafeDIToolGraphFuzzerTemplateDrawTests`) each have a counterpart here or a reason:
+/// `draw_drawsTheFixShapeAtLeastTheJudgedFloor_inTheFloorsSeeds` and `reFindingSeeds_areOfTheFixShape_whenDrawn` are
+/// `draw_drawsTheFixsShape_inEverySeedTheLineRefuses`, which pins the fix's shape in every seed the line refuses, the
+/// re-finding seeds among them; `outcomes_judgeAtLeastTheFloor_inTheFloorsSeeds` and
+/// `isJudged_isFalse_forAGraphWithNoProbes` are folded into `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds` and
+/// `outcomes_sayNoProbes_whenAGraphHasNoProbe`; `knownIssues_areAmongTheFloorsSeeds_forEveryEntry` has nothing to check,
+/// since `knownIssues` is empty; `generate_writesTheFixedCode_whenBazelRunsTheTool` and
+/// `generate_writesTheSameAppCode_whenTheSwiftPackagePluginRunsTheTool` are the two `generate_buildsEveryReaderWithNil_…`
+/// tests; `outcomes_pass_whenALeafIsBuiltBeneathTwoParents` is drawn here (`Reader` under `Hub` and `Forwarder`);
+/// `outcomes_reject_whenALeafSpellsARequiredReceiveOtherThanItsDeclaration` and
+/// `outcomes_readNil_whenALeafReceivesAnOptionalClosureOfTheTypeOnlyIfAvailable` judge the template's required receive,
+/// which this shape does not have (its receive is only if available; the spellings are argued in the draw's "Cells not
+/// drawn"); `outcomes_pass_whenAPanelBuiltBeneathASecondHubReadsItsNearestGadget` and
+/// `probePaths_throw_whenTheGraphHasMorePathsThanTheLimit` belong to the optional nearest-declaration part, which this
+/// draw does not use.
 struct SafeDIToolGraphFuzzerNilCloserDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
@@ -153,6 +169,20 @@ struct SafeDIToolGraphFuzzerNilCloserDrawTests {
 			GraphFuzzerNilCloserDraw.probePaths(of: draw).map { GraphFuzzerNilCloserDraw.ProbePath(name: $0.name, expression: $0.expression.replacingOccurrences(of: "forwarderBuilder.instantiate(forwarded)", with: "forwarderBuilder.instantiate(hub)"), expected: $0.expected) }
 		}
 		#expect(outcomes == [.readsOtherValues(causeLine: "Root reader hub: reads String \"nnnnno\" where the draw reads nnnnnf")])
+	}
+
+	/// The probe tells a `Reader` handed a value of `hub` apart from one handed `nil`: generated code that builds every
+	/// `Reader` with another `Reader` as its `hub` reads `v` five times where the draw reads `n`.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_readOtherValues_whenEveryReaderIsHandedAValue() async throws {
+		let outcomes = try await GraphFuzzerNilCloserOracle.outcomes(of: [GraphFuzzerNilCloserDraw.draw(seed: Self.reFindingSeeds[0])], editingGeneratedCode: { generatedCode in
+			generatedCode.split(separator: "\n", omittingEmptySubsequences: false).map { line in
+				guard line.contains("Reader("), line.contains("hub: nil"), let call = line.components(separatedBy: "return ").last else { return String(line) }
+				return line.replacingOccurrences(of: "hub: nil", with: "hub: " + call)
+			}.joined(separator: "\n")
+		})
+		#expect(outcomes == [.readsOtherValues(causeLine: "Root reader hub: reads String \"vvvvvf\" where the draw reads nnnnnf")])
 	}
 
 	/// A graph with no probe is not judged: it does not pass and does not count toward the judged floor, and the graphs

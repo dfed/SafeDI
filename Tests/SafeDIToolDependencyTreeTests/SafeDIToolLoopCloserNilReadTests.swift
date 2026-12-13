@@ -514,6 +514,275 @@ struct SafeDIToolLoopCloserNilReadTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNothingToAnInstantiatorOfAnotherPlace_whenItsCloserSeesAnotherDeclarationOfTheLabelThanItsPlace() async throws {
+		// `T5` receives `t1: T6?` only if available, which nothing declares, so every `T5` is built with `nil`. `T5`'s place is
+		// beneath `T2`'s forwarded `t1: T1`; `TX`, built beneath `T3`'s forwarded `t1: T7`, closes the loop `T5` -> `T3` -> `TX` ->
+		// `T5`. The closer's look-up finds `T3`'s `t1`, and `T5`'s own place finds `T2`'s, another declaration, and `T5` reads `t1`
+		// only as `nil`, so the closer passes nothing and `TX`'s function takes no `t1`.
+		let fixture = [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(t2Builder: Instantiator<T2>) {
+			        self.t2Builder = t2Builder
+			    }
+
+			    @Instantiated let t2Builder: Instantiator<T2>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class T1: Instantiable {
+			    public init() {}
+
+
+			}
+			""",
+			"""
+			@Instantiable
+			public final class T2: Instantiable {
+			    public init(t1: T1, t5Builder: Instantiator<T5>) {
+			        self.t1 = t1
+			        self.t5Builder = t5Builder
+			    }
+
+			    @Forwarded let t1: T1
+			    @Instantiated let t5Builder: Instantiator<T5>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class T3: Instantiable {
+			    public init(t1: T7, closer: TX) {
+			        self.t1 = t1
+			        self.closer = closer
+			    }
+
+			    @Forwarded let t1: T7
+			    @Instantiated let closer: TX
+			}
+			""",
+			"""
+			@Instantiable
+			public final class T5: Instantiable {
+			    public init(t3Builder: Instantiator<T3>, t1: T6?) {
+			        self.t3Builder = t3Builder
+			        self.t1 = t1
+			    }
+
+			    @Instantiated let t3Builder: Instantiator<T3>
+			    @Received(onlyIfAvailable: true) let t1: T6?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class T6: Instantiable {
+			    public init() {}
+
+
+			}
+			""",
+			"""
+			@Instantiable
+			public final class T7: Instantiable {
+			    public init() {}
+
+
+			}
+			""",
+			"""
+			@Instantiable
+			public final class TX: Instantiable {
+			    public init(t5Builder: Instantiator<T5>, t1: T6?) {
+			        self.t5Builder = t5Builder
+			        self.t1 = t1
+			    }
+
+			    @Instantiated let t5Builder: Instantiator<T5>
+			    @Received(onlyIfAvailable: true) let t1: T6?
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: fixture,
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": Self.closerSeesAnotherDeclarationCode])
+		let fixtureFiles = Dictionary(uniqueKeysWithValues: zip(["Root.swift", "T1.swift", "T2.swift", "T3.swift", "T5.swift", "T6.swift", "T7.swift", "TX.swift"], fixture))
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: output.generatedFiles ?? [:]),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: ["Root+SafeDI.swift": Self.release245CloserSeesAnotherDeclarationCode]),
+			probes: [
+				DifferentialValueProbe("Root()"),
+				DifferentialValueProbe(name: "the T5 TX builds beneath T3", expression: "{ () -> T5 in let t5 = Root().t2Builder.instantiate(T1()).t5Builder.instantiate(); return t5.t3Builder.instantiate(T7()).closer.t5Builder.instantiate() }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesTheForwardedDeclarationToALoop_whenAMemberReadsItAsAValueBesideANilReceiveOfIt() async throws {
+		// As in `…AndT1ForwardsNothing`, but `S8533113_T4` also receives `t1: S8533113_T1`, `S8533113_T2`'s forwarded value:
+		// `S8533113_T5`'s function reads `t1` as a value through its built child `S8533113_T4` and as `nil` through
+		// `S8533113_T1`'s receive, so the value read propagates to the loop and every call passes the forwarded `t1`.
+		let fixture = [
+			"""
+			@Instantiable
+			public final class S8533113_Leaf: Instantiable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable(isRoot: true)
+			public final class S8533113_Root1: Instantiable {
+			    public init(t2Builder: Instantiator<S8533113_T2>) {
+			        self.t2Builder = t2Builder
+			    }
+
+			    @Instantiated let t2Builder: Instantiator<S8533113_T2>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class S8533113_T0: Instantiable, S8533113_T0Protocol {
+			    public init() {
+			    }
+
+			}
+
+			public protocol S8533113_T0Protocol: AnyObject {}
+
+			public final class S8533113_AnyT0 {
+			    public init(_ value: S8533113_T0) {
+			        self.value = value
+			    }
+
+			    public let value: S8533113_T0
+			}
+			""",
+			"""
+			@Instantiable
+			public final class S8533113_T1: Instantiable, S8533113_T1Protocol {
+			    public init(anyT5Builder: ErasedInstantiator<(), S8533113_AnyT5>, t1: S8533113_T6?) {
+			        self.anyT5Builder = anyT5Builder
+			        self.t1 = t1
+			    }
+
+			    @Instantiated(fulfilledByType: "S8533113_T5", erasedToConcreteExistential: true) let anyT5Builder: ErasedInstantiator<(), S8533113_AnyT5>
+			    @Received(onlyIfAvailable: true) let t1: S8533113_T6?
+			}
+
+			public protocol S8533113_T1Protocol: AnyObject {}
+
+			public final class S8533113_AnyT1 {
+			    public init(_ value: S8533113_T1) {
+			        self.value = value
+			    }
+
+			    public let value: S8533113_T1
+			}
+			""",
+			"""
+			@Instantiable
+			public final class S8533113_T2: Instantiable, S8533113_T2Protocol {
+			    public init(t1: S8533113_T1, t5Builder: Instantiator<S8533113_T5>) {
+			        self.t1 = t1
+			        self.t5Builder = t5Builder
+			    }
+
+			    @Forwarded let t1: S8533113_T1
+			    @Instantiated let t5Builder: Instantiator<S8533113_T5>
+			}
+
+			public protocol S8533113_T2Protocol: AnyObject {}
+			""",
+			"""
+			@Instantiable
+			public final class S8533113_T3: Instantiable, S8533113_T3Protocol {
+			    public init() {
+			    }
+
+			}
+
+			public protocol S8533113_T3Protocol: AnyObject {}
+			""",
+			"""
+			@Instantiable
+			public final class S8533113_T4: Instantiable, S8533113_T4Protocol {
+			    public init(anyT1Builder: ErasedInstantiator<(), S8533113_AnyT1>, t1: S8533113_T1) {
+			        self.anyT1Builder = anyT1Builder
+			        self.t1 = t1
+			    }
+
+			    @Instantiated(fulfilledByType: "S8533113_T1", erasedToConcreteExistential: true) let anyT1Builder: ErasedInstantiator<(), S8533113_AnyT1>
+			    @Received let t1: S8533113_T1
+			}
+
+			public protocol S8533113_T4Protocol: AnyObject {}
+			""",
+			"""
+			@Instantiable
+			public final class S8533113_T5: Instantiable, S8533113_T5Protocol {
+			    public init(t4Builder: Instantiator<S8533113_T4>, t5Builder: Instantiator<S8533113_T5>) {
+			        self.t4Builder = t4Builder
+			        self.t5Builder = t5Builder
+			    }
+
+			    @Instantiated let t4Builder: Instantiator<S8533113_T4>
+			    @Instantiated let t5Builder: Instantiator<S8533113_T5>
+			}
+
+			public protocol S8533113_T5Protocol: AnyObject {}
+
+			public final class S8533113_AnyT5 {
+			    public init(_ value: S8533113_T5) {
+			        self.value = value
+			    }
+
+			    public let value: S8533113_T5
+			}
+			""",
+			"""
+			@Instantiable
+			public final class S8533113_T6: Instantiable, S8533113_T6Protocol {
+			    public init() {
+			    }
+
+			}
+
+			public protocol S8533113_T6Protocol: AnyObject {}
+
+			public final class S8533113_AnyT6 {
+			    public init(_ value: S8533113_T6) {
+			        self.value = value
+			    }
+
+			    public let value: S8533113_T6
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: fixture,
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.dependencyTreeFiles == ["S8533113_Root1+SafeDI.swift": Self.memberReadsAValueBesideANilReceiveCode])
+		let fixtureFiles = Dictionary(uniqueKeysWithValues: zip(["S8533113_Leaf.swift", "S8533113_Root1.swift", "S8533113_T0.swift", "S8533113_T1.swift", "S8533113_T2.swift", "S8533113_T3.swift", "S8533113_T4.swift", "S8533113_T5.swift", "S8533113_T6.swift"], fixture))
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: output.generatedFiles ?? [:]),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: ["S8533113_Root1+SafeDI.swift": Self.release245MemberReadsAValueBesideANilReceiveCode]),
+			probes: [
+				DifferentialValueProbe("S8533113_Root1()"),
+				DifferentialValueProbe(name: "the T4 the root's T5 builds", expression: "{ () -> S8533113_T4 in var t2: S8533113_T2?; let seed = S8533113_T1(anyT5Builder: ErasedInstantiator<(), S8533113_AnyT5> { S8533113_AnyT5(t2!.t5Builder.instantiate()) }, t1: nil); t2 = S8533113_Root1().t2Builder.instantiate(seed); return t2!.t5Builder.instantiate().t4Builder.instantiate() }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	/// What 2.4.5 generates for the fixture of
@@ -771,6 +1040,153 @@ struct SafeDIToolLoopCloserNilReadTests: ~Copyable {
 	                        S8533113_AnyT1(__safeDI_anyT1Builder(t5: $0))
 	                    }
 	                    return S8533113_T4(anyT1Builder: anyT1Builder)
+	                }
+	                let t4Builder = Instantiator<S8533113_T4>(__safeDI_t4Builder)
+	                let t5Builder = Instantiator<S8533113_T5>(__safeDI_t5Builder)
+	                return S8533113_T5(t4Builder: t4Builder, t5Builder: t5Builder)
+	            }
+	            let t5Builder = Instantiator<S8533113_T5>(__safeDI_t5Builder)
+	            return S8533113_T2(t1: t1, t5Builder: t5Builder)
+	        }
+	        let t2Builder = Instantiator<S8533113_T2> {
+	            __safeDI_t2Builder(t1: $0)
+	        }
+	        self.init(t2Builder: t2Builder)
+	    }
+	}
+	"""
+
+	/// What the tool generates for the fixture of `generate_passesNothingToAnInstantiatorOfAnotherPlace_whenItsCloserSeesAnotherDeclarationOfTheLabelThanItsPlace`.
+	private static let closerSeesAnotherDeclarationCode = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_t5Builder() -> T5 {
+	            let t3Builder = Instantiator<T3> {
+	                __safeDI_t3Builder(t1: $0)
+	            }
+	            return T5(t3Builder: t3Builder, t1: nil)
+	        }
+	        func __safeDI_t3Builder(t1: T7) -> T3 {
+	            let closer: TX = __safeDI_closer()
+	            return T3(t1: t1, closer: closer)
+	        }
+	        func __safeDI_closer() -> TX {
+	            let t5Builder = Instantiator<T5>(__safeDI_t5Builder)
+	            return TX(t5Builder: t5Builder, t1: nil)
+	        }
+	        func __safeDI_t2Builder(t1: T1) -> T2 {
+	            let t5Builder = Instantiator<T5>(__safeDI_t5Builder)
+	            return T2(t1: t1, t5Builder: t5Builder)
+	        }
+	        let t2Builder = Instantiator<T2> {
+	            __safeDI_t2Builder(t1: $0)
+	        }
+	        self.init(t2Builder: t2Builder)
+	    }
+	}
+	"""
+
+	/// What 2.4.5 generates for the fixture of `generate_passesNothingToAnInstantiatorOfAnotherPlace_whenItsCloserSeesAnotherDeclarationOfTheLabelThanItsPlace`.
+	private static let release245CloserSeesAnotherDeclarationCode = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_t5Builder() -> T5 {
+	            let t3Builder = Instantiator<T3> {
+	                __safeDI_t3Builder(t1: $0)
+	            }
+	            return T5(t3Builder: t3Builder, t1: nil)
+	        }
+	        func __safeDI_t3Builder(t1: T7) -> T3 {
+	            let closer: TX = __safeDI_closer()
+	            return T3(t1: t1, closer: closer)
+	        }
+	        func __safeDI_closer() -> TX {
+	            let t5Builder = Instantiator<T5>(__safeDI_t5Builder)
+	            return TX(t5Builder: t5Builder, t1: nil)
+	        }
+	        func __safeDI_t2Builder(t1: T1) -> T2 {
+	            let t5Builder = Instantiator<T5>(__safeDI_t5Builder)
+	            return T2(t1: t1, t5Builder: t5Builder)
+	        }
+	        let t2Builder = Instantiator<T2> {
+	            __safeDI_t2Builder(t1: $0)
+	        }
+	        self.init(t2Builder: t2Builder)
+	    }
+	}
+	"""
+
+	/// What the tool generates for the fixture of `generate_passesTheForwardedDeclarationToALoop_whenAMemberReadsItAsAValueBesideANilReceiveOfIt`.
+	private static let memberReadsAValueBesideANilReceiveCode = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
+	extension S8533113_Root1 {
+	    public convenience init() {
+	        func __safeDI_t2Builder(t1: S8533113_T1) -> S8533113_T2 {
+	            func __safeDI_t5Builder() -> S8533113_T5 {
+	                func __safeDI_t4Builder() -> S8533113_T4 {
+	                    func __safeDI_anyT1Builder() -> S8533113_T1 {
+	                        let anyT5Builder = ErasedInstantiator<(), S8533113_AnyT5> {
+	                            S8533113_AnyT5(__safeDI_t5Builder())
+	                        }
+	                        return S8533113_T1(anyT5Builder: anyT5Builder, t1: nil)
+	                    }
+	                    let anyT1Builder = ErasedInstantiator<(), S8533113_AnyT1> {
+	                        S8533113_AnyT1(__safeDI_anyT1Builder())
+	                    }
+	                    return S8533113_T4(anyT1Builder: anyT1Builder, t1: t1)
+	                }
+	                let t4Builder = Instantiator<S8533113_T4>(__safeDI_t4Builder)
+	                let t5Builder = Instantiator<S8533113_T5>(__safeDI_t5Builder)
+	                return S8533113_T5(t4Builder: t4Builder, t5Builder: t5Builder)
+	            }
+	            let t5Builder = Instantiator<S8533113_T5>(__safeDI_t5Builder)
+	            return S8533113_T2(t1: t1, t5Builder: t5Builder)
+	        }
+	        let t2Builder = Instantiator<S8533113_T2> {
+	            __safeDI_t2Builder(t1: $0)
+	        }
+	        self.init(t2Builder: t2Builder)
+	    }
+	}
+	"""
+
+	/// What 2.4.5 generates for the fixture of `generate_passesTheForwardedDeclarationToALoop_whenAMemberReadsItAsAValueBesideANilReceiveOfIt`.
+	private static let release245MemberReadsAValueBesideANilReceiveCode = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
+	extension S8533113_Root1 {
+	    public convenience init() {
+	        func __safeDI_t2Builder(t1: S8533113_T1) -> S8533113_T2 {
+	            func __safeDI_t5Builder() -> S8533113_T5 {
+	                func __safeDI_t4Builder() -> S8533113_T4 {
+	                    func __safeDI_anyT1Builder() -> S8533113_T1 {
+	                        func __safeDI_anyT5Builder() -> S8533113_T5 {
+	                            let t4Builder = Instantiator<S8533113_T4>(__safeDI_t4Builder)
+	                            let t5Builder = Instantiator<S8533113_T5>(__safeDI_t5Builder)
+	                            return S8533113_T5(t4Builder: t4Builder, t5Builder: t5Builder)
+	                        }
+	                        let anyT5Builder = ErasedInstantiator<(), S8533113_AnyT5> {
+	                            S8533113_AnyT5(__safeDI_anyT5Builder())
+	                        }
+	                        return S8533113_T1(anyT5Builder: anyT5Builder, t1: nil)
+	                    }
+	                    let anyT1Builder = ErasedInstantiator<(), S8533113_AnyT1> {
+	                        S8533113_AnyT1(__safeDI_anyT1Builder())
+	                    }
+	                    return S8533113_T4(anyT1Builder: anyT1Builder, t1: t1)
 	                }
 	                let t4Builder = Instantiator<S8533113_T4>(__safeDI_t4Builder)
 	                let t5Builder = Instantiator<S8533113_T5>(__safeDI_t5Builder)

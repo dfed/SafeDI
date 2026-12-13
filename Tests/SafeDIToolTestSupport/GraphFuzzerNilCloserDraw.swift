@@ -57,13 +57,15 @@ import Testing
 ///   drawn. `Forwarder` cannot be built lazily: it forwards `hub` (`instantiableHasForwardedProperty`).
 /// - `Reader`'s builder of `Forwarder` erased: an erased builder of a type that forwards a value takes it as the erased
 ///   instantiator's argument, the same call as the plain one, and erasure is drawn on the five other builders.
-/// - A `Sendable` builder in a loop whose types are not `Sendable`, or a plain one beside `Sendable` ones: a `Sendable`
-///   type cannot hold a builder that is not `Sendable`, and a `Sendable` builder needs a `Sendable` type, so the compiler
-///   rejects the mix; both whole forms are drawn.
+/// - A plain builder in a `Sendable` type: a `Sendable` type cannot hold a builder that is not `Sendable` (a Swift error,
+///   not a SafeDI input). A `Sendable` builder in a plain type compiles but is not drawn: the closer filter reads labels,
+///   value reads and look-ups, never a builder's `Sendable` mark, and both whole forms are drawn.
 /// - The loop split across the two modules: its types refer to each other, so they share a module; `Root` in the other
 ///   module, or beside them, is drawn.
-/// - `Optional<Reader>`, a typealias, a nested or a module-qualified name, or any other spelling of the received type: the
-///   tool rejects it ("Did you mean …?"), as 2.4.5 does; a closure, tuple or generic type is not a type SafeDI builds.
+/// - `Optional<Reader>`, a typealias, a nested or a module-qualified name, `(any P)?`, a generic, closure or tuple type, or
+///   any other spelling of the received type: `Optional<Reader>` received only if available is a macro error; every other
+///   spelling is still a receive only if available that nothing declares, so it reads `nil` as the drawn `Reader?` does,
+///   and the closer filter decides by the label and whether its read is a value, never by the received type.
 /// - `Forwarder`'s forwarded `hub` as `Hub?` and as `any Hubbing` is drawn beside the plain `Hub`. In a wrapper
 ///   (`Instantiator<Hub>`): a builder forwarded under the label `hub` is one more declaration of `hub` of another type than
 ///   `Reader?`, as the drawn spellings are, and the fix decides by whether the function's read of the label is a value,
@@ -74,8 +76,9 @@ import Testing
 ///   `hub` under another spelling of its type; the closer filter compares no types, so it cannot change the fix.
 /// - Forwarded as another module's type: the loop's types share a module (below), and a forwarded value of a type from a
 ///   module beneath it is a declaration of `hub` of another type than `Reader?`, as drawn; the fix is the same.
-/// - A call inside a fill: fills are a seam's or a mock's (`generateDependencyTree: true`, `mock()`), and the fix is in
-///   the production layout's closers; seams and mocks draw their own shapes.
+/// - A call inside a fill: the shape holds no seam and no `generateMock: .public` type, so no fill exists in it; a fix in a
+///   fill draws the seam or public mock that makes one. A seam's own root is laid out as a production root is, so the
+///   closer filter is the same code there; the seam corpora judge seams' shapes.
 /// - Under an in-between type: `Reader` is drawn beneath `Forwarder`, a type between `Hub` and the read; one more type
 ///   between only adds a step above the closer, which still calls `Reader`'s function beneath the forwarded `hub`.
 /// - A type under two parents: `Reader` is drawn under `Hub` and under `Forwarder`, and `Hub` under `Root`, `Reader` and
@@ -92,6 +95,51 @@ import Testing
 ///   targets a place of its own rather than a variant of the per-type plan: not drawn by this draw, whose loops close on
 ///   `Hub` through `Reader` or `Mate`; it is pinned whole, with its values compared with 2.4.5's, by
 ///   `SafeDIToolLoopCloserNilReadTests`' two 8533113 tests (each failing on d2b465b4d's filter, which lacked that case).
+/// - Forwarded as a generic type (`Box<Hub>`): one more declaration of `hub` of another type than `Reader?`; the closer
+///   filter compares labels, value reads and look-ups, never types, so it reads as the drawn spellings do.
+/// - `Reader`'s receive renamed (`@Received(fulfilledByDependencyNamed: "hub", ofType: …, onlyIfAvailable: true)`): a
+///   rename's fulfilling property counts as a value read (`readsOfBody`, the `.alias` case), so the label is a value read
+///   and the closer hands it on as the line did; the nil-only withholding the fix adds never applies to it.
+/// - The other declaration of `hub` received by a type above `Reader`: a received `hub` resolves to the declaration it
+///   receives, `Root`'s instantiated `hub` (drawn), so the closer's look-up finds that declaration.
+/// - The other declaration of `hub` an alias (a rename declaring `hub` as another type): a statement declaring `hub` of
+///   another type than `Reader?`, as the drawn forwarded and instantiated ones are; the filter never reads its type.
+/// - `Root`'s `Hub` held by a `Sendable`, erased or `Sendable` erased instantiator, or a `Sendable` lazy wrapper: `Root`
+///   builds the loop's entry once, above every closer; a value, a lazy wrapper and a builder are drawn, and erasure and
+///   `Sendable` forms, drawn on the loop's own builders, call the same function.
+/// - A builder edge of the loop by value instead (`Hub`'s of `Reader` or `Mate`, `Reader`'s or `Mate`'s closer,
+///   `Forwarder`'s of `Reader`): the type is then built in its holder's body rather than through a function the closers
+///   share; the fix decides what a closer hands the function it calls, and by-value edges call none; at least one
+///   builder must close the loop, and each builder edge is drawn plain and erased.
+/// - A lazy closer of `Mate` or `Reader`: a lazy wrapper builds one instance through the same function a builder calls,
+///   and the filter does not read the wrapper.
+/// - `Reader`'s received `hub` held in a wrapper (`Instantiator<Reader>?`, erased, `Sendable`): still a receive only if
+///   available that nothing declares, so it reads `nil` as drawn; the filter never reads the received type.
+/// - The read outside a cycle: the fix changes only what a loop's closer hands the function it calls; a read that no
+///   closer reaches meets none.
+/// - A closer whose target has a place of its own whose look-up finds another declaration than the closer's: pinned by
+///   `SafeDIToolLoopCloserNilReadTests.generate_passesNothingToAnInstantiatorOfAnotherPlace_whenItsCloserSeesAnotherDeclarationOfTheLabelThanItsPlace`
+///   (whole output and values against 2.4.5).
+/// - A closer whose call names no variant (`targetVariant == nil`): this draw's loops close on variants; it is pinned by
+///   `SafeDIToolLoopCloserNilReadTests`' 8533113 tests, whose closers name none.
+/// - A label read both as `nil` and as a value in one function: drawn (a temporary print in `readsOfBody` showed a
+///   function reading `hub` both ways in each of the re-finding seeds 1, 9 and 11), and pinned by
+///   `SafeDIToolLoopCloserNilReadTests.generate_passesTheForwardedDeclarationToALoop_whenAMemberReadsItAsAValueBesideANilReceiveOfIt`.
+/// - A value read propagated from a callee: from a built child, pinned by that same test; a called function's reads
+///   (`.function`) are added by the same `addReads(of:)` with the same `valueReads`, so the built child settles it.
+/// - A cycle argument whose source is `nil`: listed as a read that is not a value, as a construction read of `nil` is
+///   (drawn); the graphs found making one (the 11106722 family) are refused by the line and by this head alike.
+/// - Renaming labels and types: `valueReads` is read only for membership, and the order of reads still comes from the
+///   ordered list (`readsOfBody`), so no name or order reaches the output through it.
+/// - Two runs of the tool: the same; nothing the fix adds is a `Set` or `Dictionary` order that reaches output.
+/// - The oracle's branches this draw's graphs never reach (`.rejected`, a failed batch compiled graph by graph, a fixture
+///   that does not compile on its own, a compile check that cannot run, a warning among several graphs, the comparator's
+///   compile and probe stages, and its infrastructure errors): the oracle is the template's, unchanged but for its name;
+///   the shared oracle's tests judge them, in the template's `SafeDIToolGraphFuzzerTemplateDrawTests`
+///   (`outcomes_reject_whenALeafSpellsARequiredReceiveOtherThanItsDeclaration`,
+///   `outcomes_sayGeneratedCodeDoesNotCompile_whenTheGeneratedCodeIsBroken`,
+///   `outcomes_sayGeneratedCodeDrawsWarning_whenTheGeneratedCodeDropsAnAny`, `outcomes_sayNoProbes_whenAGraphHasNoProbe`,
+///   `outcomes_sayValuesWereNotJudged_whenCompileVerificationIsDisabled`) and `DifferentialValueComparatorTests`.
 /// - Mocks: the shape is production's and the fix is in the production layout; a mock tree refuses a read of `nil` below
 ///   a declaration of another type of its label ("is hidden in chain"), as 2.4.5 does.
 ///
