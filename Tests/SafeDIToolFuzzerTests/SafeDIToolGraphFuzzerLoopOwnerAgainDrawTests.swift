@@ -68,6 +68,28 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 		}
 		for integration in MultiModuleIntegration.allCases {
 			#expect(draws.contains { $0.integration == integration }, "integration \(integration)")
+			// Each position across the boundary under each integration, and each fix's shape under each.
+			for loopInFeatureModule in [false, true] {
+				#expect(draws.contains { $0.integration == integration && $0.loopInFeatureModule == loopInFeatureModule }, "integration \(integration) feature module \(loopInFeatureModule)")
+			}
+			for valueSource in GraphFuzzerLoopOwnerAgainDraw.ValueSource.allCases {
+				#expect(draws.contains { $0.integration == integration && $0.valueSource == valueSource }, "integration \(integration) value \(valueSource)")
+			}
+		}
+		// `Root` holds `Owner` in each of the template's seven wrappers, and `Member` holds the `Owner` it builds again in an
+		// instantiator, the erased one and the lazy wrapper, and the loop's own builders are instantiators or erased ones, each in
+		// the `Sendable` half and the other.
+		for wrapper in GraphFuzzerTemplateDraw.Wrapper.allCases {
+			#expect(draws.contains { $0.rootOwnerWrapper == wrapper }, "root wrapper \(wrapper)")
+		}
+		for wrapper in [GraphFuzzerTemplateDraw.Wrapper.instantiator, .erasedInstantiator, .lazy, .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy] {
+			#expect(draws.contains { $0.memberOwnerWrapper == wrapper }, "member wrapper \(wrapper)")
+		}
+		for wrapper in [GraphFuzzerTemplateDraw.Wrapper.instantiator, .erasedInstantiator, .sendableInstantiator, .sendableErasedInstantiator] {
+			#expect(draws.contains { $0.loopWrapper == wrapper }, "loop wrapper \(wrapper)")
+		}
+		for renamed in [false, true] {
+			#expect(draws.contains { $0.matesValueRenamed == renamed }, "renamed \(renamed)")
 		}
 	}
 
@@ -155,7 +177,7 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 			integration: graph.integration,
 			probePaths: graph.probePaths.map { GraphFuzzerTemplateDraw.ProbePath(name: $0.name, expression: $0.expression, expected: "a read the draw never makes") },
 		)])
-		#expect(outcomes == [.readsOtherValues(causeLine: "S4_Root againOwner againMateBuilder againValue: reads String \"node1.againValue\" where the draw reads a read the draw never makes")])
+		#expect(outcomes == [.readsOtherValues(causeLine: "S4_Root againOwner againMateBuilder renamedAgainValue: reads String \"node1.againValue\" where the draw reads a read the draw never makes")])
 	}
 
 	/// A graph with no probe is not judged, while the graphs beside it in the same batch are: one graph's missing probes
@@ -226,7 +248,9 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func probePaths_expectTheDeclarationAboveTheBuildersDeclarer_whereTheSharedProbesExpectTheReceiversOwn() async throws {
-		let draw = GraphFuzzerLoopOwnerAgainDraw.draw(seed: 0)
+		// Seed 0's draw with every wrapper plain, which is the graph release 2.4.5's code below was written for.
+		let drawn = GraphFuzzerLoopOwnerAgainDraw.draw(seed: 0)
+		let draw = GraphFuzzerLoopOwnerAgainDraw.Draw(seed: drawn.seed, valueSource: drawn.valueSource, ownerReceivesValue: drawn.ownerReceivesValue, isSendable: drawn.isSendable, rootReversed: drawn.rootReversed, ownerReversed: drawn.ownerReversed, memberReversed: drawn.memberReversed, mateReversed: drawn.mateReversed, loopInFeatureModule: drawn.loopInFeatureModule, integration: drawn.integration, rootOwnerWrapper: .value, memberOwnerWrapper: .instantiator, matesValueRenamed: false, loopWrapper: .instantiator, receivesOnlyIfAvailable: false)
 		let name = "S0_Root againOwner againMemberBuilder againMateBuilder againValue"
 		let expression = "{ () -> String in let node0 = S0_Root(); let node1 = node0.againOwner; let node2 = node1.againMemberBuilder.instantiate(); let node3 = node2.againMateBuilder.instantiate(); let read = node3.againValue; return read === node2.againValue ? \"node2.againValue\" : read === node0.againValue ? \"node0.againValue\" : \"other\" }()"
 		let drawsProbe = try GraphFuzzerLoopOwnerAgainDraw.probePaths(of: draw).first { $0.name == name }
@@ -829,7 +853,7 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins").
 	private static let judgedSeedFloor = 10
 	/// The seeds whose generated code does not compile with D-1's fix reverted, and passes with it.
-	private static let dOneReFindingSeeds: [UInt64] = [0]
+	private static let dOneReFindingSeeds: [UInt64] = [0, 5, 14]
 	/// The seeds that read another owner's value with row213-production's fix reverted, and pass with it.
-	private static let rowTwoThirteenReFindingSeeds: [UInt64] = [4]
+	private static let rowTwoThirteenReFindingSeeds: [UInt64] = [4, 13, 19]
 }
