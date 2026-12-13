@@ -144,6 +144,17 @@ struct SafeDIToolGraphFuzzerNilCloserDrawTests {
 		}
 	}
 
+	/// The probe tells `Forwarder`'s read of the `Hub` it is handed apart from `Root`'s: a `Forwarder` handed `Root`'s
+	/// `hub` instead of the second `Hub` reads `o` where the draw reads `f`.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_readOtherValues_whenTheForwarderIsHandedAnotherHub() async throws {
+		let outcomes = try await GraphFuzzerNilCloserOracle.outcomes(of: [GraphFuzzerNilCloserDraw.draw(seed: Self.reFindingSeeds[0])]) { draw in
+			GraphFuzzerNilCloserDraw.probePaths(of: draw).map { GraphFuzzerNilCloserDraw.ProbePath(name: $0.name, expression: $0.expression.replacingOccurrences(of: "forwarderBuilder.instantiate(forwarded)", with: "forwarderBuilder.instantiate(hub)"), expected: $0.expected) }
+		}
+		#expect(outcomes == [.readsOtherValues(causeLine: "Root reader hub: reads String \"nnnnno\" where the draw reads nnnnnf")])
+	}
+
 	/// A graph with no probe is not judged: it does not pass and does not count toward the judged floor, and the graphs
 	/// beside it are judged as usual.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))

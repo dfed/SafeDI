@@ -325,7 +325,8 @@ enum GraphFuzzerNilCloserDraw {
 			"let root = \(prefix)Root()",
 			"let hub = \(hub)",
 			"let reader = \(reader(of: "hub"))",
-			// Another `Hub` than `Root`'s, so that `Forwarder`'s read of the one it is handed is told apart.
+			// Another `Hub` than `Root`'s, so that `Forwarder`'s read of the one it is handed is told apart: a `Forwarder` handed
+			// `Root`'s `hub` instead reads `o`, which `outcomes_readOtherValues_whenTheForwarderIsHandedAnotherHub` shows.
 			"let forwarded = \(built("reader", by: draw.readerCloserWrapper, of: "Hub", label: "hub"))",
 			"let forwarder = reader.forwarderBuilder.instantiate(forwarded)",
 			"let readerBelowForwarder = \(built("forwarder", by: draw.forwarderReaderWrapper, of: "Reader", label: "reader"))",
@@ -363,7 +364,9 @@ enum GraphFuzzerNilCloserDraw {
 /// The judge of a graph of `GraphFuzzerNilCloserDraw`, built from the shared oracles alone. The tool generates each module
 /// as Bazel does (`.moduleInfo`); the shared compile check (`verifyModulesCompile`) compiles each module with its
 /// generated code, with `-package-name`, `ExistentialAny` enabled and the verifier's warning filter, so that generated
-/// code that does not compile, or draws a warning its fixture does not, fails the graph; and the shared value comparator
+/// code that does not compile, or draws a warning its fixture does not, fails the graph
+/// (`outcomes_sayGeneratedCodeDoesNotCompile_whenTheGeneratedCodeIsBroken` and
+/// `outcomes_sayGeneratedCodeDrawsWarning_whenTheGeneratedCodeDropsAnAny` show each); and the shared value comparator
 /// (`DifferentialValueOracle.compare(graphs:)`) runs every probe of every graph that compiled in one batch, each a pair of
 /// the probe and the `String` the draw says it reads, so that a batch costs one compile of each module and one link.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
