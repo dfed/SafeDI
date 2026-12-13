@@ -69,16 +69,19 @@ extension TypeKeyLayout {
 		let classCount = membersByClass.count
 		// A call that hands a `Sendable` wrapper the function it closes on makes that function `@Sendable` too, as the tree's
 		// closer does (`ScopeGenerator.buildsInSendableFunction`): the wrapper takes only a `@Sendable` function. Read at the
-		// class's call sites, which the fixed point below reads too.
+		// class's call sites, which the fixed point below reads too; each call site is read at most once.
+		var callSitesRead = 0
 		isDecorated = membersByClass.indices.map { owner in
 			owner != 0 && (
 				membersByClass[owner].contains { bodies[$0].record?.isSendable == true || bodies[$0].callingFunction?.isSendable == true }
 					|| callSitesByClass[owner].contains { site in
+						callSitesRead += 1
 						guard case let .closer(record, _) = statements(ofClass: site.owner)[site.index] else { return false }
 						return record.property.propertyType.isSendable
 					}
 			)
 		}
+		GenerationWork.record(callSitesRead, by: .findingSendableCloserCallSites)
 		// A function a `@Sendable` function declared beneath it calls is captured by that function, so it is `@Sendable` too.
 		var changed = true
 		while changed {

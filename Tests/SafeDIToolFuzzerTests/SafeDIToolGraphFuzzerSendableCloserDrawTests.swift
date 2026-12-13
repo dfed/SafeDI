@@ -23,39 +23,41 @@ import SafeDICore
 import Testing
 @testable import SafeDIToolTestSupport
 
-/// The base corpus's draw of a `Sendable` wrapper that closes a cycle on a function the root also calls plainly
-/// (`addingSendableWrapperClosingCycleOnPlainFunction`). The function the wrapper is handed, and every function it calls,
-/// is `@Sendable`, as 2.4.5 declares them; a plain one does not compile. The corpora draw no `SendableCloserRoot`
-/// (`drawsSendableWrapperClosingCycleOnPlainFunction`), so these tests switch the draw on.
+/// The draw of a `Sendable` wrapper that closes a cycle on a function the root also calls plainly
+/// (`GraphFuzzerSendableCloserDraw`). The function the wrapper is handed, and every function it calls, is `@Sendable`, as
+/// 2.4.5 declares them; a plain one does not compile.
 struct SafeDIToolGraphFuzzerSendableCloserDrawTests {
+	/// The seeds the draw's tests read, numbered by the draw alone.
+	static let seedCount: UInt64 = 128
+
 	@Test
-	func baseCorpus_drawsSendableWrapperClosingCycleOnPlainFunction_inPinnedNumberOfGraphs() {
-		// The draw is deterministic, so a change in its share is a reviewed diff.
-		var drawnSeeds = [UInt64]()
-		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
-			let fixture = GraphFuzzerGenerator.$drawsSendableWrapperClosingCycleOnPlainFunction.withValueInItsOwnFrame(true) {
-				GraphFuzzerGenerator.fixture(forSeed: seed)
-			}
-			guard Self.declaresSendableCloserRoot(fixture) else { continue }
-			drawnSeeds.append(seed)
-		}
-		#expect(drawnSeeds.count == 127)
+	func draw_drawsEachChoiceInPinnedNumberOfGraphs_whenSeedsAreTheDrawsOwn() {
+		// The draw is deterministic, so a change in how often it draws each choice is a reviewed diff.
+		let draws = (0..<Self.seedCount).map(GraphFuzzerSendableCloserDraw.draw(forSeed:))
+		let counts = [
+			draws.count { $0.rootBuildsScreenFirst },
+			draws.count { $0.screenReceivesModel },
+			draws.count { $0.closingWrapper == "SendableLazilyInstantiated" },
+			draws.count { $0.closingLabel == "model" },
+			draws.count { $0.panelBuildsModelAgain },
+			Set(draws.map { [$0.rootBuildsScreenFirst, $0.screenReceivesModel, $0.closingWrapper == "SendableLazilyInstantiated", $0.closingLabel == "model", $0.panelBuildsModelAgain] }).count,
+		]
+		#expect(counts == [58, 64, 64, 59, 73, 31])
 	}
 
 	@Test
-	func baseCorpus_acceptsSendableCloserRootInAtLeastTenDrawnGraphs_whenSendableWrapperClosesCycleOnPlainFunction() async {
-		// The floor beside the pin: the tool generates `SendableCloserRoot`'s tree in at least ten of the graphs that draw
-		// it, so the draw keeps standing in for its unit tests.
+	func generate_acceptsRootInAtLeastTenDrawnGraphs_whenSendableWrapperClosesCycleOnPlainFunction() async {
+		// The floor beside the pin: the tool generates the root's tree in at least ten of the draw's graphs, so the draw
+		// keeps standing in for its unit tests. A graph whose `Screen` receives `model` beneath a `Panel` that declares
+		// `model: SendableInstantiator<Model>` hides the received label, which the tool reports, as it does elsewhere.
 		var accepted = 0
-		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
-			let fixture = GraphFuzzerGenerator.$drawsSendableWrapperClosingCycleOnPlainFunction.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
-			guard Self.declaresSendableCloserRoot(fixture) else { continue }
+		for seed in 0..<Self.seedCount {
 			var filesToDelete = [URL]()
 			defer { for file in filesToDelete {
 				try? FileManager.default.removeItem(at: file)
 			} }
-			guard let output = try? await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.files(of: fixture), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true),
-			      output.generatedFiles?[Self.sendableCloserRootFileName(fixture)] != nil
+			guard let output = try? await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.files(ofSeed: seed), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true),
+			      output.generatedFiles?["F000+SafeDI.swift"] != nil
 			else { continue }
 			accepted += 1
 			guard accepted < 10 else { break }
@@ -63,38 +65,25 @@ struct SafeDIToolGraphFuzzerSendableCloserDrawTests {
 		#expect(accepted >= 10)
 	}
 
-	@Test(arguments: [UInt64(195), 198, 251, 273, 346, 587, 735, 840])
-	func generate_acceptsSendableCloserRootAndCompiles_whenSendableWrapperClosesCycleOnPlainFunction(seed: UInt64) async throws {
-		// The tool lays `SendableCloserRoot`'s tree out and every generated file compiles. A function the wrapper is handed
-		// that is declared plainly fails to compile: "converting non-Sendable function value to '@Sendable () -> …'".
-		let fixture = GraphFuzzerGenerator.$drawsSendableWrapperClosingCycleOnPlainFunction.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
-		#expect(Self.declaresSendableCloserRoot(fixture))
+	@Test(arguments: [UInt64(5), 18, 28, 31, 33, 40, 45, 59, 63, 65, 67, 73, 82, 90, 107, 110, 112, 116, 117])
+	func generate_acceptsRootAndCompiles_whenSendableWrapperClosesCycleOnPlainFunction(seed: UInt64) async throws {
+		// The tool lays the root's tree out and every generated file compiles. Each seed is one of the draw's graphs whose
+		// root function the wrapper is handed fails to compile when it is declared plainly: "converting non-Sendable
+		// function value to '@Sendable () -> …'".
 		var filesToDelete = [URL]()
 		defer { for file in filesToDelete {
 			try? FileManager.default.removeItem(at: file)
 		} }
-		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.files(of: fixture), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		#expect(output.generatedFiles?[Self.sendableCloserRootFileName(fixture)] != nil)
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.files(ofSeed: seed), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles?["F000+SafeDI.swift"] != nil)
 	}
 
-	/// The fixture's files, named `F<index>.swift`.
-	private static func files(of fixture: GraphFuzzerFixture) -> [String: String] {
+	/// The files of `seed`'s graph, named `F<index>.swift`; the root's file is `F000.swift`.
+	private static func files(ofSeed seed: UInt64) -> [String: String] {
 		var files = [String: String]()
-		for (index, content) in fixture.swiftFileContent.enumerated() {
+		for (index, content) in GraphFuzzerSendableCloserDraw.fixture(forSeed: seed).swiftFileContent.enumerated() {
 			files[String(format: "F%03d.swift", index)] = content
 		}
 		return files
-	}
-
-	/// The name of the dependency tree file the tool writes for the file of the fixture that declares `SendableCloserRoot`.
-	private static func sendableCloserRootFileName(_ fixture: GraphFuzzerFixture) -> String {
-		let index = fixture.swiftFileContent.firstIndex { declaresSendableCloserRoot(GraphFuzzerFixture(seed: fixture.seed, swiftFileContent: [$0])) } ?? -1
-		return String(format: "F%03d+SafeDI.swift", index)
-	}
-
-	/// Whether the fixture declares `SendableCloserRoot`, the draw's root.
-	private static func declaresSendableCloserRoot(_ fixture: GraphFuzzerFixture) -> Bool {
-		let name = "\(fixture.typeNamePrefix)SendableCloserRoot"
-		return GraphFuzzerSeamDependencyDraw.declaredTypeNames(in: fixture.swiftFileContent.joined(separator: "\n"), prefix: name) == [name]
 	}
 }

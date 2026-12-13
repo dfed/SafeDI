@@ -2701,10 +2701,6 @@ enum GraphFuzzerGenerator {
 	/// corpora, whose graphs drew no such mock until a call beside a cycle passed the mock root's value where its caller
 	/// declares the label in another form; on in the draw's own rolls, which generate and compile the mocks.
 	@TaskLocal static var drawsCallerDeclaringLabelInAnotherFormBesideCycle = false
-	/// Whether a graph may gain `SendableCloserRoot`'s tree (`addingSendableWrapperClosingCycleOnPlainFunction`). Off in the
-	/// corpora, whose graphs drew no such root until the function a `Sendable` wrapper closes a cycle on was declared
-	/// `@Sendable`; on in the draw's own rolls, which generate and compile its tree.
-	@TaskLocal static var drawsSendableWrapperClosingCycleOnPlainFunction = false
 
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
@@ -3218,7 +3214,6 @@ enum GraphFuzzerGenerator {
 			renameNilRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.renameNilRandomSeedMask)
 			mockCycleApartRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.mockCycleApartRandomSeedMask)
 			anotherFormBesideCycleRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.anotherFormBesideCycleRandomSeedMask)
-			sendableCloserRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sendableCloserRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3355,8 +3350,6 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingMockCycleAnsweringLabelApart(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingCallerDeclaringLabelInAnotherFormBesideCycle(to: finalDeclarations)
-			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
-			finalDeclarations = addingSendableWrapperClosingCycleOnPlainFunction(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3962,9 +3955,6 @@ enum GraphFuzzerGenerator {
 		private var mockCycleApartRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingCallerDeclaringLabelInAnotherFormBesideCycle`'s choices.
 		private var anotherFormBesideCycleRandom: GraphFuzzerRandomNumberGenerator
-		/// Draws only `addingSendableWrapperClosingCycleOnPlainFunction`'s choices: whether a graph gains `SendableCloserRoot`'s
-		/// tree, and every shape of it.
-		private var sendableCloserRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -10629,45 +10619,6 @@ enum GraphFuzzerGenerator {
 
 		/// "RenamNil" in ASCII.
 		private static let renameNilRandomSeedMask: UInt64 = 0x52656E616D4E696C
-
-		// MARK: A Sendable wrapper that closes a cycle on a function the root calls plainly
-
-		/// The base corpus's draw of a cycle a `Sendable` wrapper closes on a function the root also calls outside every
-		/// `@Sendable` function. `SendableCloserRoot` (`isRoot: true`) builds `SendableCloserModel` by value and
-		/// `SendableCloserScreen` through an `Instantiator`; `SendableCloserModel` builds `SendableCloserScreen` through an
-		/// `Instantiator`; `SendableCloserScreen` may receive `sendableCloserModel` only if available and builds
-		/// `SendableCloserPanel` through an `Instantiator`; `SendableCloserPanel` declares `sendableCloserModel` as a
-		/// `SendableLazilyInstantiated` or a `SendableInstantiator`, which closes the cycle on the root's function that builds
-		/// the model, and may build `SendableCloserModel` again through an `Instantiator`. The wrapper takes only a `@Sendable`
-		/// function, so that function, and every function it calls, is `@Sendable`, as 2.4.5 declares them; declared plainly,
-		/// the tree does not compile.
-		/// `sendableCloserRandom` draws only for this pass, after every other, and only in the base corpus.
-		private mutating func addingSendableWrapperClosingCycleOnPlainFunction(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
-			guard features.isEmpty, sendability == .mixed, sendableCloserRandom.percentChance(10), GraphFuzzerGenerator.drawsSendableWrapperClosingCycleOnPlainFunction else { return declarations }
-			var declarations = declarations
-			func name(_ suffix: String) -> String {
-				"\(prefix)SendableCloser\(suffix)"
-			}
-			func append(_ suffix: String, arguments: [String] = [], _ properties: [PropertyDeclaration]) {
-				declarations.append(TypeDeclaration(name: name(suffix), instantiableArguments: arguments, properties: properties, declaresHelperTypes: false, additionalConformances: ["@unchecked Sendable"]))
-			}
-			append("Root", arguments: ["isRoot: true"], [
-				PropertyDeclaration(attribute: "@Instantiated", label: "sendableCloserModel", type: name("Model")),
-				PropertyDeclaration(attribute: "@Instantiated", label: "sendableCloserScreenBuilder", type: "Instantiator<\(name("Screen"))>"),
-			])
-			let receivesModel = sendableCloserRandom.percentChance(50)
-			append("Screen", (receivesModel ? [PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "sendableCloserModel", type: "\(name("Model"))?")] : []) + [
-				PropertyDeclaration(attribute: "@Instantiated", label: "sendableCloserPanelBuilder", type: "Instantiator<\(name("Panel"))>"),
-			])
-			let wrapper = sendableCloserRandom.percentChance(50) ? "SendableLazilyInstantiated" : "SendableInstantiator"
-			let buildsModelAgain = sendableCloserRandom.percentChance(50)
-			append("Panel", [PropertyDeclaration(attribute: "@Instantiated", label: "sendableCloserModel", type: "\(wrapper)<\(name("Model"))>")] + (buildsModelAgain ? [PropertyDeclaration(attribute: "@Instantiated", label: "sendableCloserModelBuilder", type: "Instantiator<\(name("Model"))>")] : []))
-			append("Model", [PropertyDeclaration(attribute: "@Instantiated", label: "sendableCloserScreenBuilder", type: "Instantiator<\(name("Screen"))>")])
-			return declarations
-		}
-
-		/// "SClosers" in ASCII.
-		private static let sendableCloserRandomSeedMask: UInt64 = 0x53436C6F73657273
 
 		// MARK: A mock's cycle whose members' calls answer a label apart
 
