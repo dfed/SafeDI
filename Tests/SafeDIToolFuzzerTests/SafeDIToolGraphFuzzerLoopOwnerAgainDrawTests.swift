@@ -91,6 +91,15 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 		for renamed in [false, true] {
 			#expect(draws.contains { $0.matesValueRenamed == renamed }, "renamed \(renamed)")
 		}
+		// `againValue` declared only if available, as `Value?`, in each fix's shape, its receivers required (the supported
+		// optional receive, renamed and not) and only if available.
+		for valueSource in GraphFuzzerLoopOwnerAgainDraw.ValueSource.allCases {
+			for receivesOnlyIfAvailable in [false, true] {
+				#expect(draws.contains { $0.valueSource == valueSource && $0.valueDeclaredOnlyIfAvailable && $0.receivesOnlyIfAvailable == receivesOnlyIfAvailable }, "value \(valueSource) declared only if available, received only if available \(receivesOnlyIfAvailable)")
+			}
+		}
+		#expect(draws.contains { $0.valueDeclaredOnlyIfAvailable && !$0.receivesOnlyIfAvailable && $0.matesValueRenamed })
+		#expect(draws.contains { !$0.valueDeclaredOnlyIfAvailable })
 	}
 
 	@Test
@@ -126,12 +135,20 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 		}
 	}
 
-	/// A draw whose oracle judges nothing fails here. It reads the same batch as the test above, compiled once.
+	/// A draw whose oracle judges nothing fails here, and so does one that judges too few graphs of either fix's shape. It
+	/// reads the same batch as the test above, compiled once.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_judgeAtLeastTheFloor_inTheFloorsSeeds() async throws {
-		let judgedCount = try await Self.floorOutcomes.value.count(where: \.isJudged)
+		let outcomes = try await Self.floorOutcomes.value
+		try #require(outcomes.count == Int(Self.floorSeedCount))
+		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerLoopOwnerAgainDraw.draw(seed:))
+		let judgedCount = outcomes.count(where: \.isJudged)
+		let dOneJudgedCount = zip(draws, outcomes).count(where: { $0.0.isDOneShape && $0.1.isJudged })
+		let rowTwoThirteenJudgedCount = zip(draws, outcomes).count(where: { $0.0.isRowTwoThirteenShape && $0.1.isJudged })
 		#expect(judgedCount >= Self.judgedSeedFloor, "\(judgedCount) of \(Self.floorSeedCount) judged")
+		#expect(dOneJudgedCount >= Self.judgedSeedFloor, "\(dOneJudgedCount) of D-1's shape judged")
+		#expect(rowTwoThirteenJudgedCount >= Self.judgedSeedFloor, "\(rowTwoThirteenJudgedCount) of row213-production's shape judged")
 	}
 
 	/// The floor's seeds judged in one batch, shared by the tests that read them.
@@ -250,7 +267,7 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 	func probePaths_expectTheDeclarationAboveTheBuildersDeclarer_whereTheSharedProbesExpectTheReceiversOwn() async throws {
 		// Seed 0's draw with every wrapper plain, which is the graph release 2.4.5's code below was written for.
 		let drawn = GraphFuzzerLoopOwnerAgainDraw.draw(seed: 0)
-		let draw = GraphFuzzerLoopOwnerAgainDraw.Draw(seed: drawn.seed, valueSource: drawn.valueSource, ownerReceivesValue: drawn.ownerReceivesValue, isSendable: drawn.isSendable, rootReversed: drawn.rootReversed, ownerReversed: drawn.ownerReversed, memberReversed: drawn.memberReversed, mateReversed: drawn.mateReversed, loopInFeatureModule: drawn.loopInFeatureModule, integration: drawn.integration, rootOwnerWrapper: .value, memberOwnerWrapper: .instantiator, matesValueRenamed: false, loopWrapper: .instantiator, receivesOnlyIfAvailable: false)
+		let draw = GraphFuzzerLoopOwnerAgainDraw.Draw(seed: drawn.seed, valueSource: drawn.valueSource, ownerReceivesValue: drawn.ownerReceivesValue, isSendable: drawn.isSendable, rootReversed: drawn.rootReversed, ownerReversed: drawn.ownerReversed, memberReversed: drawn.memberReversed, mateReversed: drawn.mateReversed, loopInFeatureModule: drawn.loopInFeatureModule, integration: drawn.integration, rootOwnerWrapper: .value, memberOwnerWrapper: .instantiator, matesValueRenamed: false, loopWrapper: .instantiator, receivesOnlyIfAvailable: false, valueDeclaredOnlyIfAvailable: false)
 		let name = "S0_Root againOwner againMemberBuilder againMateBuilder againValue"
 		let expression = "{ () -> String in let node0 = S0_Root(); let node1 = node0.againOwner; let node2 = node1.againMemberBuilder.instantiate(); let node3 = node2.againMateBuilder.instantiate(); let read = node3.againValue; return read === node2.againValue ? \"node2.againValue\" : read === node0.againValue ? \"node0.againValue\" : \"other\" }()"
 		let drawsProbe = try GraphFuzzerLoopOwnerAgainDraw.probePaths(of: draw).first { $0.name == name }
@@ -850,7 +867,8 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 	private static let floorSeedCount: UInt64 = 50
 	/// Half of the 50 of the 50 the tool accepts today.
 	private static let acceptedSeedFloor = 25
-	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins").
+	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins"), overall and
+	/// in each fix's shape.
 	private static let judgedSeedFloor = 10
 	/// The seeds whose generated code does not compile with D-1's fix reverted, and passes with it.
 	private static let dOneReFindingSeeds: [UInt64] = [0, 5, 14]
