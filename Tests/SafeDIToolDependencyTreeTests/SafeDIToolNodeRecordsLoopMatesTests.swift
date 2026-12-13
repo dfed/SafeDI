@@ -744,9 +744,120 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		""")
 	}
 
+	@Test(arguments: [MultiModuleIntegration.moduleInfo, .swiftPackagePlugin])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRefusedRootBodyAgain_whenRootBuildersShareOneLoopFunctionOfTypesDeclaredInAnotherModule(integration: MultiModuleIntegration) async throws {
+		// The loop's types are declared in `Loop`; `Root`, in `App`, holds two builders of `T5x1`, whose bodies share one
+		// function. The function's read of `t3Alias` from inside `T6x1` resolves otherwise at the loop sibling `T4x1`, so
+		// `App`'s root is laid out again, nested, as it is where every type is in one module.
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let output = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.loopInAnotherModule, integration: integration, filesToDelete: &filesToDelete)
+		}
+		continuation.finish()
+		var layouts = 0
+		for await work in stream where work.step == .layingOutRootBodyNested {
+			layouts += work.elementCount
+		}
+		#expect(layouts == 1)
+		// Both builders call one function, `__safeDI_t1Builder1`, as in one module.
+		let rootText = generatedFileHeader + """
+		#if canImport(Loop)
+		import Loop
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_t1Builder1(t3: T3x1) -> T5x1 {
+		            func __safeDI_t4Builder(t3: T3x1) -> T4x1 {
+		                let t6Builder = Instantiator<T6x1> {
+		                    __safeDI_t6Builder(t5: $0)
+		                }
+		                let t3Alias: T3x1 = t3 // Declared as T4x1.t3Alias
+		                return T4x1(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
+		            }
+		            let t4Builder = Instantiator<T4x1> {
+		                __safeDI_t4Builder(t3: $0)
+		            }
+		            func __safeDI_t6Builder(t5: T5x1?) -> T6x1 {
+		                let t4Builder = Instantiator<T4x1> {
+		                    __safeDI_t4Builder(t3: $0)
+		                }
+		                func __safeDI_t3Builder() -> T3x1 {
+		                    T3x1()
+		                }
+		                let t3Builder = Instantiator<T3x1>(__safeDI_t3Builder)
+		                let t3Alias: T3x1? = t3 // Declared as T6x1.t3Alias
+		                return T6x1(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
+		            }
+		            let t6Builder = Instantiator<T6x1> {
+		                __safeDI_t6Builder(t5: $0)
+		            }
+		            return T5x1(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
+		        }
+		        let t1Builder1 = Instantiator<T5x1> {
+		            __safeDI_t1Builder1(t3: $0)
+		        }
+		        let t5Builder1 = Instantiator<T5x1> {
+		            __safeDI_t1Builder1(t3: $0)
+		        }
+		        self.init(t1Builder1: t1Builder1, t5Builder1: t5Builder1)
+		    }
+		}
+		"""
+		#expect(output.modules["App"]?.generatedFiles == [integration == .moduleInfo ? "App.swift" : "Root+SafeDI.swift": rootText])
+		#expect(output.modules["Loop"]?.generatedFiles == (integration == .moduleInfo ? ["Loop.swift": generatedFileHeader] : [:]))
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// Row 190's shape with the loop's types in `Loop` and `Root`, holding two builders of `T5x1`, in `App`.
+	private static let loopInAnotherModule = [
+		ModuleFixture(name: "Loop", packageName: "pkg", swiftFileContentByFilePath: ["Loop.swift": """
+		@Instantiable
+		public final class T3x1: Instantiable {
+		    public init() {}
+		}
+
+		@Instantiable
+		public final class T5x1: Instantiable {
+		    public init(t3: T3x1, t4Builder: Instantiator<T4x1>, t6Builder: Instantiator<T6x1>, t5: T4x1?) { self.t3 = t3; self.t4Builder = t4Builder; self.t6Builder = t6Builder; self.t5 = t5 }
+		    @Received(onlyIfAvailable: true) public let t5: T4x1?
+		    @Forwarded public let t3: T3x1
+		    @Instantiated public let t4Builder: Instantiator<T4x1>
+		    @Instantiated public let t6Builder: Instantiator<T6x1>
+		}
+
+		@Instantiable
+		public final class T4x1: Instantiable {
+		    public init(t3: T3x1, t3Alias: T3x1, t6Builder: Instantiator<T6x1>?) { self.t3 = t3; self.t3Alias = t3Alias; self.t6Builder = t6Builder }
+		    @Received(fulfilledByDependencyNamed: "t3", ofType: T3x1.self) public let t3Alias: T3x1
+		    @Forwarded public let t3: T3x1
+		    @Received(onlyIfAvailable: true) public let t6Builder: Instantiator<T6x1>?
+		}
+
+		@Instantiable
+		public final class T6x1: Instantiable {
+		    public init(t5: T5x1?, t3Builder: Instantiator<T3x1>, t3Alias: T3x1?, t4Builder: Instantiator<T4x1>) { self.t5 = t5; self.t3Builder = t3Builder; self.t3Alias = t3Alias; self.t4Builder = t4Builder }
+		    @Forwarded public let t5: T5x1?
+		    @Instantiated public let t3Builder: Instantiator<T3x1>
+		    @Received(fulfilledByDependencyNamed: "t3", ofType: T3x1.self, onlyIfAvailable: true) public let t3Alias: T3x1?
+		    @Received public let t4Builder: Instantiator<T4x1>
+		}
+		"""]),
+		ModuleFixture(name: "App", packageName: "pkg", swiftFileContentByFilePath: ["Root.swift": """
+		import Loop
+
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+		    public init(t1Builder1: Instantiator<T5x1>, t5Builder1: Instantiator<T5x1>) { self.t1Builder1 = t1Builder1; self.t5Builder1 = t5Builder1 }
+		    @Instantiated public let t1Builder1: Instantiator<T5x1>
+		    @Instantiated public let t5Builder1: Instantiator<T5x1>
+		}
+		"""], dependencies: ["Loop"]),
+	]
 
 	/// Generates a `Root` holding `pairCount` copies of `builderSharedByTwoRootBuildersFixture`'s shape, each with a loop of
 	/// its own, beside `Other`, whose first layout reads every value where the path key does. Returns how many times a root
