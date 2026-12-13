@@ -1611,14 +1611,28 @@ struct NodeRecords: Sendable {
 			}
 		}
 		try indexCycleVariants()
+		// The facts' parameters of each variant (`TypeFactsWorld.parameters(of:arrivals:in:)`), each asked once: a function
+		// built two ways takes them (`twoWaysParametersBeforeCallers(of:)`), and the crossing below and each caller built
+		// around a `@Sendable` builder read the same.
+		var factsParametersByVariant = [[TypeFactsParameter]?](repeating: nil, count: world.variantCount)
+		func factsParameters(of variant: VariantID, in cycleFacts: TypeFactsCycleFacts) -> [TypeFactsParameter] {
+			if let parameters = factsParametersByVariant[Int(variant)] {
+				return parameters
+			} else {
+				let parameters = world.parameters(of: variant, arrivals: arrivals(), in: cycleFacts)
+				factsParametersByVariant[Int(variant)] = parameters
+				return parameters
+			}
+		}
 		// Whether a lazy wrapper that is not `Sendable` crosses into a `@Sendable` function of a world built two ways: a member
 		// built in one takes a wrapper whose instance its tree reads (`crossesIntoSendableFunction(_:)`). Only such a world's
 		// functions take that wrapper's value (`valueForm(of:)`); every other world's take what the plan keeps. Asked once the
-		// cycle's variants are indexed.
+		// cycle's variants are indexed, of the parameters each member's function takes anyway (`factsParameters(of:in:)`), so
+		// it adds no pass of its own over the world's types.
 		let worldCrossesIntoSendableFunction = isBuiltTwoWays && world.cycleFacts.map { cycleFacts in
 			cycleVariants.contains { variant in
 				Self.buildsInSendableFunction(world.declaration(of: variant), in: world)
-					&& world.parameters(of: variant, arrivals: arrivals(), in: cycleFacts).contains(where: Self.crossesIntoSendableFunction)
+					&& factsParameters(of: variant, in: cycleFacts).contains(where: Self.crossesIntoSendableFunction)
 			}
 		} ?? false
 		// Each place, made after the places its body holds.
@@ -2616,7 +2630,7 @@ struct NodeRecords: Sendable {
 		func twoWaysParametersBeforeCallers(of variant: VariantID) -> [TypeFactsParameter] {
 			GenerationWork.record(world.reads(of: world.declaration(of: variant)).count, by: .foldingTwoWaysParameters)
 			var parameters = world.cycleFacts.map { cycleFacts -> [TypeFactsParameter] in
-				let parameters = world.parameters(of: variant, arrivals: arrivals(), in: cycleFacts)
+				let parameters = factsParameters(of: variant, in: cycleFacts)
 				guard cycleVariantIndex[Int(variant)] != nil, worldCrossesIntoSendableFunction else { return parameters }
 				return takingValuesHandedIntoSendableBuilders(Self.buildsInSendableFunction(world.declaration(of: variant), in: world) ? parameters.map(Self.valueForm(of:)) : parameters, by: variant, in: cycleFacts)
 			} ?? []
@@ -2708,11 +2722,17 @@ struct NodeRecords: Sendable {
 		func takingValuesHandedIntoSendableBuilders(_ parameters: [TypeFactsParameter], by member: VariantID, in cycleFacts: TypeFactsCycleFacts) -> [TypeFactsParameter] {
 			let declared = Set(Self.labelsDeclared(by: world.declaration(of: member), in: world))
 			var parameters = parameters
+			// Each parameter's position by its label, kept as parameters are added, so each label is found in one step.
+			var indexByLabel = [String: Int]()
+			for (index, parameter) in parameters.enumerated() where indexByLabel[parameter.property.label] == nil {
+				indexByLabel[parameter.property.label] = index
+			}
 			for case let .place(callee) in entries[Int(member)] where cycleVariantIndex[Int(callee)] != nil && Self.buildsInSendableFunction(world.declaration(of: callee), in: world) {
-				for parameter in world.parameters(of: callee, arrivals: arrivals(), in: cycleFacts) where Self.crossesIntoSendableFunction(parameter) && !declared.contains(parameter.property.label) {
-					if let index = parameters.firstIndex(where: { $0.property.label == parameter.property.label }) {
+				for parameter in factsParameters(of: callee, in: cycleFacts) where Self.crossesIntoSendableFunction(parameter) && !declared.contains(parameter.property.label) {
+					if let index = indexByLabel[parameter.property.label] {
 						parameters[index] = Self.valueForm(of: parameters[index])
 					} else {
+						indexByLabel[parameter.property.label] = parameters.count
 						parameters.append(Self.valueForm(of: parameter))
 					}
 				}

@@ -632,6 +632,8 @@ A `LazilyInstantiated` whose instance may be `nil`, such as `LazilyInstantiated<
 
 Receiving the instance creates it. If a type created together with the declaring type receives the instance, the instance is created at once, not lazily, and SafeDI warns at the `LazilyInstantiated` declaration. To keep it lazy, receive the instance only in types created later, typically by an [`Instantiator`](#instantiator), as `ExportView` is above.
 
+One case creates the instance early without that warning: a `LazilyInstantiated` that a dependency cycle builds again, whose instance a type built by a `SendableInstantiator` or `SendableErasedInstantiator` receives. A `@Sendable` builder cannot capture the wrapper, which is not `Sendable`, so the builder is handed the instance, which is created when the type that holds the builder is created. Declare the dependency as a [`SendableLazilyInstantiated`](#sendable-wrappers) to keep it lazy.
+
 A `LazilyInstantiated` property accepts the same `fulfilledByType` and `erasedToConcreteExistential` parameters as any other `@Instantiated` property:
 
 ```swift

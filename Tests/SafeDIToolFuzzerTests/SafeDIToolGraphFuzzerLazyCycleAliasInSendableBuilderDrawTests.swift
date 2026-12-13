@@ -79,19 +79,14 @@ struct SafeDIToolGraphFuzzerLazyCycleAliasInSendableBuilderDrawTests {
 		#expect(acceptedCount >= Self.acceptedSeedFloor, "\(acceptedCount) of \(seeds.count) accepted")
 	}
 
-	@Test
-	func knownIssues_areAmongTheFloorsSeeds_forEveryEntry() {
-		#expect(Self.knownIssues.keys.allSatisfy { $0 < Self.floorSeedCount }, "Every known issue is among the seeds judged")
-	}
-
-	/// Judges every seed of the floor, in one batch of the comparator, so that each failure is a known issue and each known
-	/// issue still fails as it says.
+	/// Judges every seed of the floor, in one batch of the comparator: none fails.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds() async throws {
+	func outcomes_pass_inTheFloorsSeeds() async throws {
 		let outcomes = try await Self.floorOutcomes.value
+		#expect(outcomes.count == Int(Self.floorSeedCount))
 		for (seed, outcome) in zip(UInt64(0)..<Self.floorSeedCount, outcomes) {
-			#expect(outcome == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
+			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
 		}
 	}
 
@@ -598,21 +593,12 @@ struct SafeDIToolGraphFuzzerLazyCycleAliasInSendableBuilderDrawTests {
 
 	"""
 
-	// MARK: Known issues
-
-	/// The seeds that fail today, each with how. Every one is a plain `Instantiator` of the row with mocks generated, which
-	/// the line refuses and 2.4.5 generates and compiles (`Tests/GraphFuzzerFindings.md`, row lz-alias-mock-plain). A fix
-	/// that clears one fails `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix.
-	static let knownIssues: [UInt64: GraphFuzzerLazyCycleAliasInSendableBuilderOracle.Outcome] = Dictionary(uniqueKeysWithValues: [0, 1, 3, 5, 7, 16, 21, 22].map { seed in
-		(UInt64(seed), .rejected(causeLine: "App.swift:12:1: error: SafeDI cannot yet generate code for `S\(seed)_LazyAliasRoot`: mock built after records refused (notLaidOut). Please file an issue with this graph."))
-	})
-
 	// MARK: Private
 
 	/// Enough seeds that the fix's shape is drawn at least `judgedSeedFloor` times (27 times today).
 	private static let floorSeedCount: UInt64 = 40
-	/// Half of the 32 of the 40 the tool accepts today.
-	private static let acceptedSeedFloor = 16
+	/// Half of the 40 the tool accepts today.
+	private static let acceptedSeedFloor = 20
 	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins").
 	private static let judgedSeedFloor = 10
 	/// Ten of the 27 seeds that fail with the fix reverted and pass with it (`outcomes_pass_forTheSeedsThatReFindTheFix`):

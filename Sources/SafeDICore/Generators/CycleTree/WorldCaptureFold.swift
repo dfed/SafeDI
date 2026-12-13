@@ -244,6 +244,10 @@ enum WorldCaptureFold {
 		// mock's world folds into the value form of a wrapper crossing into such a function, below, without a pass of its own
 		// over the world's variants.
 		var callsIntoSendableCycleMember = [Int64]()
+		// Whether the walk meets a member of a cycle again, from a second path: only then are the world's members built two
+		// ways, whose functions alone take a crossing wrapper's value (`NodeRecords`' `worldCrossesIntoSendableFunction`);
+		// a world built one way captures the wrapper, and the fold reports that.
+		var meetsCycleMemberAgain = false
 		if (0..<Int32(world.declarationCount)).contains(where: world.isOnCycle) {
 			// The variant on the walk's stack of each cycle identity (the property and the concrete type built): a call of one
 			// being built calls its function, as today's tree closes the cycle on that place, whichever variant it reaches.
@@ -274,6 +278,8 @@ enum WorldCaptureFold {
 					closedOnVariantByCall[callKey(top.variant, edgeIndex)] = closedOn
 				} else if !isVisited[Int(callee)] {
 					enter(callee)
+				} else if world.isOnCycle(world.declaration(of: callee)) {
+					meetsCycleMemberAgain = true
 				}
 			}
 		}
@@ -331,17 +337,23 @@ enum WorldCaptureFold {
 			// A function built inside a `@Sendable` function takes the value of a lazy wrapper that is not `Sendable`, and so does
 			// each place whose call of it is made inside such a builder, as the records lay them out
 			// (`NodeRecords.crossesIntoSendableFunction(_:)`): each call reads the wrapper's instance, so nothing captures it.
+			// Each variant's parameters' positions by label, made once for a variant a value is folded into and kept as
+			// parameters are added, so each label is found in one step.
+			var indexByLabelByVariant = [VariantID: [String: Int]]()
 			func takingValue(_ parameter: TypeFactsParameter, into variant: VariantID) {
 				let value = NodeRecords.valueForm(of: parameter).property
-				if let index = parameters[Int(variant)].firstIndex(where: { $0.label == value.label }) {
+				var indexByLabel = indexByLabelByVariant[variant] ?? Dictionary(parameters[Int(variant)].enumerated().map { ($0.element.label, $0.offset) }, uniquingKeysWith: { first, _ in first })
+				if let index = indexByLabel[value.label] {
 					parameters[Int(variant)][index] = value
 				} else {
+					indexByLabel[value.label] = parameters[Int(variant)].count
 					parameters[Int(variant)].append(value)
 				}
+				indexByLabelByVariant[variant] = indexByLabel
 			}
 			// In the order of the variants and of each one's calls, which the parameters' order follows.
 			var declaredByVariant = (variant: VariantID(-1), labels: Set<String>())
-			for key in callsIntoSendableCycleMember.sorted() {
+			for key in meetsCycleMemberAgain ? callsIntoSendableCycleMember.sorted() : [] {
 				let variant = VariantID(truncatingIfNeeded: key >> 32)
 				if declaredByVariant.variant != variant {
 					declaredByVariant = (variant, Set(NodeRecords.labelsDeclared(by: world.declaration(of: variant), in: world)))

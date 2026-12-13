@@ -79,6 +79,17 @@ import Testing
 ///   passes it, so the fix never meets it.
 /// - The row as a class: a type a `Sendable` builder builds must be `Sendable`, and the row holds the cell, which holds a
 ///   wrapper that is not, so only an actor fits without `@unchecked Sendable`.
+/// - The store holding the screen by value: the screen's function then already takes the store from the store's own
+///   function before the row's builder hands it on, a path of the records' code apart from the fixed one, which
+///   `generate_passesLazyWrappersInstanceInTreeAndMock_whenStoreBuildsScreenByValueAndRowReadsStoreInsideSendableBuilder`
+///   compares whole; its probe reads the root's store as the drawn holds do.
+/// - Mocks beside a plain `Instantiator` of the row: the root's mock is refused ("mock built after records refused
+///   (notLaidOut)") on the line and with this fix alike, where 2.4.5 compiles it, a cause of its own in the work queue
+///   (`lz-alias-mock-plain`, Tests/GraphFuzzerFindings.md); the plain builder is drawn without mocks, and its mock
+///   joins the draw with that cause's fix.
+/// - The cycle built one way (the root not building the screen): every row is built beneath a store still being built
+///   and reads `nil`, so no function takes the wrapper's value; no synchronous probe reaches such a row, and
+///   `generate_passesNilInTreeAndMock_whenLazyCycleBuiltOneWayReadsWrapperInsideSendableBuilder` compares its code whole.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerLazyCycleAliasInSendableBuilderOracle`): what each row reads follows from the draw alone: the store the
@@ -199,14 +210,22 @@ enum GraphFuzzerLazyCycleAliasInSendableBuilderDraw {
 	static func draw(seed: UInt64) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
 		// The fix's shape, a `Sendable` builder, in two graphs of three.
+		let rootDeclaresScreenFirst = random.percentChance(50)
+		let rowBuilder = random.element(of: RowBuilder.allCases)
+		let screenHold = random.element(of: ScreenHold.allCases)
+		let readSpelling = random.element(of: ReadSpelling.allCases)
+		let rowDeclaresReadFirst = random.percentChance(50)
+		// Mocks beside a plain `Instantiator` of the row are not drawn ("Cells not drawn"); the choice is still taken from the
+		// stream, so every other graph is the one its seed named before.
+		let generatesMocks = random.percentChance(50) && rowBuilder.isSendable
 		return Draw(
 			seed: seed,
-			rootDeclaresScreenFirst: random.percentChance(50),
-			rowBuilder: random.element(of: RowBuilder.allCases),
-			screenHold: random.element(of: ScreenHold.allCases),
-			readSpelling: random.element(of: ReadSpelling.allCases),
-			rowDeclaresReadFirst: random.percentChance(50),
-			generatesMocks: random.percentChance(50),
+			rootDeclaresScreenFirst: rootDeclaresScreenFirst,
+			rowBuilder: rowBuilder,
+			screenHold: screenHold,
+			readSpelling: readSpelling,
+			rowDeclaresReadFirst: rowDeclaresReadFirst,
+			generatesMocks: generatesMocks,
 			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
 		)
 	}

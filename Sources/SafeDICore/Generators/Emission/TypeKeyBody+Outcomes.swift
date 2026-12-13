@@ -153,6 +153,7 @@ extension TypeKeyLayout {
 			}
 		}
 		for owner in membersByClass.indices.dropFirst().sorted(by: { (placementDepth[$0], $0) < (placementDepth[$1], $1) }) where !membersByClass[owner].contains(where: { variantBodies.contains($0) }) {
+			let labelsHandedToSendableCalls = labelsHandedByValueToSendableCalls(inClass: owner)
 			for label in reads[membersByClass[owner][0]] {
 				var values = [PathValue]()
 				for member in membersByClass[owner] {
@@ -174,7 +175,7 @@ extension TypeKeyLayout {
 				// A label a member's function takes by value where the calls pass a lazy wrapper's instance is passed, as today's
 				// function takes it: a capture would read the wrapper itself later, from inside any `@Sendable` function of the
 				// body too.
-				let callsPassInstanceOfWrapper = declarations.first.map { takesInstance(ofWrapperDeclaredAt: $0, as: label, inClass: owner) } ?? false
+				let callsPassInstanceOfWrapper = labelsHandedToSendableCalls.contains(label) && declarations.first.map { declaresNonSendableLazyWrapper(at: $0, as: label) } ?? false
 				let outcome: ReadOutcome = if declarations.allSatisfy({ $0 == .none }) {
 					.none
 				} else if let first = declarations.first,
@@ -195,22 +196,32 @@ extension TypeKeyLayout {
 		}
 	}
 
-	/// Whether a member of `owner` takes `label` as a cycle parameter by value where `declaration` binds a lazy wrapper.
-	func takesInstance(ofWrapperDeclaredAt declaration: TypeDeclaration, as label: String, inClass owner: Int) -> Bool {
-		guard case let .statement(declaringOwner, index) = declaration else { return false }
-		let declared = property(of: statements(ofClass: declaringOwner)[index], label: label)
-		guard declared?.propertyType.isLazilyInstantiated == true, declared?.propertyType.isSendable == false else { return false }
-		return membersByClass[owner].contains { member in
-			bodies[member].cycleParameters.contains { $0.label == label && !$0.asUnwrappedProperty.propertyType.isLazilyInstantiated }
-				&& bodies[member].statements.contains { statement in
-					let (property, cycleArguments): (Property?, [PlaceRead]) = switch statement {
-					case let .built(body): (bodies[body].record?.property, bodies[body].record?.callCycleArguments ?? [])
-					case let .closer(record, _): (record.property, record.cycleArguments)
-					case .inline, .alias, .function: (nil, [])
-					}
-					return property.map { !$0.propertyType.isConstant && $0.propertyType.isSendable } == true && cycleArguments.contains { $0.label == label }
+	/// Whether `declaration` binds `label` as a lazy wrapper that is not `Sendable`.
+	func declaresNonSendableLazyWrapper(at declaration: TypeDeclaration, as label: String) -> Bool {
+		guard case let .statement(declaringOwner, index) = declaration, let declared = property(of: statements(ofClass: declaringOwner)[index], label: label) else { return false }
+		return declared.propertyType.isLazilyInstantiated && !declared.propertyType.isSendable
+	}
+
+	/// The labels a member of `owner` takes as a cycle parameter by value and hands, as a cycle argument, to a call of its
+	/// body that builds a `Sendable` property that is not constant: such a function takes the instance of a lazy wrapper of
+	/// that label (`computeOutcomes`). One pass over each member's parameters and statements, so asking a label is one step.
+	func labelsHandedByValueToSendableCalls(inClass owner: Int) -> Set<String> {
+		var labels = Set<String>()
+		for member in membersByClass[owner] {
+			let takenByValue = Set(bodies[member].cycleParameters.filter { !$0.asUnwrappedProperty.propertyType.isLazilyInstantiated }.map(\.label))
+			for statement in bodies[member].statements {
+				let (property, cycleArguments): (Property?, [PlaceRead]) = switch statement {
+				case let .built(body): (bodies[body].record?.property, bodies[body].record?.callCycleArguments ?? [])
+				case let .closer(record, _): (record.property, record.cycleArguments)
+				case .inline, .alias, .function: (nil, [])
 				}
+				let buildsSendableProperty = property.map { !$0.propertyType.isConstant && $0.propertyType.isSendable } == true
+				for argument in cycleArguments where buildsSendableProperty && takenByValue.contains(argument.label) {
+					labels.insert(argument.label)
+				}
+			}
 		}
+		return labels
 	}
 
 	/// Whether every variant of the per-type plan captures each statement of the root's body it reads without taking it
