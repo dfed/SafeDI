@@ -3740,6 +3740,35 @@ struct SafeDIToolPublicMockEnteredCarriersTests: ~Copyable {
 		#expect(Double(work[16, default: 0]) <= 2.25 * Double(work[8, default: 0]), "\(work)")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsTheLinesForm_whenTheBuilderOfAPlaceReadsASiblingItsTypeDeclaresLater() async {
+		// `Two` declares `b` before `c`, and the builder `b`'s edge binds reads `c`, so the body builds `c` first, and a
+		// configuration lists its fields in the order its body builds them, where 2.4.5 lists `Two`'s as it declares them:
+		// the places carry nothing, and the mock keeps the form it has without carriers, which node records refuse.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Graph.swift"]):45:1: error: SafeDI cannot yet generate code for `Two`: mock built after records refused (notLaidOut). Please file an issue with this graph.
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContentByFilePath: ["Graph.swift": [
+					"import SafeDI",
+					"public final class Engine {}",
+					Self.type(named: "A", attribute: "@Instantiable", properties: [("d", "Instantiator<D>"), ("c", "Instantiator<C>")]),
+					Self.type(named: "B", attribute: "@Instantiable", properties: [("two", "Instantiator<Two>"), ("engine", "Engine")]),
+					Self.type(named: "C", attribute: "@Instantiable", properties: [("c", "Instantiator<C>")]),
+					Self.type(named: "D", attribute: "@Instantiable", properties: [("two", "Instantiator<Two>")]),
+					Self.type(named: "Two", attribute: "@Instantiable(generateMock: .public)", properties: [("b", "Instantiator<B>"), ("c", "Instantiator<C>"), ("a", "Instantiator<A>")]),
+				].joined(separator: "\n\n")],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

@@ -190,6 +190,22 @@ extension NodeRecords {
 		// is known.
 		var unboundCallsByCaller = [VariantID: [VariantID]]()
 		var calls = [(caller: VariantID, callee: VariantID, isBound: Bool)]()
+		// The position of each dependency of a body's type among those it declares, by label: found once per body, the first
+		// time one of its calls binds a builder.
+		var declaredIndexByLabelOfBody = [VariantID: [String: Int]]()
+		func declaredIndexByLabel(ofBody body: VariantID) -> [String: Int] {
+			if let found = declaredIndexByLabelOfBody[body] {
+				return found
+			}
+			let dependencies = world.scope(of: world.declaration(of: body)).instantiable.dependencies
+			GenerationWork.record(dependencies.count, by: .carryingHoleBuildersOnEnteredPlaces)
+			var indexByLabel = [String: Int]()
+			for (index, dependency) in dependencies.enumerated() where indexByLabel[dependency.property.label] == nil {
+				indexByLabel[dependency.property.label] = index
+			}
+			declaredIndexByLabelOfBody[body] = indexByLabel
+			return indexByLabel
+		}
 		for body in 0..<Int32(world.variantCount) {
 			for entry in entries[Int(body)] {
 				guard let index = calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) else { continue }
@@ -205,6 +221,17 @@ extension NodeRecords {
 					continue
 				}
 				guard binding.formsRunAfter == nil, !binding.isLetChild, binding.carrierUse == nil, !binding.isCalledInsideFunction else { return nil }
+				// A binding whose values read a sibling the caller's type declares after the callee has the body build that sibling
+				// first, and a configuration lists its fields in the order its body builds them
+				// (`mockConfigurationChildren(of:in:frontier:)`), where 2.4.5 lists them as the type declares them: such a world
+				// keeps the line's code.
+				let declaredIndexByLabel = declaredIndexByLabel(ofBody: body)
+				if let calleeLabel = world.property(of: declaration)?.label, let calleeIndex = declaredIndexByLabel[calleeLabel] {
+					GenerationWork.record(binding.fields.count, by: .carryingHoleBuildersOnEnteredPlaces)
+					for field in binding.fields where declaredIndexByLabel[field.property.label].map({ $0 > calleeIndex }) ?? false {
+						return nil
+					}
+				}
 				let concreteType = MockCarriedPayloads.concreteType(of: declaration, in: world)
 				guard typeByConcreteType[concreteType].map({ $0 == binding.boundType }) ?? true else { return nil }
 				typeByConcreteType[concreteType] = binding.boundType
