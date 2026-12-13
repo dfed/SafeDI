@@ -205,11 +205,13 @@ extension NodeRecords {
 			}
 			value = .spliced(segments)
 		}
+		let call = SlotEnteringCall(places: held, slot: slot, handed: value, configurationType: configurationType, flags: [])
 		return PassedArgument(
 			parameterName: ReservedName.mockEnteredPlacesParameterName,
 			type: .simple(name: ReservedName.mockEnteredTypeName, generics: [configurationType]),
-			value: .callHanding(ReservedName.mockEnteringFunctionName, of: held, slot: slot, value: value, flags: []),
+			value: call.value,
 			staysOutsideSendableFunctions: true,
+			enteringCall: call,
 		)
 	}
 }
