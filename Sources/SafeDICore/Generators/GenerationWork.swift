@@ -161,6 +161,12 @@ public struct GenerationWork: Sendable {
 		/// at most the view's reads, and a view is recomputed only when a view it calls or closes on changed: the work grows
 		/// with the reads the views settle on, as settling the reads does, never with the places the views stand for.
 		case settlingValueReadsOfViews
+		/// Climbing from a loop closer to the nearest declaration of a label it passes, in the closer filter
+		/// (`TypeKeyLayout.escapingReadsOfBody`): each parent body the climb (`TypeKeyLayout.lookUp(_:inBody:before:countedBy:)`)
+		/// passes, from the closer's body and from the target's own place. A climb stops at the first body whose view resolved
+		/// the label outside it (`outerView`), so it grows with the closers, their labels and the bodies above the loop,
+		/// never with the paths through the loop.
+		case climbingToNearestDeclarations
 		/// Joining, for each type key class, what the functions its function calls capture
 		/// (`TypeKeyLayout.latestCapturesInReach()`): each class, each call between classes of different components, and
 		/// each entry the call joins. Walked from each class that reaches a function a place written as text declares, a

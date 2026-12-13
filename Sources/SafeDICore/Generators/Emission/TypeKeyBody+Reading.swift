@@ -738,9 +738,12 @@ extension TypeKeyLayout {
 	// MARK: The path key's declarations
 
 	/// The nearest declaration of `label` the path key's code sees before the statement at `index` of `body`.
-	func lookUp(_ label: String, inBody body: Int, before index: Int) -> PathValue {
+	/// - Parameter step: The counted step the climb's parent bodies are recorded by, where its caller counts them.
+	func lookUp(_ label: String, inBody body: Int, before index: Int, countedBy step: GenerationWork.Step? = nil) -> PathValue {
 		var body = body
 		var index = index
+		var parentSteps = 0
+		defer { GenerationWork.record(parentSteps, by: step) }
 		while body != 0,
 		      Self.lastPosition(in: bodies[body].positionsByLabel[label], before: index) == nil,
 		      !bodies[body].forwardedLabels.contains(label),
@@ -759,6 +762,7 @@ extension TypeKeyLayout {
 			}
 			index = bodies[body].position
 			body = bodies[body].parent
+			parentSteps += 1
 		}
 		if let position = Self.lastPosition(in: bodies[body].positionsByLabel[label], before: index) {
 			return .statement(body: body, index: position)

@@ -429,8 +429,8 @@ extension TypeKeyLayout {
 				// A declaration of the body's own escapes it nowhere: a closer that builds its own body again (a type's
 				// instantiator of itself) passes the body's own declaration, which the body's reads, made while it is being
 				// built, never read.
-				let value = lookUp(label, inBody: body, before: index)
-				let isPassed = valueReads[target].contains(label) || !variantBodies.contains(target) && lookUp(label, inBody: bodies[target].parent, before: bodies[target].position) == value
+				let value = lookUp(label, inBody: body, before: index, countedBy: .climbingToNearestDeclarations)
+				let isPassed = valueReads[target].contains(label) || !variantBodies.contains(target) && lookUp(label, inBody: bodies[target].parent, before: bodies[target].position, countedBy: .climbingToNearestDeclarations) == value
 				let isDeclaredByBody = if case let .statement(declaringBody, _) = value {
 					declaringBody == body
 				} else {
