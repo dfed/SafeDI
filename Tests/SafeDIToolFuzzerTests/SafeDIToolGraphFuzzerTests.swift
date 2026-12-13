@@ -7551,9 +7551,9 @@ struct SafeDIToolGraphFuzzerTests {
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
 	static let corpusSeedCount = 5_000
 
-	static let corpusFixtureHash: UInt64 = 0x48B1486A620A7EB2
+	static let corpusFixtureHash: UInt64 = 0xD2EAEEB467442AF6
 
-	static let corpusPartitionHash: UInt64 = 0x2E84664FFE3B5DC0
+	static let corpusPartitionHash: UInt64 = 0x5F988E49EC67C5B4
 
 	/// How many of the corpus's graphs the tool accepts, and which ones, as a `GraphFuzzerSeedSetSum`, which
 	/// shards of the corpus can add up.
@@ -7798,10 +7798,10 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// What the base corpus's value oracle compares and skips over the whole corpus (`GraphFuzzerValueOracleCounts`).
 	static let corpusValueOracleCounts = GraphFuzzerValueOracleCounts(
-		rootPairCount: 6_264,
-		rootPairsSum: GraphFuzzerSeedSetSum(value: 0x7532C734252AB32B),
-		mirroredPairCount: 6_987,
-		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0x52A05EC53B58B6BA),
+		rootPairCount: 6_441,
+		rootPairsSum: GraphFuzzerSeedSetSum(value: 0xA1002BC9DE105045),
+		mirroredPairCount: 7_179,
+		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0x6C4077393AA8D662),
 		skipCounts: [
 			.requiredParameter: 1_666,
 			.twoFormsOfOneLabel: 360,
@@ -7810,35 +7810,35 @@ struct SafeDIToolGraphFuzzerTests {
 			.mainActorBuilderDraw: 322,
 		],
 		shapeCounts: [
-			.rootTreePropertyReceivedByTwoOrMoreTypes: 1_851,
-			.rootTreeLabelDeclaredAtTwoDepthsAboveReceiver: 278,
-			.promotedDependencyReceivedByTwoOrMoreTypes: 551,
-			.onlyIfAvailableAliasOfPromotedDependency: 120,
-			.requiredAliasOfPromotedDependency: 387,
+			.rootTreePropertyReceivedByTwoOrMoreTypes: 1_915,
+			.rootTreeLabelDeclaredAtTwoDepthsAboveReceiver: 285,
+			.promotedDependencyReceivedByTwoOrMoreTypes: 565,
+			.onlyIfAvailableAliasOfPromotedDependency: 122,
+			.requiredAliasOfPromotedDependency: 402,
 			.promotedWrapperReceivedInAnotherForm: 66,
 			.instanceOfPromotedWrapperPassedToMockedType: 4,
-			.onlyIfAvailableReceiveInMockedTypesTreeLeftUnbuilt: 1_049,
+			.onlyIfAvailableReceiveInMockedTypesTreeLeftUnbuilt: 1_077,
 		],
-		drawnMocksMatchingOnlyAfterNormalizationCount: 923,
+		drawnMocksMatchingOnlyAfterNormalizationCount: 953,
 		drawnMocksMatchingOnlyAfterMergingHomesCount: 4,
-		mirroredPairsTakingSamplesCount: 947,
-		forwardedPropertiesSampleCount: 2_750,
-		overridePairCount: 8_997,
-		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x7078283BE1D0D210),
+		mirroredPairsTakingSamplesCount: 972,
+		forwardedPropertiesSampleCount: 2_818,
+		overridePairCount: 9_260,
+		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x0E62F19177F82261),
 		overrideFieldKindCounts: [
-			.builder: 5_524,
-			.configuration: 3_473,
+			.builder: 5_689,
+			.configuration: 3_571,
 		],
 		// Not pinned yet: the corpus run that first judges the every-depth override oracle writes these seven.
-		everyDepthOverridePairCount: 7_770,
-		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0xF474EC00A4FE26A4),
-		everyDepthOverrideFieldCount: 27_993,
-		everyDepthOverrideNestedFieldCount: 9_375,
-		everyDepthOverrideInstantiatedFieldCount: 13_037,
-		everyDepthOverrideEveryLapFieldCount: 5_837,
-		everyDepthOverrideLeafPairCount: 4_417,
-		pinnedPlacePairCount: 103,
-		nestedCyclePairCount: 91,
+		everyDepthOverridePairCount: 7_987,
+		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x29339E79F9273573),
+		everyDepthOverrideFieldCount: 28_781,
+		everyDepthOverrideNestedFieldCount: 9_642,
+		everyDepthOverrideInstantiatedFieldCount: 13_435,
+		everyDepthOverrideEveryLapFieldCount: 6_017,
+		everyDepthOverrideLeafPairCount: 4_552,
+		pinnedPlacePairCount: 105,
+		nestedCyclePairCount: 92,
 	)
 
 	/// The seeds of `knownIssues` whose value-oracle fixture is known not to compile.
