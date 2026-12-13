@@ -44,6 +44,11 @@ struct SeamRoot: Sendable {
 		fixed.routeMembersBySite
 	}
 
+	/// Each scope enum's cases by name, by the enum's seam and then its nested type (`SeamHoles.scopeEnumCases(of:)`).
+	var scopeEnumCasesBySeam: [TypeDescription: [TypeDescription: [String: SeamSignature.ScopeEnum.Case]]] {
+		fixed.scopeEnumCasesBySeam
+	}
+
 	/// The comment the generated `public` declarations' file carries, naming the types they name that SafeDI reads
 	/// no declaration of, or `nil` when the run writes none.
 	var unreadTypeComment: UnreadTypeComment?
@@ -79,11 +84,15 @@ struct SeamRoot: Sendable {
 		let signature: SeamSignature
 		let callRoutes: [SeamSignature.CallRoute]
 		let routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]]
+		/// Each scope enum's cases by name, by the enum's seam and then its nested type, found once per seam root, never per
+		/// call that fills a hole (`SeamHoles.scopeEnumCases(of:)`).
+		let scopeEnumCasesBySeam: [TypeDescription: [TypeDescription: [String: SeamSignature.ScopeEnum.Case]]]
 
 		init(signature: SeamSignature, callRoutes: [SeamSignature.CallRoute], routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]]) {
 			self.signature = signature
 			self.callRoutes = callRoutes
 			self.routeMembersBySite = routeMembersBySite
+			scopeEnumCasesBySeam = SeamHoles.scopeEnumCases(of: signature.scopeEnums)
 		}
 	}
 
