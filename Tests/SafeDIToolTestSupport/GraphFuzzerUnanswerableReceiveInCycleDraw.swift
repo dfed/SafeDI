@@ -45,6 +45,9 @@ import Testing
 ///   take none of the caller's answer, and the fix leaves mock worlds alone; the mock of `Root` is not generated here.
 /// - A seam or a fill: a fill's field is a declaration only its own call sees, so its labels are left out of the fix,
 ///   and this shape has no seam.
+/// - A type other than `Root` above the loop declaring `a` (instantiating, forwarding or renaming into it): the line and
+///   this fix still refuse it where 2.4.5 passes `nil`, a cause of its own with its own queue row; a draw of it would only
+///   show the refusal.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerUnanswerableReceiveInCycleOracle`).
