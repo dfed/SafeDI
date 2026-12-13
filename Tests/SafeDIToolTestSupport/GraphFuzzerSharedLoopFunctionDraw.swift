@@ -160,10 +160,12 @@ enum GraphFuzzerSharedLoopFunctionDraw {
 }
 
 /// The judge of a graph of `GraphFuzzerSharedLoopFunctionDraw`: the tool generates the graph, the graph compiles with its
-/// generated code, and every route a probe takes reads the `t3` it should.
+/// generated code, and every route a probe takes reads the `t3` it should. The probes of every graph the tool accepts are
+/// compared in one batch (`DifferentialValueOracle.compare(graphs:)`), each a pair of the probe and the `String` every
+/// route reading the right `t3` gives, so that a batch costs one compile of the module and one link.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum GraphFuzzerSharedLoopFunctionOracle {
-	/// How a graph fared: accepted and judged sound, or the first way it failed.
+	/// How a graph fared: accepted and judged sound, accepted and not judged, or the first way it failed.
 	enum Outcome: Equatable {
 		case passed
 		/// Accepted and generated, but nothing compiled, so no value was judged: compile verification is off.
@@ -185,58 +187,92 @@ enum GraphFuzzerSharedLoopFunctionOracle {
 
 	/// Whether the tool accepts `draw`'s graph, without compiling anything.
 	static func isAccepted(_ draw: GraphFuzzerSharedLoopFunctionDraw.Draw) async throws -> Bool {
+		try await generation(of: draw, editingGeneratedCode: { $0 }).isAccepted
+	}
+
+	/// Judges each of `draws`' graphs, in the order of `draws`. Where compile verification is disabled, a graph the tool
+	/// accepts is `.acceptedNotCompiled`, never `.passed`. `editingGeneratedCode` rewrites each generated file before it is
+	/// compiled, so that a test can show the value check firing on code that reads another value.
+	static func outcomes(of draws: [GraphFuzzerSharedLoopFunctionDraw.Draw], editingGeneratedCode: @escaping @Sendable (String) -> String = { $0 }) async throws -> [Outcome] {
+		let generations = try await GraphFuzzerOracle.valuesInOrder(of: draws, concurrent: ProcessInfo.processInfo.activeProcessorCount) { draw in
+			try await generation(of: draw, editingGeneratedCode: editingGeneratedCode)
+		}
+		var graphs = [DifferentialValueGraph]()
+		for (draw, generation) in zip(draws, generations) {
+			guard case let .accepted(path) = generation else { continue }
+			graphs.append(DifferentialValueGraph(
+				name: "shared loop function seed \(draw.seed)",
+				path: path,
+				probePairs: zip(1...draw.copyCount, GraphFuzzerSharedLoopFunctionDraw.probes(of: draw)).map { copy, probe in
+					DifferentialValueProbePair(name: probe.name, featureExpression: probe.expression, knownRightExpression: "\"\(expectedRoutes(ofCopy: copy, of: draw))\"")
+				},
+			))
+		}
 		var filesToDelete = [URL]()
 		defer { deleting(filesToDelete) }
-		do {
-			_ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: GraphFuzzerSharedLoopFunctionDraw.files(of: draw), filesToDelete: &filesToDelete, skipCompileVerification: true)
-			return true
-		} catch is SafeDIToolTestError {
-			return false
+		let comparisons = try await DifferentialValueOracle.compare(graphs: graphs, filesToDelete: &filesToDelete)
+		var judgedResults = (comparisons ?? []).makeIterator()
+		return try generations.map { generation in
+			switch generation {
+			case let .rejected(causeLine):
+				return .rejected(causeLine: causeLine)
+			case .accepted:
+				// The comparator returns no comparison where compile verification is off.
+				guard let judged = judgedResults.next() else { return .acceptedNotCompiled }
+				return try outcome(of: judged.result)
+			}
 		}
 	}
 
-	/// Judges `draw`'s graph. Where compile verification is disabled, only acceptance is judged, and an accepted graph is
-	/// `.acceptedNotCompiled`, never `.passed`. `editingGeneratedCode` rewrites each generated file before it is compiled,
-	/// so that a test can show the value check firing on code that reads another value.
-	static func outcome(of draw: GraphFuzzerSharedLoopFunctionDraw.Draw, editingGeneratedCode: (String) -> String = { $0 }) async throws -> Outcome {
+	/// What a copy's probe gives where every route reads the `t3` it should: `tttt` for each of `Root`'s builders of it.
+	static func expectedRoutes(ofCopy copy: Int, of draw: GraphFuzzerSharedLoopFunctionDraw.Draw) -> String {
+		draw.builders(ofCopy: copy).map { _ in "tttt" }.joined(separator: " ")
+	}
+
+	/// What the tool made of one graph: the error it reported, or the path of the graph and the code it generated.
+	private enum Generation: Sendable {
+		case rejected(causeLine: String)
+		case accepted(DifferentialValuePath)
+
+		var isAccepted: Bool {
+			switch self {
+			case .rejected:
+				false
+			case .accepted:
+				true
+			}
+		}
+	}
+
+	private static func generation(of draw: GraphFuzzerSharedLoopFunctionDraw.Draw, editingGeneratedCode: (String) -> String) async throws -> Generation {
 		let fixtureFiles = GraphFuzzerSharedLoopFunctionDraw.files(of: draw)
 		var filesToDelete = [URL]()
 		defer { deleting(filesToDelete) }
-		let output: TestOutput
 		do {
-			output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			// The comparator compiles the graph with its generated code, so the tool's own compile check would only repeat it.
+			let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			return .accepted(DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: (output.generatedFiles ?? [:]).mapValues(editingGeneratedCode)))
 		} catch let error as SafeDIToolTestError {
 			return .rejected(causeLine: causeLine(of: "\(error.underlyingError)"))
 		}
-		let description: String?
-		do {
-			description = try await DifferentialValueOracle.describe(
-				DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: (output.generatedFiles ?? [:]).mapValues(editingGeneratedCode)),
-				probes: GraphFuzzerSharedLoopFunctionDraw.probes(of: draw),
-				filesToDelete: &filesToDelete,
-			)
-		} catch let error as DifferentialValueOracleError {
+	}
+
+	/// The outcome of one graph's comparison, whose pairs are each copy's probe beside what every right route gives.
+	private static func outcome(of result: Result<DifferentialValueComparison, DifferentialValueOracleError>) throws -> Outcome {
+		switch result {
+		case let .success(comparison):
+			guard let difference = comparison.differences.first else { return .passed }
+			return .readsOtherValues(causeLine: "\(difference.probe): reads \(difference.feature) where every route reads the right t3: \(difference.knownRight)")
+		case let .failure(error):
 			switch error.stage {
 			case .compilingModule:
 				return .generatedCodeDoesNotCompile(causeLine: causeLine(of: firstErrorLine(of: error.description)))
-			case .locatingBuildArtifacts, .compilingRuntime, .compilingProbes, .runningProbes:
+			case .compilingProbes, .runningProbes:
 				return .probesDoNotRun(causeLine: causeLine(of: firstErrorLine(of: error.description)))
+			case .locatingBuildArtifacts, .compilingRuntime:
+				throw error
 			}
 		}
-		// Nothing is described where compile verification is off.
-		guard let description else { return .acceptedNotCompiled }
-		let expectedDescription = expectedDescription(of: draw)
-		guard description == expectedDescription else {
-			return .readsOtherValues(causeLine: "Expected:\n\(expectedDescription)Described:\n\(description)")
-		}
-		return .passed
-	}
-
-	/// What `describe` prints for `draw`'s probes where every route reads the `t3` it should.
-	static func expectedDescription(of draw: GraphFuzzerSharedLoopFunctionDraw.Draw) -> String {
-		(1...draw.copyCount).map { copy in
-			"probe copy \(copy)\nString \"" + draw.builders(ofCopy: copy).map { _ in "tttt" }.joined(separator: " ") + "\"\n"
-		}.joined()
 	}
 
 	/// The first line of `details`, with every path cut to its file name, so that it names no directory of one run.

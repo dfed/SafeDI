@@ -88,9 +88,7 @@ struct SafeDIToolGraphFuzzerSharedLoopFunctionDrawTests {
 		// Seeds 0 to 9, which hold row 190's seed.
 		let seeds = Array(UInt64(0)..<Self.oracleBatchSize)
 		#expect(seeds.contains(Self.rowOneNinetySeed))
-		let outcomes = try await GraphFuzzerOracle.valuesInOrder(of: seeds, concurrent: ProcessInfo.processInfo.activeProcessorCount) { seed in
-			try await GraphFuzzerSharedLoopFunctionOracle.outcome(of: GraphFuzzerSharedLoopFunctionDraw.draw(seed: seed))
-		}
+		let outcomes = try await GraphFuzzerSharedLoopFunctionOracle.outcomes(of: seeds.map(GraphFuzzerSharedLoopFunctionDraw.draw(seed:)))
 		for (seed, outcome) in zip(seeds, outcomes) {
 			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
 		}
@@ -103,10 +101,10 @@ struct SafeDIToolGraphFuzzerSharedLoopFunctionDrawTests {
 	func outcome_readsOtherValues_whenSharedFunctionsLoopMateReadsAnotherT3() async throws {
 		// Row 190's fixture, with the generated code edited so that `T6x1`, built inside the shared function, reads a fresh
 		// `T3x1` as its `t3Alias` rather than the forwarded one: the three routes through `T6x1` read another value.
-		let outcome = try await GraphFuzzerSharedLoopFunctionOracle.outcome(of: GraphFuzzerSharedLoopFunctionDraw.draw(seed: Self.rowOneNinetySeed)) {
+		let outcomes = try await GraphFuzzerSharedLoopFunctionOracle.outcomes(of: [GraphFuzzerSharedLoopFunctionDraw.draw(seed: Self.rowOneNinetySeed)]) {
 			$0.replacingOccurrences(of: "let t3Alias: T3x1? = t3 // Declared as T6x1.t3Alias", with: "let t3Alias: T3x1? = T3x1() // Declared as T6x1.t3Alias")
 		}
-		#expect(outcome == .readsOtherValues(causeLine: "Expected:\nprobe copy 1\nString \"tttt tttt\"\nDescribed:\nprobe copy 1\nString \"tfff tfff\"\n"))
+		#expect(outcomes == [.readsOtherValues(causeLine: "copy 1: reads String \"tfff tfff\" where every route reads the right t3: String \"tttt tttt\"")])
 	}
 
 	@Test(.enabled(if: SharedLoopFunctionLongRun.current != nil, "Set SAFEDI_SHARED_LOOP_FUNCTION_FROM and SAFEDI_SHARED_LOOP_FUNCTION_COUNT to run"))
@@ -116,9 +114,7 @@ struct SafeDIToolGraphFuzzerSharedLoopFunctionDrawTests {
 		// A run of no seeds judges nothing, so it fails rather than passes.
 		try #require(configuration.count >= 1, "SAFEDI_SHARED_LOOP_FUNCTION_COUNT must be at least 1")
 		let seeds = Array(configuration.from..<(configuration.from + configuration.count))
-		let outcomes = try await GraphFuzzerOracle.valuesInOrder(of: seeds, concurrent: ProcessInfo.processInfo.activeProcessorCount) { seed in
-			try await GraphFuzzerSharedLoopFunctionOracle.outcome(of: GraphFuzzerSharedLoopFunctionDraw.draw(seed: seed))
-		}
+		let outcomes = try await GraphFuzzerSharedLoopFunctionOracle.outcomes(of: seeds.map(GraphFuzzerSharedLoopFunctionDraw.draw(seed:)))
 		for (seed, outcome) in zip(seeds, outcomes) where outcome != .passed {
 			print("shared-loop-function seed \(seed): \(outcome)\n\(GraphFuzzerSharedLoopFunctionDraw.draw(seed: seed))")
 		}
