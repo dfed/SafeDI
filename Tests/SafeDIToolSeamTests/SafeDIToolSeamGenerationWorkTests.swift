@@ -163,7 +163,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// (`generate_foldsTwinsLabelsTakenBetweenLinearlyInWhatEachFamilyDeclares_whenFamiliesDepthOrLabelsGrow`). Reading the
 		// labels a mock's calls answer apart runs only in a mock's world with a cycle built two ways, which no seam shape here
 		// draws: `SafeDIToolLazyCycleNearestDeclarationTests` counts it. Finding a record's receives of its own label runs once per
-		// record of the module, however many paths reach it: `SafeDIToolNodeRecordsCycleTests` counts it.
+		// record of the module, however many paths reach it: `SafeDIToolNodeRecordsCycleTests` counts it. Finding the builders a
+		// cycle's entered places carry runs only in a public mock's world whose cycle has one type that owns a hole, which no seam
+		// shape here draws, and nothing records it before the carriers that follow record it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
@@ -177,6 +179,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.buildingMockWorldsSharedGraph,
 			.buildingMockWorldTopGraphInTask,
 			.buildingTypeFactsGraphs,
+			.carryingHoleBuildersOnEnteredPlaces,
 			.carryingLabelReadsByNameUp,
 			.checkingForwardedPropertiesOfMockTree,
 			.checkingReadsAtEveryMember,
@@ -339,6 +342,35 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			}
 		}
 		#expect(seamSteps.subtracting(countedSteps).isEmpty, "No shape counts work for \(seamSteps.subtracting(countedSteps).map(\.rawValue).sorted())")
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_indexesScopeEnumCasesLinearlyInTheCases_whenSeamBuildsManyTypesThatHoldItsHole() async throws {
+		// Each `C` adds a case to seam `Shell`'s scope enum, on the route to its hole `entry: any Entry`. The cases are indexed
+		// once per seam root, never per call that fills the hole, so doubling the `C`s doubles the indexing work, never more.
+		var work = [Int: Int]()
+		for typeCount in [8, 16] {
+			let modules = [
+				ModuleFixture(name: "Inner", packageName: "Shop", swiftFileContent: [
+					"public protocol Entry {}",
+					seamFixtureType(named: "Shell", isSeam: true, declarations: (1...typeCount).map { "@Instantiated let c\($0): C\($0)" }),
+				] + (1...typeCount).map { seamFixtureType(named: "C\($0)", declarations: ["@Instantiated let entry: any Entry"]) }),
+				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+					SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveEntry", fulfilling: "Entry", declarations: []),
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let shell: Shell"]),
+				].map { "import Inner\n\n" + $0 }, dependencies: ["Inner"]),
+			]
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			for recorded in workTotals.recorded where recorded.step == .indexingScopeEnumCases {
+				work[typeCount, default: 0] += recorded.elementCount
+			}
+		}
+		#expect(work[8, default: 0] >= 8, "\(work)")
+		#expect(Double(work[16, default: 0]) <= 2.25 * Double(work[8, default: 0]), "\(work)")
 	}
 
 	@Test
