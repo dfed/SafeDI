@@ -150,7 +150,7 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 		for rootCount in [4, 8] {
 			try await totals.append(workCounts(of: Self.rootsOpeningScreens(rootCount: rootCount), by: .collectingLabelsReadAsText).reduce(0, +))
 		}
-		#expect(totals == [116, 232])
+		#expect(totals == [112, 224])
 	}
 
 	@Test
@@ -220,7 +220,7 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 		// others: every fourth declares a lazy `leaf` of its own, every fourth after the second a value of it, and the rest
 		// receive it only if available, beside a reader of `service` renamed. Gathering the labels the layout reads as text
 		// visits each class once, and finding the lazy wrapper a variant's calls hold reads each call of the class once per
-		// pass that types it, so both grow with the screens, not with the paths that reach them: 29 and 53 classes and
+		// pass that types it, so both grow with the screens, not with the paths that reach them: 28 and 52 classes and
 		// labels visited, 24 and 48 calls read.
 		var totals = [[Int]]()
 		for screenCount in [8, 16] {
@@ -230,7 +230,7 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 				workCounts(of: fixture, by: .findingLazyWrapperPassed).reduce(0, +),
 			])
 		}
-		#expect(totals == [[29, 24], [53, 48]])
+		#expect(totals == [[28, 24], [52, 48]])
 	}
 
 	@Test
