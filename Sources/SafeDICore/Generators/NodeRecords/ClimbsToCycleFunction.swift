@@ -150,16 +150,15 @@ struct ClimbsToCycleFunction {
 
 		/// Whether one of the spans holds `number`: the last span starting at or before it, the only one that can.
 		func holds(_ number: Int) -> Bool {
+			// The spans starting at or before `number` come first: halve the count of those not yet known to, each step.
 			var low = 0
-			var high = firsts.count
+			var count = firsts.count
 			var steps = 1
-			while low < high {
-				let middle = (low + high) / 2
-				if firsts[middle] <= number {
-					low = middle + 1
-				} else {
-					high = middle
-				}
+			while count > 0 {
+				let half = count / 2
+				let startsAtOrBefore = firsts[low + half] <= number
+				low = startsAtOrBefore ? low + half + 1 : low
+				count = startsAtOrBefore ? count - half - 1 : half
 				steps += 1
 			}
 			GenerationWork.record(steps, by: .climbingToCycleFunctionTakingNone)

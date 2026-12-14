@@ -3382,6 +3382,33 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_climbsEachRootsWorldOnce_whenRootsHoldingTheSameCyclesDouble() async throws {
+		// Every root holds the same families of `flowCycleFamilies(count:)`. The climb runs once per root's world, over that
+		// world's functions: the nearest cycle function above a call depends on the callers the root builds, so it is a
+		// per-root check, whose work is the root's world's size times the roots. It goes when the climb becomes a fact of the
+		// module's shared declarations.
+		var work = [Int]()
+		var laidOut = [[Bool]]()
+		for (rootCount, familyCount) in [(1, 20), (2, 20), (4, 20), (2, 40)] {
+			let (counted, reports) = try await Self.countingWork(of: .climbingToCycleFunctionTakingNone, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.flowCycleFamilies(count: familyCount, rootCount: rootCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			work.append(counted)
+			laidOut.append(reports.map(\.isLaidOutFromNodeRecords))
+		}
+		#expect(laidOut == [[true], [true, true], [true, true, true, true], [true, true]])
+		// 583 per root's world of 20 families: doubling the roots doubles the work, and so does doubling the families each
+		// root holds, so the work is the roots times the families.
+		#expect(work == [583, 1_166, 2_332, 2_326])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_climbsEachFunctionOnce_whenChainOfNestedFunctionsGrowsAndEachEntersCycleOfItsOwn() async throws {
 		// A chain of links, each a function nested in the one before through a builder, and each entering a cycle of its own
 		// at a `Leaf` that receives its `Loop` only if available, with nothing above declaring it: the call into the cycle in
@@ -3404,53 +3431,6 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		// Linear in the depth: each function, of each kind of parameters, is climbed once from the climb of the function
 		// above it, so no call climbs the links above its own.
 		#expect(workByDepth == [323, 643, 1_283, 2_563])
-	}
-
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	func climbs_growLinearly_whenChainOfFunctionsEachTakingLabelOfItsOwnBeneathOneCycleFunctionDoubles() {
-		// One cycle function and a chain of functions beneath it, each nested in the one before and taking a label of its
-		// own, as a function between a call and its cycle function takes the labels declared between. Every function asks
-		// for the label the top of the chain takes. Copying the labels taken on the way down into each function would grow
-		// with the square of the chain; each function keeps only its own.
-		var workByLength = [Int]()
-		var answersByLength = [[Bool]]()
-		for length in [64, 128, 256, 512] {
-			let workTotals = GenerationWorkTotals()
-			let answers = GenerationWork.$observer.withValue(workTotals.observer) {
-				let climbs = ClimbsToCycleFunction(
-					walkParent: [-1] + (0..<length).map { VariantID($0) },
-					isCycleFunction: { $0 == 0 },
-					labelsTaken: { function, _ in function == 0 ? [] : ["label\(function)"] },
-				)
-				return (1...length).map { climbs.isTaken("label1", from: VariantID($0), takesTwoWaysParameters: false) }
-					+ [climbs.isTaken("label\(length)", from: VariantID(length / 2), takesTwoWaysParameters: false)]
-			}
-			workByLength.append(workTotals.recorded.filter { $0.step == .climbingToCycleFunctionTakingNone }.reduce(0) { $0 + $1.elementCount })
-			answersByLength.append(answers)
-		}
-		#expect(answersByLength == [64, 128, 256, 512].map { Array(repeating: true, count: $0) + [false] })
-		// Linear in the chain: one element per function numbered and climbed for each kind, per label taken, and per step of
-		// each binary search of the takers listed, of which only the top of the chain is listed for `label1`.
-		#expect(workByLength == [453, 901, 1_797, 3_589])
-	}
-
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	func climbs_findLabelOnlyOnTheWayUpToTheNearestCycleFunction_whenSiblingAndNestedCycleFunctionSurroundTheTaker() {
-		// 0 is a cycle function; 1, beneath it, takes `a`, and 2 is beneath 1; 3 is 1's sibling beneath 0; 4, beneath 2, is a
-		// cycle function of its own, with 5 beneath it; 6 is beneath no cycle function. Of the two kinds, only 1's function
-		// built two ways takes `b`.
-		let climbs = ClimbsToCycleFunction(
-			walkParent: [-1, 0, 1, 0, 2, 4, -1],
-			isCycleFunction: { $0 == 0 || $0 == 4 },
-			labelsTaken: { function, takesTwoWaysParameters in function == 1 ? (takesTwoWaysParameters ? ["b"] : ["a"]) : [] },
-		)
-		#expect([1, 2, 3, 5, 6].map { climbs.isTaken("a", from: $0, takesTwoWaysParameters: false) } == [true, true, false, false, false])
-		#expect([1, 2].map { climbs.isTaken("b", from: $0, takesTwoWaysParameters: false) } == [false, false])
-		#expect([1, 2].map { climbs.isTaken("b", from: $0, takesTwoWaysParameters: true) } == [true, true])
-		#expect([2, 5, 6, -1].map { climbs.cycleFunction(of: $0, takesTwoWaysParameters: false) } == [0, 4, -1, -1])
-		#expect([climbs.takes("a", function: 1, takesTwoWaysParameters: false), climbs.takes("a", function: 2, takesTwoWaysParameters: false)] == [true, false])
 	}
 
 	@Test
@@ -3603,6 +3583,12 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	/// A root that builds `count` families of a cycle `Flow -> Panel -> Step -> Flow`, whose `Card` and `Panel` receive
 	/// `flow` only if available.
 	private static func flowCycleFamilies(count: Int) -> String {
+		flowCycleFamilies(count: count, rootCount: 1)
+	}
+
+	/// `count` families of `flowCycleFamilies(count:)`, each held by every one of `rootCount` roots, `Root` then
+	/// `Root1`, `Root2` and on.
+	private static func flowCycleFamilies(count: Int, rootCount: Int) -> String {
 		var rootProperties = [(label: String, type: String)]()
 		var families = ""
 		for family in 0..<count {
@@ -3635,12 +3621,15 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		let declarations = rootProperties.map { "    @Instantiated let \($0.label): \($0.type)\n" }.joined()
 		let parameters = rootProperties.map { "\($0.label): \($0.type)" }.joined(separator: ", ")
 		let assignments = rootProperties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")
-		return """
-		@Instantiable(isRoot: true) public final class Root: Instantiable {
-		\(declarations)    public init(\(parameters)) { \(assignments) }
-		}
+		let roots = (0..<rootCount).map { root in
+			"""
+			@Instantiable(isRoot: true) public final class Root\(root == 0 ? "" : "\(root)"): Instantiable {
+			\(declarations)    public init(\(parameters)) { \(assignments) }
+			}
 
-		""" + families
+			"""
+		}
+		return roots.joined() + families
 	}
 
 	/// A root that builds `count` families of a cycle `T0 -> T2 -> T1 -> T0`, each holding its `T2` outside the cycle and

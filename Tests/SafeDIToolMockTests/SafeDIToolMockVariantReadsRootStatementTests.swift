@@ -47,62 +47,73 @@ struct SafeDIToolMockVariantReadsRootStatementTests: ~Copyable {
 	/// `Home`'s `detail` beneath `panel`, which the `Card` built there reads from the mock's body.
 	@Test
 	mutating func mock_readsMocksOwnDeclaration_whenVariantBuiltBeneathRootChildTakesNoParameterOfLabel() async throws {
-		let output = try await executeSafeDIToolTest(
-			swiftFileContent: [
-				"""
-				@Instantiable(isRoot: true, generateMock: true)
-				public final class Home: Instantiable, @unchecked Sendable {
-				    public init(detail: SendableLazilyInstantiated<Detail>, panel: Panel) {
-				        self.detail = detail
-				        self.panel = panel
-				    }
-				    @Instantiated public let detail: SendableLazilyInstantiated<Detail>
-				    @Instantiated public let panel: Panel
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Badge: Instantiable, @unchecked Sendable {
-				    public init(detailIfBuilt: Detail?) {
-				        self.detailIfBuilt = detailIfBuilt
-				    }
-				    @Received(fulfilledByDependencyNamed: "detail", ofType: Detail.self, onlyIfAvailable: true) public let detailIfBuilt: Detail?
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Panel: Instantiable, @unchecked Sendable {
-				    public init(card: Card) {
-				        self.card = card
-				    }
-				    @Instantiated public let card: Card
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Card: Instantiable, @unchecked Sendable {
-				    public init(badge: Badge, detailBuilder: SendableInstantiator<Detail>) {
-				        self.badge = badge
-				        self.detailBuilder = detailBuilder
-				    }
-				    @Instantiated public let badge: Badge
-				    @Instantiated public let detailBuilder: SendableInstantiator<Detail>
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Detail: Instantiable, @unchecked Sendable {
-				    public init(panelBuilder: Instantiator<Panel>) {
-				        self.panelBuilder = panelBuilder
-				    }
-				    @Instantiated public let panelBuilder: Instantiator<Panel>
-				}
-				""",
-			],
-			buildSwiftOutputDirectory: true,
-			filesToDelete: &filesToDelete,
-		)
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true, generateMock: true)
+					public final class Home: Instantiable, @unchecked Sendable {
+					    public init(detail: SendableLazilyInstantiated<Detail>, panel: Panel) {
+					        self.detail = detail
+					        self.panel = panel
+					    }
+					    @Instantiated public let detail: SendableLazilyInstantiated<Detail>
+					    @Instantiated public let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Badge: Instantiable, @unchecked Sendable {
+					    public init(detailIfBuilt: Detail?) {
+					        self.detailIfBuilt = detailIfBuilt
+					    }
+					    @Received(fulfilledByDependencyNamed: "detail", ofType: Detail.self, onlyIfAvailable: true) public let detailIfBuilt: Detail?
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Panel: Instantiable, @unchecked Sendable {
+					    public init(card: Card) {
+					        self.card = card
+					    }
+					    @Instantiated public let card: Card
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Card: Instantiable, @unchecked Sendable {
+					    public init(badge: Badge, detailBuilder: SendableInstantiator<Detail>) {
+					        self.badge = badge
+					        self.detailBuilder = detailBuilder
+					    }
+					    @Instantiated public let badge: Badge
+					    @Instantiated public let detailBuilder: SendableInstantiator<Detail>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Detail: Instantiable, @unchecked Sendable {
+					    public init(panelBuilder: Instantiator<Panel>) {
+					        self.panelBuilder = panelBuilder
+					    }
+					    @Instantiated public let panelBuilder: Instantiator<Panel>
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		continuation.finish()
+		var mockRootsLaidOutFromRecords = [String: Bool]()
+		for await report in stream where report.isMockRoot {
+			mockRootsLaidOutFromRecords[report.root] = report.isLaidOutFromNodeRecords
+		}
 
+		// The records lay out `Home`'s mock: with the look-up of a variant that takes no parameter of the label reverted, they
+		// refuse it, and the mock's tree, which writes the same text, builds it instead.
+		#expect(mockRootsLaidOutFromRecords["Home"] == true)
 		#expect(output.mockFiles["Home+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Home {
