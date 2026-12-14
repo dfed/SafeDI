@@ -3358,12 +3358,33 @@ struct NodeRecords: Sendable {
 			if let foldedLabelsCycleMembersReadOptionally {
 				return foldedLabelsCycleMembersReadOptionally
 			}
+			// A label counts only where the world declares it in a form some read of it only if available reads, as a receive is
+			// matched by label and form everywhere else (`CycleParameter.forms(providedBy:)`).
+			var formsDeclared = Set<Property>()
+			var formsReadOnlyIfAvailableByLabel = [String: Set<Property>]()
+			for declaration in 0..<Int32(world.declarationCount) {
+				for dependency in world.scope(of: declaration).instantiable.dependencies {
+					GenerationWork.record(1, by: .seedingOnlyIfAvailableLoopParameters)
+					switch dependency.source {
+					case .instantiated, .forwarded:
+						formsDeclared.formUnion(CycleParameter.forms(providedBy: dependency.property))
+					case let .received(onlyIfAvailable):
+						if onlyIfAvailable {
+							formsReadOnlyIfAvailableByLabel[dependency.property.label, default: []].formUnion(dependency.property.formsReadByOnlyIfAvailableReceive)
+						}
+					case let .aliased(fulfillingProperty, _, onlyIfAvailable):
+						if onlyIfAvailable {
+							formsReadOnlyIfAvailableByLabel[fulfillingProperty.label, default: []].formUnion(fulfillingProperty.formsReadByOnlyIfAvailableReceive)
+						}
+					}
+				}
+			}
 			var labels = [DeclarationID: Set<WorldLabelID>]()
 			for declaration in 0..<Int32(world.declarationCount) where world.isOnCycle(declaration) {
 				for read in world.reads(of: declaration) {
 					GenerationWork.record(1, by: .seedingOnlyIfAvailableLoopParameters)
 					let read = world.read(read)
-					if read.channel != .value, read.channel != .alias {
+					if read.channel != .value, read.channel != .alias, formsReadOnlyIfAvailableByLabel[world.text(ofLabel: read.label)]?.isDisjoint(with: formsDeclared) == false {
 						labels[declaration, default: []].insert(read.label)
 					}
 				}

@@ -373,7 +373,8 @@ struct SafeDIToolOnlyIfAvailableLoopParameterTests: ~Copyable {
 
 	@Test
 	mutating func generate_passesLoopParameterToReceive_whenLoopDeclaresLabelOnlyBeneathItsEntry() async throws {
-		// The loop above, where `RenamedReader` receives `leaf` only if available under its own label: it reads the loop's `leaf`.
+		// The loop above, where `RenamedReader` receives `leaf` only if available under its own label: it reads the loop's `leaf`,
+		// which the loop's function takes as `Opener`'s lazy wrapper, as every member here only reads it only if available.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
@@ -433,7 +434,7 @@ struct SafeDIToolOnlyIfAvailableLoopParameterTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_hub(leaf: Leaf?) -> Hub {
+			        func __safeDI_hub(leaf: LazilyInstantiated<Leaf>?) -> Hub {
 			            let readerBuilder = Instantiator<Reader> {
 			                __safeDI_readerBuilder(leaf: leaf)
 			            }
@@ -443,27 +444,27 @@ struct SafeDIToolOnlyIfAvailableLoopParameterTests: ~Copyable {
 			            }
 			            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder, renamedReaderBuilder: renamedReaderBuilder)
 			        }
-			        func __safeDI_readerBuilder(leaf: Leaf?) -> Reader {
+			        func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf>?) -> Reader {
 			            let openerBuilder = Instantiator<Opener>(__safeDI_openerBuilder)
-			            return Reader(openerBuilder: openerBuilder, leaf: leaf)
+			            return Reader(openerBuilder: openerBuilder, leaf: leaf?.instance)
 			        }
 			        func __safeDI_openerBuilder() -> Opener {
 			            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
-			            let hub: Hub = __safeDI_hub(leaf: leaf.instance)
+			            let hub: Hub = __safeDI_hub(leaf: leaf)
 			            return Opener(hub: hub, leaf: leaf)
 			        }
 			        func __safeDI_providerBuilder() -> Provider {
 			            let leaf: Leaf? = Leaf()
 			            let readerBuilder = Instantiator<Reader> {
-			                __safeDI_readerBuilder(leaf: leaf)
+			                __safeDI_readerBuilder(leaf: leaf.map { value in LazilyInstantiated<Leaf>({ value }) })
 			            }
 			            return Provider(readerBuilder: readerBuilder, leaf: leaf)
 			        }
 			        func __safeDI_leaf() -> Leaf {
 			            Leaf()
 			        }
-			        func __safeDI_renamedReaderBuilder(leaf: Leaf?) -> RenamedReader {
-			            RenamedReader(leaf: leaf)
+			        func __safeDI_renamedReaderBuilder(leaf: LazilyInstantiated<Leaf>?) -> RenamedReader {
+			            RenamedReader(leaf: leaf?.instance)
 			        }
 			        let hub: Hub = __safeDI_hub(leaf: nil)
 			        let hubBuilder = Instantiator<Hub> {
@@ -609,14 +610,14 @@ struct SafeDIToolOnlyIfAvailableLoopParameterTests: ~Copyable {
 	}
 
 	@Test(arguments: [
-		LoopGrowth(memberCount: 2, labelCount: 1, expectedSeeding: 12, expectedVisits: 9),
-		LoopGrowth(memberCount: 4, labelCount: 1, expectedSeeding: 22, expectedVisits: 13),
-		LoopGrowth(memberCount: 8, labelCount: 1, expectedSeeding: 42, expectedVisits: 21),
-		LoopGrowth(memberCount: 16, labelCount: 1, expectedSeeding: 82, expectedVisits: 37),
-		LoopGrowth(memberCount: 2, labelCount: 2, expectedSeeding: 19, expectedVisits: 11),
-		LoopGrowth(memberCount: 2, labelCount: 4, expectedSeeding: 33, expectedVisits: 15),
-		LoopGrowth(memberCount: 2, labelCount: 8, expectedSeeding: 61, expectedVisits: 23),
-		LoopGrowth(memberCount: 2, labelCount: 16, expectedSeeding: 117, expectedVisits: 39),
+		LoopGrowth(memberCount: 2, labelCount: 1, expectedSeeding: 28, expectedVisits: 9),
+		LoopGrowth(memberCount: 4, labelCount: 1, expectedSeeding: 42, expectedVisits: 13),
+		LoopGrowth(memberCount: 8, labelCount: 1, expectedSeeding: 70, expectedVisits: 21),
+		LoopGrowth(memberCount: 16, labelCount: 1, expectedSeeding: 126, expectedVisits: 37),
+		LoopGrowth(memberCount: 2, labelCount: 2, expectedSeeding: 39, expectedVisits: 11),
+		LoopGrowth(memberCount: 2, labelCount: 4, expectedSeeding: 61, expectedVisits: 15),
+		LoopGrowth(memberCount: 2, labelCount: 8, expectedSeeding: 105, expectedVisits: 23),
+		LoopGrowth(memberCount: 2, labelCount: 16, expectedSeeding: 193, expectedVisits: 39),
 	])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_seedsLoopParametersLinearly_whenLoopMembersOrLabelsDouble(growth: LoopGrowth) async throws {
@@ -638,8 +639,9 @@ struct SafeDIToolOnlyIfAvailableLoopParameterTests: ~Copyable {
 		for step in workTotals.recorded where step.step == .foldingOnlyIfAvailableCallContexts {
 			visits += step.elementCount
 		}
-		// Linear in the members (5 per member, plus 2) and in the labels (7 per label, plus 5): each clean member's reads are
-		// counted once, with the labels it reads only if available at or beneath it. The walk visits the loop as often as it
+		// Linear in the members (7 per member, plus 14) and in the labels (11 per label, plus 17): each declaration's
+		// dependencies are read once for the forms the world declares and reads only if available, and each loop member's
+		// reads once, with the labels it reads only if available at or beneath it. The walk visits the loop as often as it
 		// did before this step was added.
 		#expect(seeding == growth.expectedSeeding)
 		#expect(visits == growth.expectedVisits)

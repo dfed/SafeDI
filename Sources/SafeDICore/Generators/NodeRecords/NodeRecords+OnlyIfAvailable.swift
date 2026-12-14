@@ -307,6 +307,24 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// no declaration of the label between: the variant's renames of such a label read that optional parameter, as the
 		// tree's function binds it, whatever the declaration above the cycle is.
 		var labelsReadThroughOptionalCycleParameterByVariant = [Set<String>](repeating: [], count: world.variantCount)
+		// The forms of each label the world declares, its root's parameters among them (`CycleParameter.forms(providedBy:)`): a
+		// receive or a rename that finds no declaration reads a loop's optional parameter only in a form the world declares, as
+		// a receive is matched by label and form everywhere else.
+		var formsDeclared = Set<Property>()
+		for parameter in rootParameters {
+			GenerationWork.record(1, by: .seedingOnlyIfAvailableLoopParameters)
+			formsDeclared.formUnion(CycleParameter.forms(providedBy: parameter))
+		}
+		for index in 0..<world.declarationCount {
+			let declaration = DeclarationID(index)
+			guard world.kind(of: declaration) != .alias, world.kind(of: declaration) != .hole else { continue }
+			for dependency in world.scope(of: declaration).instantiable.dependencies {
+				GenerationWork.record(1, by: .seedingOnlyIfAvailableLoopParameters)
+				if case .received = dependency.source { continue }
+				if case .aliased = dependency.source { continue }
+				formsDeclared.formUnion(CycleParameter.forms(providedBy: dependency.property))
+			}
+		}
 		var variantsToVisit = [world.rootVariant]
 		// The records of the world's filled calls, each made once, with what every call reads made once for the world.
 		var filledCalls = FilledCallRecordsMemo(seamTree: seamTree)
@@ -714,7 +732,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 						if !pinning.pins.isEmpty, callersPassingNil == nil {
 							pinsOfReceiveByVariant[Int(variant)][dependency.property] = pinning.pins
 						}
-					} else if !labelsReadThroughOptionalCycleParameter.contains(dependency.property.label) {
+					} else if !labelsReadThroughOptionalCycleParameter.contains(dependency.property.label) || formsDeclared.isDisjoint(with: dependency.property.formsReadByOnlyIfAvailableReceive) {
 						// A receive that finds no declaration of a label its cycle member's function takes optionally reads that
 						// parameter, which each call passes as it sees it; any other finds none.
 						unavailablePropertiesByVariant[Int(variant)].insert(dependency.property)
@@ -824,13 +842,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 							&& binding.property.asLazilyInstantiatedInstanceProperty != nil && !binding.property.typeDescription.isOptional
 							&& world.isOnCycle(declaration) && Self.takesOptionallyAsCycleParameter(fulfillingProperty.label, variant, in: world)
 						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional || readsOptionalCycleParameter || !pinsOfRenameByVariant[Int(callee)].isEmpty, fulfillingBindingIsLazyWrapper: binding.property.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty), readsWrapperFromOptionalParameter: readsWrapperThroughOptionalCycleParameter, readsOptionalWrapper: binding.property.typeDescription.isOptional && binding.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType != nil, readsOptionalCycleParameter: readsOptionalCycleParameter)
-						if !world.isMockWorld, binding.property.asLazilyInstantiatedInstanceProperty != nil, isBoundFromAbove, labelsReadThroughOptionalCycleParameter.contains(fulfillingProperty.label) {
+						if !world.isMockWorld, !world.isOnCycle(declaration), binding.property.asLazilyInstantiatedInstanceProperty != nil, isBoundFromAbove, labelsReadThroughOptionalCycleParameter.contains(fulfillingProperty.label) {
 							// In production, a lazy wrapper declared above a cycle member whose function takes the label optionally
-							// is the parameter each call passes, `nil` from a call that sees none: the rename reads that optional.
+							// is the parameter each call passes, `nil` from a call that sees none: a rename off the loop reads that
+							// optional. A rename the loop itself reads, on a member, reads the wrapper its own function takes (above).
 							renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: true, fulfillingBindingIsLazyWrapper: false, readsRootWrappersInstance: false, readsOptionalCycleParameter: true)
 						}
 						renamesFindingADeclaration.insert(Int(callee))
-					} else if isBoundFromAbove, labelsReadThroughOptionalCycleParameter.contains(fulfillingProperty.label), !(world.isMockWorld && renamesFindingNoneAtACall.contains(Int(callee)) && !renamesFindingADeclaration.contains(Int(callee))) {
+					} else if isBoundFromAbove, labelsReadThroughOptionalCycleParameter.contains(fulfillingProperty.label), !formsDeclared.isDisjoint(with: fulfillingProperty.formsReadByOnlyIfAvailableReceive), !(world.isMockWorld && renamesFindingNoneAtACall.contains(Int(callee)) && !renamesFindingADeclaration.contains(Int(callee))) {
 						// A rename that finds no declaration of a label its cycle member's function takes optionally reads that
 						// parameter, which each call passes as it sees it. In a mock's world, which binds one answer for every call
 						// of a variant, a variant another call finds no declaration for, and no call finds one for, keeps `nil`
