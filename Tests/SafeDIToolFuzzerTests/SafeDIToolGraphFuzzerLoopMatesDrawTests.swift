@@ -99,6 +99,10 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 			#expect(draws.contains { $0.isTheFixShape && !$0.isSendable && $0.top == .fill && $0.integration == integration }, "fill, integration \(integration)")
 			#expect(draws.contains { $0.isTheFixShape && !$0.isSendable && $0.top == .seam && $0.loopInFeatureModule && $0.integration == integration }, "seam in the feature module, integration \(integration)")
 		}
+		// The loop's builders received required or only if available, each in the fix's judged shape.
+		for receivesBuildersOnlyIfAvailable in [false, true] {
+			#expect(draws.contains { $0.isTheFixShape && !$0.isSendable && $0.receivesBuildersOnlyIfAvailable == receivesBuildersOnlyIfAvailable }, "builders received only if available \(receivesBuildersOnlyIfAvailable)")
+		}
 		#expect(draws.contains { !$0.rowBuildsOwnBadge })
 		#expect(draws.contains { !$0.rowBuildsOwnPanelBuilder })
 	}
@@ -325,14 +329,16 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 
 	/// The seeds whose graphs fail today, each with its outcome. A fix that clears one fails
 	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix. Each is the fix's shape with
-	/// its types `Sendable`: the line refuses the production root tree, the seam's own tree or the fill's
-	/// tree, with the fix and without it, where release 2.4.5 generates it (`GraphFuzzerFindings.md`, the loop mates'
-	/// `Sendable` row). A plain fill outside the fix's shape is refused the same way beyond the floor (seed 42, the loop
+	/// its types `Sendable`. Seeds 1, 9, 17, 18 and 23: the line refuses the production root tree or the fill's tree,
+	/// with the fix and without it, where release 2.4.5 generates it (`GraphFuzzerFindings.md`, the loop mates'
+	/// `Sendable` row). Seed 13, whose loop builders are received only if available: `Child`'s `Screen` builds its
+	/// `Panel` with `screenBuilder` passed `nil` and `Child`'s `Badge`, where 2.4.5 and 2.4.6 call `Host`'s `Panel`
+	/// builder, with the fix and without it (`GraphFuzzerFindings.md`, the loop mates' builders-received-only-if-available row; board cause renamed-onlyIfAvailable-nil-at-hub). A plain fill outside the fix's shape is refused the same way beyond the floor (seed 42, the loop
 	/// mates' fill row).
 	static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = [
 		1: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S1_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		9: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S9_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		13: .rejected(causeLine: "App.swift:55:1: error: SafeDI cannot yet generate code for `S13_Host`: seam own root tree (not laid out). Please file an issue with this graph."),
+		13: .readsOtherValues(causeLine: "S13_Root host screenBuilder childBuilder screenBuilder panelBuilder badge: reads String \"node3.badge\" where the draw reads node1.badge"),
 		17: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S17_Root`: seam-world root tree (kind notLaidOut). Please file an issue with this graph."),
 		18: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S18_Root`: seam-world root tree (kind notLaidOut). Please file an issue with this graph."),
 		23: .rejected(causeLine: "App.swift:55:1: error: SafeDI cannot yet generate code for `S23_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
@@ -341,7 +347,7 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 	/// The seeds of the floor, judged in one batch: 0 to 25, and 90, the first seed whose judged graph of the fix's shape
 	/// has the seam in the feature module under `.moduleInfo` (the first 26 draw it only under the SwiftPM plugin).
 	private static let floorSeeds: [UInt64] = Array(0..<26) + [90]
-	/// Half of the 27 seeds; 21 are accepted today (the 6 known issues are the rest).
+	/// Half of the 27 seeds; 22 are accepted today (the 5 refused known issues are the rest).
 	private static let acceptedSeedFloor = 14
 	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins"), overall and
 	/// in the fix's shape.
