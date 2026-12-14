@@ -3851,6 +3851,124 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutSeamsOwnTree_whenHoleFillReadsLazyCycleLabelBesideOptionalValue() async throws {
+		// `FeatureSeam`'s module fulfills no `Network`, so `Home`'s `network` is a hole whose fill the seam's tree calls with
+		// `badge`, a text place reading the label. `Feed`'s function takes `badge` from the seam's lazy wrapper and from
+		// `Sheet`'s, and `BadgeReader` reads it only if available. The seam's own layout gathers the labels its text places
+		// read, as a production root's does, so every function takes the instance and the seam's tree is laid out, as 2.4.5
+		// generates it; without them `Feed`'s function would take the optional wrapper beside a call of `Home`'s that takes
+		// neither, and the seam's tree would be refused.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateDependencyTree: true)
+				public final class FeatureSeam: Instantiable, Sendable {
+				    public init(badge: SendableLazilyInstantiated<Badge>, home: SendableLazilyInstantiated<Home>) { self.badge = badge; self.home = home }
+				    @Instantiated let badge: SendableLazilyInstantiated<Badge>
+				    @Instantiated let home: SendableLazilyInstantiated<Home>
+				}
+				public protocol Network: Sendable {}
+				@Instantiable
+				public final class Badge: Instantiable, Sendable {
+				    public init() {}
+				}
+				@Instantiable
+				public final class BadgeReader: Instantiable, Sendable {
+				    public init(badge: Badge?) { self.badge = badge }
+				    @Received(onlyIfAvailable: true) let badge: Badge?
+				}
+				@Instantiable
+				public final class Home: Instantiable, Sendable {
+				    public init(network: any Network, feedBuilder: SendableInstantiator<Feed>) { self.network = network; self.feedBuilder = feedBuilder }
+				    @Instantiated let network: any Network
+				    @Instantiated let feedBuilder: SendableInstantiator<Feed>
+				}
+				@Instantiable
+				public final class Feed: Instantiable, Sendable {
+				    public init(badgeReader: BadgeReader, sheetBuilder: SendableInstantiator<Sheet>, home: SendableLazilyInstantiated<Home>) { self.badgeReader = badgeReader; self.sheetBuilder = sheetBuilder; self.home = home }
+				    @Instantiated let badgeReader: BadgeReader
+				    @Instantiated let sheetBuilder: SendableInstantiator<Sheet>
+				    @Instantiated let home: SendableLazilyInstantiated<Home>
+				}
+				@Instantiable
+				public final class Sheet: Instantiable, Sendable {
+				    public init(badge: SendableLazilyInstantiated<Badge>, feedBuilder: SendableInstantiator<Feed>) { self.badge = badge; self.feedBuilder = feedBuilder }
+				    @Instantiated let badge: SendableLazilyInstantiated<Badge>
+				    @Instantiated let feedBuilder: SendableInstantiator<Feed>
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			moduleMembershipArguments: ["--module-name", "Feature"],
+		)
+		#expect(output.dependencyTreeFiles == [
+			"FeatureSeam+SafeDI.swift": generatedFileHeader + """
+			extension FeatureSeam {
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_NetworkCarrier_Home<__safeDI_Built> {
+			        public let network: (Badge?, SendableInstantiator<Feed>) -> __safeDI_Built
+
+			        public init(network: @escaping (Badge?, SendableInstantiator<Feed>) -> __safeDI_Built) {
+			            self.network = network
+			        }
+			    }
+
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_NetworkSendableCarrier<__safeDI_Built>: Sendable {
+			        public let home: @Sendable () -> __safeDI_NetworkCarrier_Home<__safeDI_Built>
+
+			        public init(home: @escaping @Sendable () -> __safeDI_NetworkCarrier_Home<__safeDI_Built>) {
+			            self.home = home
+			        }
+			    }
+
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_networkSendableBuilder: __safeDI_NetworkSendableCarrier<any Network>) {
+			        @inline(never) @Sendable nonisolated func __safeDI_badge() -> Badge {
+			            Badge()
+			        }
+			        let badge = SendableLazilyInstantiated<Badge>(__safeDI_badge)
+			        @inline(never) @Sendable nonisolated func __safeDI_home(badge: Badge?) -> Home {
+			            let __safeDI_networkSendableBuilder_home = __safeDI_networkSendableBuilder.home()
+			            let feedBuilder = SendableInstantiator<Feed> {
+			                __safeDI_feedBuilder(badge: badge)
+			            }
+			            let network: any Network = __safeDI_networkSendableBuilder_home.network(badge, feedBuilder)
+			            return Home(network: network, feedBuilder: feedBuilder)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_feedBuilder(badge: Badge?) -> Feed {
+			            let badgeReader = BadgeReader(badge: badge)
+			            let sheetBuilder = SendableInstantiator<Sheet>(__safeDI_sheetBuilder)
+			            let home = SendableLazilyInstantiated<Home> {
+			                __safeDI_home(badge: badge)
+			            }
+			            return Feed(badgeReader: badgeReader, sheetBuilder: sheetBuilder, home: home)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_sheetBuilder() -> Sheet {
+			            let badge = SendableLazilyInstantiated<Badge>(__safeDI_badge)
+			            let feedBuilder = SendableInstantiator<Feed> {
+			                __safeDI_feedBuilder(badge: badge.instance)
+			            }
+			            return Sheet(badge: badge, feedBuilder: feedBuilder)
+			        }
+			        let home = SendableLazilyInstantiated<Home> {
+			            __safeDI_home(badge: badge.instance)
+			        }
+			        self.init(badge: badge, home: home)
+			    }
+			}
+
+			extension FeatureSeam {
+			    public enum __safeDI_FeatureSeam_7BC4B322956CEF99 {}
+			}
+			""",
+		])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

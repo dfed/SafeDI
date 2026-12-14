@@ -140,6 +140,101 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_gathersLabelsReadAsTextOncePerLayout_whenRootsOpeningScreensDouble() async throws {
+		// The eight screens of `screensReadingLazyLeaf(screenCount:)`, opened by four and then eight roots that each declare
+		// a lazily instantiated `leaf` and build a reader of `service` renamed. Each root's layout, where calls hold the lazy
+		// wrapper, gathers the labels its renames and text places read once, before the passes that type its variants'
+		// parameters, so the work doubles with the roots. Gathered in each pass, or for each label a pass types, it grew
+		// with the passes or the labels too.
+		var totals = [Int]()
+		for rootCount in [4, 8] {
+			try await totals.append(workCounts(of: Self.rootsOpeningScreens(rootCount: rootCount), by: .collectingLabelsReadAsText).reduce(0, +))
+		}
+		#expect(totals == [116, 232])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_gathersNoLabelsReadAsText_whenMockOfLazyCycleWhoseRenamedReaderReadsLabelIsLaidOut() async throws {
+		// `Root`'s mock lays out a lazy cycle whose calls hold `leaf`'s `LazilyInstantiated` and whose `RenamedReader` reads
+		// `leaf` renamed. Only a production root's or a seam's own layout gathers the labels renames and text places read, so
+		// the mock's layout gathers none, and its types are laid out all the same.
+		let fixture = [
+			"""
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable {
+				    public init(hub: Hub, hubBuilder: Instantiator<Hub>) { self.hub = hub; self.hubBuilder = hubBuilder }
+				    @Instantiated public let hub: Hub
+				    @Instantiated public let hubBuilder: Instantiator<Hub>
+				}
+
+				@Instantiable
+				public final class Hub: Instantiable {
+				    public init(readerBuilder: Instantiator<Reader>, providerBuilder: Instantiator<Provider>, renamedReaderBuilder: Instantiator<RenamedReader>) { self.readerBuilder = readerBuilder; self.providerBuilder = providerBuilder; self.renamedReaderBuilder = renamedReaderBuilder }
+				    @Instantiated public let readerBuilder: Instantiator<Reader>
+				    @Instantiated public let providerBuilder: Instantiator<Provider>
+				    @Instantiated public let renamedReaderBuilder: Instantiator<RenamedReader>
+				}
+
+				@Instantiable
+				public final class Reader: Instantiable {
+				    public init(openerBuilder: Instantiator<Opener>, leaf: Leaf?) { self.openerBuilder = openerBuilder; self.leaf = leaf }
+				    @Instantiated public let openerBuilder: Instantiator<Opener>
+				    @Received(onlyIfAvailable: true) public let leaf: Leaf?
+				}
+
+				@Instantiable
+				public final class Opener: Instantiable {
+				    public init(hub: Hub, leaf: LazilyInstantiated<Leaf>) { self.hub = hub; self.leaf = leaf }
+				    @Instantiated public let hub: Hub
+				    @Instantiated public let leaf: LazilyInstantiated<Leaf>
+				}
+
+				@Instantiable
+				public final class RenamedReader: Instantiable {
+				    public init(currentLeaf: Leaf?) { self.currentLeaf = currentLeaf }
+				    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self, onlyIfAvailable: true) public let currentLeaf: Leaf?
+				}
+
+				@Instantiable
+				public final class Leaf: Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable
+				public final class Provider: Instantiable {
+				    public init(readerBuilder: Instantiator<Reader>, leaf: Leaf) { self.readerBuilder = readerBuilder; self.leaf = leaf }
+				    @Instantiated public let readerBuilder: Instantiator<Reader>
+				    @Instantiated public let leaf: Leaf
+				}
+			""",
+		]
+		#expect(try await workCounts(of: fixture, by: .collectingLabelsReadAsText) == [])
+		#expect(try await !viewCounts(of: fixture).isEmpty)
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_typesParametersInWorkLinearInTheScreens_whenScreensBeneathOneRootReadingLazyLeafDouble() async throws {
+		// Eight and then sixteen screens beneath one root that declares a lazily instantiated `leaf`, each opening three
+		// others: every fourth declares a lazy `leaf` of its own, every fourth after the second a value of it, and the rest
+		// receive it only if available, beside a reader of `service` renamed. Gathering the labels the layout reads as text
+		// visits each class once, and finding the lazy wrapper a variant's calls hold reads each call of the class once per
+		// pass that types it, so both grow with the screens, not with the paths that reach them: 29 and 53 classes and
+		// labels visited, 24 and 48 calls read.
+		var totals = [[Int]]()
+		for screenCount in [8, 16] {
+			let fixture = Self.screensReadingLazyLeaf(screenCount: screenCount)
+			try await totals.append([
+				workCounts(of: fixture, by: .collectingLabelsReadAsText).reduce(0, +),
+				workCounts(of: fixture, by: .findingLazyWrapperPassed).reduce(0, +),
+			])
+		}
+		#expect(totals == [[29, 24], [53, 48]])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsEachCallSiteOnceForSendableClosers_whenScreensOpenEachOtherAtTwoSizes() async throws {
 		// The reported graph's form at eight and twelve screens, as above. Asking whether a `Sendable` wrapper closes a cycle on
 		// a class's function reads each call site of the class at most once, so the work grows with the layout's call sites
@@ -780,6 +875,43 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 			}
 			declarations += targets[screen].map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" }
 			files.append(seamFixtureType(named: "Screen\(screen)", isFinalClass: true, declarations: declarations))
+		}
+		return files
+	}
+
+	/// `screenCount` screens beneath one root that declares the `Service`, a lazily instantiated `Leaf` and a reader of
+	/// `service` renamed, and opens the first screen: each screen forwards an `id`, receives the `Service` and opens the
+	/// screens one, three and seven after it through an `Instantiator`; every fourth declares a lazy `leaf` of its own,
+	/// every fourth after the second a value of it, and the rest receive `leaf` only if available.
+	private static func screensReadingLazyLeaf(screenCount: Int) -> [String] {
+		var files = [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let service: Service", "@Instantiated let leaf: LazilyInstantiated<Leaf>", "@Instantiated let screen0Builder: Instantiator<Screen0>", "@Instantiated let renamedReaderBuilder: Instantiator<RenamedReader>"]),
+			seamFixtureType(named: "Service", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "RenamedReader", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "service", ofType: Service.self) let currentService: Service"#]),
+		]
+		for screen in 0..<screenCount {
+			var declarations = ["@Forwarded let id: String", "@Received let service: Service"]
+			switch screen % 4 {
+			case 0:
+				declarations.append("@Instantiated let leaf: LazilyInstantiated<Leaf>")
+			case 2:
+				declarations.append("@Instantiated let leaf: Leaf")
+			default:
+				declarations.append("@Received(onlyIfAvailable: true) let leaf: Leaf?")
+			}
+			declarations += [1, 3, 7].map { "@Instantiated let screen\(($0 + screen) % screenCount)Builder: Instantiator<Screen\(($0 + screen) % screenCount)>" }
+			files.append(seamFixtureType(named: "Screen\(screen)", isFinalClass: true, declarations: declarations))
+		}
+		return files
+	}
+
+	/// `rootCount` roots that each declare the `Service`, a lazily instantiated `Leaf` and a reader of `service` renamed,
+	/// and open the first of the eight screens `screensReadingLazyLeaf(screenCount:)` declares beneath its own root.
+	private static func rootsOpeningScreens(rootCount: Int) -> [String] {
+		var files = Array(screensReadingLazyLeaf(screenCount: 8).dropFirst())
+		for root in 0..<rootCount {
+			files.append(seamFixtureType(named: "Root\(root)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let service: Service", "@Instantiated let leaf: LazilyInstantiated<Leaf>", "@Instantiated let screen0Builder: Instantiator<Screen0>", "@Instantiated let renamedReaderBuilder: Instantiator<RenamedReader>"]))
 		}
 		return files
 	}

@@ -713,6 +713,10 @@ extension TypeFactsGraph: TypeFactsWorld {
 		if let wrapperName {
 			// The wrapper the calls pass: the form of it the body itself receives, where it receives one, else the
 			// wrapper of the value's type. Every form of a label keyed with a wrapper is that wrapper or its value.
+			// A mock's function takes it whatever reads the label, so the instance is created at first read; the production
+			// tree takes the instance where a rename or a text place reads the label beside an optional value, or where the
+			// calls hold both lazy wrappers: a deliberate gap, stated at `TypeKeyLayout.computeParameterTypes()` (“Eager
+			// instances at a lazy cycle’s calls” in `.claude/rules/cycle-generation.md`).
 			let unwrappedForms = forms.map(\.asUnwrappedProperty).sorted()
 			guard let wrapper = unwrappedForms.first(where: { $0.asLazilyInstantiatedInstanceProperty != nil })
 				?? unwrappedForms.first.map({ Property(label: $0.label, typeDescription: .simple(name: wrapperName, generics: [$0.typeDescription])) })
