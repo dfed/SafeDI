@@ -27,7 +27,8 @@ import Testing
 /// The template's tests not copied, each with its reason:
 /// - `outcomes_pass_whenALeafIsBuiltBeneathTwoParents`: the template's hand-written cell for a second parent. Here
 ///   `Screen`, `Panel` and `Badge` are reached under two or three parents in every graph, and every path is probed, so
-///   the draw judges it.
+///   the draw judges it: `outcomes_pass_forTheSeedsThatReFindTheFix` (seeds 2 to 14) fails where `Row`'s `Screen`, its
+///   second parent's, reads the top's `Panel` and `Badge` instead of `Row`'s.
 /// - `outcomes_reject_whenALeafSpellsARequiredReceiveOtherThanItsDeclaration` and
 ///   `outcomes_readNil_whenALeafReceivesAnOptionalClosureOfTheTypeOnlyIfAvailable`: the template's cells for the spelling
 ///   of a received type; the draw argues spelling and draws required and only-if-available receives
@@ -63,9 +64,9 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 			#expect(draws.contains { $0.rowReversed == reversed })
 		}
 		for integration in MultiModuleIntegration.allCases {
-			// Each position across the boundary under each integration, and the fix's shape under each.
+			// Each position across the boundary under each integration, in the fix's judged (not `Sendable`) shape.
 			for loopInFeatureModule in [false, true] {
-				#expect(draws.contains { $0.isTheFixShape && $0.integration == integration && $0.loopInFeatureModule == loopInFeatureModule }, "integration \(integration) feature module \(loopInFeatureModule)")
+				#expect(draws.contains { $0.isTheFixShape && !$0.isSendable && $0.integration == integration && $0.loopInFeatureModule == loopInFeatureModule }, "integration \(integration) feature module \(loopInFeatureModule)")
 			}
 		}
 		// The loop's builders plain or erased, and `Panel`'s `Row` by value and in each builder and lazy wrapper, in the
