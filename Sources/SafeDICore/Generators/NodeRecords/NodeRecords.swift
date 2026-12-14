@@ -371,6 +371,9 @@ protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, N
 	/// over every world (`MockWorldsSharedGraph.finishJoinedFacts()`), which no record reads, so the cycle members it would
 	/// mark keep the walk. Only a whole world asks: a row of the shared graph holds no cycle (`MockWorldsTable`).
 	func sendableMarkOfOwnCalls(_ variant: VariantID) -> Bool?
+	/// Whether `declaration` is clean (`TypeFactsCleanDeclarations`): on a cycle, the cycle is clean as a whole, with no
+	/// root, fill or loop of builders in it, so every call into it sees what its members' own declarations and reads give.
+	func isClean(_ declaration: DeclarationID) -> Bool
 	/// The records of `call`, a seam call of a root's tree that fills places of the seam it calls (`FilledCallRecords`), or
 	/// why node records leave the call to the tree.
 	/// - Parameter seamTree: What the root, where it is a seam, is handed; `nil` for any other root.
@@ -460,6 +463,10 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 	/// marks from the shared graph, joined over every world.
 	func sendableMarkOfOwnCalls(_ variant: VariantID) -> Bool? {
 		takesRows ? nil : buildsInSendableFunction(variant)
+	}
+
+	func isClean(_ declaration: DeclarationID) -> Bool {
+		isCleanNode[Int(declaration)]
 	}
 
 	func buildsMockChildWithOverride(_ declaration: DeclarationID) -> Bool {
@@ -3319,7 +3326,7 @@ struct NodeRecords: Sendable {
 			world.kind(of: declaration) == .hole || world.edgeFacts(from: declaration).contains(where: \.isFill)
 		}
 		// For each type built alike, inside a `@Sendable` function or not, whose variants one function may serve, the labels
-		// some variant's calls answer otherwise than `nil` (`labelsPassedNil(byCallOf:from:atEdge:in:labelsAnsweredByVariantsBuiltAlike:)`):
+		// some variant's calls answer otherwise than `nil` (`labelsPassedNil(byCallOf:from:atEdge:in:answeredByVariantsBuiltAlike:)`):
 		// folded once, linear in the reads of the world's variants, and only for a world with a call that hands on a `nil`.
 		// A copy's `@Sendable` mark is this world's own (`NodeRecordWholeWorldFacts.sendableMarkOfOwnCalls(_:)`), never the
 		// mark joined over every mock world, which a row decided while the set of worlds grows must not read.
@@ -3340,6 +3347,28 @@ struct NodeRecords: Sendable {
 				}
 			}
 			foldedLabelsAnsweredByVariantsBuiltAlike = labels
+			return labels
+		}
+		// For each cycle member, the labels it reads that no read of it requires: its function takes each as an optional cycle
+		// parameter, which every call passes as it sees it (`OnlyIfAvailableAnswers`, seeding a clean member), so a call
+		// that sees none passes `nil` only where no variant answers otherwise, whatever the `@Sendable` mark of the copy it
+		// calls. Folded once, linear in the reads of the world's cycle members.
+		var foldedLabelsCycleMembersReadOptionally: [DeclarationID: Set<WorldLabelID>]?
+		func labelsCycleMembersReadOptionally() -> [DeclarationID: Set<WorldLabelID>] {
+			if let foldedLabelsCycleMembersReadOptionally {
+				return foldedLabelsCycleMembersReadOptionally
+			}
+			var labels = [DeclarationID: Set<WorldLabelID>]()
+			for declaration in 0..<Int32(world.declarationCount) where world.isOnCycle(declaration) {
+				for read in world.reads(of: declaration) {
+					GenerationWork.record(1, by: .seedingOnlyIfAvailableLoopParameters)
+					let read = world.read(read)
+					if read.channel != .value, read.channel != .alias {
+						labels[declaration, default: []].insert(read.label)
+					}
+				}
+			}
+			foldedLabelsCycleMembersReadOptionally = labels
 			return labels
 		}
 		// What a later place of `callee`, the `entry`th of `variant`'s body, passes apart from the place the first call made,
@@ -3643,8 +3672,11 @@ struct NodeRecords: Sendable {
 				var labelsPassedNil: Set<String> = if variant == world.rootVariant, let names = mockNamesReadApart.namesPassedNilByRootCall[callee] {
 					names
 				} else if passesNilPerCall {
-					Self.labelsPassedNil(byCallOf: callee, from: variant, atEdge: firstEdge(of: callee), in: world) { variant in
-						builtAlike(variant).map { labelsAnsweredByVariantsBuiltAlike()[$0] ?? [] }
+					Self.labelsPassedNil(byCallOf: callee, from: variant, atEdge: firstEdge(of: callee), in: world) { variant, label in
+						builtAlike(variant).map { key in
+							labelsAnsweredByVariantsBuiltAlike()[key]?.contains(label) == true
+								|| labelsCycleMembersReadOptionally()[world.declaration(of: variant)]?.contains(label) == true
+						}
 					}
 				} else {
 					[]
@@ -4891,7 +4923,7 @@ extension NodeRecords {
 		return firstEdgeOfCallee
 	}
 
-	static func labelsPassedNil(byCallOf callee: VariantID, from variant: VariantID, atEdge edgeIndex: Int?, in world: some TypeFactsWorld & NodeRecordVariantFacts, labelsAnsweredByVariantsBuiltAlike: (VariantID) -> Set<WorldLabelID>?) -> Set<String> {
+	static func labelsPassedNil(byCallOf callee: VariantID, from variant: VariantID, atEdge edgeIndex: Int?, in world: some TypeFactsWorld & NodeRecordVariantFacts, answeredByVariantsBuiltAlike: (VariantID, WorldLabelID) -> Bool?) -> Set<String> {
 		guard let edgeIndex else { return [] }
 		let boundLabel = world.property(of: world.declaration(of: callee))?.label
 		var labels = Set<String>()
@@ -4906,15 +4938,15 @@ extension NodeRecords {
 			let reads = world.reads(of: declaration)
 			let label = world.read(reads[reads.startIndex + Int(ownPosition)]).label
 			// A world without its own `@Sendable` marks names no copies built alike, and hands on what it hands on.
-			guard let answered = labelsAnsweredByVariantsBuiltAlike(variant) else { return false }
-			return !answered.contains(label)
+			guard let answered = answeredByVariantsBuiltAlike(variant, label) else { return false }
+			return !answered
 		}
 		for (position, read) in world.reads(of: world.declaration(of: callee)).enumerated() where answersNil(world.callAnswer(ofCall: edgeIndex, of: variant, at: position)) && world.callAnswers(of: callee, at: position).contains(.nilValue) {
 			let label = world.text(ofLabel: world.read(read).label)
 			// Where every call of `callee` answers the read `nil`, a variant built alike that a call answers otherwise still
 			// makes the one function take the label: a parent that builds a declaration of it after the call hides the one
 			// above from the call, which passes `nil` where the function would read that declaration (2.4.5 passes `nil`).
-			if world.callAnswers(of: callee, at: position) != .nilValue || label == boundLabel || labelsAnsweredByVariantsBuiltAlike(callee)?.contains(world.read(read).label) == true {
+			if world.callAnswers(of: callee, at: position) != .nilValue || label == boundLabel || answeredByVariantsBuiltAlike(callee, world.read(read).label) == true {
 				labels.insert(label)
 			}
 		}

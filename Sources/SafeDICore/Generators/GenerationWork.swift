@@ -735,6 +735,13 @@ public struct GenerationWork: Sendable {
 		/// variant sees (`OnlyIfAvailableAnswers.init(world:rootParameters:rootLazilyInstantiatedInstanceProperties:receivesPassedNil:seamTree:madeFilledCalls:)`): one element each time the walk reads a variant, which it does again
 		/// only where a call's merge grew what the variant sees (`OnlyIfAvailableAnswers.bindings(merging:with:)`).
 		case foldingOnlyIfAvailableCallContexts
+		/// Seeding, at each visit of a clean cycle member's variant, the labels its function takes as an optional cycle parameter
+		/// with the labels read only if available at or beneath it that none of its own reads requires
+		/// (`OnlyIfAvailableAnswers.init(world:rootParameters:rootLazilyInstantiatedInstanceProperties:receivesPassedNil:seamTree:madeFilledCalls:)`): one element per
+		/// label the visit adds and per read of the member it checks, and one per read of a cycle member where a production
+		/// world folds what each member reads optionally (`NodeRecords`, the labels a call passes `nil`). Linear in the
+		/// members' reads times the labels read only if available, at visits the walk makes anyway.
+		case seedingOnlyIfAvailableLoopParameters
 	}
 
 	/// The step that did the work.
