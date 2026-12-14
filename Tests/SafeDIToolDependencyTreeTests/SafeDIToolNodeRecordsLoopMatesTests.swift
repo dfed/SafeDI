@@ -230,7 +230,8 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
 			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": generatedFileHeader + Self.rootsMateBeneathBodyDeclaringBadgeTreeText]) { $1 }),
 			// The badges each path hands, not the whole tree: the records share a builder where 2.4.5's tree makes one again
-			// in each function, which builds the same values, and which describing the tree would report at every builder.
+			// in each function, and describing the tree would report that at every builder. What the shared builder builds is
+			// checked here: the probe's first and third entries fail when it hands a `Panel` another `badge` than 2.4.5's.
 			probes: [
 				DifferentialValueProbe(
 					name: "badges of the panels a screen builds round the loop and directly",
