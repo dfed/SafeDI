@@ -123,7 +123,7 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds() async throws {
 		let outcomes = try await Self.floorOutcomes.value
 		for (seed, outcome) in zip(Self.floorSeeds, outcomes) {
-			#expect(outcome == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
+			#expect(Self.withoutDiagnosticGroup(outcome) == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
 		}
 	}
 
@@ -177,7 +177,7 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	func outcomes_failOnlyAsKnownIssuesAtTwoLaps_inTheFloorsSeeds() async throws {
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: Self.floorSeeds.map { try Self.graph(of: GraphFuzzerLoopMatesChainDraw.draw(seed: $0), lapLimit: 2) })
 		for (seed, outcome) in zip(Self.floorSeeds, outcomes) {
-			#expect(outcome == Self.knownIssuesAtTwoLaps[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
+			#expect(Self.withoutDiagnosticGroup(outcome) == Self.knownIssuesAtTwoLaps[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
 		}
 	}
 
@@ -198,6 +198,15 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	// The template's other oracle checks (isJudged_isFalse_forAGraphWithNoProbes, outcomes_sayNoProbes_…, outcomes_sayGeneratedCodeDoesNotCompile_…,
 	// outcomes_sayGeneratedCodeDrawsWarning_…, outcomes_sayValuesWereNotJudged_…) are not repeated here: they judge `GraphFuzzerTemplateOracle` on graphs
 	// of their own, not this draw's, and SafeDIToolGraphFuzzerLoopMatesDrawTests keeps them on the helpers this draw is built from.
+
+	/// `outcome` with the diagnostic group that ends a warning's message dropped: Swift 6.2 spells it `[#no-usage]` and
+	/// later compilers `[#NoUsage]`.
+	private static func withoutDiagnosticGroup(_ outcome: GraphFuzzerTemplateOracle.Outcome) -> GraphFuzzerTemplateOracle.Outcome {
+		guard case let .generatedCodeDrawsWarning(causeLine) = outcome, let group = causeLine.range(of: " [#", options: .backwards) else {
+			return outcome
+		}
+		return .generatedCodeDrawsWarning(causeLine: String(causeLine[..<group.lowerBound]))
+	}
 
 	private static func graph(of draw: GraphFuzzerLoopMatesChainDraw.Draw, lapLimit: Int = 1) throws -> GraphFuzzerTemplateOracle.Graph {
 		try GraphFuzzerTemplateOracle.Graph(
@@ -223,10 +232,10 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	///   the top's order reversed, does not compile (loopmates-chain-body-declares).
 	static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = [
 		3: .rejected(causeLine: "App.swift:21:1: error: SafeDI cannot yet generate code for `C3_Root`: seam-world root tree (kind notLaidOut). Please file an issue with this graph."),
-		6: .generatedCodeDrawsWarning(causeLine: "App: App+SafeDI.swift:39:17: warning: initialization of immutable value \'childBuilder\' was never used; consider replacing with assignment to \'_\' or removing it [#no-usage]"),
+		6: .generatedCodeDrawsWarning(causeLine: "App: App+SafeDI.swift:39:17: warning: initialization of immutable value \'childBuilder\' was never used; consider replacing with assignment to \'_\' or removing it"),
 		7: .rejected(causeLine: "App.swift:44:1: error: SafeDI cannot yet generate code for `C7_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		9: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:17:77: error: cannot find \'__safeDI_panelBuilder_received_\' in scope"),
-		38: .generatedCodeDrawsWarning(causeLine: "App: App.swift:43:17: warning: initialization of immutable value \'childBuilder\' was never used; consider replacing with assignment to \'_\' or removing it [#no-usage]"),
+		38: .generatedCodeDrawsWarning(causeLine: "App: App.swift:43:17: warning: initialization of immutable value \'childBuilder\' was never used; consider replacing with assignment to \'_\' or removing it"),
 		43: .rejected(causeLine: "App.swift:21:1: error: SafeDI cannot yet generate code for `C43_Root`: seam-world root tree (kind notLaidOut). Please file an issue with this graph."),
 		67: .rejected(causeLine: "App.swift:21:1: error: SafeDI cannot yet generate code for `C67_Root`: seam-world root tree (kind notLaidOut). Please file an issue with this graph."),
 		159: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `C159_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
