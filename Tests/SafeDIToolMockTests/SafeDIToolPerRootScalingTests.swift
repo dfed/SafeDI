@@ -299,6 +299,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.askingMemoCandidates: Unit(of: .tree, asserting: .listedDebt),
 		.filingMemoEntryReads: Unit(of: .tree, asserting: .listedDebt),
 		.checkingReadsAtEveryMember: Unit(of: .productionRoot, asserting: .flatInRoots),
+		.settlingValueReadsOfViews: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.layingOutRootBodyNested: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.collectingLabelsReadAsText: Unit(of: .productionRoot, asserting: .zeroWithoutSeams),
 		.findingLazyWrapperPassed: Unit(of: .productionRoot, asserting: .zeroWithoutSeams),

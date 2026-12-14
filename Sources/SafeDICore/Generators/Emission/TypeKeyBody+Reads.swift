@@ -1,4 +1,3 @@
-import Foundation
 
 // Distributed under the MIT License
 //
@@ -21,9 +20,6 @@ import Foundation
 // SOFTWARE.
 
 extension TypeKeyLayout {
-	/// Measurement switch only: SAFEDI_B2_LIST_OFF=1 behaves as the line does (no value-read list).
-	static let zzFilters = ProcessInfo.processInfo.environment["SAFEDI_B2_LIST_OFF"] == nil
-
 	// MARK: Reads
 
 	/// The labels each place's function reads and does not bind, and where its reads escape it; `false` where they do not
@@ -37,13 +33,10 @@ extension TypeKeyLayout {
 		reads = Array(repeatedly: [], count: bodies.count)
 		valueReads = Array(repeatedly: [], count: bodies.count)
 		guard settle(dependents: dependents, recompute: { layout, body in
-			var bodyReads = layout.readsOfBody(body)
-			if !TypeKeyLayout.zzFilters {
-				bodyReads.valueReads = []
-			}
+			let bodyReads = layout.readsOfBody(body)
 			guard bodyReads.reads != layout.reads[body] || bodyReads.valueReads != layout.valueReads[body] else { return false }
 			layout.reads[body] = bodyReads.reads
-			layout.valueReads[body] = TypeKeyLayout.zzFilters ? bodyReads.valueReads : []
+			layout.valueReads[body] = bodyReads.valueReads
 			GenerationWork.record(bodyReads.valueReads.count, by: .settlingValueReadsOfViews)
 			return true
 		}) else { return false }
@@ -431,7 +424,7 @@ extension TypeKeyLayout {
 				// instantiator of itself) passes the body's own declaration, which the body's reads, made while it is being
 				// built, never read.
 				let value = lookUp(label, inBody: body, before: index)
-				let isPassed = !TypeKeyLayout.zzFilters || valueReads[target].contains(label) || !variantBodies.contains(target) && bodies[target].outerView[label] == value
+				let isPassed = valueReads[target].contains(label) || !variantBodies.contains(target) && bodies[target].outerView[label] == value
 				let isDeclaredByBody = if case let .statement(declaringBody, _) = value {
 					declaringBody == body
 				} else {
