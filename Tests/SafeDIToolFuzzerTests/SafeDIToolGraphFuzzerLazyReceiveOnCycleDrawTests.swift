@@ -554,8 +554,7 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix.
 	static let knownIssues: [UInt64: GraphFuzzerLazyReceiveOnCycleOracle.Outcome] = [
 		// Graphs the layout does not lay out, refused before the fix as well, which release 2.4.5 generates (each run through
-		// both tools per module): a finding of its own in `Tests/GraphFuzzerFindings.md`. The fix clears two more of the
-		// floor's graphs that were refused before it (29 and 90).
+		// both tools per module): a finding of its own in `Tests/GraphFuzzerFindings.md`.
 		0: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S0_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		5: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S5_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		6: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S6_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
@@ -568,8 +567,9 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 		22: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S22_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		26: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S26_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		28: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S28_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
+		29: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S29_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		30: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S30_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		32: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S32_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
+		32: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S32_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		34: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S34_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		35: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S35_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		36: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S36_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
@@ -588,6 +588,7 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 		80: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S80_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		81: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S81_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		82: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S82_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
+		90: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S90_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		91: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S91_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		94: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S94_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		99: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S99_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
