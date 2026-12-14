@@ -65,3 +65,10 @@ The production code path (`generatePropertyCode` with `.dependencyTree`) and moc
 - The layout engine computes a partition twice.
 - A seam's signature is still computed from its tree, and the holes a seam passes up and its re-entries are not yet shown linear.
 - The walk that reports a rejected graph visits paths.
+- The layout that places builders (`TypeKeyLayout`, through `TypeKeyBody.statements(ofRootBody:…)`) runs once for each production root and each seam’s own root, over everything that root builds, so its work grows with those roots times the types they share; a mock root reads the rows the module lays out once (`RowPrelay`) and lays out only the rest. A layout shared by the module’s roots removes it. It allows no new pass: a step added inside it is a small per-root check, listed below.
+
+### Small per-root checks
+
+With the maintainer’s approval, a fix may add a small check to a step that already runs once per root, where every growth row passes at its unchanged limit and the check is listed here: its file and function, its counted step and that step’s work with the roots doubled, and what removes it.
+
+- `TypeKeyBody+Reads.swift`, `TypeKeyLayout.escapingReadsOfBody`, the loop closer filter: the nearest-declaration pass (`GenerationWork.Step.climbingToNearestDeclarations`) stores 34 answers at one root and 68 at two in `generate_climbsFromLoopClosersGrowingWithTheirSum_whenLayersLoopsLabelsAndRootsEachDouble`, and 136 and 272 at four and eight, so its work is the same for each root; the growth row MRL holds it. A fact of the labels each view reads as values, computed once per module and read by every root, removes it.
