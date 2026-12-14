@@ -1,0 +1,112 @@
+// VH1 production hunt 2, seed 30000495 (base draw), minimized by one-property drops on line 09e5e93c1db40a08245b40ebe5841b10af8446df.
+// Line: 'SafeDI cannot yet generate code for `S30000495_Root2`: production root tree (kind notLaidOut)'. Published 2.4.5 generates it.
+// Every property left is needed: dropping any one makes the line generate (or makes both reject).
+// Shape: builder cycle T4 -> T2 (erased) -> T4; T4 builds T0, which receives the root's t2Builder through an alias and the root's t1Builder only if available; T1 receives t4Builder through an alias.
+// Near lane 7's refusal 13 (aliased onlyIfAvailable instantiator under a builder cycle), but here the alias is plain and the onlyIfAvailable receive is a separate property.
+import SafeDI
+
+@Instantiable(isRoot: true)
+public final class S30000495_Root2: Instantiable {
+	public init(t4Builder: Instantiator<S30000495_T4>, t2Builder: Instantiator<S30000495_T2>, t1Builder: Instantiator<S30000495_T1>, rowBuilder: Instantiator<S30000495_Row>) {
+		self.rowBuilder = rowBuilder
+		self.t4Builder = t4Builder
+		self.t2Builder = t2Builder
+		self.t1Builder = t1Builder
+	}
+
+	@Instantiated let t4Builder: Instantiator<S30000495_T4>
+	@Instantiated let t2Builder: Instantiator<S30000495_T2>
+	@Instantiated let t1Builder: Instantiator<S30000495_T1>
+	@Instantiated let rowBuilder: Instantiator<S30000495_Row>
+}
+
+@Instantiable
+public final class S30000495_T0: Instantiable, S30000495_T0Protocol {
+	public init(t2BuilderAlias: Instantiator<S30000495_T2>, t1Builder: Instantiator<S30000495_T1>?) {
+		self.t2BuilderAlias = t2BuilderAlias
+		self.t1Builder = t1Builder
+	}
+
+	@Received(fulfilledByDependencyNamed: "t2Builder", ofType: Instantiator<S30000495_T2>.self) let t2BuilderAlias: Instantiator<S30000495_T2>
+	@Received(onlyIfAvailable: true) let t1Builder: Instantiator<S30000495_T1>?
+}
+
+public protocol S30000495_T0Protocol: AnyObject {}
+
+public final class S30000495_AnyT0 {
+	public init(_ value: S30000495_T0) {
+		self.value = value
+	}
+
+	public let value: S30000495_T0
+}
+
+@Instantiable
+public final class S30000495_T1: Instantiable, S30000495_T1Protocol {
+	public init(t4BuilderAlias: Instantiator<S30000495_T4>) {
+		self.t4BuilderAlias = t4BuilderAlias
+	}
+
+	@Received(fulfilledByDependencyNamed: "t4Builder", ofType: Instantiator<S30000495_T4>.self) let t4BuilderAlias: Instantiator<S30000495_T4>
+
+}
+
+public protocol S30000495_T1Protocol: AnyObject {}
+
+public final class S30000495_AnyT1 {
+	public init(_ value: S30000495_T1) {
+		self.value = value
+	}
+
+	public let value: S30000495_T1
+}
+
+@Instantiable
+public final class S30000495_T2: Instantiable, S30000495_T2Protocol {
+	public init(t4Builder: Instantiator<S30000495_T4>) {
+		self.t4Builder = t4Builder
+	}
+
+	@Instantiated let t4Builder: Instantiator<S30000495_T4>
+}
+
+public protocol S30000495_T2Protocol: AnyObject {}
+
+public final class S30000495_AnyT2 {
+	public init(_ value: S30000495_T2) {
+		self.value = value
+	}
+
+	public let value: S30000495_T2
+}
+
+@Instantiable
+public final class S30000495_T4: Instantiable, S30000495_T4Protocol {
+	public init(t0Builder: Instantiator<S30000495_T0>, anyT2Builder: ErasedInstantiator<(), S30000495_AnyT2>) {
+		self.t0Builder = t0Builder
+		self.anyT2Builder = anyT2Builder
+	}
+
+	@Instantiated let t0Builder: Instantiator<S30000495_T0>
+	@Instantiated(fulfilledByType: "S30000495_T2", erasedToConcreteExistential: true) let anyT2Builder: ErasedInstantiator<(), S30000495_AnyT2>
+}
+
+public protocol S30000495_T4Protocol: AnyObject {}
+
+public final class S30000495_AnyT4 {
+	public init(_ value: S30000495_T4) {
+		self.value = value
+	}
+
+	public let value: S30000495_T4
+}
+
+@Instantiable
+public final class S30000495_Row: Instantiable {
+	public init(t2Builder: Instantiator<S30000495_T2>, t4: S30000495_T4) {
+		self.t2Builder = t2Builder
+		self.t4 = t4
+	}
+	@Instantiated let t2Builder: Instantiator<S30000495_T2>
+	@Instantiated let t4: S30000495_T4
+}

@@ -1,0 +1,44 @@
+all EXIT 0->1 ./checks/hunt-draws/44/g.swift
+all EXIT 1->0 ./cycles/graphs/reader-r139-probes/alias/g.swift
+all EXIT 1->0 ./cycles/graphs/reader-r139-probes/fwd/g.swift
+all TEXT ./checks/approved-graphs/dB2--rr-28-1__m3/g.swift
+all TEXT ./checks/approved-graphs/dB4--rr-28-1__m4/g.swift
+all TEXT ./checks/approved-graphs/dB7--rr-28-1__m1/g.swift
+all TEXT ./checks/approved-graphs/s5-600081/g.swift
+all TEXT ./checks/approved-graphs/s5-600288/g.swift
+all TEXT ./checks/bug-pages/graphs-rows186-209/row186-HostD4/g.swift
+all TEXT ./checks/line-reds-graphs/s5-600081/g.swift
+all TEXT ./checks/line-reds-graphs/s5-600288/g.swift
+all TEXT ./cycles/graphs/reader-r139/1046/g.swift
+all TEXT ./cycles/graphs/reader-r139/1065/g.swift
+all TEXT ./cycles/graphs/reader-r139/1156/g.swift
+all TEXT ./cycles/graphs/reader-r139/118/g.swift
+all TEXT ./cycles/graphs/reader-r139/1301/g.swift
+all TEXT ./cycles/graphs/reader-r139/139/g.swift
+all TEXT ./cycles/graphs/reader-r139/1397/g.swift
+all TEXT ./cycles/graphs/reader-r139/292/g.swift
+all TEXT ./cycles/graphs/reader-r139/320/g.swift
+all TEXT ./cycles/graphs/reader-r139/337/g.swift
+all TEXT ./cycles/graphs/reader-r139/362/g.swift
+on EXIT 0->1 ./checks/hunt-draws/44/g.swift
+on EXIT 1->0 ./cycles/graphs/reader-r139-probes/alias/g.swift
+on EXIT 1->0 ./cycles/graphs/reader-r139-probes/fwd/g.swift
+on TEXT ./checks/approved-graphs/dB2--rr-28-1__m3/g.swift
+on TEXT ./checks/approved-graphs/dB4--rr-28-1__m4/g.swift
+on TEXT ./checks/approved-graphs/dB7--rr-28-1__m1/g.swift
+on TEXT ./checks/approved-graphs/s5-600081/g.swift
+on TEXT ./checks/approved-graphs/s5-600288/g.swift
+on TEXT ./checks/bug-pages/graphs-rows186-209/row186-HostD4/g.swift
+on TEXT ./checks/line-reds-graphs/s5-600081/g.swift
+on TEXT ./checks/line-reds-graphs/s5-600288/g.swift
+on TEXT ./cycles/graphs/reader-r139/1046/g.swift
+on TEXT ./cycles/graphs/reader-r139/1065/g.swift
+on TEXT ./cycles/graphs/reader-r139/1156/g.swift
+on TEXT ./cycles/graphs/reader-r139/118/g.swift
+on TEXT ./cycles/graphs/reader-r139/1301/g.swift
+on TEXT ./cycles/graphs/reader-r139/139/g.swift
+on TEXT ./cycles/graphs/reader-r139/1397/g.swift
+on TEXT ./cycles/graphs/reader-r139/292/g.swift
+on TEXT ./cycles/graphs/reader-r139/320/g.swift
+on TEXT ./cycles/graphs/reader-r139/337/g.swift
+on TEXT ./cycles/graphs/reader-r139/362/g.swift
