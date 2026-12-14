@@ -305,38 +305,37 @@ extension TypeKeyLayout {
 		// time it is made.
 		let bodies = bodies
 		let requiredReads = requiredReads
-		// A rename's label is the class's own. A text place's read resolves to the parameter of its own class or of the class
-		// that declares the function capturing it (`typeLookUp`), so it is filed under the class whose parameter it reads.
+		// A rename's or a text place's read resolves to the parameter of its own class or of the class that declares the
+		// function capturing it (`typeLookUp`), so it is filed under the class whose parameter it reads.
 		var labelsTypedAsDeclared = Array(repeatedly: Set<String>(), count: membersByClass.count)
 		var cycleParameterTypesReadAsText = Array(repeatedly: [String: TypeDescription](), count: membersByClass.count)
 		for owner in membersByClass.indices.dropFirst() {
 			for member in membersByClass[owner] {
 				for case let (index, .alias(record)) in bodies[member].statements.enumerated() {
+					// A rename's fulfilling label, like each label a text place reads, is filed under the class whose
+					// declaration its look-up finds: a rename in a function nested in another class's reads that class's
+					// parameter.
+					var labelsRead = record.listedReads.filter { $0.source != .nil }.map(\.label)
 					if let label = record.fulfillingProperty?.label {
-						if let cycleParameter = bodies[membersByClass[owner][0]].cycleParameters.first(where: { $0.label == label }) {
-							// A rename binds its fulfilling cycle parameter as the path key's function takes it.
-							cycleParameterTypesReadAsText[owner][label] = cycleParameter.typeDescription
-						} else if !bodies[member].cycleParameterLabels.contains(label) {
-							labelsTypedAsDeclared[owner].insert(label)
-						}
+						labelsRead.insert(label, at: 0)
 					}
-					for read in record.listedReads where read.source != .nil {
-						if case let .read(declaringClass, _) = typeLookUp(read.label, inClass: owner, before: index) {
+					for label in labelsRead {
+						if case let .read(declaringClass, _) = typeLookUp(label, inClass: owner, before: index) {
 							// The members of a class take one shape of cycle parameters (`structuralKey`), and `checkEveryRead`
 							// checks the type each member's text reads.
-							if let cycleParameter = bodies[membersByClass[declaringClass][0]].cycleParameters.first(where: { $0.label == read.label }) {
-								cycleParameterTypesReadAsText[declaringClass][read.label] = cycleParameter.typeDescription
-							} else if !bodies[member].cycleParameterLabels.contains(read.label) {
-								labelsTypedAsDeclared[declaringClass].insert(read.label)
+							if let cycleParameter = bodies[membersByClass[declaringClass][0]].cycleParameters.first(where: { $0.label == label }) {
+								cycleParameterTypesReadAsText[declaringClass][label] = cycleParameter.typeDescription
+							} else if !bodies[member].cycleParameterLabels.contains(label) {
+								labelsTypedAsDeclared[declaringClass].insert(label)
 								// What the class's calls pass it is, up the calls that hand it on, a cycle parameter of a class that
 								// encloses one, which the text reads in the type the path key's function takes it in too.
 								var passingClasses = [declaringClass]
 								var visitedClasses: Set = [declaringClass]
 								while let passingClass = passingClasses.popLast() {
 									for site in callSitesByClass[passingClass] {
-										guard case let .read(callerClass, _) = typeLookUp(read.label, inClass: site.owner, before: site.index), visitedClasses.insert(callerClass).inserted else { continue }
-										if let cycleParameter = bodies[membersByClass[callerClass][0]].cycleParameters.first(where: { $0.label == read.label }) {
-											cycleParameterTypesReadAsText[callerClass][read.label] = cycleParameter.typeDescription
+										guard case let .read(callerClass, _) = typeLookUp(label, inClass: site.owner, before: site.index), visitedClasses.insert(callerClass).inserted else { continue }
+										if let cycleParameter = bodies[membersByClass[callerClass][0]].cycleParameters.first(where: { $0.label == label }) {
+											cycleParameterTypesReadAsText[callerClass][label] = cycleParameter.typeDescription
 										} else {
 											passingClasses.append(callerClass)
 										}
