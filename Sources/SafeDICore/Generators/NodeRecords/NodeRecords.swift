@@ -19,7 +19,6 @@
 // SOFTWARE.
 import Foundation
 
-
 /// Why a world's records are not made from its per-type facts at this stage: the first node, in declaration order, that is
 /// of a kind a later stage adds. A refusal is of the whole world, which keeps the tree's path.
 enum NodeRecordRefusal: String, Error, CaseIterable {
@@ -714,7 +713,9 @@ struct NodeRecords: Sendable {
 			do {
 				return try NodeRecords(walking: world, seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: frontierRows, filledCalls: madeFilledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters, membersTakingNoLevel: membersTakingNoLevel, takesCycleParameterWrappers: takesCycleParameterWrappers)
 			} catch NodeRecordRefusal.cycleMemberBuiltTwoWays {
-				if ProcessInfo.processInfo.environment["LM_LOG"] != nil { FileHandle.standardError.write(Data("LM: retry without root names, root \(world.scope(of: world.declaration(of: world.rootVariant)).instantiable.concreteInstantiable.asSource)\n".utf8)) }
+				if ProcessInfo.processInfo.environment["LM_LOG"] != nil {
+					FileHandle.standardError.write(Data("LM: retry without root names, root \(world.scope(of: world.declaration(of: world.rootVariant)).instantiable.concreteInstantiable.asSource)\n".utf8))
+				}
 				return try NodeRecords(walking: world, seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: frontierRows, filledCalls: madeFilledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters, membersTakingNoLevel: membersTakingNoLevel, takesCycleParameterWrappers: takesCycleParameterWrappers, makesMatesThroughRootFunctions: false)
 			}
 		}
@@ -1607,7 +1608,11 @@ struct NodeRecords: Sendable {
 						guard let property = world.property(of: declaration) else { continue }
 						let walkKey = MockLowering.cycleNodeKey(of: property, builtAs: world.scope(of: declaration).instantiable)
 						let cycle = world.cycle(of: declaration)
-						guard walkKeyByCycle[cycle, default: walkKey] == walkKey else { throw { if ProcessInfo.processInfo.environment["LM_LOG"] != nil { FileHandle.standardError.write(Data("LM: throw two-ways at 1610\n".utf8)) }; return NodeRecordRefusal.cycleMemberBuiltTwoWays }() }
+						guard walkKeyByCycle[cycle, default: walkKey] == walkKey else { throw {
+							if ProcessInfo.processInfo.environment["LM_LOG"] != nil {
+								FileHandle.standardError.write(Data("LM: throw two-ways at 1610\n".utf8))
+							}; return NodeRecordRefusal.cycleMemberBuiltTwoWays
+						}() }
 						walkKeyByCycle[cycle] = walkKey
 					}
 				}
@@ -2881,7 +2886,9 @@ struct NodeRecords: Sendable {
 			let rootNames = receivedFunctionNames[world.rootVariant] ?? [:]
 			let ownNames = receivedFunctionNames[body] ?? [:]
 			let members = madeAgain.map(\.member).filter { rootNames[$0] != nil && ownNames[$0] == nil && world.property(of: $0).map { !labelsAbove[Int(body)].contains($0.label) } ?? false }
-			if ProcessInfo.processInfo.environment["LM_LOG"] != nil, !members.isEmpty { FileHandle.standardError.write(Data("LM: root \(world.rootVariant) \(world.scope(of: world.declaration(of: world.rootVariant)).instantiable.concreteInstantiable.asSource) body \(body) \(world.scope(of: world.declaration(of: body)).instantiable.concreteInstantiable.asSource) root names \(members.compactMap { world.property(of: $0)?.label }) seamTree \(seamTree != nil) filled \(madeFilledCalls != nil)\n".utf8)) }
+			if ProcessInfo.processInfo.environment["LM_LOG"] != nil, !members.isEmpty {
+				FileHandle.standardError.write(Data("LM: root \(world.rootVariant) \(world.scope(of: world.declaration(of: world.rootVariant)).instantiable.concreteInstantiable.asSource) body \(body) \(world.scope(of: world.declaration(of: body)).instantiable.concreteInstantiable.asSource) root names \(members.compactMap { world.property(of: $0)?.label }) seamTree \(seamTree != nil) filled \(madeFilledCalls != nil)\n".utf8))
+			}
 			return rootNames.filter { declaration, _ in members.contains(declaration) }
 		}
 		var parentByVariant = [VariantID: VariantID]()
@@ -3147,7 +3154,11 @@ struct NodeRecords: Sendable {
 				var wrapped = Set(members)
 				var next = 0
 				while next < members.count {
-					guard let call = callsByDeclaration[members[next]] else { throw { if ProcessInfo.processInfo.environment["LM_LOG"] != nil { FileHandle.standardError.write(Data("LM: throw two-ways at 3150\n".utf8)) }; return NodeRecordRefusal.cycleMemberBuiltTwoWays }() }
+					guard let call = callsByDeclaration[members[next]] else { throw {
+						if ProcessInfo.processInfo.environment["LM_LOG"] != nil {
+							FileHandle.standardError.write(Data("LM: throw two-ways at 3150\n".utf8))
+						}; return NodeRecordRefusal.cycleMemberBuiltTwoWays
+					}() }
 					// A mate outside the body's loops is made again through its own function, which no call of the body wraps.
 					for (mate, _) in call.madeAgain where loopMembers.contains(mate) && wrapped.insert(mate).inserted {
 						members.append(mate)
@@ -3163,7 +3174,11 @@ struct NodeRecords: Sendable {
 					      let property = world.property(of: declaration),
 					      receivedFunctionNames[parent]?[declaration] == nil,
 					      makesBuiltRecord[Int(declaration)]
-					else { throw { if ProcessInfo.processInfo.environment["LM_LOG"] != nil { FileHandle.standardError.write(Data("LM: throw two-ways at 3166\n".utf8)) }; return NodeRecordRefusal.cycleMemberBuiltTwoWays }() }
+					else { throw {
+						if ProcessInfo.processInfo.environment["LM_LOG"] != nil {
+							FileHandle.standardError.write(Data("LM: throw two-ways at 3166\n".utf8))
+						}; return NodeRecordRefusal.cycleMemberBuiltTwoWays
+					}() }
 					let name = claimName(ReservedName.receivedBuilderFunctionName(of: ScopeGenerator.functionName(toBuildPropertyNamed: property.label)), inBodyOf: parent)
 					receivedFunctionNames[parent, default: [:]][declaration] = name
 					if let placed = call.placed {
@@ -3171,7 +3186,11 @@ struct NodeRecords: Sendable {
 					}
 				}
 				for declaration in members {
-					guard let call = callsByDeclaration[declaration] else { throw { if ProcessInfo.processInfo.environment["LM_LOG"] != nil { FileHandle.standardError.write(Data("LM: throw two-ways at 3174\n".utf8)) }; return NodeRecordRefusal.cycleMemberBuiltTwoWays }() }
+					guard let call = callsByDeclaration[declaration] else { throw {
+						if ProcessInfo.processInfo.environment["LM_LOG"] != nil {
+							FileHandle.standardError.write(Data("LM: throw two-ways at 3174\n".utf8))
+						}; return NodeRecordRefusal.cycleMemberBuiltTwoWays
+					}() }
 					// A mock's member that takes its level's overrides makes its mates again from them at the top of its own function,
 					// which takes none of them (`cycleParameters(of:)`): its `_received` function makes none again. But a place outside
 					// the cycle calls its type's one function, the first member's (`entryParameters(of:)`), which takes the mates where
@@ -3184,7 +3203,9 @@ struct NodeRecords: Sendable {
 					// THROWAWAY probe (LM_SWITCH): a mate whose exact form the body's own function takes, and whose label the body's type does not declare, is passed through.
 					let passedThrough: Set<Property> = ProcessInfo.processInfo.environment["LM_SWITCH"] != nil && (!world.isMockWorld || ProcessInfo.processInfo.environment["LM_MOCK"] != nil) && parent != world.rootVariant ? Set(twoWaysParameters(of: parent).filter { !$0.readsInstanceOfWrapper && $0.generatorProperty == nil }.map(\.property)).subtracting(Self.labelsDeclared(by: parentDeclaration, in: world).flatMap { label in twoWaysParameters(of: parent).filter { $0.property.label == label }.map(\.property) }) : []
 					let madeAgain = (takesLevel && !callsFunctionTakingMates ? [] : call.madeAgain).filter { !passedThrough.contains($0.rebound) }
-					if ProcessInfo.processInfo.environment["LM_LOG"] != nil, !passedThrough.isEmpty { FileHandle.standardError.write(Data("LM: body \(parent) \(world.scope(of: parentDeclaration).instantiable.concreteInstantiable.asSource) passes through \(call.madeAgain.filter { passedThrough.contains($0.rebound) }.map(\.rebound.label))\n".utf8)) }
+					if ProcessInfo.processInfo.environment["LM_LOG"] != nil, !passedThrough.isEmpty {
+						FileHandle.standardError.write(Data("LM: body \(parent) \(world.scope(of: parentDeclaration).instantiable.concreteInstantiable.asSource) passes through \(call.madeAgain.filter { passedThrough.contains($0.rebound) }.map(\.rebound.label))\n".utf8))
+					}
 					// A mate the body wraps through no `_received` function of its own, which the root's body wraps through one,
 					// is made again through the root's: its own function can take its own wrapper as a parameter, which a
 					// rebinding of it would have nothing to pass for, where today's tree calls the root's function, which makes
@@ -3830,7 +3851,11 @@ struct NodeRecords: Sendable {
 				// out of scope. The walk through the root's functions refuses there, and the walk without them (the line's) is
 				// made instead.
 				if makesMatesThroughRootFunctions || ProcessInfo.processInfo.environment["LM_GUARD"] != nil, cycleVariantIndex[Int(variant)] != nil, parent != world.rootVariant {
-					throw { if ProcessInfo.processInfo.environment["LM_LOG"] != nil { FileHandle.standardError.write(Data("LM: throw two-ways at 3833\n".utf8)) }; return NodeRecordRefusal.cycleMemberBuiltTwoWays }()
+					throw {
+						if ProcessInfo.processInfo.environment["LM_LOG"] != nil {
+							FileHandle.standardError.write(Data("LM: throw two-ways at 3833\n".utf8))
+						}; return NodeRecordRefusal.cycleMemberBuiltTwoWays
+					}()
 				}
 				var call = Self.rebindingRecord(of: member, property: property, closedOnFunctionName: name, cycleArguments: [], in: world)
 				// In a mock, the `_received` function takes as parameters what its rebinding of each mate hands that mate's
@@ -3858,11 +3883,19 @@ struct NodeRecords: Sendable {
 							for (name, replacement) in readAsVariantTakes {
 								value = value.readingPassedArgument(name, as: replacement)
 							}
-							guard value.passedArgumentNames.allSatisfy(variantTakes.contains) else { throw { if ProcessInfo.processInfo.environment["LM_LOG"] != nil { FileHandle.standardError.write(Data("LM: throw two-ways at 3861\n".utf8)) }; return NodeRecordRefusal.cycleMemberBuiltTwoWays }() }
+							guard value.passedArgumentNames.allSatisfy(variantTakes.contains) else { throw {
+								if ProcessInfo.processInfo.environment["LM_LOG"] != nil {
+									FileHandle.standardError.write(Data("LM: throw two-ways at 3861\n".utf8))
+								}; return NodeRecordRefusal.cycleMemberBuiltTwoWays
+							}() }
 							call.passedArguments.append(PassedArgument(parameterName: Self.receivedFunctionParameterName(of: argument, rebinding: property.label), type: argument.type, value: value, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions))
 						}
 					} else {
-						guard rebinding.property.label == world.property(of: declaration)?.label else { throw { if ProcessInfo.processInfo.environment["LM_LOG"] != nil { FileHandle.standardError.write(Data("LM: throw two-ways at 3865\n".utf8)) }; return NodeRecordRefusal.cycleMemberBuiltTwoWays }() }
+						guard rebinding.property.label == world.property(of: declaration)?.label else { throw {
+							if ProcessInfo.processInfo.environment["LM_LOG"] != nil {
+								FileHandle.standardError.write(Data("LM: throw two-ways at 3865\n".utf8))
+							}; return NodeRecordRefusal.cycleMemberBuiltTwoWays
+						}() }
 						call.passedArguments += rebinding.passedArguments.map { argument in
 							PassedArgument(parameterName: Self.receivedFunctionParameterName(of: argument, rebinding: rebinding.property.label), type: argument.type, value: .passedArgument(argument.parameterName), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 						}
@@ -4069,7 +4102,11 @@ struct NodeRecords: Sendable {
 		// the values today's tree builds. A member's family is its `@Sendable` mark over this world's own calls; a world whose
 		// mark is joined over every mock world (`NodeRecordWholeWorldFacts.sendableMarkOfOwnCalls(_:)`) keeps the walk.
 		func ownSendableMark(of variant: VariantID) throws(NodeRecordRefusal) -> Bool {
-			guard let mark = world.wholeWorld?.sendableMarkOfOwnCalls(variant) else { throw { if ProcessInfo.processInfo.environment["LM_LOG"] != nil { FileHandle.standardError.write(Data("LM: throw two-ways at 4072\n".utf8)) }; return NodeRecordRefusal.cycleMemberBuiltTwoWays }() }
+			guard let mark = world.wholeWorld?.sendableMarkOfOwnCalls(variant) else { throw {
+				if ProcessInfo.processInfo.environment["LM_LOG"] != nil {
+					FileHandle.standardError.write(Data("LM: throw two-ways at 4072\n".utf8))
+				}; return NodeRecordRefusal.cycleMemberBuiltTwoWays
+			}() }
 			return mark
 		}
 		// The labels a loop of builders makes again at the top of a member's function, which today's tree binds afresh there
@@ -4089,13 +4126,21 @@ struct NodeRecords: Sendable {
 					// A call of a seam makes its mates again before its guard and takes no cycle parameter (`seamCallRecord`).
 					for case let .place(placed) in entries[Int(parent)] where !variantsWrappedThroughReceivedFunctions.contains(placed) && kinds[Int(world.declaration(of: placed))] != .seamCall {
 						let labels = Set(world.madeAgainProperties(of: placed).map(\.label))
-						guard labels.isEmpty || !parametersOfCall(of: placed).contains(where: { labels.contains($0.property.label) }) else { throw { if ProcessInfo.processInfo.environment["LM_LOG"] != nil { FileHandle.standardError.write(Data("LM: throw two-ways at 4092\n".utf8)) }; return NodeRecordRefusal.cycleMemberBuiltTwoWays }() }
+						guard labels.isEmpty || !parametersOfCall(of: placed).contains(where: { labels.contains($0.property.label) }) else { throw {
+							if ProcessInfo.processInfo.environment["LM_LOG"] != nil {
+								FileHandle.standardError.write(Data("LM: throw two-ways at 4092\n".utf8))
+							}; return NodeRecordRefusal.cycleMemberBuiltTwoWays
+						}() }
 					}
 					// A call that closes a cycle on such a variant from a body no `_received` function wraps it in would hand the function
 					// the mates its own call sees, where the tree re-enters the member's function, which makes them again on every lap.
 					for case let .closer(closingOn: callee, building: declaration) in entries[Int(parent)] where receivedFunctionRebindingsByBody[parent]?[declaration] == nil {
 						let labels = Set(world.madeAgainProperties(of: callee).map(\.label))
-						guard labels.isEmpty || !twoWaysParameters(of: callee).contains(where: { labels.contains($0.property.label) }) else { throw { if ProcessInfo.processInfo.environment["LM_LOG"] != nil { FileHandle.standardError.write(Data("LM: throw two-ways at 4098\n".utf8)) }; return NodeRecordRefusal.cycleMemberBuiltTwoWays }() }
+						guard labels.isEmpty || !twoWaysParameters(of: callee).contains(where: { labels.contains($0.property.label) }) else { throw {
+							if ProcessInfo.processInfo.environment["LM_LOG"] != nil {
+								FileHandle.standardError.write(Data("LM: throw two-ways at 4098\n".utf8))
+							}; return NodeRecordRefusal.cycleMemberBuiltTwoWays
+						}() }
 					}
 				}
 			}
@@ -4114,12 +4159,20 @@ struct NodeRecords: Sendable {
 				[CycleVariantRecord(record: sendableRecord, isInSendableFamily: true, labels: [], answers: [])]
 			} else {
 				try cycleVariants.map { variant in
-					guard case let .built(built) = records[Int(variant)] else { throw { if ProcessInfo.processInfo.environment["LM_LOG"] != nil { FileHandle.standardError.write(Data("LM: throw two-ways at 4117\n".utf8)) }; return NodeRecordRefusal.cycleMemberBuiltTwoWays }() }
+					guard case let .built(built) = records[Int(variant)] else { throw {
+						if ProcessInfo.processInfo.environment["LM_LOG"] != nil {
+							FileHandle.standardError.write(Data("LM: throw two-ways at 4117\n".utf8))
+						}; return NodeRecordRefusal.cycleMemberBuiltTwoWays
+					}() }
 					let parameters = twoWaysParameters(of: variant).map(\.property)
 					// The plan's function takes these, which the fold of `@Sendable` captures reads a call that closes on it as passing.
 					functionParametersByVariant[Int(variant)] = parameters
 					let labelsMadeAgain = refusesParametersMadeAgain ? Set(world.madeAgainProperties(of: variant).map(\.label)) : []
-					guard !parameters.contains(where: { labelsMadeAgain.contains($0.label) }) else { throw { if ProcessInfo.processInfo.environment["LM_LOG"] != nil { FileHandle.standardError.write(Data("LM: throw two-ways at 4122\n".utf8)) }; return NodeRecordRefusal.cycleMemberBuiltTwoWays }() }
+					guard !parameters.contains(where: { labelsMadeAgain.contains($0.label) }) else { throw {
+						if ProcessInfo.processInfo.environment["LM_LOG"] != nil {
+							FileHandle.standardError.write(Data("LM: throw two-ways at 4122\n".utf8))
+						}; return NodeRecordRefusal.cycleMemberBuiltTwoWays
+					}() }
 					// A member reached from a `@Sendable` function and from one that is not is one function, `@Sendable` once any call
 					// builds it inside one, as the facts fold it over every call (`TypeFactsGraph.sendableMarks(of:graph:edgeOpens:oneFunctionGroups:initiallyMarked:)`)
 					// and today's tree's plan marks its body (`VariantBodies.isSendable(_:)`).

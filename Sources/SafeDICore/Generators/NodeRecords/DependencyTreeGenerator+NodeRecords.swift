@@ -332,7 +332,10 @@ extension DependencyTreeGenerator {
 		case let .success(layout):
 			(forcers.isEmpty ? layout : nil, forcers)
 		case let .failure(refusal):
-			{ if ProcessInfo.processInfo.environment["LM_LOG"] != nil { FileHandle.standardError.write(Data("LM: acceptedLayout refused \(refusal.rawValue) forcers \(forcers.count)\n".utf8)) }; return (nil, [.nodeRecordKind(refusal.rawValue)] + forcers) }()
+			{
+				if ProcessInfo.processInfo.environment["LM_LOG"] != nil {
+					FileHandle.standardError.write(Data("LM: acceptedLayout refused \(refusal.rawValue) forcers \(forcers.count)\n".utf8))
+				}; return (nil, [.nodeRecordKind(refusal.rawValue)] + forcers) }()
 		}
 	}
 
