@@ -78,8 +78,10 @@ enum TypeKeyBody {
 		functionsDeclaredOutside: Set<String> = [],
 		functionNamesCallsReferTo: Set<String> = [],
 		reenteredCalls: [String: AliasPlaceRecord] = [:],
+		settlesValueReads: Bool = false,
 	) -> [GeneratedCode]? {
 		var layout = TypeKeyLayout()
+		layout.settlesValueReads = settlesValueReads
 		layout.functionNamesCallsReferTo = functionNamesCallsReferTo
 		layout.reenteredCalls = reenteredCalls
 		layout.hidesDeclarationsAboveLaterOnes = hidesDeclarationsAboveLaterOnes
@@ -124,15 +126,16 @@ enum TypeKeyBody {
 	/// `nil` where none provides it, by the rules the path key's plan is laid out by; its name is the layout's, claimed as
 	/// every other function's is. A root with a variant whose body reads a label it does not take as a cycle parameter, or a
 	/// call of a variant `variants` does not hold, keeps the path key's body.
-	static func statements(ofRootBody rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property] = [], namesInScope: Set<String> = [], hoisting: RootFunctionHoisting.Hoisting? = nil) -> [GeneratedCode]? {
-		guard case let .success(statements) = layOut(rootBody, variants: variants, outerDeclarations: outerDeclarations, namesInScope: namesInScope, hoisting: hoisting) else { return nil }
+	static func statements(ofRootBody rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property] = [], namesInScope: Set<String> = [], hoisting: RootFunctionHoisting.Hoisting? = nil, settlesValueReads: Bool = false) -> [GeneratedCode]? {
+		guard case let .success(statements) = layOut(rootBody, variants: variants, outerDeclarations: outerDeclarations, namesInScope: namesInScope, hoisting: hoisting, settlesValueReads: settlesValueReads) else { return nil }
 		return statements
 	}
 
 	/// `statements(ofRootBody:variants:outerDeclarations:namesInScope:)`, or the stage of the layout that kept the path
 	/// key's body.
-	static func layOut(_ rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property], namesInScope: Set<String>, hoisting: RootFunctionHoisting.Hoisting? = nil) -> Result<[GeneratedCode], TypeKeyRefusal> {
+	static func layOut(_ rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property], namesInScope: Set<String>, hoisting: RootFunctionHoisting.Hoisting? = nil, settlesValueReads: Bool = false) -> Result<[GeneratedCode], TypeKeyRefusal> {
 		var layout = TypeKeyLayout()
+		layout.settlesValueReads = settlesValueReads
 		layout.declareOuter(outerDeclarations)
 		layout.namesInScope = namesInScope
 		layout.variants = variants
@@ -475,6 +478,15 @@ struct TypeKeyLayout {
 	/// (`ArgumentSource.nil`), as a receive only if available of a type no declaration above it gives is not. One set per
 	/// body, a subset of its `reads`, filled in the pass that settles them (`GenerationWork.Step.settlingValueReadsOfViews`).
 	var valueReads = [Set<String>]()
+	/// Whether the reads settle which of them read a value (`valueReads`), and the closer filter in `escapingReadsOfBody`
+	/// reads them: only a production root's layout does (`DependencyTreeGenerator.laidOutRootCode(of:body:cycleVariants:)`),
+	/// decided by the kind of root. A seam's own root and a mock root pass every label as the line before the filter did,
+	/// with no value reads stored and no nearest-declaration pass: a mock tree refuses a read of `nil` below a declaration
+	/// of its label of another type (`receiveIsHidden` with `rootBindsEveryReceive`, in the hidden-receive validation of
+	/// `validatePropertiesAreFulfillable`), the one shape where a closer's callee reads a label only as `nil`, and their
+	/// generated code is the same either way on every graph checked. So the filter's work grows with production roots
+	/// alone ("Small per-root checks" in `generator-design.md`).
+	var settlesValueReads = false
 	/// The labels of each body's reads that some read inside it requires a value of.
 	var requiredReads = [Set<String>]()
 	/// For each body, a declaration outside it each label it reads resolves to, `.none` where every such read is `nil`:

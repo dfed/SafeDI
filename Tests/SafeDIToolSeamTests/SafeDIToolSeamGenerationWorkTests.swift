@@ -164,6 +164,10 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// labels a mock's calls answer apart runs only in a mock's world with a cycle built two ways, which no seam shape here
 		// draws: `SafeDIToolLazyCycleNearestDeclarationTests` counts it. Finding a record's receives of its own label runs once per
 		// record of the module, however many paths reach it: `SafeDIToolNodeRecordsCycleTests` counts it.
+		// Settling which reads of a view read a value and climbing to the nearest declarations for the loop closer filter run
+		// only in a production root's layout (`TypeKeyLayout.settlesValueReads`), never a seam's own root's: no seam shape
+		// counts them, and `SafeDIToolTypeKeyViewTests` counts both under seams and mock roots
+		// (`generate_settlesNoValueReadsAndClimbsToNoDeclaration_whenMockRootsOrSeamsLayOutTheLoops`).
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,

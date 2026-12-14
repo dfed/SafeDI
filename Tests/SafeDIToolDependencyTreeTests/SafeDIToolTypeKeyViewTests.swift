@@ -198,6 +198,54 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 		#expect(doubledRoots <= 2 * base)
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_settlesValueReadsGrowingWithTheRoots_whenProductionRootsOverTheSameScreensDouble() async throws {
+		// The screens above at eight, beneath one, two and four production roots that each declare the same three
+		// dependencies. Each root lays its own tree out (`TypeKeyLayout`), so the value reads it settles are its own: two
+		// roots store twice one root's, as the root's own layout of views does, and no more.
+		var totals = [Int]()
+		for rootCount in [1, 2, 4] {
+			let roles = (0..<8).map { ContextRole.allCases[$0 % ContextRole.allCases.count] }
+			let targets = (0..<8).map { screen in [1, 3, 7].map { (screen + $0) % 8 }.sorted() }
+			let files = Self.screensOpeningEachOther(roles: roles, targets: targets)
+			let otherRoots = (1..<rootCount).map { files[0].replacingOccurrences(of: "class Root:", with: "class Root\($0):") }
+			try await totals.append(workCounts(of: files + otherRoots, by: .settlingValueReadsOfViews).reduce(0, +))
+		}
+		#expect(totals == [15, 30, 60])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_settlesNoValueReadsAndClimbsToNoDeclaration_whenMockRootsOrSeamsLayOutTheLoops() async throws {
+		// The loops above beneath four layers, beneath one and two roots that are mocked types or seams instead of
+		// production roots. The loops' members receive only if available labels no declaration above them gives (as a
+		// mock's or a seam's own tree refuses one hidden by another type's), so each reads `nil`, and their closers call the
+		// shared variant. Only a production root's layout settles which reads read a value and climbs to the nearest
+		// declarations (`TypeKeyLayout.settlesValueReads`): a mock root's and a seam's lay the same loops out and store none,
+		// where they stored 52 and 30 per root while every layout settled them.
+		var totals = [String: [Int]]()
+		for (kind, attribute, loopCount) in [("mock", "@Instantiable(generateMock: true)", 2), ("seam", "@Instantiable(generateDependencyTree: true)", 1)] {
+			for rootCount in [1, 2] {
+				let fixture = Self.nilReadingLoopsBeneathLayers(layerCount: 4, loopCount: loopCount, labelCount: 2, rootCount: rootCount).map {
+					$0.replacingOccurrences(of: "@Instantiable(isRoot: true)", with: attribute)
+						.replacingOccurrences(of: "@Instantiated let extra0: Extra0", with: "@Instantiated let other0: Extra0")
+						.replacingOccurrences(of: "@Instantiated let extra1: Extra1", with: "@Instantiated let other1: Extra1")
+						.replacingOccurrences(of: "extra0: Extra0, extra1: Extra1", with: "other0: Extra0, other1: Extra1")
+						.replacingOccurrences(of: "self.extra0 = extra0\n        self.extra1 = extra1", with: "self.other0 = other0\n        self.other1 = other1")
+						.replacingOccurrences(of: "@Forwarded let t6: Loop", with: "@Forwarded let t6f: Loop")
+						.replacingOccurrences(of: "public init(t6: Loop", with: "public init(t6f: Loop")
+						.replacingOccurrences(of: "self.t6 = t6\n        self.t0Builder", with: "self.t6f = t6f\n        self.t0Builder")
+				}
+				let settled = try await workCounts(of: fixture, by: .settlingValueReadsOfViews).reduce(0, +)
+				let climbed = try await workCounts(of: fixture, by: .climbingToNearestDeclarations).reduce(0, +)
+				let laidOut = try await workCounts(of: fixture, by: .layingOutTypeKeyViews).reduce(0, +)
+				totals[kind, default: []] += [settled, climbed, laidOut > 0 ? 1 : 0]
+			}
+		}
+		#expect(totals == ["mock": [0, 0, 1, 0, 0, 1], "seam": [0, 0, 1, 0, 0, 1]])
+	}
+
 	/// `loopCount` copies of the 10909127 graph's loop of SafeDIToolLoopCloserNilReadTests, the types of each prefixed by
 	/// its number, each loop's `T6` built lazily by the last of `layerCount` layers of builders beneath each of `rootCount`
 	/// roots, and each loop's `T0` receiving only if available, as another type, each of the `labelCount` labels every

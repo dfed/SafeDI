@@ -795,11 +795,17 @@ extension TypeKeyLayout {
 /// again: each stored answer is final. One entry per body and label a read reaches, so K closers beneath D layers that
 /// pass L labels fill at most L × (K + D) entries, never K × D.
 ///
-/// The closer filter alone reads this pass today, and the memo serves only the public form of `lookUp`. The key gains
-/// whether the climb has left a variant of the per-type plan (`hasLeftVariant`, in `ClimbState`) when cycles' value reads
-/// of variants land, which keeps the bound at 2 × L × (K + D). A later cycles head moves `lookUp`'s other callers, among
-/// them the views' `outerView` resolution and the climb of screens that open each other, onto this pass, and deletes
-/// `lookUp`'s own climb, leaving its local step.
+/// What it holds and for how long: an array of one dictionary per body, label to answer, made by `computeReads` for one
+/// production root's layout and dropped when `computeReads` returns, so no answer outlives the root it was asked for, and
+/// a seam's own root or a mock root makes none (`TypeKeyLayout.settlesValueReads`). Its exception is a per-root check of
+/// the maintainer's approval, listed under "Small per-root checks" in `generator-design.md`, which names what removes it:
+/// a fact of the labels each view reads as values computed once per module.
+///
+/// The closer filter alone reads this pass. `lookUp`'s other callers (the calls passed `nil` in `computeReads`, the
+/// views' `outerView` resolution) keep their own climb for now: they are cycles' code, unchanged by the filter, and their
+/// work is the line's; cycles moves them onto this pass in a head of its own, which deletes `lookUp`'s own climb and
+/// leaves its local step. The key gains whether the climb has left a variant of the per-type plan (`hasLeftVariant`, in
+/// `ClimbState`) when cycles' value reads of variants land, which keeps the bound at 2 × L × (K + D).
 struct NearestDeclarationPass {
 	init(bodyCount: Int) {
 		answersAbove = Array(repeating: [:], count: bodyCount)

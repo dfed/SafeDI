@@ -39,11 +39,13 @@ extension TypeKeyLayout {
 			let changesValueReadsAlone = bodyReads.reads == layout.reads[body]
 			layout.reads[body] = bodyReads.reads
 			layout.valueReads[body] = bodyReads.valueReads
-			GenerationWork.record(bodyReads.valueReads.count + (changesValueReadsAlone ? 1 : 0), by: .settlingValueReadsOfViews)
+			if layout.settlesValueReads {
+				GenerationWork.record(bodyReads.valueReads.count + (changesValueReadsAlone ? 1 : 0), by: .settlingValueReadsOfViews)
+			}
 			return true
 		}) else { return false }
 		escapingReads = Array(repeatedly: [String: PathValue](), count: bodies.count)
-		var nearestDeclarations = NearestDeclarationPass(bodyCount: bodies.count)
+		var nearestDeclarations = NearestDeclarationPass(bodyCount: settlesValueReads ? bodies.count : 0)
 		for body in postOrder {
 			escapingReads[body] = escapingReadsOfBody(body, nearestDeclarations: &nearestDeclarations)
 		}
@@ -269,15 +271,10 @@ extension TypeKeyLayout {
 	/// reads its label before binding it, so its read stays one from outside.
 	func readsOfBody(_ body: Int) -> (reads: [String], valueReads: Set<String>) {
 		if let skeleton = skeletonsByBody[body] {
-			// A row the module's pass laid out lists no source of its reads: each counts as reading a value. A deliberate
-			// gap from the closer filter in `escapingReadsOfBody`, which reads these value reads, stated there too: no closer
-			// can target such a row. Rows serve mock worlds only (`prelaidRows` and `statementsReadingPrelaidRows` run only
-			// with the mock overrides parameter, RowPrelay.swift), a row is made only of a declaration the mock worlds
-			// share, and `MockWorldsTable` shares no declaration on a cycle or beneath one, nor one receiving only if
-			// available a label a mock root may pin. Every mock tree also refuses a read of `nil` only below a declaration
-			// of its label of another type (`receiveIsHidden` with `rootBindsEveryReceive`, in the hidden-receive validation
-			// of `validatePropertiesAreFulfillable`).
-			return (skeleton.reads, Set(skeleton.reads))
+			// A row the module's pass laid out lists no source of its reads, and stores no value reads: rows serve mock worlds
+			// only (`prelaidRows` and `statementsReadingPrelaidRows` run only with the mock overrides parameter,
+			// RowPrelay.swift), whose layouts settle none (`settlesValueReads`).
+			return (skeleton.reads, [])
 		} else {
 			var seen = Set<String>()
 			var list = [String]()
@@ -288,7 +285,7 @@ extension TypeKeyLayout {
 				if seen.insert(label).inserted {
 					list.append(label)
 				}
-				if readsValue {
+				if readsValue, settlesValueReads {
 					labelsReadAsValues.insert(label)
 				}
 			}
@@ -433,16 +430,15 @@ extension TypeKeyLayout {
 		// its function is then made under the declaration the function captures, as a type's instantiator of itself is.
 		// A label an alias place's function reads counts as a value wherever it reads it (`readsOfBody`'s `.function` arm
 		// says why), so the filter may pass it a declaration it does not need, never withhold one.
-		// A target laid out from the module's pass of rows counts every read as a value (`readsOfBody`), a deliberate gap
-		// stated there: no closer targets such a row, since `MockWorldsTable` shares nothing on a cycle or beneath one
-		// and rows serve mock worlds only, whose trees refuse a read of `nil` only below a declaration of its label.
+		// Only a production root's layout filters so (`settlesValueReads`); a seam's own root's and a mock root's pass every
+		// label the target reads, as the line did before the filter.
 		for case let (index, .closer(_, target)) in statements.enumerated() {
 			for label in reads[target] where escaping[label] == PathValue.none && !bodies[target].cycleParameterLabels.contains(label) {
 				// A declaration of the body's own escapes it nowhere: a closer that builds its own body again (a type's
 				// instantiator of itself) passes the body's own declaration, which the body's reads, made while it is being
 				// built, never read.
-				let value = nearestDeclarations.answer(of: label, inBody: body, before: index, in: self)
-				let isPassed = valueReads[target].contains(label) || !variantBodies.contains(target) && nearestDeclarations.answer(of: label, inBody: bodies[target].parent, before: bodies[target].position, in: self) == value
+				let value = settlesValueReads ? nearestDeclarations.answer(of: label, inBody: body, before: index, in: self) : lookUp(label, inBody: body, before: index)
+				let isPassed = !settlesValueReads || valueReads[target].contains(label) || !variantBodies.contains(target) && nearestDeclarations.answer(of: label, inBody: bodies[target].parent, before: bodies[target].position, in: self) == value
 				let isDeclaredByBody = if case let .statement(declaringBody, _) = value {
 					declaringBody == body
 				} else {
