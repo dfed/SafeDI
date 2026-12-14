@@ -1,4 +1,5 @@
 import Foundation
+
 // Distributed under the MIT License
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -37,7 +38,9 @@ extension TypeKeyLayout {
 		valueReads = Array(repeatedly: [], count: bodies.count)
 		guard settle(dependents: dependents, recompute: { layout, body in
 			var bodyReads = layout.readsOfBody(body)
-			if !TypeKeyLayout.zzFilters { bodyReads.valueReads = [] }
+			if !TypeKeyLayout.zzFilters {
+				bodyReads.valueReads = []
+			}
 			guard bodyReads.reads != layout.reads[body] || bodyReads.valueReads != layout.valueReads[body] else { return false }
 			layout.reads[body] = bodyReads.reads
 			layout.valueReads[body] = TypeKeyLayout.zzFilters ? bodyReads.valueReads : []
