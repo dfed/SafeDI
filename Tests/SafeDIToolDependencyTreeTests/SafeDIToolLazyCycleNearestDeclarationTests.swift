@@ -7806,6 +7806,73 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		"""
 	}
 
+	// MARK: Tests – A call inside a cycle's function that nothing above answers
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilFromCycleFunction_whenNoFunctionAroundCallTakesLabelReadOnlyIfAvailable() async throws {
+		// `Card` receives `flow` only if available. The `Card` a `Flow` builds through `cardBuilder` is built inside
+		// `Flow`'s own function, where `flow` is still being built and nothing else declares it, so it is passed `nil`; the
+		// `Card` a `Step` builds is passed the `Step`'s `flow`.
+		let fixture = [
+			seamFixtureType(named: "App", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let flowBuilder: Instantiator<Flow>"]),
+			seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let card: Card", "@Instantiated let flow: Flow"]),
+			seamFixtureType(named: "Panel", isFinalClass: true, declarations: ["@Instantiated let nextFlowBuilder: Instantiator<Flow>", "@Instantiated let stepBuilder: Instantiator<Step>", "@Received(onlyIfAvailable: true) let flow: Flow?"]),
+			seamFixtureType(named: "Flow", isFinalClass: true, declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>", "@Instantiated let cardBuilder: Instantiator<Card>"]),
+			seamFixtureType(named: "Card", isFinalClass: true, declarations: ["@Instantiated let nextStepBuilder: Instantiator<Step>", "@Received(onlyIfAvailable: true) let flow: Flow?"]),
+		]
+		try await expectGeneratedTree(of: fixture, root: "App", equals: """
+		extension App {
+		    public convenience init() {
+		        func __safeDI_flowBuilder() -> Flow {
+		            let panelBuilder = Instantiator<Panel> {
+		                __safeDI_panelBuilder(flow: nil)
+		            }
+		            let cardBuilder = Instantiator<Card> {
+		                __safeDI_cardBuilder(flow: nil)
+		            }
+		            return Flow(panelBuilder: panelBuilder, cardBuilder: cardBuilder)
+		        }
+		        func __safeDI_panelBuilder(flow: Flow?) -> Panel {
+		            let nextFlowBuilder = Instantiator<Flow>(__safeDI_flowBuilder)
+		            let stepBuilder = Instantiator<Step>(__safeDI_nextStepBuilder)
+		            return Panel(nextFlowBuilder: nextFlowBuilder, stepBuilder: stepBuilder, flow: nil)
+		        }
+		        func __safeDI_cardBuilder(flow: Flow?) -> Card {
+		            let nextStepBuilder = Instantiator<Step>(__safeDI_nextStepBuilder)
+		            return Card(nextStepBuilder: nextStepBuilder, flow: flow)
+		        }
+		        func __safeDI_nextStepBuilder() -> Step {
+		            let flow: Flow = __safeDI_flowBuilder()
+		            let card: Card = __safeDI_cardBuilder(flow: flow)
+		            return Step(card: card, flow: flow)
+		        }
+		        let flowBuilder = Instantiator<Flow>(__safeDI_flowBuilder)
+		        self.init(flowBuilder: flowBuilder)
+		    }
+		}
+		""", buildsTheSameValuesAs: """
+		extension App {
+		    public convenience init() {
+		        func flow() -> Flow {
+		            Flow(panelBuilder: Instantiator<Panel> { panel() }, cardBuilder: Instantiator<Card> { card(flow: nil) })
+		        }
+		        func panel() -> Panel {
+		            Panel(nextFlowBuilder: Instantiator<Flow> { flow() }, stepBuilder: Instantiator<Step> { step() }, flow: nil)
+		        }
+		        func card(flow: Flow?) -> Card {
+		            Card(nextStepBuilder: Instantiator<Step> { step() }, flow: flow)
+		        }
+		        func step() -> Step {
+		            let stepFlow = flow()
+		            return Step(card: card(flow: stepFlow), flow: stepFlow)
+		        }
+		        self.init(flowBuilder: Instantiator<Flow> { flow() })
+		    }
+		}
+		""")
+	}
+
 	// MARK: Private
 
 	/// What `Hub` of the tests of a type built two ways beneath a scope declaring a label generates: one function of `T`,

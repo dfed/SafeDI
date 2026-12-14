@@ -3321,8 +3321,10 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
 		// Linear in the families: each variant's parameters are folded once, and the callers of each variant whose tree reads
 		// a label from above are asked once, however many calls and places ask for them. Each body whose calls pass `nil` has
-		// its calls indexed by callee once, the root's two calls a family among them.
-		#expect(workByFamilyCount == [1_251, 2_501, 5_001, 10_001])
+		// its calls indexed by callee once, the root's two calls a family among them. The climbs to each cycle function, built
+		// once for every function a cycle variant's function holds (`ClimbsToCycleFunction`), ask each such function's
+		// parameters once more.
+		#expect(workByFamilyCount == [1_401, 2_801, 5_601, 11_201])
 	}
 
 	@Test
@@ -3349,6 +3351,86 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
 		// Linear in the families: each variant's labels are joined once, however many calls and places ask for them.
 		#expect(workByFamilyCount == [100, 200, 400, 800])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_climbsToEachCallsCycleFunctionOnce_whenRootHoldsGrowingNumberOfCyclesWhoseFunctionsTakeNoParameterOfLabel() async throws {
+		// Each family is the shape of `generate_passesNilFromCycleFunction_whenNoFunctionAroundCallTakesLabelReadOnlyIfAvailable`:
+		// `Card` and `Panel` receive `flow` only if available, and the calls of `Flow`'s function, which takes no parameter of
+		// it, pass `nil`.
+		var workByFamilyCount = [Int]()
+		var laidOutByFamilyCount = [[Bool]]()
+		for familyCount in [50, 100, 200, 400] {
+			let (work, reports) = try await Self.countingWork(of: .climbingToCycleFunctionTakingNone, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.flowCycleFamilies(count: familyCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			workByFamilyCount.append(work)
+			laidOutByFamilyCount.append(reports.map(\.isLaidOutFromNodeRecords))
+		}
+		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
+		// Linear in the families: each function is numbered and climbed once, for each of the two kinds of parameters, from
+		// the climb of the function above it, and each call asks one binary search of the takers beneath its own family's
+		// cycle function, however many families the root holds.
+		#expect(workByFamilyCount == [1_453, 2_903, 5_803, 11_603])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_climbsEachRootsWorldOnce_whenRootsHoldingTheSameCyclesDouble() async throws {
+		// Every root holds the same families of `flowCycleFamilies(count:)`. The climb runs once per root's world, over that
+		// world's functions: the nearest cycle function above a call depends on the callers the root builds, so it is a
+		// per-root check, whose work is the root's world's size times the roots. It goes when the climb becomes a fact of the
+		// module's shared declarations.
+		var work = [Int]()
+		var laidOut = [[Bool]]()
+		for (rootCount, familyCount) in [(1, 20), (2, 20), (4, 20), (2, 40)] {
+			let (counted, reports) = try await Self.countingWork(of: .climbingToCycleFunctionTakingNone, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.flowCycleFamilies(count: familyCount, rootCount: rootCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			work.append(counted)
+			laidOut.append(reports.map(\.isLaidOutFromNodeRecords))
+		}
+		#expect(laidOut == [[true], [true, true], [true, true, true, true], [true, true]])
+		// 583 per root's world of 20 families: doubling the roots doubles the work, and so does doubling the families each
+		// root holds, so the work is the roots times the families.
+		#expect(work == [583, 1_166, 2_332, 2_326])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_climbsEachFunctionOnce_whenChainOfNestedFunctionsGrowsAndEachEntersCycleOfItsOwn() async throws {
+		// A chain of links, each a function nested in the one before through a builder, and each entering a cycle of its own
+		// at a `Leaf` that receives its `Loop` only if available, with nothing above declaring it: the call into the cycle in
+		// each `Leaf` climbs every link above it, unless each function extends the climb of the function above it.
+		var workByDepth = [Int]()
+		var laidOutByDepth = [[Bool]]()
+		for depth in [10, 20, 40, 80] {
+			let (work, reports) = try await Self.countingWork(of: .climbingToCycleFunctionTakingNone, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.chainOfLinksEnteringCycles(depth: depth)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			workByDepth.append(work)
+			laidOutByDepth.append(reports.map(\.isLaidOutFromNodeRecords))
+		}
+		#expect(laidOutByDepth == [[true], [true], [true], [true]])
+		// Linear in the depth: each function, of each kind of parameters, is climbed once from the climb of the function
+		// above it, so no call climbs the links above its own.
+		#expect(workByDepth == [323, 643, 1_283, 2_563])
 	}
 
 	@Test
@@ -3454,6 +3536,100 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		}
 
 		""" + families
+	}
+
+	/// A root that builds a chain of `depth` links, each built by the one before through a builder; each link builds a
+	/// `Leaf` of a cycle `Loop -> Leaf -> Loop` of its own, whose `Leaf` receives its `Loop` only if available, and a
+	/// `Holder` that declares that `Loop`.
+	private static func chainOfLinksEnteringCycles(depth: Int) -> String {
+		var source = """
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		    @Instantiated let linkBuilder: Instantiator<Linkx1>
+		    public init(linkBuilder: Instantiator<Linkx1>) { self.linkBuilder = linkBuilder }
+		}
+
+		"""
+		for link in 1...depth {
+			let next = link < depth ? "\n    @Instantiated let linkBuilder: Instantiator<Linkx\(link + 1)>" : ""
+			let nextParameter = link < depth ? ", linkBuilder: Instantiator<Linkx\(link + 1)>" : ""
+			let nextAssignment = link < depth ? "; self.linkBuilder = linkBuilder" : ""
+			source += """
+			@Instantiable public final class Linkx\(link): Instantiable {
+			    @Instantiated let leafBuilder: Instantiator<Leafx\(link)>
+			    @Instantiated let holderBuilder: Instantiator<Holderx\(link)>\(next)
+			    public init(leafBuilder: Instantiator<Leafx\(link)>, holderBuilder: Instantiator<Holderx\(link)>\(nextParameter)) { self.leafBuilder = leafBuilder; self.holderBuilder = holderBuilder\(nextAssignment) }
+			}
+			@Instantiable public final class Holderx\(link): Instantiable {
+			    @Instantiated let loopx\(link): Loopx\(link)
+			    @Instantiated let loopBuilder: Instantiator<Loopx\(link)>
+			    public init(loopx\(link): Loopx\(link), loopBuilder: Instantiator<Loopx\(link)>) { self.loopx\(link) = loopx\(link); self.loopBuilder = loopBuilder }
+			}
+			@Instantiable public final class Loopx\(link): Instantiable {
+			    @Instantiated let leaf: Leafx\(link)
+			    public init(leaf: Leafx\(link)) { self.leaf = leaf }
+			}
+			@Instantiable public final class Leafx\(link): Instantiable {
+			    @Instantiated let loopBuilder: Instantiator<Loopx\(link)>
+			    @Instantiated let otherLoopBuilder: Instantiator<Loopx\(link)>
+			    @Received(onlyIfAvailable: true) let loopx\(link): Loopx\(link)?
+			    public init(loopBuilder: Instantiator<Loopx\(link)>, otherLoopBuilder: Instantiator<Loopx\(link)>, loopx\(link): Loopx\(link)?) { self.loopBuilder = loopBuilder; self.otherLoopBuilder = otherLoopBuilder; self.loopx\(link) = loopx\(link) }
+			}
+
+			"""
+		}
+		return source
+	}
+
+	/// A root that builds `count` families of a cycle `Flow -> Panel -> Step -> Flow`, whose `Card` and `Panel` receive
+	/// `flow` only if available.
+	private static func flowCycleFamilies(count: Int) -> String {
+		flowCycleFamilies(count: count, rootCount: 1)
+	}
+
+	/// `count` families of `flowCycleFamilies(count:)`, each held by every one of `rootCount` roots, `Root` then
+	/// `Root1`, `Root2` and on.
+	private static func flowCycleFamilies(count: Int, rootCount: Int) -> String {
+		var rootProperties = [(label: String, type: String)]()
+		var families = ""
+		for family in 0..<count {
+			rootProperties.append((label: "flowBuilderx\(family)", type: "Instantiator<Flowx\(family)>"))
+			families += """
+			@Instantiable public final class Stepx\(family): Instantiable {
+			    @Instantiated let card: Cardx\(family)
+			    @Instantiated let flow: Flowx\(family)
+			    public init(card: Cardx\(family), flow: Flowx\(family)) { self.card = card; self.flow = flow }
+			}
+			@Instantiable public final class Panelx\(family): Instantiable {
+			    @Instantiated let nextFlowBuilder: Instantiator<Flowx\(family)>
+			    @Instantiated let stepBuilder: Instantiator<Stepx\(family)>
+			    @Received(onlyIfAvailable: true) let flow: Flowx\(family)?
+			    public init(nextFlowBuilder: Instantiator<Flowx\(family)>, stepBuilder: Instantiator<Stepx\(family)>, flow: Flowx\(family)?) { self.nextFlowBuilder = nextFlowBuilder; self.stepBuilder = stepBuilder; self.flow = flow }
+			}
+			@Instantiable public final class Flowx\(family): Instantiable {
+			    @Instantiated let panelBuilder: Instantiator<Panelx\(family)>
+			    @Instantiated let cardBuilder: Instantiator<Cardx\(family)>
+			    public init(panelBuilder: Instantiator<Panelx\(family)>, cardBuilder: Instantiator<Cardx\(family)>) { self.panelBuilder = panelBuilder; self.cardBuilder = cardBuilder }
+			}
+			@Instantiable public final class Cardx\(family): Instantiable {
+			    @Instantiated let nextStepBuilder: Instantiator<Stepx\(family)>
+			    @Received(onlyIfAvailable: true) let flow: Flowx\(family)?
+			    public init(nextStepBuilder: Instantiator<Stepx\(family)>, flow: Flowx\(family)?) { self.nextStepBuilder = nextStepBuilder; self.flow = flow }
+			}
+
+			"""
+		}
+		let declarations = rootProperties.map { "    @Instantiated let \($0.label): \($0.type)\n" }.joined()
+		let parameters = rootProperties.map { "\($0.label): \($0.type)" }.joined(separator: ", ")
+		let assignments = rootProperties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")
+		let roots = (0..<rootCount).map { root in
+			"""
+			@Instantiable(isRoot: true) public final class Root\(root == 0 ? "" : "\(root)"): Instantiable {
+			\(declarations)    public init(\(parameters)) { \(assignments) }
+			}
+
+			"""
+		}
+		return roots.joined() + families
 	}
 
 	/// A root that builds `count` families of a cycle `T0 -> T2 -> T1 -> T0`, each holding its `T2` outside the cycle and
