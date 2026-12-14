@@ -45,8 +45,8 @@ struct SafeDIToolOnlyIfAvailableLoopParameterTests: ~Copyable {
 	@Test
 	mutating func generate_passesLoopParameterToRenamedReceive_whenLoopDeclaresLabelOnlyBeneathItsEntryAndAnotherTypeDeclaresItOnlyIfAvailable() async throws {
 		// `Hub`, `Reader` and `Opener` are a loop that the root enters twice without `leaf`, and `Opener` declares `leaf` lazily. `Hub`'s
-// function takes `leaf` from the loop for `Reader`, and `RenamedReader`, which renames `leaf` only if available, reads it
-// there too, as 2.4.5 does, instead of being passed `nil`. `Provider` declares `leaf` only if available.
+		// function takes `leaf` from the loop for `Reader`, and `RenamedReader`, which renames `leaf` only if available, reads it
+		// there too, as 2.4.5 does, instead of being passed `nil`. `Provider` declares `leaf` only if available.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
@@ -153,7 +153,7 @@ struct SafeDIToolOnlyIfAvailableLoopParameterTests: ~Copyable {
 	@Test
 	mutating func generate_passesLoopParameterToRenamedReceive_whenSendableLoopDeclaresLabelOnlyBeneathItsEntry() async throws {
 		// The `Sendable` form of the loop above: `Hub`'s function is built alike in both of its calls whatever their `@Sendable`
-// mark, so the label the loop's members read only if available is answered for both, and `RenamedReader` reads it.
+		// mark, so the label the loop's members read only if available is answered for both, and `RenamedReader` reads it.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
