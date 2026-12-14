@@ -84,7 +84,7 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 		#expect(draws.contains { !$0.rowBuildsChildBuilder })
 		#expect(draws.contains { $0.childReceivesPanelBuilder })
 		// A chain that declares every mate's label, and the body's own type declaring a mate's label.
-		for top in [GraphFuzzerLoopMatesDraw.Top.root, .fill] {
+		for top in GraphFuzzerLoopMatesDraw.Top.allCases {
 			#expect(draws.contains { $0.rowBuildsOtherPanelBuilder && $0.top == top }, "every mate's label declared, top \(top)")
 		}
 		for top in GraphFuzzerLoopMatesDraw.Top.allCases {
@@ -246,14 +246,15 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	/// building its own `childBuilder` (38); two more that re-find the fix at two laps (29, and 37, the fix's shape run as
 	/// Bazel runs the tool with the loop in the app module); inside a fill, in the fix's shape (43), where a chain
 	/// declares every mate's label (67), and with the top's order reversed (63, 146); a root where a chain declares every
-	/// mate's label (159); and the fix's shape with `badge` received only if available where it is declared plainly (110).
-	private static let floorSeeds: [UInt64] = Array(0..<23) + [26, 29, 37, 38, 43, 63, 67, 95, 110, 146, 159]
+	/// mate's label (159); the fix's shape with `badge` received only if available where it is declared plainly (110); and a seam where a chain declares
+	/// every mate's label (117).
+	private static let floorSeeds: [UInt64] = Array(0..<23) + [26, 29, 37, 38, 43, 63, 67, 95, 110, 117, 146, 159]
 
 	/// Every seed of the floor but the five refused known issues (3, 7, 43, 67, 159).
-	private static let acceptedSeedFloor = 29
+	private static let acceptedSeedFloor = 30
 
 	/// Every seed of the floor but the eight known issues is judged.
-	private static let judgedSeedFloor = 26
+	private static let judgedSeedFloor = 27
 
 	/// The floor's 11 graphs of the fix's shape (2, 17, 20, 22, 26, 29, 37, 38, 43, 95 and 110) but the two known issues
 	/// among them (38, 43).
