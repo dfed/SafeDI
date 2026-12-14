@@ -1,0 +1,31 @@
+== r139b-line stamped
+VALUES DIFFER	cycles_graphs_reader-r139_118
+VALUES DIFFER	cycles_graphs_reader-r139_139
+VALUES DIFFER	cycles_graphs_reader-r139_362
+VALUES DIFFER	cycles_graphs_reader-r139_1046
+VALUES DIFFER	cycles_graphs_reader-r139_1065
+VALUES DIFFER	cycles_graphs_reader-r139_1301
+equal	checks_hunt-draws_44
+generate differs	cycles_graphs_reader-r139-probes_alias
+generate differs	cycles_graphs_reader-r139-probes_fwd
+VALUES DIFFER	variants_plain
+VALUES DIFFER	variants_renamed
+VALUES DIFFER	variants_oia
+VALUES DIFFER	variants_erased
+VALUES DIFFER	variants_sendable
+== r139b-line unstamped
+VALUES DIFFER	cycles_graphs_reader-r139_118
+VALUES DIFFER	cycles_graphs_reader-r139_139
+VALUES DIFFER	cycles_graphs_reader-r139_362
+VALUES DIFFER	cycles_graphs_reader-r139_1046
+VALUES DIFFER	cycles_graphs_reader-r139_1065
+VALUES DIFFER	cycles_graphs_reader-r139_1301
+equal	checks_hunt-draws_44
+generate differs	cycles_graphs_reader-r139-probes_alias
+generate differs	cycles_graphs_reader-r139-probes_fwd
+VALUES DIFFER	variants_plain
+VALUES DIFFER	variants_renamed
+VALUES DIFFER	variants_oia
+VALUES DIFFER	variants_erased
+VALUES DIFFER	variants_sendable
+value-kit: r139b-line NOT CLEAN: stamped 13 not equal (cycles_graphs_ cycles_graphs_ cycles_graphs_ cycles_graphs_ cycles_graphs_ cycles_graphs_ cycles_graphs_ cycles_graphs_ variants_plain variants_renam variants_oia variants_erase); unstamped 13 not equal (cycles_graphs_ cycles_graphs_ cycles_graphs_ cycles_graphs_ cycles_graphs_ cycles_graphs_ cycles_graphs_ cycles_graphs_ variants_plain variants_renam variants_oia variants_erase);

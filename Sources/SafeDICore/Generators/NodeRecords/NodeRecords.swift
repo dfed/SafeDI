@@ -2639,29 +2639,6 @@ struct NodeRecords: Sendable {
 			// functions nested in it capture it.
 			// A variant that declares the mate's label itself reads its own declaration, the nearer one, as the walk's function
 			// nested in it does: a loop of builders inside the cycle's body makes that mate again there.
-			// THROWAWAY SWITCH (r139 measurement, never to land): in a production or seam world built two ways, a cycle variant
-			// takes as a parameter each mate a closer in its body makes again whose label another type declares on a chain down
-			// to it; each call passes its nearest declaration.
-			if !world.isMockWorld, cycleVariantIndex[Int(variant)] != nil {
-				var labels = [Set<String>](repeating: [], count: world.variantCount)
-				var pending = [VariantID]()
-				for other in 0..<VariantID(world.variantCount) where other != world.rootVariant {
-					labels[Int(other)] = world.scope(of: world.declaration(of: other)).declaredLabels
-					pending.append(other)
-				}
-				while let caller = pending.popLast() {
-					for callee in world.calls(of: caller) where !labels[Int(caller)].isSubset(of: labels[Int(callee)]) {
-						labels[Int(callee)].formUnion(labels[Int(caller)])
-						pending.append(callee)
-					}
-				}
-				let ownLabels = Set(Self.labelsDeclared(by: world.declaration(of: variant), in: world))
-				for case let .closer(closingOn: callee, building: _) in entries[Int(variant)] {
-					for property in world.madeAgainProperties(of: callee) where labels[Int(variant)].contains(property.label) && !ownLabels.contains(property.label) && !parameters.contains(where: { $0.property.label == property.label }) {
-						parameters.append(TypeFactsParameter(property: property, readsInstanceOfWrapper: false))
-					}
-				}
-			}
 			if cycleVariantIndex[Int(variant)] != nil {
 				let declaredLabels = Set(Self.labelsDeclared(by: world.declaration(of: variant), in: world))
 				for (label, property) in matesMadeAgainAbove[Int(variant)].sorted(by: { $0.key < $1.key }) where labelsReadByCycleVariants().contains(label) && !parameters.contains(where: { $0.property.label == label }) && !declaredLabels.contains(label) {
@@ -3199,8 +3176,7 @@ struct NodeRecords: Sendable {
 					let callsFunctionTakingMates = takesLevel && call.placed.flatMap { placed in
 						cycleVariantIndex[Int(placed)] == nil ? cycleVariantsByConcreteType[world.scope(of: declaration).instantiable.concreteInstantiable]?.first : nil
 					}.map { !mockLoopLevels.takingLevel.contains(world.declaration(of: $0)) } ?? false
-					let takenBySwitch = !world.isMockWorld && parent != world.rootVariant && cycleVariantIndex[Int(parent)] != nil ? Set(twoWaysParameters(of: parent).map(\.property.label)) : []
-					let madeAgain = (takesLevel && !callsFunctionTakingMates ? [] : call.madeAgain).filter { !takenBySwitch.contains($0.rebound.label) }
+					let madeAgain = takesLevel && !callsFunctionTakingMates ? [] : call.madeAgain
 					// A mate the body wraps through no `_received` function of its own, which the root's body wraps through one,
 					// is made again through the root's: its own function can take its own wrapper as a parameter, which a
 					// rebinding of it would have nothing to pass for, where today's tree calls the root's function, which makes

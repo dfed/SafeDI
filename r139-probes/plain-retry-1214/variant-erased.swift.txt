@@ -1,0 +1,94 @@
+import SafeDI
+@Instantiable(isRoot: true)
+public final class Root: Instantiable, @unchecked Sendable {
+    public init(panelBuilder: Instantiator<Panel>, childBuilder: ErasedInstantiator<(), AnyChild>, rowBuilder: Instantiator<Row>, otherPanelBuilder: Instantiator<Panel>, badge: Badge, thirdBuilder: Instantiator<Child>) {
+        self.panelBuilder = panelBuilder
+        self.childBuilder = childBuilder
+        self.rowBuilder = rowBuilder
+        self.otherPanelBuilder = otherPanelBuilder
+        self.badge = badge
+        self.thirdBuilder = thirdBuilder
+    }
+    @Instantiated public let panelBuilder: Instantiator<Panel>
+    @Instantiated(fulfilledByType: "Child", erasedToConcreteExistential: true) public let childBuilder: ErasedInstantiator<(), AnyChild>
+    @Instantiated public let rowBuilder: Instantiator<Row>
+    @Instantiated public let otherPanelBuilder: Instantiator<Panel>
+    @Instantiated public let badge: Badge
+    @Instantiated public let thirdBuilder: Instantiator<Child>
+}
+
+@Instantiable
+public final class Screen: Instantiable, @unchecked Sendable {
+    public init(panelBuilder: Instantiator<Panel>, otherPanelBuilder: Instantiator<Panel>) {
+        self.panelBuilder = panelBuilder
+        self.otherPanelBuilder = otherPanelBuilder
+    }
+    @Instantiated public let panelBuilder: Instantiator<Panel>
+    @Received public let otherPanelBuilder: Instantiator<Panel>
+}
+
+@Instantiable
+public final class Child: Instantiable, @unchecked Sendable {
+    public init(panelBuilder: Instantiator<Panel>) {
+        self.panelBuilder = panelBuilder
+    }
+    @Instantiated public let panelBuilder: Instantiator<Panel>
+}
+
+@Instantiable
+public final class Panel: Instantiable, @unchecked Sendable {
+    public init(screenBuilder: Instantiator<Screen>, panelBuilder: Instantiator<Panel>, childBuilder: ErasedInstantiator<(), AnyChild>, badge: Badge, thirdBuilder: Instantiator<Child>) {
+        self.screenBuilder = screenBuilder
+        self.panelBuilder = panelBuilder
+        self.childBuilder = childBuilder
+        self.badge = badge
+        self.thirdBuilder = thirdBuilder
+    }
+    @Instantiated public let screenBuilder: Instantiator<Screen>
+    @Received public let panelBuilder: Instantiator<Panel>
+    @Received public let childBuilder: ErasedInstantiator<(), AnyChild>
+    @Received public let badge: Badge
+    @Received public let thirdBuilder: Instantiator<Child>
+}
+
+@Instantiable
+public final class Row: Instantiable, @unchecked Sendable {
+    public init(childBuilder: ErasedInstantiator<(), AnyChild>, badge: Badge, thirdBuilder: Instantiator<Child>) {
+        self.childBuilder = childBuilder
+        self.badge = badge
+        self.thirdBuilder = thirdBuilder
+    }
+    @Instantiated(fulfilledByType: "Child", erasedToConcreteExistential: true) public let childBuilder: ErasedInstantiator<(), AnyChild>
+    @Instantiated public let badge: Badge
+    @Instantiated public let thirdBuilder: Instantiator<Child>
+}
+
+@Instantiable
+public final class Badge: Instantiable, @unchecked Sendable {
+    public init() {
+    }
+}
+
+@Instantiable(isRoot: true)
+public final class Root2: Instantiable, @unchecked Sendable {
+    public init(panelBuilder: Instantiator<Panel>, otherPanelBuilder: Instantiator<Panel>, badge: Badge, childBuilder: ErasedInstantiator<(), AnyChild>, thirdBuilder: Instantiator<Child>) {
+        self.panelBuilder = panelBuilder
+        self.otherPanelBuilder = otherPanelBuilder
+        self.badge = badge
+        self.childBuilder = childBuilder
+        self.thirdBuilder = thirdBuilder
+    }
+    @Instantiated public let panelBuilder: Instantiator<Panel>
+    @Instantiated public let otherPanelBuilder: Instantiator<Panel>
+    @Instantiated public let badge: Badge
+    @Instantiated(fulfilledByType: "Child", erasedToConcreteExistential: true) public let childBuilder: ErasedInstantiator<(), AnyChild>
+    @Instantiated public let thirdBuilder: Instantiator<Child>
+}
+
+
+public final class AnyChild {
+    public init(_ value: Child) {
+        self.value = value
+    }
+    public let value: Child
+}

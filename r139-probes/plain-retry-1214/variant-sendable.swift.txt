@@ -1,0 +1,87 @@
+import SafeDI
+@Instantiable(isRoot: true)
+public final class Root: Instantiable, @unchecked Sendable {
+    public init(panelBuilder: SendableInstantiator<Panel>, childBuilder: SendableInstantiator<Child>, rowBuilder: SendableInstantiator<Row>, otherPanelBuilder: SendableInstantiator<Panel>, badge: Badge, thirdBuilder: SendableInstantiator<Child>) {
+        self.panelBuilder = panelBuilder
+        self.childBuilder = childBuilder
+        self.rowBuilder = rowBuilder
+        self.otherPanelBuilder = otherPanelBuilder
+        self.badge = badge
+        self.thirdBuilder = thirdBuilder
+    }
+    @Instantiated public let panelBuilder: SendableInstantiator<Panel>
+    @Instantiated public let childBuilder: SendableInstantiator<Child>
+    @Instantiated public let rowBuilder: SendableInstantiator<Row>
+    @Instantiated public let otherPanelBuilder: SendableInstantiator<Panel>
+    @Instantiated public let badge: Badge
+    @Instantiated public let thirdBuilder: SendableInstantiator<Child>
+}
+
+@Instantiable
+public final class Screen: Instantiable, @unchecked Sendable {
+    public init(panelBuilder: SendableInstantiator<Panel>, otherPanelBuilder: SendableInstantiator<Panel>) {
+        self.panelBuilder = panelBuilder
+        self.otherPanelBuilder = otherPanelBuilder
+    }
+    @Instantiated public let panelBuilder: SendableInstantiator<Panel>
+    @Received public let otherPanelBuilder: SendableInstantiator<Panel>
+}
+
+@Instantiable
+public final class Child: Instantiable, @unchecked Sendable {
+    public init(panelBuilder: SendableInstantiator<Panel>) {
+        self.panelBuilder = panelBuilder
+    }
+    @Instantiated public let panelBuilder: SendableInstantiator<Panel>
+}
+
+@Instantiable
+public final class Panel: Instantiable, @unchecked Sendable {
+    public init(screenBuilder: SendableInstantiator<Screen>, panelBuilder: SendableInstantiator<Panel>, childBuilder: SendableInstantiator<Child>, badge: Badge, thirdBuilder: SendableInstantiator<Child>) {
+        self.screenBuilder = screenBuilder
+        self.panelBuilder = panelBuilder
+        self.childBuilder = childBuilder
+        self.badge = badge
+        self.thirdBuilder = thirdBuilder
+    }
+    @Instantiated public let screenBuilder: SendableInstantiator<Screen>
+    @Received public let panelBuilder: SendableInstantiator<Panel>
+    @Received public let childBuilder: SendableInstantiator<Child>
+    @Received public let badge: Badge
+    @Received public let thirdBuilder: SendableInstantiator<Child>
+}
+
+@Instantiable
+public final class Row: Instantiable, @unchecked Sendable {
+    public init(childBuilder: SendableInstantiator<Child>, badge: Badge, thirdBuilder: SendableInstantiator<Child>) {
+        self.childBuilder = childBuilder
+        self.badge = badge
+        self.thirdBuilder = thirdBuilder
+    }
+    @Instantiated public let childBuilder: SendableInstantiator<Child>
+    @Instantiated public let badge: Badge
+    @Instantiated public let thirdBuilder: SendableInstantiator<Child>
+}
+
+@Instantiable
+public final class Badge: Instantiable, @unchecked Sendable {
+    public init() {
+    }
+}
+
+@Instantiable(isRoot: true)
+public final class Root2: Instantiable, @unchecked Sendable {
+    public init(panelBuilder: SendableInstantiator<Panel>, otherPanelBuilder: SendableInstantiator<Panel>, badge: Badge, childBuilder: SendableInstantiator<Child>, thirdBuilder: SendableInstantiator<Child>) {
+        self.panelBuilder = panelBuilder
+        self.otherPanelBuilder = otherPanelBuilder
+        self.badge = badge
+        self.childBuilder = childBuilder
+        self.thirdBuilder = thirdBuilder
+    }
+    @Instantiated public let panelBuilder: SendableInstantiator<Panel>
+    @Instantiated public let otherPanelBuilder: SendableInstantiator<Panel>
+    @Instantiated public let badge: Badge
+    @Instantiated public let childBuilder: SendableInstantiator<Child>
+    @Instantiated public let thirdBuilder: SendableInstantiator<Child>
+}
+

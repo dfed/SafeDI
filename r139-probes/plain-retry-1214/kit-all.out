@@ -1,0 +1,31 @@
+== r139b-all stamped
+equal	cycles_graphs_reader-r139_118
+equal	cycles_graphs_reader-r139_139
+equal	cycles_graphs_reader-r139_362
+equal	cycles_graphs_reader-r139_1046
+equal	cycles_graphs_reader-r139_1065
+equal	cycles_graphs_reader-r139_1301
+generate differs	checks_hunt-draws_44
+equal	cycles_graphs_reader-r139-probes_alias
+equal	cycles_graphs_reader-r139-probes_fwd
+equal	variants_plain
+equal	variants_renamed
+generate differs	variants_oia
+equal	variants_erased
+equal	variants_sendable
+== r139b-all unstamped
+equal	cycles_graphs_reader-r139_118
+equal	cycles_graphs_reader-r139_139
+equal	cycles_graphs_reader-r139_362
+equal	cycles_graphs_reader-r139_1046
+equal	cycles_graphs_reader-r139_1065
+equal	cycles_graphs_reader-r139_1301
+generate differs	checks_hunt-draws_44
+equal	cycles_graphs_reader-r139-probes_alias
+equal	cycles_graphs_reader-r139-probes_fwd
+equal	variants_plain
+equal	variants_renamed
+generate differs	variants_oia
+equal	variants_erased
+equal	variants_sendable
+value-kit: r139b-all NOT CLEAN: stamped 2 not equal (checks_hunt-dr variants_oia); unstamped 2 not equal (checks_hunt-dr variants_oia);
