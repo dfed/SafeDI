@@ -155,6 +155,11 @@ public struct GenerationWork: Sendable {
 		/// read resolving otherwise (`TypeKeyBody.statements(ofRootBody:…)`'s `nestsLoopMembersWhereReadsResolveOtherwise`):
 		/// once per layout that retries, whatever the number of loops in the body.
 		case layingOutRootBodyNested
+		/// Gathering the labels a rename or a text place of any class reads (`TypeKeyLayout.computeParameterTypes()`'s
+		/// `labelsReadAsText`), once per layout that types its parameters: each class, and each label either of its sets
+		/// holds. The set is the layout's, made once before the passes that type the variants' parameters, never once per pass
+		/// or per label.
+		case collectingLabelsReadAsText
 		/// Joining, for each type key class, what the functions its function calls capture
 		/// (`TypeKeyLayout.latestCapturesInReach()`): each class, each call between classes of different components, and
 		/// each entry the call joins. Walked from each class that reaches a function a place written as text declares, a

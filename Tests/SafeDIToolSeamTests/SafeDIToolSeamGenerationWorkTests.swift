@@ -55,7 +55,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// The type key lays out production roots, not seams: `SafeDIToolTypeKeyViewTests` counts its views. The search for
 		// root functions runs while code is emitted, where a seam whose signature takes more than one pass starts code it
 		// then discards, which records or not as tasks are scheduled; `SafeDIToolTypeKeyViewTests` counts it on production
-		// roots, which take one pass, as it does the type key's checks of reads at every member.
+		// roots, which take one pass, as it does the type key's checks of reads at every member and its gathering of the labels
+		// renames and text places read.
 		// A lookup in the construction memo asks the candidates its context answers alike, whatever the shape:
 		// `SafeDIToolConstructionMemoTests` counts them on a tree with cycles, and the reads it files entries under on a chain.
 		// The walk that collects the types a tree builds visits each generator once, and places of a seam's tree with
@@ -188,6 +189,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.collectingDeclarationsOfACycle,
 			.collectingImportsOfHostedRows,
 			.collectingImportsOfLaidOutRoots,
+			.collectingLabelsReadAsText,
 			.collectingTypesOfATree,
 			.countingRoutesOfDeclarations,
 			.expandingCleanWorldRows,

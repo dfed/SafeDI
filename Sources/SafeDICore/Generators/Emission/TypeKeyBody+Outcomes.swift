@@ -363,6 +363,7 @@ extension TypeKeyLayout {
 		}
 		// The labels a rename or a text place reads in any class, gathered once from the sets above.
 		let labelsReadAsText = Set(labelsTypedAsDeclared.joined()).union(cycleParameterTypesReadAsText.flatMap(\.keys))
+		GenerationWork.record(labelsTypedAsDeclared.reduce(membersByClass.count) { $0 + $1.count } + cycleParameterTypesReadAsText.reduce(membersByClass.count) { $0 + $1.count }, by: .collectingLabelsReadAsText)
 		for _ in 0..<16 {
 			var changed = false
 			for owner in membersByClass.indices.dropFirst() {
