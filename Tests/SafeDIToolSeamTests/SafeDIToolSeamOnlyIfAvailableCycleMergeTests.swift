@@ -127,6 +127,133 @@ struct SafeDIToolSeamOnlyIfAvailableCycleMergeTests: ~Copyable {
 		#expect(work == [11, 20, 38])
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_passesLoopParameterToRenamedReceive_whenSeamHoldsLoopThatDeclaresLabelOnlyBeneathItsEntry() async throws {
+		// The seam holds a loop, `Hub -> Reader -> Opener -> Hub`, that declares `leaf` lazily in `Opener`, beneath where the
+		// seam enters it. `Hub`'s function takes `leaf` from the seam's parameter and from the loop, and `RenamedReader`, which
+		// renames `leaf` only if available, reads it there. The walk that answers reads only if available visits the seam's
+		// variants 13 times, as it did before loop members' labels were stored in their rows.
+		let workTotals = GenerationWorkTotals()
+		let output = try await GenerationWork.$observer.withValue(workTotals.observer) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateDependencyTree: true)
+					public final class Host: Instantiable, Sendable {
+					    public init(hub: SendableLazilyInstantiated<Hub>) { self.hub = hub }
+					    @Instantiated let hub: SendableLazilyInstantiated<Hub>
+					}
+
+					@Instantiable
+					public final class Hub: Instantiable, Sendable {
+					    public init(readerBuilder: SendableInstantiator<Reader>, providerBuilder: SendableInstantiator<Provider>, renamedReaderBuilder: SendableInstantiator<RenamedReader>) { self.readerBuilder = readerBuilder; self.providerBuilder = providerBuilder; self.renamedReaderBuilder = renamedReaderBuilder }
+					    @Instantiated let readerBuilder: SendableInstantiator<Reader>
+					    @Instantiated let providerBuilder: SendableInstantiator<Provider>
+					    @Instantiated let renamedReaderBuilder: SendableInstantiator<RenamedReader>
+					}
+
+					@Instantiable
+					public final class Reader: Instantiable, Sendable {
+					    public init(openerBuilder: SendableInstantiator<Opener>, leaf: Leaf?) { self.openerBuilder = openerBuilder; self.leaf = leaf }
+					    @Instantiated let openerBuilder: SendableInstantiator<Opener>
+					    @Received(onlyIfAvailable: true) let leaf: Leaf?
+					}
+
+					@Instantiable
+					public final class Opener: Instantiable, Sendable {
+					    public init(hub: SendableLazilyInstantiated<Hub>, leaf: SendableLazilyInstantiated<Leaf>) { self.hub = hub; self.leaf = leaf }
+					    @Instantiated let hub: SendableLazilyInstantiated<Hub>
+					    @Instantiated let leaf: SendableLazilyInstantiated<Leaf>
+					}
+
+					@Instantiable
+					public final class RenamedReader: Instantiable, Sendable {
+					    public init(currentLeaf: Leaf?) { self.currentLeaf = currentLeaf }
+					    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self, onlyIfAvailable: true) let currentLeaf: Leaf?
+					}
+
+					@Instantiable
+					public final class Leaf: Instantiable, Sendable {
+					    public init() {}
+					}
+
+					@Instantiable
+					public final class Provider: Instantiable, Sendable {
+					    public init(readerBuilder: SendableInstantiator<Reader>, leaf: Leaf?) { self.readerBuilder = readerBuilder; self.leaf = leaf }
+					    @Instantiated let readerBuilder: SendableInstantiator<Reader>
+					    @Received(onlyIfAvailable: true) let leaf: Leaf?
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				generatesAsRunNoTestObserves: true,
+			)
+		}
+		var visits = 0
+		for step in workTotals.recorded where step.step == .foldingOnlyIfAvailableCallContexts {
+			visits += step.elementCount
+		}
+
+		#expect(output.generatedFiles == [
+			"Host+SafeDI.swift": generatedFileHeader + """
+			extension Host {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_leaf __safeDI_leaf_: @autoclosure @escaping @Sendable () -> Leaf?) {
+			        let leaf = SendableLazilyInstantiated<Leaf?>(__safeDI_leaf_)
+			        @inline(never) @Sendable nonisolated func __safeDI_hub(leaf: Leaf?) -> Hub {
+			            let readerBuilder = SendableInstantiator<Reader> {
+			                __safeDI_readerBuilder(leaf: leaf)
+			            }
+			            let providerBuilder = SendableInstantiator<Provider> {
+			                __safeDI_providerBuilder(leaf: leaf)
+			            }
+			            let renamedReaderBuilder = SendableInstantiator<RenamedReader> {
+			                __safeDI_renamedReaderBuilder(leaf: leaf)
+			            }
+			            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder, renamedReaderBuilder: renamedReaderBuilder)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_readerBuilder(leaf: Leaf?) -> Reader {
+			            let openerBuilder = SendableInstantiator<Opener>(__safeDI_openerBuilder)
+			            return Reader(openerBuilder: openerBuilder, leaf: leaf)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_openerBuilder() -> Opener {
+			            let leaf = SendableLazilyInstantiated<Leaf>(__safeDI_leaf)
+			            let hub = SendableLazilyInstantiated<Hub> {
+			                __safeDI_hub(leaf: leaf.instance)
+			            }
+			            return Opener(hub: hub, leaf: leaf)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_providerBuilder(leaf: Leaf?) -> Provider {
+			            let readerBuilder = SendableInstantiator<Reader> {
+			                __safeDI_readerBuilder(leaf: leaf)
+			            }
+			            return Provider(readerBuilder: readerBuilder, leaf: leaf)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_leaf() -> Leaf {
+			            Leaf()
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_renamedReaderBuilder(leaf: Leaf?) -> RenamedReader {
+			            let currentLeaf: Leaf? = leaf // Declared as RenamedReader.currentLeaf
+			            return RenamedReader(currentLeaf: currentLeaf)
+			        }
+			        let hub = SendableLazilyInstantiated<Hub> {
+			            __safeDI_hub(leaf: leaf.instance)
+			        }
+			        self.init(hub: hub)
+			    }
+			}
+
+			extension Host {
+			    public enum __safeDI_Host_F5EEF2385F9137E3 {}
+			}
+			""",
+		])
+		#expect(visits == 13)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
