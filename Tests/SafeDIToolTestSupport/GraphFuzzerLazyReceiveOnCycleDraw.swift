@@ -287,7 +287,9 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 				// need an `Instantiable` type.
 				cycleWrappers[1] = isSendable ? .sendableErasedInstantiator : .erasedInstantiator
 			}
-		} while cycles.contains { cycle in cycle.allSatisfy { [.value, .lazy, .sendableLazy].contains(cycleWrappers[$0]) } }
+		} while cycles.contains {
+			cycle in cycle.allSatisfy { [.value, .lazy, .sendableLazy].contains(cycleWrappers[$0]) }
+		}
 		let reversedTypes = ["Root", "Hub", "Provider", "Reader", "Opener", "OtherOpener"].filter { _ in random.percentChance(50) }
 		return Draw(
 			seed: seed,
