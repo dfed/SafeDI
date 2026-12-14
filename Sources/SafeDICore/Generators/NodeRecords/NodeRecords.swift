@@ -3174,7 +3174,9 @@ struct NodeRecords: Sendable {
 				// again, as 2.4.5's tree makes a new builder of it. Read once per body.
 				let matesHandedOn: Set<Property> = {
 					guard !members.isEmpty, parent != world.rootVariant else { return [] }
-					let propertiesBodyReceives = Set(world.scope(of: parentDeclaration).instantiable.dependencies.compactMap { dependency -> Property? in
+					let dependencies = world.scope(of: parentDeclaration).instantiable.dependencies
+					GenerationWork.record(dependencies.count, by: .foldingTwoWaysParameters)
+					let propertiesBodyReceives = Set(dependencies.compactMap { dependency -> Property? in
 						switch dependency.source {
 						case .received:
 							dependency.property
