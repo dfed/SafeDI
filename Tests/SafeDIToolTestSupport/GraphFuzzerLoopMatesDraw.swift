@@ -59,17 +59,18 @@
 /// - A wrapper that is not `Sendable` stored in a `Sendable` type: argued, a Swift error, not a SafeDI input.
 /// - Receive kinds: drawn. Every type that builds `badge` declares it `@Instantiated(onlyIfAvailable: true)` as
 ///   `Badge?` in about a third of the graphs (`badgeDeclaredOnlyIfAvailable`), and every receiver receives it
-///   `@Received(onlyIfAvailable: true)` as `Badge?` in about a third, independently (`receivesBadgeOnlyIfAvailable`), so
-///   a required `Badge?` receive beneath an only-if-available declaration and an only-if-available receive beneath a
+///   `@Received(onlyIfAvailable: true)` as `Badge?` in about a third, independently (`receivesBadgeOnlyIfAvailable`),
+///   so a required `Badge?` receive beneath an only-if-available declaration and an only-if-available receive beneath a
 ///   required one are both drawn. Every receiver of the loop's builders (`Screen`'s, `Child`'s and a receiving `Row`'s
 ///   `panelBuilder`, `Panel`'s `screenBuilder`) receives it `@Received(onlyIfAvailable: true)` as an optional of its
 ///   wrapper in about three tenths (`receivesBuildersOnlyIfAvailable`); a probe steps through it with `!`, so a builder
-///   passed `nil` fails. A builder declared only if available is argued: the macro rejects `@Instantiated(onlyIfAvailable:
-///   true)` on a SafeDI wrapper (`InjectableMacro`, `onlyIfAvailableInstantiatedWrapper`). A renamed receive is argued: the fix decides where a member's function is declared
-///   from the call its `_received` function returns (`buildingSite(of:memberSet:)`), and reads no receive's label; what
-///   a received label resolves to is the function's place, which the drawn receives probe. An erased receive under its
-///   own label, or not only if available, is a macro error. A required receive of `T?` where the provider builds `T` by
-///   value is an unsupported shape ("Unsupported shapes get no test or draw", `test-design.md`).
+///   passed `nil` fails. A builder declared only if available is argued: the macro rejects
+///   `@Instantiated(onlyIfAvailable: true)` on a SafeDI wrapper (`InjectableMacro`,
+///   `onlyIfAvailableInstantiatedWrapper`). A renamed receive is argued: the fix decides where a member's function is
+///   declared from the call its `_received` function returns (`buildingSite(of:memberSet:)`), and reads no receive's
+///   label; what a received label resolves to is the function's place, which the drawn receives probe. An erased
+///   receive under its own label, or not only if available, is a macro error. A required receive of `T?` where the
+///   provider builds `T` by value is an unsupported shape ("Unsupported shapes get no test or draw", `test-design.md`).
 /// - The spelling of the types: plain and `Sendable` (`isSendable`), drawn. Another spelling is argued: the fix reads
 ///   statements and call sites, never a type's text.
 /// - Two readers of `panelBuilder` beneath `Screen`: drawn (`childReceivesPanelBuilder`), the neighbour the hand test

@@ -333,8 +333,9 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 	/// with the fix and without it, where release 2.4.5 generates it (`GraphFuzzerFindings.md`, the loop mates'
 	/// `Sendable` row). Seed 13, whose loop builders are received only if available: `Child`'s `Screen` builds its
 	/// `Panel` with `screenBuilder` passed `nil` and `Child`'s `Badge`, where 2.4.5 and 2.4.6 call `Host`'s `Panel`
-	/// builder, with the fix and without it (`GraphFuzzerFindings.md`, the loop mates' builders-received-only-if-available row; board cause renamed-onlyIfAvailable-nil-at-hub). A plain fill outside the fix's shape is refused the same way beyond the floor (seed 42, the loop
-	/// mates' fill row).
+	/// builder, with the fix and without it (`GraphFuzzerFindings.md`, the loop mates'
+	/// builders-received-only-if-available row; board cause renamed-onlyIfAvailable-nil-at-hub). A plain fill outside
+	/// the fix's shape is refused the same way beyond the floor (seed 42, the loop mates' fill row).
 	static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = [
 		1: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S1_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		9: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S9_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
