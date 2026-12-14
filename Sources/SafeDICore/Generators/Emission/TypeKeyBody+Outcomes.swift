@@ -363,9 +363,20 @@ extension TypeKeyLayout {
 				}
 			}
 		}
-		// The labels a rename or a text place reads in any class, gathered once from the sets above.
-		let labelsReadAsText = Set(labelsTypedAsDeclared.joined()).union(cycleParameterTypesReadAsText.flatMap(\.keys))
-		GenerationWork.record(labelsTypedAsDeclared.reduce(membersByClass.count) { $0 + $1.count } + cycleParameterTypesReadAsText.reduce(membersByClass.count) { $0 + $1.count }, by: .collectingLabelsReadAsText)
+		// The labels a rename or a text place reads in any class, gathered once from the sets above, for a production root's
+		// or a seam's own layout where a call holds a lazy wrapper: there an optional value one reads takes the instance, as
+		// a function called with the optional wrapper beside a value would take neither and the root would be refused. Which
+		// labels a layout reads so depends on its root, not on the cycle's types alone: whether a declaration above the cycle
+		// answers a rename's read (`SafeDIToolLazyCycleOnlyIfAvailableWrapperTests`' two roots), so the set is the layout's.
+		// A mock's or a filled call's layout reads none here, so an optional value takes the optional wrapper wherever its
+		// calls hold one: no graph of the public mock, seam or freed corpora generates differently for it.
+		let labelsReadAsText: Set<String>
+		if gathersLabelsReadAsText, !wrappersHeld.isEmpty {
+			labelsReadAsText = Set(labelsTypedAsDeclared.joined()).union(cycleParameterTypesReadAsText.flatMap(\.keys))
+			GenerationWork.record(labelsTypedAsDeclared.reduce(membersByClass.count) { $0 + $1.count } + cycleParameterTypesReadAsText.reduce(membersByClass.count) { $0 + $1.count }, by: .collectingLabelsReadAsText)
+		} else {
+			labelsReadAsText = []
+		}
 		for _ in 0..<16 {
 			var changed = false
 			for owner in membersByClass.indices.dropFirst() {
