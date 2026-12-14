@@ -170,8 +170,10 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	}
 
 	/// The whole floor judged two laps round each loop, where the `Panel` whose `Badge` the fix changes is built: about
-	/// 350 s, so it runs only when `SAFEDI_LOOP_MATES_CHAIN_TWO_LAPS` is set (a Verify or Graph Fuzzer run's `switches`
-	/// input sets it).
+	/// 350 s, so it runs only when `SAFEDI_LOOP_MATES_CHAIN_TWO_LAPS` is set: release acceptance's run before a release
+	/// cut sets it ("Judge the Loop Mates Chain Draw Two Laps Deep on Linux", under `release-acceptance.yml`'s
+	/// `long_draws`, which a Graph Fuzzer run's `release_acceptance` passes), and a Verify or Graph Fuzzer run's
+	/// `switches` input can set it for a branch. No pull request's run sets it.
 	@Test(.enabled(if: ProcessInfo.processInfo.environment["SAFEDI_LOOP_MATES_CHAIN_TWO_LAPS"] != nil && compileVerificationIsEnabled, "Set SAFEDI_LOOP_MATES_CHAIN_TWO_LAPS to judge the floor two laps deep"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_failOnlyAsKnownIssuesAtTwoLaps_inTheFloorsSeeds() async throws {

@@ -515,7 +515,7 @@ jobs:
               'example-integrations': { names: ['Build Package, Tuist and Bazel Integrations on Xcode 26'], prefixes: [] },
               'graph-fuzzer': { names: ['Check Graph Fuzzer Corpus on Linux'], prefixes: ['Fuzz Dependency Graphs on Linux ('] },
               'linux-repeat': { names: ['Repeat Tests on Linux'], prefixes: ['Repeat Tests on Linux (pass '] },
-              'release-acceptance': { names: ['Release Acceptance / Check Release Acceptance on Linux'], prefixes: ['Release Acceptance / '], skipped: ['Release Acceptance / Build for Release Acceptance on Linux'] },
+              'release-acceptance': { names: ['Release Acceptance / Check Release Acceptance on Linux'], prefixes: ['Release Acceptance / '], skipped: ['Release Acceptance / Build for Release Acceptance on Linux', 'Release Acceptance / Judge the Loop Mates Chain Draw Two Laps Deep on Linux'] },
               'linux-release-build': { names: ['Build Release SafeDITool on Linux'], prefixes: [] },
               'function-compile-time': { names: ['Check Function Compile Time on Linux'], prefixes: [] },
             }
@@ -3105,7 +3105,9 @@ jobs:
   # this run from the bundle "Build Tests on Linux" built: one job that
   # builds that release (restored from a cache after its first run on main), the
   # shards of each corpus and the job that combines their reports. No required check.
-  # graph-fuzzer.yml's `release_acceptance` input checks a branch by hand.
+  # graph-fuzzer.yml's `release_acceptance` input checks a branch by hand, and
+  # also runs the long draws (`long_draws`), which this call leaves off, so its
+  # skipped job is listed under "skipped" in "Find the Records".
   # Chooses where the Xcode 26 tests are cut into jobs, which the comment
   # on "Build and Test on Xcode 26 (…)" explains: by what compiles when few
   # of the suite's compile checks have passed under this commit's identity,
