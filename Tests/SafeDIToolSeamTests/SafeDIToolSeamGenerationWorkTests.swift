@@ -55,7 +55,10 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// The type key lays out production roots, not seams: `SafeDIToolTypeKeyViewTests` counts its views. The search for
 		// root functions runs while code is emitted, where a seam whose signature takes more than one pass starts code it
 		// then discards, which records or not as tasks are scheduled; `SafeDIToolTypeKeyViewTests` counts it on production
-		// roots, which take one pass, as it does the type key's checks of reads at every member.
+		// roots, which take one pass, as it does the type key's checks of reads at every member and its search for the lazy
+		// wrapper a variant's calls hold: the last counts nothing on any seam shape, which `productionRootSteps` holds each
+		// shape to. A seam's own layout gathers the labels its renames and text places read only where a call holds a lazy
+		// wrapper, which none of these shapes' does: `generate_gathersLabelsReadAsTextOncePerSeam_…` below counts it per seam.
 		// A lookup in the construction memo asks the candidates its context answers alike, whatever the shape:
 		// `SafeDIToolConstructionMemoTests` counts them on a tree with cycles, and the reads it files entries under on a chain.
 		// The walk that collects the types a tree builds visits each generator once, and places of a seam's tree with
@@ -191,6 +194,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.collectingDeclarationsOfACycle,
 			.collectingImportsOfHostedRows,
 			.collectingImportsOfLaidOutRoots,
+			.collectingLabelsReadAsText,
 			.collectingTypesOfATree,
 			.countingRoutesOfDeclarations,
 			.expandingCleanWorldRows,
@@ -205,6 +209,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingFillRouteWrappers,
 			.findingFillThatStandsForPlace,
 			.findingInlinePlaceBuildersOfMockRoot,
+			.findingLazyWrapperPassed,
 			.findingMockLoopLevelsBeneathEveryPlace,
 			.findingMockLoopMembers,
 			.findingMockRootCycleErrorSites,
@@ -320,6 +325,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			var measures = [Measure]()
 			for screenCount in Self.screenCounts {
 				let shapeMeasure = try await measure(screenCount: screenCount, shape: shape)
+				for step in Self.productionRootSteps {
+					#expect(shapeMeasure.workByStep[step, default: 0] == 0, "\(shape) counts \(shapeMeasure.workByStep[step, default: 0]) units of \(step.rawValue), which only a production root's layout does, along \(shapeMeasure.pathCount) paths")
+				}
 				measures.append(shapeMeasure)
 			}
 			for (smaller, larger) in zip(measures, measures.dropFirst()) {
@@ -505,7 +513,77 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		#expect(work == [1_900, 3_852, 7_756])
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_gathersLabelsReadAsTextOncePerSeam_whenSeamsWhoseHoleFillReadsLazyCycleLabelDouble() async throws {
+		// One, two and then four copies in one module of a seam whose hole's fill reads a lazy cycle's label
+		// (`SafeDIToolSeamLazyCycleTests`' `FeatureSeam`). Each seam's own layout gathers the labels its renames and text places
+		// read once, with the same work, so the work is flat per seam; a mock's layout gathers none.
+		var countsBySeams = [[Int]]()
+		for seamCount in [1, 2, 4] {
+			let workLog = GenerationWorkLog(of: [.collectingLabelsReadAsText])
+			_ = try await GenerationWork.$observer.withValue(workLog.observer) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: (0..<seamCount).map(Self.seamWhoseHoleFillReadsLazyCycleLabel(index:)),
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+					moduleMembershipArguments: ["--module-name", "Feature"],
+				)
+			}
+			var counts = [Int]()
+			for work in workLog.recorded where work.step == .collectingLabelsReadAsText {
+				counts.append(work.elementCount)
+			}
+			countsBySeams.append(counts)
+		}
+		#expect(countsBySeams == [[11], [11, 11], [11, 11, 11, 11]])
+	}
+
 	// MARK: Private
+
+	/// A seam whose module fulfills no `Network`, so `Home`'s `network` is a hole whose fill reads the lazy cycle label
+	/// `badge`, each type’s name starting with `S` and `index`.
+	private static func seamWhoseHoleFillReadsLazyCycleLabel(index: Int) -> String {
+		let prefix = "S\(index)"
+		return """
+		public protocol \(prefix)Network: Sendable {}
+		@Instantiable
+		public final class \(prefix)Badge: Instantiable, Sendable {
+		    public init() {}
+		}
+		@Instantiable
+		public final class \(prefix)BadgeReader: Instantiable, Sendable {
+		    public init(badge: \(prefix)Badge?) { self.badge = badge }
+		    @Received(onlyIfAvailable: true) let badge: \(prefix)Badge?
+		}
+		@Instantiable
+		public final class \(prefix)Home: Instantiable, Sendable {
+		    public init(network: any \(prefix)Network, feedBuilder: SendableInstantiator<\(prefix)Feed>) { self.network = network; self.feedBuilder = feedBuilder }
+		    @Instantiated let network: any \(prefix)Network
+		    @Instantiated let feedBuilder: SendableInstantiator<\(prefix)Feed>
+		}
+		@Instantiable
+		public final class \(prefix)Feed: Instantiable, Sendable {
+		    public init(badgeReader: \(prefix)BadgeReader, sheetBuilder: SendableInstantiator<\(prefix)Sheet>, home: SendableLazilyInstantiated<\(prefix)Home>) { self.badgeReader = badgeReader; self.sheetBuilder = sheetBuilder; self.home = home }
+		    @Instantiated let badgeReader: \(prefix)BadgeReader
+		    @Instantiated let sheetBuilder: SendableInstantiator<\(prefix)Sheet>
+		    @Instantiated let home: SendableLazilyInstantiated<\(prefix)Home>
+		}
+		@Instantiable
+		public final class \(prefix)Sheet: Instantiable, Sendable {
+		    public init(badge: SendableLazilyInstantiated<\(prefix)Badge>, feedBuilder: SendableInstantiator<\(prefix)Feed>) { self.badge = badge; self.feedBuilder = feedBuilder }
+		    @Instantiated let badge: SendableLazilyInstantiated<\(prefix)Badge>
+		    @Instantiated let feedBuilder: SendableInstantiator<\(prefix)Feed>
+		}
+		@Instantiable(generateDependencyTree: true, generateMock: true)
+		public final class \(prefix)FeatureSeam: Instantiable, Sendable {
+		    public init(badge: SendableLazilyInstantiated<\(prefix)Badge>, home: SendableLazilyInstantiated<\(prefix)Home>) { self.badge = badge; self.home = home }
+		    @Instantiated let badge: SendableLazilyInstantiated<\(prefix)Badge>
+		    @Instantiated let home: SendableLazilyInstantiated<\(prefix)Home>
+		}
+		"""
+	}
 
 	private var filesToDelete: [URL]
 
@@ -570,6 +648,11 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	/// How much faster than the paths to the places a step's work may grow from one shape to the next. A step whose work
 	/// grows with the places grows as fast as the paths, or slower where part of its work is the same for every shape; a
 	/// step whose work grows with the square of the places grows three times as fast.
+	/// The steps only a production root's type key layout does, which every seam shape counts none of: stricter than the
+	/// growth gate, which they are left out of because no seam shape counts them. (Gathering the labels a layout reads as
+	/// text runs in a seam's layout too, so the growth gate judges it.)
+	private static let productionRootSteps: [GenerationWork.Step] = [.findingLazyWrapperPassed]
+
 	private static let maximumWorkGrowthPerPathGrowth = 1.1
 
 	/// The steps whose walks hand each scope a copy of what is above it, so that their work grows with the paths times the

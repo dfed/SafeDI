@@ -25,6 +25,12 @@ name: Release Acceptance
 # must allow the most any job of the workflow it calls asks for, and
 # graph-fuzzer.yml has a job that deletes a ref.
 #
+# With `long_draws`, which only graph-fuzzer.yml's `release_acceptance`
+# passes, the run also judges the long forms of draws whose ordinary tests
+# judge less, since their whole floor takes too long for every pull request
+# ("Judge the Loop Mates Chain Draw Two Laps Deep on Linux"). So they run in
+# every run before a release cut and never in ci.yml's call.
+#
 # Every job builds or runs the commit of the calling run, `github.sha`, never
 # one an input names, for the reason graph-fuzzer.yml gives.
 on:
@@ -40,6 +46,11 @@ on:
         type: string
         required: false
         default: ''
+      long_draws:
+        description: Also judge the long forms of draws whose whole floor takes too long for every pull request. graph-fuzzer.yml's `release_acceptance` passes true; ci.yml's call leaves it false.
+        type: boolean
+        required: false
+        default: false
 
 permissions: {}
 
@@ -287,6 +298,64 @@ jobs:
           name: release-acceptance-report-${{ matrix.corpus }}-${{ matrix.shard }}
           path: release-acceptance/
           if-no-files-found: ignore
+
+  # The loop mates chain draw's whole floor judged two laps round each loop
+  # (SafeDIToolGraphFuzzerLoopMatesChainDrawTests'
+  # outcomes_failOnlyAsKnownIssuesAtTwoLaps_inTheFloorsSeeds), about 350 s,
+  # which the ordinary suite leaves out unless
+  # SAFEDI_LOOP_MATES_CHAIN_TWO_LAPS is set; see "Loop mates beneath a chain"
+  # in .claude/rules/fuzzer-corpora.md. Only with `long_draws`, from the
+  # bundle the shards run. The test is also gated on compile verification,
+  # which is on unless SAFEDI_SKIP_COMPILE_CHECK is set (SafeDICompileVerifier's
+  # compileVerificationIsEnabled): nothing here sets it, the step fails if
+  # anything did, and a gate that skipped the test leaves no "passed" line,
+  # which fails the step too.
+  release-acceptance-long-draws:
+    name: Judge the Loop Mates Chain Draw Two Laps Deep on Linux
+    needs: release-acceptance-build
+    if: ${{ !cancelled() && inputs.long_draws && (needs.release-acceptance-build.result == 'success' || inputs.bundle) }}
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      BUNDLE: ${{ inputs.bundle || 'release-acceptance-test-bundle' }}
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      # As the shards install it, for the reason given there.
+      - name: Install Python
+        uses: ./.github/actions/retry
+        with:
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
+      - name: Download Test Bundle
+        uses: ./.github/actions/download-artifact
+        with:
+          name: ${{ env.BUNDLE }}
+      - name: Unpack
+        run: tar -xzf "$BUNDLE.tar.gz"
+      - name: Judge the Floor Two Laps Deep
+        env:
+          SAFEDI_LOOP_MATES_CHAIN_TWO_LAPS: 1
+          # A caller's bundle is built for coverage, which this job does not
+          # collect, so its profiles go to the runner's temporary directory.
+          LLVM_PROFILE_FILE: ${{ runner.temp }}/long-draws-%p.profraw
+        run: |
+          if [ -n "${SAFEDI_SKIP_COMPILE_CHECK+set}" ]; then
+            echo "::error::SAFEDI_SKIP_COMPILE_CHECK is set, which turns compile verification off and skips the two-laps floor."
+            exit 1
+          fi
+          .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest --testing-library swift-testing --filter '^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerLoopMatesChainDrawTests/' 2>&1 | tee "$RUNNER_TEMP/long-draws.txt"
+          # A skipped test prints "skipped", never "passed after".
+          if ! grep -qE 'Test outcomes_failOnlyAsKnownIssuesAtTwoLaps_inTheFloorsSeeds\(\) passed after ' "$RUNNER_TEMP/long-draws.txt"; then
+            echo "::error::The two-laps floor did not run and pass: its gate skipped it, or the filter no longer names it."
+            exit 1
+          fi
 
   combine-release-acceptance:
     name: Check Release Acceptance on Linux

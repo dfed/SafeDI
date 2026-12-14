@@ -78,7 +78,7 @@ on:
         required: false
         default: ''
       release_acceptance:
-        description: Instead of the fuzzing above, check that every graph of the base, large base, seam and public mock corpora that the last stable release accepts still compiles and builds the same values, from `starting_seed`. The other inputs above are ignored.
+        description: Instead of the fuzzing above, check that every graph of the base, large base, seam and public mock corpora that the last stable release accepts still compiles and builds the same values, from `starting_seed`, and judge the long forms of draws that every pull request leaves out (release-acceptance.yml's `long_draws`). The other inputs above are ignored.
         type: boolean
         default: false
       switches:
@@ -790,7 +790,9 @@ jobs:
         run: .github/scripts/report-graph-fuzzer-pins.sh reports
 
   # With `release_acceptance`, release-acceptance.yml's jobs, in this run:
-  # they build the older release and this commit and compare the two.
+  # they build the older release and this commit and compare the two, and,
+  # since this is the run before a release cut, judge the long forms of the
+  # draws whose whole floor every pull request leaves out (`long_draws`).
   release-acceptance:
     name: Release Acceptance
     if: ${{ inputs.release_acceptance }}
@@ -799,6 +801,7 @@ jobs:
     uses: ./.github/workflows/release-acceptance.yml
     with:
       starting_seed: ${{ inputs.starting_seed }}
+      long_draws: true
 
   # Deletes the branch this run was dispatched on when it is a scratch ref:
   # one a tool pushed only to run this workflow on a commit, named
