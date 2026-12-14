@@ -40,16 +40,16 @@
 ///   and by `Row`; `Badge` by `Root`, `Child` and `Row`. Each reads the declarations of the scope it is built in.
 /// - The type's own property versus the tree's: drawn. `Row` builds its own `badge` and `panelBuilder` where the fix's
 ///   shape has them, and receives them from above in the rest (`rowBuildsOwnBadge`, `rowBuildsOwnPanelBuilder`).
-/// - Wrapper kinds: drawn. `Panel` holds `Row` by value in a fifth of the graphs and in each of the six builder and lazy
-///   wrappers in the rest (`panelRowWrapper`, each `Sendable` where the types are); the loop's builders (`screenBuilder`,
-///   `panelBuilder`) are plain or erased (`loopWrapper`, each `Sendable` where the types are). A `Sendable` graph of
-///   the fix's shape is refused today ("production root tree (kind notLaidOut)", "seam own root tree (not laid out)"
-///   beneath a seam, or "seam-world root tree (kind notLaidOut)" in a fill) on the line with the fix and without it,
-///   where 2.4.5 generates it, board cause loopmates-sendable; where its loop builders are received only if available
-///   it may generate instead and pass a builder `nil` (seed 13), board cause renamed-onlyIfAvailable-nil-at-hub: the
-///   tests' `knownIssues`. The `Sendable` half is drawn so
-///   that its fix fails `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds` until it moves the entries; the fix's shape is
-///   judged in its plain half (14 graphs of the floor).
+/// - Wrapper kinds: drawn. `Panel` holds `Row` by value in a fifth of the graphs and in each of the six builder and
+///   lazy wrappers in the rest (`panelRowWrapper`, each `Sendable` where the types are); the loop's builders
+///   (`screenBuilder`, `panelBuilder`) are plain or erased (`loopWrapper`, each `Sendable` where the types are). A
+///   `Sendable` graph of the fix's shape is refused today ("production root tree (kind notLaidOut)", "seam own root
+///   tree (not laid out)" beneath a seam, or "seam-world root tree (kind notLaidOut)" in a fill) on the line with the
+///   fix and without it, where 2.4.5 generates it, board cause loopmates-sendable; where its loop builders are received
+///   only if available it may generate instead and pass a builder `nil` (seed 13), board cause
+///   renamed-onlyIfAvailable-nil-at-hub: the tests' `knownIssues`. The `Sendable` half is drawn so that its fix fails
+///   `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds` until it moves the entries; the fix's shape is judged in its
+///   plain half (14 graphs of the floor).
 /// - A loop builder lazy: argued. A lazy `Screen` built inside its own subtree is a cycle of instances that no
 ///   instantiator closes, which the tool rejects.
 /// - A loop builder's type held by value, where every other holder keeps the builder: argued, a known issue. `Row`
