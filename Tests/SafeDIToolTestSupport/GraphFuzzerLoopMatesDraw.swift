@@ -279,23 +279,28 @@ enum GraphFuzzerLoopMatesDraw {
 
 	/// The modules of `draw`: `Feature`, and `App`, which depends on it, each in a package of its own.
 	static func modules(of draw: Draw) -> [ModuleFixture] {
-		let prefix = draw.typePrefix
-		let properties = properties(of: draw)
+		modules(prefix: draw.typePrefix, properties: properties(of: draw), isSendable: draw.isSendable, loopInFeatureModule: draw.loopInFeatureModule)
+	}
+
+	/// The modules of a loop draw's `properties`: `Feature`, holding `Badge` and, where `loopInFeatureModule`, the loop's
+	/// types, and `App`, which depends on it and holds `Root`, each in a package of its own. Shared with the loop mates
+	/// chain draw (`GraphFuzzerLoopMatesChainDraw`).
+	static func modules(prefix: String, properties: [(type: String, members: [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty])], isSendable: Bool, loopInFeatureModule: Bool) -> [ModuleFixture] {
 		func members(of type: String) -> [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty]? {
 			properties.first { $0.type == type }?.members
 		}
-		var feature = "import SafeDI\n\n" + declaration(of: "Badge", prefix: prefix, members: [], isSendable: draw.isSendable)
+		var feature = "import SafeDI\n\n" + declaration(of: "Badge", prefix: prefix, members: [], isSendable: isSendable)
 		var app = "import Feature\nimport SafeDI\n\n"
 		var loop = ""
 		for (type, members) in properties where !["Root", "Host", "Dashboard", "Badge"].contains(type) {
-			loop += "\n" + declaration(of: type, prefix: prefix, members: members, isSendable: draw.isSendable)
+			loop += "\n" + declaration(of: type, prefix: prefix, members: members, isSendable: isSendable)
 		}
 		if let hostMembers = members(of: "Host") {
-			loop += "\n" + declaration(of: "Host", prefix: prefix, members: hostMembers, isSendable: draw.isSendable, macro: "@Instantiable(generateDependencyTree: true)")
+			loop += "\n" + declaration(of: "Host", prefix: prefix, members: hostMembers, isSendable: isSendable, macro: "@Instantiable(generateDependencyTree: true)")
 		}
 		if let dashboardMembers = members(of: "Dashboard") {
 			var protocolLines = [String]()
-			if draw.isSendable {
+			if isSendable {
 				protocolLines.append("public protocol \(prefix)Dashboarding: AnyObject, Sendable {")
 			} else {
 				protocolLines.append("public protocol \(prefix)Dashboarding: AnyObject {")
@@ -306,9 +311,9 @@ enum GraphFuzzerLoopMatesDraw {
 			protocolLines.append("}")
 			protocolLines.append("")
 			loop += "\n" + protocolLines.joined(separator: "\n")
-			app += declaration(of: "Dashboard", prefix: prefix, members: dashboardMembers, isSendable: draw.isSendable, macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Dashboarding).self])", conformances: ", \(prefix)Dashboarding") + "\n"
+			app += declaration(of: "Dashboard", prefix: prefix, members: dashboardMembers, isSendable: isSendable, macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Dashboarding).self])", conformances: ", \(prefix)Dashboarding") + "\n"
 		}
-		if draw.loopInFeatureModule {
+		if loopInFeatureModule {
 			feature += loop
 		} else {
 			app += loop + "\n"
@@ -323,11 +328,17 @@ enum GraphFuzzerLoopMatesDraw {
 	/// The probes of `draw`'s graph: the nearest-declaration probes from `Root()`, each instance seeing the declarations of
 	/// the scope it is built in, one lap of each loop deep.
 	static func probePaths(of draw: Draw) throws -> [GraphFuzzerTemplateDraw.ProbePath] {
+		try probePaths(prefix: draw.typePrefix, properties: properties(of: draw))
+	}
+
+	/// The nearest-declaration probes of a loop draw's `properties` from `Root()`, one lap of each loop deep. Shared with
+	/// the loop mates chain draw, which goes `lapLimit` laps deep and allows up to `maximumProbeCount` probes.
+	static func probePaths(prefix: String, properties: [(type: String, members: [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty])], lapLimit: Int = 1, maximumProbeCount: Int = 200) throws -> [GraphFuzzerTemplateDraw.ProbePath] {
 		var propertiesByType = [String: [GraphFuzzerNearestDeclarationProbes.Property]]()
 		var stepsByLabel = [String: String]()
 		var receivedStepsByLabel = [String: String]()
-		for (type, members) in properties(of: draw) {
-			propertiesByType[draw.typePrefix + type] = members.map(\.property)
+		for (type, members) in properties {
+			propertiesByType[prefix + type] = members.map(\.property)
 			for member in members {
 				switch member.property.kind {
 				case .instantiated:
@@ -337,12 +348,18 @@ enum GraphFuzzerLoopMatesDraw {
 				}
 			}
 		}
-		return try GraphFuzzerLoopOwnerAgainDraw.probePaths(root: draw.typePrefix + "Root", propertiesByType: propertiesByType, stepsByLabel: stepsByLabel, receivedStepsByLabel: receivedStepsByLabel, lapLimit: 1)
+		return try GraphFuzzerLoopOwnerAgainDraw.probePaths(root: prefix + "Root", propertiesByType: propertiesByType, stepsByLabel: stepsByLabel, receivedStepsByLabel: receivedStepsByLabel, lapLimit: lapLimit, maximumProbeCount: maximumProbeCount)
 	}
 
-	/// Each type of `draw` with its properties, in declaration order.
-	static func properties(of draw: Draw) -> [(type: String, members: [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty])] {
-		let prefix = draw.typePrefix
+	/// How a loop draw spells its properties: the loop's builders in one wrapper, `badge` and the builders' receives each
+	/// required or only if available. Shared with the loop mates chain draw.
+	struct PropertySpelling {
+		let prefix: String
+		let loopWrapper: GraphFuzzerTemplateDraw.Wrapper
+		let badgeDeclaredOnlyIfAvailable: Bool
+		let receivesBadgeOnlyIfAvailable: Bool
+		let receivesBuildersOnlyIfAvailable: Bool
+
 		func property(_ kind: GraphFuzzerNearestDeclarationProbes.Property.Kind, _ name: String, _ type: String, wrapper: GraphFuzzerTemplateDraw.Wrapper = .value) -> GraphFuzzerLoopOwnerAgainDraw.DrawnProperty {
 			GraphFuzzerLoopOwnerAgainDraw.DrawnProperty(
 				property: .init(label: wrapper.label(of: name), type: prefix + type, kind: kind, form: wrapper == .value ? .value : .instantiator),
@@ -351,62 +368,86 @@ enum GraphFuzzerLoopMatesDraw {
 				step: wrapper.step(to: name),
 			)
 		}
+
+		/// A loop builder the type builds, in the loop's wrapper.
+		func builder(_ name: String, _ type: String) -> GraphFuzzerLoopOwnerAgainDraw.DrawnProperty {
+			property(.instantiated, name, type, wrapper: loopWrapper)
+		}
+
 		func badge(_ kind: GraphFuzzerNearestDeclarationProbes.Property.Kind) -> GraphFuzzerLoopOwnerAgainDraw.DrawnProperty {
 			let plain = property(kind, "badge", "Badge")
 			let (attribute, isOptional) = switch kind {
 			case .instantiated:
-				(draw.badgeDeclaredOnlyIfAvailable ? "@Instantiated(onlyIfAvailable: true)" : plain.attribute, draw.badgeDeclaredOnlyIfAvailable)
+				(badgeDeclaredOnlyIfAvailable ? "@Instantiated(onlyIfAvailable: true)" : plain.attribute, badgeDeclaredOnlyIfAvailable)
 			case .received:
-				(draw.receivesBadgeOnlyIfAvailable ? "@Received(onlyIfAvailable: true)" : plain.attribute, draw.badgeDeclaredOnlyIfAvailable || draw.receivesBadgeOnlyIfAvailable)
+				(receivesBadgeOnlyIfAvailable ? "@Received(onlyIfAvailable: true)" : plain.attribute, badgeDeclaredOnlyIfAvailable || receivesBadgeOnlyIfAvailable)
 			}
 			return GraphFuzzerLoopOwnerAgainDraw.DrawnProperty(property: plain.property, attribute: attribute, spelling: plain.spelling + (isOptional ? "?" : ""), step: plain.step)
 		}
+
 		/// A receive of one of the loop's builders: required, or only if available as an optional of its wrapper, which a
 		/// probe steps through with `!`, since a builder passed `nil` is a wrong value.
 		func receivedBuilder(_ name: String, _ type: String) -> GraphFuzzerLoopOwnerAgainDraw.DrawnProperty {
-			let plain = property(.received, name, type, wrapper: draw.loopWrapper)
-			guard draw.receivesBuildersOnlyIfAvailable else { return plain }
+			let plain = property(.received, name, type, wrapper: loopWrapper)
+			guard receivesBuildersOnlyIfAvailable else { return plain }
 			return GraphFuzzerLoopOwnerAgainDraw.DrawnProperty(property: plain.property, attribute: "@Received(onlyIfAvailable: true)", spelling: plain.spelling + "?", step: ".\(plain.property.label)!.instantiate()")
 		}
+	}
+
+	/// The types above the loop and the top's `members`: in `Root`, in a seam `Host` that `Root` builds, or in the
+	/// `Dashboard` that `Root`'s fill of `Host`'s hole builds. Shared with the loop mates chain draw.
+	static func roots(holding members: [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty], top: Top, prefix: String) -> [(type: String, members: [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty])] {
+		let host = GraphFuzzerLoopOwnerAgainDraw.DrawnProperty(property: .init(label: "host", type: prefix + "Host", kind: .instantiated, form: .value), attribute: "@Instantiated", spelling: prefix + "Host", step: ".host")
+		return switch top {
+		case .root:
+			[("Root", members)]
+		case .seam:
+			[("Root", [host]), ("Host", members)]
+		case .fill:
+			[
+				("Root", [host]),
+				("Host", [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty(property: .init(label: "dashboard", type: prefix + "Dashboard", kind: .instantiated, form: .value), attribute: "@Instantiated", spelling: "any \(prefix)Dashboarding", step: ".dashboard")]),
+				("Dashboard", members),
+			]
+		}
+	}
+
+	/// Each type of `draw` with its properties, in declaration order.
+	static func properties(of draw: Draw) -> [(type: String, members: [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty])] {
+		let spelling = PropertySpelling(
+			prefix: draw.typePrefix,
+			loopWrapper: draw.loopWrapper,
+			badgeDeclaredOnlyIfAvailable: draw.badgeDeclaredOnlyIfAvailable,
+			receivesBadgeOnlyIfAvailable: draw.receivesBadgeOnlyIfAvailable,
+			receivesBuildersOnlyIfAvailable: draw.receivesBuildersOnlyIfAvailable,
+		)
 		func ordered(_ members: [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty], reversed isReversed: Bool) -> [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty] {
 			isReversed ? members.reversed() : members
 		}
 		let loop = draw.loopWrapper
 		let top = ordered([
-			property(.instantiated, "screen", "Screen", wrapper: loop),
-			badge(.instantiated),
-			property(.instantiated, "panel", "Panel", wrapper: loop),
+			spelling.property(.instantiated, "screen", "Screen", wrapper: loop),
+			spelling.badge(.instantiated),
+			spelling.property(.instantiated, "panel", "Panel", wrapper: loop),
 		], reversed: draw.rootReversed)
-		let roots: [(type: String, members: [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty])] = switch draw.top {
-		case .root:
-			[("Root", top)]
-		case .seam:
-			[("Root", [property(.instantiated, "host", "Host")]), ("Host", top)]
-		case .fill:
-			[
-				("Root", [property(.instantiated, "host", "Host")]),
-				("Host", [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty(property: .init(label: "dashboard", type: prefix + "Dashboard", kind: .instantiated, form: .value), attribute: "@Instantiated", spelling: "any \(prefix)Dashboarding", step: ".dashboard")]),
-				("Dashboard", top),
-			]
-		}
-		var typesAndMembers = roots
+		var typesAndMembers = roots(holding: top, top: draw.top, prefix: draw.typePrefix)
 		typesAndMembers.append(("Screen", ordered([
-			receivedBuilder("panel", "Panel"),
-			badge(.received),
-			property(.instantiated, "child", "Child", wrapper: loop),
+			spelling.receivedBuilder("panel", "Panel"),
+			spelling.badge(.received),
+			spelling.property(.instantiated, "child", "Child", wrapper: loop),
 		], reversed: draw.screenReversed)))
 		var childMembers = [
-			draw.childReceivesBadge ? badge(.received) : badge(.instantiated),
-			draw.childReceivesScreenBuilder ? receivedBuilder("screen", "Screen") : property(.instantiated, "screen", "Screen", wrapper: loop),
+			draw.childReceivesBadge ? spelling.badge(.received) : spelling.badge(.instantiated),
+			draw.childReceivesScreenBuilder ? spelling.receivedBuilder("screen", "Screen") : spelling.property(.instantiated, "screen", "Screen", wrapper: loop),
 		]
 		if draw.childReceivesPanelBuilder {
-			childMembers.append(receivedBuilder("panel", "Panel"))
+			childMembers.append(spelling.receivedBuilder("panel", "Panel"))
 		}
 		typesAndMembers.append(("Child", ordered(childMembers, reversed: draw.childReversed)))
 		typesAndMembers.append(("Panel", ordered([
-			receivedBuilder("screen", "Screen"),
-			property(.instantiated, "row", "Row", wrapper: draw.panelRowWrapper),
-			badge(.received),
+			spelling.receivedBuilder("screen", "Screen"),
+			spelling.property(.instantiated, "row", "Row", wrapper: draw.panelRowWrapper),
+			spelling.badge(.received),
 		], reversed: draw.panelReversed)))
 		let rowBadgeKind: GraphFuzzerNearestDeclarationProbes.Property.Kind = if draw.rowBuildsOwnBadge {
 			.instantiated
@@ -414,13 +455,13 @@ enum GraphFuzzerLoopMatesDraw {
 			.received
 		}
 		let rowPanelBuilder = if draw.rowBuildsOwnPanelBuilder {
-			property(.instantiated, "panel", "Panel", wrapper: loop)
+			spelling.property(.instantiated, "panel", "Panel", wrapper: loop)
 		} else {
-			receivedBuilder("panel", "Panel")
+			spelling.receivedBuilder("panel", "Panel")
 		}
 		typesAndMembers.append(("Row", ordered([
-			badge(rowBadgeKind),
-			property(.instantiated, "screen", "Screen", wrapper: loop),
+			spelling.badge(rowBadgeKind),
+			spelling.property(.instantiated, "screen", "Screen", wrapper: loop),
 			rowPanelBuilder,
 		], reversed: draw.rowReversed)))
 		typesAndMembers.append(("Badge", []))
