@@ -47,7 +47,7 @@
 ///   beneath a seam, or "seam-world root tree (kind notLaidOut)" in a fill) on the line with the fix and without it,
 ///   where 2.4.5 generates it: the tests' `knownIssues`, board cause loopmates-sendable. The `Sendable` half is drawn so
 ///   that its fix fails `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds` until it moves the entries; the fix's shape is
-///   judged in its plain half (21 graphs of the floor).
+///   judged in its plain half (13 graphs of the floor).
 /// - A loop builder lazy: argued. A lazy `Screen` built inside its own subtree is a cycle of instances that no
 ///   instantiator closes, which the tool rejects.
 /// - A loop builder's type held by value, where every other holder keeps the builder: argued, a known issue. `Row`
@@ -76,7 +76,7 @@
 /// - Inside a fill: drawn (`top == .fill`, where the loop is in the feature module). `Host` instantiates
 ///   `any Dashboarding`, a hole only the app module fulfills (`Dashboard`, `fulfillingAdditionalTypes`), and the fill
 ///   `Root`'s code builds for it lays out `Dashboard`, which builds the loop's builders and `badge`. A fill where `Row`
-///   receives `badge` and builds its own `panelBuilder` (seed 42 of the floor; 23 of the first 1,500 seeds, plain and
+///   receives `badge` and builds its own `panelBuilder` (seed 42, beyond the floor; 23 of the first 1,500 seeds, plain and
 ///   `Sendable`) is refused there ("seam-world root tree (kind notLaidOut)") on the line with the fix and without it,
 ///   where 2.4.5 generates it: a known issue, board cause loopmates-fill-received.
 /// - Both integrations: drawn (`integration`), and each fix shape under each (`draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds`).
@@ -223,8 +223,18 @@ enum GraphFuzzerLoopMatesDraw {
 			loop += "\n" + declaration(of: "Host", prefix: prefix, members: hostMembers, isSendable: draw.isSendable, macro: "@Instantiable(generateDependencyTree: true)")
 		}
 		if let dashboardMembers = members(of: "Dashboard") {
-			let requirements = dashboardMembers.map { "    var \($0.property.label): \($0.spelling) { get }" }
-			loop += "\n" + (["public protocol \(prefix)Dashboarding: AnyObject\(draw.isSendable ? ", Sendable" : "") {"] + requirements + ["}", ""]).joined(separator: "\n")
+			var protocolLines = [String]()
+			if draw.isSendable {
+				protocolLines.append("public protocol \(prefix)Dashboarding: AnyObject, Sendable {")
+			} else {
+				protocolLines.append("public protocol \(prefix)Dashboarding: AnyObject {")
+			}
+			for member in dashboardMembers {
+				protocolLines.append("    var \(member.property.label): \(member.spelling) { get }")
+			}
+			protocolLines.append("}")
+			protocolLines.append("")
+			loop += "\n" + protocolLines.joined(separator: "\n")
 			app += declaration(of: "Dashboard", prefix: prefix, members: dashboardMembers, isSendable: draw.isSendable, macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Dashboarding).self])", conformances: ", \(prefix)Dashboarding") + "\n"
 		}
 		if draw.loopInFeatureModule {
@@ -295,28 +305,42 @@ enum GraphFuzzerLoopMatesDraw {
 				("Dashboard", top),
 			]
 		}
-		return roots + [
-			("Screen", ordered([
-				property(.received, "panel", "Panel", wrapper: loop),
-				badge(.received),
-				property(.instantiated, "child", "Child", wrapper: loop),
-			], reversed: draw.screenReversed)),
-			("Child", ordered([
-				badge(.instantiated),
-				property(.instantiated, "screen", "Screen", wrapper: loop),
-			] + (draw.childReceivesPanelBuilder ? [property(.received, "panel", "Panel", wrapper: loop)] : []), reversed: draw.childReversed)),
-			("Panel", ordered([
-				property(.received, "screen", "Screen", wrapper: loop),
-				property(.instantiated, "row", "Row", wrapper: draw.panelRowWrapper),
-				badge(.received),
-			], reversed: draw.panelReversed)),
-			("Row", ordered([
-				badge(draw.rowBuildsOwnBadge ? .instantiated : .received),
-				property(.instantiated, "screen", "Screen", wrapper: loop),
-				property(draw.rowBuildsOwnPanelBuilder ? .instantiated : .received, "panel", "Panel", wrapper: loop),
-			], reversed: draw.rowReversed)),
-			("Badge", []),
+		var typesAndMembers = roots
+		typesAndMembers.append(("Screen", ordered([
+			property(.received, "panel", "Panel", wrapper: loop),
+			badge(.received),
+			property(.instantiated, "child", "Child", wrapper: loop),
+		], reversed: draw.screenReversed)))
+		var childMembers = [
+			badge(.instantiated),
+			property(.instantiated, "screen", "Screen", wrapper: loop),
 		]
+		if draw.childReceivesPanelBuilder {
+			childMembers.append(property(.received, "panel", "Panel", wrapper: loop))
+		}
+		typesAndMembers.append(("Child", ordered(childMembers, reversed: draw.childReversed)))
+		typesAndMembers.append(("Panel", ordered([
+			property(.received, "screen", "Screen", wrapper: loop),
+			property(.instantiated, "row", "Row", wrapper: draw.panelRowWrapper),
+			badge(.received),
+		], reversed: draw.panelReversed)))
+		let rowBadgeKind: GraphFuzzerNearestDeclarationProbes.Property.Kind = if draw.rowBuildsOwnBadge {
+			.instantiated
+		} else {
+			.received
+		}
+		let rowPanelKind: GraphFuzzerNearestDeclarationProbes.Property.Kind = if draw.rowBuildsOwnPanelBuilder {
+			.instantiated
+		} else {
+			.received
+		}
+		typesAndMembers.append(("Row", ordered([
+			badge(rowBadgeKind),
+			property(.instantiated, "screen", "Screen", wrapper: loop),
+			property(rowPanelKind, "panel", "Panel", wrapper: loop),
+		], reversed: draw.rowReversed)))
+		typesAndMembers.append(("Badge", []))
+		return typesAndMembers
 	}
 
 	private static func declaration(of type: String, prefix: String, members: [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty], isSendable: Bool, macro: String = "@Instantiable", conformances: String = "") -> String {
