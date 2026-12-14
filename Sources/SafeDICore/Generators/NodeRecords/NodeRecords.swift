@@ -3215,9 +3215,9 @@ struct NodeRecords: Sendable {
 			}
 		}
 		try wrapMatesMadeAgainThroughReceivedFunctions()
-		// Each function's climb to the nearest cycle variant's function above it in the walk, built once from the walk's
-		// parents before any call's arguments are found below, which read it.
-		let climbsToCycleFunction = ClimbsToCycleFunction(walkParent: walkParent, isCycleFunction: { cycleVariantIndex[Int($0)] != nil }, labelsTaken: { function, takesTwoWaysParameters in
+		// Each function's climb to the nearest cycle variant's function above it in the walk, built from the walk's parents
+		// when a call of a production root's world first asks, and never in a world no call asks of.
+		lazy var climbsToCycleFunction = ClimbsToCycleFunction(walkParent: walkParent, isCycleFunction: { cycleVariantIndex[Int($0)] != nil }, labelsTaken: { function, takesTwoWaysParameters in
 			(takesTwoWaysParameters ? twoWaysParameters(of: function) : cycleParameters(of: function)).map(\.property.label)
 		})
 		// What the body of `variant` reads as a wrapper's instance, where a call in it closes a cycle: its function's, but for
@@ -3260,6 +3260,10 @@ struct NodeRecords: Sendable {
 		// `_received` builder call inside a cycle member's function, whose label only an outer function took). Anywhere else
 		// the label is left to the layout.
 		func argumentPassingNilInsideCycleFunctionTakingNone(_ argument: PlaceRead, inBodyOf callingVariant: VariantID, takesTwoWaysParameters: Bool) -> PlaceRead {
+			// Only a production root's world climbs, so the climb stays a per-root check of production roots alone: a mock
+			// root's or a seam's world leaves the label to its layout, as it did before the climb, which generates the same code
+			// there.
+			guard !world.isMockWorld, seamTree == nil else { return argument }
 			let cycleFunction = climbsToCycleFunction.cycleFunction(of: callingVariant, takesTwoWaysParameters: takesTwoWaysParameters)
 			guard cycleFunction >= 0, !climbsToCycleFunction.isTaken(argument.label, from: callingVariant, takesTwoWaysParameters: takesTwoWaysParameters), !(isBuiltTwoWays && climbsToCycleFunction.takes(argument.label, function: cycleFunction, takesTwoWaysParameters: true)) else { return argument }
 			return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)

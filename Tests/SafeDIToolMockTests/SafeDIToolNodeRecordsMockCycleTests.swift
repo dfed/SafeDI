@@ -7110,9 +7110,9 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 	}
 
 	@Test(arguments: [
-		LabelsAnsweredApartGrowth(familyCount: 10, depth: 0, expectedWork: 732),
-		LabelsAnsweredApartGrowth(familyCount: 20, depth: 0, expectedWork: 1_462),
-		LabelsAnsweredApartGrowth(familyCount: 40, depth: 0, expectedWork: 2_922),
+		LabelsAnsweredApartGrowth(familyCount: 10, depth: 0, expectedWork: 692),
+		LabelsAnsweredApartGrowth(familyCount: 20, depth: 0, expectedWork: 1_382),
+		LabelsAnsweredApartGrowth(familyCount: 40, depth: 0, expectedWork: 2_762),
 	])
 	mutating func mock_indexesEachBodysCallsOnce_whenCallsThatPassNilInRootsBodyGrow(growth: LabelsAnsweredApartGrowth) async throws {
 		// The families of `mock_readsEachVariantsLabelsAnsweredApartOnce_whenFamiliesOrDepthGrow`: the root's body makes two
@@ -7131,8 +7131,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			work += counted.elementCount
 		}
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		// Linear in the families, 73 a family and 2 more: 4 a family are the climb to each call's cycle function reading
-		// the parameters each function built two ways takes, once per function (`ClimbsToCycleFunction`).
+		// Linear in the families, 69 a family and 2 more.
 		#expect(work == growth.expectedWork)
 	}
 

@@ -3321,10 +3321,8 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
 		// Linear in the families: each variant's parameters are folded once, and the callers of each variant whose tree reads
 		// a label from above are asked once, however many calls and places ask for them. Each body whose calls pass `nil` has
-		// its calls indexed by callee once, the root's two calls a family among them. The climbs to each cycle function, built
-		// once for every function a cycle variant's function holds (`ClimbsToCycleFunction`), ask each such function's
-		// parameters once more.
-		#expect(workByFamilyCount == [1_401, 2_801, 5_601, 11_201])
+		// its calls indexed by callee once, the root's two calls a family among them.
+		#expect(workByFamilyCount == [1_251, 2_501, 5_001, 10_001])
 	}
 
 	@Test
@@ -3405,6 +3403,29 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		// 583 per root's world of 20 families: doubling the roots doubles the work, and so does doubling the families each
 		// root holds, so the work is the roots times the families.
 		#expect(work == [583, 1_166, 2_332, 2_326])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_climbsOnlyProductionRootsWorlds_whenMockRootsHoldingTheSameCyclesDouble() async throws {
+		// Roots each holding one family of `flowCycleFamilies(count:)`, each also a mock root: every mock root's world is laid
+		// out from records, and none of them climbs, so the work is the production roots' alone, 32 a root.
+		var work = [Int]()
+		var mockRootsLaidOut = [[Bool]]()
+		for rootCount in [1, 2, 4] {
+			let (counted, reports) = try await Self.countingWork(of: .climbingToCycleFunctionTakingNone, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.flowCycleFamilies(count: 1, rootCount: rootCount).replacingOccurrences(of: "@Instantiable(isRoot: true)", with: "@Instantiable(isRoot: true, generateMock: true)")],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			work.append(counted)
+			mockRootsLaidOut.append(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords))
+		}
+		#expect(mockRootsLaidOut == [[true], [true, true], [true, true, true, true]])
+		#expect(work == [32, 64, 128])
 	}
 
 	@Test

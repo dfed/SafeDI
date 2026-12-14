@@ -423,7 +423,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.foldingLabelsCallsAnswerApart: Unit(of: .record, asserting: .flatInRoots),
 		.foldingEdgeBindingParameters: Unit(of: .world, asserting: .noInteraction),
 		.joiningCycleLabelsNoCallAnswers: Unit(of: .record, asserting: .flatInRoots),
-		.climbingToCycleFunctionTakingNone: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
+		.climbingToCycleFunctionTakingNone: Unit(of: .productionRoot, asserting: .listedDebt),
 		.findingReceivesOfOwnLabel: Unit(of: .record, asserting: .flatInRoots),
 		.gatheringFillReferences: Unit(of: .world, asserting: .noInteraction),
 		.foldingMockRootWorldAnswers: Unit(of: .record, asserting: .flatInRoots),
