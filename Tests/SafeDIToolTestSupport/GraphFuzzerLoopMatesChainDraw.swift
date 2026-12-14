@@ -76,7 +76,7 @@
 /// reach.
 enum GraphFuzzerLoopMatesChainDraw {
 	/// "MateChan" in ASCII.
-	static let randomSeedMask: UInt64 = 0x4D61_7465_4368_616E
+	static let randomSeedMask: UInt64 = 0x4D6174654368616E
 
 	/// One seed's draw, before it is spelled as source.
 	struct Draw: Equatable {
