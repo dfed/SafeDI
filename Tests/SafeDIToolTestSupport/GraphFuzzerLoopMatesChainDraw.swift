@@ -51,7 +51,10 @@
 ///   (`childReceivesPanelBuilder`); `Row` builds `childBuilder`, or is not drawn and only the top builds `Child`
 ///   (`rowBuildsChildBuilder`). `Row` also builds `otherPanelBuilder` (`rowBuildsOtherPanelBuilder`), so that a chain
 ///   declares every mate's label, and `Screen`, the body that makes the mates again, builds its own `childBuilder`
-///   (`screenBuildsChildBuilder`), a label the fix reads from the body's own type. `Panel` building its own
+///   (`screenBuildsChildBuilder`), a label the fix reads from the body's own type. `Screen` building its own
+///   `otherPanelBuilder` is argued: the fix reads the body's own labels as it reads a chain's (`labelsDeclaredOnChainsAbove`
+///   starts each variant with its own type's), so with `Row`'s `childBuilder` it is the drawn graph where every mate's
+///   label is declared, and alone the drawn graph where one is. `Panel` building its own
 ///   `panelBuilder` or `childBuilder` is argued: `Panel`'s function then no longer takes that label, so the builder is no
 ///   mate; `Panel` building its own `badge` is argued: `badge` is a value the mates read, never a mate.
 /// - Wrapper kinds: drawn for the loop's builders (`loopWrapper`: plain or erased, each `Sendable` where the types are),
