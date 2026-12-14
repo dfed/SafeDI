@@ -332,8 +332,8 @@ enum GraphFuzzerLoopMatesDraw {
 	}
 
 	/// The nearest-declaration probes of a loop draw's `properties` from `Root()`, one lap of each loop deep. Shared with
-	/// the loop mates chain draw.
-	static func probePaths(prefix: String, properties: [(type: String, members: [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty])], lapLimit: Int = 1) throws -> [GraphFuzzerTemplateDraw.ProbePath] {
+	/// the loop mates chain draw, which goes `lapLimit` laps deep and allows up to `maximumProbeCount` probes.
+	static func probePaths(prefix: String, properties: [(type: String, members: [GraphFuzzerLoopOwnerAgainDraw.DrawnProperty])], lapLimit: Int = 1, maximumProbeCount: Int = 200) throws -> [GraphFuzzerTemplateDraw.ProbePath] {
 		var propertiesByType = [String: [GraphFuzzerNearestDeclarationProbes.Property]]()
 		var stepsByLabel = [String: String]()
 		var receivedStepsByLabel = [String: String]()
@@ -348,7 +348,7 @@ enum GraphFuzzerLoopMatesDraw {
 				}
 			}
 		}
-		return try GraphFuzzerLoopOwnerAgainDraw.probePaths(root: prefix + "Root", propertiesByType: propertiesByType, stepsByLabel: stepsByLabel, receivedStepsByLabel: receivedStepsByLabel, lapLimit: lapLimit)
+		return try GraphFuzzerLoopOwnerAgainDraw.probePaths(root: prefix + "Root", propertiesByType: propertiesByType, stepsByLabel: stepsByLabel, receivedStepsByLabel: receivedStepsByLabel, lapLimit: lapLimit, maximumProbeCount: maximumProbeCount)
 	}
 
 	/// How a loop draw spells its properties: the loop's builders in one wrapper, `badge` and the builders' receives each

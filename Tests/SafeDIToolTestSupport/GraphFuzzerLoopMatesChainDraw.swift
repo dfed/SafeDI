@@ -49,15 +49,20 @@
 /// - The type's own property versus the tree's: drawn. `Screen` builds its own `badge` or receives the top's
 ///   (`screenBuildsOwnBadge`); `Child` builds its own `panelBuilder` or receives the nearest
 ///   (`childReceivesPanelBuilder`); `Row` builds `childBuilder`, or is not drawn and only the top builds `Child`
-///   (`rowBuildsChildBuilder`). `Panel` building its own `badge`, `panelBuilder` or `childBuilder` is argued: the fix
-///   decides which function makes a mate again from the labels the chain above the body declares, and a declaration in
-///   `Panel` is beneath the body that makes the mates again, not on that chain.
+///   (`rowBuildsChildBuilder`). `Row` also builds `otherPanelBuilder` (`rowBuildsOtherPanelBuilder`), so that a chain
+///   declares every mate's label, and `Screen`, the body that makes the mates again, builds its own `childBuilder`
+///   (`screenBuildsChildBuilder`), a label the fix reads from the body's own type. `Panel` building its own
+///   `panelBuilder` or `childBuilder` is argued: `Panel`'s function then no longer takes that label, so the builder is no
+///   mate; `Panel` building its own `badge` is argued: `badge` is a value the mates read, never a mate.
 /// - Wrapper kinds: drawn for the loop's builders (`loopWrapper`: plain or erased, each `Sendable` where the types are),
 ///   which is also how the top holds `Row`. One holder in another wrapper kind than the others is argued as the loop
-///   mates draw argues it: one receive must match every holder. `Panel`, `Screen` or `Child` held lazily or by value is
-///   argued: each is built inside its own subtree, a cycle of instances that no instantiator closes, which the tool
-///   rejects. `Row` held by value or lazily by the top is argued: `Row` is no mate and is built by the top alone, and
-///   the fix reads the labels `Row` declares, which its holder's wrapper does not change. `badge` in a builder or lazy
+///   mates draw argues it: one receive must match every holder. `Panel` or `Screen` held lazily or by value is argued:
+///   each is built inside its own subtree, a cycle of instances that no instantiator closes, which the tool rejects.
+///   `Child` held lazily or by value by `Row` is argued: `Row` then declares `child` or `lazyChild`, no mate's label,
+///   which is the drawn graph where no chain declares a mate's label; held so by the top, the `Panel` that the top's `panelBuilder`
+///   builds receives `childBuilder` with no provider above it, which the tool rejects. `Row` held by value or lazily by the top is argued: `Row` is
+///   no mate and is built by the top alone, and the fix reads the labels `Row` declares, which its holder's wrapper does
+///   not change. `badge` in a builder or lazy
 ///   wrapper is argued: the fix chooses which function makes a mate, and `badge` is a value the mates read, not a mate.
 /// - Receive kinds: drawn. `badge` declared `@Instantiated(onlyIfAvailable: true)` (`badgeDeclaredOnlyIfAvailable`) and
 ///   received `@Received(onlyIfAvailable: true)` (`receivesBadgeOnlyIfAvailable`), and every receive of a loop builder
@@ -120,16 +125,22 @@ enum GraphFuzzerLoopMatesChainDraw {
 		/// Whether every receiver of a loop builder receives it `@Received(onlyIfAvailable: true)`, as an optional of its
 		/// wrapper.
 		let receivesBuildersOnlyIfAvailable: Bool
+		/// Whether `Row` also builds `otherPanelBuilder`, so that a chain down to `Screen` declares every mate's label.
+		let rowBuildsOtherPanelBuilder: Bool
+		/// Whether `Screen`, the body that makes the mates again, builds its own `childBuilder`, a mate's label.
+		let screenBuildsChildBuilder: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
 			"C\(seed)_"
 		}
 
-		/// Whether this is the fix's shape: `Row` declares `childBuilder` on the chain down to `Screen`, `Child` builds its
-		/// own `panelBuilder`, and the top declares its properties in order.
+		/// Whether this is the fix's shape: `Row` declares `childBuilder` on the chain down to `Screen` and not
+		/// `otherPanelBuilder` (where a chain declares every mate's label the fix makes every mate again through its own
+		/// function, as the line did before it), `Child` builds its own `panelBuilder`, and the top declares its properties
+		/// in order.
 		var isTheFixShape: Bool {
-			rowBuildsChildBuilder && !childReceivesPanelBuilder && !rootReversed
+			rowBuildsChildBuilder && !rowBuildsOtherPanelBuilder && !childReceivesPanelBuilder && !rootReversed
 		}
 	}
 
@@ -156,6 +167,9 @@ enum GraphFuzzerLoopMatesChainDraw {
 			.root
 		}
 		let receivesBuildersOnlyIfAvailable = random.percentChance(30)
+		// Drawn last, so that every earlier choice of a seed stays as it was before these two cells were drawn.
+		let rowBuildsOtherPanelBuilder = rowBuildsChildBuilder && random.percentChance(25)
+		let screenBuildsChildBuilder = random.percentChance(25)
 		return Draw(
 			seed: seed,
 			isSendable: isSendable,
@@ -172,6 +186,8 @@ enum GraphFuzzerLoopMatesChainDraw {
 			receivesBadgeOnlyIfAvailable: receivesBadgeOnlyIfAvailable,
 			top: top,
 			receivesBuildersOnlyIfAvailable: receivesBuildersOnlyIfAvailable,
+			rowBuildsOtherPanelBuilder: rowBuildsOtherPanelBuilder,
+			screenBuildsChildBuilder: screenBuildsChildBuilder,
 		)
 	}
 
@@ -183,7 +199,9 @@ enum GraphFuzzerLoopMatesChainDraw {
 	/// The probes of `draw`'s graph: the nearest-declaration probes from `Root()`, each instance seeing the declarations of
 	/// the scope it is built in, `lapLimit` laps of each loop deep.
 	static func probePaths(of draw: Draw, lapLimit: Int = 1) throws -> [GraphFuzzerTemplateDraw.ProbePath] {
-		try GraphFuzzerLoopMatesDraw.probePaths(prefix: draw.typePrefix, properties: properties(of: draw), lapLimit: lapLimit)
+		// Two laps round a loop whose chain declares every mate's label, or whose `Screen` builds its own `childBuilder`, take
+		// more than the 200 probes one lap's graphs stay under.
+		try GraphFuzzerLoopMatesDraw.probePaths(prefix: draw.typePrefix, properties: properties(of: draw), lapLimit: lapLimit, maximumProbeCount: 200 * lapLimit)
 	}
 
 	/// Each type of `draw` with its properties, in declaration order.
@@ -210,11 +228,15 @@ enum GraphFuzzerLoopMatesChainDraw {
 			spelling.badge(.instantiated),
 		]
 		var typesAndMembers = GraphFuzzerLoopMatesDraw.roots(holding: ordered(topMembers, reversed: draw.rootReversed), top: draw.top, prefix: draw.typePrefix)
-		typesAndMembers.append(("Screen", ordered([
+		var screenMembers = [
 			spelling.builder("panel", "Panel"),
 			spelling.receivedBuilder("otherPanel", "Panel"),
 			spelling.badge(draw.screenBuildsOwnBadge ? .instantiated : .received),
-		], reversed: draw.screenReversed)))
+		]
+		if draw.screenBuildsChildBuilder {
+			screenMembers.append(spelling.builder("child", "Child"))
+		}
+		typesAndMembers.append(("Screen", ordered(screenMembers, reversed: draw.screenReversed)))
 		typesAndMembers.append(("Child", [
 			draw.childReceivesPanelBuilder ? spelling.receivedBuilder("panel", "Panel") : spelling.builder("panel", "Panel"),
 		]))
@@ -225,7 +247,7 @@ enum GraphFuzzerLoopMatesChainDraw {
 			spelling.badge(.received),
 		], reversed: draw.panelReversed)))
 		if draw.rowBuildsChildBuilder {
-			typesAndMembers.append(("Row", [spelling.builder("child", "Child")]))
+			typesAndMembers.append(("Row", [spelling.builder("child", "Child")] + (draw.rowBuildsOtherPanelBuilder ? [spelling.builder("otherPanel", "Panel")] : [])))
 		}
 		typesAndMembers.append(("Badge", []))
 		return typesAndMembers
