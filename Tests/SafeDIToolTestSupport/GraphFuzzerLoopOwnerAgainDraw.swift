@@ -257,8 +257,11 @@ enum GraphFuzzerLoopOwnerAgainDraw {
 	/// 2.4.5 builds it (a `Mate` that a `Member` builds through the `againMateBuilder` it receives is the `Owner`'s, and
 	/// reads the `againValue` above that `Owner`, not the `Member`'s). `GraphFuzzerNearestDeclarationProbes` takes the
 	/// whole path as the scope, so it expects the `Member`'s there.
+	/// A step through a property takes `stepsByLabel`'s text for its label, or, through a received one,
+	/// `receivedStepsByLabel`'s where it has the label (an only-if-available receive of a builder is stepped through with
+	/// `!`, where the declaration is not optional).
 	/// - Throws: `GraphFuzzerNearestDeclarationProbes.TooManyPathsError` past `maximumProbeCount` probes.
-	static func probePaths(root: String, propertiesByType: [String: [GraphFuzzerNearestDeclarationProbes.Property]], stepsByLabel: [String: String] = [:], declaredLabels: [String: String] = [:], lapLimit: Int = 2, maximumProbeCount: Int = 200) throws -> [GraphFuzzerTemplateDraw.ProbePath] {
+	static func probePaths(root: String, propertiesByType: [String: [GraphFuzzerNearestDeclarationProbes.Property]], stepsByLabel: [String: String] = [:], receivedStepsByLabel: [String: String] = [:], declaredLabels: [String: String] = [:], lapLimit: Int = 2, maximumProbeCount: Int = 200) throws -> [GraphFuzzerTemplateDraw.ProbePath] {
 		var probes = [(length: Int, probe: GraphFuzzerTemplateDraw.ProbePath)]()
 		/// `types` is the path from the root; `scope`, the indices into it of the instances whose declarations the last
 		/// one sees, outermost first, ending with the last one.
@@ -275,7 +278,8 @@ enum GraphFuzzerLoopOwnerAgainDraw {
 				guard let nearest = holders.last else { continue }
 				var statements = ["let node0 = \(root)()"]
 				for (index, step) in steps.enumerated() {
-					statements.append("let node\(index + 1) = node\(index)\(stepsByLabel[step.label] ?? ".\(step.label)")")
+					let stepText = (step.kind == .received ? receivedStepsByLabel[step.label] : nil) ?? stepsByLabel[step.label] ?? ".\(step.label)"
+					statements.append("let node\(index + 1) = node\(index)\(stepText)")
 				}
 				statements.append("let read = node\(steps.count).\(read.label)")
 				// Every instance on the path that holds the label is named, so that a wrong read says which one it is.
