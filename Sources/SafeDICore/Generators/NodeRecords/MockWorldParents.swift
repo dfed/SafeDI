@@ -178,10 +178,10 @@ final class MockWorldParents {
 	}
 
 	/// Whether the calls by which the world reaches `node` see declarations of `label` that the world built whole cannot
-	/// pass one variant together (`OnlyIfAvailableAnswers.bindings(merging:with:isMockWorld:)`, the one rule both fold with): what each
+	/// pass one variant together (`OnlyIfAvailableAnswers.bindings(merging:with:)`, the one rule both fold with): what each
 	/// path's call sees, folded. A path whose call sees no declaration of the label takes what the others see, so it
-	/// refuses nothing. The outcome does not depend on the order the paths are folded in, since the rule compares each
-	/// path's declarations with the first's.
+	/// refuses nothing. Whether it answers apart does not depend on the order the paths are folded in, since the rule
+	/// compares each path's declarations with the first's; the order of the folded declarations does, which nothing here reads.
 	///
 	/// Asked of the declaration that reads the label. The world built whole folds the calls of every variant whose
 	/// subtree reads the label, so where a declaration between the two declares the label again, it refuses at a variant
@@ -220,7 +220,7 @@ final class MockWorldParents {
 					merged = seen
 					continue
 				}
-				merged = OnlyIfAvailableAnswers.bindings(merging: existing, with: seen, isMockWorld: true)
+				merged = OnlyIfAvailableAnswers.bindings(merging: existing, with: seen)
 			}
 			return false
 		} catch {
@@ -476,7 +476,7 @@ enum MockWorldAnswerAbove: Hashable, Sendable {
 	/// the root binds before its nodes answers (`MockWorldParents.rootBindings(ofLabel:)`).
 	case mockRoot
 	/// Not one path's answer: the world's calls of the declaration see declarations of the label that the world built
-	/// whole refuses to pass one variant (`OnlyIfAvailableAnswers.bindings(merging:with:isMockWorld:)`), so its row is none. Listed
+	/// whole refuses to pass one variant (`OnlyIfAvailableAnswers.bindings(merging:with:)`), so its row is none. Listed
 	/// after every path's answer, and only where it holds.
 	case answeredApart
 

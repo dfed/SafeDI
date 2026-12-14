@@ -3376,27 +3376,25 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Parent {
 			        let __safeDI_entered = __safeDI_Entered(configuration: ())
-			        func __safeDI_bBuilder(qBuilder: Instantiator<Q>, __safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>, __safeDI_Parent_loopConfiguration: SafeDIOverrides) -> B {
+			        func __safeDI_bBuilder(qBuilder: Instantiator<Q>, __safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>) -> B {
 			            let innerABuilder = Instantiator<A> { __safeDI_innerABuilder(qBuilder: qBuilder, __safeDI_entered: __safeDI_entered.entering(1, A.SafeDIMockConfiguration(), nearestOfType: true)) }
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(innerABuilder) } else { B(innerABuilder: innerABuilder) }
 			        }
 			        func __safeDI_innerABuilder(qBuilder: Instantiator<Q>, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
-			            let innerBBuilder = Instantiator<B> { __safeDI_innerBBuilder(qBuilder: qBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.innerBBuilder, nearestOfType: true)) }
+			            let innerBBuilder = Instantiator<B> {
+			                __safeDI_bBuilder(qBuilder: qBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.innerBBuilder, nearestOfType: true))
+			            }
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(innerBBuilder, qBuilder) } else { A(innerBBuilder: innerBBuilder, qBuilder: qBuilder) }
 			        }
-			        func __safeDI_innerBBuilder(qBuilder: Instantiator<Q>, __safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>) -> B {
-			            let innerABuilder = Instantiator<A> { __safeDI_innerABuilder(qBuilder: qBuilder, __safeDI_entered: __safeDI_entered.entering(1, A.SafeDIMockConfiguration(), nearestOfType: true)) }
-			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(innerABuilder) } else { B(innerABuilder: innerABuilder) }
-			        }
-			        func __safeDI_bBuilder_received(__safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>, __safeDI_Parent_loopConfiguration: SafeDIOverrides, __safeDI_Parent_loopConfiguration_qBuilder: SafeDIOverrides) -> B {
+			        func __safeDI_bBuilder_received(__safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>, __safeDI_Parent_loopConfiguration_qBuilder: SafeDIOverrides) -> B {
 			            let qBuilder = Instantiator<Q> {
 			                __safeDI_qBuilder_received(__safeDI_Parent_loopConfiguration: __safeDI_Parent_loopConfiguration_qBuilder)
 			            }
-			            return __safeDI_bBuilder(qBuilder: qBuilder, __safeDI_entered: __safeDI_entered, __safeDI_Parent_loopConfiguration: __safeDI_Parent_loopConfiguration)
+			            return __safeDI_bBuilder(qBuilder: qBuilder, __safeDI_entered: __safeDI_entered)
 			        }
 			        func __safeDI_qBuilder(__safeDI_Parent_loopConfiguration: SafeDIOverrides) -> Q {
 			            let bBuilder = Instantiator<B> {
-			                __safeDI_bBuilder_received(__safeDI_entered: __safeDI_entered.enteringNearest(__safeDI_Parent_loopConfiguration.bBuilder), __safeDI_Parent_loopConfiguration: __safeDI_Parent_loopConfiguration, __safeDI_Parent_loopConfiguration_qBuilder: __safeDI_Parent_loopConfiguration)
+			                __safeDI_bBuilder_received(__safeDI_entered: __safeDI_entered.enteringNearest(__safeDI_Parent_loopConfiguration.bBuilder), __safeDI_Parent_loopConfiguration_qBuilder: __safeDI_Parent_loopConfiguration)
 			            }
 			            return if let safeDIBuilder = safeDIOverrides.qBuilder { safeDIBuilder(bBuilder) } else { Q(bBuilder: bBuilder) }
 			        }
@@ -3404,7 +3402,7 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			            __safeDI_qBuilder(__safeDI_Parent_loopConfiguration: __safeDI_Parent_loopConfiguration)
 			        }
 			        let bBuilder = Instantiator<B> {
-			            __safeDI_bBuilder_received(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.bBuilder), __safeDI_Parent_loopConfiguration: safeDIOverrides, __safeDI_Parent_loopConfiguration_qBuilder: safeDIOverrides)
+			            __safeDI_bBuilder_received(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.bBuilder), __safeDI_Parent_loopConfiguration_qBuilder: safeDIOverrides)
 			        }
 			        let qBuilder = Instantiator<Q> {
 			            __safeDI_qBuilder_received(__safeDI_Parent_loopConfiguration: safeDIOverrides)

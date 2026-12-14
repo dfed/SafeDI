@@ -491,11 +491,12 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 
 	/// `Root` builds `Pinner`, whose required `token: Badge` pins the `token: Token?` that `Reader` receives only if
 	/// available beneath it, and `Holder`, which builds `Token`, which builds `Reader` while `Token` is still being built
-	/// around the call; `Spinner`’s builder makes the world hold a cycle. Each call hands `Reader`’s read `nil`, which no
-	/// per-call parameter of `Reader`’s one function answers (`answersPerCall`), so generation refuses the root.
+	/// around the call; `Spinner`’s builder makes the world hold a cycle. Each call hands `Reader`’s read `nil`, so the calls
+	/// do not answer it apart wherever `Reader`’s one function is written (`answersNilAtEveryCall`): the root is laid out and
+	/// passes `nil` at both calls, as 2.4.5 does.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesRoot_whenScopeBeingBuiltHidesLabelPinnedAtOtherCallInWorldWithCycle() async throws {
+	mutating func mock_passesNilAtBothCalls_whenScopeBeingBuiltHidesLabelPinnedAtOtherCallInWorldWithCycle() async throws {
 		let files = [
 			"Root.swift": """
 			@Instantiable(generateMock: true)
@@ -558,17 +559,100 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 			}
 			""",
 		]
-		var messages = [String]()
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		do {
-			_ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
-		} catch {
-			messages = "\(error)".split(separator: "\n").map { line in
-				line.components(separatedBy: ": error: ").last ?? String(line)
-			}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            token: (() -> Badge)? = nil,
+		            pinner: Pinner.SafeDIMockConfiguration = .init(),
+		            holder: Holder.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token: token,
+		                pinner: pinner,
+		                holder: holder
+		            )
+		        }
+
+		        var token: (() -> Badge)? { __safeDI_storage.token }
+		        var pinner: Pinner.SafeDIMockConfiguration { __safeDI_storage.pinner }
+		        var holder: Holder.SafeDIMockConfiguration { __safeDI_storage.holder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token: (() -> Badge)?,
+		                pinner: Pinner.SafeDIMockConfiguration,
+		                holder: Holder.SafeDIMockConfiguration
+		            ) {
+		                self.token = token
+		                self.pinner = pinner
+		                self.holder = holder
+		            }
+
+		            let token: (() -> Badge)?
+		            let pinner: Pinner.SafeDIMockConfiguration
+		            let holder: Holder.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Badge() }
+		        func __safeDI_readerBuilder(safeDIOverrides: ((Token?) -> Reader)?) -> Reader {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(nil) } else { Reader(token: nil) }
+		        }
+		        func __safeDI_pinner(safeDIOverrides: Pinner.SafeDIMockConfiguration) -> Pinner {
+		            let readerBuilder = Instantiator<Reader> {
+		                __safeDI_readerBuilder(safeDIOverrides: safeDIOverrides.readerBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, readerBuilder) } else { Pinner(token: token, readerBuilder: readerBuilder) }
+		        }
+		        let pinner: Pinner = __safeDI_pinner(safeDIOverrides: safeDIOverrides.pinner)
+		        func __safeDI_token(safeDIOverrides: Token.SafeDIMockConfiguration) -> Token {
+		            let readerBuilder = Instantiator<Reader> {
+		                __safeDI_readerBuilder(safeDIOverrides: safeDIOverrides.readerBuilder)
+		            }
+		            let spinner: Spinner = __safeDI_spinner(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.spinner))
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(readerBuilder, spinner) } else { Token(readerBuilder: readerBuilder, spinner: spinner) }
+		        }
+		        func __safeDI_spinner(__safeDI_entered: __safeDI_Entered<Spinner.SafeDIMockConfiguration>) -> Spinner {
+		            let spinnerBuilder = Instantiator<Spinner> { __safeDI_spinner(__safeDI_entered: __safeDI_entered.entering(0, Spinner.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(spinnerBuilder) } else { Spinner(spinnerBuilder: spinnerBuilder) }
+		        }
+		        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+		            let token: Token = __safeDI_token(safeDIOverrides: safeDIOverrides.token)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token) } else { Holder(token: token) }
+		        }
+		        let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
+		        return Root(pinner: pinner, holder: holder)
+		    }
 		}
-		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (onlyIfAvailableAnsweredApart). Please file an issue with this graph."])
+		#endif
+		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: files, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().pinner.readerBuilder.instantiate().token"),
+				DifferentialValueProbe("Root.mock().holder.token.readerBuilder.instantiate().token"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe Root.mock().pinner.readerBuilder.instantiate().token
+		nil
+		probe Root.mock().holder.token.readerBuilder.instantiate().token
+		nil
+
+		""")
 	}
 
 	// MARK: Private

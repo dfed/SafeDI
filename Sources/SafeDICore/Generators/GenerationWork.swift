@@ -689,6 +689,10 @@ public struct GenerationWork: Sendable {
 		/// `Sendable` wrapper too, a world of nested cycles whose root alone generates a mock laid out a number of places that
 		/// grew 2.8 times with each level of cycles.
 		case layingOutMockRootSendableNamesPerPath
+		/// Folding what each call of a world's variants sees of the labels its reads only if available follow into what the
+		/// variant sees (`OnlyIfAvailableAnswers.init(world:rootParameters:rootLazilyInstantiatedInstanceProperties:receivesPassedNil:seamTree:madeFilledCalls:)`): one element each time the walk reads a variant, which it does again
+		/// only where a call's merge grew what the variant sees (`OnlyIfAvailableAnswers.bindings(merging:with:)`).
+		case foldingOnlyIfAvailableCallContexts
 	}
 
 	/// The step that did the work.

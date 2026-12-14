@@ -265,7 +265,7 @@ extension TypeKeyLayout {
 				pending += descendantCallees(ofPassClass: leafDescendants[descendant].passClass).compactMap(\.self)
 			}
 		}
-		hoistedLeafDescendants = [:]
+		hoistedLeafDescendants = [CallSite: [Int]]()
 		for descendant in leafDescendants.indices {
 			hoistedLeafDescendants[CallSite(owner: 0, index: leafDescendants[descendant].placementIndex), default: []].append(descendant)
 		}

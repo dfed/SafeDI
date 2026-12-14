@@ -29,14 +29,14 @@ extension TypeKeyLayout {
 		// would, at a cost that follows what changes.
 		let dependents = dependentsOfBodies()
 		postOrder = postOrderOfViews()
-		reads = Array(repeating: [], count: bodies.count)
+		reads = Array(repeatedly: [], count: bodies.count)
 		guard settle(dependents: dependents, recompute: { layout, body in
 			let bodyReads = layout.readsOfBody(body)
 			guard bodyReads != layout.reads[body] else { return false }
 			layout.reads[body] = bodyReads
 			return true
 		}) else { return false }
-		escapingReads = Array(repeating: [:], count: bodies.count)
+		escapingReads = Array(repeatedly: [String: PathValue](), count: bodies.count)
 		for body in postOrder {
 			escapingReads[body] = escapingReadsOfBody(body)
 		}
@@ -65,7 +65,7 @@ extension TypeKeyLayout {
 				}
 			}
 		}
-		requiredReads = Array(repeating: [], count: bodies.count)
+		requiredReads = Array(repeatedly: [], count: bodies.count)
 		return settle(dependents: dependents, recompute: { layout, body in
 			let required = layout.requiredReadsOfBody(body)
 			guard required != layout.requiredReads[body] else { return false }
@@ -76,7 +76,7 @@ extension TypeKeyLayout {
 
 	/// The bodies whose reads read each body's: the body holding it as a child, and each body holding a closer on it.
 	func dependentsOfBodies() -> [[Int]] {
-		var dependents = [[Int]](repeating: [], count: bodies.count)
+		var dependents = [[Int]](repeatedly: [], count: bodies.count)
 		for body in bodies.indices.dropFirst() {
 			for statement in bodies[body].statements {
 				switch statement {
@@ -115,7 +115,7 @@ extension TypeKeyLayout {
 	/// walk has visited already.
 	func postOrderOfViews() -> [Int] {
 		var order = [Int]()
-		var isVisited = [Bool](repeating: false, count: bodies.count)
+		var isVisited = [Bool](repeatedly: false, count: bodies.count)
 		var frames = [(body: 0, next: 0)]
 		isVisited[0] = true
 		while let frame = frames.last {
@@ -152,7 +152,7 @@ extension TypeKeyLayout {
 
 	/// How many places each view stands for, saturating at `Int.max`; the root's body stands for one.
 	func placesByBody() -> [Int] {
-		var placesByBody = [Int](repeating: 0, count: bodies.count)
+		var placesByBody = [Int](repeatedly: 0, count: bodies.count)
 		placesByBody[0] = 1
 		for body in postOrder.reversed() {
 			placesByBody[body] = Self.saturatingSum(bodies[body].edges.map { placesByBody[$0.parent] })
@@ -184,7 +184,7 @@ extension TypeKeyLayout {
 	/// computed, or a view it reads changed since. `recompute` returns whether the view changed. `false` where the passes
 	/// do not settle within one pass per place, as many as the path key's per-place passes could take.
 	mutating func settle(dependents: [[Int]], recompute: (inout TypeKeyLayout, Int) -> Bool) -> Bool {
-		var dirty = [Bool](repeating: true, count: bodies.count)
+		var dirty = [Bool](repeatedly: true, count: bodies.count)
 		var anyDirty = true
 		var passes = 0
 		let (bound, overflow) = placeCount().addingReportingOverflow(2)

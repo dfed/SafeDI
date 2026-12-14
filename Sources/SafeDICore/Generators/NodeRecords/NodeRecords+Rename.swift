@@ -123,7 +123,7 @@ extension NodeRecords {
 			// A rename only if available is still declared, so that the type declaring it reads it, `nil` included.
 			let text = ScopeGenerator.referencingDeclaration(of: "let \(property.asSource) = nil", by: declarationReference)
 			return AliasPlaceRecord(property: property, fulfillingProperty: nil, text: text, reads: [])
-		case let .bound(fulfillingBindingIsOptional, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance, readsWrapperFromOptionalParameter, readsOptionalWrapper):
+		case let .bound(fulfillingBindingIsOptional, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance, readsWrapperFromOptionalParameter, readsOptionalWrapper, readsOptionalCycleParameter):
 			// A seam's root is handed a deferred parameter as a `LazilyInstantiated` of its declared form, optional or not,
 			// whose instance is read (`DependencyTreeGenerator.seamRootWrappers(of:seamRoot:)`); rule 1 keys that
 			// read as it keys `nil`, so the answers say which declaration binds it.
@@ -134,6 +134,10 @@ extension NodeRecords {
 			// none, reads it through the optional (`readsOptionalWrapper`), as 2.4.6 reads it.
 			guard readsRootWrappersInstance || readsWrapperFromOptionalParameter || fulfillingWrapperIsBoundByFill || readsOptionalWrapper || !(readsWrappersInstance && (fulfillingBindingIsOptional || !fulfillingBindingIsLazyWrapper)) else { throw .lazy }
 			var record = renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance || readsRootWrappersInstance, readsWrapperFromOptionalParameter: readsWrapperFromOptionalParameter, readsOptionalWrapper: readsOptionalWrapper && !readsRootWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: fulfillingBindingIsOptional || world.isMockWorld, declarationReference: declarationReference)
+			// A rename only if available that reads a cycle member's optional cycle parameter requires nothing of the function
+			// it is in: the type key then takes that label optionally, as the path key's function does
+			// (`TypeKeyLayout.requiredReadsOfBody(_:)`).
+			record.readsOnlyIfAvailable = readsOptionalCycleParameter
 			// A place whose call sees no declaration of the fulfilling label, or only one of no form the rename reads, where
 			// another call of the variant's one function sees one that gives it a value, binds `nil`
 			// (`TypeKeyLayout.spelledStatement(_:inClass:at:)`), as 2.4.6 writes it there, in a production root's world as in a

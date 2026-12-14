@@ -114,7 +114,7 @@ extension TypeKeyLayout {
 	/// functions first, settles them.
 	mutating func computeOutcomes() {
 		rootStatementsCapturedByVariant = rootStatementsCapturedByVariants()
-		outcomes = [[String: ReadOutcome]](repeating: [:], count: membersByClass.count)
+		outcomes = [[String: ReadOutcome]](repeatedly: [String: ReadOutcome](), count: membersByClass.count)
 		for owner in membersByClass.indices.dropFirst() {
 			guard let variant = membersByClass[owner].first(where: { variantBodies.contains($0) }) else { continue }
 			for label in reads[membersByClass[owner][0]] {
@@ -289,7 +289,7 @@ extension TypeKeyLayout {
 	/// optional value, and the wrapper where any call holds a lazy wrapper. `false` where calls hold types no one parameter
 	/// takes.
 	mutating func computeParameterTypes() -> Bool {
-		parameterTypes = Array(repeating: [:], count: membersByClass.count)
+		parameterTypes = Array(repeatedly: [String: TypeDescription](), count: membersByClass.count)
 		// The labels a rename or a text place in each class reads, which the class takes as their declarations type them:
 		// a rename reads the type the path key binds it from, and a text place's code, copied as written, reads each value
 		// in the type it reads in the path key's code (`checkEveryRead`). A cycle parameter is typed as the path key types
@@ -302,8 +302,8 @@ extension TypeKeyLayout {
 		let requiredReads = requiredReads
 		// A rename's label is the class's own. A text place's read resolves to the parameter of its own class or of the class
 		// that declares the function capturing it (`typeLookUp`), so it is filed under the class whose parameter it reads.
-		var labelsTypedAsDeclared = Array(repeating: Set<String>(), count: membersByClass.count)
-		var cycleParameterTypesReadAsText = Array(repeating: [String: TypeDescription](), count: membersByClass.count)
+		var labelsTypedAsDeclared = Array(repeatedly: Set<String>(), count: membersByClass.count)
+		var cycleParameterTypesReadAsText = Array(repeatedly: [String: TypeDescription](), count: membersByClass.count)
 		for owner in membersByClass.indices.dropFirst() {
 			for member in membersByClass[owner] {
 				for case let (index, .alias(record)) in bodies[member].statements.enumerated() {

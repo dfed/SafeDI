@@ -39,8 +39,13 @@ public enum MockLowering {
 		/// read from the declarations of that world (`MockWorldsOwnImports.fulfillers(of:)`), so that no walk of its root's
 		/// scopes reads them again; `nil` for every other root.
 		let fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?
+		/// The statements of an internal mock's body its records laid out, after what `mock()` binds before its nodes; `nil`
+		/// for any other lowering. Two lowerings of one root that differ only in an override of `mock()` lay out the same
+		/// statements exactly where no body reads that override (`DependencyTreeGenerator.loweringDroppingOverridesNoBodyReads`).
+		let laidOutStatements: String?
 
-		init(code: String, configurations: [ConfigurationRecord] = [], calledHomeRows: [Int32] = [], homeClaims: MockHomeClaims? = nil, moduleEnteredPlacesUse: MockEnteredPlacesUse? = nil, fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>? = nil) {
+		init(code: String, configurations: [ConfigurationRecord] = [], calledHomeRows: [Int32] = [], homeClaims: MockHomeClaims? = nil, moduleEnteredPlacesUse: MockEnteredPlacesUse? = nil, fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>? = nil, laidOutStatements: String? = nil) {
+			self.laidOutStatements = laidOutStatements
 			self.code = code
 			self.configurations = configurations
 			self.calledHomeRows = calledHomeRows

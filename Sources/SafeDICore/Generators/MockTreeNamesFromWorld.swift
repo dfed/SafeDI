@@ -326,8 +326,7 @@ enum MockTreeNamesFromWorld {
 		/// through the uncovered dependencies it instantiates: it binds a property to `nil`, is a frontier, whose subtree may
 		/// do either or instantiate one, or is a call that fills or passes up builders.
 		func readsWhetherInsideSendableFunctionBesideUncoveredDependencies(_ declaration: DeclarationID) -> Bool {
-			!childrenOf(declaration).unavailable.isEmpty
-				|| world.frontierTreeNames(of: declaration) != nil
+			world.frontierTreeNames(of: declaration) != nil
 				|| Self.isCallThatFillsBuilders(declaration, in: world)
 				|| Self.isCallThatPassesUpBuilders(declaration, in: world)
 		}
@@ -373,6 +372,8 @@ enum MockTreeNamesFromWorld {
 		// is inside one, so the uncertain visit decides nothing where the walk also visits the declaration inside one.
 		var visitedOutsideUncertain = [Bool](repeating: false, count: declarationCount)
 		var uncertainCreators = [DeclarationID]()
+		var unavailablePropertiesUncertainVisitsName = [Property]()
+		var unavailablePropertiesCertainVisitsName = Set<Property>()
 		// A declaration on a mixed cycle every variant of which is built inside a `@Sendable` function, its own made so by a
 		// call that closes a cycle on it or one it is called inside, is built inside one on every path, as the tree's closer
 		// makes the builder function it refers to `@Sendable`
@@ -399,7 +400,17 @@ enum MockTreeNamesFromWorld {
 				if !uncoveredDependencies(of: visit.declaration).isEmpty {
 					uncertainCreators.append(visit.declaration)
 				}
-				// What remains of an outside visit is the same on every path: the declaration binds nothing to `nil`.
+				// An uncertain visit names what an outside visit names, so that `mock()` takes an override for each property it
+				// may bind outside every `@Sendable` function. Where no body of the tree reads one outside, its lowering drops
+				// it again (`MockTreeNames.unavailableDependencyPropertiesUncertainVisitsName`).
+				for property in childrenOf(visit.declaration).unavailable where !unavailablePropertiesUncertainVisitsName.contains(property) {
+					unavailablePropertiesUncertainVisitsName.append(property)
+				}
+				if !visitedOutside[index] {
+					for property in childrenOf(visit.declaration).unavailable where !unavailableProperties.contains(property) {
+						unavailableProperties.append(property)
+					}
+				}
 				visitedOutside[index] = true
 			} else {
 				guard !visitedOutside[index] else { continue }
@@ -448,6 +459,7 @@ enum MockTreeNamesFromWorld {
 				// Inside a `@Sendable` function where the walk enters the frontier inside one, or where the subtree builds it in one.
 				propertiesInstantiatedInSendableFunction.formUnion(beneath.uncoveredDependencies.lazy.filter { visit.isInside || $0.isInstantiatedInSendableFunctionBeneath }.map(\.dependency.property))
 				if !visit.isInside {
+					unavailablePropertiesCertainVisitsName.formUnion(beneath.unavailablePropertiesOutsideSendableFunctions)
 					for property in beneath.unavailablePropertiesOutsideSendableFunctions where !unavailableProperties.contains(property) {
 						unavailableProperties.append(property)
 					}
@@ -547,6 +559,24 @@ enum MockTreeNamesFromWorld {
 			builderFunctionNames: builderFunctionNames,
 		)
 		names.unavailableDependencyProperties = unavailableProperties
+		if !unavailablePropertiesUncertainVisitsName.isEmpty {
+			// Those a certain visit outside every `@Sendable` function names too stay: one walk over such visits alone, each
+			// declaration once, which an uncertain visit met first may have kept the walk above from making.
+			var visitedCertainly = [Bool](repeating: false, count: declarationCount)
+			var certainVisits = rootChildren.built.filter { child in
+				!child.property.propertyType.isSendable && !isBuiltInsideSendableFunctionOnEveryPath(child.declaration) && !reach.isOnMixedSendableCycle[Int(child.declaration)]
+			}.map(\.declaration)
+			while let declaration = certainVisits.popLast() {
+				guard !visitedCertainly[Int(declaration)] else { continue }
+				visitedCertainly[Int(declaration)] = true
+				unavailablePropertiesCertainVisitsName.formUnion(childrenOf(declaration).unavailable)
+				for child in childrenOf(declaration).built where !child.property.propertyType.isSendable && !isBuiltInsideSendableFunctionOnEveryPath(child.declaration) && !reach.isOnMixedSendableCycle[Int(child.declaration)] {
+					certainVisits.append(child.declaration)
+				}
+			}
+		}
+		names.unavailableDependencyPropertiesUncertainVisitsName = unavailablePropertiesUncertainVisitsName
+		names.unavailableDependencyPropertiesOnlyUncertainVisitsName = unavailablePropertiesUncertainVisitsName.filter { !unavailablePropertiesCertainVisitsName.contains($0) }
 		names.rootHoleSiteProperties = rootChildren.sites
 		names.passedUpBuilderFamilies = passedUpBuilderFamilies
 		if !filledCalls.isEmpty {
@@ -950,8 +980,15 @@ enum MockTreeNamesFromWorld {
 			func isEnd(_ member: Int) -> Bool {
 				member == creator || built.edges(from: member).contains { built.componentByNode[Int($0)] != component && reachesCreator[Int($0)] }
 			}
+			let isPassedOver = membersNoPathRepeatingNothingTakes(
+				members,
+				keeping: { $0 == declarer || $0 == creator || isEntry($0) || isEnd($0) },
+				isEntry: isEntry,
+				isEnd: isEnd,
+				targetsInComponent: { member in built.edges(from: member).map { Int($0) }.filter { built.componentByNode[$0] == component } },
+			)
 			func targetsInComponent(of member: Int) -> [Int] {
-				built.edges(from: member).map { Int($0) }.filter { built.componentByNode[$0] == component }
+				built.edges(from: member).map { Int($0) }.filter { built.componentByNode[$0] == component && !isPassedOver.contains($0) }
 			}
 			var memberCountByIdentity = [CycleID: Int]()
 			for member in members {
@@ -959,12 +996,12 @@ enum MockTreeNamesFromWorld {
 			}
 			let isLink = Set(members.filter { member in
 				exactSearchVisits += 1
-				return member != declarer && member != creator && !isEntry(member) && !isEnd(member)
-					&& predecessorsByNode[member].count(where: { built.componentByNode[$0] == component }) == 1
+				return !isPassedOver.contains(member) && member != declarer && member != creator && !isEntry(member) && !isEnd(member)
+					&& predecessorsByNode[member].count(where: { built.componentByNode[$0] == component && !isPassedOver.contains($0) }) == 1
 					&& targetsInComponent(of: member).count == 1
 					&& memberCountByIdentity[cycleIdentityOf(built.nodes[member])] == 1
 			})
-			let kept = members.filter { !isLink.contains($0) }
+			let kept = members.filter { !isLink.contains($0) && !isPassedOver.contains($0) }
 			guard kept.count <= exactSearchComponentLimit else { return nil }
 			var localIndexByNode = [Int: Int]()
 			// A path closes where it meets a declaration of an identity it took, as cycle validation compares them
@@ -1046,6 +1083,145 @@ enum MockTreeNamesFromWorld {
 			}
 		}
 		return hiddenOnlyAbove.isSubset(of: hidden) ? hidden : nil
+	}
+
+	/// The members of a strongly connected component that no path from an entry of it to an end of it takes without
+	/// repeating a declaration, among those `keeping` does not keep: a member whose immediate dominator from the entries is
+	/// on every path from it to an end, or whose immediate dominator toward the ends is on every path from an entry to it.
+	/// A path through such a member takes that other member before it and again after it. A ladder of declarations that
+	/// each build the next and the one that built the first is such a set, as are its rungs past the first: every way
+	/// into them and every way out passes that one declaration. Two dominator trees over the component, and one interval
+	/// test each member, so the work is that of the dominator walks, whatever the size of the component.
+	private static func membersNoPathRepeatingNothingTakes(
+		_ members: [Int],
+		keeping: (Int) -> Bool,
+		isEntry: (Int) -> Bool,
+		isEnd: (Int) -> Bool,
+		targetsInComponent: (Int) -> [Int],
+	) -> Set<Int> {
+		let count = members.count
+		var localIndexByNode = [Int: Int]()
+		for (index, member) in members.enumerated() {
+			localIndexByNode[member] = index
+		}
+		// Local edges, and a source before the entries (index `count`) and a sink after the ends (index `count` too, in the
+		// reversed graph).
+		var targetsByIndex = [[Int]](repeating: [], count: count + 1)
+		var sourcesByIndex = [[Int]](repeating: [], count: count + 1)
+		for (index, member) in members.enumerated() {
+			for target in targetsInComponent(member) {
+				guard let targetIndex = localIndexByNode[target] else { continue }
+				targetsByIndex[index].append(targetIndex)
+				sourcesByIndex[targetIndex].append(index)
+			}
+		}
+		for (index, member) in members.enumerated() where isEntry(member) {
+			targetsByIndex[count].append(index)
+		}
+		for (index, member) in members.enumerated() where isEnd(member) {
+			sourcesByIndex[count].append(index)
+		}
+		let fromEntries = immediateDominators(count: count + 1, root: count, successors: targetsByIndex)
+		let towardEnds = immediateDominators(count: count + 1, root: count, successors: sourcesByIndex)
+		let entryIntervals = treeIntervals(dominators: fromEntries, root: count)
+		let endIntervals = treeIntervals(dominators: towardEnds, root: count)
+		func isAncestor(_ ancestor: Int, of node: Int, in intervals: [(enter: Int, leave: Int)]) -> Bool {
+			intervals[ancestor].enter >= 0 && intervals[node].enter >= 0
+				&& intervals[ancestor].enter <= intervals[node].enter && intervals[node].leave <= intervals[ancestor].leave
+		}
+		var passedOver = Set<Int>()
+		for (index, member) in members.enumerated() where !keeping(member) {
+			let entryDominator = fromEntries[index]
+			let endDominator = towardEnds[index]
+			guard entryDominator >= 0, endDominator >= 0 else { continue }
+			if entryDominator != count, isAncestor(entryDominator, of: index, in: endIntervals) {
+				passedOver.insert(member)
+			} else if endDominator != count, isAncestor(endDominator, of: index, in: entryIntervals) {
+				passedOver.insert(member)
+			}
+		}
+		return passedOver
+	}
+
+	/// The immediate dominator of each node of a graph given by `successors` from `root`, -1 for one `root` does not reach
+	/// (`root`'s is itself).
+	private static func immediateDominators(count: Int, root: Int, successors: [[Int]]) -> [Int] {
+		var postorderNumber = [Int](repeating: -1, count: count)
+		var postorder = [Int]()
+		var isVisited = [Bool](repeating: false, count: count)
+		var predecessors = [[Int]](repeating: [], count: count)
+		var frames = [(node: root, next: 0)]
+		isVisited[root] = true
+		while var frame = frames.popLast() {
+			if frame.next < successors[frame.node].count {
+				let target = successors[frame.node][frame.next]
+				frame.next += 1
+				frames.append(frame)
+				predecessors[target].append(frame.node)
+				if !isVisited[target] {
+					isVisited[target] = true
+					frames.append((target, 0))
+				}
+			} else {
+				postorderNumber[frame.node] = postorder.count
+				postorder.append(frame.node)
+			}
+		}
+		var dominators = [Int](repeating: -1, count: count)
+		dominators[root] = root
+		func intersect(_ first: Int, _ second: Int) -> Int {
+			var first = first
+			var second = second
+			while first != second {
+				while postorderNumber[first] < postorderNumber[second] {
+					first = dominators[first]
+				}
+				while postorderNumber[second] < postorderNumber[first] {
+					second = dominators[second]
+				}
+			}
+			return first
+		}
+		var changed = true
+		while changed {
+			changed = false
+			for node in postorder.reversed() where node != root {
+				var newDominator = -1
+				for predecessor in predecessors[node] where dominators[predecessor] >= 0 {
+					newDominator = newDominator < 0 ? predecessor : intersect(predecessor, newDominator)
+				}
+				if newDominator != dominators[node] {
+					dominators[node] = newDominator
+					changed = true
+				}
+			}
+		}
+		return dominators
+	}
+
+	/// The entry and leave numbers of each node in the tree `dominators` gives, (-1, -1) for a node outside it.
+	private static func treeIntervals(dominators: [Int], root: Int) -> [(enter: Int, leave: Int)] {
+		var children = [[Int]](repeating: [], count: dominators.count)
+		for node in dominators.indices where node != root && dominators[node] >= 0 {
+			children[dominators[node]].append(node)
+		}
+		var intervals = [(enter: Int, leave: Int)](repeating: (-1, -1), count: dominators.count)
+		var clock = 0
+		var frames = [(node: root, isLeaving: false)]
+		while let frame = frames.popLast() {
+			guard !frame.isLeaving else {
+				intervals[frame.node].leave = clock
+				clock += 1
+				continue
+			}
+			intervals[frame.node].enter = clock
+			clock += 1
+			frames.append((frame.node, true))
+			for child in children[frame.node].reversed() {
+				frames.append((child, false))
+			}
+		}
+		return intervals
 	}
 }
 

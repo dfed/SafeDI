@@ -189,7 +189,7 @@ struct BuiltPlaceRecord: Sendable {
 	/// still names the parameter and its type: a member of a value, or a call of one, which the construction evaluates
 	/// once, where the argument is passed.
 	var argumentValues: [Int: ValuePath] {
-		get { sharingFields?.argumentValues ?? [:] }
+		get { sharingFields?.argumentValues ?? [Int: ValuePath]() }
 		set { sharingFields = PlaceSharingFields(passedArguments: passedArguments, constructionValue: constructionValue, alternatives: alternatives, argumentValues: newValue, functionReturnType: functionReturnType) }
 	}
 

@@ -3040,7 +3040,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		        }
 		        func __safeDI_topBuilder(token: Token?, __safeDI_entered: __safeDI_Entered<Top.SafeDIMockConfiguration>) -> Top {
 		            let middleBuilder = Instantiator<Middle> {
-		                __safeDI_middleBuilder(token: token_Token, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.middleBuilder))
+		                __safeDI_middleBuilder(token: token, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.middleBuilder))
 		            }
 		            return Top(middleBuilder: middleBuilder)
 		        }

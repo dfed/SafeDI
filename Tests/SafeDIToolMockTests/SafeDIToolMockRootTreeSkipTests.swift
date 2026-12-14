@@ -1984,10 +1984,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_refusesRoots_whenFillBuildingCalledMockAgainHoldsCyclesEnteredAtTwoStates() async {
-		// The fill's tree enters the cycles through `A` at `A` and at `B`, so which step closes follows the path, which the
-		// fold of what the calls inside the fill hide does not model (`FillFindingsFromFacts.Decline.fillClosesCycleAndBuildsSeamAgain`):
-		// each root is refused.
+	mutating func mock_refusesRoots_whenFillBuildingCalledMockAgainBeneathCyclesEnteredAtTwoStates() async {
+		// The fill's tree enters the cycles through `A` at `A` and at `B`, and `C`, on them, builds `Screen` again, so which
+		// declarations the paths to that call meet follows which step closes, which the fold does not model
+		// (`FillFindingsFromFacts.Decline.fillClosesCycleAndBuildsSeamAgain`): each root is refused.
 		let messages = await errorMessagesGenerating(
 			feed: """
 			public protocol Service {}
@@ -2003,6 +2003,96 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 			""",
 			app: """
+			@Instantiable(generateMock: true)
+			public final class Root0: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root1: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(a: A, bBuilder: Instantiator<B>) {
+			        self.a = a
+			        self.bBuilder = bBuilder
+			    }
+
+			    @Instantiated let a: A
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
+
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>) {
+			        self.bBuilder = bBuilder
+			        self.cBuilder = cBuilder
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(a: A) {
+			        self.a = a
+			    }
+
+			    @Instantiated let a: A
+			}
+
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(a: A, screenBuilder: Instantiator<Screen>) {
+			        self.a = a
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let a: A
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			""",
+		)
+		#expect(messages == [
+			"SafeDI cannot yet generate code for `Root0`: mock keeps tree (treeCheck). Please file an issue with this graph.",
+			"SafeDI cannot yet generate code for `Root1`: mock keeps tree (treeCheck). Please file an issue with this graph.",
+		])
+	}
+
+	@Test
+	mutating func mock_leavesTreesUnbuilt_whenFillBuildingCalledMockAgainHoldsCyclesEnteredAtTwoStates() async throws {
+		// The fill's tree enters the cycles through `A` at `A` and at `B`, so which step closes follows the path, which the
+		// fold does not model; but the call that builds `Screen` again is no step beneath the cycles, so whichever closes, the
+		// paths to that call meet the same declarations: the roots are left unbuilt with the trees' code.
+		try await expectFilledCallReports(
+			["Root0": MockRootTreeSkipReport.leftUnbuilt, "Root1": MockRootTreeSkipReport.leftUnbuilt],
+			sharesMockWorlds: true,
+			whenFeedDeclares: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			appDeclares: """
 						@Instantiable(generateMock: true)
 						public final class Root0: Instantiable {
 						    public init(screen: Screen) {
@@ -2065,10 +2155,6 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 			""",
 		)
-		#expect(messages == [
-			"SafeDI cannot yet generate code for `Root0`: mock keeps tree (treeCheck). Please file an issue with this graph.",
-			"SafeDI cannot yet generate code for `Root1`: mock keeps tree (treeCheck). Please file an issue with this graph.",
-		])
 	}
 
 	@Test

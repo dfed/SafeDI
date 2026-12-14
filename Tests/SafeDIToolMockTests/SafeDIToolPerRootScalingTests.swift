@@ -404,6 +404,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.expandingPrelayRows: Unit(of: .record, asserting: .flatInRoots),
 		.expandingCleanWorldRows: Unit(of: .world, asserting: .noInteraction),
 		.hidingOnlyIfAvailableReceives: Unit(of: .record, asserting: .noInteraction),
+		.foldingOnlyIfAvailableCallContexts: Unit(of: .world, asserting: .noInteraction),
 		.carryingLabelReadsByNameUp: Unit(of: .world, asserting: .noInteraction),
 		.foldingTwoWaysParameters: Unit(of: .record, asserting: .flatInRoots),
 		.foldingEdgeBindingParameters: Unit(of: .world, asserting: .noInteraction),
