@@ -93,6 +93,7 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 		for top in GraphFuzzerLoopMatesDraw.Top.allCases {
 			#expect(draws.contains { $0.isTheFixShape && !$0.isSendable && $0.top == top }, "top \(top)")
 		}
+		#expect(draws.contains { $0.isTheFixShape && !$0.isSendable && $0.top == .seam && !$0.loopInFeatureModule }, "seam in the app module")
 		for integration in MultiModuleIntegration.allCases {
 			// Inside a fill, and the seam in the feature module, called across the boundary, each under each integration in
 			// the fix's judged shape.

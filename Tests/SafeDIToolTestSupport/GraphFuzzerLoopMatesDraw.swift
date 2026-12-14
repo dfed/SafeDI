@@ -56,23 +56,26 @@
 ///   notLaidOut)" in a fill) on the line with the fix and without it, where 2.4.5 generates it, board cause
 ///   loopmates-sendable; where its loop builders are received only if available it may generate instead and pass a
 ///   builder `nil` (seed 13), board cause renamed-onlyIfAvailable-nil-at-hub: the tests' `knownIssues`. The `Sendable`
-///   half is drawn so that its fix fails `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds` until it moves the entries;
-///   the fix's shape is judged in its plain half (14 graphs of the floor). A holder of a loop builder in another
-///   wrapper kind than the other holders is argued: `Screen` and `Panel` are each built beneath the top and beneath
-///   `Row`, so one receive must match both holders, and a run of `Row` holding `panelBuilder` erased where the top
-///   holds it plain is refused on the line and by 2.4.5 alike ("Give `panelBuilder: ErasedInstantiator<(), Panel>` on
-///   `Row` a different label"). A receiver that takes the instance (`panel: Panel`) where every holder keeps a builder
-///   is refused as an unfulfilled `@Received` on the line and by 2.4.5 alike. `badge` held in a builder or lazy wrapper
-///   is argued: `buildingSite(of:memberSet:)` places only the calls between the loop's members, and `badge` is a value
-///   they read, not a member. `Child` holding `screen: Screen` by value, closed through `Screen`'s builder of `Child`,
-///   is argued from a run: on the line it generates the values 2.4.5 does, in both modes of the value kit. The top
-///   holding `screen` or `panel` by value is refused on the line and by 2.4.5 alike: `Screen`'s and `Panel`'s receives
-///   of the builders then have no provider ("Declare `@Instantiated let panelBuilder: Instantiator<Panel>` on `Root` or
-///   on another type in the chain"). `Screen`'s `childBuilder` is the same kind of edge as `Panel`'s `rowBuilder`, a
-///   member built by a mate through a wrapper, whose seven wrappers are drawn. `Host`'s hole and `Root`'s `host` are
-///   held by value: their wrapper changes how `Root` calls into `Host`'s tree or its fill, not the layout inside the
-///   body where the fix places the loop's calls. A `Sendable` wrapper in a type that is not `Sendable` is a spelling of
-///   the wrapper, which the fix does not read.
+///   half's wrappers are judged only where a seed of it generates (seeds 1 and 23, where `Child` receives
+///   `screenBuilder`); the rest of it waits on that known issue, whose fix moves the entries and then judges each
+///   `Sendable` wrapper. The `Sendable` half is drawn so that its fix fails
+///   `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds` until it moves the entries; the fix's shape is judged in its
+///   plain half (14 graphs of the floor). A holder of a loop builder in another wrapper kind than the other holders is
+///   argued: `Screen` and `Panel` are each built beneath the top and beneath `Row`, so one receive must match both
+///   holders, and a run of `Row` holding `panelBuilder` erased where the top holds it plain is refused on the line and
+///   by 2.4.5 alike ("Give `panelBuilder: ErasedInstantiator<(), Panel>` on `Row` a different label"). A receiver that
+///   takes the instance (`panel: Panel`) where every holder keeps a builder is refused as an unfulfilled `@Received` on
+///   the line and by 2.4.5 alike. `badge` held in a builder or lazy wrapper is argued: `buildingSite(of:memberSet:)`
+///   places only the calls between the loop's members, and `badge` is a value they read, not a member. `Child` holding
+///   `screen: Screen` by value, closed through `Screen`'s builder of `Child`, is argued from a run: on the line it
+///   generates the values 2.4.5 does, in both modes of the value kit. The top holding `screen` or `panel` by value is
+///   refused on the line and by 2.4.5 alike: `Screen`'s and `Panel`'s receives of the builders then have no provider
+///   ("Declare `@Instantiated let panelBuilder: Instantiator<Panel>` on `Root` or on another type in the chain").
+///   `Screen`'s `childBuilder` is the same kind of edge as `Panel`'s `rowBuilder`, a member built by a mate through a
+///   wrapper, whose seven wrappers are drawn. `Host`'s hole and `Root`'s `host` are held by value: their wrapper
+///   changes how `Root` calls into `Host`'s tree or its fill, not the layout inside the body where the fix places the
+///   loop's calls. A `Sendable` wrapper in a type that is not `Sendable` is a spelling of the wrapper, which the fix
+///   does not read.
 /// - A loop builder lazy: argued. A lazy `Screen` built inside its own subtree is a cycle of instances that no
 ///   instantiator closes, which the tool rejects.
 /// - A loop builder's type held by value, where every other holder keeps the builder: argued, a known issue. `Row`
@@ -128,7 +131,9 @@
 ///   closing call whose target the nesting would declare in a body that does not enclose it: argued.
 ///   `buildingSite(of:memberSet:)` returns `nil` for the first two, and `nestingAsThePathKeyDoes(_:memberSet:)` returns
 ///   `nil` for the last, so the component is placed as the line placed it before the fix; a graph that reaches them is
-///   judged against 2.4.5 like any other.
+///   judged against 2.4.5 like any other. The placement's other branches (a loop whose members one body's statements
+///   each build once, a component not nested, the path key's declaration turned off) run before the fix's code and do
+///   not call it, so they are judged as any graph is, with no new cell.
 /// - Mocks: a known issue. The fix also runs where a mock's layout nests a loop, but the mock of the fix's smallest
 ///   graph (`generateMock: true` on `Root`) is refused ("mock built after records refused (notLaidOut)") on the line
 ///   with the fix and without it, where 2.4.5 generates it; board cause loopmates-mock. Its fix draws `generateMock`
