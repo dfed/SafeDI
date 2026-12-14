@@ -27,7 +27,7 @@
 /// the graphs, receives the top's), and receives `otherPanelBuilder`. `Child` builds its own `panelBuilder` (or, in a
 /// fifth of the graphs, receives it). `Row` builds its own `childBuilder`. `Screen`'s `panelBuilder` closes the `Panel`,
 /// `Screen` cycle, so its `_received` function makes `Panel`'s mates `childBuilder` and `otherPanelBuilder` again; `Row`
-/// declares `childBuilder` on a chain down to `Screen`, and only the top declares `otherPanelBuilder`. The line refused
+/// declares `childBuilder` on a chain down to `Screen`, and in most graphs only the top declares `otherPanelBuilder`. The line refused
 /// to make the mates again through the top's `_received` functions where any chain declared one mate's label, and its
 /// retry made every mate again through its own function, which reads `Screen`'s declarations: the `Panel` that
 /// `otherPanelBuilder` builds round the loop got `Screen`'s `Badge`, where 2.4.5 hands it the top's, or, where `Screen`
@@ -42,7 +42,7 @@
 ///
 /// The axes of the shape matrix, each drawn or argued:
 /// - Declaration order: drawn (`rootReversed`, `screenReversed`, `panelReversed` reverse each type's properties;
-///   `Child` and `Row` hold one each). The order of the types in a file is argued as the loop mates draw argues it
+///   `Child` holds one and `Row` one or two). The order of the types in a file is argued as the loop mates draw argues it
 ///   (`GraphFuzzerLoopMatesDraw`).
 /// - A type reached under two parents: drawn. `Child` is built by the top and, where `Row` builds it, by `Row`; `Panel`
 ///   by the top under two labels and by `Screen` and `Child`; `Screen` by every `Panel`.
@@ -52,15 +52,18 @@
 ///   (`rowBuildsChildBuilder`). `Row` also builds `otherPanelBuilder` (`rowBuildsOtherPanelBuilder`), so that a chain
 ///   declares every mate's label, and `Screen`, the body that makes the mates again, builds its own `childBuilder`
 ///   (`screenBuildsChildBuilder`), a label the fix reads from the body's own type. `Screen` building its own
-///   `otherPanelBuilder` is argued: the fix reads the body's own labels as it reads a chain's (`labelsDeclaredOnChainsAbove`
-///   starts each variant with its own type's), so with `Row`'s `childBuilder` it is the drawn graph where every mate's
-///   label is declared, and alone the drawn graph where one is. `Panel` building its own
+///   `otherPanelBuilder` is argued: `otherPanelBuilder` is a mate only because `Screen` receives it, so built there it
+///   drops out of the mates, leaving `childBuilder` alone: with `Row`'s `childBuilder` that is the drawn graph where every
+///   mate's label is declared, and without `Row` the drawn graph where none is. `Panel` building its own
 ///   `panelBuilder` or `childBuilder` is argued: `Panel`'s function then no longer takes that label, so the builder is no
 ///   mate; `Panel` building its own `badge` is argued: `badge` is a value the mates read, never a mate.
 /// - Wrapper kinds: drawn for the loop's builders (`loopWrapper`: plain or erased, each `Sendable` where the types are),
 ///   which is also how the top holds `Row`. One holder in another wrapper kind than the others is argued as the loop
-///   mates draw argues it: one receive must match every holder. `Panel` or `Screen` held lazily or by value is argued:
-///   each is built inside its own subtree, a cycle of instances that no instantiator closes, which the tool rejects.
+///   mates draw argues it: one receive must match every holder. `Panel` or `Screen` held lazily or by value on one
+///   edge of the loop is argued: the other edge's builder still closes the cycle, so the body whose `_received` function
+///   makes the mates again moves to the other type, beneath the same chains (`Row`'s `childBuilder` is above `Panel` as
+///   it is above `Screen`), and the fix decides from the same labels; the loop mates draw draws such a holder
+///   (`GraphFuzzerLoopMatesDraw`).
 ///   `Child` held lazily or by value by `Row` is argued: `Row` then declares `child` or `lazyChild`, no mate's label,
 ///   which is the drawn graph where no chain declares a mate's label; held so by the top, the `Panel` that the top's `panelBuilder`
 ///   builds receives `childBuilder` with no provider above it, which the tool rejects. `Row` held by value or lazily by the top is argued: `Row` is

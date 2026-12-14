@@ -156,8 +156,8 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	}
 
 	/// With the fix's change to `NodeRecords.rootReceivedFunctionNames(of:madeAgainIn:)` reverted, the line refuses the
-	/// production root tree where `Screen` receives the top's `badge` (seeds 26 and 95, judged at one lap; 6 and 38 of the
-	/// floor too, where `Screen` builds its own `childBuilder`), and gives the `Panel` that `otherPanelBuilder` builds two
+	/// production root tree where `Screen` receives the top's `badge` (seeds 26 and 95, judged at one lap; 38 of the floor
+	/// too, where `Screen` builds its own `childBuilder`, and 6, the same with no `Row`), and gives the `Panel` that `otherPanelBuilder` builds two
 	/// laps round the loop another `Badge` than the top's, which release 2.4.5 hands it, where `Screen` builds its own
 	/// (seed 2, judged at two laps; 20, 29 and 37 of the floor too, at two laps); with the fix, each reads 2.4.5's values.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
@@ -214,7 +214,7 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix. Release 2.4.5 and 2.4.6 generate
 	/// every one of these graphs, compile them without a warning and agree on every value (`GraphFuzzerFindings.md`, the
 	/// loop mates chain draw's rows). With the fix and without it unless said:
-	/// - 43 and 67, inside a fill: the line refuses the fill's tree (loopmates-chain-fill); 3, inside a fill where a chain
+	/// - 43, inside a fill: the line refuses the fill's tree (loopmates-chain-fill); 3 and 67, inside a fill where a chain
 	///   declares every mate's label, too.
 	/// - 159, a root where a chain declares every mate's label: the line refuses the production tree
 	///   (loopmates-chain-all-declared).
