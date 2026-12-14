@@ -27,7 +27,7 @@ import Testing
 /// The template's tests not copied, each with its reason:
 /// - `outcomes_pass_whenALeafIsBuiltBeneathTwoParents`: the template's hand-written cell for a second parent. Here
 ///   `Screen`, `Panel` and `Badge` are reached under two or three parents in every graph, and every path is probed, so
-///   the draw judges it: `outcomes_pass_forTheSeedsThatReFindTheFix` (seeds 2 to 14) fails where `Row`'s `Screen`, its
+///   the draw judges it: `outcomes_pass_forTheSeedsThatReFindTheFix` (seeds 2 to 25) fails where `Row`'s `Screen`, its
 ///   second parent's, reads the top's `Panel` and `Badge` instead of `Row`'s.
 /// - `outcomes_reject_whenALeafSpellsARequiredReceiveOtherThanItsDeclaration` and
 ///   `outcomes_readNil_whenALeafReceivesAnOptionalClosureOfTheTypeOnlyIfAvailable`: the template's cells for the spelling
@@ -102,6 +102,11 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 		// The loop's builders received required or only if available, each in the fix's judged shape.
 		for receivesBuildersOnlyIfAvailable in [false, true] {
 			#expect(draws.contains { $0.isTheFixShape && !$0.isSendable && $0.receivesBuildersOnlyIfAvailable == receivesBuildersOnlyIfAvailable }, "builders received only if available \(receivesBuildersOnlyIfAvailable)")
+		}
+		// `Child` receiving `badge` or `screenBuilder` or building its own, each in the fix's judged shape.
+		for receives in [false, true] {
+			#expect(draws.contains { $0.isTheFixShape && !$0.isSendable && $0.childReceivesBadge == receives }, "child receives badge \(receives)")
+			#expect(draws.contains { $0.isTheFixShape && !$0.isSendable && $0.childReceivesScreenBuilder == receives }, "child receives screen builder \(receives)")
 		}
 		#expect(draws.contains { !$0.rowBuildsOwnBadge })
 		#expect(draws.contains { !$0.rowBuildsOwnPanelBuilder })
@@ -329,32 +334,29 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 
 	/// The seeds whose graphs fail today, each with its outcome. A fix that clears one fails
 	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix. Each is the fix's shape with
-	/// its types `Sendable`. Seeds 1, 9, 17, 18 and 23: the line refuses the production root tree or the fill's tree,
-	/// with the fix and without it, where release 2.4.5 generates it (`GraphFuzzerFindings.md`, the loop mates'
-	/// `Sendable` row). Seed 13, whose loop builders are received only if available: `Child`'s `Screen` builds its
-	/// `Panel` with `screenBuilder` passed `nil` and `Child`'s `Badge`, where 2.4.5 and 2.4.6 call `Host`'s `Panel`
-	/// builder, with the fix and without it (`GraphFuzzerFindings.md`, the loop mates'
-	/// builders-received-only-if-available row; board cause renamed-onlyIfAvailable-nil-at-hub). A plain fill outside
-	/// the fix's shape is refused the same way beyond the floor (seed 42, the loop mates' fill row).
+	/// its types `Sendable`. Seeds 9, 17 and 18, where `Child` builds its own `screenBuilder`: the line refuses the
+	/// production root tree or the fill's tree, with the fix and without it, where release 2.4.5 generates it
+	/// (`GraphFuzzerFindings.md`, the loop mates' `Sendable` row). Seed 13, whose loop builders are received only if
+	/// available: `Child`'s `Screen` builds its `Panel` with `screenBuilder` passed `nil` and `Child`'s `Badge`, where
+	/// 2.4.5 and 2.4.6 call `Host`'s `Panel` builder, with the fix and without it (`GraphFuzzerFindings.md`, the loop
+	/// mates' builders-received-only-if-available row; board cause renamed-onlyIfAvailable-nil-at-hub).
 	static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = [
-		1: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S1_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		9: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S9_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		13: .readsOtherValues(causeLine: "S13_Root host screenBuilder childBuilder screenBuilder panelBuilder badge: reads String \"node3.badge\" where the draw reads node1.badge"),
 		17: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S17_Root`: seam-world root tree (kind notLaidOut). Please file an issue with this graph."),
 		18: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S18_Root`: seam-world root tree (kind notLaidOut). Please file an issue with this graph."),
-		23: .rejected(causeLine: "App.swift:55:1: error: SafeDI cannot yet generate code for `S23_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 	]
 
 	/// The seeds of the floor, judged in one batch: 0 to 25, and 90, the first seed whose judged graph of the fix's shape
 	/// has the seam in the feature module under `.moduleInfo` (the first 26 draw it only under the SwiftPM plugin).
 	private static let floorSeeds: [UInt64] = Array(0..<26) + [90]
-	/// Half of the 27 seeds; 22 are accepted today (the 5 refused known issues are the rest).
+	/// Half of the 27 seeds; 24 are accepted today (the 3 refused known issues are the rest).
 	private static let acceptedSeedFloor = 14
 	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins"), overall and
 	/// in the fix's shape.
 	private static let judgedSeedFloor = 10
 	/// The seeds whose `Row`'s `Screen` reads the top's `Panel` and `Badge` with the fix reverted, and pass with it.
-	private static let reFindingSeeds: [UInt64] = [2, 3, 4, 5, 6, 7, 10, 11, 12, 14]
+	private static let reFindingSeeds: [UInt64] = [2, 3, 4, 6, 10, 11, 14, 21, 25]
 
 	// MARK: The fix's own graph's text
 

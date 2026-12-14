@@ -22,8 +22,8 @@
 /// the loop builds its own copies of the loop's builders and of a value its mate receives.
 ///
 /// `Root` builds `Screen`'s and `Panel`'s builders and a `Badge`. `Screen` receives `panelBuilder` and `badge`, and builds
-/// a `Child`, which builds its own `Badge` and `Screen`'s builder again and, in half the graphs, receives `panelBuilder`
-/// too. `Panel` receives `screenBuilder` and `badge`, and builds a `Row`, which builds its own `Badge`, `screenBuilder`
+/// a `Child`, which builds its own `Badge` and `Screen`'s builder again (or, in about a quarter of the graphs each,
+/// receives them) and, in half the graphs, receives `panelBuilder` too. `Panel` receives `screenBuilder` and `badge`, and builds a `Row`, which builds its own `Badge`, `screenBuilder`
 /// and `panelBuilder`. A `Screen` that `Row`'s `screenBuilder` builds must read `Row`'s `panelBuilder` and `badge`, not
 /// `Root`'s. The line found no statement building that `Screen` in `Row`'s body (it is entered only through `Row`'s
 /// `_received` function), so it laid the `Screen` out in the root's body, where its received functions are the root's:
@@ -36,20 +36,32 @@
 /// The axes of the shape matrix, each drawn or argued:
 /// - Declaration order: drawn (`rootReversed`, `screenReversed`, `childReversed`, `panelReversed`, `rowReversed`
 ///   reverse each type's properties).
-/// - A type reached under two parents: drawn. `Screen` is built by `Root`, by `Child` and by `Row`; `Panel` by `Root`
-///   and by `Row`; `Badge` by `Root`, `Child` and `Row`. Each reads the declarations of the scope it is built in.
+/// - A type reached under two parents: drawn. `Screen` is built by `Root`, by `Row` and, where it builds its own
+///   `screenBuilder`, by `Child`; `Panel` by `Root` and by `Row`; `Badge` by `Root`, `Row` and, where it builds its own,
+///   `Child`. Each reads the declarations of the scope it is built in.
 /// - The type's own property versus the tree's: drawn. `Row` builds its own `badge` and `panelBuilder` where the fix's
 ///   shape has them, and receives them from above in the rest (`rowBuildsOwnBadge`, `rowBuildsOwnPanelBuilder`).
+///   `Child` receives `badge` and `screenBuilder` from above in about a quarter of the graphs each
+///   (`childReceivesBadge`, `childReceivesScreenBuilder`) and builds its own in the rest. `Row` receiving
+///   `screenBuilder` is argued: `Row` then builds no `Screen`, so no loop member builds the loop's `Screen` again in
+///   its own body, the call `buildingSite(of:memberSet:)` places; that is not the fix's shape.
 /// - Wrapper kinds: drawn. `Panel` holds `Row` by value in a fifth of the graphs and in each of the six builder and
 ///   lazy wrappers in the rest (`panelRowWrapper`, each `Sendable` where the types are); the loop's builders
 ///   (`screenBuilder`, `panelBuilder`) are plain or erased (`loopWrapper`, each `Sendable` where the types are). A
-///   `Sendable` graph of the fix's shape is refused today ("production root tree (kind notLaidOut)", "seam own root
-///   tree (not laid out)" beneath a seam, or "seam-world root tree (kind notLaidOut)" in a fill) on the line with the
-///   fix and without it, where 2.4.5 generates it, board cause loopmates-sendable; where its loop builders are received
-///   only if available it may generate instead and pass a builder `nil` (seed 13), board cause
-///   renamed-onlyIfAvailable-nil-at-hub: the tests' `knownIssues`. The `Sendable` half is drawn so that its fix fails
-///   `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds` until it moves the entries; the fix's shape is judged in its
-///   plain half (14 graphs of the floor).
+///   `Sendable` graph of the fix's shape where `Child` builds its own `screenBuilder` is refused today ("production
+///   root tree (kind notLaidOut)", "seam own root tree (not laid out)" beneath a seam, or "seam-world root tree (kind
+///   notLaidOut)" in a fill) on the line with the fix and without it, where 2.4.5 generates it, board cause
+///   loopmates-sendable; where its loop builders are received only if available it may generate instead and pass a
+///   builder `nil` (seed 13), board cause renamed-onlyIfAvailable-nil-at-hub: the tests' `knownIssues`. The `Sendable`
+///   half is drawn so that its fix fails `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds` until it moves the entries;
+///   the fix's shape is judged in its plain half (14 graphs of the floor). A holder of a loop builder in another
+///   wrapper kind than the other holders is argued: `Screen` and `Panel` are each built beneath the top and beneath
+///   `Row`, so one receive must match both holders, and a run of `Row` holding `panelBuilder` erased where the top
+///   holds it plain is refused on the line and by 2.4.5 alike ("Give `panelBuilder: ErasedInstantiator<(), Panel>` on
+///   `Row` a different label"). A receiver that takes the instance (`panel: Panel`) where every holder keeps a builder
+///   is refused as an unfulfilled `@Received` on the line and by 2.4.5 alike. `badge` held in a builder or lazy wrapper
+///   is argued: `buildingSite(of:memberSet:)` places only the calls between the loop's members, and `badge` is a value
+///   they read, not a member.
 /// - A loop builder lazy: argued. A lazy `Screen` built inside its own subtree is a cycle of instances that no
 ///   instantiator closes, which the tool rejects.
 /// - A loop builder's type held by value, where every other holder keeps the builder: argued, a known issue. `Row`
@@ -62,9 +74,9 @@
 ///   `@Received(onlyIfAvailable: true)` as `Badge?` in about a third, independently (`receivesBadgeOnlyIfAvailable`),
 ///   so a required `Badge?` receive beneath an only-if-available declaration and an only-if-available receive beneath a
 ///   required one are both drawn. Every receiver of the loop's builders (`Screen`'s, `Child`'s and a receiving `Row`'s
-///   `panelBuilder`, `Panel`'s `screenBuilder`) receives it `@Received(onlyIfAvailable: true)` as an optional of its
-///   wrapper in about three tenths (`receivesBuildersOnlyIfAvailable`); a probe steps through it with `!`, so a builder
-///   passed `nil` fails. A builder declared only if available is argued: the macro rejects
+///   `panelBuilder`, `Panel`'s and a receiving `Child`'s `screenBuilder`) receives it `@Received(onlyIfAvailable:
+///   true)` as an optional of its wrapper in about three tenths (`receivesBuildersOnlyIfAvailable`); a probe steps
+///   through it with `!`. A builder declared only if available is argued: the macro rejects
 ///   `@Instantiated(onlyIfAvailable: true)` on a SafeDI wrapper (`InjectableMacro`,
 ///   `onlyIfAvailableInstantiatedWrapper`). A renamed receive is argued: the fix decides where a member's function is
 ///   declared from the call its `_received` function returns (`buildingSite(of:memberSet:)`), and reads no receive's
@@ -80,16 +92,26 @@
 /// - Beneath a seam: drawn (`top == .seam`). A seam `Host` (`generateDependencyTree: true`), declared beside the loop
 ///   (in the feature module, called across the boundary, where the loop is there), builds the loop's builders and
 ///   `badge`, and `Root` builds `Host`. The seam's own tree lays the loop out with the fixed code.
-/// - Inside a fill: drawn (`top == .fill`, where the loop is in the feature module). `Host` instantiates
-///   `any Dashboarding`, a hole only the app module fulfills (`Dashboard`, `fulfillingAdditionalTypes`), and the fill
+/// - Inside a fill: drawn (`top == .fill`, where the loop is in the feature module). `Host` instantiates `any
+///   Dashboarding`, a hole only the app module fulfills (`Dashboard`, `fulfillingAdditionalTypes`), and the fill
 ///   `Root`'s code builds for it lays out `Dashboard`, which builds the loop's builders and `badge`. A fill where `Row`
-///   receives `badge` and builds its own `panelBuilder` (seed 42, beyond the floor; 23 of the first 1,500 seeds, plain and
-///   `Sendable`) is refused there ("seam-world root tree (kind notLaidOut)") on the line with the fix and without it,
-///   where 2.4.5 generates it: a known issue, board cause loopmates-fill-received.
-/// - Both integrations: drawn (`integration`), and each fix shape, the fill and the seam in the feature module under each
-///   (`draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds`).
+///   receives `badge` and builds its own `panelBuilder`, and `Child` builds its own values, is argued from a run of an
+///   earlier draw of it (seed 42 before `Child` received its values): it is refused there ("seam-world root tree (kind
+///   notLaidOut)") on the line with the fix and without it, where 2.4.5 generates it: a known issue, board cause
+///   loopmates-fill-received.
+/// - Both integrations: drawn (`integration`), and each fix shape, the fill and the seam in the feature module under
+///   each (`draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds`). `.moduleInfo` stands for Bazel and Tuist, which run
+///   `generate` per module alike and differ only in a path flag the emission does not read; `.swiftPackagePlugin`
+///   stands for the Xcode project plugin, which runs `scan` and then `generate` with the manifest as the SwiftPM plugin
+///   does (`SafeDIGenerateDependencyTree.swift`).
 ///
 /// Cells not drawn, each with its reason:
+/// - Outside a cycle: argued. The fix runs only for a component of more than one member, a loop
+///   (`TypeKeyBody+Placement.swift`, the `members.count > 1` branch that calls
+///   `nestingAsThePathKeyDoes(_:memberSet:)`), so a read with no loop around it never reaches it.
+/// - A mate's `_received` function whose class has more than one member: argued. `buildingSite(of:memberSet:)` then
+///   returns `nil`, as the line did before the fix, so the fix changes nothing there; a graph that reaches it is judged
+///   against 2.4.5 like any other.
 /// - Mocks: a known issue. The fix also runs where a mock's layout nests a loop, but the mock of the fix's smallest
 ///   graph (`generateMock: true` on `Root`) is refused ("mock built after records refused (notLaidOut)") on the line
 ///   with the fix and without it, where 2.4.5 generates it; board cause loopmates-mock. Its fix draws `generateMock`
@@ -154,8 +176,13 @@ enum GraphFuzzerLoopMatesDraw {
 		/// fill of `Host`'s hole builds (`Top`).
 		let top: Top
 		/// Whether every receiver of the loop's builders (`Screen`'s, `Child`'s and a receiving `Row`'s `panelBuilder`,
-		/// `Panel`'s `screenBuilder`) receives it `@Received(onlyIfAvailable: true)`, as an optional of its wrapper.
+		/// `Panel`'s and a receiving `Child`'s `screenBuilder`) receives it `@Received(onlyIfAvailable: true)`, as an
+		/// optional of its wrapper.
 		let receivesBuildersOnlyIfAvailable: Bool
+		/// Whether `Child` receives `badge`, rather than building its own.
+		let childReceivesBadge: Bool
+		/// Whether `Child` receives `screenBuilder`, rather than building its own.
+		let childReceivesScreenBuilder: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -197,6 +224,8 @@ enum GraphFuzzerLoopMatesDraw {
 			.root
 		}
 		let receivesBuildersOnlyIfAvailable = random.percentChance(30)
+		let childReceivesBadge = random.percentChance(25)
+		let childReceivesScreenBuilder = random.percentChance(25)
 		return Draw(
 			seed: seed,
 			isSendable: isSendable,
@@ -216,6 +245,8 @@ enum GraphFuzzerLoopMatesDraw {
 			receivesBadgeOnlyIfAvailable: receivesBadgeOnlyIfAvailable,
 			top: top,
 			receivesBuildersOnlyIfAvailable: receivesBuildersOnlyIfAvailable,
+			childReceivesBadge: childReceivesBadge,
+			childReceivesScreenBuilder: childReceivesScreenBuilder,
 		)
 	}
 
@@ -338,8 +369,8 @@ enum GraphFuzzerLoopMatesDraw {
 			property(.instantiated, "child", "Child", wrapper: loop),
 		], reversed: draw.screenReversed)))
 		var childMembers = [
-			badge(.instantiated),
-			property(.instantiated, "screen", "Screen", wrapper: loop),
+			draw.childReceivesBadge ? badge(.received) : badge(.instantiated),
+			draw.childReceivesScreenBuilder ? receivedBuilder("screen", "Screen") : property(.instantiated, "screen", "Screen", wrapper: loop),
 		]
 		if draw.childReceivesPanelBuilder {
 			childMembers.append(receivedBuilder("panel", "Panel"))
