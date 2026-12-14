@@ -2871,12 +2871,13 @@ struct NodeRecords: Sendable {
 			}()
 			labelsDeclaredOnChainsAbove = labelsAbove
 			// Where a chain to the body declares the label of a mate the body would make again through the root's functions,
-			// the root's function would make a mate the chain declares apart, and the mate's own function would read the body's
-			// declaration of a mate it makes after it (a reader's graph that 2.4.5 lays out nested): refused, as the line did.
+			// the root's function would make a mate the chain declares apart: that mate is made again through its own function,
+			// as the line before made every mate. A mate whose label no chain to the body declares is the root's own, and is
+			// made again through the root's function, which reads what the root's place reads: its own function would read the
+			// body's declarations, which a type of the chain may declare again.
 			let rootNames = receivedFunctionNames[world.rootVariant] ?? [:]
 			let ownNames = receivedFunctionNames[body] ?? [:]
-			let members = madeAgain.map(\.member).filter { rootNames[$0] != nil && ownNames[$0] == nil }
-			guard members.allSatisfy({ world.property(of: $0).map { !labelsAbove[Int(body)].contains($0.label) } ?? false }) else { throw .cycleMemberBuiltTwoWays }
+			let members = madeAgain.map(\.member).filter { rootNames[$0] != nil && ownNames[$0] == nil && world.property(of: $0).map { !labelsAbove[Int(body)].contains($0.label) } ?? false }
 			return rootNames.filter { declaration, _ in members.contains(declaration) }
 		}
 		var parentByVariant = [VariantID: VariantID]()
