@@ -32,7 +32,7 @@ SafeDI is a compile-time dependency injection framework for Swift. Macros (`@Ins
 
 | Module | Role |
 |--------|------|
-| `SafeDICore` | Models (`TypeDescription`, `Property`, `Instantiable`, `Dependency`), visitors (`FileVisitor`, `InstantiableVisitor`), generators (`ScopeGenerator`, `DependencyTreeGenerator`) |
+| `SafeDICore` | Models (`TypeDescription`, `Property`, `Instantiable`, `Dependency`), visitors (`FileVisitor`, `InstantiableVisitor`), generators (`DependencyTreeGenerator`, `TypeFactsGraph`, `NodeRecords`) |
 | `SafeDIMacros` | The macro implementations, compiled with the SafeDICore files they use; see `Sources/SafeDIMacros/CLAUDE.md` |
 | `SafeDIToolLibrary` | The CLI's `scan`, `generate`, `query` and `dump` subcommands |
 | `SafeDITool` | The executable, which only runs `SafeDIToolLibrary`'s root command. The commands live in a library because test targets must depend on a library |
@@ -42,8 +42,8 @@ SafeDI is a compile-time dependency injection framework for Swift. Macros (`@Ins
 
 1. The **plugin** writes a CSV of Swift files, runs `SafeDITool scan` to build a manifest, then `SafeDITool generate`. The Bazel rule (`bazel/safedi.bzl`) and the Tuist plugin (`TuistPlugins/SafeDITuist`) run no `scan`: each runs `generate --combined-output --module-info-output` once per module with the `.safedi` files of its dependencies.
 2. **`generate`** parses all files via `FileVisitor`, builds a `DependencyTreeGenerator`, and generates per-root code and mock code.
-3. **`DependencyTreeGenerator`** creates `ScopeGenerator` trees, each generating its code via `generatePropertyCode`. A seam (`@Instantiable(generateDependencyTree: true)`) is a root of its own module's generation (`generateSeamRootCode`) and a leaf of every other tree; see `.claude/rules/seams.md`.
-4. **Mock generation** (`generateMockCode`) creates `mock()` static methods: a flat parameter for each value the mock cannot build, and `safeDIOverrides: SafeDIOverrides = .init()`. `ScopeGenerator.MockContext` carries what a mock root needs. The steps are under "Mock generation flow" in `.claude/rules/generator-design.md`.
+3. **`DependencyTreeGenerator.generate(_:)`** lays each root, production, seam or mock, out from the node records of its world, or refuses it (`notLaidOut`): no `ScopeGenerator` tree is built. See "Production generation flow" in `.claude/rules/generator-design.md`. A seam (`@Instantiable(generateDependencyTree: true)`) is a root of its own module's generation and a leaf of every other root's world; see `.claude/rules/seams.md`.
+4. **Mock generation** (`generateMockCode`) creates `mock()` static methods: a flat parameter for each value the mock cannot build, and `safeDIOverrides: SafeDIOverrides = .init()`. The steps are under "Mock generation flow" in `.claude/rules/generator-design.md`.
 
 ### Validation boundaries
 

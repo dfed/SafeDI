@@ -30,7 +30,9 @@ paths:
 
 ## Production generation flow
 
-`dependencyTrees` decides each production root’s plan: a layout from the node records of its world where nothing forces its tree (`TreeForcer`), and its tree’s places otherwise. Which roots are on records, the switches, and the byte rule are in `node-records-layout.md`.
+`DependencyTreeGenerator.generate(_:)` lays every root out from the node records of its world: the walk of the world (`TypeFactsWalk`), its facts (`TypeFactsGraph`), one record per type (`NodeRecords`) and the layout (`NodeRecordsLayout`), whose statements and functions the files under `NodeRecords/` and `Emission/` write (`TypeKeyBody`, `PlaceRecord`). `dependencyTrees` does this for each production root (`rootTrees`, `nodeRecordsLayout`), for each root of a module with seams (`seamWorldRootLayout`) and for a seam’s own root (`ownSeamRootLayout`).
+
+The place tree is deleted. Nothing creates a `ScopeGenerator`, and `ScopeGenerator.swift` holds only static helpers: names, spellings, the parameter lists of seams and mocks, struct declarations. `RootScopeInfo.Built` has the one case `nodeRecords`. A root its records do not lay out is refused with "SafeDI cannot yet generate code for …" (`DependencyTreeGeneratorError.notLaidOut`), and nothing generates it another way. So a change that makes the records refuse a root, or throw for it, where it generates today adds a refusal. `TreeFallback` and `TreeForcer` name why a root is refused, and "its tree" in their names and in comments is history. Which roots are refused, the switches, and the byte rule are in `node-records-layout.md`.
 
 ## Mock generation flow
 
@@ -38,11 +40,10 @@ Mock generation follows this pipeline:
 
 1. **`generateMockCode`** builds the mock scope map via `createMockTypeDescriptionToScopeMapping` (includes ALL types, not just reachable from roots)
 2. For each type with `generateMock: true`, **`promoteMockRootScope`** promotes `@Received` dependencies to root-level children (except those `mockCanBuild` rejects and those one of the mocked type's own aliases provides), in the order the mock's tree first receives them (`inOrderTheMockTreeFirstReceives`), and validates for cycles; its tree's checks: `mock-node-records-layout.md`
-3. **`ScopeGenerator.lowerMockRoot(context:)`** builds the mock: `treeNames(of:readsFills:)` walks the tree once, recording each property node (`MockTreeNames.propertyNodes`, which `query needs`, promotion and the public mock plan read); `mockRootParameters(instantiable:mockDefaults:treeNames:)` classifies the flat parameters; `lowerMockRootWithTree(of:context:)` writes `SafeDIOverrides`, `mock()` and its body. Tree names against the world: `mock-node-records-layout.md`.
-4. Only where a test observes node records, `lowerMockRootWithTree` makes an internal mock root’s too (`nodeRecordsMockStatements`) and, where the test sets `NodeRecordsObservation.laysOutMockRoots`, lays its nodes out from them: `mock-node-records-layout.md`.
-5. Where a test lays mock roots out from node records, `generateMockCode` builds no generator tree for an internal mock root that needs none: `mock-node-records-layout.md`.
+3. Each mock root is named from its world (`MockTreeNamesFromWorld.treeNames(of:world:…)`), `ScopeGenerator.mockRootParameters(instantiable:mockDefaults:…)` classifies its flat parameters, and `ScopeGenerator.lowerUnbuiltMockRoot` lowers it: `SafeDIOverrides`, `mock()` and its body, whose statements come from the node records of its world (`nodeRecordsMockStatements`). The names and the layout: `mock-node-records-layout.md`.
+4. No generator tree is built for a mock root. A root its world does not name, or its records refuse, is refused as a production root is (`notLaidOut`, with `TreeFallback.mockKeepsTree` or `mockBuiltAfterRecordsRefused`).
 
-The production code path (`generatePropertyCode` with `.dependencyTree`) and mock path (`.mock`) share the same `ScopeGenerator` but diverge at `generatePropertyCode`. Mock fields (`mockInitializer`, `mockReturnType`, `customMockName`) are only accessed in mock code paths — never in production paths.
+Production and mock roots share no generator object. Mock fields (`mockInitializer`, `mockReturnType`, `customMockName`) are only accessed in mock code paths — never in production paths.
 
 ## Determinism in the generator
 
