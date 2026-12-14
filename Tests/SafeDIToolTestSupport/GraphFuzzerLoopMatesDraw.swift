@@ -79,7 +79,8 @@
 ///   receives `badge` and builds its own `panelBuilder` (seed 42, beyond the floor; 23 of the first 1,500 seeds, plain and
 ///   `Sendable`) is refused there ("seam-world root tree (kind notLaidOut)") on the line with the fix and without it,
 ///   where 2.4.5 generates it: a known issue, board cause loopmates-fill-received.
-/// - Both integrations: drawn (`integration`), and each fix shape under each (`draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds`).
+/// - Both integrations: drawn (`integration`), and each fix shape, the fill and the seam in the feature module under each
+///   (`draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds`).
 ///
 /// Cells not drawn, each with its reason:
 /// - Mocks: a known issue. The fix also runs where a mock's layout nests a loop, but the mock of the fix's smallest

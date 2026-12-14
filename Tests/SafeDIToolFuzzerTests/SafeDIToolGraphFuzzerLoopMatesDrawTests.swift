@@ -39,7 +39,7 @@ import Testing
 struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() throws {
-		for seed in UInt64(0)..<Self.floorSeedCount {
+		for seed in Self.floorSeeds {
 			let first = GraphFuzzerLoopMatesDraw.draw(seed: seed)
 			let second = GraphFuzzerLoopMatesDraw.draw(seed: seed)
 			#expect(first == second, "Seed \(seed)")
@@ -50,7 +50,7 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 
 	@Test
 	func draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds() {
-		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerLoopMatesDraw.draw(seed:))
+		let draws = Self.floorSeeds.map(GraphFuzzerLoopMatesDraw.draw(seed:))
 		for isSendable in [false, true] {
 			for loopInFeatureModule in [false, true] {
 				#expect(draws.contains { $0.isTheFixShape && $0.isSendable == isSendable && $0.loopInFeatureModule == loopInFeatureModule }, "fix shape, sendable \(isSendable) feature module \(loopInFeatureModule)")
@@ -93,23 +93,26 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 		for top in GraphFuzzerLoopMatesDraw.Top.allCases {
 			#expect(draws.contains { $0.isTheFixShape && !$0.isSendable && $0.top == top }, "top \(top)")
 		}
-		// The seam in the feature module, called across the boundary, in the fix's judged shape. The floor draws it under
-		// the SwiftPM plugin; the stream draws it under `.moduleInfo` too, which the fill's seam covers in the floor.
-		#expect(draws.contains { $0.isTheFixShape && !$0.isSendable && $0.top == .seam && $0.loopInFeatureModule })
+		for integration in MultiModuleIntegration.allCases {
+			// Inside a fill, and the seam in the feature module, called across the boundary, each under each integration in
+			// the fix's judged shape.
+			#expect(draws.contains { $0.isTheFixShape && !$0.isSendable && $0.top == .fill && $0.integration == integration }, "fill, integration \(integration)")
+			#expect(draws.contains { $0.isTheFixShape && !$0.isSendable && $0.top == .seam && $0.loopInFeatureModule && $0.integration == integration }, "seam in the feature module, integration \(integration)")
+		}
 		#expect(draws.contains { !$0.rowBuildsOwnBadge })
 		#expect(draws.contains { !$0.rowBuildsOwnPanelBuilder })
 	}
 
 	@Test
 	func draw_drawsTheFixsShapeAtLeastTheJudgedFloor_inTheFloorsSeeds() {
-		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerLoopMatesDraw.draw(seed:))
+		let draws = Self.floorSeeds.map(GraphFuzzerLoopMatesDraw.draw(seed:))
 		#expect(draws.count(where: \.isTheFixShape) >= Self.judgedSeedFloor, "The fix's shape is drawn at least as often as the judged floor")
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func isAccepted_acceptsAtLeastTheFloor_ofTheFloorsSeeds() async throws {
-		let seeds = Array(UInt64(0)..<Self.floorSeedCount)
+		let seeds = Self.floorSeeds
 		let accepted = try await GraphFuzzerOracle.valuesInOrder(of: seeds, concurrent: ProcessInfo.processInfo.activeProcessorCount) { seed in
 			try await GraphFuzzerTemplateOracle.isAccepted(Self.graph(of: GraphFuzzerLoopMatesDraw.draw(seed: seed)))
 		}
@@ -119,7 +122,7 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 
 	@Test
 	func knownIssues_areAmongTheFloorsSeeds_forEveryEntry() {
-		#expect(Self.knownIssues.keys.allSatisfy { $0 < Self.floorSeedCount }, "Every known issue is among the seeds judged")
+		#expect(Self.knownIssues.keys.allSatisfy(Self.floorSeeds.contains), "Every known issue is among the seeds judged")
 	}
 
 	/// Judges every seed of the floor, in one batch of the comparator, so that each failure is a known issue and each known
@@ -128,7 +131,7 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds() async throws {
 		let outcomes = try await Self.floorOutcomes.value
-		for (seed, outcome) in zip(UInt64(0)..<Self.floorSeedCount, outcomes) {
+		for (seed, outcome) in zip(Self.floorSeeds, outcomes) {
 			#expect(outcome == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
 		}
 	}
@@ -139,17 +142,17 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_judgeAtLeastTheFloor_inTheFloorsSeeds() async throws {
 		let outcomes = try await Self.floorOutcomes.value
-		try #require(outcomes.count == Int(Self.floorSeedCount))
-		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerLoopMatesDraw.draw(seed:))
+		try #require(outcomes.count == Self.floorSeeds.count)
+		let draws = Self.floorSeeds.map(GraphFuzzerLoopMatesDraw.draw(seed:))
 		let judgedCount = outcomes.count(where: \.isJudged)
 		let fixShapeJudgedCount = zip(draws, outcomes).count(where: { $0.0.isTheFixShape && $0.1.isJudged })
-		#expect(judgedCount >= Self.judgedSeedFloor, "\(judgedCount) of \(Self.floorSeedCount) judged")
+		#expect(judgedCount >= Self.judgedSeedFloor, "\(judgedCount) of \(Self.floorSeeds.count) judged")
 		#expect(fixShapeJudgedCount >= Self.judgedSeedFloor, "\(fixShapeJudgedCount) of the fix's shape judged")
 	}
 
 	/// The floor's seeds judged in one batch, shared by the tests that read them.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private static let floorOutcomes = SharedTestWork {
-		try await GraphFuzzerTemplateOracle.outcomes(of: (UInt64(0)..<floorSeedCount).map { try graph(of: GraphFuzzerLoopMatesDraw.draw(seed: $0)) })
+		try await GraphFuzzerTemplateOracle.outcomes(of: floorSeeds.map { try graph(of: GraphFuzzerLoopMatesDraw.draw(seed: $0)) })
 	}
 
 	@Test
@@ -335,10 +338,11 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 		23: .rejected(causeLine: "App.swift:55:1: error: SafeDI cannot yet generate code for `S23_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 	]
 
-	/// The seeds of the floor, judged in one batch.
-	private static let floorSeedCount: UInt64 = 26
-	/// Half of the 26 seeds; 20 are accepted today (the 6 known issues are the rest).
-	private static let acceptedSeedFloor = 13
+	/// The seeds of the floor, judged in one batch: 0 to 25, and 90, the first seed whose judged graph of the fix's shape
+	/// has the seam in the feature module under `.moduleInfo` (the first 26 draw it only under the SwiftPM plugin).
+	private static let floorSeeds: [UInt64] = Array(0..<26) + [90]
+	/// Half of the 27 seeds; 21 are accepted today (the 6 known issues are the rest).
+	private static let acceptedSeedFloor = 14
 	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins"), overall and
 	/// in the fix's shape.
 	private static let judgedSeedFloor = 10
