@@ -320,8 +320,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 			guard world.kind(of: declaration) != .alias, world.kind(of: declaration) != .hole else { continue }
 			for dependency in world.scope(of: declaration).instantiable.dependencies {
 				GenerationWork.record(1, by: .seedingOnlyIfAvailableLoopParameters)
-				if case .received = dependency.source { continue }
-				if case .aliased = dependency.source { continue }
+				if case .received = dependency.source {
+					continue
+				}
+				if case .aliased = dependency.source {
+					continue
+				}
 				formsDeclared.formUnion(CycleParameter.forms(providedBy: dependency.property))
 			}
 		}
