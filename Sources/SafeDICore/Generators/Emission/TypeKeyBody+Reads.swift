@@ -30,22 +30,22 @@ extension TypeKeyLayout {
 		let dependents = dependentsOfBodies()
 		postOrder = postOrderOfViews()
 		reads = Array(repeatedly: [], count: bodies.count)
-		valueReads = Array(repeatedly: [], count: bodies.count)
+		valueReads = [:]
 		guard settle(dependents: dependents, recompute: { layout, body in
 			let bodyReads = layout.readsOfBody(body)
-			guard bodyReads.reads != layout.reads[body] || bodyReads.valueReads != layout.valueReads[body] else { return false }
+			guard bodyReads.reads != layout.reads[body] || bodyReads.valueReads != layout.valueReads[body, default: []] else { return false }
 			// A change of the value reads alone recomputes the view's dependents as a change of its reads does: one more
 			// element of the step for each.
 			let changesValueReadsAlone = bodyReads.reads == layout.reads[body]
 			layout.reads[body] = bodyReads.reads
-			layout.valueReads[body] = bodyReads.valueReads
+			layout.valueReads[body] = bodyReads.valueReads.isEmpty ? nil : bodyReads.valueReads
 			if layout.settlesValueReads {
 				GenerationWork.record(bodyReads.valueReads.count + (changesValueReadsAlone ? 1 : 0), by: .settlingValueReadsOfViews)
 			}
 			return true
 		}) else { return false }
 		escapingReads = Array(repeatedly: [String: PathValue](), count: bodies.count)
-		var nearestDeclarations = NearestDeclarationPass(bodyCount: settlesValueReads ? bodies.count : 0)
+		var nearestDeclarations = NearestDeclarationPass()
 		for body in postOrder {
 			escapingReads[body] = escapingReadsOfBody(body, nearestDeclarations: &nearestDeclarations)
 		}
@@ -294,7 +294,7 @@ extension TypeKeyLayout {
 			}
 			func addReads(of view: Int) {
 				for label in reads[view] {
-					add(label, readsValue: valueReads[view].contains(label))
+					add(label, readsValue: valueReads[view]?.contains(label) == true)
 				}
 			}
 			for argument in bodies[body].record?.constructionReads ?? [] {
@@ -307,7 +307,7 @@ extension TypeKeyLayout {
 					// functions that call it pass. A child's value reads are its own; an alias place's function's are not
 					// (the `.function` arm below says why).
 					for label in reads[child] where bodies[child].record?.declaresOnlyItsFunction != true || !bodies[child].cycleParameterLabels.contains(label) {
-						add(label, readsValue: valueReads[child].contains(label))
+						add(label, readsValue: valueReads[child]?.contains(label) == true)
 					}
 					callSiteReads(ofCallOf: child, at: index, inBody: body).forEach(addRead)
 				case let .inline(record):
@@ -438,7 +438,7 @@ extension TypeKeyLayout {
 				// instantiator of itself) passes the body's own declaration, which the body's reads, made while it is being
 				// built, never read.
 				let value = settlesValueReads ? nearestDeclarations.answer(of: label, inBody: body, before: index, in: self) : lookUp(label, inBody: body, before: index)
-				let isPassed = !settlesValueReads || valueReads[target].contains(label) || !variantBodies.contains(target) && nearestDeclarations.answer(of: label, inBody: bodies[target].parent, before: bodies[target].position, in: self) == value
+				let isPassed = !settlesValueReads || valueReads[target]?.contains(label) == true || !variantBodies.contains(target) && nearestDeclarations.answer(of: label, inBody: bodies[target].parent, before: bodies[target].position, in: self) == value
 				let isDeclaredByBody = if case let .statement(declaringBody, _) = value {
 					declaringBody == body
 				} else {

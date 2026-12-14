@@ -795,7 +795,7 @@ extension TypeKeyLayout {
 /// again: each stored answer is final. One entry per body and label a read reaches, so K closers beneath D layers that
 /// pass L labels fill at most L × (K + D) entries, never K × D.
 ///
-/// What it holds and for how long: an array of one dictionary per body, label to answer, made by `computeReads` for one
+/// What it holds and for how long: one entry per body a climb passed and label it climbed for, made by `computeReads` for one
 /// production root's layout and dropped when `computeReads` returns, so no answer outlives the root it was asked for, and
 /// a seam's own root or a mock root makes none (`TypeKeyLayout.settlesValueReads`). Its exception is a per-root check of
 /// the maintainer's approval, listed under "Small per-root checks" in `generator-design.md`, which names what removes it:
@@ -807,10 +807,6 @@ extension TypeKeyLayout {
 /// leaves its local step. The key gains whether the climb has left a variant of the per-type plan (`hasLeftVariant`, in
 /// `ClimbState`) when cycles' value reads of variants land, which keeps the bound at 2 × L × (K + D).
 struct NearestDeclarationPass {
-	init(bodyCount: Int) {
-		answersAbove = Array(repeating: [:], count: bodyCount)
-	}
-
 	/// What a climb carries from body to body besides the label: nothing yet.
 	struct ClimbState: Hashable {}
 
@@ -842,7 +838,7 @@ struct NearestDeclarationPass {
 		var answer = PathValue.none
 		var isClimbing = true
 		while isClimbing {
-			if let stored = answersAbove[current][key] {
+			if let stored = answersAbove[BodyKey(body: current, key: key)] {
 				answer = stored
 				isClimbing = false
 			} else {
@@ -859,7 +855,7 @@ struct NearestDeclarationPass {
 		}
 		GenerationWork.record(passedBodies.count, by: .climbingToNearestDeclarations)
 		for passedBody in passedBodies {
-			answersAbove[passedBody][key] = answer
+			answersAbove[BodyKey(body: passedBody, key: key)] = answer
 		}
 		return answer
 	}
@@ -869,8 +865,14 @@ struct NearestDeclarationPass {
 		let state: ClimbState
 	}
 
-	/// For each body, the answer above it of each label and climb state a read asked of it.
-	private var answersAbove: [[Key: PathValue]]
+	private struct BodyKey: Hashable {
+		let body: Int
+		let key: Key
+	}
+
+	/// The answer above each body of each label and climb state a read asked of it: one entry per answer stored, the
+	/// elements `GenerationWork.Step.climbingToNearestDeclarations` counts, and nothing for a body no climb passed.
+	private var answersAbove = [BodyKey: PathValue]()
 }
 
 extension TypeKeyLayout {

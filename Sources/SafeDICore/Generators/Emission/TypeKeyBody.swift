@@ -475,9 +475,10 @@ struct TypeKeyLayout {
 	/// The labels each body's function reads and does not bind, in the order it first reads them.
 	var reads = [[String]]()
 	/// The labels of each body's reads that some read inside it reads a value of: a read whose source is no `nil`
-	/// (`ArgumentSource.nil`), as a receive only if available of a type no declaration above it gives is not. One set per
-	/// body, a subset of its `reads`, filled in the pass that settles them (`GenerationWork.Step.settlingValueReadsOfViews`).
-	var valueReads = [Set<String>]()
+	/// (`ArgumentSource.nil`), as a receive only if available of a type no declaration above it gives is not. A set for
+	/// each body that has one, a subset of its `reads`, and nothing for a body with none, so it holds only the labels the pass
+	/// that settles them stores (`GenerationWork.Step.settlingValueReadsOfViews`).
+	var valueReads = [Int: Set<String>]()
 	/// Whether the reads settle which of them read a value (`valueReads`), and the closer filter in `escapingReadsOfBody`
 	/// reads them: only a production root's layout does (`DependencyTreeGenerator.laidOutRootCode(of:body:cycleVariants:)`),
 	/// decided by the kind of root. A seam's own root and a mock root pass every label as the line before the filter did,
