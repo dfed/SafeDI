@@ -160,6 +160,11 @@ public struct GenerationWork: Sendable {
 		/// holds. The set is the layout's, made once before the passes that type the variants' parameters, never once per pass
 		/// or per label.
 		case collectingLabelsReadAsText
+		/// Finding the lazy wrapper a class's calls hold for a variant's parameter (`TypeKeyLayout.wrapperPassed`), asked
+		/// once per variant parameter in each pass that types the layout's parameters, and only where a call of the layout
+		/// holds a lazy wrapper of the label: each call of the class that passes more than `nil`. An optional value is asked
+		/// too, which takes the optional wrapper.
+		case findingLazyWrapperPassed
 		/// Joining, for each type key class, what the functions its function calls capture
 		/// (`TypeKeyLayout.latestCapturesInReach()`): each class, each call between classes of different components, and
 		/// each entry the call joins. Walked from each class that reaches a function a place written as text declares, a

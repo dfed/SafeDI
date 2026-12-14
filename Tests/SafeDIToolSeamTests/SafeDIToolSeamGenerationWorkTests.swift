@@ -55,8 +55,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// The type key lays out production roots, not seams: `SafeDIToolTypeKeyViewTests` counts its views. The search for
 		// root functions runs while code is emitted, where a seam whose signature takes more than one pass starts code it
 		// then discards, which records or not as tasks are scheduled; `SafeDIToolTypeKeyViewTests` counts it on production
-		// roots, which take one pass, as it does the type key's checks of reads at every member and its gathering of the labels
-		// renames and text places read.
+		// roots, which take one pass, as it does the type key's checks of reads at every member and its search for the lazy
+		// wrapper a variant's calls hold: the last counts nothing on any seam shape, which `productionRootSteps` holds each
+		// shape to.
 		// A lookup in the construction memo asks the candidates its context answers alike, whatever the shape:
 		// `SafeDIToolConstructionMemoTests` counts them on a tree with cycles, and the reads it files entries under on a chain.
 		// The walk that collects the types a tree builds visits each generator once, and places of a seam's tree with
@@ -189,7 +190,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.collectingDeclarationsOfACycle,
 			.collectingImportsOfHostedRows,
 			.collectingImportsOfLaidOutRoots,
-			.collectingLabelsReadAsText,
 			.collectingTypesOfATree,
 			.countingRoutesOfDeclarations,
 			.expandingCleanWorldRows,
@@ -204,6 +204,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingFillRouteWrappers,
 			.findingFillThatStandsForPlace,
 			.findingInlinePlaceBuildersOfMockRoot,
+			.findingLazyWrapperPassed,
 			.findingMockLoopLevelsBeneathEveryPlace,
 			.findingMockLoopMembers,
 			.findingMockRootCycleErrorSites,
@@ -318,6 +319,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			var measures = [Measure]()
 			for screenCount in Self.screenCounts {
 				let shapeMeasure = try await measure(screenCount: screenCount, shape: shape)
+				for step in Self.productionRootSteps {
+					#expect(shapeMeasure.workByStep[step, default: 0] == 0, "\(shape) counts \(shapeMeasure.workByStep[step, default: 0]) units of \(step.rawValue), which only a production root's layout does, along \(shapeMeasure.pathCount) paths")
+				}
 				measures.append(shapeMeasure)
 			}
 			for (smaller, larger) in zip(measures, measures.dropFirst()) {
@@ -568,6 +572,11 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	/// How much faster than the paths to the places a step's work may grow from one shape to the next. A step whose work
 	/// grows with the places grows as fast as the paths, or slower where part of its work is the same for every shape; a
 	/// step whose work grows with the square of the places grows three times as fast.
+	/// The steps only a production root's type key layout does, which every seam shape counts none of: stricter than the
+	/// growth gate, which they are left out of because no seam shape counts them. (Gathering the labels a layout reads as
+	/// text runs in a seam's layout too, so the growth gate judges it.)
+	private static let productionRootSteps: [GenerationWork.Step] = [.findingLazyWrapperPassed]
+
 	private static let maximumWorkGrowthPerPathGrowth = 1.1
 
 	/// The steps whose walks hand each scope a copy of what is above it, so that their work grows with the paths times the

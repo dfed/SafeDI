@@ -349,7 +349,9 @@ extension TypeKeyLayout {
 			}
 		}
 		// The lazy wrappers calls hold for each label: where calls hold two, as a cycle whose members declare it once as a
-		// `LazilyInstantiated` and once as a `SendableLazilyInstantiated`, every function takes the value.
+		// `LazilyInstantiated` and once as a `SendableLazilyInstantiated`, every function takes the value, so each call
+		// creates its instance where it is made: a deliberate gap beside the mock, which takes each wrapper and creates its
+		// instance at first read ("Eager instances at a lazy cycle's calls" in `cycle-generation.md`).
 		var wrappersHeld = [String: Set<String>]()
 		for owner in membersByClass.indices.dropFirst() {
 			for label in reads[membersByClass[owner][0]] where outcomes[owner][label] == .passed {
@@ -377,7 +379,10 @@ extension TypeKeyLayout {
 						// text spells (`cycleParameterTypesReadAsText`). An optional value a rename or a text place of any class reads
 						// stays the value too, as the combined parameters of the classes it calls take it
 						// (`parameterType(combining:takesOptionalWrapper:)`): a function called with the optional wrapper beside a
-						// value would take neither.
+						// value would take neither. A deliberate gap: the call holding the wrapper then reads its instance where it is
+						// made, as the line before the optional wrapper did, where the mock takes the optional wrapper
+						// (`TypeFactsGraph`'s optional lazy wrapper parameter) and creates it at first read ("Eager instances at a
+						// lazy cycle's calls" in `cycle-generation.md`).
 						let optionalValueReadAsText = parameter.typeDescription.isOptional && labelsReadAsText.contains(label)
 						var taken = cycleParameterTypesReadAsText[owner][label] == nil && !labelsTypedAsDeclared[owner].contains(label) && wrappersHeld[label, default: []].count == 1 && !optionalValueReadAsText
 							? wrapperPassed(label, inClass: owner, ofValue: parameter.typeDescription) ?? parameter.typeDescription
@@ -416,7 +421,8 @@ extension TypeKeyLayout {
 						}
 						guard isComplete || parameterTypes[owner][label] == nil else { continue }
 						// A label a rename or a text place reads in any class, as the text spells it, or that calls hold in both lazy
-						// wrappers, is taken as the instance a call holding a wrapper reads (`parameterType(combining:takesOptionalWrapper:)`).
+						// wrappers, is taken as the instance a call holding a wrapper reads (`parameterType(combining:takesOptionalWrapper:)`):
+						// a deliberate gap beside the mock, which takes the optional wrapper there, stated with the variant's above.
 						let takesOptionalWrapper = wrappersHeld[label, default: []].count == 1 && !labelsReadAsText.contains(label)
 						var combined = Self.parameterType(combining: types, takesOptionalWrapper: takesOptionalWrapper)
 						// A value nothing in the function requires is taken optionally, as the path key types a cycle's parameter,
@@ -472,14 +478,20 @@ extension TypeKeyLayout {
 	/// the optional, as the mock of the same graph does: reading the instance at the call would create it when the call
 	/// is made ("Eager instances at a lazy cycle's calls" in `cycle-generation.md`). `nil` where no call holds one.
 	func wrapperPassed(_ label: String, inClass owner: Int, ofValue value: TypeDescription) -> TypeDescription? {
-		// The caller checks that every call holding a wrapper of the label holds the same one (`wrappersHeld`).
+		// The caller checks that every call holding a wrapper of the label holds the same one (`wrappersHeld`), and asks
+		// only where a call holds one. Every call of the class is read, whatever its order in the set: each that holds a
+		// wrapper holds that one, so the answer, and the count of calls read, are the same on every run.
+		var wrapper: TypeDescription?
+		var callSitesRead = 0
 		for site in callSitesByClass[owner] where !everyMemberPassesNil(label, inClass: site.owner, at: site.index) {
+			callSitesRead += 1
 			let name = nameRead(label, byCallInClass: site.owner, at: site.index)
 			if let type = type(of: typeLookUp(name, inClass: site.owner, before: site.index), label: name)?.unwrapped, type.lazilyInstantiatedInstanceType == value.unwrapped {
-				return value.isOptional ? .optional(type) : type
+				wrapper = value.isOptional ? .optional(type) : type
 			}
 		}
-		return nil
+		GenerationWork.record(callSitesRead, by: .findingLazyWrapperPassed)
+		return wrapper
 	}
 
 	/// The parameter labeled `label` of the variant of the per-type plan among the members of class `owner`, if any.
