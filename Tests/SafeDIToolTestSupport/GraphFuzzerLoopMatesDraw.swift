@@ -35,7 +35,10 @@
 ///
 /// The axes of the shape matrix, each drawn or argued:
 /// - Declaration order: drawn (`rootReversed`, `screenReversed`, `childReversed`, `panelReversed`, `rowReversed`
-///   reverse each type's properties).
+///   reverse each type's properties). The order of the types in a file is argued: the tool reads each type's
+///   declaration by its name and builds every tree from the root, and generated code never depends on the order of
+///   declarations ("What may follow names", `CLAUDE.md`); `buildingSite(of:memberSet:)` reads the statements and call
+///   sites of the built layout.
 /// - A type reached under two parents: drawn. `Screen` is built by `Root`, by `Row` and, where it builds its own
 ///   `screenBuilder`, by `Child`; `Panel` by `Root` and by `Row`; `Badge` by `Root`, `Row` and, where it builds its own,
 ///   `Child`. Each reads the declarations of the scope it is built in.
@@ -61,7 +64,15 @@
 ///   `Row` a different label"). A receiver that takes the instance (`panel: Panel`) where every holder keeps a builder
 ///   is refused as an unfulfilled `@Received` on the line and by 2.4.5 alike. `badge` held in a builder or lazy wrapper
 ///   is argued: `buildingSite(of:memberSet:)` places only the calls between the loop's members, and `badge` is a value
-///   they read, not a member.
+///   they read, not a member. `Child` holding `screen: Screen` by value, closed through `Screen`'s builder of `Child`,
+///   is argued from a run: on the line it generates the values 2.4.5 does, in both modes of the value kit. The top
+///   holding `screen` or `panel` by value is refused on the line and by 2.4.5 alike: `Screen`'s and `Panel`'s receives
+///   of the builders then have no provider ("Declare `@Instantiated let panelBuilder: Instantiator<Panel>` on `Root` or
+///   on another type in the chain"). `Screen`'s `childBuilder` is the same kind of edge as `Panel`'s `rowBuilder`, a
+///   member built by a mate through a wrapper, whose seven wrappers are drawn. `Host`'s hole and `Root`'s `host` are
+///   held by value: their wrapper changes how `Root` calls into `Host`'s tree or its fill, not the layout inside the
+///   body where the fix places the loop's calls. A `Sendable` wrapper in a type that is not `Sendable` is a spelling of
+///   the wrapper, which the fix does not read.
 /// - A loop builder lazy: argued. A lazy `Screen` built inside its own subtree is a cycle of instances that no
 ///   instantiator closes, which the tool rejects.
 /// - A loop builder's type held by value, where every other holder keeps the builder: argued, a known issue. `Row`
@@ -101,17 +112,23 @@
 ///   loopmates-fill-received.
 /// - Both integrations: drawn (`integration`), and each fix shape, the fill and the seam in the feature module under
 ///   each (`draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds`). `.moduleInfo` stands for Bazel and Tuist, which run
-///   `generate` per module alike and differ only in a path flag the emission does not read; `.swiftPackagePlugin`
-///   stands for the Xcode project plugin, which runs `scan` and then `generate` with the manifest as the SwiftPM plugin
-///   does (`SafeDIGenerateDependencyTree.swift`).
+///   `generate` per module alike and differ only in a path flag the emission does not read; The Xcode project plugin is
+///   argued: it knows no module and writes no target graph (`module-membership-and-access.md`), so what it generates
+///   for one target is the shape with the loop in the app module beside `Root`, which both integrations draw, with a
+///   seam across targets built inline as the `.root` top is.
 ///
 /// Cells not drawn, each with its reason:
+/// - Two laps of the loop in a probe: argued. The probes go one lap deep (`lapLimit: 1`), which reaches the `Screen`
+///   that `Row` builds and its reads, the reads the fix changes; a second lap goes round the same members through the
+///   same statements of the same bodies, so it reaches no building site the first lap does not.
 /// - Outside a cycle: argued. The fix runs only for a component of more than one member, a loop
 ///   (`TypeKeyBody+Placement.swift`, the `members.count > 1` branch that calls
 ///   `nestingAsThePathKeyDoes(_:memberSet:)`), so a read with no loop around it never reaches it.
-/// - A mate's `_received` function whose class has more than one member: argued. `buildingSite(of:memberSet:)` then
-///   returns `nil`, as the line did before the fix, so the fix changes nothing there; a graph that reaches it is judged
-///   against 2.4.5 like any other.
+/// - A mate's `_received` function whose class has more than one member, or whose call is not its last statement, and a
+///   closing call whose target the nesting would declare in a body that does not enclose it: argued.
+///   `buildingSite(of:memberSet:)` returns `nil` for the first two, and `nestingAsThePathKeyDoes(_:memberSet:)` returns
+///   `nil` for the last, so the component is placed as the line placed it before the fix; a graph that reaches them is
+///   judged against 2.4.5 like any other.
 /// - Mocks: a known issue. The fix also runs where a mock's layout nests a loop, but the mock of the fix's smallest
 ///   graph (`generateMock: true` on `Root`) is refused ("mock built after records refused (notLaidOut)") on the line
 ///   with the fix and without it, where 2.4.5 generates it; board cause loopmates-mock. Its fix draws `generateMock`
