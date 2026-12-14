@@ -218,8 +218,8 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	mutating func generate_makesRootsMateAgainThroughRootsReceivedFunction_whenChainToWrappingBodyDeclaresAnotherMatesLabel() async throws {
 		// `Screen`'s `panelBuilder` closes the `Panel`, `Screen` cycle, so its `_received` function makes `Panel`'s mates
 		// `childBuilder` and `otherPanelBuilder` again. `Row` declares `childBuilder` on a chain down to `Screen`, so that
-		// mate is made again through its own function; `otherPanelBuilder` only the root declares, so it is made again
-		// through the root's `_received` function, which hands `Panel` the root's `badge`, as 2.4.5's tree does. Its own
+		// mate is made again through its own function; `otherPanelBuilder` `Screen` receives, so it is handed on as
+		// `Screen`'s caller handed it, the root's, whose `Panel` reads the root's `badge`, as 2.4.5's tree does. Its own
 		// function would be handed the `badge` `Screen` declares, while the `Panel` `Screen` builds without going round the
 		// loop keeps `Screen`'s.
 		let fixtureFiles = ["Root.swift": Self.rootsMateBeneathBodyDeclaringBadgeFixture]
@@ -249,13 +249,13 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsOnMateBodysFunctionTakes_whenChainDeclaresEveryMatesLabel() async throws {
+	mutating func generate_handsOnMateBodyReceives_whenChainDeclaresEveryMatesLabel() async throws {
 		// `Screen`'s `panelBuilder` closes the `Panel`, `Screen` cycle, so its `_received` function would make `Panel`'s
 		// mates `childBuilder` and `otherPanelBuilder` again. `Row` declares both labels on a chain down to `Screen`, so
-		// neither goes through the root's `_received` function. `Screen`'s own function takes both, so its `_received`
-		// function hands them on as `Screen`'s caller handed them, as 2.4.5's tree does: the `Panel` that `otherPanelBuilder`
+		// neither goes through the root's `_received` function. `Screen` receives `otherPanelBuilder`, so its `_received`
+		// function hands it on as `Screen`'s caller handed it, as 2.4.5's tree does: the `Panel` that `otherPanelBuilder`
 		// builds two laps round the loop reads the root's `badge`. Made again through its own function, `otherPanelBuilder`
-		// would read the `badge` `Screen` declares.
+		// would read the `badge` `Screen` declares. `childBuilder`, which `Screen` does not receive, is made again.
 		let fixtureFiles = ["Root.swift": Self.chainDeclaringEveryMateFixture]
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let generatedFiles = try #require(output.generatedFiles)
@@ -282,13 +282,83 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsOnMateBodysFunctionTakes_whenChainDeclaresEveryMatesLabelSendable() async throws {
+	mutating func generate_handsOnMateBodyReceives_whenChainDeclaresEveryMatesRenamedLabel() async throws {
+		// `chainDeclaringEveryMateFixture` with every label renamed: which mate `Screen`'s `_received` function hands on goes
+		// by the label and type `Screen` receives, `spareSheetBuilder`, not by how a generated function is named.
+		let fixtureFiles = ["Root.swift": Self.chainDeclaringEveryRenamedMateFixture]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let generatedFiles = try #require(output.generatedFiles)
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + Self.chainDeclaringEveryRenamedMateText)
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": generatedFileHeader + Self.chainDeclaringEveryRenamedMateTreeText]) { $1 }),
+			// The first entry fails when the `Panel` built two laps round the loop reads the `Screen`'s `token`.
+			probes: [
+				DifferentialValueProbe(
+					name: "tokens of the panels a screen builds round the loop, on the root's chain and on the line's",
+					expression: "{ let root = Root(); let screen = root.sheetBuilder.instantiate().pageBuilder.instantiate().sheetBuilder.instantiate().pageBuilder.instantiate(); let lineScreen = root.lineBuilder.instantiate().spareSheetBuilder.instantiate().pageBuilder.instantiate().sheetBuilder.instantiate().pageBuilder.instantiate(); return [screen.spareSheetBuilder.instantiate().token === root.token, screen.sheetBuilder.instantiate().token === screen.token, lineScreen.spareSheetBuilder.instantiate().token === root.token] }()",
+				),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		for difference in comparison.differences {
+			Issue.record("The records' code builds other values than 2.4.5's for \(difference)\n\(comparison.report)")
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsOnMateBodyReceives_whenSeamsChainDeclaresEveryMatesLabel() async throws {
+		// `chainDeclaringEveryMateFixture` with the root a seam: its own module's generation hands on the `otherPanelBuilder`
+		// `Screen` receives as a root's does, so the `Panel` built two laps round the loop reads the seam's `badge`.
+		let fixtureFiles = ["Root.swift": Self.chainDeclaringEveryMateFixture.replacingOccurrences(of: "@Instantiable(isRoot: true)", with: "@Instantiable(generateDependencyTree: true)")]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let generatedFiles = try #require(output.generatedFiles)
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + Self.seamChainDeclaringEveryMateText)
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": generatedFileHeader + Self.seamChainDeclaringEveryMateTreeText]) { $1 }),
+			// The first entry fails when the `Panel` built two laps round the loop reads `Screen`'s `badge`.
+			probes: [
+				DifferentialValueProbe(
+					name: "badges of the panels a screen builds round the loop, on the seam's chain and on the row's",
+					expression: "{ let root = Root(); let screen = root.panelBuilder.instantiate().screenBuilder.instantiate().panelBuilder.instantiate().screenBuilder.instantiate(); let rowScreen = root.rowBuilder.instantiate().otherPanelBuilder.instantiate().screenBuilder.instantiate().panelBuilder.instantiate().screenBuilder.instantiate(); return [screen.otherPanelBuilder.instantiate().badge === root.badge, screen.panelBuilder.instantiate().badge === screen.badge, rowScreen.otherPanelBuilder.instantiate().badge === root.badge] }()",
+				),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		for difference in comparison.differences {
+			Issue.record("The records' code builds other values than 2.4.5's for \(difference)\n\(comparison.report)")
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_generatesMock_whenChainDeclaresEveryMatesLabel() async throws {
+		// The mock of `chainDeclaringEveryMateFixture`'s root takes the same rule, but its layout is refused before the rule
+		// is reached, on the line before this change and after it alike (board cause loopmates-mock). Release 2.4.5
+		// generates it. The refusal is a known issue, not the behaviour wanted.
+		let fixtureFiles = ["Root.swift": Self.chainDeclaringEveryMateFixture.replacingOccurrences(of: "@Instantiable(isRoot: true)", with: "@Instantiable(isRoot: true, generateMock: true)")]
+		try await withKnownIssue("The mock's layout is refused (loopmates-mock)") {
+			_ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		} matching: { issue in
+			"\(issue)".contains("mock built after records refused (notLaidOut)")
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsOnMateBodyReceives_whenChainDeclaresEveryMatesLabelSendable() async throws {
 		// `Screen`'s `panelBuilder` closes the `Panel`, `Screen` cycle, so its `_received` function would make `Panel`'s
 		// mates `childBuilder` and `otherPanelBuilder` again. `Row` declares both labels on a chain down to `Screen`, so
-		// neither goes through the root's `_received` function. `Screen`'s own function takes both, so its `_received`
-		// function hands them on as `Screen`'s caller handed them, as 2.4.5's tree does: the `Panel` that `otherPanelBuilder`
+		// neither goes through the root's `_received` function. `Screen` receives `otherPanelBuilder`, so its `_received`
+		// function hands it on as `Screen`'s caller handed it, as 2.4.5's tree does: the `Panel` that `otherPanelBuilder`
 		// builds two laps round the loop reads the root's `badge`. Made again through its own function, `otherPanelBuilder`
-		// would read the `badge` `Screen` declares. The `@Sendable` form of the same loop.
+		// would read the `badge` `Screen` declares. `childBuilder`, which `Screen` does not receive, is made again. The `@Sendable` form of the same loop.
 		let fixtureFiles = ["Root.swift": Self.chainDeclaringEveryMateSendableFixture]
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let generatedFiles = try #require(output.generatedFiles)
@@ -1777,6 +1847,24 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	extension Root {
 	    public convenience init() {
 	        let badge = Badge()
+	        func __safeDI_panelBuilder(childBuilder: Instantiator<Child>, badge: Badge, otherPanelBuilder: Instantiator<Panel>) -> Panel {
+	            let panelBuilder = Instantiator<Panel> {
+	                __safeDI_panelBuilder(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
+	            }
+	            let screenBuilder = Instantiator<Screen> {
+	                __safeDI_screenBuilder(otherPanelBuilder: otherPanelBuilder)
+	            }
+	            return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
+	        }
+	        func __safeDI_screenBuilder(otherPanelBuilder: Instantiator<Panel>) -> Screen {
+	            let badge = Badge()
+	            func __safeDI_panelBuilder_received() -> Panel {
+	                let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
+	                return __safeDI_panelBuilder(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
+	            }
+	            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)
+	            return Screen(panelBuilder: panelBuilder, otherPanelBuilder: otherPanelBuilder, badge: badge)
+	        }
 	        func __safeDI_childBuilder() -> Child {
 	            let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
 	            let otherPanelBuilder = Instantiator<Panel>(__safeDI_otherPanelBuilder_received)
@@ -1785,39 +1873,22 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	            }
 	            return Child(panelBuilder: panelBuilder)
 	        }
+	        func __safeDI_panelBuilder_(childBuilder: Instantiator<Child>, badge: Badge, otherPanelBuilder: Instantiator<Panel>) -> Panel {
+	            let panelBuilder = Instantiator<Panel> {
+	                __safeDI_panelBuilder_(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
+	            }
+	            let screenBuilder = Instantiator<Screen> {
+	                __safeDI_screenBuilder(otherPanelBuilder: otherPanelBuilder)
+	            }
+	            return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
+	        }
 	        func __safeDI_childBuilder_received() -> Child {
 	            __safeDI_childBuilder()
 	        }
 	        func __safeDI_otherPanelBuilder(childBuilder: Instantiator<Child>, otherPanelBuilder: Instantiator<Panel>) -> Panel {
 	            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received_)
 	            let screenBuilder = Instantiator<Screen> {
-	                __safeDI_screenBuilder(otherPanelBuilder: otherPanelBuilder, childBuilder: childBuilder)
-	            }
-	            return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
-	        }
-	        func __safeDI_panelBuilder(childBuilder: Instantiator<Child>, badge: Badge, otherPanelBuilder: Instantiator<Panel>) -> Panel {
-	            let panelBuilder = Instantiator<Panel> {
-	                __safeDI_panelBuilder(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
-	            }
-	            let screenBuilder = Instantiator<Screen> {
-	                __safeDI_screenBuilder(otherPanelBuilder: otherPanelBuilder, childBuilder: childBuilder)
-	            }
-	            return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
-	        }
-	        func __safeDI_screenBuilder(otherPanelBuilder: Instantiator<Panel>, childBuilder: Instantiator<Child>) -> Screen {
-	            let badge = Badge()
-	            func __safeDI_panelBuilder_received() -> Panel {
-	                __safeDI_panelBuilder(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
-	            }
-	            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)
-	            return Screen(panelBuilder: panelBuilder, otherPanelBuilder: otherPanelBuilder, badge: badge)
-	        }
-	        func __safeDI_panelBuilder_(childBuilder: Instantiator<Child>, badge: Badge, otherPanelBuilder: Instantiator<Panel>) -> Panel {
-	            let panelBuilder = Instantiator<Panel> {
-	                __safeDI_panelBuilder_(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
-	            }
-	            let screenBuilder = Instantiator<Screen> {
-	                __safeDI_screenBuilder(otherPanelBuilder: otherPanelBuilder, childBuilder: childBuilder)
+	                __safeDI_screenBuilder(otherPanelBuilder: otherPanelBuilder)
 	            }
 	            return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
 	        }
@@ -1847,7 +1918,7 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	        }
 	        func __safeDI_otherPanelBuilder_(childBuilder: Instantiator<Child>, otherPanelBuilder: Instantiator<Panel>) -> Panel {
 	            let screenBuilder = Instantiator<Screen> {
-	                __safeDI_screenBuilder(otherPanelBuilder: otherPanelBuilder, childBuilder: childBuilder)
+	                __safeDI_screenBuilder(otherPanelBuilder: otherPanelBuilder)
 	            }
 	            return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
 	        }
@@ -1987,6 +2058,491 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	}
 	"""
 
+	/// `chainDeclaringEveryMateFixture` with every label renamed.
+	private static let chainDeclaringEveryRenamedMateFixture = """
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(sheetBuilder: Instantiator<Panel>, leafBuilder: Instantiator<Child>, lineBuilder: Instantiator<Row>, spareSheetBuilder: Instantiator<Panel>, token: Badge) { self.sheetBuilder = sheetBuilder; self.leafBuilder = leafBuilder; self.lineBuilder = lineBuilder; self.spareSheetBuilder = spareSheetBuilder; self.token = token }
+	    @Instantiated let sheetBuilder: Instantiator<Panel>
+	    @Instantiated let leafBuilder: Instantiator<Child>
+	    @Instantiated let lineBuilder: Instantiator<Row>
+	    @Instantiated let spareSheetBuilder: Instantiator<Panel>
+	    @Instantiated let token: Badge
+	}
+	@Instantiable
+	public final class Screen: Instantiable {
+	    public init(sheetBuilder: Instantiator<Panel>, spareSheetBuilder: Instantiator<Panel>, token: Badge) { self.sheetBuilder = sheetBuilder; self.spareSheetBuilder = spareSheetBuilder; self.token = token }
+	    @Instantiated let sheetBuilder: Instantiator<Panel>
+	    @Received let spareSheetBuilder: Instantiator<Panel>
+	    @Instantiated let token: Badge
+	}
+	@Instantiable
+	public final class Child: Instantiable {
+	    public init(sheetBuilder: Instantiator<Panel>) { self.sheetBuilder = sheetBuilder }
+	    @Instantiated let sheetBuilder: Instantiator<Panel>
+	}
+	@Instantiable
+	public final class Panel: Instantiable {
+	    public init(pageBuilder: Instantiator<Screen>, sheetBuilder: Instantiator<Panel>, leafBuilder: Instantiator<Child>, token: Badge) { self.pageBuilder = pageBuilder; self.sheetBuilder = sheetBuilder; self.leafBuilder = leafBuilder; self.token = token }
+	    @Instantiated let pageBuilder: Instantiator<Screen>
+	    @Received let sheetBuilder: Instantiator<Panel>
+	    @Received let leafBuilder: Instantiator<Child>
+	    @Received let token: Badge
+	}
+	@Instantiable
+	public final class Row: Instantiable {
+	    public init(leafBuilder: Instantiator<Child>, spareSheetBuilder: Instantiator<Panel>) { self.leafBuilder = leafBuilder; self.spareSheetBuilder = spareSheetBuilder }
+	    @Instantiated let leafBuilder: Instantiator<Child>
+	    @Instantiated let spareSheetBuilder: Instantiator<Panel>
+	}
+	@Instantiable
+	public final class Badge: Instantiable {
+	    public init() {  }
+	}
+	"""
+
+	/// The records' text of the root of `chainDeclaringEveryRenamedMateFixture`.
+	private static let chainDeclaringEveryRenamedMateText = """
+	extension Root {
+	    public convenience init() {
+	        let token = Badge()
+	        func __safeDI_sheetBuilder(leafBuilder: Instantiator<Child>, token: Badge, spareSheetBuilder: Instantiator<Panel>) -> Panel {
+	            let sheetBuilder = Instantiator<Panel> {
+	                __safeDI_sheetBuilder(leafBuilder: leafBuilder, token: token, spareSheetBuilder: spareSheetBuilder)
+	            }
+	            let pageBuilder = Instantiator<Screen> {
+	                __safeDI_pageBuilder(spareSheetBuilder: spareSheetBuilder)
+	            }
+	            return Panel(pageBuilder: pageBuilder, sheetBuilder: sheetBuilder, leafBuilder: leafBuilder, token: token)
+	        }
+	        func __safeDI_pageBuilder(spareSheetBuilder: Instantiator<Panel>) -> Screen {
+	            let token = Badge()
+	            func __safeDI_sheetBuilder_received() -> Panel {
+	                let leafBuilder = Instantiator<Child>(__safeDI_leafBuilder)
+	                return __safeDI_sheetBuilder(leafBuilder: leafBuilder, token: token, spareSheetBuilder: spareSheetBuilder)
+	            }
+	            let sheetBuilder = Instantiator<Panel>(__safeDI_sheetBuilder_received)
+	            return Screen(sheetBuilder: sheetBuilder, spareSheetBuilder: spareSheetBuilder, token: token)
+	        }
+	        func __safeDI_leafBuilder() -> Child {
+	            let leafBuilder = Instantiator<Child>(__safeDI_leafBuilder)
+	            let spareSheetBuilder = Instantiator<Panel>(__safeDI_spareSheetBuilder_received)
+	            let sheetBuilder = Instantiator<Panel> {
+	                __safeDI_sheetBuilder_(leafBuilder: leafBuilder, token: token, spareSheetBuilder: spareSheetBuilder)
+	            }
+	            return Child(sheetBuilder: sheetBuilder)
+	        }
+	        func __safeDI_sheetBuilder_(leafBuilder: Instantiator<Child>, token: Badge, spareSheetBuilder: Instantiator<Panel>) -> Panel {
+	            let sheetBuilder = Instantiator<Panel> {
+	                __safeDI_sheetBuilder_(leafBuilder: leafBuilder, token: token, spareSheetBuilder: spareSheetBuilder)
+	            }
+	            let pageBuilder = Instantiator<Screen> {
+	                __safeDI_pageBuilder(spareSheetBuilder: spareSheetBuilder)
+	            }
+	            return Panel(pageBuilder: pageBuilder, sheetBuilder: sheetBuilder, leafBuilder: leafBuilder, token: token)
+	        }
+	        func __safeDI_leafBuilder_received() -> Child {
+	            __safeDI_leafBuilder()
+	        }
+	        func __safeDI_spareSheetBuilder(leafBuilder: Instantiator<Child>, spareSheetBuilder: Instantiator<Panel>) -> Panel {
+	            let sheetBuilder = Instantiator<Panel>(__safeDI_sheetBuilder_received_)
+	            let pageBuilder = Instantiator<Screen> {
+	                __safeDI_pageBuilder(spareSheetBuilder: spareSheetBuilder)
+	            }
+	            return Panel(pageBuilder: pageBuilder, sheetBuilder: sheetBuilder, leafBuilder: leafBuilder, token: token)
+	        }
+	        func __safeDI_sheetBuilder_received_() -> Panel {
+	            let leafBuilder = Instantiator<Child>(__safeDI_leafBuilder_received)
+	            let spareSheetBuilder = Instantiator<Panel>(__safeDI_spareSheetBuilder_received)
+	            return __safeDI_sheetBuilder(leafBuilder: leafBuilder, token: token, spareSheetBuilder: spareSheetBuilder)
+	        }
+	        let sheetBuilder = Instantiator<Panel>(__safeDI_sheetBuilder_received_)
+	        let leafBuilder = Instantiator<Child>(__safeDI_leafBuilder_received)
+	        func __safeDI_spareSheetBuilder_received() -> Panel {
+	            let leafBuilder = Instantiator<Child>(__safeDI_leafBuilder_received)
+	            let spareSheetBuilder = Instantiator<Panel>(__safeDI_spareSheetBuilder_received)
+	            return __safeDI_spareSheetBuilder(leafBuilder: leafBuilder, spareSheetBuilder: spareSheetBuilder)
+	        }
+	        let spareSheetBuilder = Instantiator<Panel>(__safeDI_spareSheetBuilder_received)
+	        func __safeDI_leafBuilder_() -> Child {
+	            let leafBuilder = Instantiator<Child>(__safeDI_leafBuilder_)
+	            let spareSheetBuilder = Instantiator<Panel>(__safeDI_spareSheetBuilder_received)
+	            let sheetBuilder = Instantiator<Panel> {
+	                __safeDI_sheetBuilder_(leafBuilder: leafBuilder, token: token, spareSheetBuilder: spareSheetBuilder)
+	            }
+	            return Child(sheetBuilder: sheetBuilder)
+	        }
+	        func __safeDI_leafBuilder_received_() -> Child {
+	            __safeDI_leafBuilder_()
+	        }
+	        func __safeDI_spareSheetBuilder_(leafBuilder: Instantiator<Child>, spareSheetBuilder: Instantiator<Panel>) -> Panel {
+	            let pageBuilder = Instantiator<Screen> {
+	                __safeDI_pageBuilder(spareSheetBuilder: spareSheetBuilder)
+	            }
+	            return Panel(pageBuilder: pageBuilder, sheetBuilder: sheetBuilder, leafBuilder: leafBuilder, token: token)
+	        }
+	        func __safeDI_lineBuilder() -> Row {
+	            let leafBuilder = Instantiator<Child>(__safeDI_leafBuilder_received_)
+	            func __safeDI_spareSheetBuilder_received() -> Panel {
+	                let leafBuilder = Instantiator<Child>(__safeDI_leafBuilder_received_)
+	                let spareSheetBuilder = Instantiator<Panel>(__safeDI_spareSheetBuilder_received)
+	                return __safeDI_spareSheetBuilder_(leafBuilder: leafBuilder, spareSheetBuilder: spareSheetBuilder)
+	            }
+	            let spareSheetBuilder = Instantiator<Panel>(__safeDI_spareSheetBuilder_received)
+	            return Row(leafBuilder: leafBuilder, spareSheetBuilder: spareSheetBuilder)
+	        }
+	        let lineBuilder = Instantiator<Row>(__safeDI_lineBuilder)
+	        self.init(sheetBuilder: sheetBuilder, leafBuilder: leafBuilder, lineBuilder: lineBuilder, spareSheetBuilder: spareSheetBuilder, token: token)
+	    }
+	}
+	"""
+
+	/// 2.4.5's text of the root of `chainDeclaringEveryRenamedMateFixture`.
+	private static let chainDeclaringEveryRenamedMateTreeText = """
+	extension Root {
+	    public convenience init() {
+	        let token = Badge()
+	        func __safeDI_sheetBuilder(token: Badge) -> Panel {
+	            let sheetBuilder = Instantiator<Panel> {
+	                __safeDI_sheetBuilder(token: token)
+	            }
+	            let leafBuilder = Instantiator<Child>(__safeDI_leafBuilder)
+	            let spareSheetBuilder = Instantiator<Panel>(__safeDI_spareSheetBuilder)
+	            func __safeDI_pageBuilder() -> Screen {
+	                let token = Badge()
+	                func __safeDI_sheetBuilder_received() -> Panel {
+	                    __safeDI_sheetBuilder(token: token)
+	                }
+	                let sheetBuilder = Instantiator<Panel>(__safeDI_sheetBuilder_received)
+	                return Screen(sheetBuilder: sheetBuilder, spareSheetBuilder: spareSheetBuilder, token: token)
+	            }
+	            let pageBuilder = Instantiator<Screen>(__safeDI_pageBuilder)
+	            return Panel(pageBuilder: pageBuilder, sheetBuilder: sheetBuilder, leafBuilder: leafBuilder, token: token)
+	        }
+	        func __safeDI_sheetBuilder_received_() -> Panel {
+	            __safeDI_sheetBuilder(token: token)
+	        }
+	        let sheetBuilder = Instantiator<Panel>(__safeDI_sheetBuilder_received_)
+	        func __safeDI_leafBuilder() -> Child {
+	            let leafBuilder = Instantiator<Child>(__safeDI_leafBuilder)
+	            let spareSheetBuilder = Instantiator<Panel>(__safeDI_spareSheetBuilder)
+	            func __safeDI_sheetBuilder(token: Badge) -> Panel {
+	                let sheetBuilder = Instantiator<Panel> {
+	                    __safeDI_sheetBuilder(token: token)
+	                }
+	                func __safeDI_pageBuilder() -> Screen {
+	                    let token = Badge()
+	                    func __safeDI_sheetBuilder_received() -> Panel {
+	                        __safeDI_sheetBuilder(token: token)
+	                    }
+	                    let sheetBuilder = Instantiator<Panel>(__safeDI_sheetBuilder_received)
+	                    return Screen(sheetBuilder: sheetBuilder, spareSheetBuilder: spareSheetBuilder, token: token)
+	                }
+	                let pageBuilder = Instantiator<Screen>(__safeDI_pageBuilder)
+	                return Panel(pageBuilder: pageBuilder, sheetBuilder: sheetBuilder, leafBuilder: leafBuilder, token: token)
+	            }
+	            func __safeDI_sheetBuilder_received() -> Panel {
+	                __safeDI_sheetBuilder(token: token)
+	            }
+	            let sheetBuilder = Instantiator<Panel>(__safeDI_sheetBuilder_received)
+	            return Child(sheetBuilder: sheetBuilder)
+	        }
+	        let leafBuilder = Instantiator<Child>(__safeDI_leafBuilder)
+	        func __safeDI_spareSheetBuilder() -> Panel {
+	            let sheetBuilder = Instantiator<Panel>(__safeDI_sheetBuilder_received_)
+	            let leafBuilder = Instantiator<Child>(__safeDI_leafBuilder)
+	            let spareSheetBuilder = Instantiator<Panel>(__safeDI_spareSheetBuilder)
+	            func __safeDI_pageBuilder() -> Screen {
+	                let token = Badge()
+	                func __safeDI_sheetBuilder() -> Panel {
+	                    let sheetBuilder = Instantiator<Panel>(__safeDI_sheetBuilder)
+	                    let pageBuilder = Instantiator<Screen>(__safeDI_pageBuilder)
+	                    return Panel(pageBuilder: pageBuilder, sheetBuilder: sheetBuilder, leafBuilder: leafBuilder, token: token)
+	                }
+	                let sheetBuilder = Instantiator<Panel>(__safeDI_sheetBuilder)
+	                return Screen(sheetBuilder: sheetBuilder, spareSheetBuilder: spareSheetBuilder, token: token)
+	            }
+	            let pageBuilder = Instantiator<Screen>(__safeDI_pageBuilder)
+	            return Panel(pageBuilder: pageBuilder, sheetBuilder: sheetBuilder, leafBuilder: leafBuilder, token: token)
+	        }
+	        let spareSheetBuilder = Instantiator<Panel>(__safeDI_spareSheetBuilder)
+	        func __safeDI_lineBuilder() -> Row {
+	            func __safeDI_leafBuilder() -> Child {
+	                let leafBuilder = Instantiator<Child>(__safeDI_leafBuilder)
+	                let spareSheetBuilder = Instantiator<Panel>(__safeDI_spareSheetBuilder)
+	                func __safeDI_sheetBuilder(token: Badge) -> Panel {
+	                    let sheetBuilder = Instantiator<Panel> {
+	                        __safeDI_sheetBuilder(token: token)
+	                    }
+	                    func __safeDI_pageBuilder() -> Screen {
+	                        let token = Badge()
+	                        func __safeDI_sheetBuilder_received() -> Panel {
+	                            __safeDI_sheetBuilder(token: token)
+	                        }
+	                        let sheetBuilder = Instantiator<Panel>(__safeDI_sheetBuilder_received)
+	                        return Screen(sheetBuilder: sheetBuilder, spareSheetBuilder: spareSheetBuilder, token: token)
+	                    }
+	                    let pageBuilder = Instantiator<Screen>(__safeDI_pageBuilder)
+	                    return Panel(pageBuilder: pageBuilder, sheetBuilder: sheetBuilder, leafBuilder: leafBuilder, token: token)
+	                }
+	                func __safeDI_sheetBuilder_received() -> Panel {
+	                    __safeDI_sheetBuilder(token: token)
+	                }
+	                let sheetBuilder = Instantiator<Panel>(__safeDI_sheetBuilder_received)
+	                return Child(sheetBuilder: sheetBuilder)
+	            }
+	            let leafBuilder = Instantiator<Child>(__safeDI_leafBuilder)
+	            func __safeDI_spareSheetBuilder() -> Panel {
+	                let leafBuilder = Instantiator<Child>(__safeDI_leafBuilder)
+	                let spareSheetBuilder = Instantiator<Panel>(__safeDI_spareSheetBuilder)
+	                func __safeDI_pageBuilder() -> Screen {
+	                    let token = Badge()
+	                    func __safeDI_sheetBuilder() -> Panel {
+	                        let sheetBuilder = Instantiator<Panel>(__safeDI_sheetBuilder)
+	                        let pageBuilder = Instantiator<Screen>(__safeDI_pageBuilder)
+	                        return Panel(pageBuilder: pageBuilder, sheetBuilder: sheetBuilder, leafBuilder: leafBuilder, token: token)
+	                    }
+	                    let sheetBuilder = Instantiator<Panel>(__safeDI_sheetBuilder)
+	                    return Screen(sheetBuilder: sheetBuilder, spareSheetBuilder: spareSheetBuilder, token: token)
+	                }
+	                let pageBuilder = Instantiator<Screen>(__safeDI_pageBuilder)
+	                return Panel(pageBuilder: pageBuilder, sheetBuilder: sheetBuilder, leafBuilder: leafBuilder, token: token)
+	            }
+	            let spareSheetBuilder = Instantiator<Panel>(__safeDI_spareSheetBuilder)
+	            return Row(leafBuilder: leafBuilder, spareSheetBuilder: spareSheetBuilder)
+	        }
+	        let lineBuilder = Instantiator<Row>(__safeDI_lineBuilder)
+	        self.init(sheetBuilder: sheetBuilder, leafBuilder: leafBuilder, lineBuilder: lineBuilder, spareSheetBuilder: spareSheetBuilder, token: token)
+	    }
+	}
+	"""
+
+	/// The records' text of `chainDeclaringEveryMateFixture`'s root made a seam.
+	private static let seamChainDeclaringEveryMateText = """
+	extension Root {
+	    /// Code you write and code SafeDI generates can both call this initializer.
+	    public convenience init() {
+	        let badge = Badge()
+	        @inline(never) func __safeDI_panelBuilder(childBuilder: Instantiator<Child>, badge: Badge, otherPanelBuilder: Instantiator<Panel>) -> Panel {
+	            let panelBuilder = Instantiator<Panel> {
+	                __safeDI_panelBuilder(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
+	            }
+	            let screenBuilder = Instantiator<Screen> {
+	                __safeDI_screenBuilder(otherPanelBuilder: otherPanelBuilder)
+	            }
+	            return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
+	        }
+	        @inline(never) func __safeDI_screenBuilder(otherPanelBuilder: Instantiator<Panel>) -> Screen {
+	            let badge = Badge()
+	            @inline(never) func __safeDI_panelBuilder_received() -> Panel {
+	                let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
+	                return __safeDI_panelBuilder(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
+	            }
+	            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)
+	            return Screen(panelBuilder: panelBuilder, otherPanelBuilder: otherPanelBuilder, badge: badge)
+	        }
+	        @inline(never) func __safeDI_childBuilder() -> Child {
+	            let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
+	            let otherPanelBuilder = Instantiator<Panel>(__safeDI_otherPanelBuilder_received)
+	            let panelBuilder = Instantiator<Panel> {
+	                __safeDI_panelBuilder_(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
+	            }
+	            return Child(panelBuilder: panelBuilder)
+	        }
+	        @inline(never) func __safeDI_panelBuilder_(childBuilder: Instantiator<Child>, badge: Badge, otherPanelBuilder: Instantiator<Panel>) -> Panel {
+	            let panelBuilder = Instantiator<Panel> {
+	                __safeDI_panelBuilder_(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
+	            }
+	            let screenBuilder = Instantiator<Screen> {
+	                __safeDI_screenBuilder(otherPanelBuilder: otherPanelBuilder)
+	            }
+	            return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
+	        }
+	        @inline(never) func __safeDI_childBuilder_received() -> Child {
+	            __safeDI_childBuilder()
+	        }
+	        @inline(never) func __safeDI_otherPanelBuilder(childBuilder: Instantiator<Child>, otherPanelBuilder: Instantiator<Panel>) -> Panel {
+	            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received_)
+	            let screenBuilder = Instantiator<Screen> {
+	                __safeDI_screenBuilder(otherPanelBuilder: otherPanelBuilder)
+	            }
+	            return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
+	        }
+	        @inline(never) func __safeDI_panelBuilder_received_() -> Panel {
+	            let childBuilder = Instantiator<Child>(__safeDI_childBuilder_received)
+	            let otherPanelBuilder = Instantiator<Panel>(__safeDI_otherPanelBuilder_received)
+	            return __safeDI_panelBuilder(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
+	        }
+	        let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received_)
+	        let childBuilder = Instantiator<Child>(__safeDI_childBuilder_received)
+	        @inline(never) func __safeDI_otherPanelBuilder_received() -> Panel {
+	            let childBuilder = Instantiator<Child>(__safeDI_childBuilder_received)
+	            let otherPanelBuilder = Instantiator<Panel>(__safeDI_otherPanelBuilder_received)
+	            return __safeDI_otherPanelBuilder(childBuilder: childBuilder, otherPanelBuilder: otherPanelBuilder)
+	        }
+	        let otherPanelBuilder = Instantiator<Panel>(__safeDI_otherPanelBuilder_received)
+	        @inline(never) func __safeDI_childBuilder_() -> Child {
+	            let childBuilder = Instantiator<Child>(__safeDI_childBuilder_)
+	            let otherPanelBuilder = Instantiator<Panel>(__safeDI_otherPanelBuilder_received)
+	            let panelBuilder = Instantiator<Panel> {
+	                __safeDI_panelBuilder_(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
+	            }
+	            return Child(panelBuilder: panelBuilder)
+	        }
+	        @inline(never) func __safeDI_childBuilder_received_() -> Child {
+	            __safeDI_childBuilder_()
+	        }
+	        @inline(never) func __safeDI_otherPanelBuilder_(childBuilder: Instantiator<Child>, otherPanelBuilder: Instantiator<Panel>) -> Panel {
+	            let screenBuilder = Instantiator<Screen> {
+	                __safeDI_screenBuilder(otherPanelBuilder: otherPanelBuilder)
+	            }
+	            return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
+	        }
+	        @inline(never) func __safeDI_rowBuilder() -> Row {
+	            let childBuilder = Instantiator<Child>(__safeDI_childBuilder_received_)
+	            @inline(never) func __safeDI_otherPanelBuilder_received() -> Panel {
+	                let childBuilder = Instantiator<Child>(__safeDI_childBuilder_received_)
+	                let otherPanelBuilder = Instantiator<Panel>(__safeDI_otherPanelBuilder_received)
+	                return __safeDI_otherPanelBuilder_(childBuilder: childBuilder, otherPanelBuilder: otherPanelBuilder)
+	            }
+	            let otherPanelBuilder = Instantiator<Panel>(__safeDI_otherPanelBuilder_received)
+	            return Row(childBuilder: childBuilder, otherPanelBuilder: otherPanelBuilder)
+	        }
+	        let rowBuilder = Instantiator<Row>(__safeDI_rowBuilder)
+	        self.init(panelBuilder: panelBuilder, childBuilder: childBuilder, rowBuilder: rowBuilder, otherPanelBuilder: otherPanelBuilder, badge: badge)
+	    }
+	}
+
+	extension Root {
+	    public enum __safeDI_Root_CBF29CE484222325 {}
+	}
+	"""
+
+	/// 2.4.5's text of `chainDeclaringEveryMateFixture`'s root made a seam.
+	private static let seamChainDeclaringEveryMateTreeText = """
+	extension Root {
+	    /// Code you write and code SafeDI generates can both call this initializer.
+	    public convenience init() {
+	        let badge = Badge()
+	        @inline(never) func __safeDI_panelBuilder(badge: Badge) -> Panel {
+	            let panelBuilder = Instantiator<Panel> {
+	                __safeDI_panelBuilder(badge: badge)
+	            }
+	            let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
+	            let otherPanelBuilder = Instantiator<Panel>(__safeDI_otherPanelBuilder)
+	            @inline(never) func __safeDI_screenBuilder() -> Screen {
+	                let badge = Badge()
+	                @inline(never) func __safeDI_panelBuilder_received() -> Panel {
+	                    __safeDI_panelBuilder(badge: badge)
+	                }
+	                let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)
+	                return Screen(panelBuilder: panelBuilder, otherPanelBuilder: otherPanelBuilder, badge: badge)
+	            }
+	            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+	            return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
+	        }
+	        @inline(never) func __safeDI_panelBuilder_received_() -> Panel {
+	            __safeDI_panelBuilder(badge: badge)
+	        }
+	        let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received_)
+	        @inline(never) func __safeDI_childBuilder() -> Child {
+	            let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
+	            let otherPanelBuilder = Instantiator<Panel>(__safeDI_otherPanelBuilder)
+	            @inline(never) func __safeDI_panelBuilder(badge: Badge) -> Panel {
+	                let panelBuilder = Instantiator<Panel> {
+	                    __safeDI_panelBuilder(badge: badge)
+	                }
+	                @inline(never) func __safeDI_screenBuilder() -> Screen {
+	                    let badge = Badge()
+	                    @inline(never) func __safeDI_panelBuilder_received() -> Panel {
+	                        __safeDI_panelBuilder(badge: badge)
+	                    }
+	                    let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)
+	                    return Screen(panelBuilder: panelBuilder, otherPanelBuilder: otherPanelBuilder, badge: badge)
+	                }
+	                let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+	                return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
+	            }
+	            @inline(never) func __safeDI_panelBuilder_received() -> Panel {
+	                __safeDI_panelBuilder(badge: badge)
+	            }
+	            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)
+	            return Child(panelBuilder: panelBuilder)
+	        }
+	        let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
+	        @inline(never) func __safeDI_otherPanelBuilder() -> Panel {
+	            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received_)
+	            let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
+	            let otherPanelBuilder = Instantiator<Panel>(__safeDI_otherPanelBuilder)
+	            @inline(never) func __safeDI_screenBuilder() -> Screen {
+	                let badge = Badge()
+	                @inline(never) func __safeDI_panelBuilder() -> Panel {
+	                    let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+	                    let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+	                    return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
+	                }
+	                let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+	                return Screen(panelBuilder: panelBuilder, otherPanelBuilder: otherPanelBuilder, badge: badge)
+	            }
+	            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+	            return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
+	        }
+	        let otherPanelBuilder = Instantiator<Panel>(__safeDI_otherPanelBuilder)
+	        @inline(never) func __safeDI_rowBuilder() -> Row {
+	            @inline(never) func __safeDI_childBuilder() -> Child {
+	                let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
+	                let otherPanelBuilder = Instantiator<Panel>(__safeDI_otherPanelBuilder)
+	                @inline(never) func __safeDI_panelBuilder(badge: Badge) -> Panel {
+	                    let panelBuilder = Instantiator<Panel> {
+	                        __safeDI_panelBuilder(badge: badge)
+	                    }
+	                    @inline(never) func __safeDI_screenBuilder() -> Screen {
+	                        let badge = Badge()
+	                        @inline(never) func __safeDI_panelBuilder_received() -> Panel {
+	                            __safeDI_panelBuilder(badge: badge)
+	                        }
+	                        let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)
+	                        return Screen(panelBuilder: panelBuilder, otherPanelBuilder: otherPanelBuilder, badge: badge)
+	                    }
+	                    let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+	                    return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
+	                }
+	                @inline(never) func __safeDI_panelBuilder_received() -> Panel {
+	                    __safeDI_panelBuilder(badge: badge)
+	                }
+	                let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)
+	                return Child(panelBuilder: panelBuilder)
+	            }
+	            let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
+	            @inline(never) func __safeDI_otherPanelBuilder() -> Panel {
+	                let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
+	                let otherPanelBuilder = Instantiator<Panel>(__safeDI_otherPanelBuilder)
+	                @inline(never) func __safeDI_screenBuilder() -> Screen {
+	                    let badge = Badge()
+	                    @inline(never) func __safeDI_panelBuilder() -> Panel {
+	                        let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+	                        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+	                        return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
+	                    }
+	                    let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+	                    return Screen(panelBuilder: panelBuilder, otherPanelBuilder: otherPanelBuilder, badge: badge)
+	                }
+	                let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+	                return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
+	            }
+	            let otherPanelBuilder = Instantiator<Panel>(__safeDI_otherPanelBuilder)
+	            return Row(childBuilder: childBuilder, otherPanelBuilder: otherPanelBuilder)
+	        }
+	        let rowBuilder = Instantiator<Row>(__safeDI_rowBuilder)
+	        self.init(panelBuilder: panelBuilder, childBuilder: childBuilder, rowBuilder: rowBuilder, otherPanelBuilder: otherPanelBuilder, badge: badge)
+	    }
+	}
+
+	extension Root {
+	    public enum __safeDI_Root_CBF29CE484222325 {}
+	}
+	"""
+
 	/// The `@Sendable` form of `chainDeclaringEveryMateFixture`
 	private static let chainDeclaringEveryMateSendableFixture = """
 	@Instantiable(isRoot: true)
@@ -2035,6 +2591,24 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	extension Root {
 	    public convenience init() {
 	        let badge = Badge()
+	        @Sendable nonisolated func __safeDI_panelBuilder(childBuilder: SendableInstantiator<Child>, badge: Badge, otherPanelBuilder: SendableInstantiator<Panel>) -> Panel {
+	            let panelBuilder = SendableInstantiator<Panel> {
+	                __safeDI_panelBuilder(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
+	            }
+	            let screenBuilder = SendableInstantiator<Screen> {
+	                __safeDI_screenBuilder(otherPanelBuilder: otherPanelBuilder)
+	            }
+	            return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
+	        }
+	        @Sendable nonisolated func __safeDI_screenBuilder(otherPanelBuilder: SendableInstantiator<Panel>) -> Screen {
+	            let badge = Badge()
+	            @Sendable nonisolated func __safeDI_panelBuilder_received() -> Panel {
+	                let childBuilder = SendableInstantiator<Child>(__safeDI_childBuilder)
+	                return __safeDI_panelBuilder(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
+	            }
+	            let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder_received)
+	            return Screen(panelBuilder: panelBuilder, otherPanelBuilder: otherPanelBuilder, badge: badge)
+	        }
 	        @Sendable nonisolated func __safeDI_childBuilder() -> Child {
 	            let childBuilder = SendableInstantiator<Child>(__safeDI_childBuilder)
 	            let otherPanelBuilder = SendableInstantiator<Panel>(__safeDI_otherPanelBuilder_received)
@@ -2043,39 +2617,22 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	            }
 	            return Child(panelBuilder: panelBuilder)
 	        }
+	        @Sendable nonisolated func __safeDI_panelBuilder_(childBuilder: SendableInstantiator<Child>, badge: Badge, otherPanelBuilder: SendableInstantiator<Panel>) -> Panel {
+	            let panelBuilder = SendableInstantiator<Panel> {
+	                __safeDI_panelBuilder_(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
+	            }
+	            let screenBuilder = SendableInstantiator<Screen> {
+	                __safeDI_screenBuilder(otherPanelBuilder: otherPanelBuilder)
+	            }
+	            return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
+	        }
 	        @Sendable nonisolated func __safeDI_childBuilder_received() -> Child {
 	            __safeDI_childBuilder()
 	        }
 	        @Sendable nonisolated func __safeDI_otherPanelBuilder(childBuilder: SendableInstantiator<Child>, otherPanelBuilder: SendableInstantiator<Panel>) -> Panel {
 	            let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder_received_)
 	            let screenBuilder = SendableInstantiator<Screen> {
-	                __safeDI_screenBuilder(otherPanelBuilder: otherPanelBuilder, childBuilder: childBuilder)
-	            }
-	            return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
-	        }
-	        @Sendable nonisolated func __safeDI_panelBuilder(childBuilder: SendableInstantiator<Child>, badge: Badge, otherPanelBuilder: SendableInstantiator<Panel>) -> Panel {
-	            let panelBuilder = SendableInstantiator<Panel> {
-	                __safeDI_panelBuilder(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
-	            }
-	            let screenBuilder = SendableInstantiator<Screen> {
-	                __safeDI_screenBuilder(otherPanelBuilder: otherPanelBuilder, childBuilder: childBuilder)
-	            }
-	            return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
-	        }
-	        @Sendable nonisolated func __safeDI_screenBuilder(otherPanelBuilder: SendableInstantiator<Panel>, childBuilder: SendableInstantiator<Child>) -> Screen {
-	            let badge = Badge()
-	            @Sendable nonisolated func __safeDI_panelBuilder_received() -> Panel {
-	                __safeDI_panelBuilder(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
-	            }
-	            let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder_received)
-	            return Screen(panelBuilder: panelBuilder, otherPanelBuilder: otherPanelBuilder, badge: badge)
-	        }
-	        @Sendable nonisolated func __safeDI_panelBuilder_(childBuilder: SendableInstantiator<Child>, badge: Badge, otherPanelBuilder: SendableInstantiator<Panel>) -> Panel {
-	            let panelBuilder = SendableInstantiator<Panel> {
-	                __safeDI_panelBuilder_(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
-	            }
-	            let screenBuilder = SendableInstantiator<Screen> {
-	                __safeDI_screenBuilder(otherPanelBuilder: otherPanelBuilder, childBuilder: childBuilder)
+	                __safeDI_screenBuilder(otherPanelBuilder: otherPanelBuilder)
 	            }
 	            return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
 	        }
@@ -2105,7 +2662,7 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	        }
 	        @Sendable nonisolated func __safeDI_otherPanelBuilder_(childBuilder: SendableInstantiator<Child>, otherPanelBuilder: SendableInstantiator<Panel>) -> Panel {
 	            let screenBuilder = SendableInstantiator<Screen> {
-	                __safeDI_screenBuilder(otherPanelBuilder: otherPanelBuilder, childBuilder: childBuilder)
+	                __safeDI_screenBuilder(otherPanelBuilder: otherPanelBuilder)
 	            }
 	            return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
 	        }
@@ -2311,7 +2868,6 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	            let badge = Badge()
 	            func __safeDI_panelBuilder_received() -> Panel {
 	                let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
-	                let otherPanelBuilder = Instantiator<Panel>(__safeDI_otherPanelBuilder_received)
 	                return __safeDI_panelBuilder(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
 	            }
 	            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)

@@ -3166,15 +3166,23 @@ struct NodeRecords: Sendable {
 						parentByVariant[placed] = parent
 					}
 				}
-				// A mate the body's own function takes as a parameter in the very form its rebinding would make, under a label the
-				// body's type does not declare, is handed on as the body's caller handed it: that is the label's nearest
-				// declaration at the call that closes the cycle, which 2.4.5's tree hands the mate's reader. Made again, the
-				// mate's function would read the body's own declarations, such as a `Screen`'s `badge`, where the mate was
-				// declared above the body (loop mates chain draw, `Row` declaring every mate's label). Read once per body.
+				// A mate the body's type receives, and its own function takes as a parameter, both in the very form its rebinding
+				// would make, is handed on as the body's caller handed it: that is the label's nearest declaration at the call that
+				// closes the cycle, which 2.4.5's tree hands the mate's reader. Made again, the mate's function would read the
+				// body's own declarations, such as a `Screen`'s `badge`, where the mate was declared above the body (loop mates
+				// chain draw, `Row` declaring every mate's label). A mate the body only passes through to its own mates is made
+				// again, as 2.4.5's tree makes a new builder of it. Read once per body.
 				let matesHandedOn: Set<Property> = {
 					guard !members.isEmpty, parent != world.rootVariant else { return [] }
-					let labelsBodyDeclares = Self.labelsDeclared(by: parentDeclaration, in: world)
-					return Set(twoWaysParameters(of: parent).filter { !$0.readsInstanceOfWrapper && $0.generatorProperty == nil && !labelsBodyDeclares.contains($0.property.label) }.map(\.property))
+					let propertiesBodyReceives = Set(world.scope(of: parentDeclaration).instantiable.dependencies.compactMap { dependency -> Property? in
+						switch dependency.source {
+						case .received:
+							dependency.property
+						case .instantiated, .forwarded, .aliased:
+							nil
+						}
+					})
+					return Set(twoWaysParameters(of: parent).filter { !$0.readsInstanceOfWrapper && $0.generatorProperty == nil && propertiesBodyReceives.contains($0.property) }.map(\.property))
 				}()
 				for declaration in members {
 					guard let call = callsByDeclaration[declaration] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
@@ -3831,9 +3839,8 @@ struct NodeRecords: Sendable {
 				guard let name = receivedFunctionNames[parent]?[member] else { continue }
 				// A variant of the per-type plan is written at the root's level, where a `_received` function of another body is
 				// out of scope. The walk through the root's functions refuses there, and the walk without them (the line's) is
-				// made instead. That walk refuses too where no `_received` function of the root's body has the name, which the
-				// call would find nowhere (the loop mates chain draw's fix shape inside a fill, seed 43).
-				if cycleVariantIndex[Int(variant)] != nil, parent != world.rootVariant, makesMatesThroughRootFunctions || !(receivedFunctionNames[world.rootVariant]?.values.contains(name) ?? false) {
+				// made instead.
+				if makesMatesThroughRootFunctions, cycleVariantIndex[Int(variant)] != nil, parent != world.rootVariant {
 					throw NodeRecordRefusal.cycleMemberBuiltTwoWays
 				}
 				var call = Self.rebindingRecord(of: member, property: property, closedOnFunctionName: name, cycleArguments: [], in: world)
