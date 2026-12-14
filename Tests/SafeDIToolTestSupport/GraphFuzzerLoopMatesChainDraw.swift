@@ -21,17 +21,24 @@
 /// The loop mates chain draw, built from the template (`GraphFuzzerTemplateDraw`): a loop whose mates a `_received`
 /// function makes again, beneath a chain that declares one mate's label and not another's.
 ///
-/// The loop's top (`Root`) builds `panelBuilder`, `otherPanelBuilder`, `childBuilder` and a `Badge`, and, where `Row`
+/// The loop's top (`Root`) builds `panelBuilder`, `childBuilder`, `otherPanelBuilder` and a `Badge`, and, where `Row`
 /// builds `Child` (`rowBuildsChildBuilder`), `rowBuilder`. `Panel` builds `screenBuilder` and receives `panelBuilder`,
-/// `childBuilder` and `badge`. `Screen` builds its own `panelBuilder` and (or, in about three tenths of the graphs,
-/// receives) its own `badge`, and receives `otherPanelBuilder`. `Child` builds its own `panelBuilder` (or, in a fifth of
-/// the graphs, receives it). `Row` builds its own `childBuilder`. `Child` is then built under two parents, the top and
-/// `Row`, and `Screen` declares `panelBuilder`, a mate's label, on the chain down to the `Panel` that
-/// `otherPanelBuilder` builds. The line refused to make that loop's mates again through the top's `_received`
-/// functions where any chain declared one mate's label, and the retry laid the loop out with each mate's own function,
-/// which reads the body's declarations: the `Panel` round the loop got `Screen`'s `Badge` where 2.4.5 hands it the
-/// top's. The fix makes only the mates whose labels such a chain declares again through their own functions
-/// (`NodeRecords.rootReceivedFunctionNames(of:madeAgainIn:)`).
+/// `childBuilder` and `badge`. `Screen` builds its own `panelBuilder` and its own `badge` (or, in about three tenths of
+/// the graphs, receives the top's), and receives `otherPanelBuilder`. `Child` builds its own `panelBuilder` (or, in a
+/// fifth of the graphs, receives it). `Row` builds its own `childBuilder`. `Screen`'s `panelBuilder` closes the `Panel`,
+/// `Screen` cycle, so its `_received` function makes `Panel`'s mates `childBuilder` and `otherPanelBuilder` again; `Row`
+/// declares `childBuilder` on a chain down to `Screen`, and only the top declares `otherPanelBuilder`. The line refused
+/// to make the mates again through the top's `_received` functions where any chain declared one mate's label, and its
+/// retry made every mate again through its own function, which reads `Screen`'s declarations: the `Panel` that
+/// `otherPanelBuilder` builds round the loop got `Screen`'s `Badge`, where 2.4.5 hands it the top's, or, where `Screen`
+/// receives the top's `badge`, the production root was refused. The fix makes only the mates whose labels such a chain
+/// declares again through their own functions (`NodeRecords.rootReceivedFunctionNames(of:madeAgainIn:)`).
+///
+/// The fix's shape (`isTheFixShape`) also needs the top's properties in declaration order: with the order reversed
+/// (`rootReversed`), the graphs of that shape read 2.4.5's values with the fix and without it (seeds 0, 4, 11, 12, 13,
+/// 15, 19, 63 and 146 of the floor), and so does a seam top whose `Screen` receives the top's `badge` (seeds 17 and 22).
+/// Those cells are drawn and judged, and the suite's `outcomes_pass_forTheSeedsThatReFindTheFix` names the seeds that
+/// fail without the fix.
 ///
 /// The axes of the shape matrix, each drawn or argued:
 /// - Declaration order: drawn (`rootReversed`, `screenReversed`, `panelReversed` reverse each type's properties;
@@ -41,39 +48,44 @@
 ///   by the top under two labels and by `Screen` and `Child`; `Screen` by every `Panel`.
 /// - The type's own property versus the tree's: drawn. `Screen` builds its own `badge` or receives the top's
 ///   (`screenBuildsOwnBadge`); `Child` builds its own `panelBuilder` or receives the nearest
-///   (`childReceivesPanelBuilder`); `Row` builds `childBuilder` or is not drawn (`rowBuildsChildBuilder`), where no
-///   second parent builds `Child`. `Panel` building its own `badge`, `panelBuilder` or `childBuilder` is argued: it then
-///   reads none of the top's, so no mate made again reads what the top's place reads, which is what the fix chooses.
-/// - Wrapper kinds: drawn for the loop's builders (`loopWrapper`: plain or erased, each `Sendable` where the types are).
-///   One holder in another wrapper kind than the others is argued as the loop mates draw argues it: one receive must
-///   match every holder. A loop builder lazy, or a member held by value, is argued: a lazy or by-value member built
-///   inside its own subtree is a cycle of instances that no instantiator closes, which the tool rejects. `badge` in a
-///   builder or lazy wrapper is argued: the fix chooses which function makes a mate, and `badge` is a value the mates
-///   read, not a mate.
+///   (`childReceivesPanelBuilder`); `Row` builds `childBuilder`, or is not drawn and only the top builds `Child`
+///   (`rowBuildsChildBuilder`). `Panel` building its own `badge`, `panelBuilder` or `childBuilder` is argued: the fix
+///   decides which function makes a mate again from the labels the chain above the body declares, and a declaration in
+///   `Panel` is beneath the body that makes the mates again, not on that chain.
+/// - Wrapper kinds: drawn for the loop's builders (`loopWrapper`: plain or erased, each `Sendable` where the types are),
+///   which is also how the top holds `Row`. One holder in another wrapper kind than the others is argued as the loop
+///   mates draw argues it: one receive must match every holder. `Panel`, `Screen` or `Child` held lazily or by value is
+///   argued: each is built inside its own subtree, a cycle of instances that no instantiator closes, which the tool
+///   rejects. `Row` held by value or lazily by the top is argued: `Row` is no mate and is built by the top alone, and
+///   the fix reads the labels `Row` declares, which its holder's wrapper does not change. `badge` in a builder or lazy
+///   wrapper is argued: the fix chooses which function makes a mate, and `badge` is a value the mates read, not a mate.
 /// - Receive kinds: drawn. `badge` declared `@Instantiated(onlyIfAvailable: true)` (`badgeDeclaredOnlyIfAvailable`) and
 ///   received `@Received(onlyIfAvailable: true)` (`receivesBadgeOnlyIfAvailable`), and every receive of a loop builder
 ///   received only if available as an optional of its wrapper (`receivesBuildersOnlyIfAvailable`), which a probe steps
-///   through with `!`. A renamed receive is argued: the fix compares the labels a chain declares with each mate's own
-///   property's label, and a renamed receive reads a label no mate holds, as the drawn `otherPanelBuilder` does.
+///   through with `!`. A renamed or forwarded declaration of a mate's label on the chain is argued: `Scope`'s
+///   `declaredLabels` holds aliased and forwarded properties beside instantiated ones, so the fix reads such a label as
+///   it reads the drawn `childBuilder` that `Row` declares, and makes that mate again through its own function.
 /// - The spelling of the types: plain and `Sendable` (`isSendable`), drawn. Another spelling is argued: the fix reads
 ///   labels and functions, never a type's text.
 /// - The boundary type and beneath it, beneath a seam and inside a fill: drawn (`loopInFeatureModule`, `top`), as in the
-///   loop mates draw.
+///   loop mates draw. The fix's shape inside a fill is refused today (the suite's known issues).
 /// - Both integrations: drawn (`integration`), as in the loop mates draw.
 ///
 /// Cells not drawn, each with its reason:
 /// - Outside a cycle: argued. `rootReceivedFunctionNames(of:madeAgainIn:)` runs only for a `_received` function that
 ///   closes a cycle.
-/// - Mocks: argued. The fix chooses among the root's `_received` functions, which a mock's layout reaches through the
-///   same `NodeRecords` walk; the loop mates draw's mock is a known issue (board cause loopmates-mock), and its fix
-///   draws `generateMock`.
+/// - Mocks: a known issue. The mock of the fix's smallest graph (`generateMock: true` on `Root` of the hand test's
+///   fixture) is refused ("mock built after records refused (notLaidOut)") on the line with the fix and without it,
+///   where 2.4.5 generates it; board cause loopmates-mock, whose fix draws `generateMock`.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the
 /// template's oracle (`GraphFuzzerTemplateOracle`), given this draw's graphs and the probes
 /// `GraphFuzzerLoopOwnerAgainDraw.probePaths(root:propertiesByType:stepsByLabel:receivedStepsByLabel:declaredLabels:lapLimit:maximumProbeCount:)`
-/// derives, two laps of each loop deep: the `Panel` the fix changes is built round the loop twice from the top
-/// (`panelBuilder`, `screenBuilder`, `panelBuilder`, `screenBuilder`, `otherPanelBuilder`), which one lap does not
-/// reach.
+/// derives, one lap of each loop deep, or two (`lapLimit`): the `Panel` whose `Badge` the fix changes is built round the
+/// loop twice from the top (`panelBuilder`, `screenBuilder`, `panelBuilder`, `screenBuilder`, `otherPanelBuilder`),
+/// which one lap does not reach, while a graph the fix's absence refuses is judged at one lap. Two laps hold about
+/// twice the probes, and the floor judged at two laps took about 350 s in a cloud container, so the ordinary suite
+/// judges one seed at two laps, and the whole floor at two laps runs only when `SAFEDI_LOOP_MATES_CHAIN_TWO_LAPS` is set.
 enum GraphFuzzerLoopMatesChainDraw {
 	/// "MateChan" in ASCII.
 	static let randomSeedMask: UInt64 = 0x4D6174654368616E
@@ -114,9 +126,10 @@ enum GraphFuzzerLoopMatesChainDraw {
 			"C\(seed)_"
 		}
 
-		/// Whether this is the fix's shape: `Child` is built under two parents, and builds its own `panelBuilder`.
+		/// Whether this is the fix's shape: `Row` declares `childBuilder` on the chain down to `Screen`, `Child` builds its
+		/// own `panelBuilder`, and the top declares its properties in order.
 		var isTheFixShape: Bool {
-			rowBuildsChildBuilder && !childReceivesPanelBuilder
+			rowBuildsChildBuilder && !childReceivesPanelBuilder && !rootReversed
 		}
 	}
 
@@ -168,9 +181,9 @@ enum GraphFuzzerLoopMatesChainDraw {
 	}
 
 	/// The probes of `draw`'s graph: the nearest-declaration probes from `Root()`, each instance seeing the declarations of
-	/// the scope it is built in, two laps of each loop deep.
-	static func probePaths(of draw: Draw) throws -> [GraphFuzzerTemplateDraw.ProbePath] {
-		try GraphFuzzerLoopMatesDraw.probePaths(prefix: draw.typePrefix, properties: properties(of: draw), lapLimit: 2)
+	/// the scope it is built in, `lapLimit` laps of each loop deep.
+	static func probePaths(of draw: Draw, lapLimit: Int = 1) throws -> [GraphFuzzerTemplateDraw.ProbePath] {
+		try GraphFuzzerLoopMatesDraw.probePaths(prefix: draw.typePrefix, properties: properties(of: draw), lapLimit: lapLimit)
 	}
 
 	/// Each type of `draw` with its properties, in declaration order.
