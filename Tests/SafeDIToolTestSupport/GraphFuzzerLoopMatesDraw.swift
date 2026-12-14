@@ -47,7 +47,11 @@
 ///   `Child` receives `badge` and `screenBuilder` from above in about a quarter of the graphs each
 ///   (`childReceivesBadge`, `childReceivesScreenBuilder`) and builds its own in the rest. `Row` receiving
 ///   `screenBuilder` is argued: `Row` then builds no `Screen`, so no loop member builds the loop's `Screen` again in
-///   its own body, the call `buildingSite(of:memberSet:)` places; that is not the fix's shape.
+///   its own body, the call `buildingSite(of:memberSet:)` places; that is not the fix's shape. `Screen`, `Panel` or
+///   `Child` building its own copy of a loop builder or of `badge` it now receives is argued: a second member that
+///   builds the loop again is drawn (`Child` builds its own `screenBuilder` and `badge` in most graphs, beside `Row`),
+///   and which member does it changes the names in the loop, which the fix does not read, not the shape of the calls it
+///   places.
 /// - Wrapper kinds: drawn. `Panel` holds `Row` by value in a fifth of the graphs and in each of the six builder and
 ///   lazy wrappers in the rest (`panelRowWrapper`, each `Sendable` where the types are); the loop's builders
 ///   (`screenBuilder`, `panelBuilder`) are plain or erased (`loopWrapper`, each `Sendable` where the types are). A
@@ -127,13 +131,14 @@
 /// - Outside a cycle: argued. The fix runs only for a component of more than one member, a loop
 ///   (`TypeKeyBody+Placement.swift`, the `members.count > 1` branch that calls
 ///   `nestingAsThePathKeyDoes(_:memberSet:)`), so a read with no loop around it never reaches it.
-/// - A mate's `_received` function whose class has more than one member, or whose call is not its last statement, and a
-///   closing call whose target the nesting would declare in a body that does not enclose it: argued.
-///   `buildingSite(of:memberSet:)` returns `nil` for the first two, and `nestingAsThePathKeyDoes(_:memberSet:)` returns
-///   `nil` for the last, so the component is placed as the line placed it before the fix; a graph that reaches them is
-///   judged against 2.4.5 like any other. The placement's other branches (a loop whose members one body's statements
-///   each build once, a component not nested, the path key's declaration turned off) run before the fix's code and do
-///   not call it, so they are judged as any graph is, with no new cell.
+/// - A mate's `_received` function whose class has more than one member, or whose call is not its last statement, or
+///   whose statement is outside the component, a component with several entries, and a closing call whose target the
+///   nesting would declare in a body that does not enclose it: argued. `buildingSite(of:memberSet:)` returns `nil` for
+///   the first three, and `nestingAsThePathKeyDoes(_:memberSet:)` returns `nil` for the last two, so the component is
+///   placed as the line placed it before the fix; a graph that reaches them is judged against 2.4.5 like any other. The
+///   placement's other branches (a loop whose members one body's statements each build once, a component not nested,
+///   the path key's declaration turned off) run before the fix's code and do not call it, so they are judged as any
+///   graph is, with no new cell.
 /// - Mocks: a known issue. The fix also runs where a mock's layout nests a loop, but the mock of the fix's smallest
 ///   graph (`generateMock: true` on `Root`) is refused ("mock built after records refused (notLaidOut)") on the line
 ///   with the fix and without it, where 2.4.5 generates it; board cause loopmates-mock. Its fix draws `generateMock`
