@@ -187,6 +187,10 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 		#expect(outcomes == [.readsOtherValues(causeLine: "C2_Root panelBuilder badge: reads String \"node0.badge\" where the draw reads a read the draw never makes")])
 	}
 
+	// The template's other oracle checks (isJudged_isFalse_forAGraphWithNoProbes, outcomes_sayNoProbes_…, outcomes_sayGeneratedCodeDoesNotCompile_…,
+	// outcomes_sayGeneratedCodeDrawsWarning_…, outcomes_sayValuesWereNotJudged_…) are not repeated here: they judge `GraphFuzzerTemplateOracle` on graphs
+	// of their own, not this draw's, and SafeDIToolGraphFuzzerLoopMatesDrawTests keeps them on the helpers this draw is built from.
+
 	private static func graph(of draw: GraphFuzzerLoopMatesChainDraw.Draw, lapLimit: Int = 1) throws -> GraphFuzzerTemplateOracle.Graph {
 		try GraphFuzzerTemplateOracle.Graph(
 			name: "loop mates chain seed \(draw.seed)",
