@@ -437,6 +437,13 @@ extension NodeRecords {
 			// In a world with no cycle too: a call reached inside and outside a `@Sendable` function is written in each
 			// parent's body, the `@Sendable` one's reading the local that function captures.
 			guard let record, case let .alias(alias) = record, alias.call != nil else { return place }
+			// A call placed outside the public mock's extraction its record was resolved inside reads the extraction's locals
+			// as this body holds them.
+			let locals = alias.call.map { publicMockExtractionLocalsOfAnotherBody(forPlaceOf: declaration, record: $0.record, builtBy: parent, in: world) } ?? []
+			guard locals.isEmpty else {
+				let values = Dictionary(locals.map { ($0.local.label, $0.value) }, uniquingKeysWith: { first, _ in first })
+				return aliasPlace(of: alias.readingLocals(values).resolvingHandedToChildrenByPlacingBody(to: overrides))
+			}
 			let readsOverride = world.scope(of: declaration).publicMockCall?.takesOverrides == true || alias.call?.record.alternatives.contains { $0.bindingName == ReservedName.configurationBuilderPropertyName } == true
 			// A call written in place in a parent's body inside a public mock's extraction, which holds no overrides, reads its
 			// member of them from the extraction's local along `parent`'s path, as 2.4.5's copy in that function reads it: the
@@ -550,6 +557,13 @@ extension NodeRecords {
 		// from a local each body that builds it binds just before it, of that body's overrides, two parents of one type
 		// included, whose one function binds it of the overrides it is handed (`mockSendableRefusals(of:in:filledCalls:)`).
 		guard let slots else {
+			// A node placed outside the public mock's extraction its record was resolved inside: its function, and those of
+			// the nodes beneath it, read the extraction's locals, which this body binds just before it as it holds them.
+			let extractionLocals = publicMockExtractionLocalsOfAnotherBody(forPlaceOf: declaration, record: unresolved, builtBy: parent, in: world)
+			guard extractionLocals.isEmpty else {
+				let bindings = extractionLocals.map { GeneratedCode.place(PlacePlan(code: .empty, record: .built(mockOverridesBinding(of: $0.local, to: $0.value).resolvingHandedToChildrenByPlacingBody(to: overrides)))) }
+				return .sequence(bindings + [.place(PlacePlan(code: .empty, record: .built(built)))])
+			}
 			guard overrides != mockOverridesOfChildren(of: firstParent, in: world, slots: nil) || differsFromFirstParentsPlace else { return place }
 			let builtPlace = GeneratedCode.place(PlacePlan(code: .empty, record: .built(built)))
 			// A member of a loop of builders has its local bound before its loop's first member (`mockLoopOverridesBindings`).
