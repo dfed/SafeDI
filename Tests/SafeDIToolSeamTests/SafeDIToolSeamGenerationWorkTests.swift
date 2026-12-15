@@ -290,6 +290,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.readingHandedMemosOfFilledCall,
 			.readingLabelsOfBodiesWrappingMates,
 			.readingParametersOfMatesTriedFirst,
+			.readingParametersReceivedOnlyIfAvailable,
 			.readingMockRootBuiltNodes,
 			.readingMockRootInputs,
 			.readingMockTreeNamesHidden,

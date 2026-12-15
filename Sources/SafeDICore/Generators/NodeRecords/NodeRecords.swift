@@ -4115,11 +4115,18 @@ struct NodeRecords: Sendable {
 
 		// The labels `declaration`'s type receives only if available, each in the form it receives (its optional unwrapped).
 		func formsReceivedOnlyIfAvailableByLabel(of declaration: DeclarationID) -> [String: TypeDescription] {
+			let dependencies = world.scope(of: declaration).instantiable.dependencies
+			GenerationWork.record(dependencies.count, by: .readingParametersReceivedOnlyIfAvailable)
 			var receivedTypeByLabel = [String: TypeDescription]()
-			for dependency in world.scope(of: declaration).instantiable.dependencies where dependency.source == .received(onlyIfAvailable: true) {
+			for dependency in dependencies where dependency.source == .received(onlyIfAvailable: true) {
 				receivedTypeByLabel[dependency.property.label] = dependency.property.typeDescription.unwrapped
 			}
 			return receivedTypeByLabel
+		}
+		// The labels of `parameters` read in the form `forms` gives their label, and not through a wrapper's instance.
+		func labelsReadInTheirForm(from parameters: [TypeFactsParameter], forms: [String: TypeDescription]) -> Set<String> {
+			GenerationWork.record(parameters.count, by: .readingParametersReceivedOnlyIfAvailable)
+			return Set(parameters.lazy.filter { !$0.readsInstanceOfWrapper && forms[$0.property.label] == $0.property.typeDescription.unwrapped }.map(\.property.label))
 		}
 		func place(of variant: VariantID, body: (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>), path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: BuiltPlaceRecord?) {
 			let declaration = world.declaration(of: variant)
@@ -4192,7 +4199,7 @@ struct NodeRecords: Sendable {
 				// `nil` at every call (a `T1` the root builds before its `t3`, built again beneath a `T4` the root's later
 				// `t2Builder` makes, which 2.4.5 builds reading that `t3`). A mock's cycles keep their per-call answers
 				// (`labelsAnsweredApartPerCall(of:)`).
-				labelsReadFromParameters: Set(productionCycleMemberParameters?.lazy.filter { !$0.readsInstanceOfWrapper && formsReceivedOnlyIfAvailable[$0.property.label] == $0.property.typeDescription.unwrapped }.map(\.property.label) ?? []),
+				labelsReadFromParameters: formsReceivedOnlyIfAvailable.isEmpty ? [] : labelsReadInTheirForm(from: productionCycleMemberParameters ?? [], forms: formsReceivedOnlyIfAvailable),
 				rebindingCalls: try rebindingCalls(of: variant),
 				rebindingCallsTakingNoLevel: parentByVariant[variant].flatMap { receivedFunctionsTakingNoLevelByBody[$0] } ?? [],
 				callCycleArguments: (isBuiltTwoWays
