@@ -2084,22 +2084,26 @@ struct NodeRecords: Sendable {
 		}
 		// Whether every member of the world's loops that lacks a mate's builder is one of a mutual pair: a member left
 		// unpaired keeps making its mates at its top, and a pair moved beneath or beside it would be made at a place its
-		// layout does not hand on (2.4.5 differs there), so such a world keeps the line's layout throughout. One pass over
-		// the world's variants, each reading its own signature, settled once.
+		// layout does not hand on (2.4.5 differs there), so such a world keeps the line's layout throughout. It reads only
+		// the members that take their level (`MockLoopLevels.takingLevel`), each with what any of its variants makes again,
+		// so its work grows with the world's loops, never with the variants beneath them.
+		// The answer, settled the first time a member asks and held for the rest of this world's records: one `Bool`.
 		var everyMemberLackingAMateIsPairedSettled: Bool?
 		func everyMemberLackingAMateIsPaired() -> Bool {
-			if let settled = everyMemberLackingAMateIsPairedSettled {
-				return settled
+			guard let settled = everyMemberLackingAMateIsPairedSettled else {
+				var paired = true
+				for member in mockLoopLevels.takingLevel.sorted() {
+					let mates = world.madeAgainByAnyVariant(from: member).compactMap { mate in world.property(of: mate).map { (member: mate, rebound: $0) } }
+					GenerationWork.record(mates.count, by: .handingMatesOfMatesOn)
+					guard undeclaredMates(of: member, among: mates).isEmpty || pairedMateLabel(of: member, makingAgain: mates) != nil else {
+						paired = false
+						break
+					}
+				}
+				everyMemberLackingAMateIsPairedSettled = paired
+				return paired
 			}
-			var paired = true
-			for variant in 0..<VariantID(world.variantCount) where paired && mockLoopLevels.takingLevel.contains(world.declaration(of: variant)) {
-				let declaration = world.declaration(of: variant)
-				let mates = zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)).map { (member: $0.0, rebound: $0.1) }
-				GenerationWork.record(mates.count, by: .handingMatesOfMatesOn)
-				paired = undeclaredMates(of: declaration, among: mates).isEmpty || pairedMateLabel(of: declaration, makingAgain: mates) != nil
-			}
-			everyMemberLackingAMateIsPairedSettled = paired
-			return paired
+			return settled
 		}
 		func pairedMateLabel(of declaration: DeclarationID, makingAgain mates: [(member: DeclarationID, rebound: Property)]) -> String? {
 			GenerationWork.record(mates.count, by: .handingMatesOfMatesOn)
@@ -2125,16 +2129,18 @@ struct NodeRecords: Sendable {
 			var seen = Set<String>()
 			return mates.filter { $0.member != declaration && !declared.contains($0.rebound.label) && makesMateAtCallersPlace($0.member) && seen.insert($0.rebound.label).inserted }
 		}
-		// Each variant's answer, settled the first time it is asked: every later question reads it.
-		var undeclaredMateLabelByVariant = [String??](repeating: nil, count: isBuiltTwoWays && world.isMockWorld ? world.variantCount : 0)
+		// The answer of each variant of a member that takes its level, settled the first time it is asked and held for the
+		// rest of this world's records: one entry per such variant asked, so it grows with the world's loops, never with the
+		// variants beneath them.
+		var undeclaredMateLabelByVariant = [VariantID: String?]()
 		func undeclaredMateLabel(of variant: VariantID) -> String? {
-			guard isBuiltTwoWays, world.isMockWorld else { return nil }
-			if let settled = undeclaredMateLabelByVariant[Int(variant)] {
-				return settled
+			guard isBuiltTwoWays, world.isMockWorld, mockLoopLevels.takingLevel.contains(world.declaration(of: variant)) else { return nil }
+			guard let settled = undeclaredMateLabelByVariant[variant] else {
+				let label = undeclaredMateLabel(of: world.declaration(of: variant), makingAgain: zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)).map { (member: $0.0, rebound: $0.1) })
+				undeclaredMateLabelByVariant[variant] = .some(label)
+				return label
 			}
-			let label = undeclaredMateLabel(of: world.declaration(of: variant), makingAgain: zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)).map { (member: $0.0, rebound: $0.1) })
-			undeclaredMateLabelByVariant[Int(variant)] = .some(label)
-			return label
+			return settled
 		}
 		func cycleParameters(of variant: VariantID) -> [TypeFactsParameter] {
 			if let parameters = cycleParametersByVariant[Int(variant)] {
@@ -2607,12 +2613,6 @@ struct NodeRecords: Sendable {
 		// builds it. Where it makes a mate of its loop of builders again, the one function would read the mate's `_received`
 		// function of the outermost body (base corpus seeds 281 and 3880): it takes the mate as a parameter, as a member
 		// does, and each body wraps its call through a `_received` function of its own that makes the mate again first.
-		// A place outside the cycle of a member that takes a mate from its callers (`undeclaredMateLabel(of:)`): its type's one
-		// function takes the mate too, which each body's `_received` function makes again first.
-		func takesUndeclaredMateFromCallers(_ variant: VariantID) -> Bool {
-			guard cycleVariantIndex[Int(variant)] == nil, variant != world.rootVariant else { return false }
-			return undeclaredMateLabel(of: variant) != nil
-		}
 		func makesMatesAgainOutsideTheCycle(_ variant: VariantID) -> Bool {
 			guard laysOutFamiliesByIndex, cycleVariantIndex[Int(variant)] == nil, variant != world.rootVariant, !world.madeAgainProperties(of: variant).isEmpty else { return false }
 			let concreteType = world.scope(of: world.declaration(of: variant)).instantiable.concreteInstantiable
@@ -2720,11 +2720,6 @@ struct NodeRecords: Sendable {
 			// A member of a loop of builders takes each mate it makes again as a parameter, as today's tree does: each call
 			// makes again the mates its own body declares, through their `_received` functions, and passes the others it
 			// holds, where the variant making them again at its top would make again a mate a call that closes on it holds.
-			if takesUndeclaredMateFromCallers(variant), let undeclaredLabel = undeclaredMateLabel(of: variant) {
-				for property in world.madeAgainProperties(of: variant) where property.label == undeclaredLabel && !parameters.contains(where: { $0.property.label == property.label }) {
-					parameters.append(TypeFactsParameter(property: property, readsInstanceOfWrapper: false))
-				}
-			}
 			if cycleVariantIndex[Int(variant)] != nil || makesMatesAgainOutsideTheCycle(variant) {
 				let declaration = world.declaration(of: variant)
 				for (member, property) in zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)) where member != declaration && !parameters.contains(where: { $0.property.label == property.label }) {
@@ -3122,7 +3117,7 @@ struct NodeRecords: Sendable {
 				// beneath the `Second` its own tree builds, which declares `theme`), it takes that label, as today's tree's
 				// function for it does, and its place and each call pass their own nearest declaration
 				// (`twoWaysParameters(of:)`, which a call that closes on it passes too).
-				return labelsDeclaredBetween[Int(variant)].isEmpty && !makesMatesAgainOutsideTheCycle(variant) && !takesUndeclaredMateFromCallers(variant) ? [] : twoWaysParameters(of: variant)
+				return labelsDeclaredBetween[Int(variant)].isEmpty && !makesMatesAgainOutsideTheCycle(variant) ? [] : twoWaysParameters(of: variant)
 			}
 			return twoWaysParameters(of: firstMember)
 		}

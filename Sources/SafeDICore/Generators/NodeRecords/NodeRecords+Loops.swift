@@ -1582,9 +1582,10 @@ extension NodeRecords {
 	}
 
 	/// The name a mock's `_received` function takes `argument` by, which its rebinding of the mate labeled `label` hands the
-	/// mate's function: apart from what its returned call is handed, and from every other mate's.
+	/// mate's function: apart from what its returned call is handed, and from every other mate's. A label a keyword spells
+	/// with backticks joins without them (`spelledAsJoinedIdentifier`).
 	static func receivedFunctionParameterName(of argument: PassedArgument, rebinding label: String) -> String {
-		"\(argument.parameterName)_\(label)"
+		"\(argument.parameterName)_\(label)".spelledAsJoinedIdentifier
 	}
 
 	/// The level's overrides a mock's call in `caller`'s body that closes a cycle on `member`, a member of a loop of builders,
