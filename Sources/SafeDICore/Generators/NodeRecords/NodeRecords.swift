@@ -2073,6 +2073,8 @@ struct NodeRecords: Sendable {
 			guard isBuiltTwoWays, world.isMockWorld else { return nil }
 			let declaration = world.declaration(of: variant)
 			guard mockLoopLevels.takingLevel.contains(declaration) else { return nil }
+			// A loop built `@Sendable` keeps the line's layout (its line output does not compile either).
+			guard !world.madeAgainProperties(of: variant).contains(where: { $0.propertyType == .sendableInstantiator || $0.propertyType == .sendableErasedInstantiator }) else { return nil }
 			let declared = Set(world.scope(of: declaration).instantiable.dependencies.map(\.property.label))
 			let labels = Set(zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)).filter { member, property in member != declaration && !declared.contains(property.label) && makesMateAtCallersPlace(member) }.map(\.1.label))
 			return labels.count == 1 ? labels.first : nil
@@ -3224,6 +3226,8 @@ struct NodeRecords: Sendable {
 					let labelsBodyDeclares = Set(Self.labelsDeclared(by: parentDeclaration, in: world))
 					return Set(twoWaysParameters(of: parent).filter { !$0.readsInstanceOfWrapper && $0.generatorProperty == nil && !labelsBodyDeclares.contains($0.property.label) }.map(\.property))
 				}()
+				// THROWAWAY r157: the member each rebinding makes again, by the rebinding's index, for the pass below.
+				var reboundMembersByDeclaration = [DeclarationID: [DeclarationID]]()
 				for declaration in members {
 					guard let call = callsByDeclaration[declaration] else { throw zzTwoWays() }
 					// A mock's member that takes its level's overrides makes its mates again from them at the top of its own function,
@@ -3238,7 +3242,7 @@ struct NodeRecords: Sendable {
 					// THROWAUAY r157: a member taking its level makes again in its `_received` function the mates its type does not declare.
 					let undeclaredMates = takesLevel && !callsFunctionTakingMates && isBuiltTwoWays ? { () -> [(member: DeclarationID, rebound: Property)] in
 						let found = call.madeAgain.filter { mate in mate.member != declaration && !world.scope(of: declaration).instantiable.dependencies.map(\.property.label).contains(mate.rebound.label) && makesMateAtCallersPlace(mate.member) }
-						return Set(found.map(\.rebound.label)).count == 1 ? found : []
+						return Set(found.map(\.rebound.label)).count == 1 && !call.madeAgain.contains(where: { $0.rebound.propertyType == .sendableInstantiator || $0.rebound.propertyType == .sendableErasedInstantiator }) ? found : []
 					}() : []
 					let madeAgain = (takesLevel && !callsFunctionTakingMates ? undeclaredMates : call.madeAgain).filter { !matesHandedOn.contains($0.rebound) }
 					// A mate the body wraps through no `_received` function of its own, which the root's body wraps through one,
@@ -3276,6 +3280,7 @@ struct NodeRecords: Sendable {
 						}
 					}
 					receivedFunctionRebindingsByBody[parent, default: [:]][declaration] = rebindings
+					reboundMembersByDeclaration[declaration] = madeAgain.map(\.member)
 				}
 				// THROWAWAY r157: a mate whose `_received` function in this body makes again what its type does not declare is
 				// handed, for each, what this function holds of it: its own parameters for itself, the ones named apart for another.
@@ -3285,7 +3290,7 @@ struct NodeRecords: Sendable {
 						let ownLabel = world.property(of: declaration)?.label
 						var patched = rebindings
 						for index in patched.indices where patched[index].property.label != ownLabel {
-							guard let mateDeclaration = original.keys.first(where: { world.property(of: $0)?.label == patched[index].property.label }), let mateRebindings = original[mateDeclaration] else { continue }
+							guard let mateDeclaration = reboundMembersByDeclaration[declaration]?[index], let mateRebindings = original[mateDeclaration] else { continue }
 							for mateRebinding in mateRebindings where mateRebinding.property.label != patched[index].property.label {
 								for argument in mateRebinding.passedArguments where argument.value != .passedArgument(argument.parameterName) {
 									let held = mateRebinding.property.label == ownLabel ? argument.parameterName : Self.receivedFunctionParameterName(of: argument, rebinding: mateRebinding.property.label)
