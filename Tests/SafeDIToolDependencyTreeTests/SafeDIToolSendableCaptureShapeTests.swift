@@ -1342,4 +1342,120 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 	    @Received let childBuilder: Instantiator<Child>
 	}
 	"""
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_generatesCode_whenSendableCallHoldsValueItWrapsForLoopFunctionTakingLazyWrapper() async throws {
+		// `Opener` holds `leaf` lazily and builds `Hub` again, so `Hub`'s function takes the wrapper and `Reader` reads its
+		// instance. `Provider`'s `SendableLazilyInstantiated<Hub>` is a `@Sendable` call of that function, but it holds
+		// `leaf` as a `Sendable` value and wraps it inside the closure, which captures only the value: it compiles, and is
+		// not refused as a `@Sendable` call that would pass a `LazilyInstantiated` it holds.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable {
+				    public init(hub: Hub) {
+				        self.hub = hub
+				    }
+
+				    @Instantiated let hub: Hub
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Hub: Instantiable, @unchecked Sendable {
+				    public init(readerBuilder: Instantiator<Reader>, providerBuilder: Instantiator<Provider>) {
+				        self.readerBuilder = readerBuilder
+				        self.providerBuilder = providerBuilder
+				    }
+
+				    @Instantiated let readerBuilder: Instantiator<Reader>
+				    @Instantiated let providerBuilder: Instantiator<Provider>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Reader: Instantiable {
+				    public init(opener: Opener, leaf: Leaf?) {
+				        self.opener = opener
+				        self.leaf = leaf
+				    }
+
+				    @Instantiated let opener: Opener
+				    @Received(onlyIfAvailable: true) let leaf: Leaf?
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Opener: Instantiable {
+				    public init(leaf: LazilyInstantiated<Leaf>, hub: Hub) {
+				        self.leaf = leaf
+				        self.hub = hub
+				    }
+
+				    @Instantiated let leaf: LazilyInstantiated<Leaf>
+				    @Instantiated let hub: Hub
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Provider: Instantiable {
+				    public init(leaf: Leaf, hubLazy: SendableLazilyInstantiated<Hub>) {
+				        self.leaf = leaf
+				        self.hubLazy = hubLazy
+				    }
+
+				    @Instantiated let leaf: Leaf
+				    @Instantiated let hubLazy: SendableLazilyInstantiated<Hub>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Leaf: Instantiable, Sendable {
+				    public init() {}
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        @Sendable nonisolated func __safeDI_hub(leaf: LazilyInstantiated<Leaf>?) -> Hub {
+			            let readerBuilder = Instantiator<Reader> {
+			                __safeDI_readerBuilder(leaf: leaf)
+			            }
+			            let providerBuilder = Instantiator<Provider>(__safeDI_providerBuilder)
+			            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf>?) -> Reader {
+			            let opener: Opener = __safeDI_opener()
+			            return Reader(opener: opener, leaf: leaf?.instance)
+			        }
+			        @Sendable nonisolated func __safeDI_opener() -> Opener {
+			            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
+			            let hub: Hub = __safeDI_hub(leaf: leaf)
+			            return Opener(leaf: leaf, hub: hub)
+			        }
+			        @Sendable nonisolated func __safeDI_providerBuilder() -> Provider {
+			            let leaf = Leaf()
+			            let hubLazy = SendableLazilyInstantiated<Hub> {
+			                __safeDI_hub(leaf: LazilyInstantiated<Leaf> { leaf })
+			            }
+			            return Provider(leaf: leaf, hubLazy: hubLazy)
+			        }
+			        @Sendable nonisolated func __safeDI_leaf() -> Leaf {
+			            Leaf()
+			        }
+			        let hub: Hub = __safeDI_hub(leaf: nil)
+			        self.init(hub: hub)
+			    }
+			}
+			""",
+		])
+	}
 }
