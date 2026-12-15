@@ -362,6 +362,48 @@ extension NodeRecords {
 		return startByDeclaration
 	}
 
+	/// The locals of a public mock's extraction that `declaration`'s record reads where `parent`'s body places it outside
+	/// that extraction, each with the value that body reads it as, in the order the extraction binds them
+	/// (`publicMockActorExtractionLocals(startedBy:in:slots:callsNothingConfigures:)`). The record is resolved for the first
+	/// parent, inside the extraction, so its function and those of the nodes beneath it read the locals named along the
+	/// first path; a body in another extraction holds them as its own extraction's locals along its own path, and a body in
+	/// none as the members of its own overrides. Where `declaration` starts the extraction, the first parent's body binds
+	/// them (`publicMockSendableBindingPlaces`), and only another parent's body needs them here. Empty where `parent`'s
+	/// body is in the same extraction, or `declaration` is in none.
+	/// Each node beneath `declaration` is visited once, and each writes its locals' bindings in `parent`'s body: the work
+	/// grows with the code the bindings write (`GenerationWork.Step.findingPublicMockExtractionLocalsOfAnotherBody`).
+	static func publicMockExtractionLocalsOfAnotherBody(forPlaceOf declaration: DeclarationID, record: BuiltPlaceRecord, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [(local: PlaceRead, value: ValuePath)] {
+		guard world.mockRootNames.publicMock != nil, let start = publicMockActorExtractionStart(of: declaration, in: world), parent != start else { return [] }
+		let parentStart = parent == world.rootDeclaration ? nil : publicMockActorExtractionStart(of: parent, in: world)
+		guard parentStart != start, start != declaration || parentStart != nil || world.parents(of: declaration).first?.parent != parent else { return [] }
+		let readLabels = Set((record.constructionReads + record.passedArguments.flatMap(\.value.reads)).map(\.label))
+		guard !readLabels.isEmpty else { return [] }
+		let labelsToDeclaration: [String]? = if let parentStart { labelsBeneathExtractionStart(parentStart, to: declaration, builtBy: parent, in: world) } else { [] }
+		guard let labelsToDeclaration else { return [] }
+		var locals = [(local: PlaceRead, value: ValuePath)]()
+		var visited: Set<DeclarationID> = [declaration]
+		var stack = [(declaration, [String]())]
+		while let (node, labelsBeneath) = stack.popLast() {
+			GenerationWork.record(1, by: .findingPublicMockExtractionLocalsOfAnotherBody)
+			let held = if let parentStart {
+				publicMockActorLocals(of: node, startedBy: parentStart, labelsBeneathStart: labelsToDeclaration + labelsBeneath, in: world)
+			} else {
+				publicMockActorLocals(of: node, startedBy: declaration, labelsBeneathStart: labelsBeneath, in: world)
+			}
+			if let named = publicMockActorLocals(of: node, startedBy: start, in: world), let held {
+				for (name, value) in zip([named.builder] + named.fields, [held.builder] + held.fields) where node != declaration || readLabels.contains(name.local.label) {
+					locals.append((name.local, parentStart == nil ? value.value : .read(value.local)))
+				}
+			}
+			for child in world.edges(from: node).reversed() where visited.insert(child).inserted {
+				if let label = world.property(of: child)?.label {
+					stack.append((child, labelsBeneath + [label]))
+				}
+			}
+		}
+		return locals
+	}
+
 	/// A local an extraction binds: the read, and the value its binding reads of the starting node's field of its
 	/// parent's overrides.
 	struct PublicMockActorLocal {
