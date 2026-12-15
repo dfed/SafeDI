@@ -3210,6 +3210,9 @@ struct NodeRecords: Sendable {
 					// declarations, so it is declared inside the body's function, which holds what its caller handed. A mate that
 					// reads nothing of the body is made again from above alike, and its `_received` function may be declared above
 					// the body, where no such parameter is in scope (seeds 17 and 22 of the draw: `Screen` receiving its `badge`).
+					// Where each function is declared is not known here: the layout places functions after the records are built,
+					// from the reads the records give it (`TypeKeyLayout.computePlacement()`), these rebindings' among them, so the
+					// rule asks what forces the function into the body, not where the layout puts it.
 					for (index, (member, _)) in madeAgain.enumerated() where rebindings[index].rebindsRenameAs == nil && matesTriedFirst.contains(rebindings[index].property) && (cycleVariantsByConcreteType[world.scope(of: member).instantiable.concreteInstantiable]?.first.map { twoWaysParameters(of: $0).contains { labelsBodyDeclares.contains($0.property.label) } } ?? false) {
 						rebindings[index].wrapperValueTriedFirst = rebindings[index].property.label
 					}
