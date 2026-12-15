@@ -647,7 +647,7 @@ extension TypeKeyLayout {
 import Foundation
 
 func zzOn(_ name: String) -> Bool {
-	ProcessInfo.processInfo.environment[name] != nil
+	["ZZ_A", "ZZ_S2", "ZZ_R2", "ZZ_W", "ZZ_N", "ZZ_X"].contains(name)
 }
 
 extension TypeKeyLayout {
