@@ -905,7 +905,7 @@ extension TypeKeyLayout {
 			let name = namesRead[label] ?? label
 			guard let parameterType = parameterTypes[callee][label],
 			      let value = passedNil.contains(label) ? "nil" : spelledArgument(name, passing: typeLookUp(name, inClass: owner, before: index), to: parameterType)
-			else { return nil }
+			else { zzTrace("spelledArguments nil label=\(label) owner=\(owner) index=\(index) decl=\(typeLookUp(label, inClass: owner, before: index)) declType=\(type(of: typeLookUp(label, inClass: owner, before: index), label: label)?.asSource ?? "-") param=\(parameterTypes[callee][label]?.asSource ?? "-") callee=\(callee)"); return nil }
 			arguments.append("\(label.spelledAsArgumentLabel): \(value)")
 		}
 		// The members of `owner` hand their calls passed arguments of one shape (`structuralKey`), so its first member's
@@ -1046,6 +1046,9 @@ extension TypeKeyLayout {
 					// An optional instance, as an only-if-available declaration holds, handed the optional wrapper a cycle function
 					// takes for an only-if-available read is mapped into the wrapper, so that the function reads its instance
 					// where it is first read.
+					if zzOn("ZZ_A"), declaredType.isOptional, parameterType.isOptional, let instanceType = declaredType.unwrapped.lazilyInstantiatedInstanceType, instanceType == parameterType.unwrapped {
+						return "\(label)?.\(Dependency.lazilyInstantiatedInstancePropertyName)"
+					}
 					return declaredType.isOptional && parameterType.isOptional && parameterType.unwrapped.lazilyInstantiatedInstanceType == declaredType.unwrapped
 						? ArgumentSource.optionalWrapper(of: .binding(label: label), wrapperType: parameterType.unwrapped).spelled
 						: nil

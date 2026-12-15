@@ -393,7 +393,7 @@ extension TypeKeyLayout {
 						// made, as the line before the optional wrapper did, where the mock takes the optional wrapper
 						// (`TypeFactsGraph`'s optional lazy wrapper parameter) and creates it at first read ("Eager instances at a
 						// lazy cycle's calls" in `cycle-generation.md`).
-						let optionalValueReadAsText = parameter.typeDescription.isOptional && labelsReadAsText.contains(label)
+						let optionalValueReadAsText = !zzOn("ZZ_A") && parameter.typeDescription.isOptional && labelsReadAsText.contains(label)
 						var taken = cycleParameterTypesReadAsText[owner][label] == nil && !labelsTypedAsDeclared[owner].contains(label) && wrappersHeld[label, default: []].count == 1 && !optionalValueReadAsText
 							? wrapperPassed(label, inClass: owner, ofValue: parameter.typeDescription) ?? parameter.typeDescription
 							: parameter.typeDescription
@@ -433,7 +433,7 @@ extension TypeKeyLayout {
 						// A label a rename or a text place reads in any class, as the text spells it, or that calls hold in both lazy
 						// wrappers, is taken as the instance a call holding a wrapper reads (`parameterType(combining:takesOptionalWrapper:)`):
 						// a deliberate gap beside the mock, which takes the optional wrapper there, stated with the variant's above.
-						let takesOptionalWrapper = wrappersHeld[label, default: []].count == 1 && !labelsReadAsText.contains(label)
+						let takesOptionalWrapper = wrappersHeld[label, default: []].count == 1 && (zzOn("ZZ_A") || !labelsReadAsText.contains(label))
 						var combined = Self.parameterType(combining: types, takesOptionalWrapper: takesOptionalWrapper)
 						// A value nothing in the function requires is taken optionally, as the path key types a cycle's parameter,
 						// but for one a rename or a text place in the function reads, which takes the type its calls'
@@ -584,3 +584,6 @@ extension TypeKeyLayout {
 		return members.allSatisfy { labelsPassedNilByCall[[$0, index]]?.contains(label) == true }
 	}
 }
+
+import Foundation
+func zzOn(_ name: String) -> Bool { ProcessInfo.processInfo.environment[name] != nil }
