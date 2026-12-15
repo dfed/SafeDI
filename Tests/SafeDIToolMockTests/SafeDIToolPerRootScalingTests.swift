@@ -301,7 +301,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.checkingReadsAtEveryMember: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.settlingValueReadsOfViews: Unit(of: .tree, asserting: .flatInRoots),
 		.layingOutRootBodyNested: Unit(of: .productionRoot, asserting: .flatInRoots),
-		.collectingLabelsReadAsText: Unit(of: .productionRoot, asserting: .zeroWithoutSeams),
+		.findingSendableCaptures: Unit(of: .productionRoot, asserting: .zeroWithoutSeams),
 		.findingLazyWrapperPassed: Unit(of: .productionRoot, asserting: .zeroWithoutSeams),
 		.joiningCapturesOfCalledFunctions: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.findingBodyDeclaringCalledReceivedFunctions: Unit(of: .productionRoot, asserting: .flatInRoots),
