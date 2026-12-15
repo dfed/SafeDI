@@ -490,6 +490,12 @@ extension NodeRecords {
 
 	/// The same at `path`, read with `lazilyInstantiatedInstanceProperties` as the instances the scopes above hold: the
 	/// member calls of one of the node's paths.
+	/// ZZ throwaway: the member calls `declaration`'s function makes at its top, on the first path.
+	static func memberCallBindings(of declaration: DeclarationID, in world: some NodeRecordSources, seamHoles: SeamHoles, heldInstanceProperties: HeldInstanceProperties) -> [SeamHoles.ValuesBinding] {
+		guard seamHoles.makesMemberCallsInsideFunctions else { return [] }
+		return seamHoles.memberCallsInsideFunction(at: pathFacts(of: declaration, in: world, heldInstanceProperties: heldInstanceProperties).path)
+	}
+
 	static func memberCallPlaces(seamHoles: SeamHoles, at path: [Property], readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>) -> [GeneratedCode] {
 		guard seamHoles.makesMemberCallsInsideFunctions else { return [] }
 		return seamHoles.memberCallsInsideFunction(at: path).map { binding in

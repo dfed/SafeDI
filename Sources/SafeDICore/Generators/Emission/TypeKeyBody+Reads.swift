@@ -17,6 +17,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
+import Foundation
 
 extension TypeKeyLayout {
 	// MARK: Reads
@@ -105,7 +106,18 @@ extension TypeKeyLayout {
 	/// which is on no cycle, so every call of the variant sees that one declaration. Its function captures such a statement
 	/// where it is declared after it (`variantsCaptureTheRootStatementsTheyRead`).
 	func variantsReadOnlyTheirCycleParameters() -> Bool {
-		variantBodies.allSatisfy { variant in
+		if ProcessInfo.processInfo.environment["ZZ_RE"] != nil {
+			for variant in variantBodies {
+				for (_, value) in escapingReads[variant] where {
+					if case let .statement(b, _) = value {
+						b != 0
+					} else {
+						value != PathValue.none
+					}
+				}() { FileHandle.standardError.write("ZZV body=\(variant) rec=\(bodies[variant].record?.property.label ?? "-") label=\(label) value=\(value)\n".data(using: .utf8)!) }
+			}
+		}
+		return variantBodies.allSatisfy { variant in
 			escapingReads[variant].values.allSatisfy { value in
 				if case let .statement(body, _) = value {
 					body == 0

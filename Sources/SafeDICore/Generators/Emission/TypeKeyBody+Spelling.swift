@@ -17,6 +17,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
+import Foundation
 
 extension TypeKeyLayout {
 	// MARK: Decorators and names
@@ -904,6 +905,9 @@ extension TypeKeyLayout {
 		let namesRead = namesRead(byStatementAt: index, inClass: owner)
 		for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed {
 			let name = namesRead[label] ?? label
+			if ProcessInfo.processInfo.environment["ZZ_RE"] != nil, parameterTypes[callee][label] == nil || (!passedNil.contains(label) && spelledArgument(name, passing: typeLookUp(name, inClass: owner, before: index), to: parameterTypes[callee][label]!) == nil) {
+				FileHandle.standardError.write("ZZS callee=\(callee) owner=\(owner)@\(index) label=\(label) name=\(name) type=\(String(describing: parameterTypes[callee][label])) lookUp=\(typeLookUp(name, inClass: owner, before: index))\n".data(using: .utf8)!)
+			}
 			guard let parameterType = parameterTypes[callee][label],
 			      let value = passedNil.contains(label) ? "nil" : spelledArgument(name, passing: typeLookUp(name, inClass: owner, before: index), to: parameterType)
 			else { return nil }
