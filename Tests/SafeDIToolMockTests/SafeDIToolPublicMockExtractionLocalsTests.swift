@@ -539,6 +539,112 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 		""")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesRoot_whenCallOfAnotherModulesPublicMockFillsPlaceBeneathTypeBuiltOutsideExtraction() async throws {
+		// `X`, the actor `A1`'s argument, is built by `B1` too, outside `A1`'s extraction, and calls `Badge`'s public mock, whose
+		// place of `Api` `Live` fills from `App`. The call's fill reads a local of `A1`'s extraction that no body placing `Live`
+		// binds, so the mock is refused rather than spelled `nil` (line 374 wrote `if let safeDIBuilder = nil`, which does not
+		// compile; 2.4.5 generated it). Once that body binds the read, this test expects generated code.
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Feature.swift": """
+			import SafeDI
+
+			public protocol Api: AnyObject, Sendable {}
+
+			@Instantiable(generateMock: .public)
+			public final class Badge: Instantiable, @unchecked Sendable {
+			    init(api: any Api) { self.api = api }
+			    @Instantiated let api: any Api
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": """
+			import Feature
+			import SafeDI
+
+			@Instantiable(fulfillingAdditionalTypes: [Api.self])
+			public final class Live: Api, Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(a1: A1, b1: B1) { self.a1 = a1; self.b1 = b1 }
+			    @Instantiated let a1: A1
+			    @Instantiated let b1: B1
+			}
+
+			@Instantiable
+			public actor A1: Instantiable {
+			    public init(x: X) { self.x = x }
+			    @Instantiated let x: X
+			}
+
+			@Instantiable
+			public final class B1: Instantiable {
+			    public init(x: Instantiator<X>) { self.x = x }
+			    @Instantiated let x: Instantiator<X>
+			}
+
+			@Instantiable
+			public final class X: Instantiable, @unchecked Sendable {
+			    public init(badge: Badge) { self.badge = badge }
+			    @Instantiated let badge: Badge
+			}
+			"""], dependencies: ["Feature"]),
+		]
+		do {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			Issue.record("Did not throw error!")
+		} catch let error as SafeDIToolMultiModuleTestError {
+			#expect(error.moduleName == "App")
+			#expect(Self.firstLineFromSourceFile(of: error) == "App.swift:9:1: error: SafeDI cannot yet generate code for `Root`: mock built after records refused (notLaidOut). Please file an issue with this graph.")
+		}
+	}
+
+	// MARK: Tests – a read no body binds
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesRoot_whenActorArgumentInsideSendableCycleReadsLocalNoBodyBinds() async throws {
+		// `Panel` builds itself again through a `SendableInstantiator`, a lazy cycle whose function is `@Sendable`, and the actor
+		// `Station`, whose argument `Badge` calls another module's public mock: the call reads a local of the actor's extraction
+		// that no statement of the cycle's slot binds. Spelled `nil`, the read compiled nowhere (line 374: "'nil' requires a
+		// contextual type"), so the layout fails and the mock is refused. Once the cycle's slot binds it, this test expects
+		// generated code.
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Feature.swift": """
+			import SafeDI
+			@Instantiable(generateMock: .public)
+			public final class Badge: Instantiable, @unchecked Sendable {
+			    init(flag: Bool = true) {}
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": """
+			import Feature
+			import SafeDI
+			@Instantiable(generateMock: .public)
+			public final class Panel: Instantiable, @unchecked Sendable {
+			    public init(panelBuilder: SendableInstantiator<Panel>, station: Station) { self.panelBuilder = panelBuilder; self.station = station }
+			    @Instantiated let panelBuilder: SendableInstantiator<Panel>
+			    @Instantiated let station: Station
+			}
+			@Instantiable
+			public actor Station: Instantiable {
+			    public init(badge: Badge) { self.badge = badge }
+			    @Instantiated let badge: Badge
+			}
+			"""], dependencies: ["Feature"]),
+		]
+		do {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			Issue.record("Did not throw error!")
+		} catch let error as SafeDIToolMultiModuleTestError {
+			#expect(error.moduleName == "App")
+			#expect(Self.firstLineFromSourceFile(of: error) == "App.swift:3:1: error: SafeDI cannot yet generate code for `Panel`: mock built after records refused (notLaidOut). Please file an issue with this graph.")
+		}
+	}
+
 	// MARK: Tests – growth
 
 	@Test
@@ -559,19 +665,46 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 		#expect(visits[1] - visits[0] == 1, "\(visits)")
 	}
 
+	@Test
+	mutating func mock_findsExtractionLocalsOfAnotherBodyOncePerNodeBeneathEachOutsideParent_whenOutsideParentsAndChainDouble() async throws {
+		// `B1` … `B<parents>` each build `X` outside the actor `A1`'s extraction. Every outside parent builds `X` through one
+		// shared function of `X`, written once per world, whose body binds the locals of `X` and of each node of the chain
+		// beneath it: the walk runs once for that function, not once per parent, so its work follows the chain alone.
+		var visits = [Int]()
+		for (parents, chainLength) in [(1, 2), (2, 4), (4, 8)] {
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
+				try await executeSafeDIToolTest(swiftFileContent: Self.chainFixture(length: chainLength, outsideParents: parents), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			}
+			visits.append(workTotals.recorded.filter { $0.step == .findingPublicMockExtractionLocalsOfAnotherBody }.reduce(0) { $0 + $1.elementCount })
+		}
+		// One visit per link of the chain, whatever the number of outside parents.
+		#expect(visits == [2, 4, 8])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
 
-	/// `Root` builds `X` beneath the actor `A1` and beneath `B1`, and `X` the chain `Link1` … `Link<length>`.
-	private static func chainFixture(length: Int) -> [String] {
+	/// The first line of the error, from the name of the file it names on, so that it does not depend on where the checkout lives.
+	private static func firstLineFromSourceFile(of error: SafeDIToolMultiModuleTestError) -> String? {
+		guard let firstLine = "\(error.underlyingError)".split(separator: "\n").first,
+		      let fileStart = firstLine.range(of: "App.swift:")
+		else { return nil }
+		return String(firstLine[fileStart.lowerBound...])
+	}
+
+	/// `Root` builds `X` beneath the actor `A1` and beneath each of `B1` … `B<outsideParents>`, and `X` the chain `Link1` …
+	/// `Link<length>`.
+	private static func chainFixture(length: Int, outsideParents: Int = 1) -> [String] {
+		let outside = (1...outsideParents).map { "b\($0)" }
 		var fixture = [
 			"""
 			@Instantiable(generateMock: .public)
 			public final class Root: Instantiable {
-			    public init(a1: A1, b1: B1) { self.a1 = a1; self.b1 = b1 }
+			    public init(a1: A1, \(outside.map { "\($0): B\($0.dropFirst())" }.joined(separator: ", "))) { self.a1 = a1; \(outside.map { "self.\($0) = \($0)" }.joined(separator: "; ")) }
 			    @Instantiated let a1: A1
-			    @Instantiated let b1: B1
+			\(outside.map { "    @Instantiated let \($0): B\($0.dropFirst())" }.joined(separator: "\n"))
 			}
 			""",
 			"""
@@ -581,13 +714,17 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 			    @Instantiated let x: X
 			}
 			""",
-			"""
+		]
+		for parent in outside {
+			fixture.append("""
 			@Instantiable
-			public final class B1: Instantiable {
+			public final class B\(parent.dropFirst()): Instantiable {
 			    public init(x: Instantiator<X>) { self.x = x }
 			    @Instantiated let x: Instantiator<X>
 			}
-			""",
+			""")
+		}
+		fixture += [
 			"""
 			@Instantiable
 			public final class X: Instantiable, Sendable {

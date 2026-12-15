@@ -439,7 +439,8 @@ extension NodeRecords {
 			guard let record, case let .alias(alias) = record, alias.call != nil else { return place }
 			// A call placed outside the public mock's extraction its record was resolved inside reads the extraction's locals
 			// as this body holds them.
-			if let call = alias.call, case let locals = publicMockExtractionLocalsOfAnotherBody(forPlaceOf: declaration, record: call.record, builtBy: parent, in: world), !locals.isEmpty {
+			let locals = alias.call.map { publicMockExtractionLocalsOfAnotherBody(forPlaceOf: declaration, record: $0.record, builtBy: parent, in: world) } ?? []
+			guard locals.isEmpty else {
 				let values = Dictionary(locals.map { ($0.local.label, $0.value) }, uniquingKeysWith: { first, _ in first })
 				return aliasPlace(of: alias.readingLocals(values).resolvingHandedToChildrenByPlacingBody(to: overrides))
 			}
