@@ -872,6 +872,109 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 	}
 
 	@Test
+	mutating func generate_passesNilForLabelNothingDeclares_whenCycleMemberTakesItAsParameterAndItsTypeReceivesItOnlyIfAvailable() async throws {
+		// `T5` receives `t2` only if available, and its function takes `t2`, which `T2`'s calls hand on. No declaration of
+		// `t2` answers `T5` anywhere on its path: the root declares none, and `T2` is still being built where it builds
+		// `t5Builder`. So each call passes `nil`, and `T5`'s construction writes `nil` rather than read the parameter.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(t5Builder: Instantiator<T5>) {
+			        self.t5Builder = t5Builder
+			    }
+
+			    @Instantiated let t5Builder: Instantiator<T5>
+			}
+
+			@Instantiable
+			public final class T5: Instantiable {
+			    public init(t0Builder: Instantiator<T0>, anyT4Builder: Instantiator<T4>, t2: T2?) {
+			        self.t0Builder = t0Builder
+			        self.anyT4Builder = anyT4Builder
+			        self.t2 = t2
+			    }
+
+			    @Instantiated let t0Builder: Instantiator<T0>
+			    @Instantiated let anyT4Builder: Instantiator<T4>
+			    @Received(onlyIfAvailable: true) let t2: T2?
+			}
+
+			@Instantiable
+			public final class T0: Instantiable {
+			    public init(t2: T2) {
+			        self.t2 = t2
+			    }
+
+			    @Instantiated let t2: T2
+			}
+
+			@Instantiable
+			public final class T2: Instantiable {
+			    public init(t4Builder: Instantiator<T4>, t5Builder: Instantiator<T5>, t2Builder: Instantiator<T2>?) {
+			        self.t4Builder = t4Builder
+			        self.t5Builder = t5Builder
+			        self.t2Builder = t2Builder
+			    }
+
+			    @Instantiated let t4Builder: Instantiator<T4>
+			    @Instantiated let t5Builder: Instantiator<T5>
+			    @Received(onlyIfAvailable: true) let t2Builder: Instantiator<T2>?
+			}
+
+			@Instantiable
+			public final class T4: Instantiable {
+			    public init(t2Builder: Instantiator<T2>) {
+			        self.t2Builder = t2Builder
+			    }
+
+			    @Instantiated let t2Builder: Instantiator<T2>
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_t5Builder(t2: T2?, t2Builder: Instantiator<T2>?) -> T5 {
+		            let t0Builder = Instantiator<T0> {
+		                __safeDI_t0Builder(t2Builder: t2Builder)
+		            }
+		            let anyT4Builder = Instantiator<T4>(__safeDI_t4Builder)
+		            return T5(t0Builder: t0Builder, anyT4Builder: anyT4Builder, t2: nil)
+		        }
+		        func __safeDI_t0Builder(t2Builder: Instantiator<T2>?) -> T0 {
+		            let t2: T2 = __safeDI_t2(t2Builder: t2Builder)
+		            return T0(t2: t2)
+		        }
+		        func __safeDI_t2(t2Builder: Instantiator<T2>?) -> T2 {
+		            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
+		            let t5Builder = Instantiator<T5> {
+		                __safeDI_t5Builder(t2: nil, t2Builder: t2Builder)
+		            }
+		            return T2(t4Builder: t4Builder, t5Builder: t5Builder, t2Builder: t2Builder)
+		        }
+		        func __safeDI_t4Builder() -> T4 {
+		            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+		            return T4(t2Builder: t2Builder)
+		        }
+		        func __safeDI_t2Builder() -> T2 {
+		            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+		            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
+		            let t5Builder = Instantiator<T5> {
+		                __safeDI_t5Builder(t2: nil, t2Builder: t2Builder)
+		            }
+		            return T2(t4Builder: t4Builder, t5Builder: t5Builder, t2Builder: t2Builder)
+		        }
+		        let t5Builder = Instantiator<T5> {
+		            __safeDI_t5Builder(t2: nil, t2Builder: nil)
+		        }
+		        self.init(t5Builder: t5Builder)
+		    }
+		}
+		"""])
+	}
+
+	@Test
 	mutating func generate_passesNilToSharedFunction_whenParentBuildsLabelAfterCallThatAnotherCallSeesAbove() async throws {
 		// `Reader` renames `value` only if available. Built in `Opener`'s lazy wrapper, it reads the root's `value`; built by
 		// `Parent`, which builds its own `value` after it (`Value`'s `Leaf` reads `reader`), it reads `nil`, since `Parent`'s

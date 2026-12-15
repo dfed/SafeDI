@@ -3334,7 +3334,8 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	mutating func generate_readsEachMembersParametersReceivedOnlyIfAvailableOnce_whenRootHoldsGrowingNumberOfCyclesWhoseMemberIsBuiltTwoWays() async throws {
 		// The families of `generate_foldsEachVariantsParametersOnce_whenRootHoldsGrowingNumberOfCyclesWhoseMemberIsBuiltTwoWays`:
 		// each `T1`, a member of a cycle built two ways, receives `t2` only if available, so its place reads its type's
-		// dependencies and its function's parameters once.
+		// dependencies and its function's parameters once, and the world's cycle members are read once for the labels they
+		// are declared as.
 		var workByFamilyCount = [Int]()
 		for familyCount in [50, 100, 200, 400] {
 			let (work, _) = try await Self.countingWork(of: .readingParametersReceivedOnlyIfAvailable, filesToDelete: &filesToDelete) { filesToDelete in
@@ -3347,9 +3348,9 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			}
 			workByFamilyCount.append(work)
 		}
-		// Linear in the families, 5 a family: `T1`'s two dependencies and its function's parameters, read once at its place,
-		// however many families the root holds.
-		#expect(workByFamilyCount == [250, 500, 1_000, 2_000])
+		// Linear in the families, 8 a family: `T1`'s two dependencies and its function's parameters, read once at its place,
+		// and the family's three cycle members, read once for the world, however many families the root holds.
+		#expect(workByFamilyCount == [400, 800, 1_600, 3_200])
 	}
 
 	@Test
