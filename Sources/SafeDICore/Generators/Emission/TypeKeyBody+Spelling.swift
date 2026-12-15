@@ -1103,6 +1103,7 @@ extension TypeKeyLayout {
 					if let spelled = Self.spelledRead(read, declaredAs: declaredType) {
 						value = spelled
 					} else if declaredType.isOptional, let instanceType = declaredType.unwrapped.lazilyInstantiatedInstanceType, read.property.typeDescription == instanceType {
+						if zzOn("ZZ_X"), gathersLabelsReadAsText { return nil }
 						// A required read of an optional lazy wrapper's instance is a fill's read of a value the called public mock
 						// receives only in an optional wrapper, which the plugin rejects where the build compiles the generated mocks
 						// (`publicMockHandsOptionalWrapperOfRequiredValue`). A build that leaves the mock condition inactive compiles
