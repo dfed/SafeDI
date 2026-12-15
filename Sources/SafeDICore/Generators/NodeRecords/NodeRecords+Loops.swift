@@ -1321,6 +1321,7 @@ extension NodeRecords {
 		// In a mock, each rebinding hands the member's function what the member's level hands it.
 		let level = mockLoopLevelArgument(of: declaration, variant: variant, in: world, loopsOfBuilders: world.loopsOfBuilders, levels: mockLoopLevels)
 		let hiddenLabels = Set(world.scope(of: declaration).instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property.label) + cycleParameters.map(\.label)).union(labelsTakenAsParameters)
+		zzLog("loopRebindings variant \(variant) cycleParameters \(cycleParameters.map(\.label)) hidden \(hiddenLabels) madeAgain \(world.madeAgainProperties(of: variant).map(\.label))")
 		return zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)).compactMap { member, rebound in
 			guard let declaredProperty = world.property(of: member), !hiddenLabels.contains(rebound.label) else { return nil }
 			// A mock promotes a member received optionally and binds it non-optional, as its rebinding does.
@@ -1475,13 +1476,19 @@ extension NodeRecords {
 		// A rebinding of the member itself calls this function again, handing each parameter its rebinding takes named apart
 		// on as it is (`NodeRecords.init`'s rebindings of a member that makes itself again).
 		var rebindings = rebindings
+		// THROWAWAY r157: an argument that reads this function's own parameter is handed as it is.
+		let ownParameterNames = Set(call.passedArguments.map(\.parameterName))
+		func readsOwnParameter(_ argument: PassedArgument) -> Bool {
+			if case let .passedArgument(name) = argument.value { ownParameterNames.contains(name) } else { false }
+		}
 		for index in rebindings.indices {
 			let label = rebindings[index].property.label
 			let namesApart = Set(rebindings[index].passedArguments.map { receivedFunctionParameterName(of: $0, rebinding: label) })
-			bindingArguments += rebindings[index].passedArguments.filter { !namesApart.contains($0.parameterName) }.map { argument in
+			bindingArguments += rebindings[index].passedArguments.filter { !namesApart.contains($0.parameterName) && !readsOwnParameter($0) }.map { argument in
 				PassedArgument(parameterName: receivedFunctionParameterName(of: argument, rebinding: label), type: argument.type, value: argument.value, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 			}
 			rebindings[index].passedArguments = rebindings[index].passedArguments.map { argument in
+				guard !readsOwnParameter(argument) else { return argument }
 				let parameterName = namesApart.contains(argument.parameterName) ? argument.parameterName : receivedFunctionParameterName(of: argument, rebinding: label)
 				return PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .passedArgument(parameterName), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 			}

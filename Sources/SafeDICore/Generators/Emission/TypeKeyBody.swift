@@ -99,13 +99,13 @@ enum TypeKeyBody {
 		switch (result, given) {
 		case let (.success(statements), _):
 			return statements
-		case var (.failure(.readResolvesOtherwise), nested?):
+		case var (.failure(.readResolvesOtherwise), nested?), var (.failure(.valuePathResolvesOtherwise), nested?):
 			nested.nestsEveryFunctionAsThePathKeyDoes = true
 			GenerationWork.record(1, by: .layingOutRootBodyNested)
-			guard case let .success(statements) = layOut(rootBody, in: &nested, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, nestsFunctionsWhereNoLoopIs: true, hoisting: hoisting, indentation: indentation) else { return nil }
+			guard case let .success(statements) = layOut(rootBody, in: &nested, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, nestsFunctionsWhereNoLoopIs: true, hoisting: hoisting, indentation: indentation) else { return zzTraceNil(#fileID, #line) }
 			return statements
 		case (.failure, _):
-			return nil
+			return zzTraceNil(#fileID, #line)
 		}
 	}
 
@@ -129,7 +129,7 @@ enum TypeKeyBody {
 	/// every other function's is. A root with a variant whose body reads a label it does not take as a cycle parameter, or a
 	/// call of a variant `variants` does not hold, keeps the path key's body.
 	static func statements(ofRootBody rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property] = [], namesInScope: Set<String> = [], hoisting: RootFunctionHoisting.Hoisting? = nil, gathersLabelsReadAsText: Bool = false) -> [GeneratedCode]? {
-		guard case let .success(statements) = layOut(rootBody, variants: variants, outerDeclarations: outerDeclarations, namesInScope: namesInScope, hoisting: hoisting, gathersLabelsReadAsText: gathersLabelsReadAsText) else { return nil }
+		guard case let .success(statements) = layOut(rootBody, variants: variants, outerDeclarations: outerDeclarations, namesInScope: namesInScope, hoisting: hoisting, gathersLabelsReadAsText: gathersLabelsReadAsText) else { return zzTraceNil(#fileID, #line) }
 		return statements
 	}
 
@@ -176,31 +176,31 @@ enum TypeKeyBody {
 		layout.keptRootFunctionNames = hoisting.callsWriteKeptFunctions ? [] : hoisting.rootFunctionNames.subtracting(hoisting.declaredNames)
 		layout.namesInScope.formUnion(hoisting.rootFunctionNames)
 		layout.functionNamesCallsReferTo.formUnion(hoisting.rootFunctionNames)
-		guard layout.read(rootBody) else { return .failure(.placeNotRead) }
+		guard layout.read(rootBody) else { return zzTraceFail(#fileID, #line) ?? .failure(.placeNotRead) }
 		GenerationWork.record(layout.bodies.count - 1, by: .layingOutTypeKeyViews)
-		guard layout.computeReads() else { return .failure(.readsNotResolved) }
-		guard layout.variantsReadOnlyTheirCycleParameters() else { return .failure(.variantReadsLabelItTakesNoParameterOf) }
+		guard layout.computeReads() else { return zzTraceFail(#fileID, #line) ?? .failure(.readsNotResolved) }
+		guard layout.variantsReadOnlyTheirCycleParameters() else { return zzTraceFail(#fileID, #line) ?? .failure(.variantReadsLabelItTakesNoParameterOf) }
 		layout.computeClasses()
 		let rowsToWalk = layout.readLeafDescendants()
-		guard rowsToWalk.isEmpty else { return .failure(.leafDescendantMeetsReadClass(rowsToWalk: rowsToWalk)) }
+		guard rowsToWalk.isEmpty else { return zzTraceFail(#fileID, #line) ?? .failure(.leafDescendantMeetsReadClass(rowsToWalk: rowsToWalk)) }
 		// A root whose loops of builders the path key writes once each keeps the path key's body, the members' functions
 		// nested as before the type key laid loops out.
 		let laysOutLoops = layout.laysOutLoops()
 		// A body with no loop lays its loops out (`laysOutLoops()`), and nests its functions only where the path key nests a
 		// fill's.
 		layout.declaresLoopMembersAsThePathKeyDoes = declaresLoopMembersAsThePathKeyDoes && (!laysOutLoops || nestsFunctionsWhereNoLoopIs && layout.loopRebindingBodies.isEmpty || layout.nestsEveryFunctionAsThePathKeyDoes)
-		guard laysOutEveryLoop || laysOutLoops else { return .failure(.loopWrittenOnce) }
-		guard layout.computePlacement() else { return .failure(.functionNotPlaced) }
+		guard laysOutEveryLoop || laysOutLoops else { return zzTraceFail(#fileID, #line) ?? .failure(.loopWrittenOnce) }
+		guard layout.computePlacement() else { return zzTraceFail(#fileID, #line) ?? .failure(.functionNotPlaced) }
 		layout.placeLeafDescendants()
 		layout.computeOutcomes()
-		guard layout.variantsCaptureTheRootStatementsTheyRead() else { return .failure(.variantReadsLabelItTakesNoParameterOf) }
-		guard layout.keepsCapturesOfLoopMembersDeclaredAsThePathKeyDoes() else { return .failure(.loopMemberCapturesLaterBinding) }
-		guard layout.computeParameterTypes() else { return .failure(.parameterHasNoType) }
-		guard layout.checkEveryRead() else { return .failure(.readResolvesOtherwise) }
-		guard layout.checkValuePaths() else { return .failure(.valuePathResolvesOtherwise) }
+		guard layout.variantsCaptureTheRootStatementsTheyRead() else { return zzTraceFail(#fileID, #line) ?? .failure(.variantReadsLabelItTakesNoParameterOf) }
+		guard layout.keepsCapturesOfLoopMembersDeclaredAsThePathKeyDoes() else { return zzTraceFail(#fileID, #line) ?? .failure(.loopMemberCapturesLaterBinding) }
+		guard layout.computeParameterTypes() else { return zzTraceFail(#fileID, #line) ?? .failure(.parameterHasNoType) }
+		guard layout.checkEveryRead() else { return zzTraceFail(#fileID, #line) ?? .failure(.readResolvesOtherwise) }
+		guard layout.checkValuePaths() else { return zzTraceFail(#fileID, #line) ?? .failure(.valuePathResolvesOtherwise) }
 		layout.computeDecoratorsAndNames()
-		guard layout.checkSendableMarks() else { return .failure(.sendableMarkDiffers) }
-		guard let statements = layout.spelledRootStatements(indentation: indentation) else { return .failure(.statementNotSpelled) }
+		guard layout.checkSendableMarks() else { return zzTraceFail(#fileID, #line) ?? .failure(.sendableMarkDiffers) }
+		guard let statements = layout.spelledRootStatements(indentation: indentation) else { return zzTraceFail(#fileID, #line) ?? .failure(.statementNotSpelled) }
 		return .success(rootFunctionDeclarations + statements)
 	}
 

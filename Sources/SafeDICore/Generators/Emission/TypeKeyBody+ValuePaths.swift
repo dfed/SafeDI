@@ -244,32 +244,32 @@ extension TypeKeyLayout {
 				guard path.passedArgumentNames.allSatisfy(takenNames.contains),
 				      // A function is in scope only where a statement before the value's in its own body declares it.
 				      path.declaredFunctionNames.allSatisfy({ bodies[body].positionsByDeclaredFunction[$0]?.contains(where: { $0 < index }) == true })
-				else { return false }
+				else { zzLog("valuePath body \(body) owner \(owner) index \(index) names \(path.passedArgumentNames) taken \(takenNames) functions \(path.declaredFunctionNames) parent \(bodies[body].parent) property \(String(describing: bodies[body].record?.property.label)) callingFunction \(String(describing: callingFunction(ofClass: owner)?.passedParameters.map(\.label))) statement \(index < statements.count ? String(String(describing: statements[index]).prefix(300)) : "record")"); return zzTraceFalse(#fileID, #line) }
 				return path.reads.allSatisfy { read in
 					checkRead(read, inBody: body, before: index, owner: owner, isNilAtEveryMember: read.source == .nil)
 				}
 			}
 			if let record = bodies[body].record {
-				guard record.argumentValues.keys.allSatisfy({ $0 < record.arguments.count }) else { return false }
+				guard record.argumentValues.keys.allSatisfy({ $0 < record.arguments.count }) else { return zzTraceFalse(#fileID, #line) }
 				for path in record.argumentValues.values {
-					guard check(path, before: statements.count) else { return false }
+					guard check(path, before: statements.count) else { return zzTraceFalse(#fileID, #line) }
 				}
 				for path in record.alternatives.flatMap({ [$0.closure] + $0.requiresAbsent }) + (record.constructionValue.map { [$0.value] } ?? []) {
-					guard check(path, before: statements.count) else { return false }
+					guard check(path, before: statements.count) else { return zzTraceFalse(#fileID, #line) }
 				}
 			}
 			for index in statements.indices {
 				if case let .inline(record) = statements[index] {
-					guard record.argumentValues.keys.allSatisfy({ $0 < record.arguments.count }) else { return false }
+					guard record.argumentValues.keys.allSatisfy({ $0 < record.arguments.count }) else { return zzTraceFalse(#fileID, #line) }
 					for path in record.argumentValues.values {
-						guard check(path, before: index) else { return false }
+						guard check(path, before: index) else { return zzTraceFalse(#fileID, #line) }
 					}
 					for path in record.alternatives.flatMap({ [$0.closure] + $0.requiresAbsent }) + (record.constructionValue.map { [$0.value] } ?? []) {
-						guard check(path, before: index) else { return false }
+						guard check(path, before: index) else { return zzTraceFalse(#fileID, #line) }
 					}
 				}
 				for argument in passedArguments(ofStatementAt: index, inBody: body) {
-					guard check(argument.value, before: index) else { return false }
+					guard check(argument.value, before: index) else { return zzTraceFalse(#fileID, #line) }
 				}
 			}
 		}
@@ -286,7 +286,7 @@ extension TypeKeyLayout {
 					!record.constructionReads.contains(where: \.staysOutsideSendableFunctions)
 						&& !record.passedArguments.contains(where: \.staysOutsideSendableFunctions)
 				}) ?? (bodies[member].callingFunction != nil)
-				else { return false }
+				else { return zzTraceFalse(#fileID, #line) }
 				for (index, statement) in bodies[member].statements.enumerated() {
 					let reads: [PlaceRead] = switch statement {
 					case let .built(child):
@@ -304,7 +304,7 @@ extension TypeKeyLayout {
 					let passed = passedArguments(ofStatementAt: index, inBody: member)
 					guard !reads.contains(where: \.staysOutsideSendableFunctions),
 					      !passed.contains(where: { $0.staysOutsideSendableFunctions || $0.value.reads.contains(where: \.staysOutsideSendableFunctions) })
-					else { return false }
+					else { return zzTraceFalse(#fileID, #line) }
 				}
 			}
 		}
@@ -324,10 +324,10 @@ extension TypeKeyLayout {
 		case let .memberRead(names, base):
 			return spelledValuePath(base, inClass: owner, before: index).map { "\($0).\(names.joined(separator: "."))" }
 		case let .call(name, value, arguments, argumentsWrapper):
-			guard let receiver = spelledValuePath(value, inClass: owner, before: index) else { return nil }
+			guard let receiver = spelledValuePath(value, inClass: owner, before: index) else { return zzTraceNil(#fileID, #line) }
 			var spelledArguments = [String]()
 			for argument in arguments {
-				guard let value = spelledValue(of: argument, inClass: owner, before: index) else { return nil }
+				guard let value = spelledValue(of: argument, inClass: owner, before: index) else { return zzTraceNil(#fileID, #line) }
 				spelledArguments.append("\(argument.argumentLabel.spelledAsArgumentLabel): \(value)")
 			}
 			let joined = spelledArguments.joined(separator: ", ")
@@ -339,7 +339,7 @@ extension TypeKeyLayout {
 		case let .implicitMemberCall(name, arguments):
 			var spelledArguments = [String]()
 			for argument in arguments {
-				guard let value = spelledValue(of: argument, inClass: owner, before: index) else { return nil }
+				guard let value = spelledValue(of: argument, inClass: owner, before: index) else { return zzTraceNil(#fileID, #line) }
 				spelledArguments.append("\(argument.argumentLabel.spelledAsArgumentLabel): \(value)")
 			}
 			return ".\(name)(\(spelledArguments.joined(separator: ", ")))"
@@ -350,7 +350,7 @@ extension TypeKeyLayout {
 				case let .text(text):
 					spelled += text
 				case let .value(value):
-					guard let value = spelledValuePath(value, inClass: owner, before: index) else { return nil }
+					guard let value = spelledValuePath(value, inClass: owner, before: index) else { return zzTraceNil(#fileID, #line) }
 					spelled += value
 				case let .declaredFunction(name):
 					spelled += name
@@ -377,11 +377,11 @@ extension TypeKeyLayout {
 	func spelledConstruction(of record: BuiltPlaceRecord, call: String, argumentValues: [String], argumentValuesAsRead: (Set<Int>) -> [String]?, erasingKeptCallTo keptCallErasure: TypeDescription?, inClass owner: Int, before index: Int) -> String? {
 		var construction = call
 		if let constructionValue = record.constructionValue {
-			guard let value = spelledValuePath(constructionValue.value, inClass: owner, before: index) else { return nil }
+			guard let value = spelledValuePath(constructionValue.value, inClass: owner, before: index) else { return zzTraceNil(#fileID, #line) }
 			construction = constructionValue.resultWrapper.map { "\($0.asSource)(\(value))" } ?? value
 		}
 		for alternative in record.alternatives.reversed() {
-			guard let (conditions, value) = spelledAlternative(alternative, of: record, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, erasingKeptCallTo: keptCallErasure, inClass: owner, before: index) else { return nil }
+			guard let (conditions, value) = spelledAlternative(alternative, of: record, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, erasingKeptCallTo: keptCallErasure, inClass: owner, before: index) else { return zzTraceNil(#fileID, #line) }
 			if conditions.isEmpty {
 				construction = value
 			} else {
@@ -404,7 +404,7 @@ extension TypeKeyLayout {
 		// An alternative with no condition, neither bound nor requiring a value absent, answers always: it is left to the
 		// construction.
 		while let alternative = record.alternatives.first, alternative.answersBeforeBody, alternative.bindingName != nil || !alternative.requiresAbsent.isEmpty {
-			guard let spelled = spelledAlternative(alternative, of: record, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, erasingKeptCallTo: keptCallErasure, inClass: owner, before: index) else { return nil }
+			guard let spelled = spelledAlternative(alternative, of: record, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, erasingKeptCallTo: keptCallErasure, inClass: owner, before: index) else { return zzTraceNil(#fileID, #line) }
 			statements.append("if \(spelled.conditions.joined(separator: ", ")) { return \(spelled.value) }")
 			record.alternatives.removeFirst()
 		}
@@ -416,7 +416,7 @@ extension TypeKeyLayout {
 	/// `owner`'s body, with the arguments of
 	/// `spelledConstruction(of:call:argumentValues:argumentValuesAsRead:erasingKeptCallTo:inClass:before:)`.
 	private func spelledAlternative(_ alternative: ConstructionAlternative, of record: BuiltPlaceRecord, argumentValues: [String], argumentValuesAsRead: (Set<Int>) -> [String]?, erasingKeptCallTo keptCallErasure: TypeDescription?, inClass owner: Int, before index: Int) -> (conditions: [String], value: String)? {
-		guard let closure = spelledValuePath(alternative.closure, inClass: owner, before: index) else { return nil }
+		guard let closure = spelledValuePath(alternative.closure, inClass: owner, before: index) else { return zzTraceNil(#fileID, #line) }
 		var conditions = [String]()
 		if let bindingName = alternative.bindingName {
 			conditions.append(bindingName == closure ? "let \(bindingName)" : "let \(bindingName) = \(closure)")
@@ -424,11 +424,11 @@ extension TypeKeyLayout {
 			conditions.append(closure)
 		}
 		for absent in alternative.requiresAbsent {
-			guard let value = spelledValuePath(absent, inClass: owner, before: index) else { return nil }
+			guard let value = spelledValuePath(absent, inClass: owner, before: index) else { return zzTraceNil(#fileID, #line) }
 			conditions.append("\(value) == nil")
 		}
 		let callee = alternative.bindingName ?? closure
-		guard let valuesAsRead = alternative.positionsCalledWithArgumentAsRead.isEmpty ? argumentValues : argumentValuesAsRead(alternative.positionsCalledWithArgumentAsRead) else { return nil }
+		guard let valuesAsRead = alternative.positionsCalledWithArgumentAsRead.isEmpty ? argumentValues : argumentValuesAsRead(alternative.positionsCalledWithArgumentAsRead) else { return zzTraceNil(#fileID, #line) }
 		var calledWith = valuesAsRead
 		for (position, pieces) in alternative.argumentsMadeOfOtherArguments {
 			var value = ""
