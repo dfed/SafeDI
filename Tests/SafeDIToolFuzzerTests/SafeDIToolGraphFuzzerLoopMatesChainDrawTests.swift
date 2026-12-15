@@ -242,9 +242,12 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	]
 
 	/// The seeds whose graphs fail today at two laps: those of `knownIssues`, and 16, 18 and 21, roots where a chain
-	/// declares every mate's label, where the `Panel` that `otherPanelBuilder` builds two laps round the loop reads another
-	/// `Badge` than the top's, which 2.4.5 and 2.4.6 hand it, with the fix and without it (loopmates-chain-all-declared).
+	/// declares every mate's label, and 3, the same inside a fill, where the `Panel` that `otherPanelBuilder` builds two
+	/// laps round the loop reads another `Badge` than the top's, which 2.4.5 and 2.4.6 hand it, with the fix and without
+	/// it (loopmates-chain-all-declared; 3 was refused at one lap before a function calling a `_received` function was
+	/// declared in the body that declares it).
 	static let knownIssuesAtTwoLaps: [UInt64: GraphFuzzerTemplateOracle.Outcome] = knownIssues.merging([
+		3: .readsOtherValues(causeLine: #"C3_Root host dashboard panelBuilder screenBuilder panelBuilder screenBuilder otherPanelBuilder badge: reads String "node4.badge" where the draw reads node2.badge"#),
 		16: .readsOtherValues(causeLine: #"C16_Root panelBuilder screenBuilder panelBuilder screenBuilder otherPanelBuilder badge: reads String "node2.badge" where the draw reads node0.badge"#),
 		18: .readsOtherValues(causeLine: #"C18_Root panelBuilder screenBuilder panelBuilder screenBuilder otherPanelBuilder badge: reads String "node2.badge" where the draw reads node0.badge"#),
 		21: .readsOtherValues(causeLine: #"C21_Root panelBuilder screenBuilder panelBuilder screenBuilder otherPanelBuilder badge: reads String "node2.badge" where the draw reads node0.badge"#),
