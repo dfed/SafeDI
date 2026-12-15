@@ -47,6 +47,10 @@ import Testing
 /// The tool runs on the modules as Bazel runs it (`.moduleInfo`) in half the graphs, and as the SwiftPM plugin does
 /// (`.swiftPackagePlugin`) in the rest.
 ///
+/// Two parents: `T4` is built by two parents in every graph, `T2` and `T8`, and the probes read one of each's. Declaration
+/// order: both orders of the types (`declarationsReversed`) and of `T2`'s and `T3`'s properties (`membersReversed`) are
+/// drawn.
+///
 /// Cells not drawn, each with its reason:
 /// - A pair that is not mutual (a member lacking a mate that lacks nothing, or a ring of three or more), a member lacking
 ///   two mates, or a world where any member lacking a mate is unpaired: the fix leaves them on the line's layout, which
