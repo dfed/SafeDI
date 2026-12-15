@@ -1937,8 +1937,8 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootFromNodeRecords_whenRenameInLazyLoopReadsLabelOfFunctionAroundIt() async throws {
 		// `Reader`'s function sits inside `Hub`'s, which takes `leaf`: Root's `leaf` on the first lap, and on the second lap,
-		// inside `Opener`'s `hub`, the instance of `Opener`'s lazy `leaf`. The rename reads `Hub`'s parameter, so it is typed as
-		// that parameter, the instance, not as `Opener`'s wrapper.
+		// inside `Opener`'s `hub`, the instance of `Opener`'s lazy `leaf`. The rename reads the instance through `Hub`'s parameter,
+		// which takes the wrapper: Root's value wrapped on the first lap, `Opener`'s lazy `leaf` on the second.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: Self.lazyLoopRenameFixture(rootAttributes: "isRoot: true", rootHoldsLeaf: true, readerReceive: #"@Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self) let currentLeaf: Leaf"#), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -1946,26 +1946,26 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let leaf = Leaf()
-		        func __safeDI_hub(leaf: Leaf) -> Hub {
+		        func __safeDI_hub(leaf: LazilyInstantiated<Leaf>) -> Hub {
 		            let readerBuilder = Instantiator<Reader> {
 		                __safeDI_readerBuilder(leaf: leaf)
 		            }
 		            return Hub(readerBuilder: readerBuilder)
 		        }
-		        func __safeDI_readerBuilder(leaf: Leaf) -> Reader {
+		        func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf>) -> Reader {
 		            let opener: Opener = __safeDI_opener()
-		            let currentLeaf: Leaf = leaf // Declared as Reader.currentLeaf
+		            let currentLeaf: Leaf = leaf.instance // Declared as Reader.currentLeaf
 		            return Reader(opener: opener, currentLeaf: currentLeaf)
 		        }
 		        func __safeDI_opener() -> Opener {
 		            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
-		            let hub: Hub = __safeDI_hub(leaf: leaf.instance)
+		            let hub: Hub = __safeDI_hub(leaf: leaf)
 		            return Opener(leaf: leaf, hub: hub)
 		        }
 		        func __safeDI_leaf() -> Leaf {
 		            Leaf()
 		        }
-		        let hub: Hub = __safeDI_hub(leaf: leaf)
+		        let hub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf> { leaf })
 		        self.init(hub: hub, leaf: leaf)
 		    }
 		}
@@ -1977,27 +1977,27 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootFromNodeRecords_whenRenameOnlyIfAvailableInLazyLoopReadsLabelOfFunctionAroundIt() async throws {
 		// As above, with the rename only if available and nothing above the loop declaring `leaf`: `Hub`'s function takes
-		// `Leaf?`, `nil` on the first lap and the instance of `Opener`'s lazy `leaf` on the second.
+		// the optional wrapper, `nil` on the first lap and `Opener`'s lazy `leaf` on the second.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: Self.lazyLoopRenameFixture(rootAttributes: "isRoot: true", rootHoldsLeaf: false, readerReceive: #"@Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self, onlyIfAvailable: true) let currentLeaf: Leaf?"#), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_hub(leaf: Leaf?) -> Hub {
+		        func __safeDI_hub(leaf: LazilyInstantiated<Leaf>?) -> Hub {
 		            let readerBuilder = Instantiator<Reader> {
 		                __safeDI_readerBuilder(leaf: leaf)
 		            }
 		            return Hub(readerBuilder: readerBuilder)
 		        }
-		        func __safeDI_readerBuilder(leaf: Leaf?) -> Reader {
+		        func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf>?) -> Reader {
 		            let opener: Opener = __safeDI_opener()
-		            let currentLeaf: Leaf? = leaf // Declared as Reader.currentLeaf
+		            let currentLeaf: Leaf? = leaf?.instance ?? nil // Declared as Reader.currentLeaf
 		            return Reader(opener: opener, currentLeaf: currentLeaf)
 		        }
 		        func __safeDI_opener() -> Opener {
 		            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
-		            let hub: Hub = __safeDI_hub(leaf: leaf.instance)
+		            let hub: Hub = __safeDI_hub(leaf: leaf)
 		            return Opener(leaf: leaf, hub: hub)
 		        }
 		        func __safeDI_leaf() -> Leaf {
@@ -2023,26 +2023,26 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
 		        let leaf = Leaf()
-		        @inline(never) func __safeDI_hub(leaf: Leaf) -> Hub {
+		        @inline(never) func __safeDI_hub(leaf: LazilyInstantiated<Leaf>) -> Hub {
 		            let readerBuilder = Instantiator<Reader> {
 		                __safeDI_readerBuilder(leaf: leaf)
 		            }
 		            return Hub(readerBuilder: readerBuilder)
 		        }
-		        @inline(never) func __safeDI_readerBuilder(leaf: Leaf) -> Reader {
+		        @inline(never) func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf>) -> Reader {
 		            let opener: Opener = __safeDI_opener()
-		            let currentLeaf: Leaf = leaf // Declared as Reader.currentLeaf
+		            let currentLeaf: Leaf = leaf.instance // Declared as Reader.currentLeaf
 		            return Reader(opener: opener, currentLeaf: currentLeaf)
 		        }
 		        @inline(never) func __safeDI_opener() -> Opener {
 		            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
-		            let hub: Hub = __safeDI_hub(leaf: leaf.instance)
+		            let hub: Hub = __safeDI_hub(leaf: leaf)
 		            return Opener(leaf: leaf, hub: hub)
 		        }
 		        @inline(never) func __safeDI_leaf() -> Leaf {
 		            Leaf()
 		        }
-		        let hub: Hub = __safeDI_hub(leaf: leaf)
+		        let hub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf> { leaf })
 		        self.init(hub: hub, leaf: leaf)
 		    }
 		}
