@@ -2062,7 +2062,7 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 			"""
 			probe `S1_Root.mock(safeDIOverrides: every field at every depth)` at (S1_Root, Array<(String, Optional<Any>)>) > .1 > 6 > .1:
 			  feature:     .1: Array<Optional<Any>>
-			  known right: .1: <36> S1_Panel (seen, first at (S1_Root, Array<(String, Optional<Any>)>) > .0 > first > screen > panel)
+			  known right: .1: <30> S1_Panel (seen, first at (S1_Root, Array<(String, Optional<Any>)>) > .0 > first > screen > panel)
 			""",
 			"""
 			probe `S1_Root.mock(safeDIOverrides: every leaf field, each configuration left its builder)` at (S1_Root, Array<(String, Optional<Any>)>) > .1 > 0 > .1:
@@ -2072,7 +2072,7 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 			"""
 			probe `S1_Root.mock(safeDIOverrides: every leaf field, each configuration left its builder)` at (S1_Root, Array<(String, Optional<Any>)>) > .1 > 1 > .1:
 			  feature:     .1: Array<Optional<Any>>
-			  known right: .1: <36> S1_Panel (seen, first at (S1_Root, Array<(String, Optional<Any>)>) > .0 > first > screen > panel)
+			  known right: .1: <30> S1_Panel (seen, first at (S1_Root, Array<(String, Optional<Any>)>) > .0 > first > screen > panel)
 			""",
 		])
 	}
@@ -2254,12 +2254,12 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 			"""
 			probe `S1_Screen.mock(safeDIOverrides: .init(store: sentinel))` at (S1_Screen, Optional<Any>) > .1:
 			  feature:     .1: nil
-			  known right: .1: <4> S1_Store (seen, first at (S1_Screen, Optional<Any>) > .0 > detailBuilder > instantiate() > store)
+			  known right: .1: <3> S1_Store (seen, first at (S1_Screen, Optional<Any>) > .0 > detailBuilder > instantiate() > store)
 			""",
 			"""
 			probe `S1_Screen.mock(safeDIOverrides: every field at every depth)` at (S1_Screen, Array<(String, Optional<Any>)>) > .1 > 1 > .1:
 			  feature:     .1: nil
-			  known right: .1: <4> S1_Store (seen, first at (S1_Screen, Array<(String, Optional<Any>)>) > .0 > detailBuilder > instantiate() > store)
+			  known right: .1: <3> S1_Store (seen, first at (S1_Screen, Array<(String, Optional<Any>)>) > .0 > detailBuilder > instantiate() > store)
 			""",
 		])
 	}
@@ -2281,18 +2281,18 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		#expect(failure.valueDifferences == [
 			"""
 			probe `S1_Screen.mock(safeDIOverrides: .init(store: sentinel))` at (S1_Screen, Optional<Any>) > .0 > detailBuilder > instantiate() again > store:
-			  feature:     store: <6> S1_Store
-			  known right: store: <4> S1_Store (seen, first at (S1_Screen, Optional<Any>) > .0 > detailBuilder > instantiate() > store)
+			  feature:     store: <5> S1_Store
+			  known right: store: <3> S1_Store (seen, first at (S1_Screen, Optional<Any>) > .0 > detailBuilder > instantiate() > store)
 			""",
 			"""
 			probe `S1_Screen.mock(safeDIOverrides: .init(store: sentinel))` at (S1_Screen, Optional<Any>) > .0 > store:
-			  feature:     store: <7> S1_Store
-			  known right: store: <4> S1_Store (seen, first at (S1_Screen, Optional<Any>) > .0 > detailBuilder > instantiate() > store)
+			  feature:     store: <6> S1_Store
+			  known right: store: <3> S1_Store (seen, first at (S1_Screen, Optional<Any>) > .0 > detailBuilder > instantiate() > store)
 			""",
 			"""
 			probe `S1_Screen.mock(safeDIOverrides: .init(store: sentinel))` at (S1_Screen, Optional<Any>) > .1:
-			  feature:     .1: <7> S1_Store (seen, first at (S1_Screen, Optional<Any>) > .0 > store)
-			  known right: .1: <4> S1_Store (seen, first at (S1_Screen, Optional<Any>) > .0 > detailBuilder > instantiate() > store)
+			  feature:     .1: <6> S1_Store (seen, first at (S1_Screen, Optional<Any>) > .0 > store)
+			  known right: .1: <3> S1_Store (seen, first at (S1_Screen, Optional<Any>) > .0 > detailBuilder > instantiate() > store)
 			""",
 		])
 	}
@@ -2450,13 +2450,13 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		#expect(failure.valueDifferences == [
 			"""
 			probe `S1_Root.mock()` at <1> S1_Root > screenBuilder > instantiate(sample) > detail > session:
-			  feature:     session: <6> S1_Session
-			  known right: session: <4> S1_Session (seen, first at <1> S1_Root > screenBuilder > instantiate(sample) > session)
+			  feature:     session: <5> S1_Session
+			  known right: session: <3> S1_Session (seen, first at <1> S1_Root > screenBuilder > instantiate(sample) > session)
 			""",
 			"""
 			probe `S1_Root.mock()` at <1> S1_Root > screenBuilder > instantiate(sample) again > detail > session:
-			  feature:     session: <10> S1_Session
-			  known right: session: <7> S1_Session (seen, first at <1> S1_Root > screenBuilder > instantiate(sample) again > session)
+			  feature:     session: <9> S1_Session
+			  known right: session: <6> S1_Session (seen, first at <1> S1_Root > screenBuilder > instantiate(sample) again > session)
 			""",
 		])
 	}

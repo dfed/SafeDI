@@ -7829,12 +7829,13 @@ struct SafeDIToolGraphFuzzerTests {
 		nestedCyclePairCount: 92,
 	)
 
-	/// The seeds of `knownIssues` whose value-oracle fixture is known not to compile.
+	/// The seeds of `knownIssues` whose value-oracle fixture is known not to compile, but for those known to spend a
+	/// batch's traversals (`baseTraversalLimitReason`), which a graph's own budget would only make slower.
 	static func isolatedValueOracleSeeds(of knownIssues: [GraphFuzzerKnownIssue]) -> Set<UInt64> {
 		Set(knownIssues.filter { knownIssue in
 			knownIssue.signatures.contains { signature in
-				if case .valueOracleFixtureDoesNotCompile = signature {
-					true
+				if case let .valueOracleFixtureDoesNotCompile(text) = signature {
+					!text.contains("traversals")
 				} else {
 					false
 				}
@@ -9410,6 +9411,8 @@ struct SafeDIToolGraphFuzzerTests {
 		return GraphFuzzerKnownIssue(reason: seamBuilderOrderReason, signatures: [.renamedGraphDiffers(.dependencyTreeListOrder)], seeds: knownIssue.seeds)
 	}
 
+	private static let baseTraversalLimitReason = "A root's mock whose loops of builders the comparator describes anew at every meeting, since an instantiator takes no identity, holds more wrappers than a graph compared in the batch may traverse, so the comparator describes none of its values beneath the point where its traversals run out (Intended: an oracle limit, not a SafeDI defect; these graphs spend even 100,000 traversals, and take minutes and gigabytes to describe)"
+
 	private static let seamTraversalLimitReason = "A graph whose probes traverse more wrappers than a graph compared on its own may traverse, so the comparator describes none of its values beneath the point where its traversals run out (Intended: an oracle limit, not a SafeDI defect; raising the comparator's traversal bound for one graph would lengthen every graph's comparison)"
 
 	/// The remedy oracle's finding in the label-forms and alias draws of seams split across modules: an error at a receive
@@ -10133,8 +10136,6 @@ struct SafeDIToolGraphFuzzerTests {
 	static let remedySuggestionsAlternateReason = "Each error reports one path to a receiver, so receiving the property one path suggests leaves an error on another path, which suggests the first label again (remedyRuns_leaveNoErrorAtTheReceive_whenTwoPathsToTheReceiverDeclareTheReceivedTypeUnderOtherLabels: T1 declares `t4: T4` and T2 declares `lazyT4: T4`, and each builds T3, which requires `t4: T4`)"
 
 	static let remedyDeclarationClosesCycleThroughRootReason = "An error advises declaring a property on a root whose own properties the declared type's tree receives and that require the declaration, so the declaration closes a dependency cycle there (remedyRuns_leaveNoErrorAtTheReceive_whenTheDeclaredTypesTreeReceivesARootPropertyThatRequiresTheDeclaration: Root builds `t2: T2`, which requires `t0Builder: Instantiator<T0>`, and T0 receives `t2`)"
-
-	static let mockClosesLoopOnNearestPlaceWhereProductionSharesItReason = "A root's mock that closes a loop of builders on the nearest place of a member hands a member made beneath it the builders that place holds, as 2.4.5's mock does, where the production build of the same tree, laid out from a shared loop, hands one made once for the root (seed 4738: `S4738_T3` made beneath `S4738_T4` beneath `S4738_T0` in `S4738_T2`'s tree is handed the `t5Builder` that place holds; seed 2675, listed under `queryLoopMemberBuiltTwiceInOneSharedBodyReason`: `t1BuilderAlias`). Production holds an accepted instantiator-identity difference from 2.4.5 there (`queryLoopMemberBuiltTwiceInOneSharedBodyReason`), so the mock, which builds 2.4.5's values, differs from it. Fixed when production keeps the loop apart beneath a member made again too (2.4.8 refusal row 4)"
 	static let compileTimeAssertionsDifferBetweenIntegrationsReason = "The two multi-module integrations emit other compile-time assertions for a module whose declarations sit inside `#if` blocks, in a build that reports its conditions (the graphs `addingGuardedMockParameterShapes` draws, the first the fuzzer runs with conditions): a module that generates nothing else gets its assertions from the module-info flow and no generate run from the SwiftPM plugin flow (seed 4880: Alpha holds `Guarded` alone, and only the module-info flow emits `#if !(!FUZZ_GUARD)` `#error`), and a condition two blocks of one declaration test is asserted twice by the plugin flow and once by the module-info flow (seed 2915: `FUZZ_OTHER`). Left as it is: the flows differ in assertions only, never in code that does not compile or in a value; the first loses a check only in a module that generates nothing depending on it, and the second states one check twice. Revisit if an adopter reports a condition SwiftPM missed"
 
 	static let remedyHidingDeclarationMasksMockTreeReceiveReason = "In a mock whose tree a cycle builds again, the error for a receive that a declaration of its label hides names a declaration that a type above the receive also receives, so relabeling it leaves that type’s receive of the label, which the mock’s tree then reports as hiding the receive (\"Receive … under different labels\"), an error the first one masked (remedyRuns_relabelTheHidingDeclarationAndLeaveNoErrorAtTheReceive_whenAMockWhoseTreeACycleBuildsAgainReceivesTheLabelInTheHidingForm: S1_T1, which generates a mock, declares `t3: S1_T4` and builds S1_T2 through an instantiator, which generates a mock, receives `t3: S1_T4` and builds S1_T0, which receives `t3: S1_T3` and builds S1_T1 again; once S1_T1’s declaration is relabeled, both mocks report S1_T0’s receive hidden by S1_T2’s). The advice fixes the error it states; the error it uncovers is another one, which a root reports only once its first is gone"
@@ -10407,14 +10408,18 @@ struct SafeDIToolGraphFuzzerTests {
 			seeds: [1_436, 4_829],
 		),
 		GraphFuzzerKnownIssue(
-			reason: mockClosesLoopOnNearestPlaceWhereProductionSharesItReason,
-			signatures: [.mockBuildsOtherValuesThanProduction(containing: "Instantiator<S4738_T5>")],
-			seeds: [4_738],
-		),
-		GraphFuzzerKnownIssue(
 			reason: valueOracleSendableTreeReceivingInstantiatorReason,
 			signatures: [.valueOracleFixtureRejected(containing: "cannot be received inside a `@Sendable` function")],
 			seeds: [2_764, 3_405],
+		),
+		// Seeds 1677 and 2675 close loops of builders that a root's mock meets at every lap; since an instantiator takes no
+		// identity, each meeting is described anew until each call is on its path twice, which spends a batch's 10,000
+		// traversals, and still spends 100,000 on its own (1677 in 407 s; 2675 past 8 GB in 10 minutes), so neither is
+		// listed in `seedsTraversingPastTheBatchBudget`.
+		GraphFuzzerKnownIssue(
+			reason: baseTraversalLimitReason,
+			signatures: [.valueOracleFixtureDoesNotCompile(containing: "spent its 10000 traversals")],
+			seeds: [1_677, 2_675],
 		),
 		GraphFuzzerKnownIssue(
 			reason: queryLoopMemberBuiltTwiceInOneSharedBodyReason,

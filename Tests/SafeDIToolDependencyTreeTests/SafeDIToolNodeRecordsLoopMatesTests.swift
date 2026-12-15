@@ -946,6 +946,9 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 					expression: "{ let root = Root(); let row = root.panelBuilder.instantiate().rowBuilder.instantiate(); let screen = row.screenBuilder.instantiate(); let panel = screen.panelBuilder.instantiate(); let deeper = screen.childBuilder.instantiate().screenBuilder.instantiate().panelBuilder.instantiate(); let rootScreen = root.screenBuilder.instantiate(); let rootChild = rootScreen.childBuilder.instantiate(); let rowChild = screen.childBuilder.instantiate(); return [screen.badge === row.badge, panel.badge === row.badge, panel.badge === root.badge, deeper.badge === row.badge, rootScreen.panelBuilder.instantiate().badge === root.badge, rootChild.panelBuilder.instantiate().badge === root.badge, rowChild.panelBuilder.instantiate().badge === row.badge] }()",
 				),
 			],
+			// `Root()` meets the loop's builders at every lap, each described anew since a builder takes no identity, and
+			// traverses more than the default 10,000 wrappers before each call is on its path twice.
+			limits: DifferentialValueLimits(traversalsPerProbe: 100_000),
 			filesToDelete: &filesToDelete,
 		)
 		// Nothing is compared where compile verification is off.
