@@ -325,18 +325,29 @@ extension TypeKeyLayout {
 		var labelsHeldInLazilyInstantiated = Array(repeatedly: Set<String>(), count: membersByClass.count)
 		var classesHoldingParameter = Array(repeatedly: [String: [(owner: Int, label: String)]](), count: membersByClass.count)
 		var sendableSites = [(owner: Int, label: String, declaration: TypeDeclaration, name: String)]()
+		// Whether a mock's `@Sendable` call makes a function nested beneath a `LazilyInstantiated` it reads, for the check at
+		// the end.
+		var mockCapturesLazyDeclarationInSendableCall = false
 		// The calls that pass on a parameter of the class whose function they are in, for the check of a parameter taken as
 		// the instance for a `@Sendable` capture at the end.
 		var parameterSites = [(owner: Int, label: String, declaringClass: Int, parameter: String)]()
 		for owner in membersByClass.indices.dropFirst() {
 			// A function nested in another class's function captures that class's parameter (`.captured(.read)`), so a
-			// `@Sendable` call of it captures the parameter too.
+			// `@Sendable` call of it captures the parameter too. In a mock, one nested beneath a `LazilyInstantiated` it reads
+			// a value of (`valueReads`; a read the declaration does not answer reads `nil`) captures that wrapper.
 			for label in reads[membersByClass[owner][0]] {
-				guard case let .captured(.read(declaringClass, name)) = outcomes[owner][label] else { continue }
-				for site in callSitesByClass[owner] {
-					sitesVisited += 1
-					if isSendableCall(statements(ofClass: site.owner)[site.index]) {
-						sendableCaptures.append((declaringClass, name, label))
+				guard case let .captured(declaration) = outcomes[owner][label] else { continue }
+				if case let .read(declaringClass, name) = declaration {
+					for site in callSitesByClass[owner] {
+						sitesVisited += 1
+						if isSendableCall(statements(ofClass: site.owner)[site.index]) {
+							sendableCaptures.append((declaringClass, name, label))
+						}
+					}
+				} else if !readsInstancesThroughTakenWrappers, membersByClass[owner].contains(where: { valueReads[$0].contains(label) }), type(of: declaration, label: label)?.unwrapped.propertyType == .lazilyInstantiated {
+					for site in callSitesByClass[owner] {
+						sitesVisited += 1
+						mockCapturesLazyDeclarationInSendableCall = mockCapturesLazyDeclarationInSendableCall || isSendableCall(statements(ofClass: site.owner)[site.index])
 					}
 				}
 			}
@@ -556,6 +567,12 @@ extension TypeKeyLayout {
 		for site in sendableSites {
 			guard type(of: site.declaration, label: site.name)?.unwrapped.propertyType != .lazilyInstantiated else { return false }
 		}
+		// A mock's `@Sendable` call of a function nested beneath a `LazilyInstantiated` it reads captures that wrapper, as where
+		// the mock lays out a loop's second lap beneath the opener that declares it, which does not compile (Swift 6.2:
+		// "capture of 'leaf' with non-Sendable type 'LazilyInstantiated<…>' in a '@Sendable' local function"): the layout is
+		// refused, as the line refuses the graph. A production root's such capture is reported by
+		// `validateSendableBuildersCaptureNoNonSendableWrapper`, whose diagnostic a refusal here would change.
+		guard !mockCapturesLazyDeclarationInSendableCall else { return false }
 		// A parameter taken as the instance of a `LazilyInstantiated` for a `@Sendable` capture is not handed on in a
 		// `SendableLazilyInstantiated`: a read of that wrapper is not answered by the `LazilyInstantiated` declaration whose
 		// instance it is, as 2.4.5 answers it `nil`, so the layout is refused, as the line refuses it.
