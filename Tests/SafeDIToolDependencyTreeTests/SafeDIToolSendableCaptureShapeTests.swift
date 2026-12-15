@@ -1768,52 +1768,52 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		do {
 			_ = try await executeSafeDIToolTest(
 				swiftFileContent: [
-				"""
-				@Instantiable(isRoot: true)
-				public final class Root: Instantiable {
-				    public init(shelf: Shelf, pin: LazilyInstantiated<Pin>, panelBuilder: Instantiator<Panel>) { self.shelf = shelf; self.pin = pin; self.panelBuilder = panelBuilder }
-				    @Instantiated let shelf: Shelf
-				    @Instantiated let pin: LazilyInstantiated<Pin>
-				    @Instantiated let panelBuilder: Instantiator<Panel>
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Panel: Instantiable {
-				    public init(cardBuilder: ErasedInstantiator<Void, Card>) { self.cardBuilder = cardBuilder }
-				    @Instantiated(fulfilledByType: "Card") let cardBuilder: ErasedInstantiator<Void, Card>
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Shelf: Instantiable {
-				    public init(drawer: Instantiator<Drawer>, panelBuilder: ErasedInstantiator<Void, Panel>) { self.drawer = drawer; self.panelBuilder = panelBuilder }
-				    @Instantiated let drawer: Instantiator<Drawer>
-				    @Instantiated(fulfilledByType: "Panel") let panelBuilder: ErasedInstantiator<Void, Panel>
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Drawer: Instantiable {
-				    public init(card: SendableLazilyInstantiated<Card>, pin: SendableLazilyInstantiated<Pin>) { self.card = card; self.pin = pin }
-				    @Instantiated let card: SendableLazilyInstantiated<Card>
-				    @Instantiated let pin: SendableLazilyInstantiated<Pin>
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Card: Instantiable, @unchecked Sendable {
-				    public init(cardBuilder: SendableInstantiator<Card>, pin: SendableLazilyInstantiated<Pin>?) { self.cardBuilder = cardBuilder; self.pin = pin }
-				    @Instantiated let cardBuilder: SendableInstantiator<Card>
-				    @Received(onlyIfAvailable: true) let pin: SendableLazilyInstantiated<Pin>?
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Pin: Instantiable, Sendable {
-				    public init() {}
-				}
-				""",
+					"""
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable {
+					    public init(shelf: Shelf, pin: LazilyInstantiated<Pin>, panelBuilder: Instantiator<Panel>) { self.shelf = shelf; self.pin = pin; self.panelBuilder = panelBuilder }
+					    @Instantiated let shelf: Shelf
+					    @Instantiated let pin: LazilyInstantiated<Pin>
+					    @Instantiated let panelBuilder: Instantiator<Panel>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Panel: Instantiable {
+					    public init(cardBuilder: ErasedInstantiator<Void, Card>) { self.cardBuilder = cardBuilder }
+					    @Instantiated(fulfilledByType: "Card") let cardBuilder: ErasedInstantiator<Void, Card>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Shelf: Instantiable {
+					    public init(drawer: Instantiator<Drawer>, panelBuilder: ErasedInstantiator<Void, Panel>) { self.drawer = drawer; self.panelBuilder = panelBuilder }
+					    @Instantiated let drawer: Instantiator<Drawer>
+					    @Instantiated(fulfilledByType: "Panel") let panelBuilder: ErasedInstantiator<Void, Panel>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Drawer: Instantiable {
+					    public init(card: SendableLazilyInstantiated<Card>, pin: SendableLazilyInstantiated<Pin>) { self.card = card; self.pin = pin }
+					    @Instantiated let card: SendableLazilyInstantiated<Card>
+					    @Instantiated let pin: SendableLazilyInstantiated<Pin>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Card: Instantiable, @unchecked Sendable {
+					    public init(cardBuilder: SendableInstantiator<Card>, pin: SendableLazilyInstantiated<Pin>?) { self.cardBuilder = cardBuilder; self.pin = pin }
+					    @Instantiated let cardBuilder: SendableInstantiator<Card>
+					    @Received(onlyIfAvailable: true) let pin: SendableLazilyInstantiated<Pin>?
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Pin: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
 				],
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesMade,
