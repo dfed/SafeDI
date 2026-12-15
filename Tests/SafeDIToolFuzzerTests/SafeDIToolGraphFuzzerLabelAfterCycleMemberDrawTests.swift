@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 import Foundation
 import Testing
 @testable import SafeDIToolTestSupport
@@ -83,7 +82,7 @@ struct SafeDIToolGraphFuzzerLabelAfterCycleMemberDrawTests {
 	/// so the draw leaves it out (a cell not drawn).
 	@Test
 	func draw_drawsNoRenamedReadBesideALazyLabel_whenTheGraphHoldsTheLoop() {
-		for draw in (UInt64(0)..<1000).map(GraphFuzzerLabelAfterCycleMemberDraw.draw(seed:)) where draw.holdsLoop && draw.labelDeclaredLazily {
+		for draw in (UInt64(0)..<1_000).map(GraphFuzzerLabelAfterCycleMemberDraw.draw(seed:)) where draw.holdsLoop && draw.labelDeclaredLazily {
 			#expect(draw.read == .onlyIfAvailable, "Seed \(draw.seed)")
 		}
 	}
