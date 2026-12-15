@@ -2070,11 +2070,11 @@ struct NodeRecords: Sendable {
 		}
 		// In a mock world built two ways, the one mate a member that takes its level's overrides takes from its callers: the
 		// mate of `mates` (what it makes again) whose label its type does not declare, received labels counting as declared,
-		// where there is exactly one, of a loop of plain builders. 2.4.5 hands the member's function the builder its caller's
+		// where there is exactly one, of a loop of plain builders, and that mate lacks no builder but the member's. 2.4.5 hands the member's function the builder its caller's
 		// scope holds there, so a member made again a lap round builds the mate where the caller does, never at its own first
 		// place, which has collapsed by then (`MockEnteredSlots`). Where a member lacks two mates' builders, a variant's function
 		// that makes it again hands only its own label's arguments (`rebindingCalls(of:)`), and the second mate has no
-		// caller's place there; such a member, a loop of `@Sendable` builders, a one-way world and a mate a public mock
+		// caller's place there; such a member, a ring of three or more members each lacking the next one's builder, a loop of `@Sendable` builders, a one-way world and a mate a public mock
 		// promotes keep making each mate again at the member's top (`cycleParametersStep(of:)`), a deliberate difference from
 		// 2.4.5 the rules describe ("Functions on a cycle" in mock-node-records-layout.md). The labels do not depend on
 		// names or order: a set of the mates' labels.
@@ -2083,9 +2083,23 @@ struct NodeRecords: Sendable {
 			let mates = Array(mates)
 			GenerationWork.record(mates.count, by: .handingMatesOfMatesOn)
 			guard !mates.contains(where: { $0.rebound.propertyType == .sendableInstantiator || $0.rebound.propertyType == .sendableErasedInstantiator }) else { return nil }
+			let undeclared = undeclaredMates(of: declaration, among: mates)
+			guard undeclared.count == 1, let mate = undeclared.first else { return nil }
+			// The mate's `_received` function, called at the caller's place, hands on only what the member holds of the mate
+			// and of itself: a mate that itself lacks a third member's builder (a ring of three or more) would need that
+			// member's place too, which no caller here holds, so such a ring keeps the line's layout.
+			let ownLabel = world.property(of: declaration)?.label
+			let matesMates = world.madeAgainByAnyVariant(from: mate.member).compactMap { member in world.property(of: member).map { (member: member, rebound: $0) } }
+			GenerationWork.record(matesMates.count, by: .handingMatesOfMatesOn)
+			guard undeclaredMates(of: mate.member, among: matesMates).allSatisfy({ $0.rebound.label == ownLabel }) else { return nil }
+			return mate.rebound.label
+		}
+		// The mates of `mates` other than `declaration` whose labels `declaration`'s type does not declare, received labels
+		// counting as declared, that a caller's place can make, one per label.
+		func undeclaredMates(of declaration: DeclarationID, among mates: [(member: DeclarationID, rebound: Property)]) -> [(member: DeclarationID, rebound: Property)] {
 			let declared = Set(world.scope(of: declaration).instantiable.dependencies.map(\.property.label))
-			let labels = Set(mates.filter { $0.member != declaration && !declared.contains($0.rebound.label) && makesMateAtCallersPlace($0.member) }.map(\.rebound.label))
-			return labels.count == 1 ? labels.first : nil
+			var seen = Set<String>()
+			return mates.filter { $0.member != declaration && !declared.contains($0.rebound.label) && makesMateAtCallersPlace($0.member) && seen.insert($0.rebound.label).inserted }
 		}
 		// Each variant's answer, settled the first time it is asked: every later question reads it.
 		var undeclaredMateLabelByVariant = [String??](repeating: nil, count: isBuiltTwoWays && world.isMockWorld ? world.variantCount : 0)

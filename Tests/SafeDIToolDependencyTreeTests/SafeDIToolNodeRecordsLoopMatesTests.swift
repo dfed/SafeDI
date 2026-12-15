@@ -1725,18 +1725,24 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 
 	@Test(arguments: [["T3"], ["T3", "T4"], ["T3", "T4", "T8"]])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_handsMatesOfMatesOnOncePerArgumentWritten_whenRootsShareOneLoop(mockRoots: [String]) async throws {
-		// Each mock root sharing the loop lays it out in its own file: choosing the mate a member takes from its callers
-		// reads the member's own signature, and handing mates of mates on copies an argument a `_received` call writes, so
-		// the count stays within the arguments those calls write, whichever roots share the loop.
-		var fixture = Self.memberLackingOneMateFixture.replacingOccurrences(of: "@Instantiable(generateMock: true)", with: "@Instantiable")
-		for root in mockRoots {
-			fixture = fixture.replacingOccurrences(of: "@Instantiable\npublic final class \(root):", with: "@Instantiable(generateMock: true)\npublic final class \(root):")
+	mutating func generate_handsMatesOfMatesOnOncePerRootSharingTheLoop_whenRootsShareOneLoop(mockRoots: [String]) async throws {
+		// Each mock root sharing the loop lays it out in its own file, reading only its own bodies' signatures and copying
+		// only the arguments its own `_received` calls write: the count for roots sharing the loop is the sum of each
+		// root's count alone, never a product of the roots with the loop.
+		func fixture(mocking roots: [String]) -> String {
+			var fixture = Self.memberLackingOneMateFixture.replacingOccurrences(of: "@Instantiable(generateMock: true)", with: "@Instantiable")
+			for root in roots {
+				fixture = fixture.replacingOccurrences(of: "@Instantiable\npublic final class \(root):", with: "@Instantiable(generateMock: true)\npublic final class \(root):")
+			}
+			return fixture
 		}
-		let (count, output) = try await handingMatesOfMatesOnCountAndOutput(of: fixture)
-		let argumentsWritten = output.mockFiles.values.reduce(0) { $0 + Self.receivedCallArgumentCount(in: $1) }
-		#expect(count > 0)
-		#expect(count <= argumentsWritten)
+		let count = try await handingMatesOfMatesOnCountAndOutput(of: fixture(mocking: mockRoots)).count
+		var countsAlone = [Int]()
+		for root in mockRoots {
+			await countsAlone.append(try handingMatesOfMatesOnCountAndOutput(of: fixture(mocking: [root])).count)
+		}
+		#expect(countsAlone.allSatisfy { $0 > 0 })
+		#expect(count == countsAlone.reduce(0, +))
 	}
 
 	@Test
@@ -1750,6 +1756,16 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		}
 		#expect(counts[0] > 0)
 		#expect(counts == Array(repeating: counts[0], count: 4))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_generatesMock_whenThreeLoopMembersEachLackTheNextOnesBuilder() async throws {
+		// `T2` lacks `t8Builder`, `T8` lacks `t9Builder` and `T9` lacks `t2Builder`: a mate's `_received` function made at a
+		// caller's place would need a third member's place, which no caller holds, so the ring keeps making each mate again
+		// at the member's top and its mock is generated, never refused.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["R.swift": Self.ringOfMembersEachLackingTheNextFixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["R+SafeDIMock.swift"] != nil)
 	}
 
 	// MARK: Private
@@ -1767,36 +1783,6 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 			count += work.elementCount
 		}
 		return (count, output)
-	}
-
-	/// The arguments the calls of `_received` functions in `code` write.
-	private static func receivedCallArgumentCount(in code: String) -> Int {
-		var count = 0
-		var searchStart = code.startIndex
-		while let call = code.range(of: #"_received_*\("#, options: .regularExpression, range: searchStart..<code.endIndex) {
-			// A declaration's parameter list is not a call's arguments.
-			let lineStart = code[..<call.lowerBound].lastIndex(of: "\n").map { code.index(after: $0) } ?? code.startIndex
-			let isDeclaration = code[lineStart..<call.lowerBound].contains("func ")
-			var depth = 1
-			var arguments = 1
-			var index = call.upperBound
-			while depth > 0, index < code.endIndex {
-				switch code[index] {
-				case "(": depth += 1
-				case ")": depth -= 1
-				case ",": if depth == 1 {
-						arguments += 1
-					}
-				default: break
-				}
-				index = code.index(after: index)
-			}
-			if !isDeclaration {
-				count += arguments
-			}
-			searchStart = index
-		}
-		return count
 	}
 
 	/// `count` copies of `fixture`, each of its types `T2`, `T3`, `T4` and `T8` renamed with the copy's number.
@@ -1832,6 +1818,75 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		}
 		return permutations(of: [0, 1, 2, 3])
 	}()
+
+	/// A ring of three loop members, each lacking the next one's builder, which a type beneath it receives.
+	private static let ringOfMembersEachLackingTheNextFixture = """
+	@Instantiable
+	public final class T2: Instantiable {
+	    public init(t3Builder: Instantiator<T3>, ta: Instantiator<TA>) {
+	        self.t3Builder = t3Builder
+	        self.ta = ta
+	    }
+	    @Instantiated let t3Builder: Instantiator<T3>
+	    @Instantiated let ta: Instantiator<TA>
+	}
+
+	@Instantiable(generateMock: true)
+	public final class T3: Instantiable {
+	    public init(t2Builder: Instantiator<T2>, t8Builder: Instantiator<T8>, t9Builder: Instantiator<T9>) {
+	        self.t2Builder = t2Builder
+	        self.t8Builder = t8Builder
+	        self.t9Builder = t9Builder
+	    }
+	    @Instantiated let t2Builder: Instantiator<T2>
+	    @Instantiated let t8Builder: Instantiator<T8>
+	    @Instantiated let t9Builder: Instantiator<T9>
+	}
+
+	@Instantiable
+	public final class T8: Instantiable {
+	    public init(t3Builder: Instantiator<T3>, tb: Instantiator<TB>) {
+	        self.t3Builder = t3Builder
+	        self.tb = tb
+	    }
+	    @Instantiated let t3Builder: Instantiator<T3>
+	    @Instantiated let tb: Instantiator<TB>
+	}
+
+	@Instantiable
+	public final class T9: Instantiable {
+	    public init(t3Builder: Instantiator<T3>, tc: Instantiator<TC>) {
+	        self.t3Builder = t3Builder
+	        self.tc = tc
+	    }
+	    @Instantiated let t3Builder: Instantiator<T3>
+	    @Instantiated let tc: Instantiator<TC>
+	}
+
+	@Instantiable
+	public final class TA: Instantiable {
+	    public init(t8Builder: Instantiator<T8>) {
+	        self.t8Builder = t8Builder
+	    }
+	    @Received let t8Builder: Instantiator<T8>
+	}
+
+	@Instantiable
+	public final class TB: Instantiable {
+	    public init(t9Builder: Instantiator<T9>) {
+	        self.t9Builder = t9Builder
+	    }
+	    @Received let t9Builder: Instantiator<T9>
+	}
+
+	@Instantiable
+	public final class TC: Instantiable {
+	    public init(t2Builder: Instantiator<T2>) {
+	        self.t2Builder = t2Builder
+	    }
+	    @Received let t2Builder: Instantiator<T2>
+	}
+	"""
 
 	/// The loop of builders of queue row r157: `T2` and `T8` each build `T3` and `T4`, `T3` builds `T2` and `T8`, and `T4`
 	/// receives `t2Builder` and `t8Builder`. `T2` does not declare `t8Builder`, so it is the one mate `T2` makes again that
