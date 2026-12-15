@@ -165,7 +165,9 @@ enum TypeKeyBody {
 
 	static func zzLayOutOnce(_ rootBody: [GeneratedCode], in layout: inout TypeKeyLayout, laysOutEveryLoop: Bool, declaresLoopMembersAsThePathKeyDoes: Bool, nestsFunctionsWhereNoLoopIs: Bool, hoisting: RootFunctionHoisting.Hoisting?, indentation: String) -> Result<[GeneratedCode], TypeKeyRefusal> {
 		let r = layOutOnceInner(rootBody, in: &layout, laysOutEveryLoop: laysOutEveryLoop, declaresLoopMembersAsThePathKeyDoes: declaresLoopMembersAsThePathKeyDoes, nestsFunctionsWhereNoLoopIs: nestsFunctionsWhereNoLoopIs, hoisting: hoisting, indentation: indentation)
-		if case let .failure(f) = r { zzTrace("layOut failure \(f) bodies=\(layout.bodies.count) variants=\(layout.variants.count)") }
+		if case let .failure(f) = r {
+			zzTrace("layOut failure \(f) bodies=\(layout.bodies.count) variants=\(layout.variants.count)")
+		}
 		return r
 	}
 
@@ -173,6 +175,7 @@ enum TypeKeyBody {
 	private static func layOutOnce(_ rootBody: [GeneratedCode], in layout: inout TypeKeyLayout, laysOutEveryLoop: Bool, declaresLoopMembersAsThePathKeyDoes: Bool, nestsFunctionsWhereNoLoopIs: Bool, hoisting: RootFunctionHoisting.Hoisting?, indentation: String) -> Result<[GeneratedCode], TypeKeyRefusal> {
 		zzLayOutOnce(rootBody, in: &layout, laysOutEveryLoop: laysOutEveryLoop, declaresLoopMembersAsThePathKeyDoes: declaresLoopMembersAsThePathKeyDoes, nestsFunctionsWhereNoLoopIs: nestsFunctionsWhereNoLoopIs, hoisting: hoisting, indentation: indentation)
 	}
+
 	private static func layOutOnceInner(_ rootBody: [GeneratedCode], in layout: inout TypeKeyLayout, laysOutEveryLoop: Bool, declaresLoopMembersAsThePathKeyDoes: Bool, nestsFunctionsWhereNoLoopIs: Bool, hoisting: RootFunctionHoisting.Hoisting?, indentation: String) -> Result<[GeneratedCode], TypeKeyRefusal> {
 		// The root functions the plan's places call are declared once, before every statement, as the path key declares
 		// them (`RootFunctionHoisting`). A statement of the root's body that holds one the path key keeps in place keeps the
@@ -645,6 +648,9 @@ extension Array {
 }
 
 import Foundation
+
 func zzTrace(_ s: @autoclosure () -> String) {
-	if ProcessInfo.processInfo.environment["ZZ_TRACE"] != nil { FileHandle.standardError.write((s() + "\n").data(using: .utf8)!) }
+	if ProcessInfo.processInfo.environment["ZZ_TRACE"] != nil {
+		FileHandle.standardError.write((s() + "\n").data(using: .utf8)!)
+	}
 }

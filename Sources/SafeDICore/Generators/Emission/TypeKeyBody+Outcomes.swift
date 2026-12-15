@@ -586,4 +586,7 @@ extension TypeKeyLayout {
 }
 
 import Foundation
-func zzOn(_ name: String) -> Bool { ProcessInfo.processInfo.environment[name] != nil }
+
+func zzOn(_ name: String) -> Bool {
+	ProcessInfo.processInfo.environment[name] != nil
+}
