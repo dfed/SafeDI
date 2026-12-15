@@ -108,13 +108,13 @@ extension TypeKeyLayout {
 	func variantsReadOnlyTheirCycleParameters() -> Bool {
 		if ProcessInfo.processInfo.environment["ZZ_RE"] != nil {
 			for variant in variantBodies {
-				for (_, value) in escapingReads[variant] where {
+				for (label, value) in escapingReads[variant] where {
 					if case let .statement(b, _) = value {
 						b != 0
 					} else {
 						value != PathValue.none
 					}
-				}() { FileHandle.standardError.write("ZZV body=\(variant) rec=\(bodies[variant].record?.property.label ?? "-") label=\(label) value=\(value)\n".data(using: .utf8)!) }
+				}() { FileHandle.standardError.write("ZZV body=\(variant) rec=\(bodies[variant].record?.property.label ?? "-") label=\(label) value=\(value)\n".data(using: .utf8)!); for st in bodies[variant].statements { if case let .alias(r) = st { FileHandle.standardError.write("   ZZT alias \(r.text.prefix(160))\n".data(using: .utf8)!) } else if case let .built(c) = st { FileHandle.standardError.write("   ZZT built \(c) \(bodies[c].record?.property.label ?? "-") reads=\(reads[c])\n".data(using: .utf8)!) } else { FileHandle.standardError.write("   ZZT other\n".data(using: .utf8)!) } } }
 			}
 		}
 		return variantBodies.allSatisfy { variant in

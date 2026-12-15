@@ -2540,6 +2540,7 @@ struct NodeRecords: Sendable {
 		if usesReentries, let seamHoles {
 			for variant in 0..<Int32(world.variantCount) where cycleVariantIndex[Int(variant)] != nil && memberCallFactsByVariant[variant] == nil {
 				let declaration = world.declaration(of: variant)
+				if ProcessInfo.processInfo.environment["ZZ_RE"] != nil { do { let m = try Self.memberCallPlaces(of: declaration, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties); FileHandle.standardError.write("ZZE \(variant) places=\(m.places.count) each=\(m.readsLevelsWrittenByEachParent) routes=\(enteredSlots?.routeParametersByDeclaration[declaration]?.count ?? -1)\n".data(using: .utf8)!) } catch { FileHandle.standardError.write("ZZE \(variant) threw \(error)\n".data(using: .utf8)!) } }
 				let places: [GeneratedCode] = if !Self.isOneSendableFunctionOfEveryPath(declaration, in: world), let made = try? Self.memberCallPlaces(of: declaration, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties) {
 					made.places
 				} else {
@@ -2552,6 +2553,7 @@ struct NodeRecords: Sendable {
 				}
 			}
 			if ProcessInfo.processInfo.environment["ZZ_RE"] != nil {
+			if ProcessInfo.processInfo.environment["ZZ_RE"] != nil { for v in 0..<Int32(world.variantCount) { let d = world.declaration(of: v); FileHandle.standardError.write("ZZI \(v) \(world.property(of: d)?.label ?? "root") cyc=\(cycleVariantIndex[Int(v)] != nil) oneSendable=\(Self.isOneSendableFunctionOfEveryPath(d, in: world)) parents=\(world.parents(of: d).count) onCycle=\(world.isOnCycle(d))\n".data(using: .utf8)!) } }
 				for (v, f) in memberCallFactsByVariant.sorted(by: { $0.key < $1.key }) {
 					FileHandle.standardError.write("ZZF \(v) \(f.map { "\($0.bound.label)<-\($0.reads)" })\n".data(using: .utf8)!)
 				}
