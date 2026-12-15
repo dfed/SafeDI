@@ -620,6 +620,11 @@ public struct GenerationWork: Sendable {
 		/// again, once per variant or call asked, and each argument the pass copies into a rebinding, which is one argument
 		/// a `_received` call of the body writes.
 		case handingMatesOfMatesOn
+		/// Reading the parameters of a mate's function where the body's type receives that mate only if available, to ask
+		/// whether the function reads a label the body declares (`NodeRecords`' `wrapMatesMadeAgainThroughReceivedFunctions`):
+		/// each parameter of the mate's first variant, read from its memoized fold, once per such mate a call makes again. It
+		/// grows with the mates a body's calls make again times the labels the mate's type reads from above.
+		case readingParametersOfMatesTriedFirst
 		/// Folding the labels a variant's function takes for the twins a call closes on it from (`NodeRecords`'
 		/// `twinsLabelsTakenBetween(of:)`): each variant between it and the call and each twin, with each label it unions or
 		/// intersects of theirs, once per variant closed on, and, the first time a variant's facts are asked, each label they
