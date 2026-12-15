@@ -17,6 +17,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
+import Foundation
 
 /// Why a world's records are not made from its per-type facts at this stage: the first node, in declaration order, that is
 /// of a kind a later stage adds. A refusal is of the whole world, which keeps the tree's path.
@@ -2431,7 +2432,91 @@ struct NodeRecords: Sendable {
 			}
 		}
 		namePayloadsReadByFunctions()
+		// ZZ throwaway (closer closure): each variant of a public mock's loop built two ways binds a wrapper that enters it
+		// again, and takes the re-entries of the kinds (properties) its calls, and its callees' calls, try first.
+		let usesReentries = isBuiltTwoWays && bindsHolesPayloads && world.isMockWorld
+		func reentryKind(of variant: VariantID) -> Property? {
+			guard usesReentries, cycleVariantIndex[Int(variant)] != nil, let property = world.property(of: world.declaration(of: variant)), !property.propertyType.isConstant else { return nil }
+			return property
+		}
+		var reentryKinds = [Property]()
+		var kindIndexByVariant = [Int](repeating: -1, count: usesReentries ? world.variantCount : 0)
+		var reentriesTakenByVariant = [[Property]](repeating: [], count: usesReentries ? world.variantCount : 0)
+		// The kinds whose re-entry every route into a variant holds, as bits: the fold starts from every kind and only takes away.
+		var certainByVariant = [[UInt64]]()
+		if usesReentries {
+			for variant in 0..<Int32(world.variantCount) {
+				guard let kind = reentryKind(of: variant) else { continue }
+				if let index = reentryKinds.firstIndex(of: kind) {
+					kindIndexByVariant[Int(variant)] = index
+				} else {
+					kindIndexByVariant[Int(variant)] = reentryKinds.count
+					reentryKinds.append(kind)
+				}
+			}
+			let words = (reentryKinds.count + 63) / 64
+			var callersOf = [[VariantID]](repeating: [], count: world.variantCount)
+			var calleesOf = [[VariantID]](repeating: [], count: world.variantCount)
+			for body in 0..<Int32(world.variantCount) {
+				for entry in entries[Int(body)] {
+					guard let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) else { continue }
+					calleesOf[Int(body)].append(cycleVariants[index])
+					callersOf[Int(cycleVariants[index])].append(body)
+				}
+			}
+			certainByVariant = (0..<world.variantCount).map { cycleVariantIndex[$0] != nil ? [UInt64](repeating: ~0, count: words) : [UInt64](repeating: 0, count: words) }
+			var work = (0..<Int32(world.variantCount)).filter { cycleVariantIndex[Int($0)] != nil }.reversed().map(\.self)
+			var inWork = [Bool](repeating: false, count: world.variantCount)
+			for variant in work { inWork[Int(variant)] = true }
+			while let variant = work.popLast() {
+				inWork[Int(variant)] = false
+				GenerationWork.record(callersOf[Int(variant)].count * max(words, 1), by: .foldingEdgeBindingParameters)
+				var certain = [UInt64](repeating: ~0, count: words)
+				for caller in callersOf[Int(variant)] {
+					var held = certainByVariant[Int(caller)]
+					if cycleVariantIndex[Int(caller)] != nil, kindIndexByVariant[Int(caller)] >= 0 {
+						let index = kindIndexByVariant[Int(caller)]
+						held[index / 64] |= 1 << UInt64(index % 64)
+					}
+					for word in 0..<words { certain[word] &= held[word] }
+				}
+				guard certain != certainByVariant[Int(variant)] else { continue }
+				certainByVariant[Int(variant)] = certain
+				for callee in calleesOf[Int(variant)] where !inWork[Int(callee)] && cycleVariantIndex[Int(callee)] != nil {
+					inWork[Int(callee)] = true
+					work.append(callee)
+				}
+			}
+			var takenWork = (0..<Int32(world.variantCount)).map(\.self)
+			while let variant = takenWork.popLast() {
+				guard cycleVariantIndex[Int(variant)] != nil else { continue }
+				let own = reentryKind(of: variant)
+				var taken = reentriesTakenByVariant[Int(variant)]
+				for callee in calleesOf[Int(variant)] where !isCertainCall(into: callee, inBodyOf: variant) {
+					for kind in [reentryKind(of: callee)].compactMap(\.self) + reentriesTakenByVariant[Int(callee)] where kind != own && !taken.contains(kind) {
+						taken.append(kind)
+					}
+				}
+				if taken.count != reentriesTakenByVariant[Int(variant)].count {
+					reentriesTakenByVariant[Int(variant)] = taken
+					takenWork.append(contentsOf: callersOf[Int(variant)])
+				}
+			}
+		}
+		func holdsCertainly(_ kind: Property, inBodyOf variant: VariantID) -> Bool {
+			guard usesReentries, cycleVariantIndex[Int(variant)] != nil, let index = reentryKinds.firstIndex(of: kind) else { return false }
+			return reentryKind(of: variant) == kind || certainByVariant[Int(variant)][index / 64] & (1 << UInt64(index % 64)) != 0
+		}
+		/// Whether a call of `callee` from `variant`'s body is the re-entry `variant` holds on every route.
+		func isCertainCall(into callee: VariantID, inBodyOf variant: VariantID) -> Bool {
+			guard let kind = reentryKind(of: callee) else { return false }
+			return holdsCertainly(kind, inBodyOf: variant)
+		}
+		func reentryParameter(of kind: Property, of variant: VariantID) -> TypeFactsParameter {
+			TypeFactsParameter(property: Property(label: ReservedName.reentryName(ofLabel: kind.label), typeDescription: holdsCertainly(kind, inBodyOf: variant) ? kind.typeDescription : .optional(kind.typeDescription)), readsInstanceOfWrapper: false)
+		}
 		func edgeBindings(of entry: BodyEntry, inBodyOf variant: VariantID) -> [SeamHoles.ValuesBinding] {
+			if usesReentries, let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex), isCertainCall(into: cycleVariants[index], inBodyOf: variant) { return [] }
 			let bindings = nodeEdgeBindings(of: entry, inBodyOf: variant)
 			guard !payloadNameByVariant.isEmpty, let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) else { return bindings }
 			let names = payloadNameByVariant[Int(cycleVariants[index])]
@@ -2468,8 +2553,14 @@ struct NodeRecords: Sendable {
 			GenerationWork.record(payloadMakers.count, by: .foldingEdgeBindingParameters)
 			return payloadMakers.filter { maker in edgeBindingParametersByVariant[Int(variant)].contains { $0.property.label == maker.name } }
 		}
+		let self_entries = entries
 		func foldEdgeBindingParameters() {
 			if isBuiltTwoWays, bindsHolesPayloads {
+				// ZZ throwaway: a call that is a certain re-entry binds nothing and passes nothing.
+				let entries = usesReentries ? (0..<Int32(world.variantCount)).map { body in self_entries[Int(body)].filter { entry in
+					guard let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) else { return true }
+					return !isCertainCall(into: cycleVariants[index], inBodyOf: body)
+				} } : self_entries
 				for body in 0..<Int32(world.variantCount) {
 					GenerationWork.record(entries[Int(body)].count, by: .foldingEdgeBindingParameters)
 					for entry in entries[Int(body)] {
@@ -2780,6 +2871,10 @@ struct NodeRecords: Sendable {
 			if !edgeBindingParametersByVariant.isEmpty {
 				parameters.append(contentsOf: edgeBindingParametersByVariant[Int(variant)])
 			}
+			if usesReentries {
+				parameters.append(contentsOf: reentriesTakenByVariant[Int(variant)].map { reentryParameter(of: $0, of: variant) })
+			}
+			if ProcessInfo.processInfo.environment["ZZ_RE"] != nil { FileHandle.standardError.write("ZZ params \(variant) \(parameters.map(\.property.label))\n".data(using: .utf8)!) }
 			return parameters
 		}
 		// The frame of `variant`, whose parameters before its callers are asked are known: a mock's variant answers them to a
@@ -3575,6 +3670,14 @@ struct NodeRecords: Sendable {
 					children.append(.indented(place, by: indentation))
 				}
 			}
+			// ZZ throwaway: a variant of a public mock's loop binds the wrapper that enters it again, of its own parameters.
+			if let kind = reentryKind(of: variant), let ownIndex = cycleVariantIndex[Int(variant)] {
+				if case var .closer(selfCall) = try Self.callPlaceRecord(callingVariant: ownIndex, of: world.declaration(of: variant), cycleArguments: Self.cycleArguments(of: twoWaysParameters(of: variant), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)), from: variant, in: world, enteredSlots: enteredSlots) {
+					selfCall.passedArguments = selfCall.passedArguments.map { PassedArgument(parameterName: $0.parameterName, type: $0.type, value: .passedArgument($0.parameterName), staysOutsideSendableFunctions: $0.staysOutsideSendableFunctions) }
+					selfCall.rebindsRenameAs = Property(label: ReservedName.reentryName(ofLabel: kind.label), typeDescription: kind.typeDescription)
+					children.append(.indented(.place(PlacePlan(code: .empty, record: .closer(selfCall))), by: indentation))
+				}
+			}
 			// Each child's declaration and place before it is indented, which a filled call's fills are built from.
 			var childPlaces = [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)]()
 			var escaping = Set<TypeDescription>()
@@ -3602,6 +3705,17 @@ struct NodeRecords: Sendable {
 			// values.
 			func placeCallIntoCycle(_ entry: BodyEntry, at entryIndex: Int, callingVariant index: Int) throws {
 				let callee = cycleVariants[index]
+				if isCertainCall(into: callee, inBodyOf: variant), let kind = reentryKind(of: callee) {
+					let builtDeclaration: DeclarationID = switch entry {
+					case let .place(placed): world.declaration(of: placed)
+					case let .closer(closingOn: _, building: declaration): declaration
+					}
+					guard let property = world.property(of: builtDeclaration) else { throw NodeRecordRefusal.noInitializer }
+					let name = ReservedName.reentryName(ofLabel: kind.label)
+					let read = PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: kind.typeDescription), source: .binding(label: name))
+					children.append(.indented(.place(PlacePlan(code: .empty, record: .alias(AliasPlaceRecord(property: property, fulfillingProperty: nil, text: "let \(property.label) = \(name)", reads: [read])))), by: indentation))
+					return
+				}
 				let makers = payloadMakersByVariant.isEmpty ? [] : payloadMakersByVariant[Int(variant)]
 				for binding in edgeBindings(of: entry, inBodyOf: variant) {
 					if let maker = makers.first(where: { $0.binding.bindingName == binding.bindingName }) {
@@ -3636,6 +3750,11 @@ struct NodeRecords: Sendable {
 					in: world,
 					enteredSlots: enteredSlots,
 				)
+				// ZZ throwaway: a call into a kind a re-entry is held for tries the re-entry first.
+				if let kind = reentryKind(of: callee), reentryKind(of: variant) == kind || reentriesTakenByVariant[Int(variant)].contains(kind), case var .closer(closer) = record {
+					closer.wrapperValueTriedFirst = ReservedName.reentryName(ofLabel: kind.label)
+					record = .closer(closer)
+				}
 				// A call of a member whose world's places capture labels enters the member's place, or returns to it.
 				if let captured = capturedParameters(of: callee), case var .closer(closer) = record {
 					let reads = Self.cycleArguments(of: captured, lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 }.map { argument in call.map { argumentPassingNilWhereNothingIsAvailable(argument, at: $0, inBodyOf: variant, parameters: twoWaysParameters(of:)) } ?? argument }

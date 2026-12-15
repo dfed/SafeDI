@@ -174,6 +174,12 @@ public enum ReservedName: Hashable, Sendable {
 	/// The name of the closure a function of a seam's builder loop takes in place of the payload bound under
 	/// `bindingName` where only some calls of the function bind the payload that payload is made from: each call makes it
 	/// from what it holds (`NodeRecords.SeamPayloadMaker`).
+	/// The name a function of a public mock's loop binds the wrapper that enters it again under, and that the calls beneath it
+	/// try first (`NodeRecords`' re-entries).
+	static func reentryName(ofLabel label: String) -> String {
+		"\(builderFunctionNamePrefix)\(label)_reenter".spelledAsJoinedIdentifier
+	}
+
 	static func seamPayloadMakerName(of bindingName: String) -> String {
 		"\(bindingName)_make".spelledAsJoinedIdentifier
 	}

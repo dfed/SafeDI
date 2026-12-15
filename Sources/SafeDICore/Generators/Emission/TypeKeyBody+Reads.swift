@@ -331,6 +331,7 @@ extension TypeKeyLayout {
 					// theirs reads, is no parameter of theirs (a seam's run struct bound between the loop's places).
 					variantCallSiteReads += record.cycleArguments.filter { reads[target].contains($0.argumentLabel) }.map { (label: $0.label, readsValue: $0.source != .nil) }
 					variantCallSiteReads += record.passedArguments.flatMap(\.value.reads).map { (label: $0.label, readsValue: $0.source != .nil) }
+					variantCallSiteReads += record.reentryReads.map { (label: $0.label, readsValue: true) }
 				}
 			case let .alias(record):
 				if let fulfillingProperty = record.fulfillingProperty {

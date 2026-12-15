@@ -85,7 +85,13 @@ extension BuiltPlaceRecord {
 extension ClosingPlaceRecord {
 	/// The reads the closing call makes: what it passes the cycle parameters, then the reads of its passed arguments.
 	var callSiteReads: [PlaceRead] {
-		passedArguments.isEmpty ? cycleArguments : cycleArguments + passedArguments.flatMap(\.value.reads)
+		(passedArguments.isEmpty ? cycleArguments : cycleArguments + passedArguments.flatMap(\.value.reads)) + reentryReads
+	}
+
+	/// ZZ throwaway: the re-entry a call tries first, read as a label.
+	var reentryReads: [PlaceRead] {
+		guard let name = wrapperValueTriedFirst, name.hasSuffix("_reenter") else { return [] }
+		return [PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: .optional(property.typeDescription)), source: .binding(label: name))]
 	}
 }
 
