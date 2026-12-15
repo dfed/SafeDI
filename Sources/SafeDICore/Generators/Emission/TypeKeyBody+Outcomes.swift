@@ -319,7 +319,11 @@ extension TypeKeyLayout {
 		var capturedBySendableCall = Array(repeatedly: Set<String>(), count: membersByClass.count)
 		var sendableCaptures = [(declaringClass: Int, name: String, label: String)]()
 		var sitesVisited = 0
-		var labelsHeldInLazilyInstantiated = Set<String>()
+		// The labels each class's calls hold in a `LazilyInstantiated`, directly or through the parameter of the class
+		// whose function they are nested in: a `@Sendable` call captures a class's parameter as that class's own calls hold
+		// it, so a `LazilyInstantiated` another class's calls hold for the same label takes no instance here.
+		var labelsHeldInLazilyInstantiated = Array(repeatedly: Set<String>(), count: membersByClass.count)
+		var classesHoldingParameter = Array(repeatedly: [String: [(owner: Int, label: String)]](), count: membersByClass.count)
 		var sendableSites = [(owner: Int, label: String, declaration: TypeDeclaration, name: String)]()
 		for owner in membersByClass.indices.dropFirst() {
 			// A function nested in another class's function captures that class's parameter (`.captured(.read)`), so a
@@ -340,8 +344,10 @@ extension TypeKeyLayout {
 					if let type = type(of: declaration, label: name)?.unwrapped, type.lazilyInstantiatedInstanceType != nil {
 						wrappersHeld[label, default: []].insert(type.asSource)
 						if type.propertyType == .lazilyInstantiated {
-							labelsHeldInLazilyInstantiated.insert(label)
+							labelsHeldInLazilyInstantiated[owner].insert(label)
 						}
+					} else if case let .read(declaringClass, parameter) = declaration {
+						classesHoldingParameter[declaringClass][parameter, default: []].append((owner, label))
 					}
 					sitesVisited += 1
 					if isSendableCall(statements(ofClass: site.owner)[site.index]) {
@@ -353,10 +359,23 @@ extension TypeKeyLayout {
 				}
 			}
 		}
+		// A class whose calls pass on the parameter of a class that holds the label in a `LazilyInstantiated` holds it
+		// too: each class and label joins once, and each call site that passes a parameter on is followed once.
+		var classesToFollow = labelsHeldInLazilyInstantiated.indices.flatMap { owner in
+			labelsHeldInLazilyInstantiated[owner].sorted().map { (owner: owner, label: $0) }
+		}
+		while let held = classesToFollow.popLast() {
+			for holder in classesHoldingParameter[held.owner][held.label, default: []] {
+				sitesVisited += 1
+				if labelsHeldInLazilyInstantiated[holder.owner].insert(holder.label).inserted {
+					classesToFollow.append(holder)
+				}
+			}
+		}
 		if !wrappersHeld.isEmpty {
 			GenerationWork.record(sitesVisited, by: .findingSendableCaptures)
 		}
-		for capture in sendableCaptures where labelsHeldInLazilyInstantiated.contains(capture.label) {
+		for capture in sendableCaptures where labelsHeldInLazilyInstantiated[capture.declaringClass].contains(capture.name) {
 			capturedBySendableCall[capture.declaringClass].insert(capture.name)
 		}
 		// A rename's or a text place's read resolves to the parameter of its own class or of the class that declares the
