@@ -325,6 +325,9 @@ extension TypeKeyLayout {
 		var labelsHeldInLazilyInstantiated = Array(repeatedly: Set<String>(), count: membersByClass.count)
 		var classesHoldingParameter = Array(repeatedly: [String: [(owner: Int, label: String)]](), count: membersByClass.count)
 		var sendableSites = [(owner: Int, label: String, declaration: TypeDeclaration, name: String)]()
+		// The calls that pass on a parameter of the class whose function they are in, for the check of a parameter taken as
+		// the instance for a `@Sendable` capture at the end.
+		var parameterSites = [(owner: Int, label: String, declaringClass: Int, parameter: String)]()
 		for owner in membersByClass.indices.dropFirst() {
 			// A function nested in another class's function captures that class's parameter (`.captured(.read)`), so a
 			// `@Sendable` call of it captures the parameter too.
@@ -348,6 +351,7 @@ extension TypeKeyLayout {
 						}
 					} else if case let .read(declaringClass, parameter) = declaration {
 						classesHoldingParameter[declaringClass][parameter, default: []].append((owner, label))
+						parameterSites.append((owner, label, declaringClass, parameter))
 					}
 					sitesVisited += 1
 					if isSendableCall(statements(ofClass: site.owner)[site.index]) {
@@ -401,6 +405,13 @@ extension TypeKeyLayout {
 								cycleParameterTypesReadAsText[owner][label] = cycleParameter.typeDescription
 							} else if !bodies[member].cycleParameterLabels.contains(label) {
 								labelsTypedAsDeclared[owner].insert(label)
+							}
+						} else if !readsInstancesThroughTakenWrappers {
+							// A mock's rename of a parameter of another class, as in a function nested in that class's, is filed
+							// under its own class as the line files it, so that class takes the wrapper its calls hold and the rename
+							// reads it as the mock's path key binds it: the same gap.
+							if let cycleParameter = bodies[membersByClass[owner][0]].cycleParameters.first(where: { $0.label == label }) {
+								cycleParameterTypesReadAsText[owner][label] = cycleParameter.typeDescription
 							}
 						} else {
 							labelsRead.insert(label, at: 0)
@@ -544,6 +555,12 @@ extension TypeKeyLayout {
 		}
 		for site in sendableSites {
 			guard type(of: site.declaration, label: site.name)?.unwrapped.propertyType != .lazilyInstantiated else { return false }
+		}
+		// A parameter taken as the instance of a `LazilyInstantiated` for a `@Sendable` capture is not handed on in a
+		// `SendableLazilyInstantiated`: a read of that wrapper is not answered by the `LazilyInstantiated` declaration whose
+		// instance it is, as 2.4.5 answers it `nil`, so the layout is refused, as the line refuses it.
+		for site in parameterSites where capturedBySendableCall[site.declaringClass].contains(site.parameter) {
+			guard parameterTypes[site.owner][site.label]?.unwrapped.propertyType != .sendableLazilyInstantiated else { return false }
 		}
 		return true
 	}
