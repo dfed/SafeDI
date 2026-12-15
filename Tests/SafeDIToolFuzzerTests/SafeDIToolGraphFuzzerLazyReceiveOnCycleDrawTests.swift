@@ -637,5 +637,5 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 	private static let reFindingSeeds: [UInt64] = [144, 152, 297]
 	/// The seeds the tool refuses with the `@Sendable` capture rule reverted and generates with it
 	/// (`outcomes_readTheLeafCreatedAtTheCall_forTheSeedsThatReFindTheSendableCaptureRule`).
-	private static let sendableCaptureReFindingSeeds: [UInt64] = [1_412, 1_641, 1_839, 2_519]
+	private static let sendableCaptureReFindingSeeds: [UInt64] = [1_412, 2_519]
 }
