@@ -128,7 +128,7 @@ enum GraphFuzzerMutualLoopMatesDraw {
 			func labels(of type: String, attribute: String) -> Set<String> {
 				Set(declarations.first { $0.type == type }?.members.filter { $0.attribute.hasPrefix(attribute) }.map(\.dependencyName) ?? [])
 			}
-			let pairBuilders: Set<String> = ["t3Builder", "t4Builder"]
+			let pairBuilders: Set = ["t3Builder", "t4Builder"]
 			return labels(of: "T3", attribute: "@Instantiated").isSuperset(of: ["t2Builder", "t8Builder"])
 				&& labels(of: "T2", attribute: "@Instantiated").union(labels(of: "T2", attribute: "@Received")) == pairBuilders
 				&& labels(of: "T8", attribute: "@Instantiated").union(labels(of: "T8", attribute: "@Received")) == pairBuilders
