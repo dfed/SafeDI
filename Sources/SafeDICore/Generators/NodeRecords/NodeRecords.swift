@@ -1005,6 +1005,7 @@ struct NodeRecords: Sendable {
 			isMadeSendable: Bool,
 			cycleParameters: [Property],
 			labelsTakenAsParameters: Set<String> = [],
+			labelsReadFromParameters: Set<String> = [],
 			rebindingCalls: [DeclarationID: ClosingPlaceRecord] = [:],
 			rebindingCallsTakingNoLevel: Set<DeclarationID> = [],
 			callCycleArguments: [PlaceRead],
@@ -1034,6 +1035,7 @@ struct NodeRecords: Sendable {
 				isMadeSendable: isMadeSendable,
 				cycleParameters: cycleParameters,
 				labelsTakenAsParameters: labelsTakenAsParameters,
+				labelsReadFromParameters: labelsReadFromParameters,
 				rebindingCalls: rebindingCalls,
 				rebindingCallsTakingNoLevel: rebindingCallsTakingNoLevel,
 				callCycleArguments: callCycleArguments,
@@ -4111,9 +4113,22 @@ struct NodeRecords: Sendable {
 			}
 		}
 
+		// The labels `declaration`'s type receives only if available, each in the form it receives (its optional unwrapped).
+		func formsReceivedOnlyIfAvailableByLabel(of declaration: DeclarationID) -> [String: TypeDescription] {
+			var receivedTypeByLabel = [String: TypeDescription]()
+			for dependency in world.scope(of: declaration).instantiable.dependencies where dependency.source == .received(onlyIfAvailable: true) {
+				receivedTypeByLabel[dependency.property.label] = dependency.property.typeDescription.unwrapped
+			}
+			return receivedTypeByLabel
+		}
 		func place(of variant: VariantID, body: (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>), path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: BuiltPlaceRecord?) {
 			let declaration = world.declaration(of: variant)
 			let entryParameters = entryParameters(of: variant)
+			// A member of a production cycle built two ways asks its function's parameters (`twoWaysParameters(of:)`) once, and
+			// only where its place needs them: it makes its mates again, or its type receives a label only if available.
+			let isProductionCycleMember = isBuiltTwoWays && cycleVariantIndex[Int(variant)] != nil && !world.isMockWorld
+			let formsReceivedOnlyIfAvailable = isProductionCycleMember ? formsReceivedOnlyIfAvailableByLabel(of: declaration) : [:]
+			let productionCycleMemberParameters = isProductionCycleMember && (!formsReceivedOnlyIfAvailable.isEmpty || makesMatesAgain(variant)) ? twoWaysParameters(of: variant) : nil
 			// A place's function is `@Sendable` where its wrapper is, or where a call beneath it that closes a cycle on it
 			// refers to it from a `@Sendable` function; such a function holds every reference its tree makes to the
 			// functions enclosing it, which must then be `@Sendable` too.
@@ -4170,7 +4185,14 @@ struct NodeRecords: Sendable {
 				cycleParameters: functionParameters,
 				// A variant of the per-type plan takes its parameters as the plan's function, where its loop's members are made
 				// again by the `_received` function that calls it (`receivedFunctionRebindingsByBody`).
-				labelsTakenAsParameters: (isBuiltTwoWays && cycleVariantIndex[Int(variant)] != nil && !world.isMockWorld && makesMatesAgain(variant) ? Set(twoWaysParameters(of: variant).map(\.property.label)) : []).union(undeclaredMateLabel(of: variant).map { [$0] } ?? []),
+				labelsTakenAsParameters: (productionCycleMemberParameters != nil && makesMatesAgain(variant) ? Set(productionCycleMemberParameters?.map(\.property.label) ?? []) : []).union(undeclaredMateLabel(of: variant).map { [$0] } ?? []),
+				// A member of a production cycle built two ways reads from its function's parameter each label it receives only if
+				// available that the function takes (`twoWaysParameters(of:)`), in the form it receives: each call passes the
+				// value it sees, `nil` where it sees none, where the facts' answers of the member's own calls alone would pass
+				// `nil` at every call (a `T1` the root builds before its `t3`, built again beneath a `T4` the root's later
+				// `t2Builder` makes, which 2.4.5 builds reading that `t3`). A mock's cycles keep their per-call answers
+				// (`labelsAnsweredApartPerCall(of:)`).
+				labelsReadFromParameters: Set(productionCycleMemberParameters?.lazy.filter { !$0.readsInstanceOfWrapper && formsReceivedOnlyIfAvailable[$0.property.label] == $0.property.typeDescription.unwrapped }.map(\.property.label) ?? []),
 				rebindingCalls: try rebindingCalls(of: variant),
 				rebindingCallsTakingNoLevel: parentByVariant[variant].flatMap { receivedFunctionsTakingNoLevelByBody[$0] } ?? [],
 				callCycleArguments: (isBuiltTwoWays
@@ -4757,6 +4779,7 @@ extension NodeRecords {
 			isMadeSendable: Bool,
 			cycleParameters: [Property],
 			labelsTakenAsParameters: Set<String>,
+			labelsReadFromParameters: Set<String> = [],
 			rebindingCalls: [DeclarationID: ClosingPlaceRecord] = [:],
 			rebindingCallsTakingNoLevel: Set<DeclarationID> = [],
 			callCycleArguments: [PlaceRead],
@@ -4855,7 +4878,7 @@ extension NodeRecords {
 					variant: variant,
 					in: world,
 					answers: onlyIfAvailableAnswers,
-					cycleParameterLabels: Set(cycleParameters.map(\.label)),
+					cycleParameterLabels: Set(cycleParameters.map(\.label)).union(labelsReadFromParameters),
 					lazilyInstantiatedInstanceProperties: instanceProperties,
 					typesDeclaredEscaping: escaping,
 					children: children,
