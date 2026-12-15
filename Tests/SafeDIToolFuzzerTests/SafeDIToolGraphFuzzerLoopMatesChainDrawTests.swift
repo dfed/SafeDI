@@ -178,7 +178,7 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	}
 
 	/// Where `Screen` receives `otherPanelBuilder` only if available and a chain declares every mate's label (seeds 27, 122
-	/// and 126: plain, erased and `Sendable` builders), `Screen`'s `_received` function hands on the `otherPanelBuilder`
+	/// and 2624: plain, erased and `Sendable` builders), `Screen`'s `_received` function hands on the `otherPanelBuilder`
 	/// `Screen`'s caller handed, made again only where that is `nil`. With that reverted, the line makes it again with the
 	/// `badge` `Screen` declares, so the `Panel` that `otherPanelBuilder` builds a lap below that `Screen` reads another
 	/// `Badge` than the top's, which release 2.4.5 hands it: three laps reach it.
@@ -330,8 +330,9 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	/// A seed the fix's absence gives another `Badge`, which only two laps reach.
 	private static let reFindingSeedsAtTwoLaps: [UInt64] = [2]
 
-	/// Seeds where `Screen` receives `otherPanelBuilder` only if available, whose `Badge` only three laps reach.
-	private static let reFindingSeedsAtThreeLaps: [UInt64] = [27, 122, 126]
+	/// Seeds where `Screen` receives `otherPanelBuilder` only if available, whose `Badge` only three laps reach (not 126,
+	/// whose `Row` builds its own `badge` and so meets seed 35's open cause first).
+	private static let reFindingSeedsAtThreeLaps: [UInt64] = [27, 122, 2_624]
 
 	/// Roots and a seam where `Row` declares the top's `badge` again on a chain that declares every mate's label, which read the top's
 	/// `Badge` beneath `Row`'s `Child` without the hand-on and the placement (`outcomes_pass_forTheSeedsThatReFindTheRedeclaredLabel`).

@@ -3174,7 +3174,7 @@ struct NodeRecords: Sendable {
 				// A mate the body's type receives only if available, which the body's function takes in its optional form, is
 				// handed on the same way where the mate's function takes the wrapper itself: the rebinding tries first what the
 				// body's caller handed, and makes the mate again only where it handed `nil`, where no declaration of the label is
-				// above the body (loop mates chain draw seeds 27, 122 and 126, whose `Screen` receives `otherPanelBuilder` only if
+				// above the body (loop mates chain draw seeds 27, 122 and 2624, whose `Screen` receives `otherPanelBuilder` only if
 				// available: made again, the `Panel` it builds a lap below reads that `Screen`'s `badge`, where 2.4.5's reads the
 				// root's). Read in the same pass over the body's own dependencies.
 				let (matesHandedOn, matesTriedFirst, labelsBodyDeclares): (Set<Property>, Set<Property>, Set<String>) = {
