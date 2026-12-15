@@ -69,6 +69,17 @@ import Testing
 ///   without it, where 2.4.5 generates it (the generated family's two-optional-none-T4 graphs), a defect of its own.
 /// - Nested cycles: `loopBeside` puts a second loop beneath the mock root; a cycle nested inside the pair's own loop is
 ///   a ring, the first cell above.
+/// - Spellings of the mate's type (a typealias, a nested or generic type, `any P`, another module's): the rule finds a
+///   member's mate by its declaration and label (`undeclaredMateLabel(of:makingAgain:)`, NodeRecords.swift), never by
+///   how its type is spelled, so a spelling changes no choice the fix makes.
+/// - An only-if-available owner (`@Instantiated(onlyIfAvailable: true) let t8Builder: Instantiator<T8>?` on `T3`),
+///   received by `T4` only if available or, as a required receive of that optional declaration, required: in both the
+///   fix hands `T2`'s function the caller's `t8Builder` as a parameter, as 2.4.5 does, checked by hand on the two
+///   one-module graphs with the r157 fix's tool.
+/// - A type's own property against the tree's: a member that declares the mate itself lacks no mate, so the rule leaves it
+///   alone; `T3` declares `t2Builder` and `t8Builder` itself in every graph.
+/// - Module boundaries inside the loop: its types name each other, so they cannot be split across modules; only the root
+///   `Host` crosses the boundary (`loopInFeatureModule`).
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerMutualLoopMatesOracle`).
@@ -110,9 +121,18 @@ enum GraphFuzzerMutualLoopMatesDraw {
 			"M\(seed)_"
 		}
 
-		/// Whether this is the shape of the fix: every graph of the draw is a mutual pair read through the deep override.
+		/// Whether this is the shape of the fix, read from the declarations the draw spells: `T3` builds `T2` and `T8`, each of
+		/// which builds `T3` and `T4` and lacks the other's builder, and `T4` receives both, a mutual pair of loop members.
 		var isTheFixShape: Bool {
-			true
+			let declarations = GraphFuzzerMutualLoopMatesDraw.loopDeclarations(of: self)
+			func labels(of type: String, attribute: String) -> Set<String> {
+				Set(declarations.first { $0.type == type }?.members.filter { $0.attribute.hasPrefix(attribute) }.map(\.dependencyName) ?? [])
+			}
+			let pairBuilders: Set<String> = ["t3Builder", "t4Builder"]
+			return labels(of: "T3", attribute: "@Instantiated").isSuperset(of: ["t2Builder", "t8Builder"])
+				&& labels(of: "T2", attribute: "@Instantiated").union(labels(of: "T2", attribute: "@Received")) == pairBuilders
+				&& labels(of: "T8", attribute: "@Instantiated").union(labels(of: "T8", attribute: "@Received")) == pairBuilders
+				&& labels(of: "T4", attribute: "@Received") == ["t2Builder", "t8Builder"]
 		}
 
 		/// The label `T4` receives `t8Builder` under.
@@ -149,8 +169,8 @@ enum GraphFuzzerMutualLoopMatesDraw {
 		)
 	}
 
-	/// The modules of `draw`: `Feature`, and `App`, which depends on it, each in a package of its own.
-	static func modules(of draw: Draw) -> [ModuleFixture] {
+	/// The loop's declarations of `draw`, in the draw's property order and before `declarationsReversed` applies.
+	private static func loopDeclarations(of draw: Draw) -> [(type: String, members: [Member], macro: String)] {
 		let prefix = draw.typePrefix
 		let t8Type = draw.mateErased ? "ErasedInstantiator<(), \(prefix)T8>" : "Instantiator<\(prefix)T8>"
 		let t8Attribute = draw.mateErased ? "@Instantiated(fulfilledByType: \"\(prefix)T8\")" : "@Instantiated"
@@ -168,28 +188,36 @@ enum GraphFuzzerMutualLoopMatesDraw {
 		func ordered(_ members: [Member]) -> [Member] {
 			draw.membersReversed ? members.reversed() : members
 		}
-		var loop = [
-			declaration(of: "T2", prefix: prefix, members: ordered([builder("T3"), builder("T4")])),
-			declaration(of: "T3", prefix: prefix, members: ordered([builder("T2"), Member(attribute: t8Attribute, label: "t8Builder", type: t8Type)] + (draw.loopBeside ? [builder("U"), builder("V")] : [])), macro: "@Instantiable(generateMock: true)"),
-			declaration(of: "T8", prefix: prefix, members: [builder("T4"), builder("T3")]),
-			declaration(of: "T4", prefix: prefix, members: [Member(attribute: "@Received", label: "t2Builder", type: "Instantiator<\(prefix)T2>"), t4MateReceive], macro: draw.alsoMocksT4 ? "@Instantiable(generateMock: true)" : "@Instantiable"),
+		var declarations = [
+			(type: "T2", members: ordered([builder("T3"), builder("T4")]), macro: "@Instantiable"),
+			(type: "T3", members: ordered([builder("T2"), Member(attribute: t8Attribute, label: "t8Builder", type: t8Type)] + (draw.loopBeside ? [builder("U"), builder("V")] : [])), macro: "@Instantiable(generateMock: true)"),
+			(type: "T8", members: [builder("T4"), builder("T3")], macro: "@Instantiable"),
+			(type: "T4", members: [Member(attribute: "@Received", label: "t2Builder", type: "Instantiator<\(prefix)T2>"), t4MateReceive], macro: draw.alsoMocksT4 ? "@Instantiable(generateMock: true)" : "@Instantiable"),
 		]
 		if draw.loopBeside {
-			loop += [
-				declaration(of: "U", prefix: prefix, members: [builder("V"), builder("Side")]),
-				declaration(of: "V", prefix: prefix, members: [builder("U"), builder("Side")]),
-				declaration(of: "Side", prefix: prefix, members: [Member(attribute: "@Received", label: "uBuilder", type: "Instantiator<\(prefix)U>"), Member(attribute: "@Received", label: "vBuilder", type: "Instantiator<\(prefix)V>")]),
+			declarations += [
+				(type: "U", members: [builder("V"), builder("Side")], macro: "@Instantiable"),
+				(type: "V", members: [builder("U"), builder("Side")], macro: "@Instantiable"),
+				(type: "Side", members: [Member(attribute: "@Received", label: "uBuilder", type: "Instantiator<\(prefix)U>"), Member(attribute: "@Received", label: "vBuilder", type: "Instantiator<\(prefix)V>")], macro: "@Instantiable"),
 			]
 		}
+		return declarations
+	}
+
+	/// The modules of `draw`: `Feature`, and `App`, which depends on it, each in a package of its own.
+	static func modules(of draw: Draw) -> [ModuleFixture] {
+		let prefix = draw.typePrefix
+		var loop = loopDeclarations(of: draw).map { declaration(of: $0.type, prefix: prefix, members: $0.members, macro: $0.macro) }
 		if draw.declarationsReversed {
 			loop.reverse()
 		}
-		let host = declaration(of: "Host", prefix: prefix, members: [builder("T3")], macro: "@Instantiable(isRoot: true)")
+		let host = declaration(of: "Host", prefix: prefix, members: [Member(attribute: "@Instantiated", label: "t3Builder", type: "Instantiator<\(prefix)T3>")], macro: "@Instantiable(isRoot: true)")
 		let marking = "public protocol \(prefix)Marking: AnyObject {}\n"
 		let feature = "import SafeDI\n\n" + marking + (draw.loopInFeatureModule ? "\n" + loop.joined(separator: "\n") : "")
 		// `Host` builds the loop across the module boundary. Beside the loop in one module, a production root leaves `T2`'s
-		// mock configuration without a `t3Builder` field (seen on the fix's head), so the probe's override would be spelled
-		// otherwise there: `Host` is declared only where the loop is in `Feature`.
+		// mock configuration without a `t3Builder` field, on the fix's head as in 2.4.5 (whose `T2`, `T3` and `T8`
+		// configurations there hold the same fields), so the probe's override would be spelled otherwise there: `Host` is
+		// declared only where the loop is in `Feature`.
 		let app = "import Feature\nimport SafeDI\n\n" + (draw.loopInFeatureModule ? host : loop.joined(separator: "\n"))
 		return [
 			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": feature]),
@@ -236,6 +264,14 @@ enum GraphFuzzerMutualLoopMatesDraw {
 		let attribute: String
 		let label: String
 		let type: String
+
+		/// The label of the dependency the member names: the label a rename fulfills it from, else its own.
+		var dependencyName: String {
+			guard let range = attribute.range(of: "fulfilledByDependencyNamed: \"") else {
+				return label
+			}
+			return String(attribute[range.upperBound...].prefix { $0 != "\"" })
+		}
 	}
 
 	private static func declaration(of type: String, prefix: String, members: [Member], macro: String = "@Instantiable") -> String {

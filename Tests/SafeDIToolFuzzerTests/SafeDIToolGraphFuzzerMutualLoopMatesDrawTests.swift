@@ -825,7 +825,7 @@ struct SafeDIToolGraphFuzzerMutualLoopMatesDrawTests {
 	// MARK: Private
 
 	private static let floorSeedCount: UInt64 = 60
-	/// Half of the 60 of the 60 the tool accepts today.
+	/// Half of the 60 floor seeds, all of which the tool accepts today.
 	private static let acceptedSeedFloor = 30
 	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins").
 	private static let judgedSeedFloor = 10
