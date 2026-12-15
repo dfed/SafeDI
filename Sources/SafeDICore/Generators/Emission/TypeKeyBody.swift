@@ -99,7 +99,7 @@ enum TypeKeyBody {
 		switch (result, given) {
 		case let (.success(statements), _):
 			return statements
-		case var (.failure(.readResolvesOtherwise), nested?), var (.failure(.valuePathResolvesOtherwise), nested?):
+		case var (.failure(.readResolvesOtherwise), nested?):
 			nested.nestsEveryFunctionAsThePathKeyDoes = true
 			GenerationWork.record(1, by: .layingOutRootBodyNested)
 			guard case let .success(statements) = layOut(rootBody, in: &nested, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, nestsFunctionsWhereNoLoopIs: true, hoisting: hoisting, indentation: indentation) else { return zzTraceNil(#fileID, #line) }

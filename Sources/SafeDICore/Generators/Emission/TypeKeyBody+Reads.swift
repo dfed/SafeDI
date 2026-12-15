@@ -54,6 +54,7 @@ extension TypeKeyLayout {
 				for (label, argument) in cycleArgumentsByCloser[CallSite(owner: body, index: index)] ?? [:]
 					where argument.source == .nil && bodies[target].cycleParameterLabels.contains(label)
 				{
+					zzLog("nilcloser body \(body) index \(index) target \(target) label \(label) closedOn \(String(describing: { if case let .closer(r, _) = bodies[body].statements[index] { return r.closedOnFunctionName } else { return "" } }())) bodyProperty \(String(describing: bodies[body].record?.property.label))")
 					labelsPassedNilByCall[[body, index], default: []].insert(label)
 				}
 			}

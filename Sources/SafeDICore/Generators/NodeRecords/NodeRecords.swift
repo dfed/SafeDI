@@ -2056,6 +2056,11 @@ struct NodeRecords: Sendable {
 			twinsLabelsAnsweredApartBetweenByVariant[variant] = labelsAnsweredApart
 			return labels
 		}
+		// THROWAWAY r157: a mate a public mock's root promotes reads `mock()`'s wrapper first wherever it is made again.
+		func isPromotedByPublicMock(_ member: DeclarationID) -> Bool {
+			guard let publicMock = world.mockRootNames.publicMock, let property = world.property(of: member) else { return false }
+			return publicMock.promotedProperties.contains(property)
+		}
 		func cycleParameters(of variant: VariantID) -> [TypeFactsParameter] {
 			if let parameters = cycleParametersByVariant[Int(variant)] {
 				return parameters
@@ -2077,9 +2082,9 @@ struct NodeRecords: Sendable {
 			var parameters = cycleParametersByVariant[Int(variant)] ?? []
 			if world.isMockWorld, mockLoopLevels.takingLevel.contains(world.declaration(of: variant)) {
 				let declaration = world.declaration(of: variant)
-				let declared = Set(Self.labelsDeclared(by: declaration, in: world))
-				for (member, property) in zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)) where member != declaration && !declared.contains(property.label) && !parameters.contains(where: { $0.property.label == property.label }) {
-					parameters.append(TypeFactsParameter(property: property, readsInstanceOfWrapper: false))
+				let declared = Set(world.scope(of: declaration).instantiable.dependencies.map(\.property.label))
+				for (member, property) in zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)) where member != declaration && !declared.contains(property.label) && !parameters.contains(where: { $0.property.label == property.label }) && !isPromotedByPublicMock(member) {
+					parameters.append(TypeFactsParameter(property: property.asUnwrappedProperty, readsInstanceOfWrapper: false))
 				}
 				cycleParametersByVariant[Int(variant)] = parameters
 			}
@@ -2187,7 +2192,7 @@ struct NodeRecords: Sendable {
 			// takes no mate as a parameter, where the walk wraps it in a `_received` function at each level that makes them again.
 			if world.isMockWorld, mockLoopLevels.takingLevel.contains(world.declaration(of: variant)) {
 				// THROWAWAY r157: a mate whose label the member's type does not declare is taken from the caller, as 2.4.5 hands it.
-				let labelsMemberDeclares = Set(Self.labelsDeclared(by: world.declaration(of: variant), in: world))
+				let labelsMemberDeclares = Set(world.scope(of: world.declaration(of: variant)).instantiable.dependencies.map(\.property.label))
 				let mates = Set(world.madeAgainProperties(of: variant).map(\.label)).filter { labelsMemberDeclares.contains($0) }
 				parameters.removeAll { mates.contains($0.property.label) }
 				zzLog("taking variant \(variant) declaration \(world.declaration(of: variant)) madeAgain \(Array(world.madeAgain(of: variant))) labels \(world.madeAgainProperties(of: variant).map(\.label)) declares \(labelsMemberDeclares) params \(parameters.map(\.property.label))")
@@ -2538,7 +2543,7 @@ struct NodeRecords: Sendable {
 			guard world.isMockWorld, cycleVariantIndex[Int(variant)] == nil, variant != world.rootVariant else { return false }
 			let declaration = world.declaration(of: variant)
 			guard mockLoopLevels.takingLevel.contains(declaration) else { return false }
-			let declared = Set(Self.labelsDeclared(by: declaration, in: world))
+			let declared = Set(world.scope(of: declaration).instantiable.dependencies.map(\.property.label))
 			return zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)).contains { member, property in member != declaration && !declared.contains(property.label) }
 		}
 		func makesMatesAgainOutsideTheCycle(_ variant: VariantID) -> Bool {
@@ -3218,7 +3223,7 @@ struct NodeRecords: Sendable {
 						cycleVariantIndex[Int(placed)] == nil ? cycleVariantsByConcreteType[world.scope(of: declaration).instantiable.concreteInstantiable]?.first : nil
 					}.map { !mockLoopLevels.takingLevel.contains(world.declaration(of: $0)) } ?? false
 					// THROWAUAY r157: a member taking its level makes again in its `_received` function the mates its type does not declare.
-					let undeclaredMates = takesLevel && !callsFunctionTakingMates ? call.madeAgain.filter { mate in mate.member != declaration && !Self.labelsDeclared(by: declaration, in: world).contains(mate.rebound.label) } : []
+					let undeclaredMates = takesLevel && !callsFunctionTakingMates ? call.madeAgain.filter { mate in mate.member != declaration && !world.scope(of: declaration).instantiable.dependencies.map(\.property.label).contains(mate.rebound.label) && !isPromotedByPublicMock(mate.member) } : []
 					let madeAgain = (takesLevel && !callsFunctionTakingMates ? undeclaredMates : call.madeAgain).filter { !matesHandedOn.contains($0.rebound) }
 					// A mate the body wraps through no `_received` function of its own, which the root's body wraps through one,
 					// is made again through the root's: its own function can take its own wrapper as a parameter, which a
@@ -4021,7 +4026,7 @@ struct NodeRecords: Sendable {
 			let takesUndeclaredMates = world.isMockWorld && !isBuiltTwoWays && mockLoopLevels.takingLevel.contains(declaration) && cycleParameters(of: variant).contains { parameter in
 				!Self.labelsDeclared(by: declaration, in: world).contains(parameter.property.label) && world.madeAgainProperties(of: variant).contains { $0.label == parameter.property.label }
 			}
-			zzLog("place variant \(variant) declaration \(declaration) cycleIndex \(String(describing: cycleVariantIndex[Int(variant)])) entry \(entryParameters.map(\.property.label)) twoWaysP \(twoWaysParameters(of: variant).map(\.property.label)) undeclaredFn \(takesUndeclaredMatesFromCallers(variant)) byIndex \(laysOutFamiliesByIndex) taking \(mockLoopLevels.takingLevel.contains(declaration)) twoWays \(isBuiltTwoWays) cycleParameters \(cycleParameters(of: variant).map(\.property.label)) closedOn \(body.closedOn.contains(variant)) undeclared \(takesUndeclaredMates)")
+			zzLog("place variant \(variant) declaration \(declaration) cycleIndex \(String(describing: cycleVariantIndex[Int(variant)])) entry \(entryParameters.map(\.property.label)) undeclaredFn \(takesUndeclaredMatesFromCallers(variant)) byIndex \(laysOutFamiliesByIndex) taking \(mockLoopLevels.takingLevel.contains(declaration)) twoWays \(isBuiltTwoWays) cycleParameters \(cycleParameters(of: variant).map(\.property.label)) closedOn \(body.closedOn.contains(variant)) undeclared \(takesUndeclaredMates)")
 			let takesParametersWithoutCycle = world.isMockWorld && !isBuiltTwoWays && !cycleParameters(of: variant).isEmpty && (world.cycleFacts == nil || variantsTakingLabelsSeenApartBesideCycles.contains(variant) && !body.closedOn.contains(variant)) || takesUndeclaredMates
 			var callArguments = !isBuiltTwoWays && (body.closedOn.contains(variant) || takesParametersWithoutCycle) ? cycleArguments(of: variant, holding: instancePropertiesAtCall[Int(variant)], at: .firstCall(of: variant), inBodyOf: walkParent.isEmpty ? -1 : walkParent[Int(variant)]) : []
 			// A place that builds the label it reads is passed `nil` for it, as the walk passes a read beneath a declaration still
@@ -4067,7 +4072,7 @@ struct NodeRecords: Sendable {
 				cycleParameters: functionParameters,
 				// A variant of the per-type plan takes its parameters as the plan's function, where its loop's members are made
 				// again by the `_received` function that calls it (`receivedFunctionRebindingsByBody`).
-				labelsTakenAsParameters: (isBuiltTwoWays && cycleVariantIndex[Int(variant)] != nil && !world.isMockWorld && makesMatesAgain(variant) ? Set(twoWaysParameters(of: variant).map(\.property.label)) : []).union(world.isMockWorld && mockLoopLevels.takingLevel.contains(declaration) ? Set(cycleParameters(of: variant).map(\.property.label)).intersection(world.madeAgainProperties(of: variant).map(\.label)).subtracting(Self.labelsDeclared(by: declaration, in: world)) : []),
+				labelsTakenAsParameters: (isBuiltTwoWays && cycleVariantIndex[Int(variant)] != nil && !world.isMockWorld && makesMatesAgain(variant) ? Set(twoWaysParameters(of: variant).map(\.property.label)) : []).union(world.isMockWorld && mockLoopLevels.takingLevel.contains(declaration) ? Set(cycleParameters(of: variant).map(\.property.label)).intersection(world.madeAgainProperties(of: variant).map(\.label)).subtracting(world.scope(of: declaration).instantiable.dependencies.map(\.property.label)) : []),
 				rebindingCalls: try rebindingCalls(of: variant),
 				rebindingCallsTakingNoLevel: parentByVariant[variant].flatMap { receivedFunctionsTakingNoLevelByBody[$0] } ?? [],
 				callCycleArguments: (isBuiltTwoWays

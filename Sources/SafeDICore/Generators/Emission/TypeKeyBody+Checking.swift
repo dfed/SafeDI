@@ -391,7 +391,7 @@ extension TypeKeyLayout {
 				guard passesOwnParameter(declaration, inBody: body, of: place)
 					|| (callingFunction(ofClass: owner) != nil || callingFunction(ofClass: callee) != nil)
 					&& actual == normalized(closerValue(of: label, closing: (body: body, index: index), onPlace: place))
-				else { return zzTraceFalse(#fileID, #line) }
+				else { zzLog("handOn label \(label) body \(body) index \(index) place \(place) owner \(owner) callee \(callee) actual \(actual) placeCycleParameters \(bodies[place].cycleParameterLabels) declaration \(declaration)"); return zzTraceFalse(#fileID, #line) }
 			}
 		}
 		return true
