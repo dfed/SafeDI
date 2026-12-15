@@ -3206,7 +3206,7 @@ struct NodeRecords: Sendable {
 					// type declares on a chain down to the body: a chain beneath another declaration of it makes that
 					// declaration's mates again, which the root's function would not (`rootReceivedFunctionNames(of:madeAgainIn:)`).
 					var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: (makesMatesThroughRootFunctions ? try rootReceivedFunctionNames(of: madeAgain, madeAgainIn: parent) : [:]).merging(receivedFunctionNames[parent] ?? [:]) { $1 }, in: world)
-					if !world.isMockWorld || ProcessInfo.processInfo.environment["ZZ_LAP3_MOCKS"] != nil {
+					if ProcessInfo.processInfo.environment["ZZ_LAP3_PRODUCTION_ONLY"] == nil || !world.isMockWorld {
 						for index in rebindings.indices where ProcessInfo.processInfo.environment["ZZ_LAP3_OFF"] == nil && rebindings[index].rebindsRenameAs == nil && !rebindings[index].property.typeDescription.isOptional && matesTriedFirst.contains(rebindings[index].property.label) && mateParametersOfBody.contains(Property(label: rebindings[index].property.label, typeDescription: .optional(rebindings[index].property.typeDescription))) {
 							rebindings[index].wrapperValueTriedFirst = rebindings[index].property.label
 						}
