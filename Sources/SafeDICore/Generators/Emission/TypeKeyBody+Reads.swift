@@ -1,3 +1,4 @@
+import Foundation
 // Distributed under the MIT License
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -105,7 +106,10 @@ extension TypeKeyLayout {
 	/// which is on no cycle, so every call of the variant sees that one declaration. Its function captures such a statement
 	/// where it is declared after it (`variantsCaptureTheRootStatementsTheyRead`).
 	func variantsReadOnlyTheirCycleParameters() -> Bool {
-		variantBodies.allSatisfy { variant in
+		if ProcessInfo.processInfo.environment["ZZ_SNP"] != nil {
+			for b in bodies.indices { print("ZZB \(b) parent=\(bodies[b].parent)@\(bodies[b].position) edges=\(bodies[b].edges.map { "\($0.parent)@\($0.position)" }) rec=\(bodies[b].record?.property.label ?? "-") variant=\(variantBodies.contains(b)) cyc=\(bodies[b].cycleParameters.map(\.label)) reads=\(escapingReads[b].map { "\($0.key)=\($0.value)" }.sorted())") }
+		}
+		return variantBodies.allSatisfy { variant in
 			escapingReads[variant].values.allSatisfy { value in
 				if case let .statement(body, _) = value {
 					body == 0

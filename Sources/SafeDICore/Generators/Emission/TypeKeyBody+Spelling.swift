@@ -1,3 +1,4 @@
+import Foundation
 // Distributed under the MIT License
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -904,6 +905,7 @@ extension TypeKeyLayout {
 		let namesRead = namesRead(byStatementAt: index, inClass: owner)
 		for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed {
 			let name = namesRead[label] ?? label
+			if ProcessInfo.processInfo.environment["ZZ_SNP"] != nil { print("ZZS callee=\(callee) owner=\(owner)@\(index) label=\(label) name=\(name) type=\(String(describing: parameterTypes[callee][label])) lookUp=\(typeLookUp(name, inClass: owner, before: index))") }
 			guard let parameterType = parameterTypes[callee][label],
 			      let value = passedNil.contains(label) ? "nil" : spelledArgument(name, passing: typeLookUp(name, inClass: owner, before: index), to: parameterType)
 			else { return nil }

@@ -1,3 +1,4 @@
+import Foundation
 // Distributed under the MIT License
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -2496,6 +2497,19 @@ struct NodeRecords: Sendable {
 				for variant in 0..<Int32(world.variantCount) where !callsInto[Int(variant)].isEmpty && !edgeBindingParametersByVariant[Int(variant)].isEmpty {
 					let boundByCalls = callsInto[Int(variant)].map { Set(edgeBindings(of: $0.entry, inBodyOf: $0.caller).map(\.bindingName)) }
 					var keptBindingReads = Set<String>()
+					// ZZ throwaway: what the body's other places read of the payloads: bindings on edges to children on no cycle, and
+					// hole sites among the children, which read the struct of their route's last member.
+					let variantProperty = world.property(of: world.declaration(of: variant))
+					for child in world.edges(from: world.declaration(of: variant)) {
+						guard let childProperty = world.property(of: child) else { continue }
+						for binding in seamHoles!.valuesBindings(onEdgeFrom: variantProperty, to: childProperty) {
+							keptBindingReads.formUnion(binding.reads(readingInstancesOf: []).map(\.label))
+						}
+						let path = Self.pathFacts(of: child, in: world, heldInstanceProperties: heldInstanceProperties).path
+						if seamHoles!.site(at: path) != nil, let member = seamHoles!.routeMembers(at: path).last ?? nil {
+							keptBindingReads.insert(member.bindingName)
+						}
+					}
 					for entry in entries[Int(variant)] where Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) != nil {
 						let bindings = edgeBindings(of: entry, inBodyOf: variant)
 						GenerationWork.record(bindings.count * boundByCalls.count, by: .foldingEdgeBindingParameters)
@@ -2562,6 +2576,15 @@ struct NodeRecords: Sendable {
 				// (`makesFromBinding(_:at:inBodyOf:)`) binds it. Each variant takes each label at most
 				// once, and a variant that takes a new one has its callers' edges looked at again, so the fold costs the calls
 				// times the labels.
+				// ZZ throwaway: a variant that makes a maker's closure from a payload it holds takes that payload.
+				for caller in 0..<Int32(world.variantCount) where !payloadMakers.isEmpty {
+					for entry in entries[Int(caller)] {
+						guard let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) else { continue }
+						for maker in payloadMakersTaken(by: cycleVariants[index]) where makesFromBinding(maker, at: entry, inBodyOf: caller) == false && !edgeBindings(of: entry, inBodyOf: caller).contains(where: { $0.bindingName == maker.binding.bindingName }) && !edgeBindingParametersByVariant[Int(caller)].contains(where: { $0.property.label == maker.binding.bindingName }) {
+							edgeBindingParametersByVariant[Int(caller)].append(TypeFactsParameter(property: Property(label: maker.binding.bindingName, typeDescription: maker.binding.boundType), readsInstanceOfWrapper: false))
+						}
+					}
+				}
 				var callingEntries = [[(caller: VariantID, entry: BodyEntry)]](repeating: [], count: world.variantCount)
 				for body in 0..<Int32(world.variantCount) where cycleVariantIndex[Int(body)] != nil {
 					for entry in entries[Int(body)] {
@@ -2608,6 +2631,17 @@ struct NodeRecords: Sendable {
 			}
 		}
 		foldEdgeBindingParameters()
+		if ProcessInfo.processInfo.environment["ZZ_SNP"] != nil {
+			print("ZZN twoWays=\(isBuiltTwoWays) binds=\(bindsHolesPayloads) mock=\(world.isMockWorld) variants=\(world.variantCount)")
+			for v in 0..<Int32(world.variantCount) {
+				let d = world.declaration(of: v)
+				let calls = entries[Int(v)].compactMap { e -> String? in
+					guard let i = Self.calledVariant(of: e, cycleVariantIndex: cycleVariantIndex) else { return nil }
+					return "->\(cycleVariants[i])[\(edgeBindings(of: e, inBodyOf: v).map { "\($0.bindingName)=\($0.memberCall.parentName)" }.joined(separator: ","))]"
+				}
+				print("ZZN v\(v) \(world.property(of: d)?.label ?? "root") cyc=\(cycleVariantIndex[Int(v)] != nil) params=\(edgeBindingParametersByVariant.isEmpty ? [] : edgeBindingParametersByVariant[Int(v)].map(\.property.label)) makers=\(payloadMakersByVariant.isEmpty ? [] : payloadMakersByVariant[Int(v)].map(\.name)) calls=\(calls)")
+			}
+		}
 		// A place outside the cycle of a world laid out by index because a cycle is opened in both families, whose type no
 		// member shares, is one function for every place of its variant, where today's tree writes one in each body that
 		// builds it. Where it makes a mate of its loop of builders again, the one function would read the mate's `_received`

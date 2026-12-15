@@ -512,7 +512,7 @@ extension NodeRecords {
 	/// other node binds nothing, so the first path the world reaches it by is read, and no other is walked. Where `parent`
 	/// is given, the path reaches `declaration` from it: a member of a loop of builders binds its payloads before its loop
 	/// in each parent's body (`seamLoopPayloads`).
-	private static func pathFacts(
+	static func pathFacts(
 		of declaration: DeclarationID,
 		under parent: DeclarationID? = nil,
 		in world: some NodeRecordSources,
