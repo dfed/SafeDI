@@ -1382,6 +1382,9 @@ extension NodeRecords {
 			// A mate the body wraps through no `_received` function of its own is made again by its own function.
 			let name = names[member] ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)
 			var rebinding = rebindingRecord(of: member, property: property, closedOnFunctionName: name, cycleArguments: [], in: world)
+			// A rename's rebinding is never given what the body's caller handed to try first (`wrapperValueTriedFirst`), as
+			// a mate the body receives only if available is in `wrapMatesMadeAgainThroughReceivedFunctions`: a deliberate gap,
+			// stated at both sites, since no graph of the loop mates draws or their sets receives a renamed mate only if available.
 			rebinding.rebindsRenameAs = rebound.label == property.label ? nil : rebound
 			rebindings.append(rebinding)
 		}
