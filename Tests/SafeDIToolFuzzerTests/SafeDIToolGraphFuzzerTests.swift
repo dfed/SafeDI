@@ -7524,7 +7524,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one compile and one link.
 	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x8B0AC4AF81AFE209
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0xFFECA4163A5E31B5
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -7534,7 +7534,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xB2B3275A5EA4EF39
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0x39FF125EC8DD02F1
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
@@ -7748,12 +7748,19 @@ struct SafeDIToolGraphFuzzerTests {
 		/// The seeds whose value graphs' probes traverse more wrappers than `DifferentialValueLimits()` allows, each listed
 		/// by name so that only its graphs get `DifferentialValueLimits.isolatedFuzzerGraph`'s budget.
 		var seedsTraversingPastTheBatchBudget = Set<UInt64>()
+		/// The seeds whose value graphs' probes meet the instantiators of a root's loops of builders at every lap, so that
+		/// describing each meeting anew spends even 100,000 traversals, each listed by name so that only its graphs are
+		/// compared with `DifferentialValueLimits.numberedInstantiatorsFuzzerGraph`, which describes each instantiator once
+		/// and compares more strictly than the batch.
+		var seedsComparedWithNumberedInstantiators = Set<UInt64>()
 
-		/// The seeds whose value graphs the value oracle compares each on its own, with
-		/// `DifferentialValueLimits.isolatedFuzzerGraph`: those whose value-oracle fixture is known not to compile, and
-		/// `seedsTraversingPastTheBatchBudget`.
-		var isolatedValueGraphSeeds: Set<UInt64> {
-			SafeDIToolGraphFuzzerTests.isolatedValueOracleSeeds(of: knownIssues).union(seedsTraversingPastTheBatchBudget)
+		/// The seeds whose value graphs the value oracle compares each on its own, with their limits:
+		/// `DifferentialValueLimits.isolatedFuzzerGraph` for those whose value-oracle fixture is known not to compile and
+		/// `seedsTraversingPastTheBatchBudget`, and `numberedInstantiatorsFuzzerGraph` for
+		/// `seedsComparedWithNumberedInstantiators`.
+		var isolatedValueGraphSeeds: [UInt64: DifferentialValueLimits] {
+			Dictionary(uniqueKeysWithValues: SafeDIToolGraphFuzzerTests.isolatedValueOracleSeeds(of: knownIssues).union(seedsTraversingPastTheBatchBudget).map { ($0, DifferentialValueLimits.isolatedFuzzerGraph) })
+				.merging(seedsComparedWithNumberedInstantiators.map { ($0, DifferentialValueLimits.numberedInstantiatorsFuzzerGraph) }) { isolated, _ in isolated }
 		}
 	}
 
@@ -7774,7 +7781,13 @@ struct SafeDIToolGraphFuzzerTests {
 		errorMarkers: [GraphFuzzerOracle.guardedMockParameterErrorMarker],
 		errorGraphCounts: corpusErrorGraphCounts,
 		valueOracleCounts: corpusValueOracleCounts,
+		seedsComparedWithNumberedInstantiators: corpusSeedsComparedWithNumberedInstantiators,
 	)
+
+	/// Seeds whose root's mock meets the instantiators of its loops of builders at every lap: described anew at each
+	/// meeting, 1677 spends 100,000 traversals in 407 s and 2675 grows past 8 GB, and numbered (each instantiator
+	/// described once) both are compared in about 30 s.
+	static let corpusSeedsComparedWithNumberedInstantiators: Set<UInt64> = [1_677, 2_675]
 
 	/// How many of the corpus's graphs the tool rejects with the error of a hand-written mock's parameter whose
 	/// dependency an inactive `#if` clause declares (`GraphFuzzerOracle.guardedMockParameterErrorMarker`): every graph
@@ -7786,10 +7799,10 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// What the base corpus's value oracle compares and skips over the whole corpus (`GraphFuzzerValueOracleCounts`).
 	static let corpusValueOracleCounts = GraphFuzzerValueOracleCounts(
-		rootPairCount: 6_435,
-		rootPairsSum: GraphFuzzerSeedSetSum(value: 0xA995DCACE9AA779B),
-		mirroredPairCount: 7_173,
-		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0x3A1D4EF1F0CF942F),
+		rootPairCount: 6_441,
+		rootPairsSum: GraphFuzzerSeedSetSum(value: 0xA1002BC9DE105045),
+		mirroredPairCount: 7_179,
+		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0x6C4077393AA8D662),
 		skipCounts: [
 			.requiredParameter: 1_666,
 			.twoFormsOfOneLabel: 360,
@@ -7798,44 +7811,43 @@ struct SafeDIToolGraphFuzzerTests {
 			.mainActorBuilderDraw: 322,
 		],
 		shapeCounts: [
-			.rootTreePropertyReceivedByTwoOrMoreTypes: 1_909,
-			.rootTreeLabelDeclaredAtTwoDepthsAboveReceiver: 284,
+			.rootTreePropertyReceivedByTwoOrMoreTypes: 1_915,
+			.rootTreeLabelDeclaredAtTwoDepthsAboveReceiver: 285,
 			.promotedDependencyReceivedByTwoOrMoreTypes: 565,
 			.onlyIfAvailableAliasOfPromotedDependency: 122,
 			.requiredAliasOfPromotedDependency: 402,
 			.promotedWrapperReceivedInAnotherForm: 66,
 			.instanceOfPromotedWrapperPassedToMockedType: 4,
-			.onlyIfAvailableReceiveInMockedTypesTreeLeftUnbuilt: 1_076,
+			.onlyIfAvailableReceiveInMockedTypesTreeLeftUnbuilt: 1_077,
 		],
 		drawnMocksMatchingOnlyAfterNormalizationCount: 953,
 		drawnMocksMatchingOnlyAfterMergingHomesCount: 4,
 		mirroredPairsTakingSamplesCount: 972,
-		forwardedPropertiesSampleCount: 2_815,
-		overridePairCount: 9_251,
-		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x0B31698A3BA22A3C),
+		forwardedPropertiesSampleCount: 2_818,
+		overridePairCount: 9_260,
+		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x0E62F19177F82261),
 		overrideFieldKindCounts: [
-			.builder: 5_682,
-			.configuration: 3_569,
+			.builder: 5_689,
+			.configuration: 3_571,
 		],
 		// Not pinned yet: the corpus run that first judges the every-depth override oracle writes these seven.
-		everyDepthOverridePairCount: 7_980,
-		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x932AA239E2F8DD2E),
-		everyDepthOverrideFieldCount: 28_743,
-		everyDepthOverrideNestedFieldCount: 9_629,
-		everyDepthOverrideInstantiatedFieldCount: 13_410,
-		everyDepthOverrideEveryLapFieldCount: 5_999,
-		everyDepthOverrideLeafPairCount: 4_548,
+		everyDepthOverridePairCount: 7_987,
+		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x29339E79F9273573),
+		everyDepthOverrideFieldCount: 28_781,
+		everyDepthOverrideNestedFieldCount: 9_642,
+		everyDepthOverrideInstantiatedFieldCount: 13_435,
+		everyDepthOverrideEveryLapFieldCount: 6_017,
+		everyDepthOverrideLeafPairCount: 4_552,
 		pinnedPlacePairCount: 105,
 		nestedCyclePairCount: 92,
 	)
 
-	/// The seeds of `knownIssues` whose value-oracle fixture is known not to compile, but for those known to spend a
-	/// batch's traversals (`baseTraversalLimitReason`), which a graph's own budget would only make slower.
+	/// The seeds of `knownIssues` whose value-oracle fixture is known not to compile.
 	static func isolatedValueOracleSeeds(of knownIssues: [GraphFuzzerKnownIssue]) -> Set<UInt64> {
 		Set(knownIssues.filter { knownIssue in
 			knownIssue.signatures.contains { signature in
-				if case let .valueOracleFixtureDoesNotCompile(text) = signature {
-					!text.contains("traversals")
+				if case .valueOracleFixtureDoesNotCompile = signature {
+					true
 				} else {
 					false
 				}
@@ -9411,8 +9423,6 @@ struct SafeDIToolGraphFuzzerTests {
 		return GraphFuzzerKnownIssue(reason: seamBuilderOrderReason, signatures: [.renamedGraphDiffers(.dependencyTreeListOrder)], seeds: knownIssue.seeds)
 	}
 
-	private static let baseTraversalLimitReason = "A root's mock whose loops of builders the comparator describes anew at every meeting, since an instantiator takes no identity, holds more wrappers than a graph compared in the batch may traverse, so the comparator describes none of its values beneath the point where its traversals run out (Intended: an oracle limit, not a SafeDI defect; these graphs spend even 100,000 traversals, and take minutes and gigabytes to describe)"
-
 	private static let seamTraversalLimitReason = "A graph whose probes traverse more wrappers than a graph compared on its own may traverse, so the comparator describes none of its values beneath the point where its traversals run out (Intended: an oracle limit, not a SafeDI defect; raising the comparator's traversal bound for one graph would lengthen every graph's comparison)"
 
 	/// The remedy oracle's finding in the label-forms and alias draws of seams split across modules: an error at a receive
@@ -10412,22 +10422,9 @@ struct SafeDIToolGraphFuzzerTests {
 			signatures: [.valueOracleFixtureRejected(containing: "cannot be received inside a `@Sendable` function")],
 			seeds: [2_764, 3_405],
 		),
-		// Seeds 1677 and 2675 close loops of builders that a root's mock meets at every lap; since an instantiator takes no
-		// identity, each meeting is described anew until each call is on its path twice, which spends a batch's 10,000
-		// traversals, and still spends 100,000 on its own (1677 in 407 s; 2675 past 8 GB in 10 minutes), so neither is
-		// listed in `seedsTraversingPastTheBatchBudget`. A seed is listed once, so 2675's entry below carries the signature.
 		GraphFuzzerKnownIssue(
-			reason: baseTraversalLimitReason,
-			signatures: [.valueOracleFixtureDoesNotCompile(containing: "spent its 10000 traversals")],
-			seeds: [1_677],
-		),
-		GraphFuzzerKnownIssue(
-			reason: "\(queryLoopMemberBuiltTwiceInOneSharedBodyReason); and \(baseTraversalLimitReason)",
-			signatures: [
-				.querySuppliersDifferFromGeneratedCode(containing: "S2675_T8.t7Builder"),
-				.mockBuildsOtherValuesThanProduction(containing: "Instantiator<S2675_T1>"),
-				.valueOracleFixtureDoesNotCompile(containing: "spent its 10000 traversals"),
-			],
+			reason: queryLoopMemberBuiltTwiceInOneSharedBodyReason,
+			signatures: [.querySuppliersDifferFromGeneratedCode(containing: "S2675_T8.t7Builder"), .mockBuildsOtherValuesThanProduction(containing: "Instantiator<S2675_T1>")],
 			seeds: [2_675],
 		),
 		GraphFuzzerKnownIssue(
@@ -10652,7 +10649,7 @@ struct SafeDIToolGraphFuzzerTests {
 
 /// The seam smoke batch's results, drawn with the `generateDependencyTree` feature, computed once per process.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private let seamSmokeResults = SharedTestWork {
-	try await GraphFuzzerOracle.results(forSeeds: SafeDIToolGraphFuzzerTests.seamSmokeSeeds, features: [.generateDependencyTree], isolatingValueGraphsOf: SafeDIToolGraphFuzzerTests.seamSmokeSeedsTraversingPastTheBatchBudget)
+	try await GraphFuzzerOracle.results(forSeeds: SafeDIToolGraphFuzzerTests.seamSmokeSeeds, features: [.generateDependencyTree], isolatingValueGraphsOf: Dictionary(uniqueKeysWithValues: SafeDIToolGraphFuzzerTests.seamSmokeSeedsTraversingPastTheBatchBudget.map { ($0, DifferentialValueLimits.isolatedFuzzerGraph) }))
 }
 
 extension GraphFuzzerToolRuns {

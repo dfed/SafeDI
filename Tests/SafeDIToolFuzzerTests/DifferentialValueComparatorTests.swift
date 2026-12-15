@@ -89,6 +89,23 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_rejectsSharedInstantiator_whenInstantiatorsAreNumberedAndFeaturePathSharesOneWhereKnownRightPathBuildsTwo() async throws {
+		// The same paths as above, compared with each instantiator numbered: the feature path's second holder meets the
+		// first holder's instantiator again, which is `(seen)` and not called, where the known-right path's is another.
+		let comparison = try #require(try await DifferentialValueOracle.compare(
+			feature: Self.holdersPath(initializerBody: "let leafBuilder = Instantiator { Leaf(first: Part(), second: Part()) }\n        self.init(first: Holder(leafBuilder: leafBuilder), second: Holder(leafBuilder: leafBuilder))"),
+			knownRight: Self.holdersPath(initializerBody: "self.init(first: Holder(leafBuilder: Instantiator { Leaf(first: Part(), second: Part()) }), second: Holder(leafBuilder: Instantiator { Leaf(first: Part(), second: Part()) }))"),
+			probes: [DifferentialValueProbe("Holders()")],
+			limits: DifferentialValueLimits(numbersInstantiators: true),
+			filesToDelete: &filesToDelete,
+		))
+		#expect(comparison.differences == [
+			DifferentialValueDifference(probe: "Holders()", path: ["<1> Holders", "second", "leafBuilder"], feature: "leafBuilder: <3> Instantiator<Leaf> (seen, first at <1> Holders > first > leafBuilder)", knownRight: "leafBuilder: <11> Instantiator<Leaf>"),
+		])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func compare_rejectsDifferentDefaultValue_whenFeaturePathPassesAnotherValueForTheStoredDefault() async throws {
 		#expect(try await Self.differences(betweenKnownRightGraphAnd: Self.graphGeneratedCode(replacing: ["title: \"default\"": "title: \"other\""]), filesToDelete: &filesToDelete) == [
 			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "title"], feature: "title: String \"other\"", knownRight: "title: String \"default\""),
