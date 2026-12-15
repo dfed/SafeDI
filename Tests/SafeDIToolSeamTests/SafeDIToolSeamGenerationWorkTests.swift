@@ -119,6 +119,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// node records, which no run of `generate` here does: only a test that compares the records with the tree makes them,
 		// and it counts none of their work.
 		// Presenting passed-up places by the tree's walk is a fallback no shape takes: its count stays zero.
+		// Handing a mock's loop member the mate it takes from its callers runs only for mock roots whose loops are built two
+		// ways: `SafeDIToolNodeRecordsLoopMatesTests` counts it.
 		// Folding what mock roots' worlds cannot answer yes to runs only for mock roots: `SafeDIToolMockWorldAnswersFoldTests`
 		// counts it on mock roots that share a chain.
 		// The mock worlds' shared graph, its rounds, outcomes and parents, and each world's walk of its rows run only where a
@@ -246,6 +248,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.foldingWorldCaptures,
 			.gatheringFillsOfACall,
 			.givingWorldIDs,
+			.handingMatesOfMatesOn,
 			.handingOutMockWorldTopGraphs,
 			.hashingWorldValues,
 			.hidingOnlyIfAvailableReceives,
@@ -286,6 +289,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.readingFormsWhereAvailable,
 			.readingHandedMemosOfFilledCall,
 			.readingLabelsOfBodiesWrappingMates,
+			.readingParametersOfMatesTriedFirst,
 			.readingMockRootBuiltNodes,
 			.readingMockRootInputs,
 			.readingMockTreeNamesHidden,
