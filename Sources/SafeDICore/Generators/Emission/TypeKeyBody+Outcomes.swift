@@ -398,9 +398,7 @@ extension TypeKeyLayout {
 								labelsTypedAsDeclared[declaringClass].insert(label)
 								// A rename reads the instance through the wrapper its class takes (`renameReads`), so what the class's
 								// calls pass it is not climbed for a label only a rename reads: the calls hand on the wrapper.
-								if label == renameLabel, !record.listedReads.contains(where: { $0.label == label && $0.source != .nil }) {
-									continue
-								}
+								guard label != renameLabel || record.listedReads.contains(where: { $0.label == label && $0.source != .nil }) else { continue }
 								// What the class's calls pass it is, up the calls that hand it on, a cycle parameter of a class that
 								// encloses one, which the text reads in the type the path key's function takes it in too.
 								var passingClasses = [declaringClass]
