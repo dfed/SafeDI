@@ -4667,6 +4667,81 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		"""], "Unexpected output \(appOutput.generatedFiles["App.swift"] ?? "")")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesSeamsOwnRoot_whenRequiredReadInLoopIsAnsweredOnlyByOptionalLazyWrapper() async {
+		// `Opener` holds `leaf` lazily in the loop of `Hub`, `Reader` and `Opener`; `Reader` receives `leaf` only if
+		// available and builds `Inner`, which requires it. Beneath the seam's own root nothing else declares `leaf`, so
+		// `Reader`'s function takes the optional wrapper, and `Inner`'s required read has no value to pass: the seam's own
+		// root is refused, where the line before this change passed the wrapper to `Inner`, which does not compile
+		// (Swift 6.2: "cannot convert value of type 'LazilyInstantiated<Leaf>' to expected argument type 'Leaf'").
+		// Releases 2.4.5 and 2.4.6 generate this graph; it is fixed in its own row.
+		let modules = [
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["App.swift": """
+			import SafeDI
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Root: Instantiable {
+			    public init(hub: Hub) {
+			        self.hub = hub
+			    }
+			    @Instantiated let hub: Hub
+			}
+			@Instantiable
+			public final class Hub: Instantiable {
+			    public init(readerBuilder: Instantiator<Reader>, providerBuilder: Instantiator<Provider>) {
+			        self.readerBuilder = readerBuilder
+			        self.providerBuilder = providerBuilder
+			    }
+			    @Instantiated let readerBuilder: Instantiator<Reader>
+			    @Instantiated let providerBuilder: Instantiator<Provider>
+			}
+			@Instantiable
+			public final class Provider: Instantiable {
+			    public init(leaf: Leaf, reader: Reader) {
+			        self.leaf = leaf
+			        self.reader = reader
+			    }
+			    @Instantiated let leaf: Leaf
+			    @Instantiated let reader: Reader
+			}
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(opener: Opener, leaf: Leaf?, innerBuilder: Instantiator<Inner>) {
+			        self.opener = opener
+			        self.leaf = leaf
+			        self.innerBuilder = innerBuilder
+			    }
+			    @Instantiated let opener: Opener
+			    @Received(onlyIfAvailable: true) let leaf: Leaf?
+			    @Instantiated let innerBuilder: Instantiator<Inner>
+			}
+			@Instantiable
+			public final class Inner: Instantiable {
+			    public init(leaf: Leaf) {
+			        self.leaf = leaf
+			    }
+			    @Received let leaf: Leaf
+			}
+			@Instantiable
+			public final class Opener: Instantiable {
+			    public init(leaf: LazilyInstantiated<Leaf>, hubLazy: LazilyInstantiated<Hub>) {
+			        self.leaf = leaf
+			        self.hubLazy = hubLazy
+			    }
+			    @Instantiated let leaf: LazilyInstantiated<Leaf>
+			    @Instantiated let hubLazy: LazilyInstantiated<Hub>
+			}
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init() {}
+			}
+			"""]),
+		]
+		let messages = await Self.errorMessages(generating: modules, filesToDelete: &filesToDelete)
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: seam own root tree (not laid out). Please file an issue with this graph."])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

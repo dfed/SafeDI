@@ -860,8 +860,6 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 		return files
 	}
 
-	/// `rootCount` roots that each declare the `Service`, a lazily instantiated `Leaf` and a reader of `service` renamed,
-	/// and open the first of the eight screens `screensReadingLazyLeaf(screenCount:)` declares beneath its own root.
 	/// `chainLength` types, each with `generateMock: true` and an `Instantiator` of the next, beneath a root; the last
 	/// builds a loop whose `Opener` declares a lazily instantiated `leaf`, whose `Reader` builds an `Inner` through a
 	/// `SendableInstantiator`, and whose `Inner` receives `leaf` only if available.
@@ -921,6 +919,8 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 		return files
 	}
 
+	/// `rootCount` roots that each declare the `Service`, a lazily instantiated `Leaf` and a reader of `service` renamed,
+	/// and open the first of the eight screens `screensReadingLazyLeaf(screenCount:)` declares beneath its own root.
 	private static func rootsOpeningScreens(rootCount: Int) -> [String] {
 		var files = Array(screensReadingLazyLeaf(screenCount: 8).dropFirst())
 		for root in 0..<rootCount {
