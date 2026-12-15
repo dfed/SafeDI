@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 import Foundation
 
 /// A draw from the template (`GraphFuzzerTemplateDraw`) of a production cycle member that receives another type's label
