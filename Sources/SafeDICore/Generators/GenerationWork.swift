@@ -614,6 +614,11 @@ public struct GenerationWork: Sendable {
 		/// declare (`NodeRecords`' `wrapMatesMadeAgainThroughReceivedFunctions`): each dependency the body's type declares, once
 		/// per body that wraps mates, however many mates or calls it wraps.
 		case readingLabelsOfBodiesWrappingMates
+		/// Handing a mock's loop member the one mate it takes from its callers (`NodeRecords`' `undeclaredMateLabel(of:)` and
+		/// the pass after `wrapMatesMadeAgainThroughReceivedFunctions` builds a body's rebindings): each mate a member makes
+		/// again, once per variant or call asked, and each argument the pass copies into a rebinding, which is one argument
+		/// a `_received` call of the body writes.
+		case handingMatesOfMatesOn
 		/// Folding the labels a variant's function takes for the twins a call closes on it from (`NodeRecords`'
 		/// `twinsLabelsTakenBetween(of:)`): each variant between it and the call and each twin, with each label it unions or
 		/// intersects of theirs, once per variant closed on, and, the first time a variant's facts are asked, each label they
