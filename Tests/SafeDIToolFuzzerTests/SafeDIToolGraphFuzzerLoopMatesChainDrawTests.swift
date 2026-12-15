@@ -207,6 +207,13 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	}
 
 	@Test
+	func reFindingSeedsAtThreeLaps_receiveTheMateOnlyIfAvailableOnAChainDeclaringEveryMatesLabel_whenDrawn() {
+		for draw in Self.reFindingSeedsAtThreeLaps.map(GraphFuzzerLoopMatesChainDraw.draw(seed:)) {
+			#expect(draw.receivesBuildersOnlyIfAvailable && draw.rowBuildsOtherPanelBuilder, "Seed \(draw.seed) does not have Screen receive otherPanelBuilder only if available on a chain declaring every mate's label")
+		}
+	}
+
+	@Test
 	func reFindingRedeclaredLabelSeeds_redeclareTheTopsBadgeOnAChainDeclaringEveryMatesLabel_whenDrawn() {
 		for draw in Self.reFindingRedeclaredLabelSeeds.map(GraphFuzzerLoopMatesChainDraw.draw(seed:)) {
 			#expect(draw.rowBuildsOwnBadge && draw.rowBuildsOtherPanelBuilder, "Seed \(draw.seed) does not redeclare the top's badge on Row's chain")
