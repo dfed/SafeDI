@@ -286,6 +286,32 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 		])
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_seedsRootReadsInWorkLinearInSeams_whenEachSeamAndItsMockHoldsTheLoop() async throws {
+		// One, two and four copies of each fixture above, each seam with its own types: noting which labels a root requires is
+		// one step per read of each seam's and each mock root's declaration, so the work grows with the roots and no faster.
+		for fixture in [Self.seamFixture, Self.mockedSeamFixture] {
+			var work = [Int]()
+			for copies in [1, 2, 4] {
+				let workTotals = GenerationWorkTotals()
+				let content = Self.copies(copies, of: fixture)
+				try await GenerationWork.$observer.withValue(workTotals.observer) {
+					_ = try await executeSafeDIToolTest(
+						swiftFileContent: [content],
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesToDelete,
+						skipCompileVerification: copies != 1,
+						generatesAsRunNoTestObserves: true,
+					)
+				}
+				work.append(workTotals.recorded.filter { $0.step == .seedingRootReadArrivals }.map(\.elementCount).reduce(0, +))
+			}
+			#expect(work[0] > 0)
+			#expect(work == [work[0], 2 * work[0], 4 * work[0]])
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -463,4 +489,15 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 	    public init() {}
 	}
 	"""
+
+	/// `count` copies of `fixture`, each with its own types: copy `index` suffixes each type's name with `index`.
+	private static func copies(_ count: Int, of fixture: String) -> String {
+		let typeNames = ["Root", "Hub", "Provider", "Reader", "Inner", "Opener", "Leaf"]
+		let declarations = fixture.replacingOccurrences(of: "import SafeDI\n", with: "")
+		return "import SafeDI\n" + (0..<count).map { index in
+			typeNames.reduce(declarations) { copy, name in
+				copy.replacingOccurrences(of: "\\b\(name)\\b", with: "\(name)\(index)", options: .regularExpression)
+			}
+		}.joined(separator: "\n")
+	}
 }
