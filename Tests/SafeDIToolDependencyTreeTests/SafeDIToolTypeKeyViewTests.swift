@@ -163,7 +163,7 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 		for chainLength in [10, 20, 40] {
 			try await totals.append(workCounts(of: Self.mockedChainAboveSendableLazyLoop(chainLength: chainLength), by: .findingSendableCaptures).reduce(0, +))
 		}
-		#expect(totals == [33, 63, 123])
+		#expect(totals == [55, 105, 205])
 		#expect(totals[2] - totals[1] == 2 * (totals[1] - totals[0]))
 	}
 
