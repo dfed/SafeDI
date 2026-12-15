@@ -905,7 +905,7 @@ extension TypeKeyLayout {
 			let name = namesRead[label] ?? label
 			guard let parameterType = parameterTypes[callee][label],
 			      let value = passedNil.contains(label) ? "nil" : spelledArgument(name, passing: typeLookUp(name, inClass: owner, before: index), to: parameterType)
-			else { zzTrace("spelledArguments nil label=\(label) owner=\(owner) index=\(index) decl=\(typeLookUp(label, inClass: owner, before: index)) declType=\(type(of: typeLookUp(label, inClass: owner, before: index), label: label)?.asSource ?? "-") param=\(parameterTypes[callee][label]?.asSource ?? "-") callee=\(callee)"); return nil }
+			else { return nil }
 			arguments.append("\(label.spelledAsArgumentLabel): \(value)")
 		}
 		// The members of `owner` hand their calls passed arguments of one shape (`structuralKey`), so its first member's
@@ -1045,8 +1045,9 @@ extension TypeKeyLayout {
 				guard !declaredType.isOptional, let instanceType = declaredType.lazilyInstantiatedInstanceType else {
 					// An optional instance, as an only-if-available declaration holds, handed the optional wrapper a cycle function
 					// takes for an only-if-available read is mapped into the wrapper, so that the function reads its instance
-					// where it is first read.
-					if zzOn("ZZ_A"), declaredType.isOptional, parameterType.isOptional, let instanceType = declaredType.unwrapped.lazilyInstantiatedInstanceType, instanceType == parameterType.unwrapped {
+					// where it is first read. An optional wrapper handed a function that takes the optional instance, as one a
+					// `@Sendable` call captures does, is read through the optional.
+					if declaredType.isOptional, parameterType.isOptional, let instanceType = declaredType.unwrapped.lazilyInstantiatedInstanceType, instanceType == parameterType.unwrapped {
 						return "\(label)?.\(Dependency.lazilyInstantiatedInstancePropertyName)"
 					}
 					return declaredType.isOptional && parameterType.isOptional && parameterType.unwrapped.lazilyInstantiatedInstanceType == declaredType.unwrapped
@@ -1103,9 +1104,11 @@ extension TypeKeyLayout {
 					if let spelled = Self.spelledRead(read, declaredAs: declaredType) {
 						value = spelled
 					} else if declaredType.isOptional, let instanceType = declaredType.unwrapped.lazilyInstantiatedInstanceType, read.property.typeDescription == instanceType {
-						if zzOn("ZZ_X"), gathersLabelsReadAsText {
-							return nil
-						}
+						// A production root's or a seam's own layout has no value to pass a required read from an optional wrapper:
+						// it refuses the root rather than pass the wrapper, which does not compile. A deliberate gap beside a mock's
+						// layout, whose fill passes the wrapper as below, as 2.4.5 passes it. The other gap of a mock's layout is
+						// how it types a rename of its own class's parameter (`computeParameterTypes`).
+						guard !laysOutProductionOrSeamRoot else { return nil }
 						// A required read of an optional lazy wrapper's instance is a fill's read of a value the called public mock
 						// receives only in an optional wrapper, which the plugin rejects where the build compiles the generated mocks
 						// (`publicMockHandsOptionalWrapperOfRequiredValue`). A build that leaves the mock condition inactive compiles

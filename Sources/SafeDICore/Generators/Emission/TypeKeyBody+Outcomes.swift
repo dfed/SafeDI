@@ -305,15 +305,21 @@ extension TypeKeyLayout {
 		// time it is made.
 		let bodies = bodies
 		let requiredReads = requiredReads
-		// A rename's or a text place's read resolves to the parameter of its own class or of the class that declares the
-		// function capturing it (`typeLookUp`), so it is filed under the class whose parameter it reads.
 		// The lazy wrappers calls hold for each label: where calls hold two, as a cycle whose members declare it once as a
 		// `LazilyInstantiated` and once as a `SendableLazilyInstantiated`, every function takes the value, so each call
 		// creates its instance where it is made: a deliberate gap beside the mock, which takes each wrapper and creates its
 		// instance at first read ("Eager instances at a lazy cycle's calls" in `cycle-generation.md`).
+		// A `@Sendable` call captures the parameter its call reads for each label the called function takes. Where calls
+		// hold that label in a `LazilyInstantiated`, the class whose parameter it is takes the instance, which each call
+		// holding the wrapper reads where it is made, as 2.4.5 does (Swift 6.2: "capture of non-Sendable type
+		// 'LazilyInstantiated<…>' in a '@Sendable' closure"). Each call site is visited here once for each label its callee
+		// takes, so the captures add one check to that visit, counted where a call holds a lazy wrapper
+		// (`GenerationWork.Step.findingSendableCaptures`).
 		var wrappersHeld = [String: Set<String>]()
-		var zzCapturedBySendable = Array(repeatedly: Set<String>(), count: membersByClass.count)
-		var zzSendableCaptures = [(Int, String, String)]()
+		var capturedBySendableCall = Array(repeatedly: Set<String>(), count: membersByClass.count)
+		var sendableCaptures = [(declaringClass: Int, name: String, label: String)]()
+		var sitesVisited = 0
+		var labelsHeldInLazilyInstantiated = Set<String>()
 		for owner in membersByClass.indices.dropFirst() {
 			for label in reads[membersByClass[owner][0]] where outcomes[owner][label] == .passed {
 				for site in callSitesByClass[owner] where !everyMemberPassesNil(label, inClass: site.owner, at: site.index) {
@@ -321,57 +327,42 @@ extension TypeKeyLayout {
 					let declaration = typeLookUp(name, inClass: site.owner, before: site.index)
 					if let type = type(of: declaration, label: name)?.unwrapped, type.lazilyInstantiatedInstanceType != nil {
 						wrappersHeld[label, default: []].insert(type.asSource)
+						if type.propertyType == .lazilyInstantiated {
+							labelsHeldInLazilyInstantiated.insert(label)
+						}
 					}
-					// ZZ_S2: a @Sendable call of the class captures the parameter its call reads: where calls hold the label in
-					// a `LazilyInstantiated`, the class whose parameter it is takes the instance.
-					if zzOn("ZZ_S2"), case let .read(declaringClass, _) = declaration, zzIsSendableCall(statements(ofClass: site.owner)[site.index]) {
-						zzSendableCaptures.append((declaringClass, name, label))
+					sitesVisited += 1
+					if case let .read(declaringClass, _) = declaration, isSendableCall(statements(ofClass: site.owner)[site.index]) {
+						sendableCaptures.append((declaringClass, name, label))
 					}
 				}
 			}
 		}
-		for (declaringClass, name, label) in zzSendableCaptures where wrappersHeld[label, default: []].contains(where: { $0.hasPrefix("LazilyInstantiated<") }) {
-			zzCapturedBySendable[declaringClass].insert(name)
+		if !wrappersHeld.isEmpty {
+			GenerationWork.record(sitesVisited, by: .findingSendableCaptures)
 		}
+		for capture in sendableCaptures where labelsHeldInLazilyInstantiated.contains(capture.label) {
+			capturedBySendableCall[capture.declaringClass].insert(capture.name)
+		}
+		// A rename's or a text place's read resolves to the parameter of its own class or of the class that declares the
+		// function capturing it (`typeLookUp`), so it is filed under the class whose parameter it reads.
 		var labelsTypedAsDeclared = Array(repeatedly: Set<String>(), count: membersByClass.count)
 		var cycleParameterTypesReadAsText = Array(repeatedly: [String: TypeDescription](), count: membersByClass.count)
 		for owner in membersByClass.indices.dropFirst() {
 			for member in membersByClass[owner] {
-				if zzOn("ZZ_S") {
-					for (index, statement) in bodies[member].statements.enumerated() {
-						let callee: Int
-						switch statement {
-						case let .built(body: child):
-							guard bodies[child].record?.property.propertyType.isSendable == true else { continue }
-							callee = classByBody[child]
-						case let .closer(record, target):
-							guard record.property.propertyType.isSendable else { continue }
-							callee = classByBody[target]
-						case .inline, .alias, .function:
-							continue
-						}
-						guard callee != 0 else { continue }
-						for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed && wrappersHeld[label, default: []].contains(where: { $0.hasPrefix("LazilyInstantiated<") }) {
-							let name = nameRead(label, byCallInClass: owner, at: index)
-							if case let .read(declaringClass, _) = typeLookUp(name, inClass: owner, before: index) {
-								zzTrace("sendable capture: class \(declaringClass) label \(name) callee \(callee)")
-								zzCapturedBySendable[declaringClass].insert(name)
-							}
-						}
-					}
-				}
 				for case let (index, .alias(record)) in bodies[member].statements.enumerated() {
 					// A rename's fulfilling label, like each label a text place reads, is filed under the class whose
 					// declaration its look-up finds: a rename in a function nested in another class's reads that class's
 					// parameter.
 					var labelsRead = record.listedReads.filter { $0.source != .nil }.map(\.label)
-					var zzRenameLabel: String?
+					var renameLabel: String?
 					if let label = record.fulfillingProperty?.label {
-						if zzOn("ZZ_R1"), let cycleParameter = bodies[membersByClass[owner][0]].cycleParameters.first(where: { $0.label == label }) {
-							// ZZ_R: a rename of the class's own cycle parameter binds it as the path key's function takes it.
-							cycleParameterTypesReadAsText[owner][label] = cycleParameter.typeDescription
-						} else if zzOn("ZZ_R2"), !gathersLabelsReadAsText, case let .read(declaringClass, _) = typeLookUp(label, inClass: owner, before: index), declaringClass == owner {
-							// ZZ_R: a rename of the class's own parameter is typed as its calls' declarations share (the line's rule).
+						if !laysOutProductionOrSeamRoot, case let .read(declaringClass, _) = typeLookUp(label, inClass: owner, before: index), declaringClass == owner {
+							// A mock's rename of its own class's parameter reads the type its calls' declarations share, or its cycle
+							// parameter's, as the mock's path key binds it. A deliberate gap beside production and seams, where the class
+							// takes the wrapper and the rename reads its instance: taking the wrapper here refuses mocks 2.4.5 and the line
+							// generate, since a mock's path key binds the rename from the declaration's own type. The other gap of a
+							// mock's layout is the required read of an optional wrapper's instance (`spelledArgumentValues`).
 							if let cycleParameter = bodies[member].cycleParameters.first(where: { $0.label == label }) {
 								cycleParameterTypesReadAsText[owner][label] = cycleParameter.typeDescription
 							} else if !bodies[member].cycleParameterLabels.contains(label) {
@@ -379,7 +370,7 @@ extension TypeKeyLayout {
 							}
 						} else {
 							labelsRead.insert(label, at: 0)
-							zzRenameLabel = label
+							renameLabel = label
 						}
 					}
 					for label in labelsRead {
@@ -390,7 +381,9 @@ extension TypeKeyLayout {
 								cycleParameterTypesReadAsText[declaringClass][label] = cycleParameter.typeDescription
 							} else if !bodies[member].cycleParameterLabels.contains(label) {
 								labelsTypedAsDeclared[declaringClass].insert(label)
-								if zzOn("ZZ_N"), label == zzRenameLabel, !record.listedReads.contains(where: { $0.label == label && $0.source != .nil }) {
+								// A rename reads the instance through the wrapper its class takes (`renameReads`), so what the class's
+								// calls pass it is not climbed for a label only a rename reads: the calls hand on the wrapper.
+								if label == renameLabel, !record.listedReads.contains(where: { $0.label == label && $0.source != .nil }) {
 									continue
 								}
 								// What the class's calls pass it is, up the calls that hand it on, a cycle parameter of a class that
@@ -413,20 +406,6 @@ extension TypeKeyLayout {
 				}
 			}
 		}
-		// The labels a rename or a text place reads in any class, gathered once from the sets above, for a production root's
-		// or a seam's own layout where a call holds a lazy wrapper: there an optional value one reads takes the instance, as
-		// a function called with the optional wrapper beside a value would take neither and the root would be refused. Which
-		// labels a layout reads so depends on its root, not on the cycle's types alone: whether a declaration above the cycle
-		// answers a rename's read (`SafeDIToolLazyCycleOnlyIfAvailableWrapperTests`' two roots), so the set is the layout's.
-		// A mock's or a filled call's layout reads none here, so an optional value takes the optional wrapper wherever its
-		// calls hold one: no graph of the public mock, seam or freed corpora generates differently for it.
-		let labelsReadAsText: Set<String>
-		if gathersLabelsReadAsText, !wrappersHeld.isEmpty {
-			labelsReadAsText = Set(labelsTypedAsDeclared.joined()).union(cycleParameterTypesReadAsText.flatMap(\.keys))
-			GenerationWork.record(labelsTypedAsDeclared.reduce(membersByClass.count) { $0 + $1.count } + cycleParameterTypesReadAsText.reduce(membersByClass.count) { $0 + $1.count }, by: .collectingLabelsReadAsText)
-		} else {
-			labelsReadAsText = []
-		}
 		for _ in 0..<16 {
 			var changed = false
 			for owner in membersByClass.indices.dropFirst() {
@@ -437,15 +416,10 @@ extension TypeKeyLayout {
 					// so setting one asks for another pass, as the calls' combined types below do.
 					if let parameter = variantParameter(labeled: label, inClass: owner) {
 						// A parameter the class's text reads, as a seam's fill or a text place does, keeps the value's type, which the
-						// text spells (`cycleParameterTypesReadAsText`). An optional value a rename or a text place of any class reads
-						// stays the value too, as the combined parameters of the classes it calls take it
-						// (`parameterType(combining:takesOptionalWrapper:)`): a function called with the optional wrapper beside a
-						// value would take neither. A deliberate gap: the call holding the wrapper then reads its instance where it is
-						// made, as the line before the optional wrapper did, where the mock takes the optional wrapper
-						// (`TypeFactsGraph`'s optional lazy wrapper parameter) and creates it at first read ("Eager instances at a
-						// lazy cycle's calls" in `cycle-generation.md`).
-						let optionalValueReadAsText = !zzOn("ZZ_A") && parameter.typeDescription.isOptional && labelsReadAsText.contains(label)
-						var taken = cycleParameterTypesReadAsText[owner][label] == nil && !labelsTypedAsDeclared[owner].contains(label) && !zzCapturedBySendable[owner].contains(label) && wrappersHeld[label, default: []].count == 1 && !optionalValueReadAsText
+						// text spells (`cycleParameterTypesReadAsText`), and so does one a `@Sendable` call of the class captures.
+						// Otherwise the variant takes the wrapper its calls hold, optional where they hold it optionally, and creates
+						// the instance at first read.
+						var taken = cycleParameterTypesReadAsText[owner][label] == nil && !labelsTypedAsDeclared[owner].contains(label) && !capturedBySendableCall[owner].contains(label) && wrappersHeld[label, default: []].count == 1
 							? wrapperPassed(label, inClass: owner, ofValue: parameter.typeDescription) ?? parameter.typeDescription
 							: parameter.typeDescription
 						// A call of another variant built alike, which the one function serves too, passes `nil` where it answers the
@@ -481,14 +455,11 @@ extension TypeKeyLayout {
 							}
 						}
 						guard isComplete || parameterTypes[owner][label] == nil else { continue }
-						// A label a rename or a text place reads in any class, as the text spells it, or that calls hold in both lazy
-						// wrappers, is taken as the instance a call holding a wrapper reads (`parameterType(combining:takesOptionalWrapper:)`):
-						// a deliberate gap beside the mock, which takes the optional wrapper there, stated with the variant's above.
-						let takesOptionalWrapper = wrappersHeld[label, default: []].count == 1 && (zzOn("ZZ_A") ? !(zzOn("ZZ_C") && gathersLabelsReadAsText && labelsTypedAsDeclared[owner].contains(label)) : !labelsReadAsText.contains(label)) && !zzCapturedBySendable[owner].contains(label)
+						// A label that calls hold in both lazy wrappers, or that a `@Sendable` call of the class captures, is taken as
+						// the instance a call holding a wrapper reads (`parameterType(combining:takesOptionalWrapper:)`).
+						let takesOptionalWrapper = wrappersHeld[label, default: []].count == 1 && !capturedBySendableCall[owner].contains(label)
 						var combined = Self.parameterType(combining: types, takesOptionalWrapper: takesOptionalWrapper)
-						if let wrapper = combined, let instance = wrapper.unwrapped.lazilyInstantiatedInstanceType, zzCapturedBySendable[owner].contains(label) || zzOn("ZZ_C") && gathersLabelsReadAsText && wrapper.isOptional && labelsTypedAsDeclared[owner].contains(label) {
-							// A @Sendable closure of the class captures the label: it takes the instance, which each call holding the
-							// wrapper reads (Swift 6.2: a non-Sendable `LazilyInstantiated` captured in a `@Sendable` closure).
+						if capturedBySendableCall[owner].contains(label), let wrapper = combined, let instance = wrapper.unwrapped.lazilyInstantiatedInstanceType {
 							combined = wrapper.isOptional && !instance.isOptional ? .optional(instance) : instance
 						}
 						// A value nothing in the function requires is taken optionally, as the path key types a cycle's parameter,
@@ -527,9 +498,6 @@ extension TypeKeyLayout {
 				}
 			}
 			guard typesCycleParameter else { break }
-		}
-		for owner in membersByClass.indices.dropFirst() {
-			zzTrace("types class \(owner) members \(membersByClass[owner]) variant=\(membersByClass[owner].contains(where: { variantBodies.contains($0) })) declared=\(labelsTypedAsDeclared[owner].sorted()) readAsText=\(cycleParameterTypesReadAsText[owner].mapValues(\.asSource)) sendable=\(zzCapturedBySendable[owner].sorted()) types=\(parameterTypes[owner].mapValues(\.asSource))")
 		}
 		for owner in membersByClass.indices.dropFirst() {
 			for label in reads[membersByClass[owner][0]] where outcomes[owner][label] == .passed {
@@ -644,14 +612,10 @@ extension TypeKeyLayout {
 	}
 }
 
-import Foundation
-
-func zzOn(_ name: String) -> Bool {
-	ProcessInfo.processInfo.environment[name] != nil
-}
-
 extension TypeKeyLayout {
-	func zzIsSendableCall(_ statement: Statement) -> Bool {
+	/// Whether `statement` calls its function from a `@Sendable` closure: a built or closing place whose property is of a
+	/// `Sendable…` wrapper or a `@Sendable` closure.
+	func isSendableCall(_ statement: Statement) -> Bool {
 		switch statement {
 		case let .built(body: child):
 			bodies[child].record?.property.propertyType.isSendable == true

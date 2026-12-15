@@ -62,8 +62,8 @@ enum TypeKeyBody {
 	/// - Parameter functionNamesCallsReferTo: The functions declared around the body that a call in it may refer to by name,
 	///   the fills and level functions of a call whose fill the body is, from which a function the layout declares is named
 	///   apart by the type it builds (`TypeKeyLayout.functionNamesCallsReferTo`).
-	/// - Parameter gathersLabelsReadAsText: Whether the body is a production root's or a seam's own tree's
-	///   (`TypeKeyLayout.gathersLabelsReadAsText`).
+	/// - Parameter laysOutProductionOrSeamRoot: Whether the body is a production root's or a seam's own tree's
+	///   (`TypeKeyLayout.laysOutProductionOrSeamRoot`).
 	static func statements(
 		ofRootBody rootBody: [GeneratedCode],
 		outerDeclarations: [Property] = [],
@@ -80,10 +80,10 @@ enum TypeKeyBody {
 		functionsDeclaredOutside: Set<String> = [],
 		functionNamesCallsReferTo: Set<String> = [],
 		reenteredCalls: [String: AliasPlaceRecord] = [:],
-		gathersLabelsReadAsText: Bool = false,
+		laysOutProductionOrSeamRoot: Bool = false,
 	) -> [GeneratedCode]? {
 		var layout = TypeKeyLayout()
-		layout.gathersLabelsReadAsText = gathersLabelsReadAsText
+		layout.laysOutProductionOrSeamRoot = laysOutProductionOrSeamRoot
 		layout.functionNamesCallsReferTo = functionNamesCallsReferTo
 		layout.reenteredCalls = reenteredCalls
 		layout.hidesDeclarationsAboveLaterOnes = hidesDeclarationsAboveLaterOnes
@@ -128,16 +128,16 @@ enum TypeKeyBody {
 	/// `nil` where none provides it, by the rules the path key's plan is laid out by; its name is the layout's, claimed as
 	/// every other function's is. A root with a variant whose body reads a label it does not take as a cycle parameter, or a
 	/// call of a variant `variants` does not hold, keeps the path key's body.
-	static func statements(ofRootBody rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property] = [], namesInScope: Set<String> = [], hoisting: RootFunctionHoisting.Hoisting? = nil, gathersLabelsReadAsText: Bool = false) -> [GeneratedCode]? {
-		guard case let .success(statements) = layOut(rootBody, variants: variants, outerDeclarations: outerDeclarations, namesInScope: namesInScope, hoisting: hoisting, gathersLabelsReadAsText: gathersLabelsReadAsText) else { return nil }
+	static func statements(ofRootBody rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property] = [], namesInScope: Set<String> = [], hoisting: RootFunctionHoisting.Hoisting? = nil, laysOutProductionOrSeamRoot: Bool = false) -> [GeneratedCode]? {
+		guard case let .success(statements) = layOut(rootBody, variants: variants, outerDeclarations: outerDeclarations, namesInScope: namesInScope, hoisting: hoisting, laysOutProductionOrSeamRoot: laysOutProductionOrSeamRoot) else { return nil }
 		return statements
 	}
 
 	/// `statements(ofRootBody:variants:outerDeclarations:namesInScope:)`, or the stage of the layout that kept the path
 	/// key's body.
-	static func layOut(_ rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property], namesInScope: Set<String>, hoisting: RootFunctionHoisting.Hoisting? = nil, gathersLabelsReadAsText: Bool = false) -> Result<[GeneratedCode], TypeKeyRefusal> {
+	static func layOut(_ rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property], namesInScope: Set<String>, hoisting: RootFunctionHoisting.Hoisting? = nil, laysOutProductionOrSeamRoot: Bool = false) -> Result<[GeneratedCode], TypeKeyRefusal> {
 		var layout = TypeKeyLayout()
-		layout.gathersLabelsReadAsText = gathersLabelsReadAsText
+		layout.laysOutProductionOrSeamRoot = laysOutProductionOrSeamRoot
 		layout.declareOuter(outerDeclarations)
 		layout.namesInScope = namesInScope
 		layout.variants = variants
@@ -163,20 +163,8 @@ enum TypeKeyBody {
 		return layOutOnce(rootBody, in: &layout, laysOutEveryLoop: laysOutEveryLoop, declaresLoopMembersAsThePathKeyDoes: declaresLoopMembersAsThePathKeyDoes, nestsFunctionsWhereNoLoopIs: nestsFunctionsWhereNoLoopIs, hoisting: hoisting, indentation: indentation)
 	}
 
-	static func zzLayOutOnce(_ rootBody: [GeneratedCode], in layout: inout TypeKeyLayout, laysOutEveryLoop: Bool, declaresLoopMembersAsThePathKeyDoes: Bool, nestsFunctionsWhereNoLoopIs: Bool, hoisting: RootFunctionHoisting.Hoisting?, indentation: String) -> Result<[GeneratedCode], TypeKeyRefusal> {
-		let r = layOutOnceInner(rootBody, in: &layout, laysOutEveryLoop: laysOutEveryLoop, declaresLoopMembersAsThePathKeyDoes: declaresLoopMembersAsThePathKeyDoes, nestsFunctionsWhereNoLoopIs: nestsFunctionsWhereNoLoopIs, hoisting: hoisting, indentation: indentation)
-		if case let .failure(f) = r {
-			zzTrace("layOut failure \(f) bodies=\(layout.bodies.count) variants=\(layout.variants.count)")
-		}
-		return r
-	}
-
 	/// One reading of `layOut(_:in:laysOutEveryLoop:declaresLoopMembersAsThePathKeyDoes:nestsFunctionsWhereNoLoopIs:hoisting:indentation:)`.
 	private static func layOutOnce(_ rootBody: [GeneratedCode], in layout: inout TypeKeyLayout, laysOutEveryLoop: Bool, declaresLoopMembersAsThePathKeyDoes: Bool, nestsFunctionsWhereNoLoopIs: Bool, hoisting: RootFunctionHoisting.Hoisting?, indentation: String) -> Result<[GeneratedCode], TypeKeyRefusal> {
-		zzLayOutOnce(rootBody, in: &layout, laysOutEveryLoop: laysOutEveryLoop, declaresLoopMembersAsThePathKeyDoes: declaresLoopMembersAsThePathKeyDoes, nestsFunctionsWhereNoLoopIs: nestsFunctionsWhereNoLoopIs, hoisting: hoisting, indentation: indentation)
-	}
-
-	private static func layOutOnceInner(_ rootBody: [GeneratedCode], in layout: inout TypeKeyLayout, laysOutEveryLoop: Bool, declaresLoopMembersAsThePathKeyDoes: Bool, nestsFunctionsWhereNoLoopIs: Bool, hoisting: RootFunctionHoisting.Hoisting?, indentation: String) -> Result<[GeneratedCode], TypeKeyRefusal> {
 		// The root functions the plan's places call are declared once, before every statement, as the path key declares
 		// them (`RootFunctionHoisting`). A statement of the root's body that holds one the path key keeps in place keeps the
 		// path key's code, which declares it where its call does, and every other statement is laid out by type; a node
@@ -461,9 +449,10 @@ struct TypeKeyLayout {
 	var hidesDeclarationsAboveLaterOnes = false
 	/// Whether the layout is a production root's (`DependencyTreeGenerator.laidOutRootCode(of:body:cycleVariants:)`) or a
 	/// seam's own tree's (`DependencyTreeGenerator.laidOutSeamRootCode(of:seamRoot:nodeRecords:)`), not a mock's or a
-	/// filled call's: only it gathers the labels a rename or a text place reads, where a call holds a lazy wrapper, so that
-	/// an optional value they read is taken as the line took it (`computeParameterTypes()`).
-	var gathersLabelsReadAsText = false
+	/// filled call's: it decides the two deliberate gaps of a mock's layout, how a rename of a class's own parameter is
+	/// typed (`computeParameterTypes()`) and whether a required read of an optional wrapper's instance is refused
+	/// (`spelledArgumentValues`).
+	var laysOutProductionOrSeamRoot = false
 	/// The parameters of the function the root's body is written in that a value path of the root's body may name as a
 	/// passed argument.
 	var rootPassedArgumentNames = Set<String>()
@@ -644,13 +633,5 @@ extension Array {
 		for _ in 0..<count {
 			append(value)
 		}
-	}
-}
-
-import Foundation
-
-func zzTrace(_ s: @autoclosure () -> String) {
-	if ProcessInfo.processInfo.environment["ZZ_TRACE"] != nil {
-		FileHandle.standardError.write((s() + "\n").data(using: .utf8)!)
 	}
 }
