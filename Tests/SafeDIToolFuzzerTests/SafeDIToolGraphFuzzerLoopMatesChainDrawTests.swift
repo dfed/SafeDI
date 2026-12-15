@@ -169,6 +169,19 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 		#expect(outcomes == graphs.map { _ in .passed })
 	}
 
+	/// Where `Screen` receives `otherPanelBuilder` only if available and a chain declares every mate's label (seeds 27, 122
+	/// and 126: plain, erased and `Sendable` builders), `Screen`'s `_received` function hands on the `otherPanelBuilder`
+	/// `Screen`'s caller handed, made again only where that is `nil`. With that reverted, the line makes it again with the
+	/// `badge` `Screen` declares, so the `Panel` that `otherPanelBuilder` builds a lap below that `Screen` reads another
+	/// `Badge` than the top's, which release 2.4.5 hands it: three laps reach it.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_pass_forTheSeedsWhoseScreenReceivesTheMateOnlyIfAvailable_atThreeLaps() async throws {
+		let graphs = try Self.reFindingSeedsAtThreeLaps.map { try Self.graph(of: GraphFuzzerLoopMatesChainDraw.draw(seed: $0), lapLimit: 3) }
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: graphs)
+		#expect(outcomes == graphs.map { _ in .passed })
+	}
+
 	/// The whole floor judged two laps round each loop, where the `Panel` whose `Badge` the fix changes is built: about
 	/// 350 s, so it runs only when `SAFEDI_LOOP_MATES_CHAIN_TWO_LAPS` is set: release acceptance's run before a release
 	/// cut sets it ("Judge the Loop Mates Chain Draw Two Laps Deep on Linux", under `release-acceptance.yml`'s
@@ -270,4 +283,7 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 
 	/// A seed the fix's absence gives another `Badge`, which only two laps reach.
 	private static let reFindingSeedsAtTwoLaps: [UInt64] = [2]
+
+	/// Seeds where `Screen` receives `otherPanelBuilder` only if available, whose `Badge` only three laps reach.
+	private static let reFindingSeedsAtThreeLaps: [UInt64] = [27, 122, 126]
 }
