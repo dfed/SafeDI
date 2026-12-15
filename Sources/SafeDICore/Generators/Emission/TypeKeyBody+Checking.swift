@@ -237,7 +237,7 @@ extension TypeKeyLayout {
 		if let pathType, typeModeType.asSource == pathType.asSource {
 			return true
 		}
-		if zzOn("ZZ_W"), let pathType, let instance = typeModeType.unwrapped.lazilyInstantiatedInstanceType, !instance.isOptional, typeModeType.isOptional, pathType.isOptional, pathType.unwrapped.asSource == instance.asSource {
+		if zzOn("ZZ_W"), let pathType, let instance = typeModeType.unwrapped.lazilyInstantiatedInstanceType, !instance.isOptional, !pathType.unwrapped.isLazilyInstantiatedZZ, pathType.unwrapped.asSource == instance.asSource, !typeModeType.isOptional || bindingOptional {
 			// ZZ_W: the class takes the optional wrapper and the rename reads its instance through the optional.
 			return true
 		}
@@ -459,5 +459,11 @@ extension TypeKeyLayout {
 		case .constant, .lazilyInstantiated, .sendableLazilyInstantiated:
 			return false
 		}
+	}
+}
+
+extension TypeDescription {
+	var isLazilyInstantiatedZZ: Bool {
+		lazilyInstantiatedInstanceType != nil
 	}
 }

@@ -355,6 +355,7 @@ extension TypeKeyLayout {
 					// declaration its look-up finds: a rename in a function nested in another class's reads that class's
 					// parameter.
 					var labelsRead = record.listedReads.filter { $0.source != .nil }.map(\.label)
+					var zzRenameLabel: String?
 					if let label = record.fulfillingProperty?.label {
 						if zzOn("ZZ_R1"), let cycleParameter = bodies[membersByClass[owner][0]].cycleParameters.first(where: { $0.label == label }) {
 							// ZZ_R: a rename of the class's own cycle parameter binds it as the path key's function takes it.
@@ -368,6 +369,7 @@ extension TypeKeyLayout {
 							}
 						} else {
 							labelsRead.insert(label, at: 0)
+							zzRenameLabel = label
 						}
 					}
 					for label in labelsRead {
@@ -378,6 +380,9 @@ extension TypeKeyLayout {
 								cycleParameterTypesReadAsText[declaringClass][label] = cycleParameter.typeDescription
 							} else if !bodies[member].cycleParameterLabels.contains(label) {
 								labelsTypedAsDeclared[declaringClass].insert(label)
+								if zzOn("ZZ_N"), label == zzRenameLabel, !record.listedReads.contains(where: { $0.label == label && $0.source != .nil }) {
+									continue
+								}
 								// What the class's calls pass it is, up the calls that hand it on, a cycle parameter of a class that
 								// encloses one, which the text reads in the type the path key's function takes it in too.
 								var passingClasses = [declaringClass]
