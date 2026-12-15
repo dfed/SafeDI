@@ -279,6 +279,29 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsEachMembersCalleesOncePerComponent_whenFindingBodyDeclaringCalledReceivedFunctions() async throws {
+		// Finding the body that declares the `_received` functions a loop's members call reads each member's callees once
+		// for its component, and walks each calling site out along the functions placed already: 11 on this graph.
+		let workTotals = GenerationWorkTotals()
+		try await GenerationWork.$observer.withValue(workTotals.observer) {
+			_ = try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Root.swift": Self.mateCallingBodysReceivedFunctionFixture],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				// The code is what the test above compares; this one counts how it is placed.
+				skipCompileVerification: true,
+			)
+		}
+		var total = 0
+		for work in workTotals.recorded where work.step == .findingBodyDeclaringCalledReceivedFunctions {
+			total += work.elementCount
+		}
+		#expect(total == 11)
+	}
+
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutFunctionDeclaredInsideItsCallersBody_whenCycleBeneathCapturesBuilderTheCallerDeclaresAfterIt() async throws {
 		// `T2`'s function declares `__safeDI_t4Builder`, then `t4Builder`, then `__safeDI_t6`, whose `T5` captures

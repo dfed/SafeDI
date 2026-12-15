@@ -119,11 +119,12 @@ extension TypeKeyLayout {
 	}
 
 	/// Whether the functions of `owner`, a class placed already, are declared in `body`'s or in a body declared there, out
-	/// along the functions placed already.
-	func isPlaced(_ owner: Int, within body: Int) -> Bool {
+	/// along the functions placed already. Each step out adds one to `steps`.
+	func isPlaced(_ owner: Int, within body: Int, steps: inout Int) -> Bool {
 		var current = owner
 		while current != body {
 			guard current != 0, placementOwner[current] >= 0 else { return false }
+			steps += 1
 			current = placementOwner[current]
 		}
 		return true
@@ -212,7 +213,9 @@ extension TypeKeyLayout {
 			// made within that body, as 2.4.5 declares it. Declared in the root's body, the name would be out of sight, or would
 			// find a function of the same name the root's body declares.
 			var bodiesDeclaringCalledFunctions = Set<Int>()
+			var findingBodyWork = 0
 			for member in members {
+				findingBodyWork += calleesByClass[member].count
 				for callee in calleesByClass[member] where isCallingFunctionClass(callee) {
 					let declaringClass = classByBody[bodies[membersByClass[callee][0]].parent]
 					if declaringClass != 0, !memberSet.contains(declaringClass) {
@@ -220,11 +223,12 @@ extension TypeKeyLayout {
 					}
 				}
 			}
-			let bodySeeingCalledFunctions: Int? = if bodiesDeclaringCalledFunctions.count == 1, let declaringClass = bodiesDeclaringCalledFunctions.first, externalSites.allSatisfy({ isPlaced($0.owner, within: declaringClass) }) {
+			let bodySeeingCalledFunctions: Int? = if bodiesDeclaringCalledFunctions.count == 1, let declaringClass = bodiesDeclaringCalledFunctions.first, externalSites.allSatisfy({ isPlaced($0.owner, within: declaringClass, steps: &findingBodyWork) }) {
 				declaringClass
 			} else {
 				nil
 			}
+			GenerationWork.record(findingBodyWork, by: .findingBodyDeclaringCalledReceivedFunctions)
 			let owner = isNested ? firstSite.owner : bodySeeingCalledFunctions ?? 0
 			let isAttached = members.count == 1 && externalSites.count == 1 && allSites.count == 1 && firstSite.owner == owner
 			// The functions are declared before the first statement of the owner's body that reaches them: one that calls a

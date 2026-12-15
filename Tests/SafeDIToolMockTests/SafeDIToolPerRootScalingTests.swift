@@ -303,6 +303,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.collectingLabelsReadAsText: Unit(of: .productionRoot, asserting: .zeroWithoutSeams),
 		.findingLazyWrapperPassed: Unit(of: .productionRoot, asserting: .zeroWithoutSeams),
 		.joiningCapturesOfCalledFunctions: Unit(of: .productionRoot, asserting: .flatInRoots),
+		.findingBodyDeclaringCalledReceivedFunctions: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.collectingTypesOfATree: Unit(of: .tree, asserting: .listedDebt),
 		.findingReceivedValueSupplies: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.collectingDeclarationsOfACycle: Unit(of: .seam, asserting: .zeroWithoutSeams),

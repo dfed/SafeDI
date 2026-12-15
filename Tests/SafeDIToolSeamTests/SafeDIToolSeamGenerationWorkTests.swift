@@ -198,6 +198,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.expandingPrelayRows,
 			.filingMemoEntryReads,
 			.findingAncestorsBuiltInSendableFunction,
+			.findingBodyDeclaringCalledReceivedFunctions,
 			.findingCallersOfVariants,
 			.findingCapturedOverridesLocals,
 			.findingCarrierASiblingRequires,

@@ -171,6 +171,11 @@ public struct GenerationWork: Sendable {
 		/// each entry the call joins. Walked from each class that reaches a function a place written as text declares, a
 		/// chain of n classes above one read n² calls.
 		case joiningCapturesOfCalledFunctions
+		/// Finding the one body that declares the `_received` functions a loop component's members call
+		/// (`TypeKeyLayout.computePlacement()`): each callee of each member, once per component, and each step out along
+		/// the functions placed already from each site that calls the component. It grows with the calls the root's own
+		/// functions make and the depth of the bodies it writes, never with another root.
+		case findingBodyDeclaringCalledReceivedFunctions
 		/// Collecting the types a tree builds: for the imports of a root's file, each declaration its world reaches
 		/// (`TypeFactsImports`); for the public mocks a mock tree reaches (`concreteTypesOfTree()`), each generator the walk
 		/// visits. A declaration stands for every place of it, and a walk visits a generator once, so neither counts the
