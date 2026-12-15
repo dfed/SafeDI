@@ -2619,6 +2619,26 @@ struct NodeRecords: Sendable {
 			return !cycleVariants.contains { world.scope(of: world.declaration(of: $0)).instantiable.concreteInstantiable == concreteType }
 		}
 		var twoWaysParametersByVariant = [[TypeFactsParameter]?](repeating: nil, count: isBuiltTwoWays ? world.variantCount : 0)
+		var labelsDeclaredOnChainsAbove: [Set<String>]?
+		func labelsOnChainsAbove() -> [Set<String>] {
+			if let labelsDeclaredOnChainsAbove { return labelsDeclaredOnChainsAbove }
+			var labels = [Set<String>](repeating: [], count: world.variantCount)
+			var pending = [VariantID]()
+			for variant in 0..<VariantID(world.variantCount) where variant != world.rootVariant {
+				labels[Int(variant)] = world.scope(of: world.declaration(of: variant)).declaredLabels
+				pending.append(variant)
+			}
+			while let caller = pending.popLast() {
+				for callee in world.calls(of: caller) where !labels[Int(caller)].isSubset(of: labels[Int(callee)]) {
+					labels[Int(callee)].formUnion(labels[Int(caller)])
+					pending.append(callee)
+				}
+			}
+			labelsDeclaredOnChainsAbove = labels
+			return labels
+		}
+		// THROWAWAY seed 35: mates a body's `_received` functions make again whose label a chain down to the body declares.
+		var chainMatesTakenByVariant = [VariantID: Set<String>]()
 		// The variants whose bodies hold each variant's place or a call that closes a cycle on it, gathered once where a
 		// mock's function built two ways first asks (`twoWaysParameters(of:)`).
 		var callingVariantsByVariant: [Set<VariantID>]?
@@ -2736,6 +2756,30 @@ struct NodeRecords: Sendable {
 				let declaredLabels = Set(Self.labelsDeclared(by: world.declaration(of: variant), in: world))
 				for (label, property) in matesMadeAgainAbove[Int(variant)].sorted(by: { $0.key < $1.key }) where labelsReadByCycleVariants().contains(label) && !parameters.contains(where: { $0.property.label == label }) && !declaredLabels.contains(label) {
 					parameters.append(TypeFactsParameter(property: property, readsInstanceOfWrapper: false))
+				}
+			}
+			if cycleVariantIndex[Int(variant)] != nil, variant != world.rootVariant {
+				let declaration = world.declaration(of: variant)
+				let declared = Set(Self.labelsDeclared(by: declaration, in: world))
+				let loopMembers = Set(world.edgeFacts(from: declaration).filter { $0.loop >= 0 }.map(\.child))
+				let chainLabels = labelsOnChainsAbove()[Int(variant)]
+				for entry in entries[Int(variant)] {
+					let madeAgainVariant: VariantID
+					switch entry {
+					case let .place(placed):
+						guard loopMembers.contains(world.declaration(of: placed)) else { continue }
+						madeAgainVariant = placed
+					case let .closer(closingOn: callee, building: _):
+						guard cycleVariantIndex[Int(callee)] != nil else { continue }
+						madeAgainVariant = callee
+					}
+					for property in world.madeAgainProperties(of: madeAgainVariant) where chainLabels.contains(property.label) && !declared.contains(property.label) {
+						chainMatesTakenByVariant[variant, default: []].insert(property.label)
+						guard !parameters.contains(where: { $0.property.label == property.label }) else { continue }
+						let type = property.typeDescription.isOptional ? property.typeDescription : .optional(property.typeDescription)
+						parameters.append(TypeFactsParameter(property: Property(label: property.label, typeDescription: type), readsInstanceOfWrapper: false))
+						chainMatesTakenByVariant[variant, default: []].insert(property.label)
+					}
 				}
 			}
 			// A variant a call closes a cycle on, from beneath a declaration between them of a label its tree reads, takes
@@ -2942,27 +2986,11 @@ struct NodeRecords: Sendable {
 		// The labels a type declares on some chain of calls from the mock or production root's body down to each variant,
 		// the variant's own type among them and the root's not, made at the first ask by passing each type's labels down
 		// every call until nothing changes.
-		var labelsDeclaredOnChainsAbove: [Set<String>]?
 		// The root body's `_received` function names of the mates in `madeAgain` that `body` wraps through no function of its
 		// own, where no type declares any of their labels on a chain down to `body`: there the root's functions make again the
 		// same mates the body's chains would.
 		func rootReceivedFunctionNames(of madeAgain: [(member: DeclarationID, rebound: Property)], madeAgainIn body: VariantID) throws(NodeRecordRefusal) -> [DeclarationID: String] {
-			let labelsAbove = labelsDeclaredOnChainsAbove ?? {
-				var labels = [Set<String>](repeating: [], count: world.variantCount)
-				var pending = [VariantID]()
-				for variant in 0..<VariantID(world.variantCount) where variant != world.rootVariant {
-					labels[Int(variant)] = world.scope(of: world.declaration(of: variant)).declaredLabels
-					pending.append(variant)
-				}
-				while let caller = pending.popLast() {
-					for callee in world.calls(of: caller) where !labels[Int(caller)].isSubset(of: labels[Int(callee)]) {
-						labels[Int(callee)].formUnion(labels[Int(caller)])
-						pending.append(callee)
-					}
-				}
-				return labels
-			}()
-			labelsDeclaredOnChainsAbove = labelsAbove
+			let labelsAbove = labelsOnChainsAbove()
 			// Where a chain to the body declares the label of a mate the body would make again through the root's functions,
 			// the root's function would make a mate the chain declares apart: that mate is made again through its own function,
 			// as the line before made every mate. A mate whose label no chain to the body declares is the root's own, and is
@@ -3277,7 +3305,8 @@ struct NodeRecords: Sendable {
 					let labelsBodyDeclares = Set(Self.labelsDeclared(by: parentDeclaration, in: world))
 					let labelsBodyReceivesIfAvailable = Set(dependencies.compactMap { $0.source == .received(onlyIfAvailable: true) ? $0.property.label : nil })
 					let mates = twoWaysParameters(of: parent).filter { !$0.readsInstanceOfWrapper && $0.generatorProperty == nil && !labelsBodyDeclares.contains($0.property.label) }.map(\.property)
-					let triedFirst = mates.filter { $0.typeDescription.isOptional && labelsBodyReceivesIfAvailable.contains($0.label) }.map { Property(label: $0.label, typeDescription: $0.typeDescription.unwrapped) }
+					let chainMates = chainMatesTakenByVariant[parent] ?? []
+					let triedFirst = mates.filter { $0.typeDescription.isOptional && (labelsBodyReceivesIfAvailable.contains($0.label) || chainMates.contains($0.label)) }.map { Property(label: $0.label, typeDescription: $0.typeDescription.unwrapped) }
 					return (Set(mates), Set(triedFirst), labelsBodyDeclares)
 				}()
 				// The member each rebinding makes again, by the rebinding's index, for the pass below.
@@ -3322,7 +3351,7 @@ struct NodeRecords: Sendable {
 							GenerationWork.record(parameters.count, by: .readingParametersOfMatesTriedFirst)
 							return parameters.contains { labelsBodyDeclares.contains($0.property.label) }
 						} ?? false
-						if readsBodysDeclarations {
+						if readsBodysDeclarations || (chainMatesTakenByVariant[parent] ?? []).contains(rebindings[index].property.label) {
 							rebindings[index].wrapperValueTriedFirst = rebindings[index].property.label
 						}
 					}
