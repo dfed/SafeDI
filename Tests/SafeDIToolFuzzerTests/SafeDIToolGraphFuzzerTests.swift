@@ -7524,7 +7524,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one compile and one link.
 	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x8B0AC4AF81AFE209
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0xFFECA4163A5E31B5
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -7534,7 +7534,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xB2B3275A5EA4EF39
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0x39FF125EC8DD02F1
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
@@ -7799,10 +7799,10 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// What the base corpus's value oracle compares and skips over the whole corpus (`GraphFuzzerValueOracleCounts`).
 	static let corpusValueOracleCounts = GraphFuzzerValueOracleCounts(
-		rootPairCount: 6_435,
-		rootPairsSum: GraphFuzzerSeedSetSum(value: 0xA995DCACE9AA779B),
-		mirroredPairCount: 7_173,
-		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0x3A1D4EF1F0CF942F),
+		rootPairCount: 6_441,
+		rootPairsSum: GraphFuzzerSeedSetSum(value: 0xA1002BC9DE105045),
+		mirroredPairCount: 7_179,
+		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0x6C4077393AA8D662),
 		skipCounts: [
 			.requiredParameter: 1_666,
 			.twoFormsOfOneLabel: 360,
@@ -7811,33 +7811,33 @@ struct SafeDIToolGraphFuzzerTests {
 			.mainActorBuilderDraw: 322,
 		],
 		shapeCounts: [
-			.rootTreePropertyReceivedByTwoOrMoreTypes: 1_909,
-			.rootTreeLabelDeclaredAtTwoDepthsAboveReceiver: 284,
+			.rootTreePropertyReceivedByTwoOrMoreTypes: 1_915,
+			.rootTreeLabelDeclaredAtTwoDepthsAboveReceiver: 285,
 			.promotedDependencyReceivedByTwoOrMoreTypes: 565,
 			.onlyIfAvailableAliasOfPromotedDependency: 122,
 			.requiredAliasOfPromotedDependency: 402,
 			.promotedWrapperReceivedInAnotherForm: 66,
 			.instanceOfPromotedWrapperPassedToMockedType: 4,
-			.onlyIfAvailableReceiveInMockedTypesTreeLeftUnbuilt: 1_076,
+			.onlyIfAvailableReceiveInMockedTypesTreeLeftUnbuilt: 1_077,
 		],
 		drawnMocksMatchingOnlyAfterNormalizationCount: 953,
 		drawnMocksMatchingOnlyAfterMergingHomesCount: 4,
 		mirroredPairsTakingSamplesCount: 972,
-		forwardedPropertiesSampleCount: 2_815,
-		overridePairCount: 9_251,
-		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x0B31698A3BA22A3C),
+		forwardedPropertiesSampleCount: 2_818,
+		overridePairCount: 9_260,
+		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x0E62F19177F82261),
 		overrideFieldKindCounts: [
-			.builder: 5_682,
-			.configuration: 3_569,
+			.builder: 5_689,
+			.configuration: 3_571,
 		],
 		// Not pinned yet: the corpus run that first judges the every-depth override oracle writes these seven.
-		everyDepthOverridePairCount: 7_980,
-		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x932AA239E2F8DD2E),
-		everyDepthOverrideFieldCount: 28_743,
-		everyDepthOverrideNestedFieldCount: 9_629,
-		everyDepthOverrideInstantiatedFieldCount: 13_410,
-		everyDepthOverrideEveryLapFieldCount: 5_999,
-		everyDepthOverrideLeafPairCount: 4_548,
+		everyDepthOverridePairCount: 7_987,
+		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x29339E79F9273573),
+		everyDepthOverrideFieldCount: 28_781,
+		everyDepthOverrideNestedFieldCount: 9_642,
+		everyDepthOverrideInstantiatedFieldCount: 13_435,
+		everyDepthOverrideEveryLapFieldCount: 6_017,
+		everyDepthOverrideLeafPairCount: 4_552,
 		pinnedPlacePairCount: 105,
 		nestedCyclePairCount: 92,
 	)
