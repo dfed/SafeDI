@@ -1005,6 +1005,7 @@ struct NodeRecords: Sendable {
 			isMadeSendable: Bool,
 			cycleParameters: [Property],
 			labelsTakenAsParameters: Set<String> = [],
+			labelsReadFromParameters: Set<String> = [],
 			rebindingCalls: [DeclarationID: ClosingPlaceRecord] = [:],
 			rebindingCallsTakingNoLevel: Set<DeclarationID> = [],
 			callCycleArguments: [PlaceRead],
@@ -1034,6 +1035,7 @@ struct NodeRecords: Sendable {
 				isMadeSendable: isMadeSendable,
 				cycleParameters: cycleParameters,
 				labelsTakenAsParameters: labelsTakenAsParameters,
+				labelsReadFromParameters: labelsReadFromParameters,
 				rebindingCalls: rebindingCalls,
 				rebindingCallsTakingNoLevel: rebindingCallsTakingNoLevel,
 				callCycleArguments: callCycleArguments,
@@ -4077,6 +4079,16 @@ struct NodeRecords: Sendable {
 			}
 		}
 
+		// The labels of `parameters` that `declaration`'s type receives only if available in their form, or its optional: those
+		// a construction of it can read from its function's parameter. A wrapper whose instance the receive reads is not one.
+		func labelsReceivedOnlyIfAvailable(by declaration: DeclarationID, takenBy parameters: [TypeFactsParameter]) -> Set<String> {
+			var receivedTypeByLabel = [String: TypeDescription]()
+			for dependency in world.scope(of: declaration).instantiable.dependencies where dependency.source == .received(onlyIfAvailable: true) {
+				receivedTypeByLabel[dependency.property.label] = dependency.property.typeDescription.unwrapped
+			}
+			guard !receivedTypeByLabel.isEmpty else { return [] }
+			return Set(parameters.lazy.filter { !$0.readsInstanceOfWrapper && receivedTypeByLabel[$0.property.label] == $0.property.typeDescription.unwrapped }.map(\.property.label))
+		}
 		func place(of variant: VariantID, body: (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>), path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: BuiltPlaceRecord?) {
 			let declaration = world.declaration(of: variant)
 			let entryParameters = entryParameters(of: variant)
@@ -4137,6 +4149,13 @@ struct NodeRecords: Sendable {
 				// A variant of the per-type plan takes its parameters as the plan's function, where its loop's members are made
 				// again by the `_received` function that calls it (`receivedFunctionRebindingsByBody`).
 				labelsTakenAsParameters: (isBuiltTwoWays && cycleVariantIndex[Int(variant)] != nil && !world.isMockWorld && makesMatesAgain(variant) ? Set(twoWaysParameters(of: variant).map(\.property.label)) : []).union(undeclaredMateLabel(of: variant).map { [$0] } ?? []),
+				// A member of a production cycle built two ways reads from its function's parameter each label it receives only if
+				// available that the function takes (`twoWaysParameters(of:)`), in the form it receives: each call passes the
+				// value it sees, `nil` where it sees none, where the facts' answers of the member's own calls alone would pass
+				// `nil` at every call (a `T1` the root builds before its `t3`, built again beneath a `T4` the root's later
+				// `t2Builder` makes, which 2.4.5 builds reading that `t3`). A mock's cycles keep their per-call answers
+				// (`labelsAnsweredApartPerCall(of:)`).
+				labelsReadFromParameters: isBuiltTwoWays && cycleVariantIndex[Int(variant)] != nil && !world.isMockWorld ? labelsReceivedOnlyIfAvailable(by: declaration, takenBy: twoWaysParameters(of: variant)) : [],
 				rebindingCalls: try rebindingCalls(of: variant),
 				rebindingCallsTakingNoLevel: parentByVariant[variant].flatMap { receivedFunctionsTakingNoLevelByBody[$0] } ?? [],
 				callCycleArguments: (isBuiltTwoWays
@@ -4723,6 +4742,7 @@ extension NodeRecords {
 			isMadeSendable: Bool,
 			cycleParameters: [Property],
 			labelsTakenAsParameters: Set<String>,
+			labelsReadFromParameters: Set<String> = [],
 			rebindingCalls: [DeclarationID: ClosingPlaceRecord] = [:],
 			rebindingCallsTakingNoLevel: Set<DeclarationID> = [],
 			callCycleArguments: [PlaceRead],
@@ -4821,7 +4841,7 @@ extension NodeRecords {
 					variant: variant,
 					in: world,
 					answers: onlyIfAvailableAnswers,
-					cycleParameterLabels: Set(cycleParameters.map(\.label)),
+					cycleParameterLabels: Set(cycleParameters.map(\.label)).union(labelsReadFromParameters),
 					lazilyInstantiatedInstanceProperties: instanceProperties,
 					typesDeclaredEscaping: escaping,
 					children: children,
