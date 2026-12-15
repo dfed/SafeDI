@@ -3177,15 +3177,15 @@ struct NodeRecords: Sendable {
 				// above the body (loop mates chain draw seeds 27, 122 and 126, whose `Screen` receives `otherPanelBuilder` only if
 				// available: made again, the `Panel` it builds a lap below reads that `Screen`'s `badge`, where 2.4.5's reads the
 				// root's). Read in the same pass over the body's own dependencies.
-				let (matesHandedOn, matesTriedFirst): (Set<Property>, Set<Property>) = {
-					guard !members.isEmpty, parent != world.rootVariant else { return ([], []) }
+				let (matesHandedOn, matesTriedFirst, labelsBodyDeclares): (Set<Property>, Set<Property>, Set<String>) = {
+					guard !members.isEmpty, parent != world.rootVariant else { return ([], [], []) }
 					let dependencies = world.scope(of: parentDeclaration).instantiable.dependencies
 					GenerationWork.record(dependencies.count, by: .readingLabelsOfBodiesWrappingMates)
 					let labelsBodyDeclares = Set(Self.labelsDeclared(by: parentDeclaration, in: world))
 					let labelsBodyReceivesIfAvailable = Set(dependencies.compactMap { $0.source == .received(onlyIfAvailable: true) ? $0.property.label : nil })
 					let mates = twoWaysParameters(of: parent).filter { !$0.readsInstanceOfWrapper && $0.generatorProperty == nil && !labelsBodyDeclares.contains($0.property.label) }.map(\.property)
 					let triedFirst = mates.filter { $0.typeDescription.isOptional && labelsBodyReceivesIfAvailable.contains($0.label) }.map { Property(label: $0.label, typeDescription: $0.typeDescription.unwrapped) }
-					return (Set(mates), Set(triedFirst))
+					return (Set(mates), Set(triedFirst), labelsBodyDeclares)
 				}()
 				for declaration in members {
 					guard let call = callsByDeclaration[declaration] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
@@ -3206,7 +3206,7 @@ struct NodeRecords: Sendable {
 					// type declares on a chain down to the body: a chain beneath another declaration of it makes that
 					// declaration's mates again, which the root's function would not (`rootReceivedFunctionNames(of:madeAgainIn:)`).
 					var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: (makesMatesThroughRootFunctions ? try rootReceivedFunctionNames(of: madeAgain, madeAgainIn: parent) : [:]).merging(receivedFunctionNames[parent] ?? [:]) { $1 }, in: world)
-					for index in rebindings.indices where rebindings[index].rebindsRenameAs == nil && matesTriedFirst.contains(rebindings[index].property) {
+					for (index, (member, _)) in madeAgain.enumerated() where rebindings[index].rebindsRenameAs == nil && matesTriedFirst.contains(rebindings[index].property) && (cycleVariantsByConcreteType[world.scope(of: member).instantiable.concreteInstantiable]?.first.map { twoWaysParameters(of: $0).contains { labelsBodyDeclares.contains($0.property.label) } } ?? false) {
 						rebindings[index].wrapperValueTriedFirst = rebindings[index].property.label
 					}
 					// A call of a seam among the mates is made again through its own function, declared where its place is in the body.
