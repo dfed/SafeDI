@@ -1828,6 +1828,70 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesTheRoot_whenALoopsSecondLapWouldCaptureTheOpenersLazyWrapperInASendableFunction() async throws {
+		// `Hub` builds `Reader` through a `SendableInstantiator`; `Reader` renames the `leaf` above it and builds `Opener`,
+		// which declares `leaf` as a plain `LazilyInstantiated` and builds `Hub` again. Production takes the instance where
+		// `Hub`'s `@Sendable` call would capture the wrapper. The mock lays the loop's second lap out beneath `Opener`, where
+		// the `@Sendable` function of `readerBuilder` would capture `Opener`'s `LazilyInstantiated` (Swift 6.2: "capture of
+		// 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf>' in a '@Sendable' local function"): the root is refused, as
+		// the line before this change refuses it.
+		var messages = [String]()
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true, generateMock: true)
+					public final class Root: Instantiable {
+					    public init(hub: Hub, leaf: Leaf) { self.hub = hub; self.leaf = leaf }
+					    @Instantiated let hub: Hub
+					    @Instantiated let leaf: Leaf
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Hub: Instantiable {
+					    public init(readerBuilder: SendableInstantiator<Reader>) { self.readerBuilder = readerBuilder }
+					    @Instantiated let readerBuilder: SendableInstantiator<Reader>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Reader: Instantiable {
+					    public init(opener: Opener, currentLeaf: Leaf) { self.opener = opener; self.currentLeaf = currentLeaf }
+					    @Instantiated let opener: Opener
+					    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self) let currentLeaf: Leaf
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Opener: Instantiable {
+					    public init(leaf: LazilyInstantiated<Leaf>, hub: Hub) { self.leaf = leaf; self.hub = hub }
+					    @Instantiated let leaf: LazilyInstantiated<Leaf>
+					    @Instantiated let hub: Hub
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Leaf: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesMade,
+			)
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_typesARenameOfAnotherClassesParameterAsTheLine_whenItsLoopTypeBuildsItselfThroughASendableInstantiator() async throws {
 		// `T4` renames `T2`'s `SendableLazilyInstantiated` `leaf` and builds itself through a `SendableInstantiator`; `T2` is
 		// built both inside `Root`'s `@Sendable` builder and beneath `T1`. The mock's rename reads `leaf` as the mock's path
