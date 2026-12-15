@@ -1,3 +1,4 @@
+import Foundation
 // Distributed under the MIT License
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -3171,13 +3172,17 @@ struct NodeRecords: Sendable {
 				// declaration at the call that closes the cycle, which 2.4.5's tree hands the mate's reader. Made again, the
 				// mate's function would read the body's own declarations, such as a `Screen`'s `badge`, where the mate was
 				// declared above the body (loop mates chain draw, `Row` declaring every mate's label). Read once per body.
-				let matesHandedOn: Set<Property> = {
+				let mateParametersOfBody: [Property] = {
 					guard !members.isEmpty, parent != world.rootVariant else { return [] }
 					let dependencies = world.scope(of: parentDeclaration).instantiable.dependencies
 					GenerationWork.record(dependencies.count, by: .readingLabelsOfBodiesWrappingMates)
 					let labelsBodyDeclares = Set(Self.labelsDeclared(by: parentDeclaration, in: world))
-					return Set(twoWaysParameters(of: parent).filter { !$0.readsInstanceOfWrapper && $0.generatorProperty == nil && !labelsBodyDeclares.contains($0.property.label) }.map(\.property))
+					return twoWaysParameters(of: parent).filter { !$0.readsInstanceOfWrapper && $0.generatorProperty == nil && !labelsBodyDeclares.contains($0.property.label) }.map(\.property)
 				}()
+				let matesHandedOn = Set(mateParametersOfBody)
+				// THROWAWAY: a mate the body's function takes only in its optional form (a receive only if available) is tried
+				// first, made again only where the body's caller handed `nil`.
+				let matesTriedFirst = Set(mateParametersOfBody.filter(\.typeDescription.isOptional).map(\.label))
 				for declaration in members {
 					guard let call = callsByDeclaration[declaration] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 					// A mock's member that takes its level's overrides makes its mates again from them at the top of its own function,
@@ -3197,6 +3202,11 @@ struct NodeRecords: Sendable {
 					// type declares on a chain down to the body: a chain beneath another declaration of it makes that
 					// declaration's mates again, which the root's function would not (`rootReceivedFunctionNames(of:madeAgainIn:)`).
 					var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: (makesMatesThroughRootFunctions ? try rootReceivedFunctionNames(of: madeAgain, madeAgainIn: parent) : [:]).merging(receivedFunctionNames[parent] ?? [:]) { $1 }, in: world)
+					if !world.isMockWorld || ProcessInfo.processInfo.environment["ZZ_LAP3_MOCKS"] != nil {
+						for index in rebindings.indices where ProcessInfo.processInfo.environment["ZZ_LAP3_OFF"] == nil && rebindings[index].rebindsRenameAs == nil && !rebindings[index].property.typeDescription.isOptional && matesTriedFirst.contains(rebindings[index].property.label) && mateParametersOfBody.contains(Property(label: rebindings[index].property.label, typeDescription: .optional(rebindings[index].property.typeDescription))) {
+							rebindings[index].wrapperValueTriedFirst = rebindings[index].property.label
+						}
+					}
 					// A call of a seam among the mates is made again through its own function, declared where its place is in the body.
 					for (index, (member, _)) in madeAgain.enumerated() where !world.isMockWorld && kinds[Int(member)] == .seamCall {
 						rebindings[index].callsFunctionDeclaredWhereItsPlaceIs = true
