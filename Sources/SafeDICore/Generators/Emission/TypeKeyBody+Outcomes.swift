@@ -320,7 +320,7 @@ extension TypeKeyLayout {
 		var sendableCaptures = [(declaringClass: Int, name: String, label: String)]()
 		var sitesVisited = 0
 		var labelsHeldInLazilyInstantiated = Set<String>()
-		var labelsPassedInSendableCalls = Array(repeatedly: Set<String>(), count: membersByClass.count)
+		var sendableSites = [(owner: Int, label: String, declaration: TypeDeclaration, name: String)]()
 		for owner in membersByClass.indices.dropFirst() {
 			// A function nested in another class's function captures that class's parameter (`.captured(.read)`), so a
 			// `@Sendable` call of it captures the parameter too.
@@ -345,7 +345,7 @@ extension TypeKeyLayout {
 					}
 					sitesVisited += 1
 					if isSendableCall(statements(ofClass: site.owner)[site.index]) {
-						labelsPassedInSendableCalls[owner].insert(label)
+						sendableSites.append((owner, label, declaration, name))
 						if case let .read(declaringClass, _) = declaration {
 							sendableCaptures.append((declaringClass, name, label))
 						}
@@ -512,15 +512,21 @@ extension TypeKeyLayout {
 			}
 			guard typesCycleParameter else { break }
 		}
-		// A `@Sendable` call captures what it passes, so a function a `@Sendable` call passes a `LazilyInstantiated` it
-		// takes has no type that compiles (Swift 6.2: "capture of non-Sendable type 'LazilyInstantiated<…>' in a
-		// '@Sendable' closure"): the layout is refused, where the instance would be created when the call is made. Any
-		// layout reaches it, a mock's, a fill's or a root's; since the code it refuses never compiles, the refusal never
-		// costs a graph that compiled.
+		// A `@Sendable` call captures what it passes, so where it passes a `LazilyInstantiated` its call site holds to a
+		// function that takes one, the code does not compile (Swift 6.2: "capture of non-Sendable type
+		// 'LazilyInstantiated<…>' in a '@Sendable' closure"): the layout is refused, where the instance would be created when
+		// the call is made. A call that holds the value wraps it inside the closure, which captures only the value, and a
+		// call that holds a `SendableLazilyInstantiated` captures a `Sendable` wrapper: neither is refused, so the refusal
+		// never costs a graph that compiled, in any layout.
 		for owner in membersByClass.indices.dropFirst() {
 			for label in reads[membersByClass[owner][0]] where outcomes[owner][label] == .passed {
-				guard let type = parameterTypes[owner][label], !labelsPassedInSendableCalls[owner].contains(label) || type.unwrapped.propertyType != .lazilyInstantiated else { return false }
+				guard parameterTypes[owner][label] != nil else { return false }
 			}
+		}
+		for site in sendableSites {
+			guard parameterTypes[site.owner][site.label]?.unwrapped.propertyType != .lazilyInstantiated
+				|| type(of: site.declaration, label: site.name)?.unwrapped.propertyType != .lazilyInstantiated
+			else { return false }
 		}
 		return true
 	}
