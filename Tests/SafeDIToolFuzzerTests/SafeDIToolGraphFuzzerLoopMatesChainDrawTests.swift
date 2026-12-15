@@ -225,18 +225,16 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix. Release 2.4.5 and 2.4.6 generate
 	/// every one of these graphs, compile them without a warning and agree on every value (`GraphFuzzerFindings.md`, the
 	/// loop mates chain draw's rows). With the fix and without it unless said:
-	/// - 43, inside a fill: the line refuses the fill's tree (loopmates-chain-fill); 3 and 67, inside a fill where a chain
-	///   declares every mate's label, too.
+	/// - 43, inside a fill: the line refuses the fill's tree (loopmates-chain-fill); 67, inside a fill where a chain declares
+	///   every mate's label, too (3, of that shape too, is generated since a function calling a `_received` function is
+	///   declared in the body that declares it).
 	/// - 159, a root where a chain declares every mate's label: the line refuses the production tree
 	///   (loopmates-chain-all-declared).
 	/// - 6 and 38, where `Screen` builds its own `childBuilder`: the generated code warns that `childBuilder` is never used
-	///   (without the fix, the line refuses them); 7, the same with no `Row`, is refused; 9, the same inside a fill with
-	///   the top's order reversed, does not compile (loopmates-chain-body-declares).
+	///   (without the fix, the line refuses them); 7, the same with no `Row`, is refused.
 	static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = [
-		3: .rejected(causeLine: "App.swift:21:1: error: SafeDI cannot yet generate code for `C3_Root`: seam-world root tree (kind notLaidOut). Please file an issue with this graph."),
 		6: .generatedCodeDrawsWarning(causeLine: "App: App+SafeDI.swift:39:17: warning: initialization of immutable value \'childBuilder\' was never used; consider replacing with assignment to \'_\' or removing it"),
 		7: .rejected(causeLine: "App.swift:44:1: error: SafeDI cannot yet generate code for `C7_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		9: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:17:77: error: cannot find \'__safeDI_panelBuilder_received_\' in scope"),
 		38: .generatedCodeDrawsWarning(causeLine: "App: App.swift:43:17: warning: initialization of immutable value \'childBuilder\' was never used; consider replacing with assignment to \'_\' or removing it"),
 		43: .rejected(causeLine: "App.swift:21:1: error: SafeDI cannot yet generate code for `C43_Root`: seam-world root tree (kind notLaidOut). Please file an issue with this graph."),
 		67: .rejected(causeLine: "App.swift:21:1: error: SafeDI cannot yet generate code for `C67_Root`: seam-world root tree (kind notLaidOut). Please file an issue with this graph."),
@@ -261,11 +259,11 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	/// every mate's label (117).
 	private static let floorSeeds: [UInt64] = Array(0..<23) + [26, 29, 37, 38, 43, 63, 67, 95, 110, 117, 146, 159]
 
-	/// Every seed of the floor but the five refused known issues (3, 7, 43, 67, 159).
-	private static let acceptedSeedFloor = 30
+	/// Every seed of the floor but the four refused known issues (7, 43, 67, 159).
+	private static let acceptedSeedFloor = 31
 
-	/// Every seed of the floor but the eight known issues is judged.
-	private static let judgedSeedFloor = 27
+	/// Every seed of the floor but the six known issues is judged.
+	private static let judgedSeedFloor = 29
 
 	/// The floor's 11 graphs of the fix's shape (2, 17, 20, 22, 26, 29, 37, 38, 43, 95 and 110) but the two known issues
 	/// among them (38, 43).

@@ -118,6 +118,17 @@ extension TypeKeyLayout {
 		return index
 	}
 
+	/// Whether the functions of `owner`, a class placed already, are declared in `body`'s or in a body declared there, out
+	/// along the functions placed already.
+	func isPlaced(_ owner: Int, within body: Int) -> Bool {
+		var current = owner
+		while current != body {
+			guard current != 0, placementOwner[current] >= 0 else { return false }
+			current = placementOwner[current]
+		}
+		return true
+	}
+
 	/// The statements of a class's body, which every member's body shares: its first member's, or the root's.
 	func statements(ofClass owner: Int) -> [Statement] {
 		owner == 0 ? bodies[0].statements : bodies[membersByClass[owner][0]].statements
@@ -193,7 +204,25 @@ extension TypeKeyLayout {
 			// other function is, and takes as parameters what its calling bodies bind apart, such as a seam's loop payloads
 			// each path binds before its own loop.
 			let isNested = declaresLoopMembersAsThePathKeyDoes && externalSites.allSatisfy { $0.owner == firstSite.owner }
-			let owner = isNested ? firstSite.owner : 0
+			// A member that calls a `_received` function a statement of another body declares (a place written as text, declared
+			// at its statement) sees it only from inside that body: the component is declared there, where every call of it is
+			// made within that body, as 2.4.5 declares it. Declared in the root's body, the name would be out of sight, or would
+			// find a function of the same name the root's body declares.
+			var bodiesDeclaringCalledFunctions = Set<Int>()
+			for member in members {
+				for callee in calleesByClass[member] where isCallingFunctionClass(callee) {
+					let declaringClass = classByBody[bodies[membersByClass[callee][0]].parent]
+					if declaringClass != 0, !memberSet.contains(declaringClass) {
+						bodiesDeclaringCalledFunctions.insert(declaringClass)
+					}
+				}
+			}
+			let bodySeeingCalledFunctions: Int? = if bodiesDeclaringCalledFunctions.count == 1, let declaringClass = bodiesDeclaringCalledFunctions.first, externalSites.allSatisfy({ isPlaced($0.owner, within: declaringClass) }) {
+				declaringClass
+			} else {
+				nil
+			}
+			let owner = isNested ? firstSite.owner : bodySeeingCalledFunctions ?? 0
 			let isAttached = members.count == 1 && externalSites.count == 1 && allSites.count == 1 && firstSite.owner == owner
 			// The functions are declared before the first statement of the owner's body that reaches them: one that calls a
 			// member, or one that reaches a function that calls one, which is placed already, since callers are placed first.
