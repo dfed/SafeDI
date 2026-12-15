@@ -314,6 +314,10 @@ extension TypeKeyLayout {
 			case let .inline(record):
 				record.constructionReads.forEach(addRead)
 			case let .closer(record, target):
+				// THROWAWAY seed 35: a rebinding that tries first what its function was handed reads that label.
+				if let triedFirst = record.wrapperValueTriedFirst {
+					add(triedFirst, readByAliasAt: index, readsValue: true)
+				}
 				if record.targetVariant == nil {
 					record.callSiteReads.forEach(addRead)
 					addReads(of: target)
