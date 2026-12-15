@@ -193,17 +193,18 @@ extension ValuePath {
 }
 
 extension ValuePath {
-	/// The path with a read of each local `values` names, or a member read of one, reading that local's value instead: a
-	/// record resolved for a body that binds the locals, written in another body that holds their values otherwise
+	/// The path with a read of each local `values` names reading that local's value instead: a record resolved for a body
+	/// that binds the locals, written in another body that holds their values otherwise
 	/// (`NodeRecords.publicMockExtractionLocalsOfAnotherBody(forPlaceOf:record:builtBy:in:)`).
 	func readingLocals(_ values: [String: ValuePath]) -> ValuePath {
 		switch self {
 		case let .read(read):
 			values[read.label] ?? self
-		case let .memberRead(names, base):
-			.members(names, of: base.readingLocals(values))
-		// A local of an extraction is read whole or through its members, never beneath any other path.
-		case .rootDeclaration,
+		// A local of an extraction is read whole. A read beneath any other path keeps its local, which no statement of
+		// this body binds, so the layout refuses the mock (TypeKeyBody+ValuePaths.swift `spelledValue`) rather than
+		// spell a wrong value.
+		case .memberRead,
+		     .rootDeclaration,
 		     .passedArgument,
 		     .call,
 		     .implicitMemberCall,
