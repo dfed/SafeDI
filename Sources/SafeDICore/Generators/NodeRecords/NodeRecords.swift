@@ -3180,9 +3180,12 @@ struct NodeRecords: Sendable {
 					return twoWaysParameters(of: parent).filter { !$0.readsInstanceOfWrapper && $0.generatorProperty == nil && !labelsBodyDeclares.contains($0.property.label) }.map(\.property)
 				}()
 				let matesHandedOn = Set(mateParametersOfBody)
+				if ProcessInfo.processInfo.environment["ZZ_LAP3_TRACE"] != nil, !members.isEmpty {
+					FileHandle.standardError.write(Data("ZZ body \(world.scope(of: parentDeclaration).instantiable.concreteInstantiable.asSource) members \(members.map { world.property(of: $0)?.label ?? "?" }) mates \(mateParametersOfBody.map { "\($0.label): \($0.typeDescription.asSource)" }) cycle \(cycleParameters(of: parent).map { "\($0.property.label): \($0.property.typeDescription.asSource)" }) captured \((capturedParameters(of: parent) ?? []).map { $0.property.label }) call \(parametersOfCall(of: parent).map { $0.property.label }) two \(twoWaysParameters(of: parent).map { "\($0.property.label): \($0.property.typeDescription.asSource)" })\n".utf8))
+				}
 				// THROWAWAY: a mate the body's function takes only in its optional form (a receive only if available) is tried
 				// first, made again only where the body's caller handed `nil`.
-				let matesTriedFirst = mateParametersOfBody.isEmpty ? [] : Set(mateParametersOfBody.filter(\.typeDescription.isOptional).map(\.label)).intersection(cycleParameters(of: parent).filter(\.property.typeDescription.isOptional).map(\.property.label))
+				let matesTriedFirst = mateParametersOfBody.isEmpty ? [] : Set(mateParametersOfBody.filter(\.typeDescription.isOptional).map(\.label)).intersection(world.scope(of: parentDeclaration).instantiable.dependencies.filter { $0.source == .received(onlyIfAvailable: true) }.map(\.property.label))
 				for declaration in members {
 					guard let call = callsByDeclaration[declaration] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 					// A mock's member that takes its level's overrides makes its mates again from them at the top of its own function,
