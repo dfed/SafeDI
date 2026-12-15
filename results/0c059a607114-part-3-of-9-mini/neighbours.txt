@@ -1,0 +1,6 @@
+2026-12-15T16:36:25Z
+user gate-5.14769 age 818 s
+user gate-5.34011 age 111 s
+user gate-5.40183 age 51 s
+33412    02:00 /Applications/Xcode-27.2.0.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-test --skip-build -c rele
+40102    00:53 /Applications/Xcode-27.2.0.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/libexec/swift/pm/swiftpm-testing-he
