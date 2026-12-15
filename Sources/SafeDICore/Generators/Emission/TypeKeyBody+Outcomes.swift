@@ -320,6 +320,7 @@ extension TypeKeyLayout {
 		var sendableCaptures = [(declaringClass: Int, name: String, label: String)]()
 		var sitesVisited = 0
 		var labelsHeldInLazilyInstantiated = Set<String>()
+		var labelsPassedInSendableCalls = Array(repeatedly: Set<String>(), count: membersByClass.count)
 		for owner in membersByClass.indices.dropFirst() {
 			for label in reads[membersByClass[owner][0]] where outcomes[owner][label] == .passed {
 				for site in callSitesByClass[owner] where !everyMemberPassesNil(label, inClass: site.owner, at: site.index) {
@@ -332,8 +333,11 @@ extension TypeKeyLayout {
 						}
 					}
 					sitesVisited += 1
-					if case let .read(declaringClass, _) = declaration, isSendableCall(statements(ofClass: site.owner)[site.index]) {
-						sendableCaptures.append((declaringClass, name, label))
+					if isSendableCall(statements(ofClass: site.owner)[site.index]) {
+						labelsPassedInSendableCalls[owner].insert(label)
+						if case let .read(declaringClass, _) = declaration {
+							sendableCaptures.append((declaringClass, name, label))
+						}
 					}
 				}
 			}
@@ -499,9 +503,14 @@ extension TypeKeyLayout {
 			}
 			guard typesCycleParameter else { break }
 		}
+		// A `@Sendable` call captures what it passes, so a function a `@Sendable` call passes a `LazilyInstantiated` it
+		// takes has no type that compiles (Swift 6.2: "capture of non-Sendable type 'LazilyInstantiated<…>' in a
+		// '@Sendable' closure"): the layout is refused, where the instance would be created when the call is made. Only a
+		// mock's layout reaches it, whose rename of a label its function takes the wrapper of reads the wrapper a call's
+		// own declaration holds.
 		for owner in membersByClass.indices.dropFirst() {
 			for label in reads[membersByClass[owner][0]] where outcomes[owner][label] == .passed {
-				guard parameterTypes[owner][label] != nil else { return false }
+				guard let type = parameterTypes[owner][label], !labelsPassedInSendableCalls[owner].contains(label) || type.unwrapped.propertyType != .lazilyInstantiated else { return false }
 			}
 		}
 		return true
