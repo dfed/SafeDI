@@ -56,6 +56,11 @@ struct SafeDIToolGraphFuzzerMutualLoopMatesDrawTests {
 			#expect(draws.contains { $0.membersReversed == value }, "members reversed \(value)")
 			#expect(draws.contains { $0.declarationsReversed == value }, "declarations reversed \(value)")
 		}
+	}
+
+	@Test
+	func draw_drawsTheFixShapeAtLeastTheJudgedFloor_inTheFloorsSeeds() {
+		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerMutualLoopMatesDraw.draw(seed:))
 		#expect(draws.count(where: \.isTheFixShape) >= Self.judgedSeedFloor, "The fix's shape is drawn at least as often as the judged floor")
 	}
 
@@ -70,20 +75,33 @@ struct SafeDIToolGraphFuzzerMutualLoopMatesDrawTests {
 		#expect(acceptedCount >= Self.acceptedSeedFloor, "\(acceptedCount) of \(seeds.count) accepted")
 	}
 
+	@Test
+	func knownIssues_areAmongTheFloorsSeeds_forEveryEntry() {
+		#expect(Self.knownIssues.keys.allSatisfy { $0 < Self.floorSeedCount }, "Every known issue is among the seeds judged")
+	}
+
 	/// Judges every seed of the floor, in one batch of the comparator, so that each failure is a known issue and each known
 	/// issue still fails as it says.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds() async throws {
-		let seeds = Array(UInt64(0)..<Self.floorSeedCount)
-		let outcomes = try await GraphFuzzerMutualLoopMatesOracle.outcomes(of: seeds.map(GraphFuzzerMutualLoopMatesDraw.draw(seed:)))
-		#expect(Self.knownIssues.keys.allSatisfy { $0 < Self.floorSeedCount }, "Every known issue is among the seeds judged")
-		// A draw whose oracle judges nothing fails here.
-		let judgedCount = outcomes.count(where: \.isJudged)
-		#expect(judgedCount >= Self.judgedSeedFloor, "\(judgedCount) of \(seeds.count) judged")
-		for (seed, outcome) in zip(seeds, outcomes) {
+		let outcomes = try await Self.floorOutcomes.value
+		for (seed, outcome) in zip(UInt64(0)..<Self.floorSeedCount, outcomes) {
 			#expect(outcome == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
 		}
+	}
+
+	/// A draw whose oracle judges nothing fails here. It reads the same batch as the test above, compiled once.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_judgeAtLeastTheFloor_inTheFloorsSeeds() async throws {
+		let judgedCount = try await Self.floorOutcomes.value.count(where: \.isJudged)
+		#expect(judgedCount >= Self.judgedSeedFloor, "\(judgedCount) of \(Self.floorSeedCount) judged")
+	}
+
+	/// The floor's seeds judged in one batch, shared by the tests that read them.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private static let floorOutcomes = SharedTestWork {
+		try await GraphFuzzerMutualLoopMatesOracle.outcomes(of: (UInt64(0)..<floorSeedCount).map(GraphFuzzerMutualLoopMatesDraw.draw(seed:)))
 	}
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
@@ -92,14 +110,17 @@ struct SafeDIToolGraphFuzzerMutualLoopMatesDrawTests {
 		// With the fix reverted every seed of the floor fails: its `T4` a lap further down reads another `T4` than the
 		// override (52 of 60), or the mock does not compile ("cannot find 't8Builder' in scope", 8 of 60: seeds 9, 15, 20,
 		// 31, 41, 43, 58, 59); with it, each reads the overriding `T4` at both probes, as 2.4.5 does.
-		#expect(!Self.reFindingSeeds.isEmpty)
-		let draws = Self.reFindingSeeds.map(GraphFuzzerMutualLoopMatesDraw.draw(seed:))
-		for draw in draws {
-			#expect(draw.isTheFixShape, "Seed \(draw.seed) is not of the fix's shape")
-		}
-		let outcomes = try await GraphFuzzerMutualLoopMatesOracle.outcomes(of: draws)
+		let outcomes = try await GraphFuzzerMutualLoopMatesOracle.outcomes(of: Self.reFindingSeeds.map(GraphFuzzerMutualLoopMatesDraw.draw(seed:)))
 		for (seed, outcome) in zip(Self.reFindingSeeds, outcomes) {
 			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+		}
+	}
+
+	@Test
+	func reFindingSeeds_areOfTheFixShape_whenDrawn() {
+		#expect(!Self.reFindingSeeds.isEmpty)
+		for draw in Self.reFindingSeeds.map(GraphFuzzerMutualLoopMatesDraw.draw(seed:)) {
+			#expect(draw.isTheFixShape, "Seed \(draw.seed) is not of the fix's shape")
 		}
 	}
 
@@ -118,8 +139,7 @@ struct SafeDIToolGraphFuzzerMutualLoopMatesDrawTests {
 		}
 	}
 
-	/// A graph with no probe is not judged: it does not pass and does not count toward the judged floor, and the graphs
-	/// beside it are judged as usual.
+	/// A graph with no probe is not judged and does not pass, and the graphs beside it are judged as usual.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_sayNoProbes_whenAGraphHasNoProbe() async throws {
@@ -127,6 +147,11 @@ struct SafeDIToolGraphFuzzerMutualLoopMatesDrawTests {
 			draw.seed == Self.reFindingSeeds[0] ? [] : GraphFuzzerMutualLoopMatesDraw.probePaths(of: draw)
 		}
 		#expect(outcomes == [.noProbes] + Self.reFindingSeeds.dropFirst().map { _ in .passed })
+	}
+
+	/// A graph with no probe does not count toward the judged floor.
+	@Test
+	func isJudged_isFalse_forAGraphWithNoProbes() {
 		#expect(!GraphFuzzerMutualLoopMatesOracle.Outcome.noProbes.isJudged)
 	}
 
