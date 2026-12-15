@@ -151,6 +151,14 @@ public struct GenerationWork: Sendable {
 		/// once per class and reads each member once; asked for every member, it read the members of a class of n members
 		/// n² times.
 		case checkingReadsAtEveryMember
+		/// Settling which labels of each type key view's reads some read inside the view reads a value of
+		/// (`TypeKeyLayout.valueReads`), in the pass that settles the view's reads (`TypeKeyLayout.computeReads()`): one for
+		/// each set a recompute that changes the view stores, and one for each label in it. A view's value reads are a subset
+		/// of its reads, and a view is recomputed only when a view it calls or closes on changed: the work grows with the
+		/// views and the reads they settle on, as settling the reads does, never with the places the views stand for. Every
+		/// layout counts it: a production root's, a seam's own, a mock root's and a fill's. Listed growth debt, one set per
+		/// view of every layout, until the per-type facts tell a read of `nil` from a read of a value.
+		case settlingValueReadsOfViews
 		/// Laying a root's body out again with each function nested as the path key nests it, where its first layout finds a
 		/// read resolving otherwise (`TypeKeyBody.statements(ofRootBody:…)`'s `nestsLoopMembersWhereReadsResolveOtherwise`):
 		/// once per layout that retries, whatever the number of loops in the body.
