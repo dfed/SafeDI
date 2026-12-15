@@ -56,7 +56,13 @@
 ///   drops out of the mates, leaving `childBuilder` alone: with `Row`'s `childBuilder` that is the drawn graph where every
 ///   mate's label is declared, and without `Row` the drawn graph where none is. `Panel` building its own
 ///   `panelBuilder` or `childBuilder` is argued: `Panel`'s function then no longer takes that label, so the builder is no
-///   mate; `Panel` building its own `badge` is argued: `badge` is a value the mates read, never a mate.
+///   mate; `Panel` building its own `badge` is argued: `badge` is a value the mates read, never a mate. `Row` builds its
+///   own `badge` (`rowBuildsOwnBadge`), declaring again on the chain down to `Screen` a label the top declares, so that
+///   the `Badge` a `Panel` reads beneath `Row`'s `Child` is `Row`'s; where a chain declares every mate's label too (seeds
+///   16 and 159), the line before the hand-on of mates a body does not declare gave that `Panel` the top's. `Row`
+///   holding that `badge` in another wrapper, or declaring a lazy property that reads it, is argued: the hand-on reads
+///   which labels a chain declares, never how it holds them, and a property that reads `badge` receives it as `Panel`
+///   does.
 /// - Wrapper kinds: drawn for the loop's builders (`loopWrapper`: plain or erased, each `Sendable` where the types are),
 ///   which is also how the top holds `Row`. One holder in another wrapper kind than the others is argued as the loop
 ///   mates draw argues it: one receive must match every holder. `Panel` or `Screen` held lazily or by value on one
@@ -135,6 +141,8 @@ enum GraphFuzzerLoopMatesChainDraw {
 		let rowBuildsOtherPanelBuilder: Bool
 		/// Whether `Screen`, the body that makes the mates again, builds its own `childBuilder`, a mate's label.
 		let screenBuildsChildBuilder: Bool
+		/// Whether `Row` builds its own `badge`, declaring again on the chain down to `Screen` a label the top declares.
+		let rowBuildsOwnBadge: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -176,6 +184,8 @@ enum GraphFuzzerLoopMatesChainDraw {
 		// Drawn last, so that every earlier choice of a seed stays as it was before these two cells were drawn.
 		let rowBuildsOtherPanelBuilder = rowBuildsChildBuilder && random.percentChance(25)
 		let screenBuildsChildBuilder = random.percentChance(25)
+		// Drawn last too, for the same reason.
+		let rowBuildsOwnBadge = rowBuildsChildBuilder && random.percentChance(25)
 		return Draw(
 			seed: seed,
 			isSendable: isSendable,
@@ -194,6 +204,7 @@ enum GraphFuzzerLoopMatesChainDraw {
 			receivesBuildersOnlyIfAvailable: receivesBuildersOnlyIfAvailable,
 			rowBuildsOtherPanelBuilder: rowBuildsOtherPanelBuilder,
 			screenBuildsChildBuilder: screenBuildsChildBuilder,
+			rowBuildsOwnBadge: rowBuildsOwnBadge,
 		)
 	}
 
@@ -253,7 +264,14 @@ enum GraphFuzzerLoopMatesChainDraw {
 			spelling.badge(.received),
 		], reversed: draw.panelReversed)))
 		if draw.rowBuildsChildBuilder {
-			typesAndMembers.append(("Row", [spelling.builder("child", "Child")] + (draw.rowBuildsOtherPanelBuilder ? [spelling.builder("otherPanel", "Panel")] : [])))
+			var rowMembers = [spelling.builder("child", "Child")]
+			if draw.rowBuildsOtherPanelBuilder {
+				rowMembers.append(spelling.builder("otherPanel", "Panel"))
+			}
+			if draw.rowBuildsOwnBadge {
+				rowMembers.append(spelling.badge(.instantiated))
+			}
+			typesAndMembers.append(("Row", rowMembers))
 		}
 		typesAndMembers.append(("Badge", []))
 		return typesAndMembers

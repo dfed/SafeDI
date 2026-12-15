@@ -91,6 +91,12 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 			#expect(draws.contains { $0.screenBuildsChildBuilder && $0.top == top }, "screen builds childBuilder, top \(top)")
 		}
 		#expect(draws.contains { $0.screenBuildsChildBuilder && $0.isTheFixShape }, "screen builds childBuilder in the fix's shape")
+		// `Row` declaring the top's `badge` again on the chain down to `Screen`, with and without every mate's label.
+		for top in GraphFuzzerLoopMatesDraw.Top.allCases {
+			#expect(draws.contains { $0.rowBuildsOwnBadge && $0.top == top }, "row builds its own badge, top \(top)")
+		}
+		#expect(draws.contains { $0.rowBuildsOwnBadge && $0.rowBuildsOtherPanelBuilder }, "row builds its own badge where a chain declares every mate's label")
+		#expect(draws.contains { $0.rowBuildsOwnBadge && $0.isTheFixShape }, "row builds its own badge in the fix's shape")
 	}
 
 	@Test
@@ -139,6 +145,8 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 		let fixShapeJudgedCount = zip(draws, outcomes).count(where: { $0.0.isTheFixShape && $0.1.isJudged })
 		#expect(judgedCount >= Self.judgedSeedFloor, "\(judgedCount) of \(Self.floorSeeds.count) judged")
 		#expect(fixShapeJudgedCount >= Self.judgedFixShapeSeedFloor, "\(fixShapeJudgedCount) of the fix's shape judged")
+		let rowBuildsOwnBadgeJudgedCount = zip(draws, outcomes).count(where: { $0.0.rowBuildsOwnBadge && $0.1.isJudged })
+		#expect(rowBuildsOwnBadgeJudgedCount >= Self.judgedRowBuildsOwnBadgeSeedFloor, "\(rowBuildsOwnBadgeJudgedCount) where `Row` builds its own `badge` judged")
 	}
 
 	/// The floor's seeds judged in one batch, shared by the tests that read them.
@@ -180,6 +188,32 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 		let graphs = try Self.reFindingSeedsAtThreeLaps.map { try Self.graph(of: GraphFuzzerLoopMatesChainDraw.draw(seed: $0), lapLimit: 3) }
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: graphs)
 		#expect(outcomes == graphs.map { _ in .passed })
+	}
+
+	/// With the loop's function declared in the root's body and every mate made again through a `_received` function (line
+	/// 0f994d83e, before the hand-on of mates a body does not declare and the placement beside the functions it calls), a
+	/// root where `Row` declares the top's `badge` again on a chain that declares every mate's label gives the `Badge`
+	/// that `otherPanelBuilder`'s `Panel` reads beneath `Row`'s `Child` the top's, where 2.4.5 hands it `Row`'s (roots 16
+	/// and 159 and seam 54, at one lap; board cause chain-redeclared-label-binds-root-received); inside a fill, seed 3 is refused
+	/// there, and two laps round it a `Panel` reads another `Badge` than the top's without the hand-on (judged at two laps
+	/// here, so that the ordinary suite reaches it). With both changes, each reads 2.4.5's values.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_pass_forTheSeedsThatReFindTheRedeclaredLabel() async throws {
+		let graphs = try Self.reFindingRedeclaredLabelSeeds.map { try Self.graph(of: GraphFuzzerLoopMatesChainDraw.draw(seed: $0)) }
+			+ Self.reFindingSeedsInsideAFillAtTwoLaps.map { try Self.graph(of: GraphFuzzerLoopMatesChainDraw.draw(seed: $0), lapLimit: 2) }
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: graphs)
+		#expect(outcomes == graphs.map { _ in .passed })
+	}
+
+	@Test
+	func reFindingRedeclaredLabelSeeds_redeclareTheTopsBadgeOnAChainDeclaringEveryMatesLabel_whenDrawn() {
+		for draw in Self.reFindingRedeclaredLabelSeeds.map(GraphFuzzerLoopMatesChainDraw.draw(seed:)) {
+			#expect(draw.rowBuildsOwnBadge && draw.rowBuildsOtherPanelBuilder, "Seed \(draw.seed) does not redeclare the top's badge on Row's chain")
+		}
+		for draw in Self.reFindingSeedsInsideAFillAtTwoLaps.map(GraphFuzzerLoopMatesChainDraw.draw(seed:)) {
+			#expect(draw.top == .fill, "Seed \(draw.seed) is not inside a fill")
+		}
 	}
 
 	/// The whole floor judged two laps round each loop, where the `Panel` whose `Badge` the fix changes is built: about
@@ -252,31 +286,43 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 		67: .rejected(causeLine: "App.swift:21:1: error: SafeDI cannot yet generate code for `C67_Root`: seam-world root tree (kind notLaidOut). Please file an issue with this graph."),
 	]
 
-	/// The seeds whose graphs fail today at two laps: those of `knownIssues`. A root where a chain declares every mate's
-	/// label (16, 18, 21 and 159), and 3, the same inside a fill, read 2.4.5's values at two laps since `Screen`'s
-	/// `_received` function hands on the `otherPanelBuilder` `Screen` receives (loopmates-chain-all-declared); with that
-	/// reverted, 159 is refused and the `Panel` that `otherPanelBuilder` builds two laps round the loop in 3, 16, 18 and 21
-	/// reads another `Badge` than the top's.
-	static let knownIssuesAtTwoLaps: [UInt64: GraphFuzzerTemplateOracle.Outcome] = knownIssues
+	/// The seeds whose graphs fail today at two laps: those of `knownIssues`, and 35, the fix's shape with `Row` building
+	/// its own `badge`, where the `Panel` that `Row`'s `Child` builds two laps round the loop reads the top's `Badge`
+	/// where 2.4.5 reads `Row`'s, on line 371, on line 372 and with the loop-mates fix alike (board cause
+	/// loopmates-chain-row-badge-two-laps; production, wrong value). A root where a chain declares every mate's
+	/// label (16, 18, 21 and 159), a seam where it does (54), and 3, the same inside a fill, read 2.4.5's values at two
+	/// laps since `Screen`'s `_received` function hands on the `otherPanelBuilder` `Screen` receives
+	/// (loopmates-chain-all-declared); with that reverted, 3 is refused, 16, 54 and 159, where `Row` also declares the
+	/// top's `badge` again, give the `Panel` beneath `Row`'s `Child` the top's `Badge` at one lap, and the `Panel` that
+	/// `otherPanelBuilder` builds two laps round the loop in 18 and 21 reads another `Badge` than the top's.
+	static let knownIssuesAtTwoLaps: [UInt64: GraphFuzzerTemplateOracle.Outcome] = knownIssues.merging([
+		35: .readsOtherValues(causeLine: "C35_Root rowBuilder childBuilder panelBuilder screenBuilder panelBuilder childBuilder panelBuilder badge: reads String \"node0.badge\" where the draw reads node1.badge"),
+	]) { known, _ in known }
 
 	/// The first 23 seeds, and seeds they do not draw: the fix's shape with `Screen` receiving the top's `badge`, which
 	/// the fix's absence refuses, a root top in the app module (26) and in the feature module (95), and with `Screen`
 	/// building its own `childBuilder` (38); two more that re-find the fix at two laps (29, and 37, the fix's shape run as
 	/// Bazel runs the tool with the loop in the app module); inside a fill, in the fix's shape (43), where a chain
 	/// declares every mate's label (67), and with the top's order reversed (63, 146); a root where a chain declares every
-	/// mate's label (159); the fix's shape with `badge` received only if available where it is declared plainly (110); and a seam where a chain declares
-	/// every mate's label (117).
-	private static let floorSeeds: [UInt64] = Array(0..<23) + [26, 29, 37, 38, 43, 63, 67, 95, 110, 117, 146, 159]
+	/// mate's label (159); the fix's shape with `badge` received only if available where it is declared plainly (110); a seam where a chain declares
+	/// every mate's label (117), and the same with `Row` building its own `badge` (54); and `Row` building its own `badge`
+	/// under a seam (34), in the fix's shape under a root (35) and inside a fill (155), so that the floor judges eleven
+	/// graphs where `Row` builds its own `badge` (4, 13, 15, 16, 34, 35, 54, 95, 146, 155 and 159).
+	private static let floorSeeds: [UInt64] = Array(0..<23) + [26, 29, 34, 35, 37, 38, 43, 54, 63, 67, 95, 110, 117, 146, 155, 159]
 
-	/// Every seed of the floor but the four refused known issues (7, 43, 67, 159).
-	private static let acceptedSeedFloor = 31
+	/// Every seed of the floor but the two refused known issues (7, 67).
+	private static let acceptedSeedFloor = 37
 
-	/// Every seed of the floor but the six known issues is judged.
-	private static let judgedSeedFloor = 29
+	/// Every seed of the floor but the five known issues (6, 7, 38, 43, 67) is judged.
+	private static let judgedSeedFloor = 34
 
-	/// The floor's 11 graphs of the fix's shape (2, 17, 20, 22, 26, 29, 37, 38, 43, 95 and 110) but the two known issues
-	/// among them (38, 43).
-	private static let judgedFixShapeSeedFloor = 9
+	/// The floor's 12 graphs of the fix's shape (2, 17, 20, 22, 26, 29, 35, 37, 38, 43, 95 and 110) but the two known
+	/// issues among them (38, 43).
+	private static let judgedFixShapeSeedFloor = 10
+
+	/// The floor's graphs where `Row` builds its own `badge` (`rowBuildsOwnBadge`), none of them a known issue, but one
+	/// to spare.
+	private static let judgedRowBuildsOwnBadgeSeedFloor = 10
 
 	/// Seeds the fix's absence refuses, judged at one lap.
 	private static let reFindingSeedsAtOneLap: [UInt64] = [26, 95]
@@ -286,4 +332,11 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 
 	/// Seeds where `Screen` receives `otherPanelBuilder` only if available, whose `Badge` only three laps reach.
 	private static let reFindingSeedsAtThreeLaps: [UInt64] = [27, 122, 126]
+
+	/// Roots and a seam where `Row` declares the top's `badge` again on a chain that declares every mate's label, which read the top's
+	/// `Badge` beneath `Row`'s `Child` without the hand-on and the placement (`outcomes_pass_forTheSeedsThatReFindTheRedeclaredLabel`).
+	private static let reFindingRedeclaredLabelSeeds: [UInt64] = [16, 54, 159]
+
+	/// A fill whose graph line 0f994d83e refuses and whose two-lap `Panel` reads another `Badge` without the hand-on.
+	private static let reFindingSeedsInsideAFillAtTwoLaps: [UInt64] = [3]
 }
