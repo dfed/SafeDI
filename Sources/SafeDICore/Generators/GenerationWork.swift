@@ -163,12 +163,12 @@ public struct GenerationWork: Sendable {
 		/// read resolving otherwise (`TypeKeyBody.statements(ofRootBody:…)`'s `nestsLoopMembersWhereReadsResolveOtherwise`):
 		/// once per layout that retries, whatever the number of loops in the body.
 		case layingOutRootBodyNested
-		/// Gathering the labels a rename or a text place of any class reads (`TypeKeyLayout.computeParameterTypes()`'s
-		/// `labelsReadAsText`), once per production root's or seam's own layout where a call holds a lazy wrapper: each
-		/// class, and each label either of its sets holds. The set is the layout's, made once before the passes that type the
-		/// variants' parameters, never once per pass or per label; a mock's or a filled call's layout makes none. It grows
-		/// with the roots, which "Listed growth debt" in `generator-design.md` lists.
-		case collectingLabelsReadAsText
+		/// Finding the parameters a `@Sendable` call captures (`TypeKeyLayout.computeParameterTypes()`'s
+		/// `capturedBySendableCall`), in the visit of each call site for each label its callee takes that finds the lazy
+		/// wrappers calls hold: one per visit, counted in a layout where a call holds a lazy wrapper. It adds no walk: the
+		/// visits are the ones finding the wrappers makes, so it grows with the layout's call sites and the labels each
+		/// callee takes.
+		case findingSendableCaptures
 		/// Finding the lazy wrapper a class's calls hold for a variant's parameter (`TypeKeyLayout.wrapperPassed`), asked
 		/// once per variant parameter in each pass that types the layout's parameters, and only where a call of the layout
 		/// holds a lazy wrapper of the label: each call of the class that passes more than `nil`. An optional value is asked

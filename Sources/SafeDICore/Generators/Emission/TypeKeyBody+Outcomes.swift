@@ -305,6 +305,60 @@ extension TypeKeyLayout {
 		// time it is made.
 		let bodies = bodies
 		let requiredReads = requiredReads
+		// The lazy wrappers calls hold for each label: where calls hold two, as a cycle whose members declare it once as a
+		// `LazilyInstantiated` and once as a `SendableLazilyInstantiated`, every function takes the value, so each call
+		// creates its instance where it is made: a deliberate gap beside the mock, which takes each wrapper and creates its
+		// instance at first read ("Eager instances at a lazy cycle's calls" in `cycle-generation.md`).
+		// A `@Sendable` call captures the parameter its call reads for each label the called function takes. Where calls
+		// hold that label in a `LazilyInstantiated`, the class whose parameter it is takes the instance, which each call
+		// holding the wrapper reads where it is made, as 2.4.5 does (Swift 6.2: "capture of non-Sendable type
+		// 'LazilyInstantiated<…>' in a '@Sendable' closure"). Each call site is visited here once for each label its callee
+		// takes, so the captures add one check to that visit, counted where a call holds a lazy wrapper
+		// (`GenerationWork.Step.findingSendableCaptures`).
+		var wrappersHeld = [String: Set<String>]()
+		var capturedBySendableCall = Array(repeatedly: Set<String>(), count: membersByClass.count)
+		var sendableCaptures = [(declaringClass: Int, name: String, label: String)]()
+		var sitesVisited = 0
+		var labelsHeldInLazilyInstantiated = Set<String>()
+		var labelsPassedInSendableCalls = Array(repeatedly: Set<String>(), count: membersByClass.count)
+		for owner in membersByClass.indices.dropFirst() {
+			// A function nested in another class's function captures that class's parameter (`.captured(.read)`), so a
+			// `@Sendable` call of it captures the parameter too.
+			for label in reads[membersByClass[owner][0]] {
+				guard case let .captured(.read(declaringClass, name)) = outcomes[owner][label] else { continue }
+				for site in callSitesByClass[owner] {
+					sitesVisited += 1
+					if isSendableCall(statements(ofClass: site.owner)[site.index]) {
+						sendableCaptures.append((declaringClass, name, label))
+					}
+				}
+			}
+			for label in reads[membersByClass[owner][0]] where outcomes[owner][label] == .passed {
+				for site in callSitesByClass[owner] where !everyMemberPassesNil(label, inClass: site.owner, at: site.index) {
+					let name = nameRead(label, byCallInClass: site.owner, at: site.index)
+					let declaration = typeLookUp(name, inClass: site.owner, before: site.index)
+					if let type = type(of: declaration, label: name)?.unwrapped, type.lazilyInstantiatedInstanceType != nil {
+						wrappersHeld[label, default: []].insert(type.asSource)
+						if type.propertyType == .lazilyInstantiated {
+							labelsHeldInLazilyInstantiated.insert(label)
+						}
+					}
+					sitesVisited += 1
+					if isSendableCall(statements(ofClass: site.owner)[site.index]) {
+						labelsPassedInSendableCalls[owner].insert(label)
+						if case let .read(declaringClass, _) = declaration {
+							sendableCaptures.append((declaringClass, name, label))
+						}
+					}
+				}
+			}
+		}
+		if !wrappersHeld.isEmpty {
+			GenerationWork.record(sitesVisited, by: .findingSendableCaptures)
+		}
+		for capture in sendableCaptures where labelsHeldInLazilyInstantiated.contains(capture.label) {
+			capturedBySendableCall[capture.declaringClass].insert(capture.name)
+		}
 		// A rename's or a text place's read resolves to the parameter of its own class or of the class that declares the
 		// function capturing it (`typeLookUp`), so it is filed under the class whose parameter it reads.
 		var labelsTypedAsDeclared = Array(repeatedly: Set<String>(), count: membersByClass.count)
@@ -316,8 +370,23 @@ extension TypeKeyLayout {
 					// declaration its look-up finds: a rename in a function nested in another class's reads that class's
 					// parameter.
 					var labelsRead = record.listedReads.filter { $0.source != .nil }.map(\.label)
+					var renameLabel: String?
 					if let label = record.fulfillingProperty?.label {
-						labelsRead.insert(label, at: 0)
+						if !readsInstancesThroughTakenWrappers, case let .read(declaringClass, _) = typeLookUp(label, inClass: owner, before: index), declaringClass == owner {
+							// A mock's rename of its own class's parameter reads the type its calls' declarations share, or its cycle
+							// parameter's, as the mock's path key binds it. A deliberate gap beside production and seams, where the class
+							// takes the wrapper and the rename reads its instance: taking the wrapper here refuses mocks 2.4.5 and the line
+							// generate, since a mock's path key binds the rename from the declaration's own type. The other gap of a
+							// mock's layout is the required read of an optional wrapper's instance (`spelledArgumentValues`).
+							if let cycleParameter = bodies[member].cycleParameters.first(where: { $0.label == label }) {
+								cycleParameterTypesReadAsText[owner][label] = cycleParameter.typeDescription
+							} else if !bodies[member].cycleParameterLabels.contains(label) {
+								labelsTypedAsDeclared[owner].insert(label)
+							}
+						} else {
+							labelsRead.insert(label, at: 0)
+							renameLabel = label
+						}
 					}
 					for label in labelsRead {
 						if case let .read(declaringClass, _) = typeLookUp(label, inClass: owner, before: index) {
@@ -327,6 +396,11 @@ extension TypeKeyLayout {
 								cycleParameterTypesReadAsText[declaringClass][label] = cycleParameter.typeDescription
 							} else if !bodies[member].cycleParameterLabels.contains(label) {
 								labelsTypedAsDeclared[declaringClass].insert(label)
+								// A rename reads the instance through the wrapper its class takes (`renameReads`), so what the class's
+								// calls pass it is not climbed for a label only a rename reads: the calls hand on the wrapper.
+								if label == renameLabel, !record.listedReads.contains(where: { $0.label == label && $0.source != .nil }) {
+									continue
+								}
 								// What the class's calls pass it is, up the calls that hand it on, a cycle parameter of a class that
 								// encloses one, which the text reads in the type the path key's function takes it in too.
 								var passingClasses = [declaringClass]
@@ -347,35 +421,6 @@ extension TypeKeyLayout {
 				}
 			}
 		}
-		// The lazy wrappers calls hold for each label: where calls hold two, as a cycle whose members declare it once as a
-		// `LazilyInstantiated` and once as a `SendableLazilyInstantiated`, every function takes the value, so each call
-		// creates its instance where it is made: a deliberate gap beside the mock, which takes each wrapper and creates its
-		// instance at first read ("Eager instances at a lazy cycle's calls" in `cycle-generation.md`).
-		var wrappersHeld = [String: Set<String>]()
-		for owner in membersByClass.indices.dropFirst() {
-			for label in reads[membersByClass[owner][0]] where outcomes[owner][label] == .passed {
-				for site in callSitesByClass[owner] where !everyMemberPassesNil(label, inClass: site.owner, at: site.index) {
-					let name = nameRead(label, byCallInClass: site.owner, at: site.index)
-					if let type = type(of: typeLookUp(name, inClass: site.owner, before: site.index), label: name)?.unwrapped, type.lazilyInstantiatedInstanceType != nil {
-						wrappersHeld[label, default: []].insert(type.asSource)
-					}
-				}
-			}
-		}
-		// The labels a rename or a text place reads in any class, gathered once from the sets above, for a production root's
-		// or a seam's own layout where a call holds a lazy wrapper: there an optional value one reads takes the instance, as
-		// a function called with the optional wrapper beside a value would take neither and the root would be refused. Which
-		// labels a layout reads so depends on its root, not on the cycle's types alone: whether a declaration above the cycle
-		// answers a rename's read (`SafeDIToolLazyCycleOnlyIfAvailableWrapperTests`' two roots), so the set is the layout's.
-		// A mock's or a filled call's layout reads none here, so an optional value takes the optional wrapper wherever its
-		// calls hold one: no graph of the public mock, seam or freed corpora generates differently for it.
-		let labelsReadAsText: Set<String>
-		if gathersLabelsReadAsText, !wrappersHeld.isEmpty {
-			labelsReadAsText = Set(labelsTypedAsDeclared.joined()).union(cycleParameterTypesReadAsText.flatMap(\.keys))
-			GenerationWork.record(labelsTypedAsDeclared.reduce(membersByClass.count) { $0 + $1.count } + cycleParameterTypesReadAsText.reduce(membersByClass.count) { $0 + $1.count }, by: .collectingLabelsReadAsText)
-		} else {
-			labelsReadAsText = []
-		}
 		for _ in 0..<16 {
 			var changed = false
 			for owner in membersByClass.indices.dropFirst() {
@@ -386,15 +431,10 @@ extension TypeKeyLayout {
 					// so setting one asks for another pass, as the calls' combined types below do.
 					if let parameter = variantParameter(labeled: label, inClass: owner) {
 						// A parameter the class's text reads, as a seam's fill or a text place does, keeps the value's type, which the
-						// text spells (`cycleParameterTypesReadAsText`). An optional value a rename or a text place of any class reads
-						// stays the value too, as the combined parameters of the classes it calls take it
-						// (`parameterType(combining:takesOptionalWrapper:)`): a function called with the optional wrapper beside a
-						// value would take neither. A deliberate gap: the call holding the wrapper then reads its instance where it is
-						// made, as the line before the optional wrapper did, where the mock takes the optional wrapper
-						// (`TypeFactsGraph`'s optional lazy wrapper parameter) and creates it at first read ("Eager instances at a
-						// lazy cycle's calls" in `cycle-generation.md`).
-						let optionalValueReadAsText = parameter.typeDescription.isOptional && labelsReadAsText.contains(label)
-						var taken = cycleParameterTypesReadAsText[owner][label] == nil && !labelsTypedAsDeclared[owner].contains(label) && wrappersHeld[label, default: []].count == 1 && !optionalValueReadAsText
+						// text spells (`cycleParameterTypesReadAsText`), and so does one a `@Sendable` call of the class captures.
+						// Otherwise the variant takes the wrapper its calls hold, optional where they hold it optionally, and creates
+						// the instance at first read.
+						var taken = cycleParameterTypesReadAsText[owner][label] == nil && !labelsTypedAsDeclared[owner].contains(label) && !capturedBySendableCall[owner].contains(label) && wrappersHeld[label, default: []].count == 1
 							? wrapperPassed(label, inClass: owner, ofValue: parameter.typeDescription) ?? parameter.typeDescription
 							: parameter.typeDescription
 						// A call of another variant built alike, which the one function serves too, passes `nil` where it answers the
@@ -430,11 +470,13 @@ extension TypeKeyLayout {
 							}
 						}
 						guard isComplete || parameterTypes[owner][label] == nil else { continue }
-						// A label a rename or a text place reads in any class, as the text spells it, or that calls hold in both lazy
-						// wrappers, is taken as the instance a call holding a wrapper reads (`parameterType(combining:takesOptionalWrapper:)`):
-						// a deliberate gap beside the mock, which takes the optional wrapper there, stated with the variant's above.
-						let takesOptionalWrapper = wrappersHeld[label, default: []].count == 1 && !labelsReadAsText.contains(label)
+						// A label that calls hold in both lazy wrappers, or that a `@Sendable` call of the class captures, is taken as
+						// the instance a call holding a wrapper reads (`parameterType(combining:takesOptionalWrapper:)`).
+						let takesOptionalWrapper = wrappersHeld[label, default: []].count == 1 && !capturedBySendableCall[owner].contains(label)
 						var combined = Self.parameterType(combining: types, takesOptionalWrapper: takesOptionalWrapper)
+						if capturedBySendableCall[owner].contains(label), let wrapper = combined, let instance = wrapper.unwrapped.lazilyInstantiatedInstanceType {
+							combined = wrapper.isOptional && !instance.isOptional ? .optional(instance) : instance
+						}
 						// A value nothing in the function requires is taken optionally, as the path key types a cycle's parameter,
 						// but for one a rename or a text place in the function reads, which takes the type its calls'
 						// declarations share.
@@ -472,9 +514,14 @@ extension TypeKeyLayout {
 			}
 			guard typesCycleParameter else { break }
 		}
+		// A `@Sendable` call captures what it passes, so a function a `@Sendable` call passes a `LazilyInstantiated` it
+		// takes has no type that compiles (Swift 6.2: "capture of non-Sendable type 'LazilyInstantiated<…>' in a
+		// '@Sendable' closure"): the layout is refused, where the instance would be created when the call is made. Any
+		// layout reaches it, a mock's, a fill's or a root's; since the code it refuses never compiles, the refusal never
+		// costs a graph that compiled.
 		for owner in membersByClass.indices.dropFirst() {
 			for label in reads[membersByClass[owner][0]] where outcomes[owner][label] == .passed {
-				guard parameterTypes[owner][label] != nil else { return false }
+				guard let type = parameterTypes[owner][label], !labelsPassedInSendableCalls[owner].contains(label) || type.unwrapped.propertyType != .lazilyInstantiated else { return false }
 			}
 		}
 		return true
@@ -582,5 +629,20 @@ extension TypeKeyLayout {
 	func everyMemberPassesNil(_ label: String, inClass owner: Int, at index: Int) -> Bool {
 		let members = owner == 0 ? [0] : membersByClass[owner]
 		return members.allSatisfy { labelsPassedNilByCall[[$0, index]]?.contains(label) == true }
+	}
+}
+
+extension TypeKeyLayout {
+	/// Whether `statement` calls its function from a `@Sendable` closure: a built or closing place whose property is of a
+	/// `Sendable…` wrapper or a `@Sendable` closure.
+	func isSendableCall(_ statement: Statement) -> Bool {
+		switch statement {
+		case let .built(body: child):
+			bodies[child].record?.property.propertyType.isSendable == true
+		case let .closer(record, _):
+			record.property.propertyType.isSendable
+		case .inline, .alias, .function:
+			false
+		}
 	}
 }

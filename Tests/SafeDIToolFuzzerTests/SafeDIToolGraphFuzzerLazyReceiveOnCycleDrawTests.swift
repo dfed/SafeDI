@@ -565,9 +565,8 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 		22: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S22_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		26: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S26_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		28: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S28_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		29: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S29_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		30: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S30_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		32: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S32_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
+		32: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S32_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		34: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S34_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		35: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S35_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		36: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S36_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
@@ -585,20 +584,9 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 		80: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S80_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		81: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S81_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		82: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S82_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		90: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S90_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		91: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S91_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		94: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S94_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
 		99: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S99_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		// A rename reads the label, so a function beside a value (`Root`'s or `Provider`'s `leaf`, declared only if available
-		// or not at all, or `Root`'s by value) takes the instance, and the opener's call reads its wrapper's instance when the
-		// opener is built, as release 2.4.5 does ("Eager instances at a lazy cycle's calls" in `cycle-generation.md`): a
-		// finding of its own.
-		1: .readsOtherValues(causeLine: "tree hub lazyReader openerBuilder: leaves built: reads String \"2\" where the draw reads 1"),
-		8: .readsOtherValues(causeLine: "tree hub lazyReader openerBuilder: leaves built: reads String \"1\" where the draw reads 0"),
-		15: .readsOtherValues(causeLine: "tree hub readerBuilder opener: leaves built: reads String \"4\" where the draw reads 3"),
-		17: .readsOtherValues(causeLine: "tree hub readerBuilder openerBuilder: leaves built: reads String \"4\" where the draw reads 3"),
-		19: .readsOtherValues(causeLine: "tree hub readerBuilder openerBuilder: leaves built: reads String \"4\" where the draw reads 3"),
-		78: .readsOtherValues(causeLine: "tree hub readerBuilder opener: leaves built: reads String \"1\" where the draw reads 0"),
 		// Calls that hold both lazy wrapper kinds of the label take the instance in production, so the opener's call reads it
 		// when the opener is built, where the mock creates it at first read ("Eager instances at a lazy cycle's calls" in
 		// `cycle-generation.md`): a finding of its own.
@@ -609,7 +597,7 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 	// MARK: Private
 
 	private static let floorSeedCount: UInt64 = 100
-	/// Half of the 68 of the 100 the tool accepts today.
+	/// Half of the 68 of the 100 the tool accepted when the floor was set.
 	private static let acceptedSeedFloor = 34
 	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins").
 	private static let judgedSeedFloor = 10
