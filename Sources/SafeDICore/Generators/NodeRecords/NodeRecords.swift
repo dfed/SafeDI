@@ -1,4 +1,5 @@
 import Foundation
+
 // Distributed under the MIT License
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -3181,7 +3182,7 @@ struct NodeRecords: Sendable {
 				}()
 				let matesHandedOn = Set(mateParametersOfBody)
 				if ProcessInfo.processInfo.environment["ZZ_LAP3_TRACE"] != nil, !members.isEmpty {
-					FileHandle.standardError.write(Data("ZZ body \(world.scope(of: parentDeclaration).instantiable.concreteInstantiable.asSource) members \(members.map { world.property(of: $0)?.label ?? "?" }) mates \(mateParametersOfBody.map { "\($0.label): \($0.typeDescription.asSource)" }) cycle \(cycleParameters(of: parent).map { "\($0.property.label): \($0.property.typeDescription.asSource)" }) captured \((capturedParameters(of: parent) ?? []).map { $0.property.label }) call \(parametersOfCall(of: parent).map { $0.property.label }) two \(twoWaysParameters(of: parent).map { "\($0.property.label): \($0.property.typeDescription.asSource)" })\n".utf8))
+					FileHandle.standardError.write(Data("ZZ body \(world.scope(of: parentDeclaration).instantiable.concreteInstantiable.asSource) members \(members.map { world.property(of: $0)?.label ?? "?" }) mates \(mateParametersOfBody.map { "\($0.label): \($0.typeDescription.asSource)" }) cycle \(cycleParameters(of: parent).map { "\($0.property.label): \($0.property.typeDescription.asSource)" }) captured \((capturedParameters(of: parent) ?? []).map(\.property.label)) call \(parametersOfCall(of: parent).map(\.property.label)) two \(twoWaysParameters(of: parent).map { "\($0.property.label): \($0.property.typeDescription.asSource)" })\n".utf8))
 				}
 				// THROWAWAY: a mate the body's function takes only in its optional form (a receive only if available) is tried
 				// first, made again only where the body's caller handed `nil`.
