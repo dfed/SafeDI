@@ -180,9 +180,16 @@ extension NodeRecords {
 		// mock's `SafeDIOverrides` or a closure that builds the called type (`publicMockCallClaim(of:in:filledCalls:)`).
 		guard world.mockRootNames.publicMock != nil, case let .built(built) = record, built.isSendable, world.scope(of: declaration).publicMockCall == nil, isOverriddenByConfiguration(declaration, in: world), !publicMockRootPassesPlaceUp(through: declaration, in: world) else { return nil }
 		let field = mockConfigurationField(named: built.property.label)
-		return publicMockSendableLocals(of: declaration, labeled: built.property.label, in: world).map { local, member in
+		let fieldBindings = publicMockSendableLocals(of: declaration, labeled: built.property.label, in: world).map { local, member in
 			mockOverridesBinding(of: local, to: .member(member, of: field))
 		}
+		// A node whose function is handed its whole configuration reads it from a local too (`mockSendableOverrideSlot`),
+		// which this body binds of the field as it binds the field's members.
+		let wholeConfigurationBindings = built.passedArguments.compactMap { argument -> BuiltPlaceRecord? in
+			guard argument.parameterName == ReservedName.mockOverridesParameterName, case let .read(local) = argument.value else { return nil }
+			return mockOverridesBinding(of: local, to: field)
+		}
+		return fieldBindings + wholeConfigurationBindings
 	}
 
 	/// The value of the field `argument` of a public mock's configuration that `local` holds (`publicMockSendableLocals(of:labeled:in:)`),
