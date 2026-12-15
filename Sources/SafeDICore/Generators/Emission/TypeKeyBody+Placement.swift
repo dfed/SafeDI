@@ -138,7 +138,9 @@ extension TypeKeyLayout {
 		owner == 0 ? nil : bodies[membersByClass[owner][0]].record
 	}
 
-	/// Declares each class's function in the root's body, a cycle's functions together.
+	/// Declares each class's function in the root's body, a cycle's functions together, but for a loop's functions nested as
+	/// the path key nests them, and a loop's functions that call `_received` functions another body declares, which are
+	/// declared in that body.
 	mutating func computePlacement() -> Bool {
 		let classCount = membersByClass.count
 		calleesByClass = Array(repeatedly: [], count: classCount)
@@ -194,7 +196,8 @@ extension TypeKeyLayout {
 				}
 			}
 			// Every function is declared in the root's body, never nested in another, but under
-			// `declaresLoopMembersAsThePathKeyDoes`: Swift 6.2's compile time doubles with each level of nested local functions
+			// `declaresLoopMembersAsThePathKeyDoes` and where a loop's functions call `_received` functions another body declares
+			// (below): Swift 6.2's compile time doubles with each level of nested local functions
 			// past about twenty. Under the flag the nesting is the path key's own, a cycle's functions included, which the tree
 			// writes too, so the type key adds no depth.
 			guard let firstSite = externalSites.first else { return false }
