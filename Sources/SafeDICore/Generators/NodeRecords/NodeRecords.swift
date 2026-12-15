@@ -3166,6 +3166,40 @@ struct NodeRecords: Sendable {
 						parentByVariant[placed] = parent
 					}
 				}
+				// A mate the body's own function takes as a parameter in the very form its rebinding would make, under a label the
+				// body's type does not declare, is handed on as the body's caller handed it: that is the label's nearest
+				// declaration at the call that closes the cycle, which 2.4.5's tree hands the mate's reader. Made again, the
+				// mate's function would read the body's own declarations, such as a `Screen`'s `badge`, where the mate was
+				// declared above the body (loop mates chain draw, `Row` declaring every mate's label). Read once per body.
+				let matesHandedOn: Set<Property> = {
+					guard !members.isEmpty, parent != world.rootVariant else { return [] }
+					let dependencies = world.scope(of: parentDeclaration).instantiable.dependencies
+					let labelsBodyDeclares = Set(Self.labelsDeclared(by: parentDeclaration, in: world))
+					let propertiesBodyReceives = Set(dependencies.compactMap { dependency -> Property? in
+						switch dependency.source {
+						case .received:
+							dependency.property
+						case .instantiated, .forwarded, .aliased:
+							nil
+						}
+					})
+					GenerationWork.record(dependencies.count, by: .readingLabelsOfBodiesWrappingMates)
+					// THROWAWAY: whether a type on a chain from the root to the body, below the root, declares the label.
+					func declaredBelowRootAbove(_ label: String) -> Bool {
+						var seen: Set<VariantID> = [parent]
+						var frontier = [parent]
+						while let variant = frontier.popLast() {
+							for caller in callingVariants(of: variant).sorted() where caller != world.rootVariant && seen.insert(caller).inserted {
+								if Self.labelsDeclared(by: world.declaration(of: caller), in: world).contains(label) {
+									return true
+								}
+								frontier.append(caller)
+							}
+						}
+						return false
+					}
+					return Set(twoWaysParameters(of: parent).filter { !$0.readsInstanceOfWrapper && $0.generatorProperty == nil && !labelsBodyDeclares.contains($0.property.label) && (propertiesBodyReceives.contains($0.property) || declaredBelowRootAbove($0.property.label)) }.map(\.property))
+				}()
 				for declaration in members {
 					guard let call = callsByDeclaration[declaration] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 					// A mock's member that takes its level's overrides makes its mates again from them at the top of its own function,
@@ -3177,7 +3211,7 @@ struct NodeRecords: Sendable {
 					let callsFunctionTakingMates = takesLevel && call.placed.flatMap { placed in
 						cycleVariantIndex[Int(placed)] == nil ? cycleVariantsByConcreteType[world.scope(of: declaration).instantiable.concreteInstantiable]?.first : nil
 					}.map { !mockLoopLevels.takingLevel.contains(world.declaration(of: $0)) } ?? false
-					let madeAgain = takesLevel && !callsFunctionTakingMates ? [] : call.madeAgain
+					let madeAgain = (takesLevel && !callsFunctionTakingMates ? [] : call.madeAgain).filter { !matesHandedOn.contains($0.rebound) }
 					// A mate the body wraps through no `_received` function of its own, which the root's body wraps through one,
 					// is made again through the root's: its own function can take its own wrapper as a parameter, which a
 					// rebinding of it would have nothing to pass for, where today's tree calls the root's function, which makes
