@@ -336,8 +336,10 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVa
 	func boundBefore(of variant: VariantID) -> ArraySlice<Int32>
 	/// What arrives at a root's reads from outside the world (`TypeFactsReadArrivals`): `nil` alone at a root nothing
 	/// calls, also an answer where a caller passes the root its reads (a seam's caller, a mock's parameters). There a read
-	/// of a label the root reads by value as required gets the answer alone (`TypeFactsReadArrivals.init(world:)`).
+	/// of a label the root's subtree receives as required gets the answer alone (`TypeFactsReadArrivals.init(world:)`).
 	var rootReadArrivals: TypeFactsArrivals { get }
+	/// The labels the declaration's subtree receives from above as required (`TypeFactsReceives.required`).
+	func requiredReceiveLabels(of declaration: DeclarationID) -> [Int32]
 	/// The facts producers still owe the declaration's answers (`TypeFactsOwedFacts`).
 	func owedFacts(of declaration: DeclarationID) -> TypeFactsOwedFacts
 	/// Whether the declaration an answer binds provides a form that a receive of the read's label in the declaration's
@@ -647,6 +649,10 @@ extension TypeFactsGraph: TypeFactsWorld {
 	var rootReadArrivals: TypeFactsArrivals {
 		let root = graph.nodes[0].scope.instantiable
 		return forMockGeneration || root.generatesDependencyTree ? [.nil, .answer] : .nil
+	}
+
+	func requiredReceiveLabels(of declaration: DeclarationID) -> [Int32] {
+		receives.required.columns(inRow: Int(declaration)).map { propertyFacts.labels[Int($0)] }
 	}
 
 	func providesFormRead(by answer: AnswerID, _ read: ReadID, beneath declaration: DeclarationID) -> Bool {

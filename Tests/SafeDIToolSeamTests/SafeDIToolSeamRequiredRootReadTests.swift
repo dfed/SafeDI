@@ -24,7 +24,7 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// A seam's or a mock's root that reads a label by value as required is always passed it, so a function its tree calls
+/// A seam's or a mock's root whose subtree receives a label as required is always passed it, so a function its tree calls
 /// in a lazy loop takes the label's wrapper as the root holds it, not the optional wrapper, and a required read beneath
 /// the function reads the wrapper's instance (`TypeFactsReadArrivals.init(world:)`).
 struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
@@ -290,7 +290,7 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_seedsRootReadsInWorkLinearInSeams_whenEachSeamAndItsMockHoldsTheLoop() async throws {
 		// One, two and four copies of each fixture above, each seam with its own types: noting which labels a root requires is
-		// one step per read of each seam's and each mock root's declaration, so the work grows with the roots and no faster.
+		// one step per label each seam's and each mock root's subtree requires, so the work grows with the roots and no faster.
 		for fixture in [Self.seamFixture, Self.mockedSeamFixture] {
 			var work = [Int]()
 			for copies in [1, 2, 4] {
@@ -309,6 +309,33 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			}
 			#expect(work[0] > 0)
 			#expect(work == [work[0], 2 * work[0], 4 * work[0]])
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_seedsRootReadsInWorkLinearInLabels_whenInnerRequiresMoreLabelsFromTheSeam() async throws {
+		// `Inner` requires one, two and four more labels, each a type of its own that only the seam's caller passes: the work
+		// grows by one step per added label of each root that folds arrivals, so linearly in the labels a root requires.
+		for fixture in [Self.seamFixture, Self.mockedSeamFixture] {
+			var work = [Int]()
+			for width in [1, 2, 4] {
+				let workTotals = GenerationWorkTotals()
+				let content = Self.widened(width, fixture)
+				try await GenerationWork.$observer.withValue(workTotals.observer) {
+					_ = try await executeSafeDIToolTest(
+						swiftFileContent: [content],
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesToDelete,
+						skipCompileVerification: width != 1,
+						generatesAsRunNoTestObserves: true,
+					)
+				}
+				work.append(workTotals.recorded.filter { $0.step == .seedingRootReadArrivals }.map(\.elementCount).reduce(0, +))
+			}
+			#expect(work[0] > 0)
+			#expect(work[2] - work[1] == 2 * (work[1] - work[0]))
+			#expect(work[1] > work[0])
 		}
 	}
 
@@ -499,5 +526,17 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 				copy.replacingOccurrences(of: "\\b\(name)\\b", with: "\(name)\(index)", options: .regularExpression)
 			}
 		}.joined(separator: "\n")
+	}
+
+	/// `fixture` whose `Inner` also requires `extra0` to `extra{width - 1}`, each an `Extra` type of its own.
+	private static func widened(_ width: Int, _ fixture: String) -> String {
+		let labels = (0..<width).map { "extra\($0)" }
+		let parameters = labels.enumerated().map { ", \($1): Extra\($0)" }.joined()
+		let assignments = labels.map { "\n        self.\($0) = \($0)" }.joined()
+		let receives = labels.enumerated().map { "\n    @Received let \($1): Extra\($0)" }.joined()
+		let extras = (0..<width).map { "\n@Instantiable\npublic final class Extra\($0): Instantiable {\n    public init() {}\n}" }.joined()
+		return fixture
+			.replacingOccurrences(of: "public init(leaf: Leaf) {\n        self.leaf = leaf", with: "public init(leaf: Leaf\(parameters)) {\n        self.leaf = leaf\(assignments)")
+			.replacingOccurrences(of: "    @Received let leaf: Leaf\n}", with: "    @Received let leaf: Leaf\(receives)\n}") + extras
 	}
 }

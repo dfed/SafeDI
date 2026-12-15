@@ -284,9 +284,9 @@ public struct GenerationWork: Sendable {
 		/// a declaration on a cycle hides an uncovered dependency where the hidden-dependency search's bounds differ: each state
 		/// the search visits and each node its walk to the creator visits.
 		case searchingMockTreeNamesHiddenOnCycle
-		/// Noting the labels a seam's or mock's root reads by value as required, before its reads are seeded with what arrives
-		/// from outside the world (`TypeFactsReadArrivals.init(world:)`): one element per read of the root's declaration, once
-		/// per root of each world that folds arrivals. A production root counts none.
+		/// Noting the labels a seam's or mock's root's subtree receives as required, before its reads are seeded with what
+		/// arrives from outside the world (`TypeFactsReadArrivals.init(world:)`): one element per such label, once per root of
+		/// each world that folds arrivals. A production root counts none.
 		case seedingRootReadArrivals
 		/// Reading a mock root's inputs from its world (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:at:declaring:)`): each
 		/// element of the root's received row and each edge from the root.

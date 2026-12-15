@@ -46,19 +46,17 @@ struct TypeFactsReadArrivals: Sendable {
 		}
 		var arrivals = [UInt8](repeating: 0, count: Int(offsets[world.variantCount]))
 		// A root's reads are bound by nothing in the world: what reaches them comes from outside it. Where a caller passes
-		// the root its reads (`rootReadArrivals` holds the answer), a label the root reads by value as required is always
+		// the root its reads (`rootReadArrivals` holds the answer), a label the root's subtree receives as required is always
 		// passed: every read of its value gets the answer alone, so that a function the root's tree calls takes the label's
 		// wrapper as the caller hands it, not optional.
 		for root in 0..<world.rootCount {
 			let variant = world.rootVariant(root)
+			let declaration = world.declaration(of: variant)
 			let seeded = world.rootReadArrivals
-			let reads = world.reads(of: world.declaration(of: variant))
-			var requiredLabels = Set<Int32>()
-			if seeded.contains(.answer) {
-				for read in GenerationWork.taking(reads, by: .seedingRootReadArrivals) where world.read(read).channel == .value {
-					requiredLabels.insert(world.read(read).label)
-				}
-			}
+			let reads = world.reads(of: declaration)
+			let requiredLabels = seeded.contains(.answer)
+				? Set(GenerationWork.taking(world.requiredReceiveLabels(of: declaration), by: .seedingRootReadArrivals))
+				: []
 			for (position, index) in (Int(offsets[Int(variant)])..<Int(offsets[Int(variant) + 1])).enumerated() {
 				let read = world.read(reads[reads.startIndex + position])
 				let isPassed = read.channel.readsValueOfLabel && requiredLabels.contains(read.label)
