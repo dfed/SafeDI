@@ -3856,10 +3856,9 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 	mutating func generate_laysOutSeamsOwnTree_whenHoleFillReadsLazyCycleLabelBesideOptionalValue() async throws {
 		// `FeatureSeam`'s module fulfills no `Network`, so `Home`'s `network` is a hole whose fill the seam's tree calls with
 		// `badge`, a text place reading the label. `Feed`'s function takes `badge` from the seam's lazy wrapper and from
-		// `Sheet`'s, and `BadgeReader` reads it only if available. The seam's own layout gathers the labels its text places
-		// read, as a production root's does, so every function takes the instance and the seam's tree is laid out, as 2.4.5
-		// generates it; without them `Feed`'s function would take the optional wrapper beside a call of `Home`'s that takes
-		// neither, and the seam's tree would be refused.
+		// `Sheet`'s, and `BadgeReader` reads it only if available. `Feed`'s function takes the optional wrapper, the seam's
+		// value wrapped and `Sheet`'s lazy `badge`, and reads the instance for `BadgeReader` and `Home`'s call, so the seam's
+		// tree is laid out and `Sheet`'s `badge` is created at first read.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
@@ -3935,23 +3934,23 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			        @inline(never) @Sendable nonisolated func __safeDI_home(badge: Badge?) -> Home {
 			            let __safeDI_networkSendableBuilder_home = __safeDI_networkSendableBuilder.home()
 			            let feedBuilder = SendableInstantiator<Feed> {
-			                __safeDI_feedBuilder(badge: badge)
+			                __safeDI_feedBuilder(badge: badge.map { value in SendableLazilyInstantiated<Badge>({ value }) })
 			            }
 			            let network: any Network = __safeDI_networkSendableBuilder_home.network(badge, feedBuilder)
 			            return Home(network: network, feedBuilder: feedBuilder)
 			        }
-			        @inline(never) @Sendable nonisolated func __safeDI_feedBuilder(badge: Badge?) -> Feed {
-			            let badgeReader = BadgeReader(badge: badge)
+			        @inline(never) @Sendable nonisolated func __safeDI_feedBuilder(badge: SendableLazilyInstantiated<Badge>?) -> Feed {
+			            let badgeReader = BadgeReader(badge: badge?.instance)
 			            let sheetBuilder = SendableInstantiator<Sheet>(__safeDI_sheetBuilder)
 			            let home = SendableLazilyInstantiated<Home> {
-			                __safeDI_home(badge: badge)
+			                __safeDI_home(badge: badge?.instance)
 			            }
 			            return Feed(badgeReader: badgeReader, sheetBuilder: sheetBuilder, home: home)
 			        }
 			        @inline(never) @Sendable nonisolated func __safeDI_sheetBuilder() -> Sheet {
 			            let badge = SendableLazilyInstantiated<Badge>(__safeDI_badge)
 			            let feedBuilder = SendableInstantiator<Feed> {
-			                __safeDI_feedBuilder(badge: badge.instance)
+			                __safeDI_feedBuilder(badge: badge)
 			            }
 			            return Sheet(badge: badge, feedBuilder: feedBuilder)
 			        }
@@ -3967,6 +3966,780 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			}
 			""",
 		])
+	}
+
+	// MARK: A @Sendable call that passes a lazy label, around or inside a fill
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_takesInstanceInLoopFunctionAroundSendableFunction_whenSeamCallsFillHoldsLoopWhoseSendableBuilderReceivesLazyLabel() async throws {
+		// `Router`, the fill of `Service`'s hole in `App`'s root, holds the loop of `Hub`, `Reader` and `Opener`, whose `Opener` holds
+		// `leaf` lazily. `Reader`'s `SendableInstantiator<Inner>` builds `Inner`, which receives `leaf` only if available, in a
+		// `@Sendable` function nested in `Reader`'s, which captures `Reader`'s parameter: `Reader` takes the instance, as 2.4.5 does,
+		// since the function cannot capture a `LazilyInstantiated` (Swift 6.2).
+		let modules = [
+			ModuleFixture(name: "Core", packageName: "core", swiftFileContentByFilePath: ["Core.swift": """
+			import SafeDI
+
+			public protocol Routing {}
+
+			public struct AnyRouting {
+			    public init(_ routing: any Routing) { self.routing = routing }
+			    public let routing: any Routing
+			}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Service: Instantiable {
+			    public init(routerBuilder: ErasedInstantiator<(), AnyRouting>) { self.routerBuilder = routerBuilder }
+			    @Instantiated(fulfilledByType: "Router", erasedToConcreteExistential: true) let routerBuilder: ErasedInstantiator<(), AnyRouting>
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["App.swift": """
+			import Core
+			import SafeDI
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(service: Service) { self.service = service }
+			    @Instantiated public let service: Service
+			}
+
+			@Instantiable
+			public final class Router: Instantiable, Routing {
+			    public init(hub: Hub, hubBuilder: Instantiator<Hub>) { self.hub = hub; self.hubBuilder = hubBuilder }
+			    @Instantiated public let hub: Hub
+			    @Instantiated public let hubBuilder: Instantiator<Hub>
+			}
+
+			@Instantiable
+			public final class Hub: Instantiable {
+			    public init(readerBuilder: Instantiator<Reader>, providerBuilder: Instantiator<Provider>) { self.readerBuilder = readerBuilder; self.providerBuilder = providerBuilder }
+			    @Instantiated public let readerBuilder: Instantiator<Reader>
+			    @Instantiated public let providerBuilder: Instantiator<Provider>
+			}
+
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(openerBuilder: Instantiator<Opener>, innerBuilder: SendableInstantiator<Inner>) { self.openerBuilder = openerBuilder; self.innerBuilder = innerBuilder }
+			    @Instantiated public let openerBuilder: Instantiator<Opener>
+			    @Instantiated public let innerBuilder: SendableInstantiator<Inner>
+			}
+
+			@Instantiable
+			public final class Opener: Instantiable {
+			    public init(hub: Hub, leaf: LazilyInstantiated<Leaf>) { self.hub = hub; self.leaf = leaf }
+			    @Instantiated public let hub: Hub
+			    @Instantiated public let leaf: LazilyInstantiated<Leaf>
+			}
+
+			@Instantiable
+			public final class Inner: Instantiable {
+			    public init(leaf: Leaf?) { self.leaf = leaf }
+			    @Received(onlyIfAvailable: true) public let leaf: Leaf?
+			}
+
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Provider: Instantiable {
+			    public init(readerBuilder: Instantiator<Reader>, leaf: Leaf) { self.readerBuilder = readerBuilder; self.leaf = leaf }
+			    @Instantiated public let readerBuilder: Instantiator<Reader>
+			    @Instantiated public let leaf: Leaf
+			}
+			"""], dependencies: ["Core"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let appOutput = try #require(output.modules["App"])
+		#expect(appOutput.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_service() -> Service {
+		            _ = Service.__safeDI_Service_174A522880642CA5.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            func __safeDI_router_AnyRoutingBuilder_Service_routerBuilder() -> ErasedInstantiator<(), AnyRouting>.Builder {
+		                func __safeDI_routerBuilder() -> Router {
+		                    func __safeDI_hub(leaf: LazilyInstantiated<Leaf>?) -> Hub {
+		                        let readerBuilder = Instantiator<Reader> {
+		                            __safeDI_readerBuilder(leaf: leaf?.instance)
+		                        }
+		                        let providerBuilder = Instantiator<Provider>(__safeDI_providerBuilder)
+		                        return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
+		                    }
+		                    func __safeDI_readerBuilder(leaf: Leaf?) -> Reader {
+		                        let openerBuilder = Instantiator<Opener>(__safeDI_openerBuilder)
+		                        @Sendable nonisolated func __safeDI_innerBuilder() -> Inner {
+		                            Inner(leaf: leaf)
+		                        }
+		                        let innerBuilder = SendableInstantiator<Inner>(__safeDI_innerBuilder)
+		                        return Reader(openerBuilder: openerBuilder, innerBuilder: innerBuilder)
+		                    }
+		                    func __safeDI_openerBuilder() -> Opener {
+		                        func __safeDI_leaf() -> Leaf {
+		                            Leaf()
+		                        }
+		                        let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
+		                        let hub: Hub = __safeDI_hub(leaf: leaf)
+		                        return Opener(hub: hub, leaf: leaf)
+		                    }
+		                    func __safeDI_providerBuilder() -> Provider {
+		                        let leaf = Leaf()
+		                        let readerBuilder = Instantiator<Reader> {
+		                            __safeDI_readerBuilder(leaf: leaf)
+		                        }
+		                        return Provider(readerBuilder: readerBuilder, leaf: leaf)
+		                    }
+		                    let hub: Hub = __safeDI_hub(leaf: nil)
+		                    let hubBuilder = Instantiator<Hub> {
+		                        __safeDI_hub(leaf: nil)
+		                    }
+		                    return Router(hub: hub, hubBuilder: hubBuilder)
+		                }
+		                return { _ in AnyRouting(__safeDI_routerBuilder()) }
+		            }
+		            func __safeDI_router_AnyRoutingBuilder_Service() -> Service.__safeDI_Router_AnyRoutingCarrier<AnyRouting> {
+		                .init(routerBuilder: { __safeDI_router_AnyRoutingBuilder_Service_routerBuilder() })
+		            }
+		            return Service(__safeDI_router_AnyRoutingBuilder: __safeDI_router_AnyRoutingBuilder_Service())
+		        }
+		        let service: Service = __safeDI_service()
+		        self.init(service: service)
+		    }
+		}
+		"""], "Unexpected output \(appOutput.generatedFiles["App.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_compilesSeamCallInsideLoop_whenSendableBuilderBuildsSeamWhoseHoleFillReceivesLazyLabel() async throws {
+		// `Reader`, built through `SendableInstantiator<Reader>` in the loop of `Hub`, `Reader` and `Opener`, whose `Opener` holds
+		// `leaf` lazily, builds `Service` through a `SendableInstantiator`, whose hole `App` fills with `Router`, which receives `leaf`
+		// only if available: the fill's `@Sendable` code captures no `LazilyInstantiated`.
+		let modules = [
+			ModuleFixture(name: "Core", packageName: "core", swiftFileContentByFilePath: ["Core.swift": """
+			import SafeDI
+
+			public protocol Routing {}
+
+			public struct AnyRouting {
+			    public init(_ routing: any Routing) { self.routing = routing }
+			    public let routing: any Routing
+			}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Service: Instantiable {
+			    public init(routerBuilder: ErasedInstantiator<(), AnyRouting>) { self.routerBuilder = routerBuilder }
+			    @Instantiated(fulfilledByType: "Router", erasedToConcreteExistential: true) let routerBuilder: ErasedInstantiator<(), AnyRouting>
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["App.swift": """
+			import Core
+			import SafeDI
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(hub: Hub, hubBuilder: Instantiator<Hub>) { self.hub = hub; self.hubBuilder = hubBuilder }
+			    @Instantiated public let hub: Hub
+			    @Instantiated public let hubBuilder: Instantiator<Hub>
+			}
+
+			@Instantiable
+			public final class Hub: Instantiable {
+			    public init(readerBuilder: SendableInstantiator<Reader>, providerBuilder: Instantiator<Provider>) { self.readerBuilder = readerBuilder; self.providerBuilder = providerBuilder }
+			    @Instantiated public let readerBuilder: SendableInstantiator<Reader>
+			    @Instantiated public let providerBuilder: Instantiator<Provider>
+			}
+
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(openerBuilder: Instantiator<Opener>, serviceBuilder: SendableInstantiator<Service>) { self.openerBuilder = openerBuilder; self.serviceBuilder = serviceBuilder }
+			    @Instantiated public let openerBuilder: Instantiator<Opener>
+			    @Instantiated public let serviceBuilder: SendableInstantiator<Service>
+			}
+
+			@Instantiable
+			public final class Opener: Instantiable {
+			    public init(hub: Hub, leaf: LazilyInstantiated<Leaf>) { self.hub = hub; self.leaf = leaf }
+			    @Instantiated public let hub: Hub
+			    @Instantiated public let leaf: LazilyInstantiated<Leaf>
+			}
+
+			@Instantiable
+			public final class Inner: Instantiable {
+			    public init(leaf: Leaf?) { self.leaf = leaf }
+			    @Received(onlyIfAvailable: true) public let leaf: Leaf?
+			}
+
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Provider: Instantiable {
+			    public init(readerBuilder: SendableInstantiator<Reader>, leaf: Leaf) { self.readerBuilder = readerBuilder; self.leaf = leaf }
+			    @Instantiated public let readerBuilder: SendableInstantiator<Reader>
+			    @Instantiated public let leaf: Leaf
+			}
+
+			@Instantiable
+			public final class Router: Instantiable, Routing {
+			    public init(leaf: Leaf?) { self.leaf = leaf }
+			    @Received(onlyIfAvailable: true) public let leaf: Leaf?
+			}
+			"""], dependencies: ["Core"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let appOutput = try #require(output.modules["App"])
+		#expect(appOutput.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_hub() -> Hub {
+		            let readerBuilder = SendableInstantiator<Reader>(__safeDI_readerBuilder)
+		            let providerBuilder = Instantiator<Provider>(__safeDI_providerBuilder)
+		            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_readerBuilder() -> Reader {
+		            let openerBuilder = Instantiator<Opener>(__safeDI_openerBuilder)
+		            @Sendable nonisolated func __safeDI_serviceBuilder() -> Service {
+		                _ = Service.__safeDI_Service_174A522880642CA5.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                func __safeDI_router_AnyRoutingBuilder_Service_routerBuilder() -> ErasedInstantiator<(), AnyRouting>.Builder {
+		                    func __safeDI_routerBuilder() -> Router {
+		                        Router(leaf: nil)
+		                    }
+		                    return { _ in AnyRouting(__safeDI_routerBuilder()) }
+		                }
+		                func __safeDI_router_AnyRoutingBuilder_Service() -> Service.__safeDI_Router_AnyRoutingCarrier<AnyRouting> {
+		                    .init(routerBuilder: { __safeDI_router_AnyRoutingBuilder_Service_routerBuilder() })
+		                }
+		                return Service(__safeDI_router_AnyRoutingBuilder: __safeDI_router_AnyRoutingBuilder_Service())
+		            }
+		            let serviceBuilder = SendableInstantiator<Service>(__safeDI_serviceBuilder)
+		            return Reader(openerBuilder: openerBuilder, serviceBuilder: serviceBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_openerBuilder() -> Opener {
+		            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
+		            let hub: Hub = __safeDI_hub()
+		            return Opener(hub: hub, leaf: leaf)
+		        }
+		        @Sendable nonisolated func __safeDI_providerBuilder() -> Provider {
+		            let leaf = Leaf()
+		            let readerBuilder = SendableInstantiator<Reader>(__safeDI_readerBuilder)
+		            return Provider(readerBuilder: readerBuilder, leaf: leaf)
+		        }
+		        @Sendable nonisolated func __safeDI_leaf() -> Leaf {
+		            Leaf()
+		        }
+		        let hub: Hub = __safeDI_hub()
+		        let hubBuilder = Instantiator<Hub>(__safeDI_hub)
+		        self.init(hub: hub, hubBuilder: hubBuilder)
+		    }
+		}
+		"""], "Unexpected output \(appOutput.generatedFiles["App.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_compilesCallingMocksFillInsideLoop_whenSendableBuilderBuildsPublicMockWhoseFillReceivesLazyLabel() async throws {
+		// `Root`'s mock holds the loop of `Hub`, `Reader` and `Opener`, whose `Opener` holds `leaf` lazily; `Reader`, built through a
+		// `SendableInstantiator`, builds `Screen`, a public mock of `Feed`, through a `SendableInstantiator`, and `App` fills its hole
+		// with `Fill`, which receives `leaf` only if available: the mock's fill captures no `LazilyInstantiated`.
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feed", swiftFileContentByFilePath: ["Feed.swift": """
+			import SafeDI
+
+			public protocol HoleProtocol {}
+
+			public struct AnyHole: HoleProtocol {
+			    public init(_ value: any HoleProtocol) { self.value = value }
+			    public let value: any HoleProtocol
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(holeBuilder: ErasedInstantiator<(), AnyHole>) { self.holeBuilder = holeBuilder }
+			    @Instantiated(fulfilledByType: "Fill", erasedToConcreteExistential: true) public let holeBuilder: ErasedInstantiator<(), AnyHole>
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["App.swift": """
+			import Feed
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(hub: Hub, hubBuilder: Instantiator<Hub>) { self.hub = hub; self.hubBuilder = hubBuilder }
+			    @Instantiated public let hub: Hub
+			    @Instantiated public let hubBuilder: Instantiator<Hub>
+			}
+
+			@Instantiable
+			public final class Hub: Instantiable {
+			    public init(readerBuilder: SendableInstantiator<Reader>, providerBuilder: Instantiator<Provider>) { self.readerBuilder = readerBuilder; self.providerBuilder = providerBuilder }
+			    @Instantiated public let readerBuilder: SendableInstantiator<Reader>
+			    @Instantiated public let providerBuilder: Instantiator<Provider>
+			}
+
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(openerBuilder: Instantiator<Opener>, screenBuilder: SendableInstantiator<Screen>) { self.openerBuilder = openerBuilder; self.screenBuilder = screenBuilder }
+			    @Instantiated public let openerBuilder: Instantiator<Opener>
+			    @Instantiated public let screenBuilder: SendableInstantiator<Screen>
+			}
+
+			@Instantiable
+			public final class Opener: Instantiable {
+			    public init(hub: Hub, leaf: LazilyInstantiated<Leaf>) { self.hub = hub; self.leaf = leaf }
+			    @Instantiated public let hub: Hub
+			    @Instantiated public let leaf: LazilyInstantiated<Leaf>
+			}
+
+			@Instantiable
+			public final class Inner: Instantiable {
+			    public init(leaf: Leaf?) { self.leaf = leaf }
+			    @Received(onlyIfAvailable: true) public let leaf: Leaf?
+			}
+
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Provider: Instantiable {
+			    public init(readerBuilder: SendableInstantiator<Reader>, leaf: Leaf) { self.readerBuilder = readerBuilder; self.leaf = leaf }
+			    @Instantiated public let readerBuilder: SendableInstantiator<Reader>
+			    @Instantiated public let leaf: Leaf
+			}
+
+			@Instantiable
+			public final class Fill: Instantiable, HoleProtocol {
+			    public init(leaf: Leaf?) { self.leaf = leaf }
+			    @Received(onlyIfAvailable: true) public let leaf: Leaf?
+			}
+			"""], dependencies: ["Feed"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let appOutput = try #require(output.modules["App"])
+		#expect(appOutput.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            hub: Hub.SafeDIMockConfiguration = .init(),
+		            hubBuilder: Hub.SafeDIMockConfiguration = .init(),
+		            leaf: Leaf? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                hub: hub,
+		                hubBuilder: hubBuilder
+		            )
+		            self.leaf = leaf
+		        }
+
+		        var hub: Hub.SafeDIMockConfiguration { __safeDI_storage.hub }
+		        var hubBuilder: Hub.SafeDIMockConfiguration { __safeDI_storage.hubBuilder }
+		        let leaf: Leaf?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                hub: Hub.SafeDIMockConfiguration,
+		                hubBuilder: Hub.SafeDIMockConfiguration
+		            ) {
+		                self.hub = hub
+		                self.hubBuilder = hubBuilder
+		            }
+
+		            let hub: Hub.SafeDIMockConfiguration
+		            let hubBuilder: Hub.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        fill_AnyHoleSendableBuilder: (@Sendable () -> AnyHole)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let leaf: Leaf? = safeDIOverrides.leaf
+		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		        }
+		        nonisolated final class __safeDI_Place: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: found.configuration, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		            }
+		            func enteringNearest<Handed: Sendable>(_ handed: Handed) -> __safeDI_Entered<Handed> {
+		                .init(configuration: handed, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(configuration: handed), above: top))
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        @Sendable nonisolated func __safeDI_hub(__safeDI_entered: __safeDI_Entered<Hub.SafeDIMockConfiguration>) -> Hub {
+		            let readerBuilder = SendableInstantiator<Reader> { __safeDI_readerBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.readerBuilder)) }
+		            let providerBuilder = Instantiator<Provider> { __safeDI_providerBuilder(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.providerBuilder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(readerBuilder, providerBuilder) } else { Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_readerBuilder(__safeDI_entered: __safeDI_Entered<Reader.SafeDIMockConfiguration>) -> Reader {
+		            let openerBuilder = Instantiator<Opener> { __safeDI_openerBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.openerBuilder)) }
+		            let __safeDI_screenBuilder__safeDIBuilder = __safeDI_entered.configuration.screenBuilder
+		            @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
+		                func __safeDI_fill_AnyHoleBuilder_Screen_holeBuilder() -> ErasedInstantiator<(), AnyHole>.Builder {
+		                    func __safeDI_holeBuilder() -> Fill {
+		                        Fill(leaf: leaf)
+		                    }
+		                    return { _ in AnyHole(__safeDI_holeBuilder()) }
+		                }
+		                func __safeDI_fill_AnyHoleBuilder_Screen() -> Screen.SafeDIMockScope_Fill_AnyHole.__safeDI_Builder<AnyHole> {
+		                    .init(holeBuilder: { _ in __safeDI_fill_AnyHoleBuilder_Screen_holeBuilder() })
+		                }
+		                _ = Screen.__safeDI_Screen_mock_797A35747F8878B3.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return if let safeDIBuilder = __safeDI_screenBuilder__safeDIBuilder { safeDIBuilder({ if let fill_AnyHoleSendableBuilder { fill_AnyHoleSendableBuilder() } else { __safeDI_fill_AnyHoleBuilder_Screen_holeBuilder()(()) } }) } else { Screen.__safeDI_mock(fill_AnyHoleBuilder: fill_AnyHoleSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_fill_AnyHoleBuilder_Screen()) }
+		            }
+		            let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(openerBuilder, screenBuilder) } else { Reader(openerBuilder: openerBuilder, screenBuilder: screenBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_openerBuilder(__safeDI_entered: __safeDI_Entered<Opener.SafeDIMockConfiguration>) -> Opener {
+		            let leaf = LazilyInstantiated<Leaf> {
+		                __safeDI_leaf(safeDIOverrides: __safeDI_entered.configuration.leaf)
+		            }
+		            let hub: Hub = __safeDI_hub(__safeDI_entered: __safeDI_entered.entering(0, Hub.SafeDIMockConfiguration(), nearestOfType: true))
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(hub, leaf) } else { Opener(hub: hub, leaf: leaf) }
+		        }
+		        @Sendable nonisolated func __safeDI_providerBuilder(__safeDI_entered: __safeDI_Entered<Provider.SafeDIMockConfiguration>) -> Provider {
+		            let leaf = if let safeDIBuilder = __safeDI_entered.configuration.leaf { safeDIBuilder() } else { Leaf() }
+		            let readerBuilder = SendableInstantiator<Reader> { __safeDI_readerBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.readerBuilder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(readerBuilder, leaf) } else { Provider(readerBuilder: readerBuilder, leaf: leaf) }
+		        }
+		        @Sendable nonisolated func __safeDI_leaf(safeDIOverrides: (() -> Leaf)?) -> Leaf {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Leaf() }
+		        }
+		        let hub: Hub = __safeDI_hub(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.hub, nearestOfType: true))
+		        let hubBuilder = Instantiator<Hub> { __safeDI_hub(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.hubBuilder)) }
+		        return Root(hub: hub, hubBuilder: hubBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Opener {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            leaf: (@Sendable () -> Leaf)? = nil,
+		            _ safeDIBuilder: (@Sendable (Hub, LazilyInstantiated<Leaf>) -> Opener)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leaf: leaf,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var leaf: (@Sendable () -> Leaf)? { __safeDI_storage.leaf }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (Hub, LazilyInstantiated<Leaf>) -> Opener)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                leaf: (@Sendable () -> Leaf)?,
+		                safeDIBuilder: (@Sendable (Hub, LazilyInstantiated<Leaf>) -> Opener)?
+		            ) {
+		                self.leaf = leaf
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let leaf: (@Sendable () -> Leaf)?
+		            let safeDIBuilder: (@Sendable (Hub, LazilyInstantiated<Leaf>) -> Opener)?
+		        }
+		    }
+		}
+
+		extension Reader {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            openerBuilder: Opener.SafeDIMockConfiguration = .init(),
+		            screenBuilder: (@Sendable (@escaping () -> AnyHole) -> Screen)? = nil,
+		            _ safeDIBuilder: (@Sendable (Instantiator<Opener>, SendableInstantiator<Screen>) -> Reader)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                openerBuilder: openerBuilder,
+		                screenBuilder: screenBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var openerBuilder: Opener.SafeDIMockConfiguration { __safeDI_storage.openerBuilder }
+		        var screenBuilder: (@Sendable (@escaping () -> AnyHole) -> Screen)? { __safeDI_storage.screenBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (Instantiator<Opener>, SendableInstantiator<Screen>) -> Reader)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                openerBuilder: Opener.SafeDIMockConfiguration,
+		                screenBuilder: (@Sendable (@escaping () -> AnyHole) -> Screen)?,
+		                safeDIBuilder: (@Sendable (Instantiator<Opener>, SendableInstantiator<Screen>) -> Reader)?
+		            ) {
+		                self.openerBuilder = openerBuilder
+		                self.screenBuilder = screenBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let openerBuilder: Opener.SafeDIMockConfiguration
+		            let screenBuilder: (@Sendable (@escaping () -> AnyHole) -> Screen)?
+		            let safeDIBuilder: (@Sendable (Instantiator<Opener>, SendableInstantiator<Screen>) -> Reader)?
+		        }
+		    }
+		}
+
+		extension Provider {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            leaf: (@Sendable () -> Leaf)? = nil,
+		            readerBuilder: Reader.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: (@Sendable (SendableInstantiator<Reader>, Leaf) -> Provider)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leaf: leaf,
+		                readerBuilder: readerBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var leaf: (@Sendable () -> Leaf)? { __safeDI_storage.leaf }
+		        var readerBuilder: Reader.SafeDIMockConfiguration { __safeDI_storage.readerBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (SendableInstantiator<Reader>, Leaf) -> Provider)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                leaf: (@Sendable () -> Leaf)?,
+		                readerBuilder: Reader.SafeDIMockConfiguration,
+		                safeDIBuilder: (@Sendable (SendableInstantiator<Reader>, Leaf) -> Provider)?
+		            ) {
+		                self.leaf = leaf
+		                self.readerBuilder = readerBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let leaf: (@Sendable () -> Leaf)?
+		            let readerBuilder: Reader.SafeDIMockConfiguration
+		            let safeDIBuilder: (@Sendable (SendableInstantiator<Reader>, Leaf) -> Provider)?
+		        }
+		    }
+		}
+
+		extension Hub {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            readerBuilder: Reader.SafeDIMockConfiguration = .init(),
+		            providerBuilder: Provider.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: (@Sendable (SendableInstantiator<Reader>, Instantiator<Provider>) -> Hub)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                readerBuilder: readerBuilder,
+		                providerBuilder: providerBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var readerBuilder: Reader.SafeDIMockConfiguration { __safeDI_storage.readerBuilder }
+		        var providerBuilder: Provider.SafeDIMockConfiguration { __safeDI_storage.providerBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (SendableInstantiator<Reader>, Instantiator<Provider>) -> Hub)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                readerBuilder: Reader.SafeDIMockConfiguration,
+		                providerBuilder: Provider.SafeDIMockConfiguration,
+		                safeDIBuilder: (@Sendable (SendableInstantiator<Reader>, Instantiator<Provider>) -> Hub)?
+		            ) {
+		                self.readerBuilder = readerBuilder
+		                self.providerBuilder = providerBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let readerBuilder: Reader.SafeDIMockConfiguration
+		            let providerBuilder: Provider.SafeDIMockConfiguration
+		            let safeDIBuilder: (@Sendable (SendableInstantiator<Reader>, Instantiator<Provider>) -> Hub)?
+		        }
+		    }
+		}
+		#endif
+
+		"""], "Unexpected output \(appOutput.generatedFiles["App.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesSeamsOwnRoot_whenRequiredReadInLoopIsAnsweredOnlyByOptionalLazyWrapper() async {
+		// `Opener` holds `leaf` lazily in the loop of `Hub`, `Reader` and `Opener`; `Reader` receives `leaf` only if
+		// available and builds `Inner`, which requires it. Beneath the seam's own root nothing else declares `leaf`, so
+		// `Reader`'s function takes the optional wrapper, and `Inner`'s required read has no value to pass: the seam's own
+		// root is refused, where the line before this change passed the wrapper to `Inner`, which does not compile
+		// (Swift 6.2: "cannot convert value of type 'LazilyInstantiated<Leaf>' to expected argument type 'Leaf'").
+		// Releases 2.4.5 and 2.4.6 generate this graph; it is fixed in its own row.
+		let modules = [
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["App.swift": """
+			import SafeDI
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Root: Instantiable {
+			    public init(hub: Hub) {
+			        self.hub = hub
+			    }
+			    @Instantiated let hub: Hub
+			}
+			@Instantiable
+			public final class Hub: Instantiable {
+			    public init(readerBuilder: Instantiator<Reader>, providerBuilder: Instantiator<Provider>) {
+			        self.readerBuilder = readerBuilder
+			        self.providerBuilder = providerBuilder
+			    }
+			    @Instantiated let readerBuilder: Instantiator<Reader>
+			    @Instantiated let providerBuilder: Instantiator<Provider>
+			}
+			@Instantiable
+			public final class Provider: Instantiable {
+			    public init(leaf: Leaf, reader: Reader) {
+			        self.leaf = leaf
+			        self.reader = reader
+			    }
+			    @Instantiated let leaf: Leaf
+			    @Instantiated let reader: Reader
+			}
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(opener: Opener, leaf: Leaf?, innerBuilder: Instantiator<Inner>) {
+			        self.opener = opener
+			        self.leaf = leaf
+			        self.innerBuilder = innerBuilder
+			    }
+			    @Instantiated let opener: Opener
+			    @Received(onlyIfAvailable: true) let leaf: Leaf?
+			    @Instantiated let innerBuilder: Instantiator<Inner>
+			}
+			@Instantiable
+			public final class Inner: Instantiable {
+			    public init(leaf: Leaf) {
+			        self.leaf = leaf
+			    }
+			    @Received let leaf: Leaf
+			}
+			@Instantiable
+			public final class Opener: Instantiable {
+			    public init(leaf: LazilyInstantiated<Leaf>, hubLazy: LazilyInstantiated<Hub>) {
+			        self.leaf = leaf
+			        self.hubLazy = hubLazy
+			    }
+			    @Instantiated let leaf: LazilyInstantiated<Leaf>
+			    @Instantiated let hubLazy: LazilyInstantiated<Hub>
+			}
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init() {}
+			}
+			"""]),
+		]
+		let messages = await Self.errorMessages(generating: modules, filesToDelete: &filesToDelete)
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: seam own root tree (not laid out). Please file an issue with this graph."])
 	}
 
 	// MARK: Private
