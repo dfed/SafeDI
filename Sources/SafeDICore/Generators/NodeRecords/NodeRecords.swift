@@ -3206,6 +3206,10 @@ struct NodeRecords: Sendable {
 					// type declares on a chain down to the body: a chain beneath another declaration of it makes that
 					// declaration's mates again, which the root's function would not (`rootReceivedFunctionNames(of:madeAgainIn:)`).
 					var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: (makesMatesThroughRootFunctions ? try rootReceivedFunctionNames(of: madeAgain, madeAgainIn: parent) : [:]).merging(receivedFunctionNames[parent] ?? [:]) { $1 }, in: world)
+					// Only where the mate's function takes a label the body declares: then the `_received` function reads the body's
+					// declarations, so it is declared inside the body's function, which holds what its caller handed. A mate that
+					// reads nothing of the body is made again from above alike, and its `_received` function may be declared above
+					// the body, where no such parameter is in scope (seeds 17 and 22 of the draw: `Screen` receiving its `badge`).
 					for (index, (member, _)) in madeAgain.enumerated() where rebindings[index].rebindsRenameAs == nil && matesTriedFirst.contains(rebindings[index].property) && (cycleVariantsByConcreteType[world.scope(of: member).instantiable.concreteInstantiable]?.first.map { twoWaysParameters(of: $0).contains { labelsBodyDeclares.contains($0.property.label) } } ?? false) {
 						rebindings[index].wrapperValueTriedFirst = rebindings[index].property.label
 					}
