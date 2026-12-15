@@ -648,6 +648,7 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 	// MARK: Tests – growth
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsExtractionLocalsOfAnotherBodyOncePerNodeBeneath_whenChainBeneathSharedTypeGrows() async throws {
 		// `X`, the argument of the actor `A1`, is built by `B1` too, outside `A1`'s extraction, so `B1`'s body binds the locals
 		// of `X` and of each node of the chain beneath it: the walk visits each node beneath `X` once, so its work grows by one
@@ -666,6 +667,7 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsExtractionLocalsOfAnotherBodyOncePerNodeBeneathEachOutsideParent_whenOutsideParentsAndChainDouble() async throws {
 		// `B1` … `B<parents>` each build `X` outside the actor `A1`'s extraction. Every outside parent builds `X` through one
 		// shared function of `X`, written once per world, whose body binds the locals of `X` and of each node of the chain
