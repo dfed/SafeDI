@@ -165,7 +165,8 @@ public struct GenerationWork: Sendable {
 		case layingOutRootBodyNested
 		/// Finding the parameters a `@Sendable` call captures (`TypeKeyLayout.computeParameterTypes()`'s
 		/// `capturedBySendableCall`), in the visit of each call site for each label its callee takes that finds the lazy
-		/// wrappers calls hold: one per visit, counted in a layout where a call holds a lazy wrapper. It adds no walk: the
+		/// wrappers calls hold: one per visit. The visits run in every layout, and are recorded only in a layout where a call
+		/// holds a lazy wrapper, the only layout where a capture can change a type. It adds no walk: the
 		/// visits are the ones finding the wrappers makes, so it grows with the layout's call sites and the labels each
 		/// callee takes.
 		case findingSendableCaptures
