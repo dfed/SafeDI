@@ -118,6 +118,18 @@ extension TypeKeyLayout {
 		return index
 	}
 
+	/// Whether the functions of `owner`, a class placed already, are declared in `body`'s or in a body declared there, out
+	/// along the functions placed already. Each step out adds one to `steps`.
+	func isPlaced(_ owner: Int, within body: Int, steps: inout Int) -> Bool {
+		var current = owner
+		while current != body {
+			guard current != 0, placementOwner[current] >= 0 else { return false }
+			steps += 1
+			current = placementOwner[current]
+		}
+		return true
+	}
+
 	/// The statements of a class's body, which every member's body shares: its first member's, or the root's.
 	func statements(ofClass owner: Int) -> [Statement] {
 		owner == 0 ? bodies[0].statements : bodies[membersByClass[owner][0]].statements
@@ -127,7 +139,9 @@ extension TypeKeyLayout {
 		owner == 0 ? nil : bodies[membersByClass[owner][0]].record
 	}
 
-	/// Declares each class's function in the root's body, a cycle's functions together.
+	/// Declares each class's function in the root's body, a cycle's functions together, but for a loop's functions nested as
+	/// the path key nests them, and a loop's functions that call `_received` functions another body declares, which are
+	/// declared in that body.
 	mutating func computePlacement() -> Bool {
 		let classCount = membersByClass.count
 		calleesByClass = Array(repeatedly: [], count: classCount)
@@ -183,7 +197,8 @@ extension TypeKeyLayout {
 				}
 			}
 			// Every function is declared in the root's body, never nested in another, but under
-			// `declaresLoopMembersAsThePathKeyDoes`: Swift 6.2's compile time doubles with each level of nested local functions
+			// `declaresLoopMembersAsThePathKeyDoes` and where a loop's functions call `_received` functions another body declares
+			// (below): Swift 6.2's compile time doubles with each level of nested local functions
 			// past about twenty. Under the flag the nesting is the path key's own, a cycle's functions included, which the tree
 			// writes too, so the type key adds no depth.
 			guard let firstSite = externalSites.first else { return false }
@@ -193,7 +208,28 @@ extension TypeKeyLayout {
 			// other function is, and takes as parameters what its calling bodies bind apart, such as a seam's loop payloads
 			// each path binds before its own loop.
 			let isNested = declaresLoopMembersAsThePathKeyDoes && externalSites.allSatisfy { $0.owner == firstSite.owner }
-			let owner = isNested ? firstSite.owner : 0
+			// A member that calls a `_received` function a statement of another body declares (a place written as text, declared
+			// at its statement) sees it only from inside that body: the component is declared there, where every call of it is
+			// made within that body, as 2.4.5 declares it. Declared in the root's body, the name would be out of sight, or would
+			// find a function of the same name the root's body declares.
+			var bodiesDeclaringCalledFunctions = Set<Int>()
+			var findingBodyWork = 0
+			for member in members {
+				findingBodyWork += calleesByClass[member].count
+				for callee in calleesByClass[member] where isCallingFunctionClass(callee) {
+					let declaringClass = classByBody[bodies[membersByClass[callee][0]].parent]
+					if declaringClass != 0, !memberSet.contains(declaringClass) {
+						bodiesDeclaringCalledFunctions.insert(declaringClass)
+					}
+				}
+			}
+			let bodySeeingCalledFunctions: Int? = if bodiesDeclaringCalledFunctions.count == 1, let declaringClass = bodiesDeclaringCalledFunctions.first, externalSites.allSatisfy({ isPlaced($0.owner, within: declaringClass, steps: &findingBodyWork) }) {
+				declaringClass
+			} else {
+				nil
+			}
+			GenerationWork.record(findingBodyWork, by: .findingBodyDeclaringCalledReceivedFunctions)
+			let owner = isNested ? firstSite.owner : bodySeeingCalledFunctions ?? 0
 			let isAttached = members.count == 1 && externalSites.count == 1 && allSites.count == 1 && firstSite.owner == owner
 			// The functions are declared before the first statement of the owner's body that reaches them: one that calls a
 			// member, or one that reaches a function that calls one, which is placed already, since callers are placed first.
