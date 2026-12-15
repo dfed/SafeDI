@@ -1143,7 +1143,7 @@ struct SafeDIToolGraphFuzzerPublicMockTests {
 			return valueComparison.differences.filter { !stated.contains($0) }
 		}
 		#expect(remaining[0] == [])
-		#expect(remaining[1] == [DifferentialValueDifference(probe: "S902_T8.mock()", path: ["<3>.instance"], feature: "<3>.instance: <9> S902_Analytics", knownRight: "<3>.instance: <6> S902_Analytics (seen, first at <1> S902_T8 > t0 > t3Builder > instantiate() > analytics)")])
+		#expect(remaining[1] == [DifferentialValueDifference(probe: "S902_T8.mock()", path: ["<3>.instance"], feature: "<3>.instance: <8> S902_Analytics", knownRight: "<3>.instance: <5> S902_Analytics (seen, first at <1> S902_T8 > t0 > t3Builder > instantiate() > analytics)")])
 		#expect(remaining[2] == [])
 		#expect(remaining[4] == [])
 		#expect(remaining[5] == [])

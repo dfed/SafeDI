@@ -622,8 +622,10 @@ struct DifferentialValueOracleError: Error, CustomStringConvertible {
 /// captures, built before the wrapper, and a `SendableLazilyInstantiated` instance read before the describer met the
 /// wrapper pass too, unless something else holds that instance, which its identity then shows.
 ///
-/// SafeDI's wrappers are classes, numbered as such. An `Instantiator` or `SendableInstantiator` with no forwarded
-/// properties is called twice, and each instance it returns described beneath it (`instantiate()`, `instantiate()
+/// SafeDI's instantiators are classes that take no identity of their own: whether two receivers hold one instantiator or
+/// two that build the same thing is not compared, since `Documentation/Manual.md` promises only that each `instantiate()`
+/// builds the same thing, so each meeting of one is described, and called, alike, and never says `(seen)`. What it builds
+/// keeps its identity. An `Instantiator` or `SendableInstantiator` with no forwarded properties is called twice, and each instance it returns described beneath it (`instantiate()`, `instantiate()
 /// again`), so a builder that hands out one instance, or that captures one built outside it, differs from one that
 /// builds anew on each call; beneath a second call each instantiator is called once. One with forwarded properties is
 /// called so with a sample value of them that the graph registers (`DifferentialValueSample`), a fresh one each call
@@ -1703,26 +1705,22 @@ enum DifferentialValueOracle {
 			// An optional wrapper casts to the wrapper it holds, whose type names it.
 			let typeName = typeName(of: wrapper)
 			let call = "\(owner).\(label)"
-			/// The wrapper's number and what its first visit adds, or `nil` once its line is written: a later visit, or a sample.
-			func identityOfInstantiatorOrUntraversedWrapper() -> (number: Int, annotation: String)? {
-				let (number, isFirstVisit, annotation) = identity(of: wrapper)
-				if !isFirstVisit {
-					emit("\(prefix)<\(number)> \(typeName) (seen)")
-					return nil
-				} else if Self.isSample(wrapper) {
-					emit("\(prefix)<\(number)> \(typeName)\(annotation) (sample)")
-					return nil
-				} else {
-					return (number, annotation)
-				}
+			// An instantiator takes no identity of its own: whether two receivers hold one instantiator or two that build the
+			// same thing is not a promise (`Documentation/Manual.md`, instantiators received from above), so each meeting of
+			// one is described, and called, alike. What it builds keeps its identity.
+			/// Whether the wrapper is a sample, whose line is then written.
+			func isSampleWritten() -> Bool {
+				guard Self.isSample(wrapper) else { return false }
+				emit("\(prefix)\(typeName) (sample)")
+				return true
 			}
 			switch wrapper.wrapperTraversal(samples: samples) {
 			case let .instantiate(instantiate, takesSample):
-				guard let (number, annotation) = identityOfInstantiatorOrUntraversedWrapper() else { return }
+				guard !isSampleWritten() else { return }
 				if let reason = reasonNotToTraverse(call, verb: "called") {
-					emit("\(prefix)<\(number)> \(typeName)\(annotation) (not called: \(reason))")
+					emit("\(prefix)\(typeName) (not called: \(reason))")
 				} else {
-					emit("\(prefix)<\(number)> \(typeName)\(annotation)")
+					emit("\(prefix)\(typeName)")
 					traversalsLeft -= 1
 					callsOnPath.append(call)
 					let callLabel = takesSample ? "instantiate(sample)" : "instantiate()"
@@ -1757,8 +1755,8 @@ enum DifferentialValueOracle {
 					deferredInstances.append(DeferredInstance(number: number, read: read, callsOnPath: callsOnPath + [call], isInsideSecondCall: isInsideSecondCall))
 				}
 			case let .notTraversed(reason):
-				guard let (number, annotation) = identityOfInstantiatorOrUntraversedWrapper() else { return }
-				emit("\(prefix)<\(number)> \(typeName)\(annotation) (not traversed\(reason.map { ": \($0)" } ?? ""))")
+				guard !isSampleWritten() else { return }
+				emit("\(prefix)\(typeName) (not traversed\(reason.map { ": \($0)" } ?? ""))")
 			}
 		}
 
@@ -2173,7 +2171,7 @@ private struct DescribedLine {
 	/// Whether the line is a wrapper the describer did not traverse because the probe's traversals were spent, so that
 	/// nothing beneath it is described.
 	var spendsTraversals: Bool {
-		identity != nil && rest.hasSuffix(Self.spentTraversalsSuffix)
+		rest.hasSuffix(Self.spentTraversalsSuffix)
 	}
 
 	/// The value without its identity, `(seen)`, and what the describer writes about when an instance was built: the
