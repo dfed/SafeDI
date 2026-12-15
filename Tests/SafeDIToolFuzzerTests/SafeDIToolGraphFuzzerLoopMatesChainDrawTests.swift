@@ -178,7 +178,8 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	}
 
 	/// Where `Screen` receives `otherPanelBuilder` only if available and a chain declares every mate's label (seeds 27, 122
-	/// and 2624: plain, erased and `Sendable` builders), `Screen`'s `_received` function hands on the `otherPanelBuilder`
+	/// and 2624: plain, erased and `Sendable` builders; 122 and 2624 inside a seam's own tree, 27 in a production root's),
+	/// `Screen`'s `_received` function hands on the `otherPanelBuilder`
 	/// `Screen`'s caller handed, made again only where that is `nil`. With that reverted, the line makes it again with the
 	/// `badge` `Screen` declares, so the `Panel` that `otherPanelBuilder` builds a lap below that `Screen` reads another
 	/// `Badge` than the top's, which release 2.4.5 hands it: three laps reach it.
@@ -211,6 +212,9 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 		for draw in Self.reFindingSeedsAtThreeLaps.map(GraphFuzzerLoopMatesChainDraw.draw(seed:)) {
 			#expect(draw.receivesBuildersOnlyIfAvailable && draw.rowBuildsOtherPanelBuilder, "Seed \(draw.seed) does not have Screen receive otherPanelBuilder only if available on a chain declaring every mate's label")
 		}
+		// The rule runs in a seam's own tree as in a production root's: the batch holds both tops.
+		let tops = Self.reFindingSeedsAtThreeLaps.map { GraphFuzzerLoopMatesChainDraw.draw(seed: $0).top }
+		#expect(tops.contains(.root) && tops.contains(.seam))
 	}
 
 	@Test

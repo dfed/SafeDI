@@ -3213,6 +3213,10 @@ struct NodeRecords: Sendable {
 					// Where each function is declared is not known here: the layout places functions after the records are built,
 					// from the reads the records give it (`TypeKeyLayout.computePlacement()`), these rebindings' among them, so the
 					// rule asks what forces the function into the body, not where the layout puts it.
+					// A renamed mate (`rebindsRenameAs`) is left out, a deliberate gap: it binds the label the body renames, and no
+					// graph of the loop mates draws or their sets has a body that receives a renamed mate only if available, so
+					// whether it needs what the caller handed tried first is not shown. Stated also where
+					// `receivedFunctionRebindings(of:named:in:)` sets the rename.
 					for (index, (member, _)) in madeAgain.enumerated() where rebindings[index].rebindsRenameAs == nil && matesTriedFirst.contains(rebindings[index].property) {
 						let readsBodysDeclarations = cycleVariantsByConcreteType[world.scope(of: member).instantiable.concreteInstantiable]?.first.map { variant in
 							let parameters = twoWaysParameters(of: variant)

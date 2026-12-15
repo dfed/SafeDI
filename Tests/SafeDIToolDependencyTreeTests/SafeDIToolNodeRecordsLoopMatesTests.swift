@@ -312,6 +312,36 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	}
 
 	@Test
+	mutating func generate_readsParametersOfMatesTriedFirstLinearlyInLoops_whenLoopsWhoseScreenReceivesTheMateOnlyIfAvailableDouble() async throws {
+		// Each copy of `chainDeclaringEveryMateScreenReceivesIfAvailableFixture` is a production root with its own loop, whose
+		// one call of `Screen`'s makes `otherPanelBuilder` again: the parameters of `Panel`'s function are read once per
+		// copy, so the count doubles with the roots and never grows faster.
+		var counts = [Int]()
+		for copies in [1, 2, 4] {
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.loopsWhoseScreenReceivesTheMateOnlyIfAvailable(copies: copies)], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			}
+			continuation.finish()
+			var work = 0
+			for await counted in stream where counted.step == .readingParametersOfMatesTriedFirst {
+				work += counted.elementCount
+			}
+			counts.append(work)
+		}
+		#expect(counts == [3, 6, 12])
+	}
+
+	/// `copies` copies of `chainDeclaringEveryMateScreenReceivesIfAvailableFixture`, each type named apart by its copy's index.
+	private static func loopsWhoseScreenReceivesTheMateOnlyIfAvailable(copies: Int) -> String {
+		(0..<copies).map { copy in
+			["Root", "Screen", "Child", "Panel", "Row", "Badge"].reduce(chainDeclaringEveryMateScreenReceivesIfAvailableFixture) { text, type in
+				text.replacingOccurrences(of: "\\b\(type)\\b", with: "\(type)\(copy)", options: .regularExpression)
+			}
+		}.joined(separator: "\n")
+	}
+
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsOnMatesBodyDoesNotDeclare_whenChainDeclaresEveryMatesLabel() async throws {
 		// `Screen`'s `panelBuilder` closes the `Panel`, `Screen` cycle, so its `_received` function would make `Panel`'s
@@ -360,7 +390,9 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
 			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": generatedFileHeader + Self.chainDeclaringEveryMateScreenReceivesIfAvailableTreeText]) { $1 }),
 			// The badges each path hands: the first two entries fail when a `Panel` built two or three laps round the loop
-			// reads a `Screen`'s `badge`, the last when the `Panel` on `Row`'s chain does.
+			// reads a `Screen`'s `badge`, the last when the `Panel` on `Row`'s chain does. With the tried-first rebinding
+			// turned off (`wrapperValueTriedFirst` never set in `wrapMatesMadeAgainThroughReceivedFunctions`), this test
+			// reports all three entries false where 2.4.5's are true, and the root's text differs.
 			probes: [
 				DifferentialValueProbe(
 					name: "badges of the panels screens two and three laps round the loop build, and on the row's chain",
