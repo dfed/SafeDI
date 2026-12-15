@@ -1479,7 +1479,11 @@ extension NodeRecords {
 		// THROWAWAY r157: an argument that reads this function's own parameter is handed as it is.
 		let ownParameterNames = Set(call.passedArguments.map(\.parameterName))
 		func readsOwnParameter(_ argument: PassedArgument) -> Bool {
-			if case let .passedArgument(name) = argument.value { ownParameterNames.contains(name) } else { false }
+			if case let .passedArgument(name) = argument.value {
+				ownParameterNames.contains(name)
+			} else {
+				false
+			}
 		}
 		for index in rebindings.indices {
 			let label = rebindings[index].property.label

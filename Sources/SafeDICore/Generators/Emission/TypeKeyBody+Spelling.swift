@@ -1098,7 +1098,9 @@ extension TypeKeyLayout {
 			} else {
 				let declaration = typeLookUp(read.label, inClass: owner, before: index)
 				if let declaredType = type(of: declaration, label: read.label) {
-					if Self.spelledRead(read, declaredAs: declaredType) == nil { zzLog("argValue owner \(owner) index \(index) label \(read.label) declaration \(declaration) passedTypes \(String(describing: { if case let .read(o, l) = declaration { return parameterTypes[o][l]?.asSource ?? "-" } else { return "-" } }()))") }
+					if Self.spelledRead(read, declaredAs: declaredType) == nil {
+						zzLog("argValue owner \(owner) index \(index) label \(read.label) declaration \(declaration) passedTypes \(String(describing: { if case let .read(o, l) = declaration { parameterTypes[o][l]?.asSource ?? "-" } else { "-" } }()))")
+					}
 					if let spelled = Self.spelledRead(read, declaredAs: declaredType) {
 						value = spelled
 					} else if declaredType.isOptional, let instanceType = declaredType.unwrapped.lazilyInstantiatedInstanceType, read.property.typeDescription == instanceType {

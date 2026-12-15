@@ -1,4 +1,5 @@
 import Foundation
+
 // Distributed under the MIT License
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -326,7 +327,11 @@ extension TypeKeyLayout {
 		let expected = normalized(pathValue(of: read, inBody: body, before: index))
 		let declaration = typeLookUp(read.label, inClass: owner, before: index)
 		let zzOK = normalized(evaluate(declaration, inBody: body)) == expected
-		if !zzOK, ProcessInfo.processInfo.environment["ZZ_TRACE_NIL"] != nil { FileHandle.standardError.write(Data("ZZ checkRead \(read.label) body \(body) index \(index) owner \(owner) expected \(expected) got \(normalized(evaluate(declaration, inBody: body))) declaration \(declaration)\n".utf8)); for zzBody in [0, 1, 2, 3, 4, 5] where zzBody < bodies.count { FileHandle.standardError.write(Data("ZZ body \(zzBody): parent \(bodies[zzBody].parent) class \(classByBody[zzBody]) property \(String(describing: bodies[zzBody].record?.property)) statements \(bodies[zzBody].statements.map { zzStatement -> String in switch zzStatement { case let .function(r, _): return "function \(r.property.label) reads \(r.listedReads.map(\.label))"; case let .alias(r): return "alias \(r.property.label) reads \(r.listedReads.map(\.label))"; case let .closer(r, t): return "closer \(r.closedOnFunctionName) target \(t) args \(r.cycleArguments.map(\.label)) rebinds \(r.rebindsLoopMember)"; default: return String(String(describing: zzStatement).prefix(40)) } }) cycleParameters \(bodies[zzBody].cycleParameterLabels)\n".utf8)) } }
+		if !zzOK, ProcessInfo.processInfo.environment["ZZ_TRACE_NIL"] != nil {
+			FileHandle.standardError.write(Data("ZZ checkRead \(read.label) body \(body) index \(index) owner \(owner) expected \(expected) got \(normalized(evaluate(declaration, inBody: body))) declaration \(declaration)\n".utf8)); for zzBody in [0, 1, 2, 3, 4, 5] where zzBody < bodies.count {
+				FileHandle.standardError.write(Data("ZZ body \(zzBody): parent \(bodies[zzBody].parent) class \(classByBody[zzBody]) property \(String(describing: bodies[zzBody].record?.property)) statements \(bodies[zzBody].statements.map { zzStatement -> String in switch zzStatement { case let .function(r, _): return "function \(r.property.label) reads \(r.listedReads.map(\.label))"; case let .alias(r): return "alias \(r.property.label) reads \(r.listedReads.map(\.label))"; case let .closer(r, t): return "closer \(r.closedOnFunctionName) target \(t) args \(r.cycleArguments.map(\.label)) rebinds \(r.rebindsLoopMember)"; default: return String(String(describing: zzStatement).prefix(40)) } }) cycleParameters \(bodies[zzBody].cycleParameterLabels)\n".utf8))
+			}
+		}
 		return zzOK
 	}
 
