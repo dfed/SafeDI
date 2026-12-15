@@ -2061,6 +2061,11 @@ struct NodeRecords: Sendable {
 			guard let publicMock = world.mockRootNames.publicMock, let property = world.property(of: member) else { return false }
 			return publicMock.promotedProperties.contains(property)
 		}
+		// THROWAWAY r157: only a mate whose function takes the places a mock's cycles entered can be made at the caller's place.
+		func makesMateAtCallersPlace(_ member: DeclarationID) -> Bool {
+			guard let enteredSlots, Self.takesMockEnteredPlaces(member, in: enteredSlots) else { return false }
+			return !isPromotedByPublicMock(member)
+		}
 		func cycleParameters(of variant: VariantID) -> [TypeFactsParameter] {
 			if let parameters = cycleParametersByVariant[Int(variant)] {
 				return parameters
@@ -2080,10 +2085,10 @@ struct NodeRecords: Sendable {
 			}
 			// THROWAWAY r157: a mock's member taking its level takes each mate its type does not declare from its callers.
 			var parameters = cycleParametersByVariant[Int(variant)] ?? []
-			if world.isMockWorld, mockLoopLevels.takingLevel.contains(world.declaration(of: variant)) {
+			if isBuiltTwoWays, world.isMockWorld, mockLoopLevels.takingLevel.contains(world.declaration(of: variant)) {
 				let declaration = world.declaration(of: variant)
 				let declared = Set(world.scope(of: declaration).instantiable.dependencies.map(\.property.label))
-				for (member, property) in zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)) where member != declaration && !declared.contains(property.label) && !parameters.contains(where: { $0.property.label == property.label }) && !isPromotedByPublicMock(member) {
+				for (member, property) in zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)) where member != declaration && !declared.contains(property.label) && !parameters.contains(where: { $0.property.label == property.label }) && makesMateAtCallersPlace(member) {
 					parameters.append(TypeFactsParameter(property: property.asUnwrappedProperty, readsInstanceOfWrapper: false))
 				}
 				cycleParametersByVariant[Int(variant)] = parameters
@@ -2193,7 +2198,7 @@ struct NodeRecords: Sendable {
 			if world.isMockWorld, mockLoopLevels.takingLevel.contains(world.declaration(of: variant)) {
 				// THROWAWAY r157: a mate whose label the member's type does not declare is taken from the caller, as 2.4.5 hands it.
 				let labelsMemberDeclares = Set(world.scope(of: world.declaration(of: variant)).instantiable.dependencies.map(\.property.label))
-				let mates = Set(world.madeAgainProperties(of: variant).map(\.label)).filter { labelsMemberDeclares.contains($0) }
+				let mates = Set(world.madeAgainProperties(of: variant).map(\.label)).filter { !isBuiltTwoWays || labelsMemberDeclares.contains($0) }
 				parameters.removeAll { mates.contains($0.property.label) }
 				zzLog("taking variant \(variant) declaration \(world.declaration(of: variant)) madeAgain \(Array(world.madeAgain(of: variant))) labels \(world.madeAgainProperties(of: variant).map(\.label)) declares \(labelsMemberDeclares) params \(parameters.map(\.property.label))")
 			}
@@ -2544,7 +2549,7 @@ struct NodeRecords: Sendable {
 			let declaration = world.declaration(of: variant)
 			guard mockLoopLevels.takingLevel.contains(declaration) else { return false }
 			let declared = Set(world.scope(of: declaration).instantiable.dependencies.map(\.property.label))
-			return zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)).contains { member, property in member != declaration && !declared.contains(property.label) }
+			return zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)).contains { member, property in member != declaration && !declared.contains(property.label) && makesMateAtCallersPlace(member) }
 		}
 		func makesMatesAgainOutsideTheCycle(_ variant: VariantID) -> Bool {
 			guard laysOutFamiliesByIndex, cycleVariantIndex[Int(variant)] == nil, variant != world.rootVariant, !world.madeAgainProperties(of: variant).isEmpty else { return false }
@@ -3223,7 +3228,7 @@ struct NodeRecords: Sendable {
 						cycleVariantIndex[Int(placed)] == nil ? cycleVariantsByConcreteType[world.scope(of: declaration).instantiable.concreteInstantiable]?.first : nil
 					}.map { !mockLoopLevels.takingLevel.contains(world.declaration(of: $0)) } ?? false
 					// THROWAUAY r157: a member taking its level makes again in its `_received` function the mates its type does not declare.
-					let undeclaredMates = takesLevel && !callsFunctionTakingMates ? call.madeAgain.filter { mate in mate.member != declaration && !world.scope(of: declaration).instantiable.dependencies.map(\.property.label).contains(mate.rebound.label) && !isPromotedByPublicMock(mate.member) } : []
+					let undeclaredMates = takesLevel && !callsFunctionTakingMates ? call.madeAgain.filter { mate in mate.member != declaration && !world.scope(of: declaration).instantiable.dependencies.map(\.property.label).contains(mate.rebound.label) && makesMateAtCallersPlace(mate.member) } : []
 					let madeAgain = (takesLevel && !callsFunctionTakingMates ? undeclaredMates : call.madeAgain).filter { !matesHandedOn.contains($0.rebound) }
 					// A mate the body wraps through no `_received` function of its own, which the root's body wraps through one,
 					// is made again through the root's: its own function can take its own wrapper as a parameter, which a
@@ -3253,6 +3258,7 @@ struct NodeRecords: Sendable {
 						for (index, (member, _)) in madeAgain.enumerated() where receivedFunctionNames[parent]?[member] == nil || member == declaration || takesLevel && !callsFunctionTakingMates {
 							let label = rebindings[index].property.label
 							let closing = Self.mockArgumentsOfCallClosingOn(member, labeled: label, from: parentDeclaration, in: world, levels: mockLoopLevels, slots: enteredSlots)
+							zzLog("second parent=\(parent) root=\(parent == world.rootVariant) decl=\(world.property(of: declaration)?.label ?? "-") member=\(label) closing=\(closing.map(\.parameterName)) takesLevel=\(takesLevel) callsTaking=\(callsFunctionTakingMates)")
 							rebindings[index].passedArguments = member == declaration ? closing + closing.map { argument in
 								PassedArgument(parameterName: Self.receivedFunctionParameterName(of: argument, rebinding: label), type: argument.type, value: argument.value, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 							} : closing
@@ -3276,6 +3282,7 @@ struct NodeRecords: Sendable {
 								}
 							}
 						}
+						zzLog("patch parent=\(parent) decl=\(ownLabel ?? "-") \(patched.map { "\($0.property.label):\($0.passedArguments.map(\.parameterName))" })")
 						byDeclaration[declaration] = patched
 					}
 					receivedFunctionRebindingsByBody[parent] = byDeclaration
