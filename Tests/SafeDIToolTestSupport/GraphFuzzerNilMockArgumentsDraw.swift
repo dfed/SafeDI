@@ -303,7 +303,6 @@ enum GraphFuzzerNilMockArgumentsDraw {
 	}
 }
 
-
 /// The judge of a graph of `GraphFuzzerNilMockArgumentsDraw`, built from the shared oracles alone. The tool generates each module
 /// as the draw's integration runs it, as Bazel does (`.moduleInfo`) or as the SwiftPM plugin does (`.swiftPackagePlugin`); the
 /// shared compile check (`verifyModulesCompile`) compiles each module with its
