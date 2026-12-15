@@ -378,7 +378,11 @@ extension NodeRecords {
 		guard parentStart != start, start != declaration || parentStart != nil || world.parents(of: declaration).first?.parent != parent else { return [] }
 		let readLabels = Set((record.constructionReads + record.passedArguments.flatMap(\.value.reads)).map(\.label))
 		guard !readLabels.isEmpty else { return [] }
-		let labelsToDeclaration: [String]? = if let parentStart { labelsBeneathExtractionStart(parentStart, to: declaration, builtBy: parent, in: world) } else { [] }
+		let labelsToDeclaration: [String]? = if let parentStart {
+			labelsBeneathExtractionStart(parentStart, to: declaration, builtBy: parent, in: world)
+		} else {
+			[]
+		}
 		guard let labelsToDeclaration else { return [] }
 		var locals = [(local: PlaceRead, value: ValuePath)]()
 		var visited: Set<DeclarationID> = [declaration]
