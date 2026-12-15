@@ -2871,6 +2871,8 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		// `Inner` receives `leaf` only if available. The mock's `Reader` function takes the wrapper its calls hold, and the
 		// `@Sendable` closure of `readerBuilder` would capture it, which Swift 6.2 rejects ("capture of non-Sendable type
 		// 'LazilyInstantiated<Leaf>' in a '@Sendable' closure"): the mock is refused, as no type of the parameter compiles.
+		// The line before this change generated that code, which does not compile with Swift 6.2; releases 2.4.5 and 2.4.6
+		// refuse the graph ("cannot be received inside a `@Sendable` function").
 		let fixture = [
 			"Root.swift": """
 			@Instantiable(generateMock: true)
