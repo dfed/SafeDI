@@ -1108,7 +1108,7 @@ extension TypeKeyLayout {
 						// it refuses the root rather than pass the wrapper, which does not compile. A deliberate gap beside a mock's
 						// layout, whose fill passes the wrapper as below, as 2.4.5 passes it. The other gap of a mock's layout is
 						// how it types a rename of its own class's parameter (`computeParameterTypes`).
-						guard !laysOutProductionOrSeamRoot else { return nil }
+						guard !readsInstancesThroughTakenWrappers else { return nil }
 						// A required read of an optional lazy wrapper's instance is a fill's read of a value the called public mock
 						// receives only in an optional wrapper, which the plugin rejects where the build compiles the generated mocks
 						// (`publicMockHandsOptionalWrapperOfRequiredValue`). A build that leaves the mock condition inactive compiles

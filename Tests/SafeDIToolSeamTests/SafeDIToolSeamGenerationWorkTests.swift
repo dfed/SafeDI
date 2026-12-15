@@ -57,8 +57,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// then discards, which records or not as tasks are scheduled; `SafeDIToolTypeKeyViewTests` counts it on production
 		// roots, which take one pass, as it does the type key's checks of reads at every member and its search for the lazy
 		// wrapper a variant's calls hold: the last counts nothing on any seam shape, which `productionRootSteps` holds each
-		// shape to. A seam's own layout gathers the labels its renames and text places read only where a call holds a lazy
-		// wrapper, which none of these shapes' does: `generate_laysOutProductionOrSeamRootOncePerSeam_…` below counts it per seam.
+		// shape to. A seam's own layout looks for the `@Sendable` calls that capture a label only where a call holds a lazy
+		// wrapper, which none of these shapes' does: `generate_findsSendableCapturesFlatPerSeam_…` below counts it per seam.
 		// A lookup in the construction memo asks the candidates its context answers alike, whatever the shape:
 		// `SafeDIToolConstructionMemoTests` counts them on a tree with cycles, and the reads it files entries under on a chain.
 		// The walk that collects the types a tree builds visits each generator once, and places of a seam's tree with

@@ -357,7 +357,7 @@ extension TypeKeyLayout {
 					var labelsRead = record.listedReads.filter { $0.source != .nil }.map(\.label)
 					var renameLabel: String?
 					if let label = record.fulfillingProperty?.label {
-						if !laysOutProductionOrSeamRoot, case let .read(declaringClass, _) = typeLookUp(label, inClass: owner, before: index), declaringClass == owner {
+						if !readsInstancesThroughTakenWrappers, case let .read(declaringClass, _) = typeLookUp(label, inClass: owner, before: index), declaringClass == owner {
 							// A mock's rename of its own class's parameter reads the type its calls' declarations share, or its cycle
 							// parameter's, as the mock's path key binds it. A deliberate gap beside production and seams, where the class
 							// takes the wrapper and the rename reads its instance: taking the wrapper here refuses mocks 2.4.5 and the line
