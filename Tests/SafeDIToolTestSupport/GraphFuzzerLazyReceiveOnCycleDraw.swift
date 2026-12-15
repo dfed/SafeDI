@@ -201,10 +201,25 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 		}
 
 		/// Whether an opener that builds `Hub` by value reads its instance in that step: `Hub` builds `Reader` by value, which
-		/// receives the instance. Nothing else reads it there, by the Manual's first read, also where calls hold both wrapper
-		/// kinds (`cycle-generation.md` takes the instance at such a call, which the draw's known issues list).
+		/// receives the instance, or `Hub` takes the instance because a `@Sendable` closure would capture what it takes
+		/// (`hubTakesInstanceForSendableCapture`). Nothing else reads it there, by the Manual's first read, also where calls
+		/// hold both wrapper kinds (`cycle-generation.md` takes the instance at such a call, which the draw's known issues
+		/// list).
 		var openerReadsInstanceBuildingHub: Bool {
-			hubReaderWrapper == .value
+			hubReaderWrapper == .value || hubTakesInstanceForSendableCapture
+		}
+
+		/// Whether `Hub` builds `Reader` through a `Sendable` instantiator while `Opener` holds `leaf` in a plain
+		/// `LazilyInstantiated`: the `@Sendable` closure would capture the wrapper `Hub`'s function takes, so `Hub` takes the
+		/// instance and the opener's call creates it where it builds `Hub`, as release 2.4.5 does (Swift 6.2: "capture of
+		/// non-Sendable type 'LazilyInstantiated<…>' in a '@Sendable' closure").
+		var hubTakesInstanceForSendableCapture: Bool {
+			leafWrapper == .lazy && !holdsBothWrapperKinds && [.sendableInstantiator, .sendableErasedInstantiator].contains(hubReaderWrapper)
+		}
+
+		/// Whether the last roll drew a `Sendable` instantiator between types that are not `Sendable`.
+		var drawsSendableInstantiatorBetweenTypesThatAreNotSendable: Bool {
+			!isSendable && edges.contains { [.sendableInstantiator, .sendableErasedInstantiator].contains($0.wrapper) }
 		}
 
 		/// Whether this is the shape of the fix: an only-if-available receive whose cycle function is called with the

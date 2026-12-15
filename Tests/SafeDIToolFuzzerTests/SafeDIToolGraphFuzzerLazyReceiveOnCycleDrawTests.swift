@@ -150,21 +150,34 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func outcomes_readTheLeafCreatedAtTheCall_forTheSeedsThatReFindTheSendableCaptureRule() async throws {
+	func outcomes_pass_forTheSeedsThatReFindTheSendableCaptureRule() async throws {
 		// Each seed's graph is not `Sendable`, and a `Sendable` instantiator on its cycle builds a type that receives
 		// `Opener`'s plain `LazilyInstantiated` `leaf`. With the rule that a class whose `@Sendable` call would capture that
 		// wrapper takes the instance reverted, the function the loop closes on takes the wrapper, and the tool refuses the
 		// graph (`notLaidOut`). With the rule the class takes the instance, which the call holding the wrapper creates where
-		// it is made, and the graph is generated, compiled and run, with the values and creation order release 2.4.5 gives
-		// these two graphs (the value kit, both modes). The oracle counts the leaves a
-		// first read would build, so it reads one leaf more than it expects where the call creates the instance: a gap of the
-		// oracle, pinned here so that any other outcome fails.
-		let outcomes = try await GraphFuzzerLazyReceiveOnCycleOracle.outcomes(of: Self.sendableCaptureReFindingSeeds.map(GraphFuzzerLazyReceiveOnCycleDraw.draw(seed:)))
-		let expected: [GraphFuzzerLazyReceiveOnCycleOracle.Outcome] = [
-			.readsOtherValues(causeLine: "tree hub readerBuilder opener: leaves built: reads String \"2\" where the draw reads 1"),
-			.readsOtherValues(causeLine: "tree hub readerBuilder openerBuilder: leaves built: reads String \"4\" where the draw reads 3"),
-		]
-		#expect(outcomes == expected)
+		// it is made, as release 2.4.5 does, and the draw's probes expect that leaf where the opener is built
+		// (`GraphFuzzerLazyReceiveOnCycleDraw.hubTakesInstanceForSendableCapture`).
+		let draws = Self.sendableCaptureReFindingSeeds.map(GraphFuzzerLazyReceiveOnCycleDraw.draw(seed:))
+		#expect(draws.allSatisfy { $0.hubTakesInstanceForSendableCapture })
+		let outcomes = try await GraphFuzzerLazyReceiveOnCycleOracle.outcomes(of: draws)
+		for (seed, outcome) in zip(Self.sendableCaptureReFindingSeeds, outcomes) {
+			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+		}
+	}
+
+	/// The shape the roll after the template's rolls adds, a graph whose types are not `Sendable` with a `Sendable`
+	/// instantiator on its cycle, judged to pass at least the judged floor of times. The floor's own seeds of that shape are
+	/// refusals (`knownIssues`), so these seeds come from beyond it.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_passAtLeastTheJudgedFloor_forTheSendableInstantiatorShapesSeeds() async throws {
+		let draws = Self.sendableInstantiatorShapeSeeds.map(GraphFuzzerLazyReceiveOnCycleDraw.draw(seed:))
+		#expect(draws.allSatisfy { $0.drawsSendableInstantiatorBetweenTypesThatAreNotSendable })
+		let outcomes = try await GraphFuzzerLazyReceiveOnCycleOracle.outcomes(of: draws)
+		for (seed, outcome) in zip(Self.sendableInstantiatorShapeSeeds, outcomes) {
+			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+		}
+		#expect(outcomes.count(where: { $0 == .passed }) >= Self.judgedSeedFloor)
 	}
 
 	@Test
@@ -636,6 +649,9 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 	/// The seeds that fail with the fix reverted and pass with it (`outcomes_pass_forTheSeedsThatReFindTheFix`).
 	private static let reFindingSeeds: [UInt64] = [144, 152, 297]
 	/// The seeds the tool refuses with the `@Sendable` capture rule reverted and generates with it
-	/// (`outcomes_readTheLeafCreatedAtTheCall_forTheSeedsThatReFindTheSendableCaptureRule`).
+	/// (`outcomes_pass_forTheSeedsThatReFindTheSendableCaptureRule`).
 	private static let sendableCaptureReFindingSeeds: [UInt64] = [1_412, 2_519]
+	/// The first twelve seeds from 100 of the roll's shape whose graphs the tool generates and the oracle judges
+	/// (`outcomes_passAtLeastTheJudgedFloor_forTheSendableInstantiatorShapesSeeds`).
+	private static let sendableInstantiatorShapeSeeds: [UInt64] = [103, 108, 139, 147, 153, 161, 171, 190, 255, 269, 270, 291]
 }
