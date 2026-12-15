@@ -312,18 +312,28 @@ extension TypeKeyLayout {
 		// creates its instance where it is made: a deliberate gap beside the mock, which takes each wrapper and creates its
 		// instance at first read ("Eager instances at a lazy cycle's calls" in `cycle-generation.md`).
 		var wrappersHeld = [String: Set<String>]()
+		var zzCapturedBySendable = Array(repeatedly: Set<String>(), count: membersByClass.count)
+		var zzSendableCaptures = [(Int, String, String)]()
 		for owner in membersByClass.indices.dropFirst() {
 			for label in reads[membersByClass[owner][0]] where outcomes[owner][label] == .passed {
 				for site in callSitesByClass[owner] where !everyMemberPassesNil(label, inClass: site.owner, at: site.index) {
 					let name = nameRead(label, byCallInClass: site.owner, at: site.index)
-					if let type = type(of: typeLookUp(name, inClass: site.owner, before: site.index), label: name)?.unwrapped, type.lazilyInstantiatedInstanceType != nil {
+					let declaration = typeLookUp(name, inClass: site.owner, before: site.index)
+					if let type = type(of: declaration, label: name)?.unwrapped, type.lazilyInstantiatedInstanceType != nil {
 						wrappersHeld[label, default: []].insert(type.asSource)
+					}
+					// ZZ_S2: a @Sendable call of the class captures the parameter its call reads: where calls hold the label in
+					// a `LazilyInstantiated`, the class whose parameter it is takes the instance.
+					if zzOn("ZZ_S2"), case let .read(declaringClass, _) = declaration, zzIsSendableCall(statements(ofClass: site.owner)[site.index]) {
+						zzSendableCaptures.append((declaringClass, name, label))
 					}
 				}
 			}
 		}
+		for (declaringClass, name, label) in zzSendableCaptures where wrappersHeld[label, default: []].contains(where: { $0.hasPrefix("LazilyInstantiated<") }) {
+			zzCapturedBySendable[declaringClass].insert(name)
+		}
 		var labelsTypedAsDeclared = Array(repeatedly: Set<String>(), count: membersByClass.count)
-		var zzCapturedBySendable = Array(repeatedly: Set<String>(), count: membersByClass.count)
 		var cycleParameterTypesReadAsText = Array(repeatedly: [String: TypeDescription](), count: membersByClass.count)
 		for owner in membersByClass.indices.dropFirst() {
 			for member in membersByClass[owner] {
@@ -638,4 +648,17 @@ import Foundation
 
 func zzOn(_ name: String) -> Bool {
 	ProcessInfo.processInfo.environment[name] != nil
+}
+
+extension TypeKeyLayout {
+	func zzIsSendableCall(_ statement: Statement) -> Bool {
+		switch statement {
+		case let .built(body: child):
+			bodies[child].record?.property.propertyType.isSendable == true
+		case let .closer(record, _):
+			record.property.propertyType.isSendable
+		case .inline, .alias, .function:
+			false
+		}
+	}
 }
