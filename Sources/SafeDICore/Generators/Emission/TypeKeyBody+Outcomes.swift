@@ -1,3 +1,4 @@
+import Foundation
 // Distributed under the MIT License
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -502,6 +503,7 @@ extension TypeKeyLayout {
 						// the instance a call holding a wrapper reads (`parameterType(combining:takesOptionalWrapper:)`).
 						let takesOptionalWrapper = wrappersHeld[label, default: []].count == 1 && !capturedBySendableCall[owner].contains(label)
 						var combined = Self.parameterType(combining: types, takesOptionalWrapper: takesOptionalWrapper)
+						if ProcessInfo.processInfo.environment["ZZ_TRACE"] != nil { FileHandle.standardError.write("ZZ combine class \(owner) \(bodies[membersByClass[owner][0]].record?.property.label ?? "?") label \(label): \(types.map { $0?.asSource ?? "nil" }) optionalWrapper=\(takesOptionalWrapper) -> \(combined?.asSource ?? "none") required=\(membersByClass[owner].contains(where: { requiredReads[$0].contains(label) }))\n".data(using: .utf8)!) }
 						if capturedBySendableCall[owner].contains(label), let wrapper = combined, let instance = wrapper.unwrapped.lazilyInstantiatedInstanceType {
 							combined = wrapper.isOptional && !instance.isOptional ? .optional(instance) : instance
 						}
@@ -553,6 +555,7 @@ extension TypeKeyLayout {
 				guard parameterTypes[owner][label] != nil else { return false }
 			}
 		}
+		if ProcessInfo.processInfo.environment["ZZ_TRACE"] != nil { for owner in membersByClass.indices.dropFirst() { FileHandle.standardError.write("ZZ params class \(owner) \(bodies[membersByClass[owner][0]].record?.property.label ?? "?"): \(parameterTypes[owner].sorted { $0.key < $1.key }.map { "\($0.key): \($0.value.asSource)" }) variantParam=\(reads[membersByClass[owner][0]].sorted().map { "\($0)=\(variantParameter(labeled: $0, inClass: owner)?.typeDescription.asSource ?? "-")" })\n".data(using: .utf8)!) } }
 		for site in sendableSites {
 			guard type(of: site.declaration, label: site.name)?.unwrapped.propertyType != .lazilyInstantiated else { return false }
 		}
@@ -578,14 +581,21 @@ extension TypeKeyLayout {
 		// wrapper holds that one, so the answer, and the count of calls read, are the same on every run.
 		var wrapper: TypeDescription?
 		var callSitesRead = 0
-		for site in callSitesByClass[owner] where !everyMemberPassesNil(label, inClass: site.owner, at: site.index) {
+		var someCallHoldsNoValue = false
+		for site in callSitesByClass[owner] {
+			guard !everyMemberPassesNil(label, inClass: site.owner, at: site.index) else { someCallHoldsNoValue = true; continue }
 			callSitesRead += 1
 			let name = nameRead(label, byCallInClass: site.owner, at: site.index)
-			if let type = type(of: typeLookUp(name, inClass: site.owner, before: site.index), label: name)?.unwrapped, type.lazilyInstantiatedInstanceType == value.unwrapped {
+			let held = type(of: typeLookUp(name, inClass: site.owner, before: site.index), label: name)
+			if held == nil || held?.isOptional == true { someCallHoldsNoValue = true }
+			if let type = held?.unwrapped, type.lazilyInstantiatedInstanceType == value.unwrapped {
 				wrapper = value.isOptional ? .optional(type) : type
 			}
 		}
 		GenerationWork.record(callSitesRead, by: .findingLazyWrapperPassed)
+		if ProcessInfo.processInfo.environment["ZZ_B"] != nil, value.isOptional, !someCallHoldsNoValue, let held = wrapper {
+			return held.unwrapped
+		}
 		return wrapper
 	}
 

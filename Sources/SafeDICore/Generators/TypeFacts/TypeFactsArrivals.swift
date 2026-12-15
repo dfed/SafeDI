@@ -49,7 +49,7 @@ struct TypeFactsReadArrivals: Sendable {
 		for root in 0..<world.rootCount {
 			let variant = world.rootVariant(root)
 			for index in Int(offsets[Int(variant)])..<Int(offsets[Int(variant) + 1]) {
-				arrivals[index] |= world.rootReadArrivals.rawValue
+				arrivals[index] |= world.rootReadArrivals(at: index - Int(offsets[Int(variant)]), of: variant).rawValue
 			}
 		}
 		// A worklist of callers whose arrivals changed, each once at a time; every variant starts on it, since a call

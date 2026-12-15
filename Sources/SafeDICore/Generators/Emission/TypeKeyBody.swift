@@ -1,3 +1,4 @@
+import Foundation
 // Distributed under the MIT License
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -165,6 +166,11 @@ enum TypeKeyBody {
 
 	/// One reading of `layOut(_:in:laysOutEveryLoop:declaresLoopMembersAsThePathKeyDoes:nestsFunctionsWhereNoLoopIs:hoisting:indentation:)`.
 	private static func layOutOnce(_ rootBody: [GeneratedCode], in layout: inout TypeKeyLayout, laysOutEveryLoop: Bool, declaresLoopMembersAsThePathKeyDoes: Bool, nestsFunctionsWhereNoLoopIs: Bool, hoisting: RootFunctionHoisting.Hoisting?, indentation: String) -> Result<[GeneratedCode], TypeKeyRefusal> {
+		let zzResult = zzLayOutOnce(rootBody, in: &layout, laysOutEveryLoop: laysOutEveryLoop, declaresLoopMembersAsThePathKeyDoes: declaresLoopMembersAsThePathKeyDoes, nestsFunctionsWhereNoLoopIs: nestsFunctionsWhereNoLoopIs, hoisting: hoisting, indentation: indentation)
+		if ProcessInfo.processInfo.environment["ZZ_TRACE"] != nil, case let .failure(refusal) = zzResult { FileHandle.standardError.write("ZZ layOut refused: \(refusal)\n".data(using: .utf8)!) }
+		return zzResult
+	}
+	private static func zzLayOutOnce(_ rootBody: [GeneratedCode], in layout: inout TypeKeyLayout, laysOutEveryLoop: Bool, declaresLoopMembersAsThePathKeyDoes: Bool, nestsFunctionsWhereNoLoopIs: Bool, hoisting: RootFunctionHoisting.Hoisting?, indentation: String) -> Result<[GeneratedCode], TypeKeyRefusal> {
 		// The root functions the plan's places call are declared once, before every statement, as the path key declares
 		// them (`RootFunctionHoisting`). A statement of the root's body that holds one the path key keeps in place keeps the
 		// path key's code, which declares it where its call does, and every other statement is laid out by type; a node
