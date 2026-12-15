@@ -3182,7 +3182,7 @@ struct NodeRecords: Sendable {
 				let matesHandedOn = Set(mateParametersOfBody)
 				// THROWAWAY: a mate the body's function takes only in its optional form (a receive only if available) is tried
 				// first, made again only where the body's caller handed `nil`.
-				let matesTriedFirst = Set(mateParametersOfBody.filter(\.typeDescription.isOptional).map(\.label))
+				let matesTriedFirst = mateParametersOfBody.isEmpty ? [] : Set(mateParametersOfBody.filter(\.typeDescription.isOptional).map(\.label)).intersection(cycleParameters(of: parent).filter(\.property.typeDescription.isOptional).map(\.property.label))
 				for declaration in members {
 					guard let call = callsByDeclaration[declaration] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 					// A mock's member that takes its level's overrides makes its mates again from them at the top of its own function,
