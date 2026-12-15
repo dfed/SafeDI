@@ -1050,10 +1050,11 @@ extension TypeKeyLayout {
 					// `@Sendable` call captures does, is read through the optional.
 					if declaredType.isOptional, parameterType.isOptional, let instanceType = declaredType.unwrapped.lazilyInstantiatedInstanceType, instanceType == parameterType.unwrapped {
 						return "\(label)?.\(Dependency.lazilyInstantiatedInstancePropertyName)"
+					} else {
+						return declaredType.isOptional && parameterType.isOptional && parameterType.unwrapped.lazilyInstantiatedInstanceType == declaredType.unwrapped
+							? ArgumentSource.optionalWrapper(of: .binding(label: label), wrapperType: parameterType.unwrapped).spelled
+							: nil
 					}
-					return declaredType.isOptional && parameterType.isOptional && parameterType.unwrapped.lazilyInstantiatedInstanceType == declaredType.unwrapped
-						? ArgumentSource.optionalWrapper(of: .binding(label: label), wrapperType: parameterType.unwrapped).spelled
-						: nil
 				}
 				let instance = "\(label).\(Dependency.lazilyInstantiatedInstancePropertyName)"
 				if instanceType == parameterType || instanceType == parameterType.unwrapped {
