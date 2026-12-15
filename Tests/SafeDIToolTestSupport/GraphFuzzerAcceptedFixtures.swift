@@ -97,6 +97,35 @@ enum GraphFuzzerAcceptedFixtures {
 		try Data().write(to: directory.appendingPathComponent("\(seed).rejected"))
 	}
 
+	/// Where `SAFEDI_GRAPH_FUZZER_DRAWN_FIXTURES` names a directory, the first graph each seed runs, the drawn graph, is
+	/// written there as `<seed>.json` before the tool judges it, accepted or not, in the format `write` uses: a fixed
+	/// sample of what the fuzzer draws, which a release's built tool generates outside the harness. A seed's later graphs
+	/// (renamed and reordered copies, a remedy's graphs) leave the file as it is. Unset, nothing is written.
+	static let drawnDirectory = ProcessInfo.processInfo.environment["SAFEDI_GRAPH_FUZZER_DRAWN_FIXTURES"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+
+	/// Writes `modules`, the graph `seed` draws, to `drawnDirectory` before the tool runs, unless the seed has one there.
+	static func writeDrawn(seed: UInt64, isSplit: Bool, modules: [Module]) throws {
+		guard let drawnDirectory else { return }
+		try FileManager.default.createDirectory(at: drawnDirectory, withIntermediateDirectories: true)
+		let file = drawnDirectory.appendingPathComponent("\(seed).json")
+		guard !FileManager.default.fileExists(atPath: file.path) else { return }
+		let encoder = JSONEncoder()
+		encoder.outputFormatting = [.sortedKeys]
+		do {
+			try encoder.encode(Graph(seed: seed, isSplit: isSplit, modules: modules)).write(to: file, options: .withoutOverwriting)
+		} catch CocoaError.fileWriteFileExists {
+			// Another run of the same seed wrote it first.
+		}
+	}
+
+	/// Writes `modules`, the split graph `seed` draws, to `drawnDirectory`, leaving out each module SafeDI does not run for.
+	static func writeDrawn(seed: UInt64, moduleFixtures: [ModuleFixture]) throws {
+		guard drawnDirectory != nil else { return }
+		let runModules = moduleFixtures.filter(\.runsSafeDI)
+		let runModuleNames = Set(runModules.map(\.name))
+		try writeDrawn(seed: seed, isSplit: true, modules: runModules.map { Module($0, runModules: runModuleNames) })
+	}
+
 	/// Writes `modules`, a split graph of `seed` the tool accepted, leaving out each module SafeDI does not run for.
 	static func write(seed: UInt64, moduleFixtures: [ModuleFixture]) throws {
 		guard directory != nil else { return }

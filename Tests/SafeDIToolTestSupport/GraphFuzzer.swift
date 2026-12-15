@@ -20214,6 +20214,14 @@ enum GraphFuzzerOracle {
 				try? FileManager.default.removeItem(at: fileToDelete)
 			}
 		}
+		try GraphFuzzerAcceptedFixtures.writeDrawn(seed: fixture.seed, isSplit: false, modules: [GraphFuzzerAcceptedFixtures.Module(
+			name: "Module",
+			passesModuleName: false,
+			packageName: "",
+			dependencies: [],
+			activeCompilationConditions: fixture.activeCompilationConditions,
+			files: Dictionary(zip(fileNames ?? fixture.fileNames, swiftFileContent)) { first, _ in first },
+		)])
 		do {
 			let output = try await executeSafeDIToolTest(
 				swiftFileContent: fileNames == nil ? swiftFileContent : [],
@@ -20281,6 +20289,7 @@ enum GraphFuzzerOracle {
 				omitsPackageName: fixture.modulesOmittingPackageName.contains(module),
 			)
 		}
+		try GraphFuzzerAcceptedFixtures.writeDrawn(seed: fixture.seed, moduleFixtures: moduleFixtures)
 		do {
 			// The fuzzer's graphs are no test's expectations, so a record run never writes them.
 			let output = try await executeSafeDIToolMultiModuleTest(modules: moduleFixtures, integration: integration, compileVerification: .skipped, discardsStoredSeamSignatures: discardingStoredSeamSignatures, writesDOTTrees: writesDOTTrees, filesToDelete: &filesToDelete, recordDirectory: nil)
