@@ -26,3 +26,8 @@ func zzLog(_ message: @autoclosure () -> String) {
 		FileHandle.standardError.write(Data("ZZ \(message())\n".utf8))
 	}
 }
+
+func zzTwoWays(_ line: Int = #line) -> NodeRecordRefusal {
+	zzLog("twoWays refusal at NodeRecords.swift:\(line)")
+	return .cycleMemberBuiltTwoWays
+}

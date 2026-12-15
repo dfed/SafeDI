@@ -1604,7 +1604,7 @@ struct NodeRecords: Sendable {
 						guard let property = world.property(of: declaration) else { continue }
 						let walkKey = MockLowering.cycleNodeKey(of: property, builtAs: world.scope(of: declaration).instantiable)
 						let cycle = world.cycle(of: declaration)
-						guard walkKeyByCycle[cycle, default: walkKey] == walkKey else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+						guard walkKeyByCycle[cycle, default: walkKey] == walkKey else { throw zzTwoWays() }
 						walkKeyByCycle[cycle] = walkKey
 					}
 				}
@@ -2066,6 +2066,17 @@ struct NodeRecords: Sendable {
 			guard let enteredSlots, Self.takesMockEnteredPlaces(member, in: enteredSlots) else { return false }
 			return !isPromotedByPublicMock(member)
 		}
+		// THROWAWAY r157: the one mate a mock's member taking its level takes from its callers: the mate it makes again whose
+		// label its type does not declare, where there is exactly one (several such mates make one another again, which the
+		// rebindings of a variant's function do not hand on).
+		func undeclaredMateLabel(of variant: VariantID) -> String? {
+			guard isBuiltTwoWays, world.isMockWorld else { return nil }
+			let declaration = world.declaration(of: variant)
+			guard mockLoopLevels.takingLevel.contains(declaration) else { return nil }
+			let declared = Set(world.scope(of: declaration).instantiable.dependencies.map(\.property.label))
+			let labels = Set(zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)).filter { member, property in member != declaration && !declared.contains(property.label) && makesMateAtCallersPlace(member) }.map(\.1.label))
+			return labels.count == 1 ? labels.first : nil
+		}
 		func cycleParameters(of variant: VariantID) -> [TypeFactsParameter] {
 			if let parameters = cycleParametersByVariant[Int(variant)] {
 				return parameters
@@ -2085,10 +2096,8 @@ struct NodeRecords: Sendable {
 			}
 			// THROWAWAY r157: a mock's member taking its level takes each mate its type does not declare from its callers.
 			var parameters = cycleParametersByVariant[Int(variant)] ?? []
-			if isBuiltTwoWays, world.isMockWorld, mockLoopLevels.takingLevel.contains(world.declaration(of: variant)) {
-				let declaration = world.declaration(of: variant)
-				let declared = Set(world.scope(of: declaration).instantiable.dependencies.map(\.property.label))
-				for (member, property) in zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)) where member != declaration && !declared.contains(property.label) && !parameters.contains(where: { $0.property.label == property.label }) && makesMateAtCallersPlace(member) {
+			if let undeclaredLabel = undeclaredMateLabel(of: variant) {
+				for property in world.madeAgainProperties(of: variant) where property.label == undeclaredLabel && !parameters.contains(where: { $0.property.label == property.label }) {
 					parameters.append(TypeFactsParameter(property: property.asUnwrappedProperty, readsInstanceOfWrapper: false))
 				}
 				cycleParametersByVariant[Int(variant)] = parameters
@@ -2198,7 +2207,7 @@ struct NodeRecords: Sendable {
 			if world.isMockWorld, mockLoopLevels.takingLevel.contains(world.declaration(of: variant)) {
 				// THROWAWAY r157: a mate whose label the member's type does not declare is taken from the caller, as 2.4.5 hands it.
 				let labelsMemberDeclares = Set(world.scope(of: world.declaration(of: variant)).instantiable.dependencies.map(\.property.label))
-				let mates = Set(world.madeAgainProperties(of: variant).map(\.label)).filter { !isBuiltTwoWays || labelsMemberDeclares.contains($0) }
+				let mates = Set(world.madeAgainProperties(of: variant).map(\.label)).filter { $0 != undeclaredMateLabel(of: variant) }
 				parameters.removeAll { mates.contains($0.property.label) }
 				zzLog("taking variant \(variant) declaration \(world.declaration(of: variant)) madeAgain \(Array(world.madeAgain(of: variant))) labels \(world.madeAgainProperties(of: variant).map(\.label)) declares \(labelsMemberDeclares) params \(parameters.map(\.property.label))")
 			}
@@ -2548,8 +2557,7 @@ struct NodeRecords: Sendable {
 			guard world.isMockWorld, cycleVariantIndex[Int(variant)] == nil, variant != world.rootVariant else { return false }
 			let declaration = world.declaration(of: variant)
 			guard mockLoopLevels.takingLevel.contains(declaration) else { return false }
-			let declared = Set(world.scope(of: declaration).instantiable.dependencies.map(\.property.label))
-			return zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)).contains { member, property in member != declaration && !declared.contains(property.label) && makesMateAtCallersPlace(member) }
+			return undeclaredMateLabel(of: variant) != nil
 		}
 		func makesMatesAgainOutsideTheCycle(_ variant: VariantID) -> Bool {
 			guard laysOutFamiliesByIndex, cycleVariantIndex[Int(variant)] == nil, variant != world.rootVariant, !world.madeAgainProperties(of: variant).isEmpty else { return false }
@@ -3181,7 +3189,7 @@ struct NodeRecords: Sendable {
 				var wrapped = Set(members)
 				var next = 0
 				while next < members.count {
-					guard let call = callsByDeclaration[members[next]] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+					guard let call = callsByDeclaration[members[next]] else { throw zzTwoWays() }
 					// A mate outside the body's loops is made again through its own function, which no call of the body wraps.
 					for (mate, _) in call.madeAgain where loopMembers.contains(mate) && wrapped.insert(mate).inserted {
 						members.append(mate)
@@ -3197,7 +3205,7 @@ struct NodeRecords: Sendable {
 					      let property = world.property(of: declaration),
 					      receivedFunctionNames[parent]?[declaration] == nil,
 					      makesBuiltRecord[Int(declaration)]
-					else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+					else { throw zzTwoWays() }
 					let name = claimName(ReservedName.receivedBuilderFunctionName(of: ScopeGenerator.functionName(toBuildPropertyNamed: property.label)), inBodyOf: parent)
 					receivedFunctionNames[parent, default: [:]][declaration] = name
 					if let placed = call.placed {
@@ -3217,7 +3225,7 @@ struct NodeRecords: Sendable {
 					return Set(twoWaysParameters(of: parent).filter { !$0.readsInstanceOfWrapper && $0.generatorProperty == nil && !labelsBodyDeclares.contains($0.property.label) }.map(\.property))
 				}()
 				for declaration in members {
-					guard let call = callsByDeclaration[declaration] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+					guard let call = callsByDeclaration[declaration] else { throw zzTwoWays() }
 					// A mock's member that takes its level's overrides makes its mates again from them at the top of its own function,
 					// which takes none of them (`cycleParameters(of:)`): its `_received` function makes none again. But a place outside
 					// the cycle calls its type's one function, the first member's (`entryParameters(of:)`), which takes the mates where
@@ -3228,7 +3236,10 @@ struct NodeRecords: Sendable {
 						cycleVariantIndex[Int(placed)] == nil ? cycleVariantsByConcreteType[world.scope(of: declaration).instantiable.concreteInstantiable]?.first : nil
 					}.map { !mockLoopLevels.takingLevel.contains(world.declaration(of: $0)) } ?? false
 					// THROWAUAY r157: a member taking its level makes again in its `_received` function the mates its type does not declare.
-					let undeclaredMates = takesLevel && !callsFunctionTakingMates ? call.madeAgain.filter { mate in mate.member != declaration && !world.scope(of: declaration).instantiable.dependencies.map(\.property.label).contains(mate.rebound.label) && makesMateAtCallersPlace(mate.member) } : []
+					let undeclaredMates = takesLevel && !callsFunctionTakingMates && isBuiltTwoWays ? { () -> [(member: DeclarationID, rebound: Property)] in
+						let found = call.madeAgain.filter { mate in mate.member != declaration && !world.scope(of: declaration).instantiable.dependencies.map(\.property.label).contains(mate.rebound.label) && makesMateAtCallersPlace(mate.member) }
+						return Set(found.map(\.rebound.label)).count == 1 ? found : []
+					}() : []
 					let madeAgain = (takesLevel && !callsFunctionTakingMates ? undeclaredMates : call.madeAgain).filter { !matesHandedOn.contains($0.rebound) }
 					// A mate the body wraps through no `_received` function of its own, which the root's body wraps through one,
 					// is made again through the root's: its own function can take its own wrapper as a parameter, which a
@@ -3897,7 +3908,7 @@ struct NodeRecords: Sendable {
 				// out of scope. The walk through the root's functions refuses there, and the walk without them (the line's) is
 				// made instead.
 				if makesMatesThroughRootFunctions, cycleVariantIndex[Int(variant)] != nil, parent != world.rootVariant {
-					throw NodeRecordRefusal.cycleMemberBuiltTwoWays
+					throw zzTwoWays()
 				}
 				var call = Self.rebindingRecord(of: member, property: property, closedOnFunctionName: name, cycleArguments: [], in: world)
 				// In a mock, the `_received` function takes as parameters what its rebinding of each mate hands that mate's
@@ -3925,11 +3936,11 @@ struct NodeRecords: Sendable {
 							for (name, replacement) in readAsVariantTakes {
 								value = value.readingPassedArgument(name, as: replacement)
 							}
-							guard value.passedArgumentNames.allSatisfy(variantTakes.contains) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+							guard value.passedArgumentNames.allSatisfy(variantTakes.contains) else { throw zzTwoWays() }
 							call.passedArguments.append(PassedArgument(parameterName: Self.receivedFunctionParameterName(of: argument, rebinding: property.label), type: argument.type, value: value, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions))
 						}
 					} else {
-						guard rebinding.property.label == world.property(of: declaration)?.label else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+						guard rebinding.property.label == world.property(of: declaration)?.label else { throw zzTwoWays() }
 						call.passedArguments += rebinding.passedArguments.map { argument in
 							PassedArgument(parameterName: Self.receivedFunctionParameterName(of: argument, rebinding: rebinding.property.label), type: argument.type, value: .passedArgument(argument.parameterName), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 						}
@@ -4141,7 +4152,7 @@ struct NodeRecords: Sendable {
 		// the values today's tree builds. A member's family is its `@Sendable` mark over this world's own calls; a world whose
 		// mark is joined over every mock world (`NodeRecordWholeWorldFacts.sendableMarkOfOwnCalls(_:)`) keeps the walk.
 		func ownSendableMark(of variant: VariantID) throws(NodeRecordRefusal) -> Bool {
-			guard let mark = world.wholeWorld?.sendableMarkOfOwnCalls(variant) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+			guard let mark = world.wholeWorld?.sendableMarkOfOwnCalls(variant) else { throw zzTwoWays() }
 			return mark
 		}
 		// The labels a loop of builders makes again at the top of a member's function, which today's tree binds afresh there
@@ -4161,13 +4172,13 @@ struct NodeRecords: Sendable {
 					// A call of a seam makes its mates again before its guard and takes no cycle parameter (`seamCallRecord`).
 					for case let .place(placed) in entries[Int(parent)] where !variantsWrappedThroughReceivedFunctions.contains(placed) && kinds[Int(world.declaration(of: placed))] != .seamCall {
 						let labels = Set(world.madeAgainProperties(of: placed).map(\.label))
-						guard labels.isEmpty || !parametersOfCall(of: placed).contains(where: { labels.contains($0.property.label) }) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+						guard labels.isEmpty || !parametersOfCall(of: placed).contains(where: { labels.contains($0.property.label) }) else { throw zzTwoWays() }
 					}
 					// A call that closes a cycle on such a variant from a body no `_received` function wraps it in would hand the function
 					// the mates its own call sees, where the tree re-enters the member's function, which makes them again on every lap.
 					for case let .closer(closingOn: callee, building: declaration) in entries[Int(parent)] where receivedFunctionRebindingsByBody[parent]?[declaration] == nil {
 						let labels = Set(world.madeAgainProperties(of: callee).map(\.label))
-						guard labels.isEmpty || !twoWaysParameters(of: callee).contains(where: { labels.contains($0.property.label) }) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+						guard labels.isEmpty || !twoWaysParameters(of: callee).contains(where: { labels.contains($0.property.label) }) else { throw zzTwoWays() }
 					}
 				}
 			}
@@ -4186,12 +4197,12 @@ struct NodeRecords: Sendable {
 				[CycleVariantRecord(record: sendableRecord, isInSendableFamily: true, labels: [], answers: [])]
 			} else {
 				try cycleVariants.map { variant in
-					guard case let .built(built) = records[Int(variant)] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+					guard case let .built(built) = records[Int(variant)] else { throw zzTwoWays() }
 					let parameters = twoWaysParameters(of: variant).map(\.property)
 					// The plan's function takes these, which the fold of `@Sendable` captures reads a call that closes on it as passing.
 					functionParametersByVariant[Int(variant)] = parameters
 					let labelsMadeAgain = refusesParametersMadeAgain ? Set(world.madeAgainProperties(of: variant).map(\.label)) : []
-					guard !parameters.contains(where: { labelsMadeAgain.contains($0.label) }) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+					guard !parameters.contains(where: { labelsMadeAgain.contains($0.label) }) else { throw zzTwoWays() }
 					// A member reached from a `@Sendable` function and from one that is not is one function, `@Sendable` once any call
 					// builds it inside one, as the facts fold it over every call (`TypeFactsGraph.sendableMarks(of:graph:edgeOpens:oneFunctionGroups:initiallyMarked:)`)
 					// and today's tree's plan marks its body (`VariantBodies.isSendable(_:)`).
