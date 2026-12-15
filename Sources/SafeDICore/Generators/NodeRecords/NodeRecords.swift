@@ -3166,6 +3166,18 @@ struct NodeRecords: Sendable {
 						parentByVariant[placed] = parent
 					}
 				}
+				// A mate the body's own function takes as a parameter in the very form its rebinding would make, under a label the
+				// body's type does not declare, is handed on as the body's caller handed it: that is the label's nearest
+				// declaration at the call that closes the cycle, which 2.4.5's tree hands the mate's reader. Made again, the
+				// mate's function would read the body's own declarations, such as a `Screen`'s `badge`, where the mate was
+				// declared above the body (loop mates chain draw, `Row` declaring every mate's label). Read once per body.
+				let matesHandedOn: Set<Property> = {
+					guard !members.isEmpty, parent != world.rootVariant else { return [] }
+					let dependencies = world.scope(of: parentDeclaration).instantiable.dependencies
+					GenerationWork.record(dependencies.count, by: .readingLabelsOfBodiesWrappingMates)
+					let labelsBodyDeclares = Set(Self.labelsDeclared(by: parentDeclaration, in: world))
+					return Set(twoWaysParameters(of: parent).filter { !$0.readsInstanceOfWrapper && $0.generatorProperty == nil && !labelsBodyDeclares.contains($0.property.label) }.map(\.property))
+				}()
 				for declaration in members {
 					guard let call = callsByDeclaration[declaration] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 					// A mock's member that takes its level's overrides makes its mates again from them at the top of its own function,
@@ -3177,7 +3189,7 @@ struct NodeRecords: Sendable {
 					let callsFunctionTakingMates = takesLevel && call.placed.flatMap { placed in
 						cycleVariantIndex[Int(placed)] == nil ? cycleVariantsByConcreteType[world.scope(of: declaration).instantiable.concreteInstantiable]?.first : nil
 					}.map { !mockLoopLevels.takingLevel.contains(world.declaration(of: $0)) } ?? false
-					let madeAgain = takesLevel && !callsFunctionTakingMates ? [] : call.madeAgain
+					let madeAgain = (takesLevel && !callsFunctionTakingMates ? [] : call.madeAgain).filter { !matesHandedOn.contains($0.rebound) }
 					// A mate the body wraps through no `_received` function of its own, which the root's body wraps through one,
 					// is made again through the root's: its own function can take its own wrapper as a parameter, which a
 					// rebinding of it would have nothing to pass for, where today's tree calls the root's function, which makes

@@ -2612,91 +2612,91 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		  otherService: Service
 		    tokenCache: TokenCache
 		      filter: nil
-		  aBuilder: <1> Instantiator<A>
+		  aBuilder: Instantiator<A>
 		    instantiate(): A
 		      service: Service
 		        tokenCache: TokenCache
 		          filter: nil
-		      midBuilder: <2> Instantiator<Mid>
+		      midBuilder: Instantiator<Mid>
 		        instantiate(): Mid
 		          filter: AppFilter
-		            aBuilder: <3> Instantiator<A>
+		            aBuilder: Instantiator<A>
 		              instantiate(): A
 		                service: Service
 		                  tokenCache: TokenCache
 		                    filter: nil
-		                midBuilder: <4> Instantiator<Mid>
+		                midBuilder: Instantiator<Mid>
 		                  instantiate(): Mid
 		                    filter: AppFilter
-		                      aBuilder: <5> Instantiator<A>
+		                      aBuilder: Instantiator<A>
 		                        instantiate(): A
 		                          service: Service
 		                            tokenCache: TokenCache
 		                              filter: nil
-		                          midBuilder: <6> Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
+		                          midBuilder: Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
 		                        instantiate() again: A
 		                          service: Service
 		                            tokenCache: TokenCache
 		                              filter: nil
-		                          midBuilder: <7> Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
+		                          midBuilder: Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
 		                  instantiate() again: Mid
 		                    filter: AppFilter
-		                      aBuilder: <8> Instantiator<A>
+		                      aBuilder: Instantiator<A>
 		                        instantiate(): A
 		                          service: Service
 		                            tokenCache: TokenCache
 		                              filter: nil
-		                          midBuilder: <9> Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
+		                          midBuilder: Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
 		              instantiate() again: A
 		                service: Service
 		                  tokenCache: TokenCache
 		                    filter: nil
-		                midBuilder: <10> Instantiator<Mid>
+		                midBuilder: Instantiator<Mid>
 		                  instantiate(): Mid
 		                    filter: AppFilter
-		                      aBuilder: <11> Instantiator<A>
+		                      aBuilder: Instantiator<A>
 		                        instantiate(): A
 		                          service: Service
 		                            tokenCache: TokenCache
 		                              filter: nil
-		                          midBuilder: <12> Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
+		                          midBuilder: Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
 		        instantiate() again: Mid
 		          filter: AppFilter
-		            aBuilder: <13> Instantiator<A>
+		            aBuilder: Instantiator<A>
 		              instantiate(): A
 		                service: Service
 		                  tokenCache: TokenCache
 		                    filter: nil
-		                midBuilder: <14> Instantiator<Mid>
+		                midBuilder: Instantiator<Mid>
 		                  instantiate(): Mid
 		                    filter: AppFilter
-		                      aBuilder: <15> Instantiator<A>
+		                      aBuilder: Instantiator<A>
 		                        instantiate(): A
 		                          service: Service
 		                            tokenCache: TokenCache
 		                              filter: nil
-		                          midBuilder: <16> Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
+		                          midBuilder: Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
 		    instantiate() again: A
 		      service: Service
 		        tokenCache: TokenCache
 		          filter: nil
-		      midBuilder: <17> Instantiator<Mid>
+		      midBuilder: Instantiator<Mid>
 		        instantiate(): Mid
 		          filter: AppFilter
-		            aBuilder: <18> Instantiator<A>
+		            aBuilder: Instantiator<A>
 		              instantiate(): A
 		                service: Service
 		                  tokenCache: TokenCache
 		                    filter: nil
-		                midBuilder: <19> Instantiator<Mid>
+		                midBuilder: Instantiator<Mid>
 		                  instantiate(): Mid
 		                    filter: AppFilter
-		                      aBuilder: <20> Instantiator<A>
+		                      aBuilder: Instantiator<A>
 		                        instantiate(): A
 		                          service: Service
 		                            tokenCache: TokenCache
 		                              filter: nil
-		                          midBuilder: <21> Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
+		                          midBuilder: Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
 
 		""")
 	}

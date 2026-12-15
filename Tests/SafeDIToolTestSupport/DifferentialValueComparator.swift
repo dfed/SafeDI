@@ -370,9 +370,16 @@ struct DifferentialValueLimits: Equatable {
 	///     corpora traversed when it was set, 908, which keeps a probe that runs away cheap in a batch of hundreds of
 	///     graphs. A seed whose probes need more is compared on its own with `isolatedFuzzerGraph`. A probe that spends
 	///     them on either path fails its graph's comparison, unless an exemption accepts each node where it did.
-	init(probeTimeLimitInSeconds: Int = 60, traversalsPerProbe: Int = 10_000) {
+	///   - numbersInstantiators: Whether each instantiator takes a number of its own, as a class instance does, and is
+	///     described as `(seen)` from its second meeting on, without being called again. Off by default, since whether
+	///     two receivers hold one instantiator or two that build the same thing is not a promise. On, the comparison is
+	///     stricter: it also fails where one path shares an instantiator that the other path builds twice, and it
+	///     describes each instantiator once, which bounds a probe whose loops of builders meet one instantiator at every
+	///     lap.
+	init(probeTimeLimitInSeconds: Int = 60, traversalsPerProbe: Int = 10_000, numbersInstantiators: Bool = false) {
 		self.probeTimeLimitInSeconds = probeTimeLimitInSeconds
 		self.traversalsPerProbe = traversalsPerProbe
+		self.numbersInstantiators = numbersInstantiators
 	}
 
 	/// The limits of a fuzzer seed whose value graphs are compared on their own
@@ -385,8 +392,16 @@ struct DifferentialValueLimits: Equatable {
 	/// at 10,000 traversals and the batch stays fast; the seed takes two to three minutes to fuzz on its own.
 	static let isolatedFuzzerGraph = DifferentialValueLimits(probeTimeLimitInSeconds: 300, traversalsPerProbe: 200_000)
 
+	/// The limits of a fuzzer seed whose value graphs are compared on their own with each instantiator numbered, for the
+	/// seeds listed by name because a root's mock meets the instantiators of its loops of builders at every lap, so that
+	/// describing each meeting anew spends even 100,000 traversals (base corpus seeds 1677 and 2675, which take minutes
+	/// and gigabytes that way). Numbered, each instantiator is described once, and the seeds' values are compared within
+	/// the ordinary limits, and more strictly than the batch compares them.
+	static let numberedInstantiatorsFuzzerGraph = DifferentialValueLimits(numbersInstantiators: true)
+
 	let probeTimeLimitInSeconds: Int
 	let traversalsPerProbe: Int
+	let numbersInstantiators: Bool
 }
 
 // MARK: - Results
@@ -622,8 +637,10 @@ struct DifferentialValueOracleError: Error, CustomStringConvertible {
 /// captures, built before the wrapper, and a `SendableLazilyInstantiated` instance read before the describer met the
 /// wrapper pass too, unless something else holds that instance, which its identity then shows.
 ///
-/// SafeDI's wrappers are classes, numbered as such. An `Instantiator` or `SendableInstantiator` with no forwarded
-/// properties is called twice, and each instance it returns described beneath it (`instantiate()`, `instantiate()
+/// SafeDI's instantiators are classes that take no identity of their own: whether two receivers hold one instantiator or
+/// two that build the same thing is not compared, since `Documentation/Manual.md` promises only that each `instantiate()`
+/// builds the same thing, so each meeting of one is described, and called, alike, and never says `(seen)`. What it builds
+/// keeps its identity. An `Instantiator` or `SendableInstantiator` with no forwarded properties is called twice, and each instance it returns described beneath it (`instantiate()`, `instantiate()
 /// again`), so a builder that hands out one instance, or that captures one built outside it, differs from one that
 /// builds anew on each call; beneath a second call each instantiator is called once. One with forwarded properties is
 /// called so with a sample value of them that the graph registers (`DifferentialValueSample`), a fresh one each call
@@ -1288,7 +1305,7 @@ enum DifferentialValueOracle {
 		import \(describerModuleName)
 		\(imports)
 
-		let describer = Describer(moduleNames: [\(moduleNameLiterals)], probeTimeLimitInSeconds: \(limits.probeTimeLimitInSeconds), traversalsPerProbe: \(limits.traversalsPerProbe))
+		let describer = Describer(moduleNames: [\(moduleNameLiterals)], probeTimeLimitInSeconds: \(limits.probeTimeLimitInSeconds), traversalsPerProbe: \(limits.traversalsPerProbe), numbersInstantiators: \(limits.numbersInstantiators))
 		\(probeCalls)
 
 		"""
@@ -1417,10 +1434,12 @@ enum DifferentialValueOracle {
 		///   - moduleNames: The path's modules, whose leading qualifiers type names leave out.
 		///   - probeTimeLimitInSeconds: How long each probe may run before `SIGALRM` stops the process.
 		///   - traversalsPerProbe: How many wrappers each probe traverses at most.
-		public init(moduleNames: [String], probeTimeLimitInSeconds: UInt32, traversalsPerProbe: Int) {
+		///   - numbersInstantiators: Whether each instantiator is numbered and described once (`DifferentialValueLimits`).
+		public init(moduleNames: [String], probeTimeLimitInSeconds: UInt32, traversalsPerProbe: Int, numbersInstantiators: Bool) {
 			moduleQualifiers = (["Swift", "SafeDI"] + moduleNames).map { "\($0)." }
 			self.probeTimeLimitInSeconds = probeTimeLimitInSeconds
 			self.traversalsPerProbe = traversalsPerProbe
+			self.numbersInstantiators = numbersInstantiators
 			writesToStandardOutput = true
 			Self.letTheAlarmStopTheProcess()
 		}
@@ -1442,6 +1461,7 @@ enum DifferentialValueOracle {
 			moduleQualifiers = describer.moduleQualifiers
 			probeTimeLimitInSeconds = 0
 			traversalsPerProbe = 0
+			numbersInstantiators = describer.numbersInstantiators
 			writesToStandardOutput = false
 		}
 
@@ -1653,6 +1673,7 @@ enum DifferentialValueOracle {
 		private let moduleQualifiers: [String]
 		private let probeTimeLimitInSeconds: UInt32
 		private let traversalsPerProbe: Int
+		private let numbersInstantiators: Bool
 		private let writesToStandardOutput: Bool
 		/// A rendering describer's lines.
 		private var renderedLines = [String]()
@@ -1703,8 +1724,18 @@ enum DifferentialValueOracle {
 			// An optional wrapper casts to the wrapper it holds, whose type names it.
 			let typeName = typeName(of: wrapper)
 			let call = "\(owner).\(label)"
-			/// The wrapper's number and what its first visit adds, or `nil` once its line is written: a later visit, or a sample.
-			func identityOfInstantiatorOrUntraversedWrapper() -> (number: Int, annotation: String)? {
+			// An instantiator takes no identity of its own: whether two receivers hold one instantiator or two that build the
+			// same thing is not a promise (`Documentation/Manual.md`, instantiators received from above), so each meeting of
+			// one is described, and called, alike. What it builds keeps its identity. Where the limits number instantiators,
+			// each takes a number, as a class instance does, and a later meeting is `(seen)`.
+			/// What starts the wrapper's line: its number and what its first visit adds, where instantiators are numbered,
+			/// or `nil` once its line is written: a later visit, or a sample.
+			func lineStart() -> String? {
+				guard numbersInstantiators else {
+					guard Self.isSample(wrapper) else { return "\(prefix)\(typeName)" }
+					emit("\(prefix)\(typeName) (sample)")
+					return nil
+				}
 				let (number, isFirstVisit, annotation) = identity(of: wrapper)
 				if !isFirstVisit {
 					emit("\(prefix)<\(number)> \(typeName) (seen)")
@@ -1713,16 +1744,16 @@ enum DifferentialValueOracle {
 					emit("\(prefix)<\(number)> \(typeName)\(annotation) (sample)")
 					return nil
 				} else {
-					return (number, annotation)
+					return "\(prefix)<\(number)> \(typeName)\(annotation)"
 				}
 			}
 			switch wrapper.wrapperTraversal(samples: samples) {
 			case let .instantiate(instantiate, takesSample):
-				guard let (number, annotation) = identityOfInstantiatorOrUntraversedWrapper() else { return }
+				guard let lineStart = lineStart() else { return }
 				if let reason = reasonNotToTraverse(call, verb: "called") {
-					emit("\(prefix)<\(number)> \(typeName)\(annotation) (not called: \(reason))")
+					emit("\(lineStart) (not called: \(reason))")
 				} else {
-					emit("\(prefix)<\(number)> \(typeName)\(annotation)")
+					emit(lineStart)
 					traversalsLeft -= 1
 					callsOnPath.append(call)
 					let callLabel = takesSample ? "instantiate(sample)" : "instantiate()"
@@ -1757,8 +1788,8 @@ enum DifferentialValueOracle {
 					deferredInstances.append(DeferredInstance(number: number, read: read, callsOnPath: callsOnPath + [call], isInsideSecondCall: isInsideSecondCall))
 				}
 			case let .notTraversed(reason):
-				guard let (number, annotation) = identityOfInstantiatorOrUntraversedWrapper() else { return }
-				emit("\(prefix)<\(number)> \(typeName)\(annotation) (not traversed\(reason.map { ": \($0)" } ?? ""))")
+				guard let lineStart = lineStart() else { return }
+				emit("\(lineStart) (not traversed\(reason.map { ": \($0)" } ?? ""))")
 			}
 		}
 
@@ -2173,7 +2204,7 @@ private struct DescribedLine {
 	/// Whether the line is a wrapper the describer did not traverse because the probe's traversals were spent, so that
 	/// nothing beneath it is described.
 	var spendsTraversals: Bool {
-		identity != nil && rest.hasSuffix(Self.spentTraversalsSuffix)
+		rest.hasSuffix(Self.spentTraversalsSuffix)
 	}
 
 	/// The value without its identity, `(seen)`, and what the describer writes about when an instance was built: the

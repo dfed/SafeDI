@@ -117,8 +117,9 @@ extension TypeKeyLayout {
 		// such as a node's two variants built in their parents' bodies, keep their label's name, whichever the walk meets
 		// first. Bodies are named outermost first, so a function declared further out is named before the bodies beneath
 		// it reserve its name; a body's functions claim in class order. Every function is declared in the root's body but
-		// where the layout nests a loop's functions as the path key does (`computePlacement()`), so only that nesting walks
-		// a call's site up to the body declaring its callee. The classes beneath a leaf are declared in the root's body and
+		// where the layout nests a loop's functions as the path key does, or declares them in the body that declares the
+		// `_received` functions they call (`computePlacement()`), so only that placement walks a call's site up to the body
+		// declaring its callee. The classes beneath a leaf are declared in the root's body and
 		// claimed right after the leaf, where a walk into the leaf would number them. Each name is spelled as its slot,
 		// which the root's text replaces once it is spelled (`NameSlots`).
 		// A function a place written as text declares keeps its name, which the text's binding hands its wrapper. Its body

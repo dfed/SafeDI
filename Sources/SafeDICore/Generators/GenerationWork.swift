@@ -180,6 +180,11 @@ public struct GenerationWork: Sendable {
 		/// each entry the call joins. Walked from each class that reaches a function a place written as text declares, a
 		/// chain of n classes above one read n² calls.
 		case joiningCapturesOfCalledFunctions
+		/// Finding the one body that declares the `_received` functions a loop component's members call
+		/// (`TypeKeyLayout.computePlacement()`): each callee of each member, once per component, and each step out along
+		/// the functions placed already from each site that calls the component. It grows with the calls the root's own
+		/// functions make and the depth of the bodies it writes, never with another root.
+		case findingBodyDeclaringCalledReceivedFunctions
 		/// Collecting the types a tree builds: for the imports of a root's file, each declaration its world reaches
 		/// (`TypeFactsImports`); for the public mocks a mock tree reaches (`concreteTypesOfTree()`), each generator the walk
 		/// visits. A declaration stands for every place of it, and a walk visits a generator once, so neither counts the
@@ -606,6 +611,10 @@ public struct GenerationWork: Sendable {
 		/// asked, each read of its declaration the fold passes over. Each variant is folded once, however many places and
 		/// calls ask for it.
 		case foldingTwoWaysParameters
+		/// Reading the labels a body whose `_received` functions wrap loop mates declares, to hand on the mates it does not
+		/// declare (`NodeRecords`' `wrapMatesMadeAgainThroughReceivedFunctions`): each dependency the body's type declares, once
+		/// per body that wraps mates, however many mates or calls it wraps.
+		case readingLabelsOfBodiesWrappingMates
 		/// Folding the labels a variant's function takes for the twins a call closes on it from (`NodeRecords`'
 		/// `twinsLabelsTakenBetween(of:)`): each variant between it and the call and each twin, with each label it unions or
 		/// intersects of theirs, once per variant closed on, and, the first time a variant's facts are asked, each label they

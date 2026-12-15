@@ -18974,7 +18974,7 @@ enum GraphFuzzerOracle {
 	///
 	/// - Parameter willRunSeed: Called before the tool first runs a seed's graph, so that a long run can record
 	///   which seed was running if the tool crashes the process.
-	/// - Parameter isolatedSeeds: The seeds whose value graphs are each compared on their own
+	/// - Parameter isolatedSeeds: The seeds whose value graphs are each compared on their own, with the limits of each
 	///   (`valueComparisons(of:isolatingValueGraphsOf:)`).
 	/// - Parameter concurrentToolRuns: How many seeds' graphs the tool runs at once. The results are in the order of
 	///   `seeds` whatever it is. A long run passes 1: its batches already run side by side, and with one seed running
@@ -18982,7 +18982,7 @@ enum GraphFuzzerOracle {
 	static func results(
 		forSeeds seeds: [UInt64],
 		features: Set<GraphFuzzerGeneratorFeature> = [],
-		isolatingValueGraphsOf isolatedSeeds: Set<UInt64> = [],
+		isolatingValueGraphsOf isolatedSeeds: [UInt64: DifferentialValueLimits] = [:],
 		concurrentToolRuns: Int = ProcessInfo.processInfo.activeProcessorCount,
 		willRunSeed: @escaping @Sendable (UInt64) -> Void = { _ in },
 	) async throws -> [GraphFuzzerResult] {
@@ -19046,8 +19046,8 @@ enum GraphFuzzerOracle {
 	}
 
 	/// The oracle's verdict on graphs the tool already ran.
-	/// - Parameter isolatedSeeds: The seeds whose value graphs are each compared on their own.
-	static func results(of toolRuns: [GraphFuzzerToolRuns], isolatingValueGraphsOf isolatedSeeds: Set<UInt64> = []) async throws -> [GraphFuzzerResult] {
+	/// - Parameter isolatedSeeds: The seeds whose value graphs are each compared on their own, with the limits of each.
+	static func results(of toolRuns: [GraphFuzzerToolRuns], isolatingValueGraphsOf isolatedSeeds: [UInt64: DifferentialValueLimits] = [:]) async throws -> [GraphFuzzerResult] {
 		// The remedied graphs the tool accepts compile in the same invocations, each under a prefix of its own, and a failure
 		// of one is its seed's (`GraphFuzzerRemedyVariant`).
 		let remedyVariants = remedyVariants(of: toolRuns.filter { $0.runsDifferFailure == nil })
@@ -19183,12 +19183,13 @@ enum GraphFuzzerOracle {
 	/// `valueFailures(of:)`, with the base corpus seeds whose value-oracle graph the comparator compared, failing or
 	/// not. A base corpus graph is compared by its value-oracle graph (`GraphFuzzerValueOracleRun.valueGraph`): each
 	/// root's mock and each mirrored mock with its production build, in one path, with no exemption. The graphs of a seed
-	/// of `isolatedSeeds` are compared on their own, outside the batch, with `DifferentialValueLimits.isolatedFuzzerGraph`:
-	/// a seed whose known compile failure would make the batch compile each graph again on its own, or one whose probes
-	/// traverse more wrappers than the batch's budget allows, which a larger budget for every graph would slow down.
+	/// of `isolatedSeeds` are compared on their own, outside the batch, with the limits it lists for the seed
+	/// (`DifferentialValueLimits.isolatedFuzzerGraph` or `numberedInstantiatorsFuzzerGraph`): a seed whose known compile
+	/// failure would make the batch compile each graph again on its own, or one whose probes traverse more wrappers than
+	/// the batch's budget allows, which a larger budget for every graph would slow down.
 	static func valueComparisons(
 		of toolRuns: [GraphFuzzerToolRuns],
-		isolatingValueGraphsOf isolatedSeeds: Set<UInt64> = [],
+		isolatingValueGraphsOf isolatedSeeds: [UInt64: DifferentialValueLimits] = [:],
 	) async throws -> ValueComparisons {
 		let inspectedRuns = toolRuns.filter(\.isInspectedByValueOracle)
 		// A graph with a hole is compared with its visible build too, in which the seam builds the fulfilling type.
@@ -19477,21 +19478,22 @@ enum GraphFuzzerOracle {
 	}
 
 	/// Compares each of `graphs`, beside the runs it judges: the graphs of seeds outside `isolatedSeeds` in one batch,
-	/// with the comparator's ordinary limits, and each isolated seed's graphs in a batch of their own, with
-	/// `DifferentialValueLimits.isolatedFuzzerGraph`, the seeds in the order of their first graph.
+	/// with the comparator's ordinary limits, and each isolated seed's graphs in a batch of their own, with the limits
+	/// `isolatedSeeds` lists for it, the seeds in the order of their first graph.
 	/// - Returns: Each graph's comparison, in the order of `graphs`, or `nil` when compile verification is disabled.
 	private static func compare(
 		_ graphs: [(runs: GraphFuzzerToolRuns, graph: DifferentialValueGraph)],
-		isolating isolatedSeeds: Set<UInt64>,
+		isolating isolatedSeeds: [UInt64: DifferentialValueLimits],
 		filesToDelete: inout [URL],
 	) async throws -> [DifferentialValueGraphComparison]? {
-		var batches = [(indices: graphs.indices.filter { !isolatedSeeds.contains(graphs[$0].runs.fixture.seed) }, limits: DifferentialValueLimits())]
-		var isolatedSeedsInOrder = [UInt64]()
-		for (runs, _) in graphs where isolatedSeeds.contains(runs.fixture.seed) && !isolatedSeedsInOrder.contains(runs.fixture.seed) {
-			isolatedSeedsInOrder.append(runs.fixture.seed)
+		var batches = [(indices: graphs.indices.filter { isolatedSeeds[graphs[$0].runs.fixture.seed] == nil }, limits: DifferentialValueLimits())]
+		var isolatedSeedsInOrder = [(seed: UInt64, limits: DifferentialValueLimits)]()
+		for (runs, _) in graphs {
+			guard let limits = isolatedSeeds[runs.fixture.seed], !isolatedSeedsInOrder.contains(where: { $0.seed == runs.fixture.seed }) else { continue }
+			isolatedSeedsInOrder.append((runs.fixture.seed, limits))
 		}
-		for seed in isolatedSeedsInOrder {
-			batches.append((graphs.indices.filter { graphs[$0].runs.fixture.seed == seed }, DifferentialValueLimits.isolatedFuzzerGraph))
+		for (seed, limits) in isolatedSeedsInOrder {
+			batches.append((graphs.indices.filter { graphs[$0].runs.fixture.seed == seed }, limits))
 		}
 		var comparisons = [DifferentialValueGraphComparison?](repeating: nil, count: graphs.count)
 		for (indices, limits) in batches {
