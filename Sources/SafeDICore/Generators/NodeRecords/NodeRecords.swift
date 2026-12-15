@@ -2070,7 +2070,7 @@ struct NodeRecords: Sendable {
 		}
 		// In a mock world built two ways, the one mate a member that takes its level's overrides takes from its callers: the
 		// mate of `mates` (what it makes again) whose label its type does not declare, received labels counting as declared,
-		// where there is exactly one, of a loop of plain builders, and that mate lacks no builder but the member's. 2.4.5 hands the member's function the builder its caller's
+		// where there is exactly one, of a loop of plain builders, and that mate lacks the member's builder and no other. 2.4.5 hands the member's function the builder its caller's
 		// scope holds there, so a member made again a lap round builds the mate where the caller does, never at its own first
 		// place, which has collapsed by then (`MockEnteredSlots`). Where a member lacks two mates' builders, a variant's function
 		// that makes it again hands only its own label's arguments (`rebindingCalls(of:)`), and the second mate has no
@@ -2079,19 +2079,43 @@ struct NodeRecords: Sendable {
 		// 2.4.5 the rules describe ("Functions on a cycle" in mock-node-records-layout.md). The labels do not depend on
 		// names or order: a set of the mates' labels.
 		func undeclaredMateLabel(of declaration: DeclarationID, makingAgain mates: some Sequence<(member: DeclarationID, rebound: Property)>) -> String? {
-			guard isBuiltTwoWays, world.isMockWorld, mockLoopLevels.takingLevel.contains(declaration) else { return nil }
-			let mates = Array(mates)
+			guard isBuiltTwoWays, world.isMockWorld, mockLoopLevels.takingLevel.contains(declaration), everyMemberLackingAMateIsPaired() else { return nil }
+			return pairedMateLabel(of: declaration, makingAgain: Array(mates))
+		}
+		// Whether every member of the world's loops that lacks a mate's builder is one of a mutual pair: a member left
+		// unpaired keeps making its mates at its top, and a pair moved beneath or beside it would be made at a place its
+		// layout does not hand on (2.4.5 differs there), so such a world keeps the line's layout throughout. One pass over
+		// the world's variants, each reading its own signature, settled once.
+		var everyMemberLackingAMateIsPairedSettled: Bool?
+		func everyMemberLackingAMateIsPaired() -> Bool {
+			if let settled = everyMemberLackingAMateIsPairedSettled {
+				return settled
+			}
+			var paired = true
+			for variant in 0..<VariantID(world.variantCount) where paired && mockLoopLevels.takingLevel.contains(world.declaration(of: variant)) {
+				let declaration = world.declaration(of: variant)
+				let mates = zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)).map { (member: $0.0, rebound: $0.1) }
+				GenerationWork.record(mates.count, by: .handingMatesOfMatesOn)
+				paired = undeclaredMates(of: declaration, among: mates).isEmpty || pairedMateLabel(of: declaration, makingAgain: mates) != nil
+			}
+			everyMemberLackingAMateIsPairedSettled = paired
+			return paired
+		}
+		func pairedMateLabel(of declaration: DeclarationID, makingAgain mates: [(member: DeclarationID, rebound: Property)]) -> String? {
 			GenerationWork.record(mates.count, by: .handingMatesOfMatesOn)
 			guard !mates.contains(where: { $0.rebound.propertyType == .sendableInstantiator || $0.rebound.propertyType == .sendableErasedInstantiator }) else { return nil }
 			let undeclared = undeclaredMates(of: declaration, among: mates)
 			guard undeclared.count == 1, let mate = undeclared.first else { return nil }
 			// The mate's `_received` function, called at the caller's place, hands on only what the member holds of the mate
-			// and of itself: a mate that itself lacks a third member's builder (a ring of three or more) would need that
-			// member's place too, which no caller here holds, so such a ring keeps the line's layout.
+			// and of itself, so the rule is for a mutual pair: the mate lacks the member's builder and no other. A mate that
+			// lacks a third member's builder (a ring of three or more) would need that member's place, which no caller holds;
+			// a mate that lacks none, its type receiving the member from above, is made at a place that does not hand it the
+			// member it receives. Both keep the line's layout.
 			let ownLabel = world.property(of: declaration)?.label
 			let matesMates = world.madeAgainByAnyVariant(from: mate.member).compactMap { member in world.property(of: member).map { (member: member, rebound: $0) } }
 			GenerationWork.record(matesMates.count, by: .handingMatesOfMatesOn)
-			guard undeclaredMates(of: mate.member, among: matesMates).allSatisfy({ $0.rebound.label == ownLabel }) else { return nil }
+			let matesUndeclared = undeclaredMates(of: mate.member, among: matesMates)
+			guard matesUndeclared.count == 1, matesUndeclared.first?.rebound.label == ownLabel else { return nil }
 			return mate.rebound.label
 		}
 		// The mates of `mates` other than `declaration` whose labels `declaration`'s type does not declare, received labels
