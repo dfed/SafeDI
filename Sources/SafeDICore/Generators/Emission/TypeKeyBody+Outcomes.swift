@@ -410,8 +410,7 @@ extension TypeKeyLayout {
 							// A mock's rename of its own class's parameter reads the type its calls' declarations share, or its cycle
 							// parameter's, as the mock's path key binds it. A deliberate gap beside production and seams, where the class
 							// takes the wrapper and the rename reads its instance: taking the wrapper here refuses mocks 2.4.5 and the line
-							// generate, since a mock's path key binds the rename from the declaration's own type. The other gap of a
-							// mock's layout is the required read of an optional wrapper's instance (`spelledArgumentValues`).
+							// generate, since a mock's path key binds the rename from the declaration's own type.
 							if let cycleParameter = bodies[member].cycleParameters.first(where: { $0.label == label }) {
 								cycleParameterTypesReadAsText[owner][label] = cycleParameter.typeDescription
 							} else if !bodies[member].cycleParameterLabels.contains(label) {

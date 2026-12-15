@@ -335,7 +335,8 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVa
 	/// `readBeforeSendableFunction` read is bound before (the outermost such edge), -1 for every other outcome.
 	func boundBefore(of variant: VariantID) -> ArraySlice<Int32>
 	/// What arrives at a root's reads from outside the world (`TypeFactsReadArrivals`): `nil` alone at a root nothing
-	/// calls, also an answer where a caller passes the root its reads (a seam's caller, a mock's parameters).
+	/// calls, also an answer where a caller passes the root its reads (a seam's caller, a mock's parameters). There a read
+	/// of a label the root reads by value as required gets the answer alone (`TypeFactsReadArrivals.init(world:)`).
 	var rootReadArrivals: TypeFactsArrivals { get }
 	/// The facts producers still owe the declaration's answers (`TypeFactsOwedFacts`).
 	func owedFacts(of declaration: DeclarationID) -> TypeFactsOwedFacts
