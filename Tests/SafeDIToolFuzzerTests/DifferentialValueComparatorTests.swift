@@ -68,6 +68,27 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_rejectsSharedInstanceButNotSharedInstantiator_whenFeaturePathSharesOneOfEachWhereKnownRightPathBuildsTwo() async throws {
+		// The feature path hands both holders one instantiator, which builds one `Part` for both of a `Leaf`'s properties;
+		// the known-right path hands each holder an instantiator of its own, which builds two. Whether two receivers hold
+		// one instantiator is not compared, so the shared `Part` alone differs, beneath each call of each holder's
+		// instantiator.
+		let comparison = try #require(try await DifferentialValueOracle.compare(
+			feature: Self.holdersPath(initializerBody: "let leafBuilder = Instantiator { let part = Part(); return Leaf(first: part, second: part) }\n        self.init(first: Holder(leafBuilder: leafBuilder), second: Holder(leafBuilder: leafBuilder))"),
+			knownRight: Self.holdersPath(initializerBody: "self.init(first: Holder(leafBuilder: Instantiator { Leaf(first: Part(), second: Part()) }), second: Holder(leafBuilder: Instantiator { Leaf(first: Part(), second: Part()) }))"),
+			probes: [DifferentialValueProbe("Holders()")],
+			filesToDelete: &filesToDelete,
+		))
+		#expect(comparison.differences == [
+			DifferentialValueDifference(probe: "Holders()", path: ["<1> Holders", "first", "leafBuilder", "instantiate()", "second"], feature: "second: <4> Part (seen, first at <1> Holders > first > leafBuilder > instantiate() > first)", knownRight: "second: <5> Part"),
+			DifferentialValueDifference(probe: "Holders()", path: ["<1> Holders", "first", "leafBuilder", "instantiate() again", "second"], feature: "second: <6> Part (seen, first at <1> Holders > first > leafBuilder > instantiate() again > first)", knownRight: "second: <8> Part"),
+			DifferentialValueDifference(probe: "Holders()", path: ["<1> Holders", "second", "leafBuilder", "instantiate()", "second"], feature: "second: <9> Part (seen, first at <1> Holders > second > leafBuilder > instantiate() > first)", knownRight: "second: <12> Part"),
+			DifferentialValueDifference(probe: "Holders()", path: ["<1> Holders", "second", "leafBuilder", "instantiate() again", "second"], feature: "second: <11> Part (seen, first at <1> Holders > second > leafBuilder > instantiate() again > first)", knownRight: "second: <15> Part"),
+		])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func compare_rejectsDifferentDefaultValue_whenFeaturePathPassesAnotherValueForTheStoredDefault() async throws {
 		#expect(try await Self.differences(betweenKnownRightGraphAnd: Self.graphGeneratedCode(replacing: ["title: \"default\"": "title: \"other\""]), filesToDelete: &filesToDelete) == [
 			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "title"], feature: "title: String \"other\"", knownRight: "title: String \"default\""),
@@ -78,8 +99,8 @@ struct DifferentialValueComparatorTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func compare_rejectsDifferenceBeneathEachCallOfAnInstantiator_whenTheInstancesAnInstantiatorBuildsReceiveAnotherValue() async throws {
 		#expect(try await Self.differences(betweenKnownRightGraphAnd: Self.graphGeneratedCode(replacing: ["bBuilder: Instantiator { B(a: a, c: C()) }": "bBuilder: Instantiator { B(a: A(), c: C()) }"]), filesToDelete: &filesToDelete) == [
-			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "bBuilder", "instantiate()", "a"], feature: "a: <7> A", knownRight: "a: <2> A (seen, first at <1> Root > a)"),
-			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "bBuilder", "instantiate() again", "a"], feature: "a: <10> A", knownRight: "a: <2> A (seen, first at <1> Root > a)"),
+			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "bBuilder", "instantiate()", "a"], feature: "a: <6> A", knownRight: "a: <2> A (seen, first at <1> Root > a)"),
+			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "bBuilder", "instantiate() again", "a"], feature: "a: <9> A", knownRight: "a: <2> A (seen, first at <1> Root > a)"),
 		])
 	}
 
@@ -90,7 +111,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 			"let a = A()": "let a = A()\n        let builtOnce = B(a: a, c: C())",
 			"bBuilder: Instantiator { B(a: a, c: C()) }": "bBuilder: Instantiator { builtOnce }",
 		]), filesToDelete: &filesToDelete) == [
-			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "bBuilder", "instantiate() again"], feature: "instantiate() again: <6> B (seen, first at <1> Root > bBuilder > instantiate())", knownRight: "instantiate() again: <8> B"),
+			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "bBuilder", "instantiate() again"], feature: "instantiate() again: <5> B (seen, first at <1> Root > bBuilder > instantiate())", knownRight: "instantiate() again: <7> B"),
 		])
 	}
 
@@ -101,7 +122,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 			"let a = A()": "let a = A()\n        let hoistedC = C()",
 			"bBuilder: Instantiator { B(a: a, c: C()) }": "bBuilder: Instantiator { B(a: a, c: hoistedC) }",
 		]), filesToDelete: &filesToDelete) == [
-			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "bBuilder", "instantiate() again", "c"], feature: "c: <7> C (seen, first at <1> Root > bBuilder > instantiate() > c)", knownRight: "c: <9> C"),
+			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "bBuilder", "instantiate() again", "c"], feature: "c: <6> C (seen, first at <1> Root > bBuilder > instantiate() > c)", knownRight: "c: <8> C"),
 		])
 	}
 
@@ -109,7 +130,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func compare_rejectsDifferenceBeneathLazilyInstantiated_whenTheInstanceReadLastReceivesAnotherValue() async throws {
 		#expect(try await Self.differences(betweenKnownRightGraphAnd: Self.graphGeneratedCode(replacing: ["lazyB: LazilyInstantiated { B(a: a, c: C()) }": "lazyB: LazilyInstantiated { B(a: A(), c: C()) }"]), filesToDelete: &filesToDelete) == [
-			DifferentialValueDifference(probe: "Root()", path: ["<10>.instance", "a"], feature: "a: <12> A", knownRight: "a: <2> A (seen, first at <1> Root > a)"),
+			DifferentialValueDifference(probe: "Root()", path: ["<9>.instance", "a"], feature: "a: <11> A", knownRight: "a: <2> A (seen, first at <1> Root > a)"),
 		])
 	}
 
@@ -122,7 +143,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 			"let a = A()": "let a = A()\n        let lazyB = LazilyInstantiated { B(a: a, c: C()) }\n        _ = lazyB.instance",
 			"lazyB: LazilyInstantiated { B(a: a, c: C()) }": "lazyB: lazyB",
 		]), filesToDelete: &filesToDelete) == [
-			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "lazyB"], feature: "lazyB: <10> LazilyInstantiated<B> (already instantiated, instance read last)", knownRight: "lazyB: <10> LazilyInstantiated<B> (instance read last)"),
+			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "lazyB"], feature: "lazyB: <9> LazilyInstantiated<B> (already instantiated, instance read last)", knownRight: "lazyB: <9> LazilyInstantiated<B> (instance read last)"),
 		])
 	}
 
@@ -457,9 +478,9 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		#expect(try #require(comparison).differences == [
 			DifferentialValueDifference(
 				probe: "RootBuilderFirst()",
-				path: ["<6>.instance"],
-				feature: "<6>.instance: <4> X (built before the probe's value) (seen, first at <1> RootBuilderFirst > cBuilder > instantiate() > x)",
-				knownRight: "<6>.instance: <4> X (seen, first at <1> RootBuilderFirst > cBuilder > instantiate() > x)",
+				path: ["<5>.instance"],
+				feature: "<5>.instance: <3> X (built before the probe's value) (seen, first at <1> RootBuilderFirst > cBuilder > instantiate() > x)",
+				knownRight: "<5>.instance: <3> X (seen, first at <1> RootBuilderFirst > cBuilder > instantiate() > x)",
 			),
 		])
 	}
@@ -479,7 +500,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 		// The feature path numbers five fewer instances after `bBuilder`, which is no difference.
 		#expect(try #require(comparison).differences == [
-			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "bBuilder"], feature: "bBuilder: <5> ErasedInstantiator<(), B> (not traversed)", knownRight: "bBuilder: <5> Instantiator<B>"),
+			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "bBuilder"], feature: "bBuilder: ErasedInstantiator<(), B> (not traversed)", knownRight: "bBuilder: Instantiator<B>"),
 		])
 	}
 
@@ -552,10 +573,10 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		// cycle, is called: where it is called, the `T2` it builds holds another `A`.
 		let knownRightA = "a: <2> A (seen, first at <1> Root > a)"
 		#expect(try #require(comparison).differences == [
-			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "t1", "t2Builder", "instantiate()", "t1Builder", "instantiate()", "t2Builder", "instantiate()", "a"], feature: "a: <10> A", knownRight: knownRightA),
-			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "t1", "t2Builder", "instantiate()", "t1Builder", "instantiate()", "t2Builder", "instantiate() again", "a"], feature: "a: <17> A", knownRight: knownRightA),
-			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "t1", "t2Builder", "instantiate()", "t1Builder", "instantiate() again", "t2Builder", "instantiate()", "a"], feature: "a: <24> A", knownRight: knownRightA),
-			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "t1", "t2Builder", "instantiate() again", "t1Builder", "instantiate()", "t2Builder", "instantiate()", "a"], feature: "a: <33> A", knownRight: knownRightA),
+			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "t1", "t2Builder", "instantiate()", "t1Builder", "instantiate()", "t2Builder", "instantiate()", "a"], feature: "a: <7> A", knownRight: knownRightA),
+			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "t1", "t2Builder", "instantiate()", "t1Builder", "instantiate()", "t2Builder", "instantiate() again", "a"], feature: "a: <11> A", knownRight: knownRightA),
+			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "t1", "t2Builder", "instantiate()", "t1Builder", "instantiate() again", "t2Builder", "instantiate()", "a"], feature: "a: <15> A", knownRight: knownRightA),
+			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "t1", "t2Builder", "instantiate() again", "t1Builder", "instantiate()", "t2Builder", "instantiate()", "a"], feature: "a: <20> A", knownRight: knownRightA),
 		])
 	}
 
@@ -725,9 +746,9 @@ struct DifferentialValueComparatorTests: ~Copyable {
 			[
 				DifferentialValueDifference(probe: probe, path: ["<1> Root", "e"], feature: "e: nil", knownRight: "e: <2> A (seen, first at <1> Root > a)"),
 				DifferentialValueDifference(probe: probe, path: ["<1> Root", "title"], feature: "title: String \"other\"", knownRight: "title: String \"default\""),
-				DifferentialValueDifference(probe: probe, path: ["<1> Root", "bBuilder", "instantiate()", "a"], feature: "a: <7> A", knownRight: "a: <2> A (seen, first at <1> Root > a)"),
-				DifferentialValueDifference(probe: probe, path: ["<1> Root", "bBuilder", "instantiate() again", "a"], feature: "a: <10> A", knownRight: "a: <2> A (seen, first at <1> Root > a)"),
-				DifferentialValueDifference(probe: probe, path: ["<1> Root", "lazyB"], feature: "lazyB: nil", knownRight: "lazyB: <10> LazilyInstantiated<B> (instance read last)"),
+				DifferentialValueDifference(probe: probe, path: ["<1> Root", "bBuilder", "instantiate()", "a"], feature: "a: <6> A", knownRight: "a: <2> A (seen, first at <1> Root > a)"),
+				DifferentialValueDifference(probe: probe, path: ["<1> Root", "bBuilder", "instantiate() again", "a"], feature: "a: <9> A", knownRight: "a: <2> A (seen, first at <1> Root > a)"),
+				DifferentialValueDifference(probe: probe, path: ["<1> Root", "lazyB"], feature: "lazyB: nil", knownRight: "lazyB: <9> LazilyInstantiated<B> (instance read last)"),
 			]
 		}
 		let differences = try #require(comparison).differences
@@ -802,10 +823,10 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		)
 		let comparison = try #require(try await DifferentialValueOracle.compare(graphs: [graph], filesToDelete: &filesToDelete)?.first?.result.get())
 		#expect(comparison.differences.map(\.description) == [
-			"probe `Holders()` at <1> Holders > first > leafBuilder > instantiate() > second:\n  feature:     second: <6> Part\n  known right: second: <5> Part (seen, first at <1> Holders > first > leafBuilder > instantiate() > first)",
-			"probe `Holders()` at <1> Holders > first > leafBuilder > instantiate() again > second:\n  feature:     second: <9> Part\n  known right: second: <7> Part (seen, first at <1> Holders > first > leafBuilder > instantiate() again > first)",
-			"probe `Holders()` at <1> Holders > second > leafBuilder > instantiate() > second:\n  feature:     second: <14> Part\n  known right: second: <11> Part (seen, first at <1> Holders > second > leafBuilder > instantiate() > first)",
-			"probe `Holders()` at <1> Holders > second > leafBuilder > instantiate() again > second:\n  feature:     second: <17> Part\n  known right: second: <13> Part (seen, first at <1> Holders > second > leafBuilder > instantiate() again > first)",
+			"probe `Holders()` at <1> Holders > first > leafBuilder > instantiate() > second:\n  feature:     second: <5> Part\n  known right: second: <4> Part (seen, first at <1> Holders > first > leafBuilder > instantiate() > first)",
+			"probe `Holders()` at <1> Holders > first > leafBuilder > instantiate() again > second:\n  feature:     second: <8> Part\n  known right: second: <6> Part (seen, first at <1> Holders > first > leafBuilder > instantiate() again > first)",
+			"probe `Holders()` at <1> Holders > second > leafBuilder > instantiate() > second:\n  feature:     second: <12> Part\n  known right: second: <9> Part (seen, first at <1> Holders > second > leafBuilder > instantiate() > first)",
+			"probe `Holders()` at <1> Holders > second > leafBuilder > instantiate() again > second:\n  feature:     second: <15> Part\n  known right: second: <11> Part (seen, first at <1> Holders > second > leafBuilder > instantiate() again > first)",
 		])
 		#expect(comparison.retentionDifferences == [])
 		#expect(comparison.retentionJudgedProbes == ["Holders()"])
@@ -862,17 +883,17 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		    c: <4> C
 		  e: <2> A (seen)
 		  title: String "default"
-		  bBuilder: <5> Instantiator<B>
-		    instantiate(): <6> B
+		  bBuilder: Instantiator<B>
+		    instantiate(): <5> B
 		      a: <2> A (seen)
-		      c: <7> C
-		    instantiate() again: <8> B
+		      c: <6> C
+		    instantiate() again: <7> B
 		      a: <2> A (seen)
-		      c: <9> C
-		  lazyB: <10> LazilyInstantiated<B> (instance read last)
-		<10>.instance: <11> B
+		      c: <8> C
+		  lazyB: <9> LazilyInstantiated<B> (instance read last)
+		<9>.instance: <10> B
 		  a: <2> A (seen)
-		  c: <12> C
+		  c: <11> C
 
 		""")
 	}
@@ -962,17 +983,17 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		    a: <2> A (seen)
 		    renamedA: <2> A (seen)
 		  lazyC: <4> LazilyInstantiated<C> (instance read last)
-		  dBuilder: <5> Instantiator<D>
-		    instantiate(): <6> D
+		  dBuilder: Instantiator<D>
+		    instantiate(): <5> D
 		      a: <2> A (seen)
-		      c: <7> C
+		      c: <6> C
 		        a: <2> A (seen)
-		    instantiate() again: <8> D
+		    instantiate() again: <7> D
 		      a: <2> A (seen)
-		      c: <9> C
+		      c: <8> C
 		        a: <2> A (seen)
 		  title: String "default"
-		<4>.instance: <10> C
+		<4>.instance: <9> C
 		  a: <2> A (seen)
 		probe B.mock()
 		<1> B
@@ -1267,29 +1288,33 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		#expect(description == """
 		probe Root.make()
 		<1> Root
-		  bBuilder: <2> Instantiator<B>
-		    instantiate(): <3> B
-		      a: <4> A
-		    instantiate() again: <5> B
-		      a: <4> A (seen)
-		  sendableBBuilder: <6> SendableInstantiator<B>
-		    instantiate(): <7> B
-		      a: <4> A (seen)
-		    instantiate() again: <8> B
-		      a: <4> A (seen)
-		  fBuilder: <9> Instantiator<F> (not traversed: forwarded arguments)
-		  sendableFBuilder: <10> SendableInstantiator<F> (not traversed: forwarded arguments)
-		  anyBBuilder: <11> ErasedInstantiator<(), B> (not traversed)
-		  sendableAnyBBuilder: <12> SendableErasedInstantiator<(), B> (not traversed)
-		  lazyB: <13> LazilyInstantiated<B> (instance read last)
-		  sendableLazyB: <14> SendableLazilyInstantiated<B> (instance read last)
-		  lazyBAgain: <15> LazilyInstantiated<B> (instance read last)
-		  bBuilderAgain: <2> Instantiator<B> (seen)
-		<13>.instance: <16> B
-		  a: <4> A (seen)
-		<14>.instance: <17> B
-		  a: <4> A (seen)
-		<15>.instance: <16> B (seen)
+		  bBuilder: Instantiator<B>
+		    instantiate(): <2> B
+		      a: <3> A
+		    instantiate() again: <4> B
+		      a: <3> A (seen)
+		  sendableBBuilder: SendableInstantiator<B>
+		    instantiate(): <5> B
+		      a: <3> A (seen)
+		    instantiate() again: <6> B
+		      a: <3> A (seen)
+		  fBuilder: Instantiator<F> (not traversed: forwarded arguments)
+		  sendableFBuilder: SendableInstantiator<F> (not traversed: forwarded arguments)
+		  anyBBuilder: ErasedInstantiator<(), B> (not traversed)
+		  sendableAnyBBuilder: SendableErasedInstantiator<(), B> (not traversed)
+		  lazyB: <7> LazilyInstantiated<B> (instance read last)
+		  sendableLazyB: <8> SendableLazilyInstantiated<B> (instance read last)
+		  lazyBAgain: <9> LazilyInstantiated<B> (instance read last)
+		  bBuilderAgain: Instantiator<B>
+		    instantiate(): <10> B
+		      a: <3> A (seen)
+		    instantiate() again: <11> B
+		      a: <3> A (seen)
+		<7>.instance: <12> B
+		  a: <3> A (seen)
+		<8>.instance: <13> B
+		  a: <3> A (seen)
+		<9>.instance: <12> B (seen)
 
 		""")
 	}
@@ -1308,24 +1333,24 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		#expect(description == """
 		probe Root.make()
 		<1> Root
-		  fBuilder: <2> Instantiator<F>
-		    instantiate(sample): <3> F
-		      session: <4> Session (sample)
-		      child: <5> Child
-		        session: <4> Session (seen)
-		    instantiate(sample) again: <6> F
-		      session: <7> Session (sample)
-		      child: <8> Child
-		        session: <7> Session (seen)
-		  sendableFBuilder: <9> SendableInstantiator<F>
-		    instantiate(sample): <10> F
-		      session: <11> Session (sample)
-		      child: <12> Child
-		        session: <11> Session (seen)
-		    instantiate(sample) again: <13> F
-		      session: <14> Session (sample)
-		      child: <15> Child
-		        session: <14> Session (seen)
+		  fBuilder: Instantiator<F>
+		    instantiate(sample): <2> F
+		      session: <3> Session (sample)
+		      child: <4> Child
+		        session: <3> Session (seen)
+		    instantiate(sample) again: <5> F
+		      session: <6> Session (sample)
+		      child: <7> Child
+		        session: <6> Session (seen)
+		  sendableFBuilder: SendableInstantiator<F>
+		    instantiate(sample): <8> F
+		      session: <9> Session (sample)
+		      child: <10> Child
+		        session: <9> Session (seen)
+		    instantiate(sample) again: <11> F
+		      session: <12> Session (sample)
+		      child: <13> Child
+		        session: <12> Session (seen)
 
 		""")
 	}
@@ -1342,10 +1367,10 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		)
 
 		#expect(try #require(comparison).differences == [
-			DifferentialValueDifference(probe: "Root.make()", path: ["<1> Root", "fBuilder", "instantiate(sample)", "child", "session"], feature: "session: <6> Session", knownRight: "session: <4> Session (seen, first at <1> Root > fBuilder > instantiate(sample) > session)"),
-			DifferentialValueDifference(probe: "Root.make()", path: ["<1> Root", "fBuilder", "instantiate(sample) again", "child", "session"], feature: "session: <10> Session", knownRight: "session: <7> Session (seen, first at <1> Root > fBuilder > instantiate(sample) again > session)"),
-			DifferentialValueDifference(probe: "Root.make()", path: ["<1> Root", "sendableFBuilder", "instantiate(sample)", "child", "session"], feature: "session: <15> Session", knownRight: "session: <11> Session (seen, first at <1> Root > sendableFBuilder > instantiate(sample) > session)"),
-			DifferentialValueDifference(probe: "Root.make()", path: ["<1> Root", "sendableFBuilder", "instantiate(sample) again", "child", "session"], feature: "session: <19> Session", knownRight: "session: <14> Session (seen, first at <1> Root > sendableFBuilder > instantiate(sample) again > session)"),
+			DifferentialValueDifference(probe: "Root.make()", path: ["<1> Root", "fBuilder", "instantiate(sample)", "child", "session"], feature: "session: <5> Session", knownRight: "session: <3> Session (seen, first at <1> Root > fBuilder > instantiate(sample) > session)"),
+			DifferentialValueDifference(probe: "Root.make()", path: ["<1> Root", "fBuilder", "instantiate(sample) again", "child", "session"], feature: "session: <9> Session", knownRight: "session: <6> Session (seen, first at <1> Root > fBuilder > instantiate(sample) again > session)"),
+			DifferentialValueDifference(probe: "Root.make()", path: ["<1> Root", "sendableFBuilder", "instantiate(sample)", "child", "session"], feature: "session: <13> Session", knownRight: "session: <9> Session (seen, first at <1> Root > sendableFBuilder > instantiate(sample) > session)"),
+			DifferentialValueDifference(probe: "Root.make()", path: ["<1> Root", "sendableFBuilder", "instantiate(sample) again", "child", "session"], feature: "session: <17> Session", knownRight: "session: <12> Session (seen, first at <1> Root > sendableFBuilder > instantiate(sample) again > session)"),
 		])
 	}
 
@@ -1447,64 +1472,64 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		#expect(description == """
 		probe RootBuilderFirst.lazy()
 		<1> RootBuilderFirst
-		  cBuilder: <2> Instantiator<C>
-		    instantiate(): <3> C
-		      x: <4> X
-		    instantiate() again: <5> C
-		      x: <4> X (seen)
-		  lazyX: <6> LazilyInstantiated<X> (instance read last)
-		<6>.instance: <4> X (seen)
-		creation order: <1> <4> <3> <5>
+		  cBuilder: Instantiator<C>
+		    instantiate(): <2> C
+		      x: <3> X
+		    instantiate() again: <4> C
+		      x: <3> X (seen)
+		  lazyX: <5> LazilyInstantiated<X> (instance read last)
+		<5>.instance: <3> X (seen)
+		creation order: <1> <3> <2> <4>
 		probe RootBuilderFirst.readDuringConstruction()
 		<1> RootBuilderFirst
-		  cBuilder: <2> Instantiator<C>
-		    instantiate(): <3> C
-		      x: <4> X
-		    instantiate() again: <5> C
-		      x: <4> X (seen)
-		  lazyX: <6> LazilyInstantiated<X> (instance read last)
-		<6>.instance: <4> X (built before the probe's value) (seen)
-		creation order: <4> <1> <3> <5>
+		  cBuilder: Instantiator<C>
+		    instantiate(): <2> C
+		      x: <3> X
+		    instantiate() again: <4> C
+		      x: <3> X (seen)
+		  lazyX: <5> LazilyInstantiated<X> (instance read last)
+		<5>.instance: <3> X (built before the probe's value) (seen)
+		creation order: <3> <1> <2> <4>
 		probe RootBuilderFirst.capturedPreBuilt()
 		<1> RootBuilderFirst
-		  cBuilder: <2> Instantiator<C>
-		    instantiate(): <3> C
-		      x: <4> X
-		    instantiate() again: <5> C
-		      x: <4> X (seen)
-		  lazyX: <6> LazilyInstantiated<X> (instance read last)
-		<6>.instance: <4> X (built before the probe's value) (seen)
-		creation order: <4> <1> <3> <5>
+		  cBuilder: Instantiator<C>
+		    instantiate(): <2> C
+		      x: <3> X
+		    instantiate() again: <4> C
+		      x: <3> X (seen)
+		  lazyX: <5> LazilyInstantiated<X> (instance read last)
+		<5>.instance: <3> X (built before the probe's value) (seen)
+		creation order: <3> <1> <2> <4>
 		probe RootLazyFirst.lazy()
 		<1> RootLazyFirst
 		  lazyX: <2> LazilyInstantiated<X> (instance read last)
-		  cBuilder: <3> Instantiator<C>
-		    instantiate(): <4> C
-		      x: <5> X
-		    instantiate() again: <6> C
-		      x: <5> X (seen)
-		<2>.instance: <5> X (seen)
-		creation order: <1> <5> <4> <6>
+		  cBuilder: Instantiator<C>
+		    instantiate(): <3> C
+		      x: <4> X
+		    instantiate() again: <5> C
+		      x: <4> X (seen)
+		<2>.instance: <4> X (seen)
+		creation order: <1> <4> <3> <5>
 		probe RootLazyFirst.readDuringConstruction()
 		<1> RootLazyFirst
 		  lazyX: <2> LazilyInstantiated<X> (instance read last)
-		  cBuilder: <3> Instantiator<C>
-		    instantiate(): <4> C
-		      x: <5> X
-		    instantiate() again: <6> C
-		      x: <5> X (seen)
-		<2>.instance: <5> X (built before the probe's value) (seen)
-		creation order: <5> <1> <4> <6>
+		  cBuilder: Instantiator<C>
+		    instantiate(): <3> C
+		      x: <4> X
+		    instantiate() again: <5> C
+		      x: <4> X (seen)
+		<2>.instance: <4> X (built before the probe's value) (seen)
+		creation order: <4> <1> <3> <5>
 		probe RootLazyFirst.capturedPreBuilt()
 		<1> RootLazyFirst
 		  lazyX: <2> LazilyInstantiated<X> (instance read last)
-		  cBuilder: <3> Instantiator<C>
-		    instantiate(): <4> C
-		      x: <5> X
-		    instantiate() again: <6> C
-		      x: <5> X (seen)
-		<2>.instance: <5> X (built before the probe's value) (seen)
-		creation order: <5> <1> <4> <6>
+		  cBuilder: Instantiator<C>
+		    instantiate(): <3> C
+		      x: <4> X
+		    instantiate() again: <5> C
+		      x: <4> X (seen)
+		<2>.instance: <4> X (built before the probe's value) (seen)
+		creation order: <4> <1> <3> <5>
 
 		""")
 	}
@@ -1598,13 +1623,13 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		#expect(description == """
 		probe Root.make()
 		<1> Root
-		  bBuilder: <2> Instantiator<B>
-		    instantiate(): <3> B
-		      a: <4> A
-		    instantiate() again: <5> B
-		      a: <4> A (seen)
-		  a: <4> A (seen)
-		creation order: <4> <1> <3> <5>
+		  bBuilder: Instantiator<B>
+		    instantiate(): <2> B
+		      a: <3> A
+		    instantiate() again: <4> B
+		      a: <3> A (seen)
+		  a: <3> A (seen)
+		creation order: <3> <1> <2> <4>
 
 		""")
 	}
@@ -1772,14 +1797,14 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		#expect(description == """
 		probe Root.make()
 		<1> Root
-		  cBuilder: <2> Instantiator<C>
-		    instantiate(): <3> C
-		      lazyB: <4> LazilyInstantiated<B> (instance read last)
-		    instantiate() again: <5> C
-		      lazyB: <6> LazilyInstantiated<B> (instance read last)
-		<4>.instance: <7> B
-		<6>.instance: <8> B
-		creation order: <1> <3> <5> <7> <8>
+		  cBuilder: Instantiator<C>
+		    instantiate(): <2> C
+		      lazyB: <3> LazilyInstantiated<B> (instance read last)
+		    instantiate() again: <4> C
+		      lazyB: <5> LazilyInstantiated<B> (instance read last)
+		<3>.instance: <6> B
+		<5>.instance: <7> B
+		creation order: <1> <2> <4> <6> <7>
 
 		""")
 	}
@@ -1798,35 +1823,35 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		#expect(description == """
 		probe T1.make()
 		<1> T1
-		  t2Builder: <2> Instantiator<T2>
-		    instantiate(): <3> T2
-		      t1Builder: <4> Instantiator<T1>
-		        instantiate(): <5> T1
-		          t2Builder: <6> Instantiator<T2>
-		            instantiate(): <7> T2
-		              t1Builder: <8> Instantiator<T1>
-		                instantiate(): <9> T1
-		                  t2Builder: <10> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
-		                instantiate() again: <11> T1
-		                  t2Builder: <12> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
-		            instantiate() again: <13> T2
-		              t1Builder: <14> Instantiator<T1>
+		  t2Builder: Instantiator<T2>
+		    instantiate(): <2> T2
+		      t1Builder: Instantiator<T1>
+		        instantiate(): <3> T1
+		          t2Builder: Instantiator<T2>
+		            instantiate(): <4> T2
+		              t1Builder: Instantiator<T1>
+		                instantiate(): <5> T1
+		                  t2Builder: Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		                instantiate() again: <6> T1
+		                  t2Builder: Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		            instantiate() again: <7> T2
+		              t1Builder: Instantiator<T1>
+		                instantiate(): <8> T1
+		                  t2Builder: Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		        instantiate() again: <9> T1
+		          t2Builder: Instantiator<T2>
+		            instantiate(): <10> T2
+		              t1Builder: Instantiator<T1>
+		                instantiate(): <11> T1
+		                  t2Builder: Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		    instantiate() again: <12> T2
+		      t1Builder: Instantiator<T1>
+		        instantiate(): <13> T1
+		          t2Builder: Instantiator<T2>
+		            instantiate(): <14> T2
+		              t1Builder: Instantiator<T1>
 		                instantiate(): <15> T1
-		                  t2Builder: <16> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
-		        instantiate() again: <17> T1
-		          t2Builder: <18> Instantiator<T2>
-		            instantiate(): <19> T2
-		              t1Builder: <20> Instantiator<T1>
-		                instantiate(): <21> T1
-		                  t2Builder: <22> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
-		    instantiate() again: <23> T2
-		      t1Builder: <24> Instantiator<T1>
-		        instantiate(): <25> T1
-		          t2Builder: <26> Instantiator<T2>
-		            instantiate(): <27> T2
-		              t1Builder: <28> Instantiator<T1>
-		                instantiate(): <29> T1
-		                  t2Builder: <30> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		                  t2Builder: Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
 
 		""")
 	}
@@ -2051,21 +2076,21 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		<1> A
 		  lazyB: <2> LazilyInstantiated<B> (instance read last)
 		<2>.instance: <3> B
-		  aBuilder: <4> Instantiator<A>
-		    instantiate(): <5> A
-		      lazyB: <6> LazilyInstantiated<B> (instance read last)
-		    instantiate() again: <7> A
-		      lazyB: <8> LazilyInstantiated<B> (instance read last)
-		<6>.instance: <9> B
-		  aBuilder: <10> Instantiator<A>
-		    instantiate(): <11> A
+		  aBuilder: Instantiator<A>
+		    instantiate(): <4> A
+		      lazyB: <5> LazilyInstantiated<B> (instance read last)
+		    instantiate() again: <6> A
+		      lazyB: <7> LazilyInstantiated<B> (instance read last)
+		<5>.instance: <8> B
+		  aBuilder: Instantiator<A>
+		    instantiate(): <9> A
+		      lazyB: <10> LazilyInstantiated<B> (instance not read: A.lazyB is being read twice on this path)
+		    instantiate() again: <11> A
 		      lazyB: <12> LazilyInstantiated<B> (instance not read: A.lazyB is being read twice on this path)
-		    instantiate() again: <13> A
-		      lazyB: <14> LazilyInstantiated<B> (instance not read: A.lazyB is being read twice on this path)
-		<8>.instance: <15> B
-		  aBuilder: <16> Instantiator<A>
-		    instantiate(): <17> A
-		      lazyB: <18> LazilyInstantiated<B> (instance not read: A.lazyB is being read twice on this path)
+		<7>.instance: <13> B
+		  aBuilder: Instantiator<A>
+		    instantiate(): <14> A
+		      lazyB: <15> LazilyInstantiated<B> (instance not read: A.lazyB is being read twice on this path)
 
 		""")
 	}
@@ -2083,19 +2108,19 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		#expect(description == """
 		probe T1.make()
 		<1> T1
-		  t2Builder: <2> Instantiator<T2>
-		    instantiate(): <3> T2
-		      t1Builder: <4> Instantiator<T1>
-		        instantiate(): <5> T1
-		          t2Builder: <6> Instantiator<T2>
-		            instantiate(): <7> T2
-		              t1Builder: <8> Instantiator<T1> (not called: the probe's 3 traversals are spent)
-		            instantiate() again: <9> T2
-		              t1Builder: <10> Instantiator<T1> (not called: the probe's 3 traversals are spent)
-		        instantiate() again: <11> T1
-		          t2Builder: <12> Instantiator<T2> (not called: the probe's 3 traversals are spent)
-		    instantiate() again: <13> T2
-		      t1Builder: <14> Instantiator<T1> (not called: the probe's 3 traversals are spent)
+		  t2Builder: Instantiator<T2>
+		    instantiate(): <2> T2
+		      t1Builder: Instantiator<T1>
+		        instantiate(): <3> T1
+		          t2Builder: Instantiator<T2>
+		            instantiate(): <4> T2
+		              t1Builder: Instantiator<T1> (not called: the probe's 3 traversals are spent)
+		            instantiate() again: <5> T2
+		              t1Builder: Instantiator<T1> (not called: the probe's 3 traversals are spent)
+		        instantiate() again: <6> T1
+		          t2Builder: Instantiator<T2> (not called: the probe's 3 traversals are spent)
+		    instantiate() again: <7> T2
+		      t1Builder: Instantiator<T1> (not called: the probe's 3 traversals are spent)
 
 		""")
 	}
@@ -2284,17 +2309,17 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		    c: <4> C
 		  e: nil
 		  title: String "default"
-		  bBuilder: <5> Instantiator<B>
-		    instantiate(): <6> B
+		  bBuilder: Instantiator<B>
+		    instantiate(): <5> B
 		      a: <2> A (seen)
-		      c: <7> C
-		    instantiate() again: <8> B
+		      c: <6> C
+		    instantiate() again: <7> B
 		      a: <2> A (seen)
-		      c: <9> C
-		  lazyB: <10> LazilyInstantiated<B> (instance read last)
-		<10>.instance: <11> B
+		      c: <8> C
+		  lazyB: <9> LazilyInstantiated<B> (instance read last)
+		<9>.instance: <10> B
 		  a: <2> A (seen)
-		  c: <12> C
+		  c: <11> C
 
 		""")
 	}
@@ -2321,8 +2346,8 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		#expect(error.description == """
 		Both paths' probe `Root()` spent its 1 traversals at <1> Root > b2, so nothing beneath it is compared. Raise `DifferentialValueLimits.traversalsPerProbe`, or accept it with an exemption equal to this difference:
 		probe `Root()` at <1> Root > b2:
-		  feature:     b2: <5> Instantiator<B> (not called: the probe's 1 traversals are spent)
-		  known right: b2: <5> Instantiator<B> (not called: the probe's 1 traversals are spent)
+		  feature:     b2: Instantiator<B> (not called: the probe's 1 traversals are spent)
+		  known right: b2: Instantiator<B> (not called: the probe's 1 traversals are spent)
 		Other nodes where the graph's probes spent their traversals, each accepted only by an exemption of its own: 1
 		""")
 	}
@@ -2347,8 +2372,8 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		#expect(error.description == """
 		The known-right path's probe `Root()` spent its 1 traversals at <1> Root > b2, so nothing beneath it is compared. Raise `DifferentialValueLimits.traversalsPerProbe`, or accept it with an exemption equal to this difference:
 		probe `Root()` at <1> Root > b2:
-		  feature:     b2: <2> Instantiator<B>
-		  known right: b2: <5> Instantiator<B> (not called: the probe's 1 traversals are spent)
+		  feature:     b2: Instantiator<B>
+		  known right: b2: Instantiator<B> (not called: the probe's 1 traversals are spent)
 		""")
 	}
 
@@ -2370,8 +2395,8 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		#expect(error.description == """
 		Both paths' probe `Root()` spent its 1 traversals at <1> Root > lazyB, so nothing beneath it is compared. Raise `DifferentialValueLimits.traversalsPerProbe`, or accept it with an exemption equal to this difference:
 		probe `Root()` at <1> Root > lazyB:
-		  feature:     lazyB: <5> LazilyInstantiated<B> (instance not read: the probe's 1 traversals are spent)
-		  known right: lazyB: <5> LazilyInstantiated<B> (instance not read: the probe's 1 traversals are spent)
+		  feature:     lazyB: <4> LazilyInstantiated<B> (instance not read: the probe's 1 traversals are spent)
+		  known right: lazyB: <4> LazilyInstantiated<B> (instance not read: the probe's 1 traversals are spent)
 		""")
 	}
 
@@ -2448,8 +2473,8 @@ struct DifferentialValueComparatorTests: ~Copyable {
 				DifferentialValueDifference(
 					probe: "Root()",
 					path: ["<1> Root", "b2"],
-					feature: "b2: <5> Instantiator<B> (not called: the probe's 1 traversals are spent)",
-					knownRight: "b2: <5> Instantiator<B> (not called: the probe's 1 traversals are spent)",
+					feature: "b2: Instantiator<B> (not called: the probe's 1 traversals are spent)",
+					knownRight: "b2: Instantiator<B> (not called: the probe's 1 traversals are spent)",
 				),
 			],
 			limits: DifferentialValueLimits(traversalsPerProbe: 1),
@@ -2502,8 +2527,8 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		#expect(error.description == """
 		Both paths' probe `Root()` spent its 2 traversals at <2>.instance > dBuilder, so nothing beneath it is compared. Raise `DifferentialValueLimits.traversalsPerProbe`, or accept it with an exemption equal to this difference:
 		probe `Root()` at <2>.instance > dBuilder:
-		  feature:     dBuilder: <7> Instantiator<C> (not called: the probe's 2 traversals are spent)
-		  known right: dBuilder: <7> Instantiator<C> (not called: the probe's 2 traversals are spent)
+		  feature:     dBuilder: Instantiator<C> (not called: the probe's 2 traversals are spent)
+		  known right: dBuilder: Instantiator<C> (not called: the probe's 2 traversals are spent)
 		""")
 	}
 

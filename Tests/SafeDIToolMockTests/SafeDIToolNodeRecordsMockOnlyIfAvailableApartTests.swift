@@ -1410,88 +1410,88 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		<1> T3
 		  u2: nil
 		  v6: <2> T4
-		    v2Builder: <3> Instantiator<T2>
-		      instantiate(): <4> T2
-		        v6: <5> T4
-		          v2Builder: <6> Instantiator<T2>
-		            instantiate(): <7> T2
-		              v6: <8> T4
-		                v2Builder: <9> Instantiator<T2> (not called: T4.v2Builder is being called twice on this path)
-		                yv3: <10> T3
+		    v2Builder: Instantiator<T2>
+		      instantiate(): <3> T2
+		        v6: <4> T4
+		          v2Builder: Instantiator<T2>
+		            instantiate(): <5> T2
+		              v6: <6> T4
+		                v2Builder: Instantiator<T2> (not called: T4.v2Builder is being called twice on this path)
+		                yv3: <7> T3
 		                  u2: nil
-		                  v6: <11> T4
-		                    v2Builder: <12> Instantiator<T2> (not called: T4.v2Builder is being called twice on this path)
+		                  v6: <8> T4
+		                    v2Builder: Instantiator<T2> (not called: T4.v2Builder is being called twice on this path)
 		                    yv3: nil
-		              v3: <13> LazilyInstantiated<T3> (already instantiated, instance read last)
-		            instantiate() again: <14> T2
-		              v6: <15> T4
-		                v2Builder: <16> Instantiator<T2> (not called: T4.v2Builder is being called twice on this path)
-		                yv3: <17> T3
+		              v3: <9> LazilyInstantiated<T3> (already instantiated, instance read last)
+		            instantiate() again: <10> T2
+		              v6: <11> T4
+		                v2Builder: Instantiator<T2> (not called: T4.v2Builder is being called twice on this path)
+		                yv3: <12> T3
 		                  u2: nil
+		                  v6: <13> T4
+		                    v2Builder: Instantiator<T2> (not called: T4.v2Builder is being called twice on this path)
+		                    yv3: nil
+		              v3: <14> LazilyInstantiated<T3> (already instantiated, instance read last)
+		          yv3: <15> T3
+		            u2: nil
+		            v6: <16> T4
+		              v2Builder: Instantiator<T2>
+		                instantiate(): <17> T2
 		                  v6: <18> T4
-		                    v2Builder: <19> Instantiator<T2> (not called: T4.v2Builder is being called twice on this path)
-		                    yv3: nil
-		              v3: <20> LazilyInstantiated<T3> (already instantiated, instance read last)
-		          yv3: <21> T3
-		            u2: nil
-		            v6: <22> T4
-		              v2Builder: <23> Instantiator<T2>
-		                instantiate(): <24> T2
-		                  v6: <25> T4
-		                    v2Builder: <26> Instantiator<T2> (not called: T4.v2Builder is being called twice on this path)
-		                    yv3: <27> T3
+		                    v2Builder: Instantiator<T2> (not called: T4.v2Builder is being called twice on this path)
+		                    yv3: <19> T3
 		                      u2: nil
-		                      v6: <28> T4
-		                        v2Builder: <29> Instantiator<T2> (not called: T4.v2Builder is being called twice on this path)
+		                      v6: <20> T4
+		                        v2Builder: Instantiator<T2> (not called: T4.v2Builder is being called twice on this path)
 		                        yv3: nil
-		                  v3: <30> LazilyInstantiated<T3> (already instantiated, instance read last)
-		                instantiate() again: <31> T2
-		                  v6: <32> T4
-		                    v2Builder: <33> Instantiator<T2> (not called: T4.v2Builder is being called twice on this path)
-		                    yv3: <34> T3
+		                  v3: <21> LazilyInstantiated<T3> (already instantiated, instance read last)
+		                instantiate() again: <22> T2
+		                  v6: <23> T4
+		                    v2Builder: Instantiator<T2> (not called: T4.v2Builder is being called twice on this path)
+		                    yv3: <24> T3
 		                      u2: nil
-		                      v6: <35> T4
-		                        v2Builder: <36> Instantiator<T2> (not called: T4.v2Builder is being called twice on this path)
+		                      v6: <25> T4
+		                        v2Builder: Instantiator<T2> (not called: T4.v2Builder is being called twice on this path)
 		                        yv3: nil
-		                  v3: <37> LazilyInstantiated<T3> (already instantiated, instance read last)
+		                  v3: <26> LazilyInstantiated<T3> (already instantiated, instance read last)
 		              yv3: nil
-		        v3: <38> LazilyInstantiated<T3> (already instantiated, instance read last)
-		      instantiate() again: <39> T2
-		        v6: <40> T4
-		          v2Builder: <41> Instantiator<T2>
-		            instantiate(): <42> T2
-		              v6: <43> T4
-		                v2Builder: <44> Instantiator<T2> (not called: T4.v2Builder is being called twice on this path)
-		                yv3: <45> T3
+		        v3: <27> LazilyInstantiated<T3> (already instantiated, instance read last)
+		      instantiate() again: <28> T2
+		        v6: <29> T4
+		          v2Builder: Instantiator<T2>
+		            instantiate(): <30> T2
+		              v6: <31> T4
+		                v2Builder: Instantiator<T2> (not called: T4.v2Builder is being called twice on this path)
+		                yv3: <32> T3
 		                  u2: nil
-		                  v6: <46> T4
-		                    v2Builder: <47> Instantiator<T2> (not called: T4.v2Builder is being called twice on this path)
+		                  v6: <33> T4
+		                    v2Builder: Instantiator<T2> (not called: T4.v2Builder is being called twice on this path)
 		                    yv3: nil
-		              v3: <48> LazilyInstantiated<T3> (already instantiated, instance read last)
-		          yv3: <49> T3
+		              v3: <34> LazilyInstantiated<T3> (already instantiated, instance read last)
+		          yv3: <35> T3
 		            u2: nil
-		            v6: <50> T4
-		              v2Builder: <51> Instantiator<T2>
-		                instantiate(): <52> T2
-		                  v6: <53> T4
-		                    v2Builder: <54> Instantiator<T2> (not called: T4.v2Builder is being called twice on this path)
-		                    yv3: <55> T3
+		            v6: <36> T4
+		              v2Builder: Instantiator<T2>
+		                instantiate(): <37> T2
+		                  v6: <38> T4
+		                    v2Builder: Instantiator<T2> (not called: T4.v2Builder is being called twice on this path)
+		                    yv3: <39> T3
 		                      u2: nil
-		                      v6: <56> T4
-		                        v2Builder: <57> Instantiator<T2> (not called: T4.v2Builder is being called twice on this path)
+		                      v6: <40> T4
+		                        v2Builder: Instantiator<T2> (not called: T4.v2Builder is being called twice on this path)
 		                        yv3: nil
-		                  v3: <58> LazilyInstantiated<T3> (already instantiated, instance read last)
+		                  v3: <41> LazilyInstantiated<T3> (already instantiated, instance read last)
 		              yv3: nil
-		        v3: <59> LazilyInstantiated<T3> (already instantiated, instance read last)
+		        v3: <42> LazilyInstantiated<T3> (already instantiated, instance read last)
 		    yv3: nil
-		<13>.instance: <10> T3 (seen)
-		<20>.instance: <17> T3 (seen)
-		<30>.instance: <27> T3 (seen)
-		<37>.instance: <34> T3 (seen)
-		<38>.instance: <21> T3 (seen)
-		<48>.instance: <45> T3 (seen)
-		<58>.instance: <55> T3 (seen)
-		<59>.instance: <49> T3 (seen)
+		<9>.instance: <7> T3 (seen)
+		<14>.instance: <12> T3 (seen)
+		<21>.instance: <19> T3 (seen)
+		<26>.instance: <24> T3 (seen)
+		<27>.instance: <15> T3 (seen)
+		<34>.instance: <32> T3 (seen)
+		<41>.instance: <39> T3 (seen)
+		<42>.instance: <35> T3 (seen)
 		probe Root.mock(u2: nil).v2Builder.instantiate().v3.instance.v6.yv3
 		nil
 		probe T3.mock(u2: nil).v6.yv3
@@ -1605,10 +1605,10 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		#expect(description == """
 		probe beneath sessionBuilder
 		<1> Session
-		  readerBuilder: <2> Instantiator<Reader>
-		    instantiate(): <3> Reader
+		  readerBuilder: Instantiator<Reader>
+		    instantiate(): <2> Reader
 		      session: nil
-		    instantiate() again: <4> Reader
+		    instantiate() again: <3> Reader
 		      session: nil
 		probe beneath panel's session
 		nil

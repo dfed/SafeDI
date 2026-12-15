@@ -789,460 +789,460 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		#expect(description == #"""
 		probe path 0
 		<1> T0
-		  t1Builder: <2> Instantiator<T1>
-		    instantiate(): <3> T1
-		      t2Builder: <4> Instantiator<T2>
-		        instantiate(): <5> T2
-		          t0Builder: <6> Instantiator<T0>
-		            instantiate(): <7> T0
-		              t1Builder: <8> Instantiator<T1>
-		                instantiate(): <9> T1
-		                  t2Builder: <10> Instantiator<T2>
-		                    instantiate(): <11> T2
-		                      t0Builder: <12> Instantiator<T0>
+		  t1Builder: Instantiator<T1>
+		    instantiate(): <2> T1
+		      t2Builder: Instantiator<T2>
+		        instantiate(): <3> T2
+		          t0Builder: Instantiator<T0>
+		            instantiate(): <4> T0
+		              t1Builder: Instantiator<T1>
+		                instantiate(): <5> T1
+		                  t2Builder: Instantiator<T2>
+		                    instantiate(): <6> T2
+		                      t0Builder: Instantiator<T0>
+		                        instantiate(): <7> T0
+		                          t1Builder: Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		                        instantiate() again: <8> T0
+		                          t1Builder: Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		                    instantiate() again: <9> T2
+		                      t0Builder: Instantiator<T0>
+		                        instantiate(): <10> T0
+		                          t1Builder: Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		                instantiate() again: <11> T1
+		                  t2Builder: Instantiator<T2>
+		                    instantiate(): <12> T2
+		                      t0Builder: Instantiator<T0>
 		                        instantiate(): <13> T0
-		                          t1Builder: <14> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
-		                        instantiate() again: <15> T0
-		                          t1Builder: <16> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
-		                    instantiate() again: <17> T2
-		                      t0Builder: <18> Instantiator<T0>
-		                        instantiate(): <19> T0
-		                          t1Builder: <20> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
-		                instantiate() again: <21> T1
-		                  t2Builder: <22> Instantiator<T2>
-		                    instantiate(): <23> T2
-		                      t0Builder: <24> Instantiator<T0>
-		                        instantiate(): <25> T0
-		                          t1Builder: <26> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
-		            instantiate() again: <27> T0
-		              t1Builder: <28> Instantiator<T1>
-		                instantiate(): <29> T1
-		                  t2Builder: <30> Instantiator<T2>
-		                    instantiate(): <31> T2
-		                      t0Builder: <32> Instantiator<T0>
-		                        instantiate(): <33> T0
-		                          t1Builder: <34> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
-		        instantiate() again: <35> T2
-		          t0Builder: <36> Instantiator<T0>
-		            instantiate(): <37> T0
-		              t1Builder: <38> Instantiator<T1>
-		                instantiate(): <39> T1
-		                  t2Builder: <40> Instantiator<T2>
-		                    instantiate(): <41> T2
-		                      t0Builder: <42> Instantiator<T0>
-		                        instantiate(): <43> T0
-		                          t1Builder: <44> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
-		    instantiate() again: <45> T1
-		      t2Builder: <46> Instantiator<T2>
-		        instantiate(): <47> T2
-		          t0Builder: <48> Instantiator<T0>
-		            instantiate(): <49> T0
-		              t1Builder: <50> Instantiator<T1>
-		                instantiate(): <51> T1
-		                  t2Builder: <52> Instantiator<T2>
-		                    instantiate(): <53> T2
-		                      t0Builder: <54> Instantiator<T0>
-		                        instantiate(): <55> T0
-		                          t1Builder: <56> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		                          t1Builder: Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		            instantiate() again: <14> T0
+		              t1Builder: Instantiator<T1>
+		                instantiate(): <15> T1
+		                  t2Builder: Instantiator<T2>
+		                    instantiate(): <16> T2
+		                      t0Builder: Instantiator<T0>
+		                        instantiate(): <17> T0
+		                          t1Builder: Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		        instantiate() again: <18> T2
+		          t0Builder: Instantiator<T0>
+		            instantiate(): <19> T0
+		              t1Builder: Instantiator<T1>
+		                instantiate(): <20> T1
+		                  t2Builder: Instantiator<T2>
+		                    instantiate(): <21> T2
+		                      t0Builder: Instantiator<T0>
+		                        instantiate(): <22> T0
+		                          t1Builder: Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		    instantiate() again: <23> T1
+		      t2Builder: Instantiator<T2>
+		        instantiate(): <24> T2
+		          t0Builder: Instantiator<T0>
+		            instantiate(): <25> T0
+		              t1Builder: Instantiator<T1>
+		                instantiate(): <26> T1
+		                  t2Builder: Instantiator<T2>
+		                    instantiate(): <27> T2
+		                      t0Builder: Instantiator<T0>
+		                        instantiate(): <28> T0
+		                          t1Builder: Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
 		probe path 1
 		<1> T1
-		  t2Builder: <2> Instantiator<T2>
-		    instantiate(): <3> T2
-		      t0Builder: <4> Instantiator<T0>
-		        instantiate(): <5> T0
-		          t1Builder: <6> Instantiator<T1>
-		            instantiate(): <7> T1
-		              t2Builder: <8> Instantiator<T2>
-		                instantiate(): <9> T2
-		                  t0Builder: <10> Instantiator<T0>
-		                    instantiate(): <11> T0
-		                      t1Builder: <12> Instantiator<T1>
+		  t2Builder: Instantiator<T2>
+		    instantiate(): <2> T2
+		      t0Builder: Instantiator<T0>
+		        instantiate(): <3> T0
+		          t1Builder: Instantiator<T1>
+		            instantiate(): <4> T1
+		              t2Builder: Instantiator<T2>
+		                instantiate(): <5> T2
+		                  t0Builder: Instantiator<T0>
+		                    instantiate(): <6> T0
+		                      t1Builder: Instantiator<T1>
+		                        instantiate(): <7> T1
+		                          t2Builder: Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		                        instantiate() again: <8> T1
+		                          t2Builder: Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		                    instantiate() again: <9> T0
+		                      t1Builder: Instantiator<T1>
+		                        instantiate(): <10> T1
+		                          t2Builder: Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		                instantiate() again: <11> T2
+		                  t0Builder: Instantiator<T0>
+		                    instantiate(): <12> T0
+		                      t1Builder: Instantiator<T1>
 		                        instantiate(): <13> T1
-		                          t2Builder: <14> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
-		                        instantiate() again: <15> T1
-		                          t2Builder: <16> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
-		                    instantiate() again: <17> T0
-		                      t1Builder: <18> Instantiator<T1>
-		                        instantiate(): <19> T1
-		                          t2Builder: <20> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
-		                instantiate() again: <21> T2
-		                  t0Builder: <22> Instantiator<T0>
-		                    instantiate(): <23> T0
-		                      t1Builder: <24> Instantiator<T1>
-		                        instantiate(): <25> T1
-		                          t2Builder: <26> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
-		            instantiate() again: <27> T1
-		              t2Builder: <28> Instantiator<T2>
-		                instantiate(): <29> T2
-		                  t0Builder: <30> Instantiator<T0>
-		                    instantiate(): <31> T0
-		                      t1Builder: <32> Instantiator<T1>
-		                        instantiate(): <33> T1
-		                          t2Builder: <34> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
-		        instantiate() again: <35> T0
-		          t1Builder: <36> Instantiator<T1>
-		            instantiate(): <37> T1
-		              t2Builder: <38> Instantiator<T2>
-		                instantiate(): <39> T2
-		                  t0Builder: <40> Instantiator<T0>
-		                    instantiate(): <41> T0
-		                      t1Builder: <42> Instantiator<T1>
-		                        instantiate(): <43> T1
-		                          t2Builder: <44> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
-		    instantiate() again: <45> T2
-		      t0Builder: <46> Instantiator<T0>
-		        instantiate(): <47> T0
-		          t1Builder: <48> Instantiator<T1>
-		            instantiate(): <49> T1
-		              t2Builder: <50> Instantiator<T2>
-		                instantiate(): <51> T2
-		                  t0Builder: <52> Instantiator<T0>
-		                    instantiate(): <53> T0
-		                      t1Builder: <54> Instantiator<T1>
-		                        instantiate(): <55> T1
-		                          t2Builder: <56> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		                          t2Builder: Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		            instantiate() again: <14> T1
+		              t2Builder: Instantiator<T2>
+		                instantiate(): <15> T2
+		                  t0Builder: Instantiator<T0>
+		                    instantiate(): <16> T0
+		                      t1Builder: Instantiator<T1>
+		                        instantiate(): <17> T1
+		                          t2Builder: Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		        instantiate() again: <18> T0
+		          t1Builder: Instantiator<T1>
+		            instantiate(): <19> T1
+		              t2Builder: Instantiator<T2>
+		                instantiate(): <20> T2
+		                  t0Builder: Instantiator<T0>
+		                    instantiate(): <21> T0
+		                      t1Builder: Instantiator<T1>
+		                        instantiate(): <22> T1
+		                          t2Builder: Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		    instantiate() again: <23> T2
+		      t0Builder: Instantiator<T0>
+		        instantiate(): <24> T0
+		          t1Builder: Instantiator<T1>
+		            instantiate(): <25> T1
+		              t2Builder: Instantiator<T2>
+		                instantiate(): <26> T2
+		                  t0Builder: Instantiator<T0>
+		                    instantiate(): <27> T0
+		                      t1Builder: Instantiator<T1>
+		                        instantiate(): <28> T1
+		                          t2Builder: Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
 		probe path 2
 		<1> T2
-		  t0Builder: <2> Instantiator<T0>
-		    instantiate(): <3> T0
-		      t1Builder: <4> Instantiator<T1>
-		        instantiate(): <5> T1
-		          t2Builder: <6> Instantiator<T2>
-		            instantiate(): <7> T2
-		              t0Builder: <8> Instantiator<T0>
-		                instantiate(): <9> T0
-		                  t1Builder: <10> Instantiator<T1>
-		                    instantiate(): <11> T1
-		                      t2Builder: <12> Instantiator<T2>
+		  t0Builder: Instantiator<T0>
+		    instantiate(): <2> T0
+		      t1Builder: Instantiator<T1>
+		        instantiate(): <3> T1
+		          t2Builder: Instantiator<T2>
+		            instantiate(): <4> T2
+		              t0Builder: Instantiator<T0>
+		                instantiate(): <5> T0
+		                  t1Builder: Instantiator<T1>
+		                    instantiate(): <6> T1
+		                      t2Builder: Instantiator<T2>
+		                        instantiate(): <7> T2
+		                          t0Builder: Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		                        instantiate() again: <8> T2
+		                          t0Builder: Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		                    instantiate() again: <9> T1
+		                      t2Builder: Instantiator<T2>
+		                        instantiate(): <10> T2
+		                          t0Builder: Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		                instantiate() again: <11> T0
+		                  t1Builder: Instantiator<T1>
+		                    instantiate(): <12> T1
+		                      t2Builder: Instantiator<T2>
 		                        instantiate(): <13> T2
-		                          t0Builder: <14> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
-		                        instantiate() again: <15> T2
-		                          t0Builder: <16> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
-		                    instantiate() again: <17> T1
-		                      t2Builder: <18> Instantiator<T2>
-		                        instantiate(): <19> T2
-		                          t0Builder: <20> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
-		                instantiate() again: <21> T0
-		                  t1Builder: <22> Instantiator<T1>
-		                    instantiate(): <23> T1
-		                      t2Builder: <24> Instantiator<T2>
-		                        instantiate(): <25> T2
-		                          t0Builder: <26> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
-		            instantiate() again: <27> T2
-		              t0Builder: <28> Instantiator<T0>
-		                instantiate(): <29> T0
-		                  t1Builder: <30> Instantiator<T1>
-		                    instantiate(): <31> T1
-		                      t2Builder: <32> Instantiator<T2>
-		                        instantiate(): <33> T2
-		                          t0Builder: <34> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
-		        instantiate() again: <35> T1
-		          t2Builder: <36> Instantiator<T2>
-		            instantiate(): <37> T2
-		              t0Builder: <38> Instantiator<T0>
-		                instantiate(): <39> T0
-		                  t1Builder: <40> Instantiator<T1>
-		                    instantiate(): <41> T1
-		                      t2Builder: <42> Instantiator<T2>
-		                        instantiate(): <43> T2
-		                          t0Builder: <44> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
-		    instantiate() again: <45> T0
-		      t1Builder: <46> Instantiator<T1>
-		        instantiate(): <47> T1
-		          t2Builder: <48> Instantiator<T2>
-		            instantiate(): <49> T2
-		              t0Builder: <50> Instantiator<T0>
-		                instantiate(): <51> T0
-		                  t1Builder: <52> Instantiator<T1>
-		                    instantiate(): <53> T1
-		                      t2Builder: <54> Instantiator<T2>
-		                        instantiate(): <55> T2
-		                          t0Builder: <56> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		                          t0Builder: Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		            instantiate() again: <14> T2
+		              t0Builder: Instantiator<T0>
+		                instantiate(): <15> T0
+		                  t1Builder: Instantiator<T1>
+		                    instantiate(): <16> T1
+		                      t2Builder: Instantiator<T2>
+		                        instantiate(): <17> T2
+		                          t0Builder: Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		        instantiate() again: <18> T1
+		          t2Builder: Instantiator<T2>
+		            instantiate(): <19> T2
+		              t0Builder: Instantiator<T0>
+		                instantiate(): <20> T0
+		                  t1Builder: Instantiator<T1>
+		                    instantiate(): <21> T1
+		                      t2Builder: Instantiator<T2>
+		                        instantiate(): <22> T2
+		                          t0Builder: Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		    instantiate() again: <23> T0
+		      t1Builder: Instantiator<T1>
+		        instantiate(): <24> T1
+		          t2Builder: Instantiator<T2>
+		            instantiate(): <25> T2
+		              t0Builder: Instantiator<T0>
+		                instantiate(): <26> T0
+		                  t1Builder: Instantiator<T1>
+		                    instantiate(): <27> T1
+		                      t2Builder: Instantiator<T2>
+		                        instantiate(): <28> T2
+		                          t0Builder: Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
 		probe path 3
 		<1> T0
-		  t1Builder: <2> Instantiator<T1>
-		    instantiate(): <3> T1
-		      t2Builder: <4> Instantiator<T2>
-		        instantiate(): <5> T2
-		          t0Builder: <6> Instantiator<T0>
-		            instantiate(): <7> T0
-		              t1Builder: <8> Instantiator<T1>
-		                instantiate(): <9> T1
-		                  t2Builder: <10> Instantiator<T2>
-		                    instantiate(): <11> T2
-		                      t0Builder: <12> Instantiator<T0>
+		  t1Builder: Instantiator<T1>
+		    instantiate(): <2> T1
+		      t2Builder: Instantiator<T2>
+		        instantiate(): <3> T2
+		          t0Builder: Instantiator<T0>
+		            instantiate(): <4> T0
+		              t1Builder: Instantiator<T1>
+		                instantiate(): <5> T1
+		                  t2Builder: Instantiator<T2>
+		                    instantiate(): <6> T2
+		                      t0Builder: Instantiator<T0>
+		                        instantiate(): <7> T0
+		                          t1Builder: Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		                        instantiate() again: <8> T0
+		                          t1Builder: Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		                    instantiate() again: <9> T2
+		                      t0Builder: Instantiator<T0>
+		                        instantiate(): <10> T0
+		                          t1Builder: Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		                instantiate() again: <11> T1
+		                  t2Builder: Instantiator<T2>
+		                    instantiate(): <12> T2
+		                      t0Builder: Instantiator<T0>
 		                        instantiate(): <13> T0
-		                          t1Builder: <14> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
-		                        instantiate() again: <15> T0
-		                          t1Builder: <16> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
-		                    instantiate() again: <17> T2
-		                      t0Builder: <18> Instantiator<T0>
-		                        instantiate(): <19> T0
-		                          t1Builder: <20> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
-		                instantiate() again: <21> T1
-		                  t2Builder: <22> Instantiator<T2>
-		                    instantiate(): <23> T2
-		                      t0Builder: <24> Instantiator<T0>
-		                        instantiate(): <25> T0
-		                          t1Builder: <26> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
-		            instantiate() again: <27> T0
-		              t1Builder: <28> Instantiator<T1>
-		                instantiate(): <29> T1
-		                  t2Builder: <30> Instantiator<T2>
-		                    instantiate(): <31> T2
-		                      t0Builder: <32> Instantiator<T0>
-		                        instantiate(): <33> T0
-		                          t1Builder: <34> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
-		        instantiate() again: <35> T2
-		          t0Builder: <36> Instantiator<T0>
-		            instantiate(): <37> T0
-		              t1Builder: <38> Instantiator<T1>
-		                instantiate(): <39> T1
-		                  t2Builder: <40> Instantiator<T2>
-		                    instantiate(): <41> T2
-		                      t0Builder: <42> Instantiator<T0>
-		                        instantiate(): <43> T0
-		                          t1Builder: <44> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
-		    instantiate() again: <45> T1
-		      t2Builder: <46> Instantiator<T2>
-		        instantiate(): <47> T2
-		          t0Builder: <48> Instantiator<T0>
-		            instantiate(): <49> T0
-		              t1Builder: <50> Instantiator<T1>
-		                instantiate(): <51> T1
-		                  t2Builder: <52> Instantiator<T2>
-		                    instantiate(): <53> T2
-		                      t0Builder: <54> Instantiator<T0>
-		                        instantiate(): <55> T0
-		                          t1Builder: <56> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		                          t1Builder: Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		            instantiate() again: <14> T0
+		              t1Builder: Instantiator<T1>
+		                instantiate(): <15> T1
+		                  t2Builder: Instantiator<T2>
+		                    instantiate(): <16> T2
+		                      t0Builder: Instantiator<T0>
+		                        instantiate(): <17> T0
+		                          t1Builder: Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		        instantiate() again: <18> T2
+		          t0Builder: Instantiator<T0>
+		            instantiate(): <19> T0
+		              t1Builder: Instantiator<T1>
+		                instantiate(): <20> T1
+		                  t2Builder: Instantiator<T2>
+		                    instantiate(): <21> T2
+		                      t0Builder: Instantiator<T0>
+		                        instantiate(): <22> T0
+		                          t1Builder: Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		    instantiate() again: <23> T1
+		      t2Builder: Instantiator<T2>
+		        instantiate(): <24> T2
+		          t0Builder: Instantiator<T0>
+		            instantiate(): <25> T0
+		              t1Builder: Instantiator<T1>
+		                instantiate(): <26> T1
+		                  t2Builder: Instantiator<T2>
+		                    instantiate(): <27> T2
+		                      t0Builder: Instantiator<T0>
+		                        instantiate(): <28> T0
+		                          t1Builder: Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
 		probe path 4
 		<1> T2
-		  t0Builder: <2> Instantiator<T0>
-		    instantiate(): <3> T0
-		      t1Builder: <4> Instantiator<T1>
-		        instantiate(): <5> T1
-		          t2Builder: <6> Instantiator<T2>
-		            instantiate(): <7> T2
-		              t0Builder: <8> Instantiator<T0>
-		                instantiate(): <9> T0
-		                  t1Builder: <10> Instantiator<T1>
-		                    instantiate(): <11> T1
-		                      t2Builder: <12> Instantiator<T2>
+		  t0Builder: Instantiator<T0>
+		    instantiate(): <2> T0
+		      t1Builder: Instantiator<T1>
+		        instantiate(): <3> T1
+		          t2Builder: Instantiator<T2>
+		            instantiate(): <4> T2
+		              t0Builder: Instantiator<T0>
+		                instantiate(): <5> T0
+		                  t1Builder: Instantiator<T1>
+		                    instantiate(): <6> T1
+		                      t2Builder: Instantiator<T2>
+		                        instantiate(): <7> T2
+		                          t0Builder: Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		                        instantiate() again: <8> T2
+		                          t0Builder: Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		                    instantiate() again: <9> T1
+		                      t2Builder: Instantiator<T2>
+		                        instantiate(): <10> T2
+		                          t0Builder: Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		                instantiate() again: <11> T0
+		                  t1Builder: Instantiator<T1>
+		                    instantiate(): <12> T1
+		                      t2Builder: Instantiator<T2>
 		                        instantiate(): <13> T2
-		                          t0Builder: <14> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
-		                        instantiate() again: <15> T2
-		                          t0Builder: <16> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
-		                    instantiate() again: <17> T1
-		                      t2Builder: <18> Instantiator<T2>
-		                        instantiate(): <19> T2
-		                          t0Builder: <20> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
-		                instantiate() again: <21> T0
-		                  t1Builder: <22> Instantiator<T1>
-		                    instantiate(): <23> T1
-		                      t2Builder: <24> Instantiator<T2>
-		                        instantiate(): <25> T2
-		                          t0Builder: <26> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
-		            instantiate() again: <27> T2
-		              t0Builder: <28> Instantiator<T0>
-		                instantiate(): <29> T0
-		                  t1Builder: <30> Instantiator<T1>
-		                    instantiate(): <31> T1
-		                      t2Builder: <32> Instantiator<T2>
-		                        instantiate(): <33> T2
-		                          t0Builder: <34> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
-		        instantiate() again: <35> T1
-		          t2Builder: <36> Instantiator<T2>
-		            instantiate(): <37> T2
-		              t0Builder: <38> Instantiator<T0>
-		                instantiate(): <39> T0
-		                  t1Builder: <40> Instantiator<T1>
-		                    instantiate(): <41> T1
-		                      t2Builder: <42> Instantiator<T2>
-		                        instantiate(): <43> T2
-		                          t0Builder: <44> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
-		    instantiate() again: <45> T0
-		      t1Builder: <46> Instantiator<T1>
-		        instantiate(): <47> T1
-		          t2Builder: <48> Instantiator<T2>
-		            instantiate(): <49> T2
-		              t0Builder: <50> Instantiator<T0>
-		                instantiate(): <51> T0
-		                  t1Builder: <52> Instantiator<T1>
-		                    instantiate(): <53> T1
-		                      t2Builder: <54> Instantiator<T2>
-		                        instantiate(): <55> T2
-		                          t0Builder: <56> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		                          t0Builder: Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		            instantiate() again: <14> T2
+		              t0Builder: Instantiator<T0>
+		                instantiate(): <15> T0
+		                  t1Builder: Instantiator<T1>
+		                    instantiate(): <16> T1
+		                      t2Builder: Instantiator<T2>
+		                        instantiate(): <17> T2
+		                          t0Builder: Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		        instantiate() again: <18> T1
+		          t2Builder: Instantiator<T2>
+		            instantiate(): <19> T2
+		              t0Builder: Instantiator<T0>
+		                instantiate(): <20> T0
+		                  t1Builder: Instantiator<T1>
+		                    instantiate(): <21> T1
+		                      t2Builder: Instantiator<T2>
+		                        instantiate(): <22> T2
+		                          t0Builder: Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		    instantiate() again: <23> T0
+		      t1Builder: Instantiator<T1>
+		        instantiate(): <24> T1
+		          t2Builder: Instantiator<T2>
+		            instantiate(): <25> T2
+		              t0Builder: Instantiator<T0>
+		                instantiate(): <26> T0
+		                  t1Builder: Instantiator<T1>
+		                    instantiate(): <27> T1
+		                      t2Builder: Instantiator<T2>
+		                        instantiate(): <28> T2
+		                          t0Builder: Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
 		probe path 5
 		<1> T0
-		  t1Builder: <2> Instantiator<T1>
-		    instantiate(): <3> T1
-		      t2Builder: <4> Instantiator<T2>
-		        instantiate(): <5> T2
-		          t0Builder: <6> Instantiator<T0>
-		            instantiate(): <7> T0
-		              t1Builder: <8> Instantiator<T1>
-		                instantiate(): <9> T1
-		                  t2Builder: <10> Instantiator<T2>
-		                    instantiate(): <11> T2
-		                      t0Builder: <12> Instantiator<T0>
+		  t1Builder: Instantiator<T1>
+		    instantiate(): <2> T1
+		      t2Builder: Instantiator<T2>
+		        instantiate(): <3> T2
+		          t0Builder: Instantiator<T0>
+		            instantiate(): <4> T0
+		              t1Builder: Instantiator<T1>
+		                instantiate(): <5> T1
+		                  t2Builder: Instantiator<T2>
+		                    instantiate(): <6> T2
+		                      t0Builder: Instantiator<T0>
+		                        instantiate(): <7> T0
+		                          t1Builder: Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		                        instantiate() again: <8> T0
+		                          t1Builder: Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		                    instantiate() again: <9> T2
+		                      t0Builder: Instantiator<T0>
+		                        instantiate(): <10> T0
+		                          t1Builder: Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		                instantiate() again: <11> T1
+		                  t2Builder: Instantiator<T2>
+		                    instantiate(): <12> T2
+		                      t0Builder: Instantiator<T0>
 		                        instantiate(): <13> T0
-		                          t1Builder: <14> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
-		                        instantiate() again: <15> T0
-		                          t1Builder: <16> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
-		                    instantiate() again: <17> T2
-		                      t0Builder: <18> Instantiator<T0>
-		                        instantiate(): <19> T0
-		                          t1Builder: <20> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
-		                instantiate() again: <21> T1
-		                  t2Builder: <22> Instantiator<T2>
-		                    instantiate(): <23> T2
-		                      t0Builder: <24> Instantiator<T0>
-		                        instantiate(): <25> T0
-		                          t1Builder: <26> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
-		            instantiate() again: <27> T0
-		              t1Builder: <28> Instantiator<T1>
-		                instantiate(): <29> T1
-		                  t2Builder: <30> Instantiator<T2>
-		                    instantiate(): <31> T2
-		                      t0Builder: <32> Instantiator<T0>
-		                        instantiate(): <33> T0
-		                          t1Builder: <34> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
-		        instantiate() again: <35> T2
-		          t0Builder: <36> Instantiator<T0>
-		            instantiate(): <37> T0
-		              t1Builder: <38> Instantiator<T1>
-		                instantiate(): <39> T1
-		                  t2Builder: <40> Instantiator<T2>
-		                    instantiate(): <41> T2
-		                      t0Builder: <42> Instantiator<T0>
-		                        instantiate(): <43> T0
-		                          t1Builder: <44> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
-		    instantiate() again: <45> T1
-		      t2Builder: <46> Instantiator<T2>
-		        instantiate(): <47> T2
-		          t0Builder: <48> Instantiator<T0>
-		            instantiate(): <49> T0
-		              t1Builder: <50> Instantiator<T1>
-		                instantiate(): <51> T1
-		                  t2Builder: <52> Instantiator<T2>
-		                    instantiate(): <53> T2
-		                      t0Builder: <54> Instantiator<T0>
-		                        instantiate(): <55> T0
-		                          t1Builder: <56> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		                          t1Builder: Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		            instantiate() again: <14> T0
+		              t1Builder: Instantiator<T1>
+		                instantiate(): <15> T1
+		                  t2Builder: Instantiator<T2>
+		                    instantiate(): <16> T2
+		                      t0Builder: Instantiator<T0>
+		                        instantiate(): <17> T0
+		                          t1Builder: Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		        instantiate() again: <18> T2
+		          t0Builder: Instantiator<T0>
+		            instantiate(): <19> T0
+		              t1Builder: Instantiator<T1>
+		                instantiate(): <20> T1
+		                  t2Builder: Instantiator<T2>
+		                    instantiate(): <21> T2
+		                      t0Builder: Instantiator<T0>
+		                        instantiate(): <22> T0
+		                          t1Builder: Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		    instantiate() again: <23> T1
+		      t2Builder: Instantiator<T2>
+		        instantiate(): <24> T2
+		          t0Builder: Instantiator<T0>
+		            instantiate(): <25> T0
+		              t1Builder: Instantiator<T1>
+		                instantiate(): <26> T1
+		                  t2Builder: Instantiator<T2>
+		                    instantiate(): <27> T2
+		                      t0Builder: Instantiator<T0>
+		                        instantiate(): <28> T0
+		                          t1Builder: Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
 		probe path 6
 		<1> T1
-		  t2Builder: <2> Instantiator<T2>
-		    instantiate(): <3> T2
-		      t0Builder: <4> Instantiator<T0>
-		        instantiate(): <5> T0
-		          t1Builder: <6> Instantiator<T1>
-		            instantiate(): <7> T1
-		              t2Builder: <8> Instantiator<T2>
-		                instantiate(): <9> T2
-		                  t0Builder: <10> Instantiator<T0>
-		                    instantiate(): <11> T0
-		                      t1Builder: <12> Instantiator<T1>
+		  t2Builder: Instantiator<T2>
+		    instantiate(): <2> T2
+		      t0Builder: Instantiator<T0>
+		        instantiate(): <3> T0
+		          t1Builder: Instantiator<T1>
+		            instantiate(): <4> T1
+		              t2Builder: Instantiator<T2>
+		                instantiate(): <5> T2
+		                  t0Builder: Instantiator<T0>
+		                    instantiate(): <6> T0
+		                      t1Builder: Instantiator<T1>
+		                        instantiate(): <7> T1
+		                          t2Builder: Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		                        instantiate() again: <8> T1
+		                          t2Builder: Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		                    instantiate() again: <9> T0
+		                      t1Builder: Instantiator<T1>
+		                        instantiate(): <10> T1
+		                          t2Builder: Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		                instantiate() again: <11> T2
+		                  t0Builder: Instantiator<T0>
+		                    instantiate(): <12> T0
+		                      t1Builder: Instantiator<T1>
 		                        instantiate(): <13> T1
-		                          t2Builder: <14> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
-		                        instantiate() again: <15> T1
-		                          t2Builder: <16> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
-		                    instantiate() again: <17> T0
-		                      t1Builder: <18> Instantiator<T1>
-		                        instantiate(): <19> T1
-		                          t2Builder: <20> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
-		                instantiate() again: <21> T2
-		                  t0Builder: <22> Instantiator<T0>
-		                    instantiate(): <23> T0
-		                      t1Builder: <24> Instantiator<T1>
-		                        instantiate(): <25> T1
-		                          t2Builder: <26> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
-		            instantiate() again: <27> T1
-		              t2Builder: <28> Instantiator<T2>
-		                instantiate(): <29> T2
-		                  t0Builder: <30> Instantiator<T0>
-		                    instantiate(): <31> T0
-		                      t1Builder: <32> Instantiator<T1>
-		                        instantiate(): <33> T1
-		                          t2Builder: <34> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
-		        instantiate() again: <35> T0
-		          t1Builder: <36> Instantiator<T1>
-		            instantiate(): <37> T1
-		              t2Builder: <38> Instantiator<T2>
-		                instantiate(): <39> T2
-		                  t0Builder: <40> Instantiator<T0>
-		                    instantiate(): <41> T0
-		                      t1Builder: <42> Instantiator<T1>
-		                        instantiate(): <43> T1
-		                          t2Builder: <44> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
-		    instantiate() again: <45> T2
-		      t0Builder: <46> Instantiator<T0>
-		        instantiate(): <47> T0
-		          t1Builder: <48> Instantiator<T1>
-		            instantiate(): <49> T1
-		              t2Builder: <50> Instantiator<T2>
-		                instantiate(): <51> T2
-		                  t0Builder: <52> Instantiator<T0>
-		                    instantiate(): <53> T0
-		                      t1Builder: <54> Instantiator<T1>
-		                        instantiate(): <55> T1
-		                          t2Builder: <56> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		                          t2Builder: Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		            instantiate() again: <14> T1
+		              t2Builder: Instantiator<T2>
+		                instantiate(): <15> T2
+		                  t0Builder: Instantiator<T0>
+		                    instantiate(): <16> T0
+		                      t1Builder: Instantiator<T1>
+		                        instantiate(): <17> T1
+		                          t2Builder: Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		        instantiate() again: <18> T0
+		          t1Builder: Instantiator<T1>
+		            instantiate(): <19> T1
+		              t2Builder: Instantiator<T2>
+		                instantiate(): <20> T2
+		                  t0Builder: Instantiator<T0>
+		                    instantiate(): <21> T0
+		                      t1Builder: Instantiator<T1>
+		                        instantiate(): <22> T1
+		                          t2Builder: Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		    instantiate() again: <23> T2
+		      t0Builder: Instantiator<T0>
+		        instantiate(): <24> T0
+		          t1Builder: Instantiator<T1>
+		            instantiate(): <25> T1
+		              t2Builder: Instantiator<T2>
+		                instantiate(): <26> T2
+		                  t0Builder: Instantiator<T0>
+		                    instantiate(): <27> T0
+		                      t1Builder: Instantiator<T1>
+		                        instantiate(): <28> T1
+		                          t2Builder: Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
 		probe path 7
 		<1> T2
-		  t0Builder: <2> Instantiator<T0>
-		    instantiate(): <3> T0
-		      t1Builder: <4> Instantiator<T1>
-		        instantiate(): <5> T1
-		          t2Builder: <6> Instantiator<T2>
-		            instantiate(): <7> T2
-		              t0Builder: <8> Instantiator<T0>
-		                instantiate(): <9> T0
-		                  t1Builder: <10> Instantiator<T1>
-		                    instantiate(): <11> T1
-		                      t2Builder: <12> Instantiator<T2>
+		  t0Builder: Instantiator<T0>
+		    instantiate(): <2> T0
+		      t1Builder: Instantiator<T1>
+		        instantiate(): <3> T1
+		          t2Builder: Instantiator<T2>
+		            instantiate(): <4> T2
+		              t0Builder: Instantiator<T0>
+		                instantiate(): <5> T0
+		                  t1Builder: Instantiator<T1>
+		                    instantiate(): <6> T1
+		                      t2Builder: Instantiator<T2>
+		                        instantiate(): <7> T2
+		                          t0Builder: Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		                        instantiate() again: <8> T2
+		                          t0Builder: Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		                    instantiate() again: <9> T1
+		                      t2Builder: Instantiator<T2>
+		                        instantiate(): <10> T2
+		                          t0Builder: Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		                instantiate() again: <11> T0
+		                  t1Builder: Instantiator<T1>
+		                    instantiate(): <12> T1
+		                      t2Builder: Instantiator<T2>
 		                        instantiate(): <13> T2
-		                          t0Builder: <14> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
-		                        instantiate() again: <15> T2
-		                          t0Builder: <16> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
-		                    instantiate() again: <17> T1
-		                      t2Builder: <18> Instantiator<T2>
-		                        instantiate(): <19> T2
-		                          t0Builder: <20> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
-		                instantiate() again: <21> T0
-		                  t1Builder: <22> Instantiator<T1>
-		                    instantiate(): <23> T1
-		                      t2Builder: <24> Instantiator<T2>
-		                        instantiate(): <25> T2
-		                          t0Builder: <26> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
-		            instantiate() again: <27> T2
-		              t0Builder: <28> Instantiator<T0>
-		                instantiate(): <29> T0
-		                  t1Builder: <30> Instantiator<T1>
-		                    instantiate(): <31> T1
-		                      t2Builder: <32> Instantiator<T2>
-		                        instantiate(): <33> T2
-		                          t0Builder: <34> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
-		        instantiate() again: <35> T1
-		          t2Builder: <36> Instantiator<T2>
-		            instantiate(): <37> T2
-		              t0Builder: <38> Instantiator<T0>
-		                instantiate(): <39> T0
-		                  t1Builder: <40> Instantiator<T1>
-		                    instantiate(): <41> T1
-		                      t2Builder: <42> Instantiator<T2>
-		                        instantiate(): <43> T2
-		                          t0Builder: <44> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
-		    instantiate() again: <45> T0
-		      t1Builder: <46> Instantiator<T1>
-		        instantiate(): <47> T1
-		          t2Builder: <48> Instantiator<T2>
-		            instantiate(): <49> T2
-		              t0Builder: <50> Instantiator<T0>
-		                instantiate(): <51> T0
-		                  t1Builder: <52> Instantiator<T1>
-		                    instantiate(): <53> T1
-		                      t2Builder: <54> Instantiator<T2>
-		                        instantiate(): <55> T2
-		                          t0Builder: <56> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		                          t0Builder: Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		            instantiate() again: <14> T2
+		              t0Builder: Instantiator<T0>
+		                instantiate(): <15> T0
+		                  t1Builder: Instantiator<T1>
+		                    instantiate(): <16> T1
+		                      t2Builder: Instantiator<T2>
+		                        instantiate(): <17> T2
+		                          t0Builder: Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		        instantiate() again: <18> T1
+		          t2Builder: Instantiator<T2>
+		            instantiate(): <19> T2
+		              t0Builder: Instantiator<T0>
+		                instantiate(): <20> T0
+		                  t1Builder: Instantiator<T1>
+		                    instantiate(): <21> T1
+		                      t2Builder: Instantiator<T2>
+		                        instantiate(): <22> T2
+		                          t0Builder: Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		    instantiate() again: <23> T0
+		      t1Builder: Instantiator<T1>
+		        instantiate(): <24> T1
+		          t2Builder: Instantiator<T2>
+		            instantiate(): <25> T2
+		              t0Builder: Instantiator<T0>
+		                instantiate(): <26> T0
+		                  t1Builder: Instantiator<T1>
+		                    instantiate(): <27> T1
+		                      t2Builder: Instantiator<T2>
+		                        instantiate(): <28> T2
+		                          t0Builder: Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
 
 		"""#)
 	}
