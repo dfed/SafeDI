@@ -1717,7 +1717,7 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		// same count each, so the work is linear in the loops, never in their product with the roots.
 		var counts = [Int]()
 		for copies in [1, 2, 4, 8] {
-			counts.append(try await handingMatesOfMatesOnCountAndOutput(of: Self.copies(copies, of: Self.memberLackingOneMateFixture)).count)
+			await counts.append(try handingMatesOfMatesOnCountAndOutput(of: Self.copies(copies, of: Self.memberLackingOneMateFixture)).count)
 		}
 		#expect(counts[0] > 0)
 		#expect(counts == [1, 2, 4, 8].map { $0 * counts[0] })
@@ -1746,7 +1746,7 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		// is for worlds built two ways, so the chain's roots add nothing to the count, however long the chain.
 		var counts = [Int]()
 		for length in [1, 2, 4, 8] {
-			counts.append(try await handingMatesOfMatesOnCountAndOutput(of: Self.chainOfMockedTypes(length: length) + "\n\n" + Self.memberLackingOneMateFixture).count)
+			await counts.append(try handingMatesOfMatesOnCountAndOutput(of: Self.chainOfMockedTypes(length: length) + "\n\n" + Self.memberLackingOneMateFixture).count)
 		}
 		#expect(counts[0] > 0)
 		#expect(counts == Array(repeating: counts[0], count: 4))
@@ -1784,7 +1784,9 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 				switch code[index] {
 				case "(": depth += 1
 				case ")": depth -= 1
-				case ",": if depth == 1 { arguments += 1 }
+				case ",": if depth == 1 {
+						arguments += 1
+					}
 				default: break
 				}
 				index = code.index(after: index)
