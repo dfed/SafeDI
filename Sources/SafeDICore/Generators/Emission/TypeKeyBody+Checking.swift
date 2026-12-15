@@ -242,10 +242,11 @@ extension TypeKeyLayout {
 		// binds an optional.
 		if let pathType, pathType.unwrapped.lazilyInstantiatedInstanceType == nil, let instance = typeModeType.unwrapped.lazilyInstantiatedInstanceType, !instance.isOptional, pathType.unwrapped.asSource == instance.asSource, !typeModeType.isOptional || bindingOptional {
 			return true
+		} else {
+			guard bindingOptional, case .read = declaration, typeModeType.isOptional else { return false }
+			guard let pathType else { return expected == .none }
+			return typeModeType.unwrapped.asSource == pathType.asSource
 		}
-		guard bindingOptional, case .read = declaration, typeModeType.isOptional else { return false }
-		guard let pathType else { return expected == .none }
-		return typeModeType.unwrapped.asSource == pathType.asSource
 	}
 
 	/// A class's statement at `statement`, or -1 for the arguments of the class's own place.
