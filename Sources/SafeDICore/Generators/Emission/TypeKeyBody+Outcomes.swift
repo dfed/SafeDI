@@ -322,6 +322,17 @@ extension TypeKeyLayout {
 		var labelsHeldInLazilyInstantiated = Set<String>()
 		var labelsPassedInSendableCalls = Array(repeatedly: Set<String>(), count: membersByClass.count)
 		for owner in membersByClass.indices.dropFirst() {
+			// A function nested in another class's function captures that class's parameter (`.captured(.read)`), so a
+			// `@Sendable` call of it captures the parameter too.
+			for label in reads[membersByClass[owner][0]] {
+				guard case let .captured(.read(declaringClass, name)) = outcomes[owner][label] else { continue }
+				for site in callSitesByClass[owner] {
+					sitesVisited += 1
+					if isSendableCall(statements(ofClass: site.owner)[site.index]) {
+						sendableCaptures.append((declaringClass, name, label))
+					}
+				}
+			}
 			for label in reads[membersByClass[owner][0]] where outcomes[owner][label] == .passed {
 				for site in callSitesByClass[owner] where !everyMemberPassesNil(label, inClass: site.owner, at: site.index) {
 					let name = nameRead(label, byCallInClass: site.owner, at: site.index)
@@ -505,9 +516,9 @@ extension TypeKeyLayout {
 		}
 		// A `@Sendable` call captures what it passes, so a function a `@Sendable` call passes a `LazilyInstantiated` it
 		// takes has no type that compiles (Swift 6.2: "capture of non-Sendable type 'LazilyInstantiated<…>' in a
-		// '@Sendable' closure"): the layout is refused, where the instance would be created when the call is made. Only a
-		// mock's layout reaches it, whose rename of a label its function takes the wrapper of reads the wrapper a call's
-		// own declaration holds.
+		// '@Sendable' closure"): the layout is refused, where the instance would be created when the call is made. Any
+		// layout reaches it, a mock's, a fill's or a root's; since the code it refuses never compiles, the refusal never
+		// costs a graph that compiled.
 		for owner in membersByClass.indices.dropFirst() {
 			for label in reads[membersByClass[owner][0]] where outcomes[owner][label] == .passed {
 				guard let type = parameterTypes[owner][label], !labelsPassedInSendableCalls[owner].contains(label) || type.unwrapped.propertyType != .lazilyInstantiated else { return false }
