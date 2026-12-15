@@ -3331,6 +3331,29 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsEachMembersParametersReceivedOnlyIfAvailableOnce_whenRootHoldsGrowingNumberOfCyclesWhoseMemberIsBuiltTwoWays() async throws {
+		// The families of `generate_foldsEachVariantsParametersOnce_whenRootHoldsGrowingNumberOfCyclesWhoseMemberIsBuiltTwoWays`:
+		// each `T1`, a member of a cycle built two ways, receives `t2` only if available, so its place reads its type's
+		// dependencies and its function's parameters once.
+		var workByFamilyCount = [Int]()
+		for familyCount in [50, 100, 200, 400] {
+			let (work, _) = try await Self.countingWork(of: .readingParametersReceivedOnlyIfAvailable, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.twoWaysFamilies(count: familyCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			workByFamilyCount.append(work)
+		}
+		// Linear in the families, 5 a family: `T1`'s two dependencies and its function's parameters, read once at its place,
+		// however many families the root holds.
+		#expect(workByFamilyCount == [250, 500, 1_000, 2_000])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_joinsEachVariantsUnansweredLabelsOnce_whenRootHoldsGrowingNumberOfCyclesWhoseBetweenDeclarationIsOfAnotherForm() async throws {
 		// Each family is the shape of `generate_passesNilToOptionalParameter_whenNearestDeclarationOfLabelIsOfAnotherForm`:
 		// `Detail` closes the cycle on `Screen`'s place, and `Screen`'s function takes `mark`, which `Flow` declares between

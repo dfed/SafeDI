@@ -427,6 +427,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.readingLabelsOfBodiesWrappingMates: Unit(of: .record, asserting: .flatInRoots),
 		.handingMatesOfMatesOn: Unit(of: .record, asserting: .boundedByOutput),
 		.readingParametersOfMatesTriedFirst: Unit(of: .record, asserting: .flatInRoots),
+		.readingParametersReceivedOnlyIfAvailable: Unit(of: .record, asserting: .flatInRoots),
 		.foldingTwinsLabelsTakenBetween: Unit(of: .record, asserting: .flatInRoots),
 		.foldingLabelsCallsAnswerApart: Unit(of: .record, asserting: .flatInRoots),
 		.foldingEdgeBindingParameters: Unit(of: .world, asserting: .noInteraction),
