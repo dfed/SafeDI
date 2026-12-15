@@ -75,22 +75,51 @@ struct SafeDIToolGraphFuzzerRootLoopMemberDrawTests {
 		#expect(acceptedCount >= Self.acceptedSeedFloor, "\(acceptedCount) of \(seeds.count) accepted")
 	}
 
+	@Test
+	func knownIssues_areAmongTheFloorsSeeds_forEveryEntry() {
+		#expect(Self.knownIssues.keys.allSatisfy { $0 < Self.floorSeedCount }, "Every known issue is among the seeds judged")
+	}
+
 	/// Judges every seed of the floor, in one batch of the comparator, so that each failure is a known issue and each known
 	/// issue still fails as it says.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds() async throws {
-		let seeds = Array(UInt64(0)..<Self.floorSeedCount)
-		let outcomes = try await GraphFuzzerRootLoopMemberOracle.outcomes(of: seeds.map(GraphFuzzerRootLoopMemberDraw.draw(seed:)))
-		#expect(Self.knownIssues.keys.allSatisfy { $0 < Self.floorSeedCount }, "Every known issue is among the seeds judged")
-		// A draw whose oracle judges nothing fails here.
-		let judgedCount = outcomes.count(where: \.isJudged)
-		#expect(judgedCount >= Self.judgedSeedFloor, "\(judgedCount) of \(seeds.count) judged")
-		let judgedFixShapeCount = zip(seeds, outcomes).count { GraphFuzzerRootLoopMemberDraw.draw(seed: $0.0).isTheFixShape && $0.1.isJudged }
-		#expect(judgedFixShapeCount >= Self.judgedSeedFloor, "\(judgedFixShapeCount) of the fix's shape judged")
-		for (seed, outcome) in zip(seeds, outcomes) {
+		let outcomes = try await Self.floorOutcomes.value
+		for (seed, outcome) in zip(UInt64(0)..<Self.floorSeedCount, outcomes) {
 			#expect(outcome == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
 		}
+	}
+
+	/// A draw whose oracle judges nothing, or nothing of the fix's shape, fails here. It reads the same batch as the test
+	/// above, compiled once.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_judgeAtLeastTheFloor_inTheFloorsSeeds() async throws {
+		let outcomes = try await Self.floorOutcomes.value
+		let judgedCount = outcomes.count(where: \.isJudged)
+		#expect(judgedCount >= Self.judgedSeedFloor, "\(judgedCount) of \(Self.floorSeedCount) judged")
+		let judgedFixShapeCount = zip(UInt64(0)..<Self.floorSeedCount, outcomes).count { GraphFuzzerRootLoopMemberDraw.draw(seed: $0.0).isTheFixShape && $0.1.isJudged }
+		#expect(judgedFixShapeCount >= Self.judgedSeedFloor, "\(judgedFixShapeCount) of the fix's shape judged")
+	}
+
+	/// The floor's seeds judged in one batch, shared by the tests that read them.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private static let floorOutcomes = SharedTestWork {
+		try await GraphFuzzerRootLoopMemberOracle.outcomes(of: (UInt64(0)..<floorSeedCount).map(GraphFuzzerRootLoopMemberDraw.draw(seed:)))
+	}
+
+	@Test
+	func reFindingSeeds_areOfTheFixShape_whenDrawn() {
+		#expect(!Self.reFindingSeeds.isEmpty)
+		for draw in Self.reFindingSeeds.map(GraphFuzzerRootLoopMemberDraw.draw(seed:)) {
+			#expect(draw.isTheFixShape, "Seed \(draw.seed) is not of the fix's shape")
+		}
+	}
+
+	/// A graph with no probe does not count toward the judged floor.
+	@Test
+	func isJudged_isFalse_forAGraphWithNoProbes() {
+		#expect(!GraphFuzzerRootLoopMemberOracle.Outcome.noProbes.isJudged)
 	}
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
@@ -98,12 +127,7 @@ struct SafeDIToolGraphFuzzerRootLoopMemberDrawTests {
 	func outcomes_pass_forTheSeedsThatReFindTheFix() async throws {
 		// With the fix reverted each seed's generated mock does not compile ("cannot find 'aBuilder' in scope"); with it,
 		// each reads what 2.4.5 reads at every probe: `C`'s overriding `B` through `C`'s `A` and at `C`'s own `bBuilder`.
-		#expect(!Self.reFindingSeeds.isEmpty)
-		let draws = Self.reFindingSeeds.map(GraphFuzzerRootLoopMemberDraw.draw(seed:))
-		for draw in draws {
-			#expect(draw.isTheFixShape, "Seed \(draw.seed) is not of the fix's shape")
-		}
-		let outcomes = try await GraphFuzzerRootLoopMemberOracle.outcomes(of: draws)
+		let outcomes = try await GraphFuzzerRootLoopMemberOracle.outcomes(of: Self.reFindingSeeds.map(GraphFuzzerRootLoopMemberDraw.draw(seed:)))
 		for (seed, outcome) in zip(Self.reFindingSeeds, outcomes) {
 			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
 		}
@@ -133,7 +157,6 @@ struct SafeDIToolGraphFuzzerRootLoopMemberDrawTests {
 			draw.seed == Self.reFindingSeeds[0] ? [] : GraphFuzzerRootLoopMemberDraw.probePaths(of: draw)
 		}
 		#expect(outcomes == [.noProbes] + Self.reFindingSeeds.dropFirst().map { _ in .passed })
-		#expect(!GraphFuzzerRootLoopMemberOracle.Outcome.noProbes.isJudged)
 	}
 
 	/// The oracle fails a graph whose generated code does not compile, so a pass means the code was compiled.

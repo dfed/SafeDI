@@ -42,29 +42,38 @@ import Testing
 /// its own, `Host`, that builds nothing, so that every graph has two modules. The tool runs on the modules as Bazel
 /// runs it (`.moduleInfo`) in half the graphs, and as the SwiftPM plugin does (`.swiftPackagePlugin`) in the rest.
 ///
-/// The axes of the shape matrix, each drawn or argued:
-/// - Integrations: both are drawn, `.moduleInfo` as Bazel and Tuist run the tool in half the graphs and
-///   `.swiftPackagePlugin` in the rest.
+/// The axes of the shape matrix that are drawn:
+/// - Integrations: `.moduleInfo` as Bazel and Tuist run the tool in half the graphs and `.swiftPackagePlugin` in the rest.
 /// - Module boundary: `Root` reads the loop across the boundary when it is in `App`, and within one module when it is in
 ///   `Feature`; a mock of `A` is in the loop's module, since `A` and `B` name each other and so share a module.
-/// - The wrapper of the loop: `Instantiator` and `SendableInstantiator` are drawn. An erased instantiator builds through
-///   the same function and configuration; a lazy wrapper of the loop is a dependency cycle the tool rejects.
-/// - The wrapper of the first level: by value and both instantiators are drawn; the deeper levels are by value, since a
-///   level's form changes what holds it and nothing at `C`.
+/// - The wrapper of the loop: `Instantiator` and `SendableInstantiator`.
+/// - The wrapper of the first level: by value and both instantiators.
 /// - The member bound by the level: `C` builds `aBuilder` in every graph (the fix's binding); `C`'s `bBuilder` is
 ///   built, received only if available, or absent, so `C`'s level binds one or both members.
+/// - The levels between `A` and `C`: none, one or two.
+/// - The mock root: `A`, renaming its receive or not, or `Root` above it; `C` generating a mock of its own or not.
 /// - A type reached under two parents: `Root` builds `bBuilder` and `A` beneath it, so `B` is built at `Root` and
-///   beneath `C`; a second parent of `C` only adds steps above the read.
+///   beneath `C`.
+/// - The line's refusal (`isRefusedOnTheLine`): a `SendableInstantiator` level over a loop of `Instantiator`s where `C`
+///   builds `bBuilder`, the draw's known issues.
+///
+/// Cells not drawn, each with its reason:
+/// - An erased instantiator of the loop: it builds through the same function and configuration as `Instantiator`; a
+///   lazy wrapper of the loop is a dependency cycle the tool rejects.
+/// - Deeper levels in a wrapper: a level's form changes what holds it and nothing at `C`; they are by value.
+/// - A second parent of `C`: it only adds steps above the read.
 /// - The type's own property versus the tree's: `A` only receives `bBuilder`; `C` builds its own, which is what the probe
-///   of `C`'s `A` reads.
+///   of `C`'s `A` reads, and a `C` that receives it is drawn.
 /// - Declaration order: every type declares its members in one order; the fix makes the level's place a plan node of its
 ///   own, which no declaration order reaches.
 /// - Spellings of a received property's type: the fix does not read how a type is spelled; a required receive spelled
 ///   other than its declaration is rejected as 2.4.5 rejects it, and `Optional<T>` received only if available is a
 ///   macro error, which no tool run sees.
+/// - A `SendableInstantiator` level over a loop of `Instantiator`s where `C` does not build `bBuilder`: a builder that
+///   is not `Sendable` is received inside a `@Sendable` function, which 2.4.5 rejects as the line does.
 /// - A position inside a fill: the shape has no seam and no `generateMock: .public` type, so no fill exists in it.
-/// - Production: the fix is in mock code only; the hand-back's `values:` line compares every production probe of the
-///   step-1b family with 2.4.5 in both modes on the head.
+/// - Production: the fix is in mock code only; the fix's hand-back `values:` line compares every production probe of its
+///   family with 2.4.5 in both modes.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerRootLoopMemberOracle`).
