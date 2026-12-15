@@ -62,8 +62,8 @@ enum TypeKeyBody {
 	/// - Parameter functionNamesCallsReferTo: The functions declared around the body that a call in it may refer to by name,
 	///   the fills and level functions of a call whose fill the body is, from which a function the layout declares is named
 	///   apart by the type it builds (`TypeKeyLayout.functionNamesCallsReferTo`).
-	/// - Parameter gathersLabelsReadAsText: Whether the body is a production root's or a seam's own tree's
-	///   (`TypeKeyLayout.gathersLabelsReadAsText`).
+	/// - Parameter readsInstancesThroughTakenWrappers: Whether the body is a production root's or a seam's own tree's
+	///   (`TypeKeyLayout.readsInstancesThroughTakenWrappers`).
 	static func statements(
 		ofRootBody rootBody: [GeneratedCode],
 		outerDeclarations: [Property] = [],
@@ -80,10 +80,10 @@ enum TypeKeyBody {
 		functionsDeclaredOutside: Set<String> = [],
 		functionNamesCallsReferTo: Set<String> = [],
 		reenteredCalls: [String: AliasPlaceRecord] = [:],
-		gathersLabelsReadAsText: Bool = false,
+		readsInstancesThroughTakenWrappers: Bool = false,
 	) -> [GeneratedCode]? {
 		var layout = TypeKeyLayout()
-		layout.gathersLabelsReadAsText = gathersLabelsReadAsText
+		layout.readsInstancesThroughTakenWrappers = readsInstancesThroughTakenWrappers
 		layout.functionNamesCallsReferTo = functionNamesCallsReferTo
 		layout.reenteredCalls = reenteredCalls
 		layout.hidesDeclarationsAboveLaterOnes = hidesDeclarationsAboveLaterOnes
@@ -128,16 +128,16 @@ enum TypeKeyBody {
 	/// `nil` where none provides it, by the rules the path key's plan is laid out by; its name is the layout's, claimed as
 	/// every other function's is. A root with a variant whose body reads a label it does not take as a cycle parameter, or a
 	/// call of a variant `variants` does not hold, keeps the path key's body.
-	static func statements(ofRootBody rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property] = [], namesInScope: Set<String> = [], hoisting: RootFunctionHoisting.Hoisting? = nil, gathersLabelsReadAsText: Bool = false) -> [GeneratedCode]? {
-		guard case let .success(statements) = layOut(rootBody, variants: variants, outerDeclarations: outerDeclarations, namesInScope: namesInScope, hoisting: hoisting, gathersLabelsReadAsText: gathersLabelsReadAsText) else { return nil }
+	static func statements(ofRootBody rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property] = [], namesInScope: Set<String> = [], hoisting: RootFunctionHoisting.Hoisting? = nil, readsInstancesThroughTakenWrappers: Bool = false) -> [GeneratedCode]? {
+		guard case let .success(statements) = layOut(rootBody, variants: variants, outerDeclarations: outerDeclarations, namesInScope: namesInScope, hoisting: hoisting, readsInstancesThroughTakenWrappers: readsInstancesThroughTakenWrappers) else { return nil }
 		return statements
 	}
 
 	/// `statements(ofRootBody:variants:outerDeclarations:namesInScope:)`, or the stage of the layout that kept the path
 	/// key's body.
-	static func layOut(_ rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property], namesInScope: Set<String>, hoisting: RootFunctionHoisting.Hoisting? = nil, gathersLabelsReadAsText: Bool = false) -> Result<[GeneratedCode], TypeKeyRefusal> {
+	static func layOut(_ rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property], namesInScope: Set<String>, hoisting: RootFunctionHoisting.Hoisting? = nil, readsInstancesThroughTakenWrappers: Bool = false) -> Result<[GeneratedCode], TypeKeyRefusal> {
 		var layout = TypeKeyLayout()
-		layout.gathersLabelsReadAsText = gathersLabelsReadAsText
+		layout.readsInstancesThroughTakenWrappers = readsInstancesThroughTakenWrappers
 		layout.declareOuter(outerDeclarations)
 		layout.namesInScope = namesInScope
 		layout.variants = variants
@@ -449,9 +449,10 @@ struct TypeKeyLayout {
 	var hidesDeclarationsAboveLaterOnes = false
 	/// Whether the layout is a production root's (`DependencyTreeGenerator.laidOutRootCode(of:body:cycleVariants:)`) or a
 	/// seam's own tree's (`DependencyTreeGenerator.laidOutSeamRootCode(of:seamRoot:nodeRecords:)`), not a mock's or a
-	/// filled call's: only it gathers the labels a rename or a text place reads, where a call holds a lazy wrapper, so that
-	/// an optional value they read is taken as the line took it (`computeParameterTypes()`).
-	var gathersLabelsReadAsText = false
+	/// filled call's: it decides the two deliberate gaps of a mock's layout, how a rename of a class's own parameter is
+	/// typed (`computeParameterTypes()`) and whether a required read of an optional wrapper's instance is refused
+	/// (`spelledArgumentValues`).
+	var readsInstancesThroughTakenWrappers = false
 	/// The parameters of the function the root's body is written in that a value path of the root's body may name as a
 	/// passed argument.
 	var rootPassedArgumentNames = Set<String>()
