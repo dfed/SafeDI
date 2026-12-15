@@ -155,14 +155,13 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 		// `Opener`'s plain `LazilyInstantiated` `leaf`. With the rule that a class whose `@Sendable` call would capture that
 		// wrapper takes the instance reverted, the function the loop closes on takes the wrapper, and the tool refuses the
 		// graph (`notLaidOut`). With the rule the class takes the instance, which the call holding the wrapper creates where
-		// it is made, as release 2.4.5 does, and the graph is generated, compiled and run. The oracle counts the leaves a
+		// it is made, and the graph is generated, compiled and run, with the values and creation order release 2.4.5 gives
+		// these two graphs (the value kit, both modes). The oracle counts the leaves a
 		// first read would build, so it reads one leaf more than it expects where the call creates the instance: a gap of the
 		// oracle, pinned here so that any other outcome fails.
 		let outcomes = try await GraphFuzzerLazyReceiveOnCycleOracle.outcomes(of: Self.sendableCaptureReFindingSeeds.map(GraphFuzzerLazyReceiveOnCycleDraw.draw(seed:)))
 		let expected: [GraphFuzzerLazyReceiveOnCycleOracle.Outcome] = [
 			.readsOtherValues(causeLine: "tree hub readerBuilder opener: leaves built: reads String \"2\" where the draw reads 1"),
-			.readsOtherValues(causeLine: "tree hub readerBuilder openerBuilder: leaves built: reads String \"2\" where the draw reads 1"),
-			.readsOtherValues(causeLine: "tree hub readerBuilder openerBuilder: leaves built: reads String \"2\" where the draw reads 1"),
 			.readsOtherValues(causeLine: "tree hub readerBuilder openerBuilder: leaves built: reads String \"4\" where the draw reads 3"),
 		]
 		#expect(outcomes == expected)
