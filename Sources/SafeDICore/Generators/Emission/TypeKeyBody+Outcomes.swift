@@ -531,21 +531,19 @@ extension TypeKeyLayout {
 			}
 			guard typesCycleParameter else { break }
 		}
-		// A `@Sendable` call captures what it passes, so where it passes a `LazilyInstantiated` its call site holds to a
-		// function that takes one, the code does not compile (Swift 6.2: "capture of non-Sendable type
-		// 'LazilyInstantiated<…>' in a '@Sendable' closure"): the layout is refused, where the instance would be created when
-		// the call is made. A call that holds the value wraps it inside the closure, which captures only the value, and a
-		// call that holds a `SendableLazilyInstantiated` captures a `Sendable` wrapper: neither is refused, so the refusal
-		// never costs a graph that compiled, in any layout.
+		// A `@Sendable` call captures what it passes, so where its call site holds a `LazilyInstantiated` for a label the
+		// function takes, the code does not compile, whether it passes the wrapper or reads its instance inside the closure
+		// (Swift 6.2: "capture of non-Sendable type 'LazilyInstantiated<…>' in a '@Sendable' closure"): the layout is
+		// refused. A call that holds the value wraps it inside the closure, which captures only the value, and a call that
+		// holds a `SendableLazilyInstantiated` captures a `Sendable` wrapper: neither is refused, so the refusal never costs
+		// a graph that compiled, in any layout.
 		for owner in membersByClass.indices.dropFirst() {
 			for label in reads[membersByClass[owner][0]] where outcomes[owner][label] == .passed {
 				guard parameterTypes[owner][label] != nil else { return false }
 			}
 		}
 		for site in sendableSites {
-			guard parameterTypes[site.owner][site.label]?.unwrapped.propertyType != .lazilyInstantiated
-				|| type(of: site.declaration, label: site.name)?.unwrapped.propertyType != .lazilyInstantiated
-			else { return false }
+			guard type(of: site.declaration, label: site.name)?.unwrapped.propertyType != .lazilyInstantiated else { return false }
 		}
 		return true
 	}
