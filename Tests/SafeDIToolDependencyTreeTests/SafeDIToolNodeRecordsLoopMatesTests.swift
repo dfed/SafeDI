@@ -294,6 +294,24 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	}
 
 	@Test
+	mutating func generate_readsParametersOncePerMateTriedFirst_whenScreenReceivesTheMateOnlyIfAvailable() async throws {
+		// Whether `Screen`'s `_received` function tries first the `otherPanelBuilder` its caller handed is read from the
+		// parameters of `Panel`'s function, once per such mate a call of `Screen`'s makes again: the count, measured, is the
+		// three parameters of `Panel`'s first variant, read once for the one call of `Screen`'s that makes
+		// `otherPanelBuilder` again.
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.chainDeclaringEveryMateScreenReceivesIfAvailableFixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		continuation.finish()
+		var work = 0
+		for await counted in stream where counted.step == .readingParametersOfMatesTriedFirst {
+			work += counted.elementCount
+		}
+		#expect(work == 3)
+	}
+
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsOnMatesBodyDoesNotDeclare_whenChainDeclaresEveryMatesLabel() async throws {
 		// `Screen`'s `panelBuilder` closes the `Panel`, `Screen` cycle, so its `_received` function would make `Panel`'s

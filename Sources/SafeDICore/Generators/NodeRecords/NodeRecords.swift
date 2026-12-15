@@ -3213,8 +3213,15 @@ struct NodeRecords: Sendable {
 					// Where each function is declared is not known here: the layout places functions after the records are built,
 					// from the reads the records give it (`TypeKeyLayout.computePlacement()`), these rebindings' among them, so the
 					// rule asks what forces the function into the body, not where the layout puts it.
-					for (index, (member, _)) in madeAgain.enumerated() where rebindings[index].rebindsRenameAs == nil && matesTriedFirst.contains(rebindings[index].property) && (cycleVariantsByConcreteType[world.scope(of: member).instantiable.concreteInstantiable]?.first.map { twoWaysParameters(of: $0).contains { labelsBodyDeclares.contains($0.property.label) } } ?? false) {
-						rebindings[index].wrapperValueTriedFirst = rebindings[index].property.label
+					for (index, (member, _)) in madeAgain.enumerated() where rebindings[index].rebindsRenameAs == nil && matesTriedFirst.contains(rebindings[index].property) {
+						let readsBodysDeclarations = cycleVariantsByConcreteType[world.scope(of: member).instantiable.concreteInstantiable]?.first.map { variant in
+							let parameters = twoWaysParameters(of: variant)
+							GenerationWork.record(parameters.count, by: .readingParametersOfMatesTriedFirst)
+							return parameters.contains { labelsBodyDeclares.contains($0.property.label) }
+						} ?? false
+						if readsBodysDeclarations {
+							rebindings[index].wrapperValueTriedFirst = rebindings[index].property.label
+						}
 					}
 					// A call of a seam among the mates is made again through its own function, declared where its place is in the body.
 					for (index, (member, _)) in madeAgain.enumerated() where !world.isMockWorld && kinds[Int(member)] == .seamCall {
