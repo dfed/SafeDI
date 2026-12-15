@@ -30,7 +30,7 @@ import Testing
 /// `outcomes_sayValuesWereNotJudged_whenCompileVerificationIsDisabled`) and the limit of the probes
 /// (`probePaths_throw_whenTheGraphHasMorePathsThanTheLimit`) test the oracle and the probes this draw shares with the
 /// loop mates draw (`SafeDIToolGraphFuzzerLoopMatesDrawTests`); the fix's smallest graph is the hand test
-/// `SafeDIToolNodeRecordsLoopMatesTests.generate_makesRootsMateAgainThroughRootsReceivedFunction_whenChainToWrappingBodyDeclaresAnotherMatesLabel`.
+/// `SafeDIToolNodeRecordsLoopMatesTests.generate_handsOnRootsMate_whenChainToWrappingBodyDeclaresAnotherMatesLabel`.
 struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() throws {
@@ -225,16 +225,17 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix. Release 2.4.5 and 2.4.6 generate
 	/// every one of these graphs, compile them without a warning and agree on every value (`GraphFuzzerFindings.md`, the
 	/// loop mates chain draw's rows). With the fix and without it unless said:
-	/// - 43, inside a fill: the line refuses the fill's tree (loopmates-chain-fill); 67, inside a fill where a chain declares
-	///   every mate's label, too (3, of that shape too, is generated since a function calling a `_received` function is
+	/// - 67, inside a fill where a chain declares every mate's label: the line refuses the fill's tree
+	///   (loopmates-chain-fill; 3, of that shape too, is generated since a function calling a `_received` function is
 	///   declared in the body that declares it).
-	/// - 6 and 38, where `Screen` builds its own `childBuilder`: the generated code warns that `childBuilder` is never used
-	///   (without the fix, the line refuses them); 7, the same with no `Row`, is refused.
+	/// - 6 and 38, where `Screen` builds its own `childBuilder`, and 43, inside a fill: the generated code warns that
+	///   `childBuilder` is never used (unused-childBuilder-warning; without the fix, the line refuses 6 and 38, and without
+	///   the hand-on of a mate the body does not declare, 43); 7, the same with no `Row`, is refused.
 	static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = [
-		6: .generatedCodeDrawsWarning(causeLine: "App: App+SafeDI.swift:39:17: warning: initialization of immutable value \'childBuilder\' was never used; consider replacing with assignment to \'_\' or removing it"),
+		6: .generatedCodeDrawsWarning(causeLine: "App: App+SafeDI.swift:55:17: warning: initialization of immutable value \'childBuilder\' was never used; consider replacing with assignment to \'_\' or removing it"),
 		7: .rejected(causeLine: "App.swift:44:1: error: SafeDI cannot yet generate code for `C7_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		38: .generatedCodeDrawsWarning(causeLine: "App: App.swift:43:17: warning: initialization of immutable value \'childBuilder\' was never used; consider replacing with assignment to \'_\' or removing it"),
-		43: .rejected(causeLine: "App.swift:21:1: error: SafeDI cannot yet generate code for `C43_Root`: seam-world root tree (kind notLaidOut). Please file an issue with this graph."),
+		38: .generatedCodeDrawsWarning(causeLine: "App: App.swift:59:17: warning: initialization of immutable value \'childBuilder\' was never used; consider replacing with assignment to \'_\' or removing it"),
+		43: .generatedCodeDrawsWarning(causeLine: "App: App+SafeDI.swift:39:21: warning: initialization of immutable value \'childBuilder\' was never used; consider replacing with assignment to \'_\' or removing it"),
 		67: .rejected(causeLine: "App.swift:21:1: error: SafeDI cannot yet generate code for `C67_Root`: seam-world root tree (kind notLaidOut). Please file an issue with this graph."),
 	]
 
