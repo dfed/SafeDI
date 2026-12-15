@@ -264,7 +264,14 @@ enum GraphFuzzerLoopMatesChainDraw {
 			spelling.badge(.received),
 		], reversed: draw.panelReversed)))
 		if draw.rowBuildsChildBuilder {
-			typesAndMembers.append(("Row", [spelling.builder("child", "Child")] + (draw.rowBuildsOtherPanelBuilder ? [spelling.builder("otherPanel", "Panel")] : []) + (draw.rowBuildsOwnBadge ? [spelling.badge(.instantiated)] : [])))
+			var rowMembers = [spelling.builder("child", "Child")]
+			if draw.rowBuildsOtherPanelBuilder {
+				rowMembers.append(spelling.builder("otherPanel", "Panel"))
+			}
+			if draw.rowBuildsOwnBadge {
+				rowMembers.append(spelling.badge(.instantiated))
+			}
+			typesAndMembers.append(("Row", rowMembers))
 		}
 		typesAndMembers.append(("Badge", []))
 		return typesAndMembers

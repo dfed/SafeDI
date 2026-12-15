@@ -145,6 +145,8 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 		let fixShapeJudgedCount = zip(draws, outcomes).count(where: { $0.0.isTheFixShape && $0.1.isJudged })
 		#expect(judgedCount >= Self.judgedSeedFloor, "\(judgedCount) of \(Self.floorSeeds.count) judged")
 		#expect(fixShapeJudgedCount >= Self.judgedFixShapeSeedFloor, "\(fixShapeJudgedCount) of the fix's shape judged")
+		let rowBuildsOwnBadgeJudgedCount = zip(draws, outcomes).count(where: { $0.0.rowBuildsOwnBadge && $0.1.isJudged })
+		#expect(rowBuildsOwnBadgeJudgedCount >= Self.judgedRowBuildsOwnBadgeSeedFloor, "\(rowBuildsOwnBadgeJudgedCount) where `Row` builds its own `badge` judged")
 	}
 
 	/// The floor's seeds judged in one batch, shared by the tests that read them.
@@ -285,18 +287,24 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	/// Bazel runs the tool with the loop in the app module); inside a fill, in the fix's shape (43), where a chain
 	/// declares every mate's label (67), and with the top's order reversed (63, 146); a root where a chain declares every
 	/// mate's label (159); the fix's shape with `badge` received only if available where it is declared plainly (110); a seam where a chain declares
-	/// every mate's label (117), and the same with `Row` building its own `badge` (54).
-	private static let floorSeeds: [UInt64] = Array(0..<23) + [26, 29, 37, 38, 43, 54, 63, 67, 95, 110, 117, 146, 159]
+	/// every mate's label (117), and the same with `Row` building its own `badge` (54); and `Row` building its own `badge`
+	/// under a seam (34), in the fix's shape under a root (35) and inside a fill (155), so that the floor judges eleven
+	/// graphs where `Row` builds its own `badge` (4, 13, 15, 16, 34, 35, 54, 95, 146, 155 and 159).
+	private static let floorSeeds: [UInt64] = Array(0..<23) + [26, 29, 34, 35, 37, 38, 43, 54, 63, 67, 95, 110, 117, 146, 155, 159]
 
-	/// Every seed of the floor but the four refused known issues (7, 43, 67, 159).
-	private static let acceptedSeedFloor = 32
+	/// Every seed of the floor but the two refused known issues (7, 67).
+	private static let acceptedSeedFloor = 37
 
-	/// Every seed of the floor but the six known issues is judged.
-	private static let judgedSeedFloor = 30
+	/// Every seed of the floor but the five known issues (6, 7, 38, 43, 67) is judged.
+	private static let judgedSeedFloor = 34
 
-	/// The floor's 11 graphs of the fix's shape (2, 17, 20, 22, 26, 29, 37, 38, 43, 95 and 110) but the two known issues
-	/// among them (38, 43).
-	private static let judgedFixShapeSeedFloor = 9
+	/// The floor's 12 graphs of the fix's shape (2, 17, 20, 22, 26, 29, 35, 37, 38, 43, 95 and 110) but the two known
+	/// issues among them (38, 43).
+	private static let judgedFixShapeSeedFloor = 10
+
+	/// The floor's graphs where `Row` builds its own `badge` (`rowBuildsOwnBadge`), none of them a known issue, but one
+	/// to spare.
+	private static let judgedRowBuildsOwnBadgeSeedFloor = 10
 
 	/// Seeds the fix's absence refuses, judged at one lap.
 	private static let reFindingSeedsAtOneLap: [UInt64] = [26, 95]
