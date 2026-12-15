@@ -248,6 +248,23 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	}
 
 	@Test
+	mutating func generate_readsBodysReceivesOncePerBody_whenChainDeclaresEveryMatesLabel() async throws {
+		// Which mates `Screen`'s `_received` functions hand on is read from `Screen`'s own dependencies once per body that
+		// wraps mates, however many mates or calls it wraps: the count, measured, is the dependencies of the bodies that wrap
+		// mates in `chainDeclaringEveryMateFixture`'s world, one each.
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.chainDeclaringEveryMateFixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		continuation.finish()
+		var work = 0
+		for await counted in stream where counted.step == .readingReceivesOfBodiesWrappingMates {
+			work += counted.elementCount
+		}
+		#expect(work == 5)
+	}
+
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsOnMateBodyReceives_whenChainDeclaresEveryMatesLabel() async throws {
 		// `Screen`'s `panelBuilder` closes the `Panel`, `Screen` cycle, so its `_received` function would make `Panel`'s

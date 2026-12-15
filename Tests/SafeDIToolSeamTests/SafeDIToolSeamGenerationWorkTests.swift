@@ -293,6 +293,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.readingMockWorldTopGraphsMadeBeforeNames,
 			.readingOverridesLocalParentChain,
 			.readingParameterLabelsOfFacts,
+			.readingReceivesOfBodiesWrappingMates,
 			.readingTopGraphsBeforeNames,
 			.rebuildingTopGraphInputs,
 			.rebuildingTopGraphInputsForTests,

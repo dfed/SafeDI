@@ -421,6 +421,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.foldingOnlyIfAvailableCallContexts: Unit(of: .world, asserting: .noInteraction),
 		.carryingLabelReadsByNameUp: Unit(of: .world, asserting: .noInteraction),
 		.foldingTwoWaysParameters: Unit(of: .record, asserting: .flatInRoots),
+		.readingReceivesOfBodiesWrappingMates: Unit(of: .record, asserting: .flatInRoots),
 		.foldingTwinsLabelsTakenBetween: Unit(of: .record, asserting: .flatInRoots),
 		.foldingLabelsCallsAnswerApart: Unit(of: .record, asserting: .flatInRoots),
 		.foldingEdgeBindingParameters: Unit(of: .world, asserting: .noInteraction),

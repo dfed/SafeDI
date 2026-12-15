@@ -3175,7 +3175,7 @@ struct NodeRecords: Sendable {
 				let matesHandedOn: Set<Property> = {
 					guard !members.isEmpty, parent != world.rootVariant else { return [] }
 					let dependencies = world.scope(of: parentDeclaration).instantiable.dependencies
-					GenerationWork.record(dependencies.count, by: .foldingTwoWaysParameters)
+					GenerationWork.record(dependencies.count, by: .readingReceivesOfBodiesWrappingMates)
 					let propertiesBodyReceives = Set(dependencies.compactMap { dependency -> Property? in
 						switch dependency.source {
 						case .received:
