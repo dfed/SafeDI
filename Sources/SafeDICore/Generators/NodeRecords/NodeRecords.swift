@@ -3875,9 +3875,13 @@ struct NodeRecords: Sendable {
 				// A member of the root's loop that the root binds nowhere (`declaresOnlyItsFunction`) is bound by every other
 				// level that builds it, as the walk binds it there. A member wrapped through its `_received` function stays
 				// unbound: the function's statement after it binds the wrapper.
+				// The place is a plan node of its own: the layout reads a node's binding from one of its places, and the root's
+				// place of the member declares only its function, so a node shared with it would leave the binding out and the
+				// level's body would call a builder it never declares.
 				var bindsMemberTheRootBindsNowhere = false
 				if variant != world.rootVariant, mockReceivedFunctionPlaces[world.declaration(of: callee)] == nil, case var .built(built) = record, built.declaresOnlyItsFunction {
 					built.declaresOnlyItsFunction = false
+					built.node = PlanNode()
 					record = .built(built)
 					bindsMemberTheRootBindsNowhere = true
 				}
