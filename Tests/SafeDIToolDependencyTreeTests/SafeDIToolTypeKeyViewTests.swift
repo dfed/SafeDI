@@ -140,77 +140,31 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_gathersLabelsReadAsTextOncePerLayout_whenRootsOpeningScreensDouble() async throws {
+	mutating func generate_findsSendableCapturesOncePerCallSiteOfEachRoot_whenRootsOpeningScreensDouble() async throws {
 		// The eight screens of `screensReadingLazyLeaf(screenCount:)`, opened by four and then eight roots that each declare
-		// a lazily instantiated `leaf` and build a reader of `service` renamed. Each root's layout, where calls hold the lazy
-		// wrapper, gathers the labels its renames and text places read once, before the passes that type its variants'
-		// parameters, so the work doubles with the roots. Gathered in each pass, or for each label a pass types, it grew
-		// with the passes or the labels too.
-		var totals = [Int]()
+		// a lazily instantiated `leaf`. Each root's layout checks whether a call captures what it reads in the visits of its
+		// own call sites that find the lazy wrappers the calls hold, so the work doubles with the roots and is the same for
+		// each root.
+		var countsByRoots = [[Int]]()
 		for rootCount in [4, 8] {
-			try await totals.append(workCounts(of: Self.rootsOpeningScreens(rootCount: rootCount), by: .collectingLabelsReadAsText).reduce(0, +))
+			try await countsByRoots.append(workCounts(of: Self.rootsOpeningScreens(rootCount: rootCount), by: .findingSendableCaptures))
 		}
-		#expect(totals == [116, 232])
+		#expect(countsByRoots.map(\.count) == [4, 8])
+		#expect(Set(countsByRoots.joined()).count == 1)
 	}
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_gathersNoLabelsReadAsText_whenMockOfLazyCycleWhoseRenamedReaderReadsLabelIsLaidOut() async throws {
-		// `Root`'s mock lays out a lazy cycle whose calls hold `leaf`'s `LazilyInstantiated` and whose `RenamedReader` reads
-		// `leaf` renamed. Only a production root's or a seam's own layout gathers the labels renames and text places read, so
-		// the mock's layout gathers none, and its types are laid out all the same.
-		let fixture = [
-			"""
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(hub: Hub, hubBuilder: Instantiator<Hub>) { self.hub = hub; self.hubBuilder = hubBuilder }
-				    @Instantiated public let hub: Hub
-				    @Instantiated public let hubBuilder: Instantiator<Hub>
-				}
-
-				@Instantiable
-				public final class Hub: Instantiable {
-				    public init(readerBuilder: Instantiator<Reader>, providerBuilder: Instantiator<Provider>, renamedReaderBuilder: Instantiator<RenamedReader>) { self.readerBuilder = readerBuilder; self.providerBuilder = providerBuilder; self.renamedReaderBuilder = renamedReaderBuilder }
-				    @Instantiated public let readerBuilder: Instantiator<Reader>
-				    @Instantiated public let providerBuilder: Instantiator<Provider>
-				    @Instantiated public let renamedReaderBuilder: Instantiator<RenamedReader>
-				}
-
-				@Instantiable
-				public final class Reader: Instantiable {
-				    public init(openerBuilder: Instantiator<Opener>, leaf: Leaf?) { self.openerBuilder = openerBuilder; self.leaf = leaf }
-				    @Instantiated public let openerBuilder: Instantiator<Opener>
-				    @Received(onlyIfAvailable: true) public let leaf: Leaf?
-				}
-
-				@Instantiable
-				public final class Opener: Instantiable {
-				    public init(hub: Hub, leaf: LazilyInstantiated<Leaf>) { self.hub = hub; self.leaf = leaf }
-				    @Instantiated public let hub: Hub
-				    @Instantiated public let leaf: LazilyInstantiated<Leaf>
-				}
-
-				@Instantiable
-				public final class RenamedReader: Instantiable {
-				    public init(currentLeaf: Leaf?) { self.currentLeaf = currentLeaf }
-				    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self, onlyIfAvailable: true) public let currentLeaf: Leaf?
-				}
-
-				@Instantiable
-				public final class Leaf: Instantiable {
-				    public init() {}
-				}
-
-				@Instantiable
-				public final class Provider: Instantiable {
-				    public init(readerBuilder: Instantiator<Reader>, leaf: Leaf) { self.readerBuilder = readerBuilder; self.leaf = leaf }
-				    @Instantiated public let readerBuilder: Instantiator<Reader>
-				    @Instantiated public let leaf: Leaf
-				}
-			""",
-		]
-		#expect(try await workCounts(of: fixture, by: .collectingLabelsReadAsText) == [])
-		#expect(try await !viewCounts(of: fixture).isEmpty)
+	mutating func generate_findsSendableCapturesInWorkLinearInTheChain_whenMockedTypesEachMockingTheNextDouble() async throws {
+		// Ten, twenty and then forty mocked types in a chain, each mocking the next, the last above a lazy loop whose reader
+		// builds a type through a `SendableInstantiator`. Every mock root lays the loop out once, so the work over all mock
+		// roots grows with the chain's length, never with its square.
+		var totals = [Int]()
+		for chainLength in [10, 20, 40] {
+			try await totals.append(workCounts(of: Self.mockedChainAboveSendableLazyLoop(chainLength: chainLength), by: .findingSendableCaptures).reduce(0, +))
+		}
+		#expect(totals == [55, 105, 205])
+		#expect(totals[2] - totals[1] == 2 * (totals[1] - totals[0]))
 	}
 
 	@Test
@@ -218,19 +172,19 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 	mutating func generate_typesParametersInWorkLinearInTheScreens_whenScreensBeneathOneRootReadingLazyLeafDouble() async throws {
 		// Eight and then sixteen screens beneath one root that declares a lazily instantiated `leaf`, each opening three
 		// others: every fourth declares a lazy `leaf` of its own, every fourth after the second a value of it, and the rest
-		// receive it only if available, beside a reader of `service` renamed. Gathering the labels the layout reads as text
-		// visits each class once, and finding the lazy wrapper a variant's calls hold reads each call of the class once per
-		// pass that types it, so both grow with the screens, not with the paths that reach them: 29 and 53 classes and
-		// labels visited, 24 and 48 calls read.
+		// receive it only if available, beside a reader of `service` renamed. Finding what a `@Sendable` call captures
+		// reads each call site once for each label its function takes, and finding the lazy wrapper a variant's calls hold
+		// reads each call of the class once per pass that types it, so both grow with the screens, not with the paths that
+		// reach them.
 		var totals = [[Int]]()
 		for screenCount in [8, 16] {
 			let fixture = Self.screensReadingLazyLeaf(screenCount: screenCount)
 			try await totals.append([
-				workCounts(of: fixture, by: .collectingLabelsReadAsText).reduce(0, +),
+				workCounts(of: fixture, by: .findingSendableCaptures).reduce(0, +),
 				workCounts(of: fixture, by: .findingLazyWrapperPassed).reduce(0, +),
 			])
 		}
-		#expect(totals == [[29, 24], [53, 48]])
+		#expect(totals == [[12, 24], [24, 48]])
 	}
 
 	@Test
@@ -902,6 +856,65 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 			}
 			declarations += [1, 3, 7].map { "@Instantiated let screen\(($0 + screen) % screenCount)Builder: Instantiator<Screen\(($0 + screen) % screenCount)>" }
 			files.append(seamFixtureType(named: "Screen\(screen)", isFinalClass: true, declarations: declarations))
+		}
+		return files
+	}
+
+	/// `chainLength` types, each with `generateMock: true` and an `Instantiator` of the next, beneath a root; the last
+	/// builds a loop whose `Opener` declares a lazily instantiated `leaf`, whose `Reader` builds an `Inner` through a
+	/// `SendableInstantiator`, and whose `Inner` receives `leaf` only if available.
+	private static func mockedChainAboveSendableLazyLoop(chainLength: Int) -> [String] {
+		var files = [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(link0Builder: Instantiator<Link0>) { self.link0Builder = link0Builder }
+			    @Instantiated public let link0Builder: Instantiator<Link0>
+			}
+
+			@Instantiable
+			public final class Hub: Instantiable {
+			    public init(readerBuilder: Instantiator<Reader>) { self.readerBuilder = readerBuilder }
+			    @Instantiated public let readerBuilder: Instantiator<Reader>
+			}
+
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(openerBuilder: Instantiator<Opener>, innerBuilder: SendableInstantiator<Inner>) { self.openerBuilder = openerBuilder; self.innerBuilder = innerBuilder }
+			    @Instantiated public let openerBuilder: Instantiator<Opener>
+			    @Instantiated public let innerBuilder: SendableInstantiator<Inner>
+			}
+
+			@Instantiable
+			public final class Inner: Instantiable {
+			    public init(leaf: Leaf?) { self.leaf = leaf }
+			    @Received(onlyIfAvailable: true) public let leaf: Leaf?
+			}
+
+			@Instantiable
+			public final class Opener: Instantiable {
+			    public init(hub: Hub, leaf: LazilyInstantiated<Leaf>) { self.hub = hub; self.leaf = leaf }
+			    @Instantiated public let hub: Hub
+			    @Instantiated public let leaf: LazilyInstantiated<Leaf>
+			}
+
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+		]
+		for link in 0..<chainLength {
+			let next = link + 1 < chainLength ? "link\(link + 1)Builder: Instantiator<Link\(link + 1)>" : "hub: Hub"
+			let property = link + 1 < chainLength ? "@Instantiated public let link\(link + 1)Builder: Instantiator<Link\(link + 1)>" : "@Instantiated public let hub: Hub"
+			let assignment = link + 1 < chainLength ? "self.link\(link + 1)Builder = link\(link + 1)Builder" : "self.hub = hub"
+			files.append("""
+			@Instantiable(generateMock: true)
+			public final class Link\(link): Instantiable {
+			    public init(\(next)) { \(assignment) }
+			    \(property)
+			}
+			""")
 		}
 		return files
 	}
