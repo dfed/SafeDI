@@ -3724,6 +3724,7 @@ struct NodeRecords: Sendable {
 				var bindsMemberTheRootBindsNowhere = false
 				if variant != world.rootVariant, mockReceivedFunctionPlaces[world.declaration(of: callee)] == nil, case var .built(built) = record, built.declaresOnlyItsFunction {
 					built.declaresOnlyItsFunction = false
+					built.node = PlanNode()
 					record = .built(built)
 					bindsMemberTheRootBindsNowhere = true
 				}
