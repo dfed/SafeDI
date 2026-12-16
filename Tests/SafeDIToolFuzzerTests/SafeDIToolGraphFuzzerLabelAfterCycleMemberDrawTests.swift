@@ -78,12 +78,13 @@ struct SafeDIToolGraphFuzzerLabelAfterCycleMemberDrawTests {
 		}
 	}
 
-	/// A renamed read beside a lazily declared `t3` in a graph that holds the loop is refused with the fix and without it,
-	/// so the draw leaves it out (a cell not drawn).
+	/// Each read of a lazily declared `t3` in a graph that holds the loop, the renamed reads included: with the fix reverted
+	/// a renamed read beside the plain one is read as wrongly as the plain one is.
 	@Test
-	func draw_drawsNoRenamedReadBesideALazyLabel_whenTheGraphHoldsTheLoop() {
-		for draw in (UInt64(0)..<1_000).map(GraphFuzzerLabelAfterCycleMemberDraw.draw(seed:)) where draw.holdsLoop && draw.labelDeclaredLazily {
-			#expect(draw.read == .onlyIfAvailable, "Seed \(draw.seed)")
+	func draw_drawsEachReadOfALazyLabel_whenTheGraphHoldsTheLoop() {
+		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerLabelAfterCycleMemberDraw.draw(seed:))
+		for read in GraphFuzzerLabelAfterCycleMemberDraw.Read.allCases {
+			#expect(draws.contains { $0.read == read && $0.holdsLoop && $0.labelDeclaredLazily }, "read \(read)")
 		}
 	}
 
@@ -139,11 +140,12 @@ struct SafeDIToolGraphFuzzerLabelAfterCycleMemberDrawTests {
 		try await GraphFuzzerTemplateOracle.outcomes(of: (UInt64(0)..<floorSeedCount).map { graph(of: GraphFuzzerLabelAfterCycleMemberDraw.draw(seed: $0)) })
 	}
 
-	/// With row 146's fix reverted (`NodeRecords.swift` as the fix's base, a09f820f0, has it), every `T1` built in its cycle
+	/// With row 146's fix reverted (every file it changes as its base, 9a3319d63, has it), every `T1` built in its cycle
 	/// function reads `nil` (`T1(..., t3: nil, ...)`) where 2.4.5 reads `Root`'s `t3`, the function's parameter: each of
 	/// these seeds fails as `readsOtherValues` (`Root t2Builder t3: reads String "nil" where the draw reads node0.t3`), as
-	/// do 20 of the floor's 60 seeds (4 to 8, 11, 13, 15, 16, 20, 21, 23, 24, 28, 29, 34, 38, 45, 51 and 58), exactly
-	/// the floor's seeds of the fix's shape. With the fix, each reads `t3`.
+	/// do 16 of the floor's 60 seeds (4 to 8, 11, 13, 15, 16, 20, 21, 24, 34, 45, 51 and 58), exactly the floor's seeds of
+	/// the fix's shape. Seeds 7 and 8 hold a renamed read beside the plain one, with a lazy `t3` and the loop. With the fix,
+	/// each reads `t3`.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_forTheSeedsThatReFindTheFix() async throws {
