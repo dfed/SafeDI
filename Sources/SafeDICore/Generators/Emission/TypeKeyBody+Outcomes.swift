@@ -410,8 +410,7 @@ extension TypeKeyLayout {
 							// A mock's rename of its own class's parameter reads the type its calls' declarations share, or its cycle
 							// parameter's, as the mock's path key binds it. A deliberate gap beside production and seams, where the class
 							// takes the wrapper and the rename reads its instance: taking the wrapper here refuses mocks 2.4.5 and the line
-							// generate, since a mock's path key binds the rename from the declaration's own type. The other gap of a
-							// mock's layout is the required read of an optional wrapper's instance (`spelledArgumentValues`).
+							// generate, since a mock's path key binds the rename from the declaration's own type.
 							if let cycleParameter = bodies[member].cycleParameters.first(where: { $0.label == label }) {
 								cycleParameterTypesReadAsText[owner][label] = cycleParameter.typeDescription
 							} else if !bodies[member].cycleParameterLabels.contains(label) {
@@ -651,9 +650,9 @@ extension TypeKeyLayout {
 				// cycle member's function that takes the instance optionally calls a member beneath a declaration of the
 				// wrapper: the function takes the optional wrapper, which a call holding the instance passes mapped into the
 				// wrapper (`spelledArgument(_:passing:to:)`), so that the call holding the wrapper reads no instance ("Eager
-				// instances at a lazy cycle's calls" in `cycle-generation.md`). Where a rename or a text place of the layout
-				// reads the label, or calls hold both lazy wrappers of it, the function takes the optional instance, which a
-				// call holding the wrapper passes as its `instance`, as the path key types it.
+				// instances at a lazy cycle's calls" in `cycle-generation.md`). Where calls hold both lazy wrappers of the
+				// label, or a `@Sendable` call captures it, the function takes the optional instance, which a call holding the
+				// wrapper passes as its `instance`.
 				return takesOptionalWrapper ? .optional(wrapper) : .optional(instanceType)
 			}
 			guard instances.allSatisfy({ !$0.isOptional && $0 == instanceType }) else { return nil }
