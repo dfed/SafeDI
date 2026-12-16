@@ -33,9 +33,10 @@ import Testing
 /// one of the seven wrappers (`Wrapper`, the template's): by value, the two instantiators, the two erased ones and the two
 /// lazy wrappers, `Sendable` ones in a graph whose types are all `Sendable` (`isSendable`) and, now and then, `Sendable`
 /// instantiators between types that are not `Sendable`, whose `@Sendable` closures a loop's lazy wrapper must not be
-/// captured in. Every cycle is closed by an instantiator: the tool rejects a cycle of values and lazy wrappers ("A lazily instantiated dependency is created
-/// once, so it cannot break a dependency cycle"). Each type declares its properties in the drawn order or in reverse; `Leaf` lives in
-/// the feature module, or the cycle with it, or both in the app module (`Placement`); a `Hub` of the feature module is
+/// captured in. Every cycle is closed by an instantiator: the tool rejects a cycle of values and lazy wrappers ("A lazily
+/// instantiated dependency is created once, so it cannot break a dependency cycle"). Each type declares its properties in
+/// the drawn order or in reverse; `Leaf` lives in the feature module, or the cycle with it, or both in the app module
+/// (`Placement`); a `Hub` of the feature module is
 /// now and then a seam (`hubIsSeam`), whose `Reader` now and then holds `Opener`, declared in the app module, as a hole
 /// each call of the seam fills (`openerFillsAHole`); `Root` now and then generates a mock; and every type's name starts
 /// with `S<seed>_` (`typePrefix`), so that the comparator compiles many seeds' graphs into one batch.
@@ -93,6 +94,12 @@ import Testing
 ///   cannot store a value that is not `Sendable` (a Swift error, not a SafeDI input), and every type on a cycle stores
 ///   the next. So `OtherOpener`, which holds the lazy wrapper beside `Opener`'s `Sendable` one, is drawn only in graphs
 ///   that are not `Sendable`.
+/// - `Root`'s hold of `Hub` as a `Sendable` wrapper in a graph whose types are not `Sendable`: its closure holds no lazy
+///   wrapper of `leaf`, only `Root`'s own value or `nil`, and it makes `Hub`'s function `@Sendable`, as the `Sendable`
+///   instantiator of `Hub` on `Opener` does, which is drawn.
+/// - `OtherOpener`'s two edges (`Reader` to `OtherOpener`, `OtherOpener` to `Hub`) as `Sendable` instantiators in such a
+///   graph: `Opener`'s two edges are drawn so with each of the two lazy wrappers, and `OtherOpener` differs from `Opener`
+///   only in which of them it declares.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerLazyReceiveOnCycleOracle`).

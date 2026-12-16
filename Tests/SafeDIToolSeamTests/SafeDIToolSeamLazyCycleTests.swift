@@ -4678,7 +4678,8 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		// `Reader`'s function takes the optional wrapper, and `Inner`'s required read has no value to pass: the seam's own
 		// root is refused, where the line before this change passed the wrapper to `Inner`, which does not compile
 		// (Swift 6.2: "cannot convert value of type 'LazilyInstantiated<Leaf>' to expected argument type 'Leaf'").
-		// Releases 2.4.5 and 2.4.6 generate this graph; it is fixed in its own row.
+		// Releases 2.4.5 and 2.4.6 generate this graph; it is fixed in its own row. The refusal is pinned to show that the
+		// root gets this error and not code that does not compile, not to keep it: that fix replaces this expectation.
 		let modules = [
 			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["App.swift": """
 			import SafeDI
@@ -4741,8 +4742,17 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			}
 			"""]),
 		]
-		let messages = await Self.errorMessages(generating: modules, filesToDelete: &filesToDelete)
-		#expect(messages == ["SafeDI cannot yet generate code for `Root`: seam own root tree (not laid out). Please file an issue with this graph."])
+		var messages = [String]()
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: "/").last ?? String(line)
+			}
+		}
+		#expect(messages == ["App.swift:3:1: error: SafeDI cannot yet generate code for `Root`: seam own root tree (not laid out). Please file an issue with this graph."])
 	}
 
 	// MARK: Private
