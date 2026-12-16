@@ -1145,23 +1145,14 @@ final class FrozenCycleDeclarations: Sendable {
 
 	/// The declarations `record` makes that build a record, each with that record's position.
 	private static func declarations(madeBy record: ScopeRecord) -> [(record: Int, property: Property)] {
-		let built = record.propertiesToGenerate.compactMap { propertyToGenerate -> (record: Int, property: Property)? in
-			switch propertyToGenerate {
-			case let .instantiated(property, id, _, _):
-				(Int(id.index), property)
-			case .aliased, .hole:
-				nil
-			}
+		var declarations = [(record: Int, property: Property)]()
+		for case let .instantiated(property, id, _, _) in record.propertiesToGenerate {
+			declarations.append((Int(id.index), property))
 		}
-		let filled = record.holeArguments.compactMap { holeArgument -> (record: Int, property: Property)? in
-			switch holeArgument {
-			case let .fill(hole, id, _):
-				(Int(id.index), hole.property)
-			case .passUp:
-				nil
-			}
+		for case let .fill(hole, id, _) in record.holeArguments {
+			declarations.append((Int(id.index), hole.property))
 		}
-		return built + filled
+		return declarations
 	}
 
 	/// The strongly connected component of each record, by its position. Empty where nothing asks.

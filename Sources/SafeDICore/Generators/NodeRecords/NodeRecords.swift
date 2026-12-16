@@ -4213,8 +4213,8 @@ struct NodeRecords: Sendable {
 				// available that the function takes (`twoWaysParameters(of:)`), in the form it receives: each call passes the
 				// value it sees, `nil` where it sees none, where the facts' answers of the member's own calls alone would pass
 				// `nil` at every call (a `T1` the root builds before its `t3`, built again beneath a `T4` the root's later
-				// `t2Builder` makes, which 2.4.5 builds reading that `t3`). A label a member of the same cycle is declared as, in that form, is
-				// still being built at a call made beneath that member, which passes `nil`, and the layout resolves no one
+				// `t2Builder` makes, which 2.4.5 builds reading that `t3`). A label a member of the same cycle is declared as, in
+				// that form, is still being built at a call made beneath that member, which passes `nil`, and the layout resolves no one
 				// parameter for it: the member keeps the facts' answer, `nil`, also where a call from outside that mate would see
 				// a value. A mock's cycles keep their per-call answers (`labelsAnsweredApartPerCall(of:)`).
 				labelsReadFromParameters: formsReceivedOnlyIfAvailable.isEmpty ? [] : labelsNoMateIsDeclaredAs(labelsReadInTheirForm(from: productionCycleMemberParameters ?? [], forms: formsReceivedOnlyIfAvailable), forms: formsReceivedOnlyIfAvailable, inCycleOf: declaration),
