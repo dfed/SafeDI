@@ -2573,11 +2573,12 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	mutating func generate_solvesTheCycleFunctionsOfARootOnce_whenTwinsPartitionTheCycleApartBeneathLayersOfScreens() async throws {
 		// Each screen of a layer instantiates both screens of the next and holds an `Instantiator` of the first screen of the
 		// layer above, and each last-layer screen instantiates `TwinFirst`, whose `LazilyInstantiated<Model>` and
-		// `TwinSecond`'s `Model` partition the cycle's variants apart; `Model` receives the root's `tag`. The root's labels
+		// `TwinSecond`'s `Model` partition the cycle's variants apart; `Model` receives `tag`, which the root and `TwinSecond`
+		// declare. The root's labels
 		// and its records read the parameters of the cycle's functions, which are solved once for both: solved again for
 		// the records, every count doubled. Each function's body is walked once, not once per pass of the solve.
-		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: true)
-		#expect(work == [2: 45, 3: 345, 4: 2_489])
+		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: true, cycleDeclaresTag: true)
+		#expect(work == [2: 52, 3: 388, 4: 2_732])
 	}
 
 	@Test
@@ -2597,20 +2598,29 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		// as a `LazilyInstantiated<Tag>?`: beside `Model`'s `Tag`, a form one parameter may not pass, so the root solves the
 		// cycle's functions for its labels and the records read what it solved. Solved again for the records, every count
 		// doubled. Each function's body is walked once, not once per pass of the solve.
-		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: true, rootBuildsBystander: true)
-		#expect(work == [2: 46, 3: 346, 4: 2_490])
+		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: true, cycleDeclaresTag: true, rootBuildsBystander: true)
+		#expect(work == [2: 53, 3: 389, 4: 2_733])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_walksNoCycleFunctionBody_whenTwinsReceiveLabelOnlyRootDeclares() async throws {
+		// `Model` receives `tag`, which nothing between a function of the cycle and a call that closes on it declares, so no
+		// function takes it as a parameter: each body captures the root's. Walked, the bodies counted 45, 345 and 2,489.
+		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: true)
+		#expect(work == [:])
 	}
 
 	/// The work of `walkingCycleFunctionBodies` in a run over `screensOverTwinCycle(layerCount:modelReceivesTag:)` for each
 	/// of `layerCounts`.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func cycleFunctionBodyWork(layerCounts: [Int], modelReceivesTag: Bool, rootBuildsBystander: Bool = false) async throws -> [Int: Int] {
+	private mutating func cycleFunctionBodyWork(layerCounts: [Int], modelReceivesTag: Bool, cycleDeclaresTag: Bool = false, rootBuildsBystander: Bool = false) async throws -> [Int: Int] {
 		var work = [Int: Int]()
 		for layerCount in layerCounts {
 			let workTotals = GenerationWorkTotals()
 			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolTest(
-					swiftFileContent: [Self.screensOverTwinCycle(layerCount: layerCount, modelReceivesTag: modelReceivesTag, rootBuildsBystander: rootBuildsBystander)],
+					swiftFileContent: [Self.screensOverTwinCycle(layerCount: layerCount, modelReceivesTag: modelReceivesTag, cycleDeclaresTag: cycleDeclaresTag, rootBuildsBystander: rootBuildsBystander)],
 					buildSwiftOutputDirectory: true,
 					filesToDelete: &filesToDelete,
 					// Only the counted work is checked.
@@ -3159,9 +3169,10 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	/// `layerCount` layers of two screens over a cycle whose member `Model` is declared twice, lazily by `TwinFirst` and by
 	/// value by `TwinSecond`, as the growth check's `LST` row lays them out; where `modelReceivesTag`, the root declares a
-	/// `tag` that `Model` receives; where `rootBuildsBystander`, the root also builds `Bystander`, outside the cycle, which
+	/// `tag` that `Model` receives; where `cycleDeclaresTag`, `TwinSecond`, whose `Model` closes the cycle, declares it
+	/// again; where `rootBuildsBystander`, the root also builds `Bystander`, outside the cycle, which
 	/// receives `tag` only if available as a `LazilyInstantiated<Tag>?`.
-	private static func screensOverTwinCycle(layerCount: Int, modelReceivesTag: Bool, rootBuildsBystander: Bool = false) -> String {
+	private static func screensOverTwinCycle(layerCount: Int, modelReceivesTag: Bool, cycleDeclaresTag: Bool = false, rootBuildsBystander: Bool = false) -> String {
 		var source = """
 		@Instantiable public final class Tag: Instantiable {
 		    public init() {}
@@ -3172,12 +3183,8 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		    public init(model: LazilyInstantiated<Model>) { self.model = model }
 		}
 
-		@Instantiable public final class TwinSecond: Instantiable {
-		    @Instantiated let model: Model
-		    public init(model: Model) { self.model = model }
-		}
-
 		"""
+		source += screen(attribute: "@Instantiable", named: "TwinSecond", properties: [("model", "Model")] + (cycleDeclaresTag ? [("tag", "Tag")] : []))
 		source += screen(attribute: "@Instantiable", named: "Model", properties: [("secondBuilder", "Instantiator<TwinSecond>")], received: modelReceivesTag ? [("tag", "Tag")] : [])
 		for layer in 0..<layerCount {
 			for position in 0..<2 {
@@ -4462,4 +4469,181 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		])
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
+
+	// MARK: One protocol spelled with and without any around a loop
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesLabelLoopRedeclares_whenTypesOutsideLoopSpellItsProtocolWithAny() async throws {
+		// `LiveDocument` and `Page` build each other, and `Page` declares `tag` again, which `LiveDocument` receives, so the
+		// function each builds it in takes `tag`: the ones for `Reader` and `Shelf`, which spell the protocol with `any`, and
+		// the one for `Editor`, which spells it as the loop does. `theme` is bound lazily for the first two alone.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [Self.loopOfProtocolSpelledTwoWays],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.dependencyTreeFiles == [
+			"Tag+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        let tag = Tag()
+			        func __safeDI_theme() -> Theme {
+			            Theme()
+			        }
+			        func __safeDI_document(tag: Tag, theme: LazilyInstantiated<Theme>) -> LiveDocument {
+			            let pageBuilder = Instantiator<Page> {
+			                __safeDI_pageBuilder(theme: theme)
+			            }
+			            return LiveDocument(tag: tag, theme: theme.instance, pageBuilder: pageBuilder)
+			        }
+			        func __safeDI_pageBuilder(theme: LazilyInstantiated<Theme>) -> Page {
+			            let tag = Tag()
+			            let document: Document = __safeDI_document(tag: tag, theme: theme)
+			            return Page(tag: tag, document: document)
+			        }
+			        func __safeDI_reader() -> Reader {
+			            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
+			            let document: any Document = __safeDI_document(tag: tag, theme: theme)
+			            return Reader(theme: theme, document: document)
+			        }
+			        let reader: Reader = __safeDI_reader()
+			        func __safeDI_shelf() -> Shelf {
+			            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
+			            let document = LazilyInstantiated<any Document> {
+			                __safeDI_document(tag: tag, theme: theme)
+			            }
+			            return Shelf(theme: theme, document: document)
+			        }
+			        let shelf: Shelf = __safeDI_shelf()
+			        func __safeDI_document_(tag: Tag, theme: Theme) -> LiveDocument {
+			            let pageBuilder = Instantiator<Page> {
+			                __safeDI_pageBuilder_(theme: theme)
+			            }
+			            return LiveDocument(tag: tag, theme: theme, pageBuilder: pageBuilder)
+			        }
+			        func __safeDI_pageBuilder_(theme: Theme) -> Page {
+			            let tag = Tag()
+			            let document: Document = __safeDI_document_(tag: tag, theme: theme)
+			            return Page(tag: tag, document: document)
+			        }
+			        func __safeDI_editor() -> Editor {
+			            let theme = Theme()
+			            let document: Document = __safeDI_document_(tag: tag, theme: theme)
+			            return Editor(theme: theme, document: document)
+			        }
+			        let editor: Editor = __safeDI_editor()
+			        self.init(tag: tag, reader: reader, shelf: shelf, editor: editor)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_walksLoopFunctionsBeneathEachSpelling_whenTypesOutsideLoopSpellItsProtocolWithAny() async throws {
+		// The two declarations that spell the protocol with `any` are twins, a cycle group apart from the loop, whose own
+		// declaration has the same cycle identity. Told apart by identity alone, not by group, the loop's own function was
+		// taken for one no call closes on, and the count was 20.
+		let workTotals = GenerationWorkTotals()
+		try await GenerationWork.$observer.withValue(workTotals.observer) {
+			_ = try await executeSafeDIToolTest(
+				swiftFileContent: [Self.loopOfProtocolSpelledTwoWays],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				// Only the counted work is checked.
+				skipCompileVerification: true,
+			)
+		}
+		#expect(workTotals.recorded.filter { $0.step == .walkingCycleFunctionBodies }.map(\.elementCount).reduce(0, +) == 26)
+	}
+
+	/// A loop of `LiveDocument` and `Page` through `document: Document`, which `Editor` also holds, beside `Reader` and
+	/// `Shelf`, which hold `document` as `any Document`, as a value and lazily.
+	private static let loopOfProtocolSpelledTwoWays = """
+	public protocol Document {}
+
+	@Instantiable
+	public struct Tag: Instantiable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Reader: Instantiable {
+	    public init(theme: LazilyInstantiated<Theme>, document: any Document) {
+	        self.theme = theme
+	        self.document = document
+	    }
+
+	    @Instantiated let theme: LazilyInstantiated<Theme>
+	    @Instantiated let document: any Document
+	}
+
+	@Instantiable
+	public final class Shelf: Instantiable {
+	    public init(theme: LazilyInstantiated<Theme>, document: LazilyInstantiated<any Document>) {
+	        self.theme = theme
+	        self.document = document
+	    }
+
+	    @Instantiated let theme: LazilyInstantiated<Theme>
+	    @Instantiated let document: LazilyInstantiated<any Document>
+	}
+
+	@Instantiable
+	public final class Editor: Instantiable {
+	    public init(theme: Theme, document: Document) {
+	        self.theme = theme
+	        self.document = document
+	    }
+
+	    @Instantiated let theme: Theme
+	    @Instantiated let document: Document
+	}
+
+	@Instantiable
+	public struct Theme: Instantiable {
+	    public init() {}
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Document.self])
+	public final class LiveDocument: Instantiable, Document {
+	    public init(tag: Tag, theme: Theme, pageBuilder: Instantiator<Page>) {
+	        self.tag = tag
+	        self.theme = theme
+	        self.pageBuilder = pageBuilder
+	    }
+
+	    @Received let tag: Tag
+	    @Received let theme: Theme
+	    @Instantiated let pageBuilder: Instantiator<Page>
+	}
+
+	@Instantiable
+	public final class Page: Instantiable {
+	    public init(tag: Tag, document: Document) {
+	        self.tag = tag
+	        self.document = document
+	    }
+
+	    @Instantiated let tag: Tag
+	    @Instantiated let document: Document
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(tag: Tag, reader: Reader, shelf: Shelf, editor: Editor) {
+	        self.tag = tag
+	        self.reader = reader
+	        self.shelf = shelf
+	        self.editor = editor
+	    }
+
+	    @Instantiated let tag: Tag
+	    @Instantiated let reader: Reader
+	    @Instantiated let shelf: Shelf
+	    @Instantiated let editor: Editor
+	}
+	"""
 }

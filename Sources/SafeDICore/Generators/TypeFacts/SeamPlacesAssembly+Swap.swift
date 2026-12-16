@@ -94,8 +94,9 @@ struct SeamAssembledPlaces {
 
 extension SeamPlacesDrafts {
 	/// The graph assembled from the drafts.
-	func assembledPlaces(parameters: [SeamSignature.Parameter], access: SeamPlacesFieldAccess) -> SeamAssembledPlaces {
-		let assembly = assembledLevels(parameters: parameters, access: access, solvesCycleFunctionParameters: true)
+	/// - Parameter solvedCycleParameters: The cycle parameters of the drafts' world, where the caller solved them already.
+	func assembledPlaces(parameters: [SeamSignature.Parameter], access: SeamPlacesFieldAccess, cycleParameters solvedCycleParameters: SeamPlacesCycleParameters? = nil) -> SeamAssembledPlaces {
+		let assembly = assembledLevels(parameters: parameters, access: access, cycleParameters: solvedCycleParameters ?? SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: true))
 		let caseAssembly = assembly.cases(of: self, access: access)
 		var fold = SeamPlacesCaseAssembly.PlacesInTreeFold(drafts: self, cases: caseAssembly)
 		// Each child's places in its tree, the union over the levels that share its list.

@@ -89,6 +89,15 @@ extension DependencyTreeGenerator {
 		/// A public mock's place graph, and each own place's case in it, which its plan stores beside `holes`.
 		var places = SeamSignature.Places(levels: [], cases: [])
 		var caseIndexBySite = [SeamSignature.Hole.Site: Int]()
+		/// The plain and the `@Sendable` label of each hole type the builders are named after, where every tier takes them
+		/// under the widest tier's; `nil` where a narrower tier relabels one.
+		var labelsEveryTierTakes: Set<String>?
+
+		/// Whether parameters labeled `labels`, of any access, would leave every name of these builders as it is: none equals
+		/// a label a builder starts from, so no tier that takes them relabels a builder.
+		func keepNames(besideParametersLabeled labels: [String]) -> Bool {
+			labelsEveryTierTakes?.isDisjoint(with: labels) ?? false
+		}
 	}
 
 	/// What the scope types a seam or a public mock declares for its builders are named by, and how its builders spell them.
@@ -267,6 +276,17 @@ extension DependencyTreeGenerator {
 				labels[names.tier] = label(of: holeType, isSendable: isSendable, in: names)
 			}
 			return labels
+		}
+
+		var labelsEveryTierTakes: Set<String>? = []
+		for holeType in holeTypes {
+			for isSendable in [false, true] {
+				if narrowerTierLabels(of: holeType, isSendable: isSendable).isEmpty {
+					labelsEveryTierTakes?.insert(label(of: holeType, isSendable: isSendable))
+				} else {
+					labelsEveryTierTakes = nil
+				}
+			}
 		}
 
 		// The names the initializer's body declares for its builders, in a fixed order. Every other name of the tree is
@@ -555,7 +575,7 @@ extension DependencyTreeGenerator {
 				keysToVisit.append(contentsOf: innerKeys.reversed())
 			}
 		}
-		return ShapedBuilders(holes: orderedHoles, builders: builders, scopeEnums: scopeEnums, builderBySite: builderBySite, holesWithBuilders: holesWithBuilders, callRoutes: callRoutes, routeMembersBySite: routeMembersBySite)
+		return ShapedBuilders(holes: orderedHoles, builders: builders, scopeEnums: scopeEnums, builderBySite: builderBySite, holesWithBuilders: holesWithBuilders, callRoutes: callRoutes, routeMembersBySite: routeMembersBySite, labelsEveryTierTakes: labelsEveryTierTakes)
 	}
 
 	/// A call whose fill leads to a place, the builder filled, and the type of the scope value it hands: what one inner scope's
