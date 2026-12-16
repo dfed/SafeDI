@@ -3488,16 +3488,10 @@ struct NodeRecords: Sendable {
 			}
 			return argument
 		}
-		// A production world with no hole and no fill passes `nil` at each call that answers a read only if available `nil`
-		// where another call of the callee's one function answers it otherwise (`labelsPassedNil(byCallOf:from:atEdge:in:)`). A
-		// world with one writes the places beneath it from its sites' code, which passes `nil` itself.
-		let passesNilPerCall = !world.isMockWorld && !(0..<Int32(world.declarationCount)).contains { declaration in
-			world.kind(of: declaration) == .hole || world.edgeFacts(from: declaration).contains(where: \.isFill)
-		}
 		// For each type built alike, inside a `@Sendable` function or not, whose variants one function may serve, the labels
-		// some variant's calls answer otherwise than `nil` (`labelsPassedNil(byCallOf:from:atEdge:in:labelsAnsweredByVariantsBuiltAlike:)`):
-		// folded once, linear in the reads of the world's variants, and only for a world with a call that hands on a `nil` or a
-		// cycle member that may read such a label from its function's parameter (`labelsAnsweredByACall(_:ofTypeBuiltBy:)`).
+		// some variant's calls answer otherwise than `nil`: folded once, linear in the reads of the world's variants, and only
+		// for a world with a cycle member that may read such a label from its function's parameter
+		// (`labelsAnsweredByACall(_:ofTypeBuiltBy:)`).
 		// A copy's `@Sendable` mark is this world's own (`NodeRecordWholeWorldFacts.sendableMarkOfOwnCalls(_:)`), never the
 		// mark joined over every mock world, which a row decided while the set of worlds grows must not read.
 		func builtAlike(_ variant: VariantID) -> BuiltAlike? {
@@ -3609,6 +3603,34 @@ struct NodeRecords: Sendable {
 				firstEdgesOfCallees = edges
 				return edges[callee]
 			}
+			// The labels `variant`'s call of `callee` answers `nil`, in production, for a read of the label in the form it takes
+			// (`labelsAnsweredNil(byCallOf:from:atEdge:in:)`): outright, or by handing on what every call of `variant` answers
+			// `nil`, unless `variant`'s own function takes the label, whose parameter the call then reads.
+			func labelsAnsweredNil(byCallOf callee: VariantID) -> Set<String> {
+				guard let edge = firstEdge(of: callee) else { return [] }
+				let labels = Self.labelsAnsweredNil(byCallOf: callee, from: variant, atEdge: edge, in: world)
+				guard !labels.handedOn.isEmpty else { return labels.outright }
+				let taken = Set((isBuiltTwoWays ? twoWaysParameters(of: variant) : cycleParameters(of: variant)).map(\.property.label))
+				return labels.outright.union(labels.handedOn.subtracting(taken))
+			}
+			// `arguments` of a call that calls a cycle's function, each passed `nil` where the call answers its label `nil`. A
+			// call that closes the cycle is no edge of the world, and keeps what its nearest declarations answer
+			// (`argumentPassingNilWhereNothingIsAvailable`), which asks the form too.
+			func passingNilWhereAnswered(_ arguments: [PlaceRead], byCallOf callee: VariantID) -> [PlaceRead] {
+				guard !world.isMockWorld, arguments.contains(where: { $0.source != .nil && $0.property.typeDescription.isOptional }) else { return arguments }
+				let labels = labelsAnsweredNil(byCallOf: callee)
+				return arguments.map { argument in
+					argument.property.typeDescription.isOptional && labels.contains(argument.label)
+						? PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
+						: argument
+				}
+			}
+			func calledVariant(of entry: BodyEntry) -> VariantID {
+				switch entry {
+				case let .place(placed): placed
+				case let .closer(closingOn: closedOn, building: _): closedOn
+				}
+			}
 			// Each kind of entry is placed by a function of its own, so that the stack beneath a place holds no other kind's
 			// values.
 			func placeCallIntoCycle(_ entry: BodyEntry, at entryIndex: Int, callingVariant index: Int) throws {
@@ -3642,7 +3664,7 @@ struct NodeRecords: Sendable {
 				var record = try Self.callPlaceRecord(
 					callingVariant: index,
 					of: builtDeclaration,
-					cycleArguments: Self.cycleArguments(of: twoWaysParameters(of: callee), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 }.map { argument in call.map { argumentPassingNilWhereNothingIsAvailable(argument, at: $0, inBodyOf: variant, parameters: twoWaysParameters(of:)) } ?? argument },
+					cycleArguments: passingNilWhereAnswered(Self.cycleArguments(of: twoWaysParameters(of: callee), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 }.map { argument in call.map { argumentPassingNilWhereNothingIsAvailable(argument, at: $0, inBodyOf: variant, parameters: twoWaysParameters(of:)) } ?? argument }, byCallOf: calledVariant(of: entry)),
 					from: variant,
 					in: world,
 					enteredSlots: enteredSlots,
@@ -3708,7 +3730,7 @@ struct NodeRecords: Sendable {
 			func placeCloser(closingOn callee: VariantID, building builtDeclaration: DeclarationID, at entryIndex: Int) throws {
 				let closedOnDeclaration = world.declaration(of: callee)
 				let functionName = functionNames?.closedOnFunctionName(of: callee, inBodyOf: variant)
-				let arguments = cycleArguments(of: callee, holding: instancePropertiesInBody(of: variant), at: .closer(inBodyOf: variant, entry: entryIndex), inBodyOf: variant) + structsReadOnPath[Int(callee)].map(Self.structRead)
+				let arguments = passingNilWhereAnswered(cycleArguments(of: callee, holding: instancePropertiesInBody(of: variant), at: .closer(inBodyOf: variant, entry: entryIndex), inBodyOf: variant), byCallOf: callee) + structsReadOnPath[Int(callee)].map(Self.structRead)
 				var closer = try Self.closingRecord(
 					closingOn: closedOnDeclaration,
 					building: builtDeclaration,
@@ -3819,21 +3841,12 @@ struct NodeRecords: Sendable {
 				// call does whichever of them the mock's place is made from (`mockPlace`).
 				var labelsPassedNil: Set<String> = if variant == world.rootVariant, let names = mockNamesReadApart.namesPassedNilByRootCall[callee] {
 					names
-				} else if passesNilPerCall {
-					Self.labelsPassedNil(byCallOf: callee, from: variant, atEdge: firstEdge(of: callee), in: world) { variant in
-						builtAlike(variant).map { labelsAnsweredByVariantsBuiltAlike()[$0] ?? [] }
-					}
+				} else if !world.isMockWorld {
+					labelsAnsweredNil(byCallOf: callee)
 				} else {
 					[]
 				}
-				// In production, a label the callee's function takes for the twins a call closes on it from, which every call
-				// of its own place answers `nil`, is passed `nil` where this call answers it `nil`. A mock's world answers
-				// each call apart (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`), and its look-up finds no declaration a
-				// scope being built hides, but for the mock root's binding, which its facts fold no parameter for: the mock
-				// takes those labels from its calls' answers (`labelsCallsAnswerApart(of:)`), production from its facts.
-				if passesNilPerCall {
-					labelsPassedNil.formUnion(Self.labelsPassedNil(byCallOf: callee, from: variant, atEdge: firstEdge(of: callee), in: world, amongLabelsTakenForTwins: twinsLabelsTakenBetween(of: callee), labelsCallerTakes: twinsLabelsTakenBetween(of: variant)))
-				} else if world.isMockWorld, case let labelsAnsweredApart = twinsLabelsAnsweredApartBetween(of: callee), !labelsAnsweredApart.isEmpty {
+				if world.isMockWorld, case let labelsAnsweredApart = twinsLabelsAnsweredApartBetween(of: callee), !labelsAnsweredApart.isEmpty {
 					// A mock's twin rule passes `nil` only for the labels its twins' calls answer apart
 					// (`twinsLabelsAnsweredApartBetween(of:)`), which the mock root's binding would otherwise answer by name where
 					// a scope being built hides it. Every other label a mock's twin takes reads its look-up, as before. The rule is
@@ -5101,11 +5114,6 @@ extension NodeRecords {
 }
 
 extension NodeRecords {
-	/// The labels of the reads only if available of `callee` that `variant`'s call of it answers `nil` (`TypeFactsCallAnswers`)
-	/// while another call of `callee`, or of another variant of its type built alike, whose one function serves both, answers
-	/// them otherwise, and the label of the property the call binds where the call
-	/// answers it `nil`: the call is made while that property is being built, which hides every other declaration of its
-	/// label from what the call builds, and the type's one function may serve another variant of it whose calls see one.
 	/// A type built inside a `@Sendable` function or outside one: one function may serve the variants of one such.
 	struct BuiltAlike: Hashable {
 		let builtType: TypeID
@@ -5122,34 +5130,37 @@ extension NodeRecords {
 		return firstEdgeOfCallee
 	}
 
-	static func labelsPassedNil(byCallOf callee: VariantID, from variant: VariantID, atEdge edgeIndex: Int?, in world: some TypeFactsWorld & NodeRecordVariantFacts, labelsAnsweredByVariantsBuiltAlike: (VariantID) -> Set<WorldLabelID>?) -> Set<String> {
-		guard let edgeIndex else { return [] }
+	/// The labels `callee` reads only if available, and in no other way, whose every read `variant`'s call answers `nil`:
+	/// `outright`, or by handing on to `callee` a read every call of `variant` answers `nil`. The answer is the facts' own
+	/// (`TypeFactsCallAnswers`), asked per read, so per label, type and form: a declaration of the label in a form the read
+	/// does not take answers it `nil`. The label alone names the result because it names the parameter, one per label. The
+	/// label the call binds is still being built, so a read of the built property itself is no value for it.
+	static func labelsAnsweredNil(byCallOf callee: VariantID, from variant: VariantID, atEdge edgeIndex: Int, in world: some TypeFactsWorld & NodeRecordVariantFacts) -> (outright: Set<String>, handedOn: Set<String>) {
 		let boundLabel = world.property(of: world.declaration(of: callee))?.label
-		var labels = Set<String>()
-		// A call that hands on what `variant` reads at a position answers `nil` where every call of `variant` answers it `nil`
-		// and no other variant of the same type built alike (`sendableMarkOfOwnCalls(_:)`), which shares its function,
-		// answers it otherwise: `variant`'s function then takes no parameter of the label, whose name there would read
-		// another declaration.
-		func answersNil(_ answer: TypeFactsCallAnswer) -> Bool {
-			guard case let .callersOwn(position: ownPosition) = answer else { return answer == .nilValue }
-			guard world.callAnswers(of: variant, at: Int(ownPosition)) == .nilValue else { return false }
-			let declaration = world.declaration(of: variant)
-			let reads = world.reads(of: declaration)
-			let label = world.read(reads[reads.startIndex + Int(ownPosition)]).label
-			// A world without its own `@Sendable` marks names no copies built alike, and hands on what it hands on.
-			guard let answered = labelsAnsweredByVariantsBuiltAlike(variant) else { return false }
-			return !answered.contains(label)
-		}
-		for (position, read) in world.reads(of: world.declaration(of: callee)).enumerated() where answersNil(world.callAnswer(ofCall: edgeIndex, of: variant, at: position)) && world.callAnswers(of: callee, at: position).contains(.nilValue) {
+		let reads = world.reads(of: world.declaration(of: callee))
+		GenerationWork.record(reads.count, by: .askingWhichLabelsACallAnswersNil)
+		var outright = Set<String>()
+		var handedOn = Set<String>()
+		var answeredOtherwise = Set<String>()
+		for (position, read) in reads.enumerated() {
 			let label = world.text(ofLabel: world.read(read).label)
-			// Where every call of `callee` answers the read `nil`, a variant built alike that a call answers otherwise still
-			// makes the one function take the label: a parent that builds a declaration of it after the call hides the one
-			// above from the call, which passes `nil` where the function would read that declaration (2.4.5 passes `nil`).
-			if world.callAnswers(of: callee, at: position) != .nilValue || label == boundLabel || labelsAnsweredByVariantsBuiltAlike(callee)?.contains(world.read(read).label) == true {
-				labels.insert(label)
+			switch world.read(read).channel {
+			case .optional, .optionalValue:
+				switch world.callAnswer(ofCall: edgeIndex, of: variant, at: position) {
+				case .nilValue:
+					outright.insert(label)
+				case let .callersOwn(position: callersPosition) where world.callAnswers(of: variant, at: Int(callersPosition)) == .nilValue:
+					handedOn.insert(label)
+				case .callersOwn, .declaration, .mockRootValue:
+					answeredOtherwise.insert(label)
+				}
+			case .value, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override, .inlinePlaceBuilder:
+				if label != boundLabel {
+					answeredOtherwise.insert(label)
+				}
 			}
 		}
-		return labels
+		return (outright.subtracting(answeredOtherwise).subtracting(handedOn), handedOn.subtracting(answeredOtherwise))
 	}
 
 	/// Of `labels`, those `variant`'s call of `callee` passes `nil` in a mock's world, at a read the callee's calls answer

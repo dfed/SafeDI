@@ -656,6 +656,10 @@ public struct GenerationWork: Sendable {
 		/// value, once per such place. It grows with the places times what each place's own type declares and reads and its
 		/// function takes, never with the calls or paths that reach a place.
 		case readingParametersReceivedOnlyIfAvailable
+		/// Asking which labels a production call answers `nil` (`NodeRecords.labelsAnsweredNil(byCallOf:from:atEdge:in:)`): each
+		/// read of the callee's type, once per place of a body and once more where the place calls a cycle's function. It grows
+		/// with the calls a world makes times the labels the called type reads from above.
+		case askingWhichLabelsACallAnswersNil
 		/// Finding what the members of each cycle are declared as (`FrozenCycleDeclarations`): each record of a map and each
 		/// declaration it makes, once per freeze of a map a production root is laid out from, whatever the roots and places
 		/// that read it, and only where a type receives a property only if available.

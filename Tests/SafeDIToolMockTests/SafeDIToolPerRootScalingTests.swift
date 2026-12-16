@@ -433,6 +433,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.readingParametersOfMatesTriedFirst: Unit(of: .record, asserting: .flatInRoots),
 		.readingParametersReceivedOnlyIfAvailable: Unit(of: .record, asserting: .flatInRoots),
 		.findingCycleDeclarations: Unit(of: .module, asserting: .flatInRoots),
+		.askingWhichLabelsACallAnswersNil: Unit(of: .world, asserting: .noInteraction),
 		.foldingTwinsLabelsTakenBetween: Unit(of: .record, asserting: .flatInRoots),
 		.foldingLabelsCallsAnswerApart: Unit(of: .record, asserting: .flatInRoots),
 		.foldingEdgeBindingParameters: Unit(of: .world, asserting: .noInteraction),
