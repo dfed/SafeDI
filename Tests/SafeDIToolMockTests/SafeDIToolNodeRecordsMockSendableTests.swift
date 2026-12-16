@@ -2864,6 +2864,154 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		#expect(comparison.featureDescription.contains("\"overridden\""), "No value is marked overridden:\n\(comparison.featureDescription)")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesTheMock_whenASendableBuilderPassesTheLazyWrapperItsLoopFunctionTakes() async throws {
+		// `Opener` holds `leaf` lazily and builds `Hub` again, whose `SendableInstantiator<Reader>` makes `Reader`, whose
+		// `Inner` receives `leaf` only if available. The mock's `Reader` function takes the wrapper its calls hold, and the
+		// `@Sendable` closure of `readerBuilder` would capture it, which Swift 6.2 rejects ("capture of non-Sendable type
+		// 'LazilyInstantiated<Leaf>' in a '@Sendable' closure"): the mock is refused, as no type of the parameter compiles.
+		// The line before this change generated that code, which does not compile with Swift 6.2; releases 2.4.5 and 2.4.6
+		// refuse the graph ("cannot be received inside a `@Sendable` function").
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(hub: Hub, hubBuilder: SendableInstantiator<Hub>) { self.hub = hub; self.hubBuilder = hubBuilder }
+			    @Instantiated let hub: Hub
+			    @Instantiated let hubBuilder: SendableInstantiator<Hub>
+			}
+			""",
+			"Hub.swift": """
+			@Instantiable
+			public final class Hub: Instantiable {
+			    public init(readerBuilder: SendableInstantiator<Reader>, providerBuilder: Instantiator<Provider>) { self.readerBuilder = readerBuilder; self.providerBuilder = providerBuilder }
+			    @Instantiated let readerBuilder: SendableInstantiator<Reader>
+			    @Instantiated let providerBuilder: Instantiator<Provider>
+			}
+			""",
+			"Reader.swift": """
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(openerBuilder: Instantiator<Opener>, innerBuilder: Instantiator<Inner>) { self.openerBuilder = openerBuilder; self.innerBuilder = innerBuilder }
+			    @Instantiated let openerBuilder: Instantiator<Opener>
+			    @Instantiated let innerBuilder: Instantiator<Inner>
+			}
+			""",
+			"Inner.swift": """
+			@Instantiable
+			public final class Inner: Instantiable {
+			    public init(leaf: Leaf?) { self.leaf = leaf }
+			    @Received(onlyIfAvailable: true) let leaf: Leaf?
+			}
+			""",
+			"Opener.swift": """
+			@Instantiable
+			public final class Opener: Instantiable {
+			    public init(hub: Hub, leaf: LazilyInstantiated<Leaf>) { self.hub = hub; self.leaf = leaf }
+			    @Instantiated let hub: Hub
+			    @Instantiated let leaf: LazilyInstantiated<Leaf>
+			}
+			""",
+			"Leaf.swift": """
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+			"Provider.swift": """
+			@Instantiable
+			public final class Provider: Instantiable {
+			    public init(readerBuilder: SendableInstantiator<Reader>, leaf: Leaf) { self.readerBuilder = readerBuilder; self.leaf = leaf }
+			    @Instantiated let readerBuilder: SendableInstantiator<Reader>
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+		]
+		var messages = [String]()
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+			}
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesTheMock_whenASendableBuilderReadsTheLazyWrappersInstanceItsLoopFunctionTakes() async throws {
+		// `Opener` holds `leaf` lazily and builds `Hub` again through a `SendableInstantiator`, whose `Reader` builds
+		// `Inner1`, which receives `leaf` only if available. The mock's `Hub` function takes the instance, and the `@Sendable`
+		// closure of `Opener`'s `hub` would read `leaf.instance` inside it, capturing the `LazilyInstantiated`, which Swift
+		// 6.2 rejects ("capture of non-Sendable type 'LazilyInstantiated<Leaf>' in a '@Sendable' closure"): the mock is
+		// refused. The line before this change generated that code, which does not compile; release 2.4.5 refuses the
+		// graph.
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(hub: Hub) { self.hub = hub }
+			    @Instantiated let hub: Hub
+			}
+			""",
+			"Hub.swift": """
+			@Instantiable
+			public final class Hub: Instantiable, @unchecked Sendable {
+			    public init(readerBuilder: SendableInstantiator<Reader>) { self.readerBuilder = readerBuilder }
+			    @Instantiated let readerBuilder: SendableInstantiator<Reader>
+			}
+			""",
+			"Reader.swift": """
+			@Instantiable
+			public final class Reader: Instantiable, @unchecked Sendable {
+			    public init(opener: SendableInstantiator<Opener>, inner1: Instantiator<Inner1>) { self.opener = opener; self.inner1 = inner1 }
+			    @Instantiated let opener: SendableInstantiator<Opener>
+			    @Instantiated let inner1: Instantiator<Inner1>
+			}
+			""",
+			"Inner1.swift": """
+			@Instantiable
+			public final class Inner1: Instantiable, @unchecked Sendable {
+			    public init(leaf: Leaf?) { self.leaf = leaf }
+			    @Received(onlyIfAvailable: true) let leaf: Leaf?
+			}
+			""",
+			"Opener.swift": """
+			@Instantiable
+			public final class Opener: Instantiable, @unchecked Sendable {
+			    public init(leaf: LazilyInstantiated<Leaf>, hub: SendableInstantiator<Hub>) { self.leaf = leaf; self.hub = hub }
+			    @Instantiated let leaf: LazilyInstantiated<Leaf>
+			    @Instantiated let hub: SendableInstantiator<Hub>
+			}
+			""",
+			"Leaf.swift": """
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+		]
+		var messages = [String]()
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+			}
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
