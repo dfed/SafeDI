@@ -2441,10 +2441,10 @@ struct NodeRecords: Sendable {
 		namePayloadsReadByFunctions()
 		// ZZ throwaway (closer closure): each variant of a public mock's loop built two ways binds a wrapper that enters it
 		// again, and takes the re-entries of the kinds (properties) its calls, and its callees' calls, try first.
-		let usesReentries = isBuiltTwoWays && bindsHolesPayloads && world.isMockWorld && !ZZFlags.isOff
+		let usesReentries = isBuiltTwoWays && bindsHolesPayloads && (world.isMockWorld || ZZFlags.seams) && !ZZFlags.isOff
 		// A kind is what a variant's function returns, and whether it is of the `@Sendable` family: a call of any property of
 		// that type re-enters the function, as 2.4.6's nested functions close on the nearest function of the type.
-		func reentryKindKey(of variant: VariantID) -> (key: String, wrapper: TypeDescription, label: String)? {
+		func reentryKindKey(of variant: VariantID) -> (key: ZZKindKey, wrapper: TypeDescription, label: String)? {
 			guard usesReentries, cycleVariantIndex[Int(variant)] != nil else { return nil }
 			let declaration = world.declaration(of: variant)
 			guard let property = world.property(of: declaration), !world.scope(of: declaration).instantiable.dependencies.contains(where: { $0.source == .forwarded }) else { return nil }
@@ -2453,9 +2453,9 @@ struct NodeRecords: Sendable {
 				return nil
 			case .constant:
 				guard !world.isErased(declaration), !property.typeDescription.isOptional else { return nil }
-				return ("constant|\(property.typeDescription.asSource)|\(property.label)", .simple(name: "Instantiator", generics: [property.typeDescription]), "\(property.label)Constant")
+				return (ZZKindKey(isConstant: true, type: property.typeDescription, label: property.label), .simple(name: "Instantiator", generics: [property.typeDescription]), "\(property.label)Constant")
 			case .instantiator, .erasedInstantiator, .sendableInstantiator, .sendableErasedInstantiator:
-				return ("wrapper|\(property.typeDescription.asSource)|\(property.label)", property.typeDescription, property.label)
+				return (ZZKindKey(isConstant: false, type: property.typeDescription, label: property.label), property.typeDescription, property.label)
 			}
 		}
 		func reentryKind(of variant: VariantID) -> Property? {
@@ -2480,7 +2480,7 @@ struct NodeRecords: Sendable {
 			return nil
 		}
 		var reentryKinds = [Property]()
-		var reentryKindKeys = [String]()
+		var reentryKindKeys = [ZZKindKey]()
 		var kindIndexByVariant = [Int](repeating: -1, count: usesReentries ? world.variantCount : 0)
 		var reentriesTakenByVariant = [[Property]](repeating: [], count: usesReentries ? world.variantCount : 0)
 		// The kinds whose re-entry every route into a variant holds, as bits: the fold starts from every kind and only takes away.
@@ -2510,7 +2510,7 @@ struct NodeRecords: Sendable {
 			}
 			// A variant entered by calls of more than one kind (a constant and a wrapper of its type) holds no kind of its own:
 			// which kind it is depends on the call, as 2.4.6 writes a function for each.
-			var entryKeyByVariant = [String?](repeating: nil, count: world.variantCount)
+			var entryKeyByVariant = [ZZKindKey?](repeating: nil, count: world.variantCount)
 			// The labels the kind's own wrappers are built under, which its re-entry is itself.
 			var ownLabelsByKind = [Set<String>](repeating: [], count: reentryKinds.count)
 			for body in 0..<Int32(world.variantCount) {
@@ -2525,7 +2525,7 @@ struct NodeRecords: Sendable {
 					if kindIndexByVariant[callee] >= 0 {
 						ownLabelsByKind[kindIndexByVariant[callee]].insert(property.label)
 					}
-					let key = "\(property.propertyType.isConstant ? "constant" : "wrapper")|\(property.typeDescription.asSource)|\(property.label)"
+					let key = ZZKindKey(isConstant: property.propertyType.isConstant, type: property.typeDescription, label: property.label)
 					if let existing = entryKeyByVariant[callee], existing != key {
 						kindIndexByVariant[callee] = -1
 					} else {
@@ -2557,7 +2557,7 @@ struct NodeRecords: Sendable {
 				// A @Sendable copy closes on no function outside it, as 2.4.6 starts a @Sendable copy's closing afresh.
 				switch world.property(of: world.declaration(of: variant))?.propertyType {
 				case .sendableInstantiator, .sendableErasedInstantiator, .sendableLazilyInstantiated:
-					for index in reentryKinds.indices where index != kindIndexByVariant[Int(variant)] && !reentryKindKeys[index].hasPrefix("wrapper|Sendable") {
+					for index in reentryKinds.indices where index != kindIndexByVariant[Int(variant)] && !(!reentryKindKeys[index].isConstant && reentryKindKeys[index].type.asSource.hasPrefix("Sendable")) {
 						blocked[index / 64] |= 1 << UInt64(index % 64)
 					}
 				case .constant, .instantiator, .erasedInstantiator, .lazilyInstantiated, nil:
@@ -2594,6 +2594,67 @@ struct NodeRecords: Sendable {
 					calleesOf[Int(body)].append(cycleVariants[index])
 					callersOf[Int(cycleVariants[index])].append(body)
 				}
+			}
+			// The loops: the parts of the calls in which every function reaches every other, where the functions of one kind
+			// count as one function, since a call of the kind may enter any of them.
+			let vertexCount = world.variantCount + reentryKinds.count
+			func vertex(_ variant: Int) -> Int { kindIndexByVariant[variant] >= 0 ? world.variantCount + kindIndexByVariant[variant] : variant }
+			var successors = [[Int]](repeating: [], count: vertexCount)
+			var predecessors = successors
+			for body in 0..<world.variantCount {
+				for callee in calleesOf[body] {
+					successors[vertex(body)].append(vertex(Int(callee)))
+					predecessors[vertex(Int(callee))].append(vertex(body))
+				}
+			}
+			var finished = [Int]()
+			var isSeen = [Bool](repeating: false, count: vertexCount)
+			for start in 0..<vertexCount where !isSeen[start] {
+				isSeen[start] = true
+				var stack = [(start, 0)]
+				while let (at, next) = stack.last {
+					if next < successors[at].count {
+						stack[stack.count - 1].1 += 1
+						let to = successors[at][next]
+						if !isSeen[to] {
+							isSeen[to] = true
+							stack.append((to, 0))
+						}
+					} else {
+						finished.append(at)
+						stack.removeLast()
+					}
+				}
+			}
+			var loopOf = [Int](repeating: -1, count: vertexCount)
+			var loopCount = 0
+			for start in finished.reversed() where loopOf[start] < 0 {
+				loopOf[start] = loopCount
+				var stack = [start]
+				while let at = stack.popLast() {
+					for to in predecessors[at] where loopOf[to] < 0 {
+						loopOf[to] = loopCount
+						stack.append(to)
+					}
+				}
+				loopCount += 1
+			}
+			if !ZZFlags.noGroups {
+				for variant in 0..<world.variantCount where cycleVariantIndex[variant] != nil {
+					for index in reentryKinds.indices where loopOf[world.variantCount + index] != loopOf[vertex(variant)] {
+						blockedKindsByVariant[variant][index / 64] |= 1 << UInt64(index % 64)
+					}
+				}
+			}
+			if ZZFlags.stat {
+				var kindsOf = [Int: Int](), callsOf = [Int: Int](), functionsOf = [Int: Int]()
+				for index in reentryKinds.indices { kindsOf[loopOf[world.variantCount + index], default: 0] += 1 }
+				for body in 0..<world.variantCount where cycleVariantIndex[body] != nil {
+					functionsOf[loopOf[vertex(body)], default: 0] += 1
+					for callee in calleesOf[body] where loopOf[vertex(Int(callee))] == loopOf[vertex(body)] { callsOf[loopOf[vertex(body)], default: 0] += 1 }
+				}
+				let product = functionsOf.keys.reduce(0) { $0 + (callsOf[$1] ?? 0) * (kindsOf[$1] ?? 0) }
+				FileHandle.standardError.write("ZZSTAT root=\(world.scope(of: world.declaration(of: world.rootVariant)).instantiable.concreteInstantiable.asSource) functions=\(functionsOf.values.reduce(0, +)) calls=\(callsOf.values.reduce(0, +)) kinds=\(reentryKinds.count) loops=\(functionsOf.count) largestKinds=\(kindsOf.values.max() ?? 0) callsTimesKinds=\(product)\n".data(using: .utf8)!)
 			}
 			certainByVariant = (0..<world.variantCount).map { cycleVariantIndex[$0] != nil ? [UInt64](repeating: ~0, count: words) : [UInt64](repeating: 0, count: words) }
 			var work = (0..<Int32(world.variantCount)).filter { cycleVariantIndex[Int($0)] != nil }.reversed().map(\.self)
@@ -2799,6 +2860,7 @@ struct NodeRecords: Sendable {
 						next[Int(variant)] = witnesses
 					}
 					if next == witnessesByVariant {
+						if ZZFlags.stat { FileHandle.standardError.write("ZZW-settled\n".data(using: .utf8)!) }
 						settled = true
 						break
 					}
@@ -2928,8 +2990,9 @@ struct NodeRecords: Sendable {
 					let isSettled = certainNow == certainByFunction && possibleNow == possibleByFunction
 					certainByFunction = certainNow
 					possibleByFunction = possibleNow
+					if ZZFlags.stat, isSettled { FileHandle.standardError.write("ZZROUNDS \(round + 1)\n".data(using: .utf8)!) }
 					guard !isSettled else { break }
-					guard round < 11 else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+					guard round < 5 else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 				}
 				reachedFunctions = reached
 				// What each function holds on every route on which it holds `kind`.
@@ -3079,6 +3142,9 @@ struct NodeRecords: Sendable {
 							}
 						}
 					}
+				}
+				if ZZFlags.stat {
+					FileHandle.standardError.write("ZZBESIDE \(unneededBeside.values.flatMap { $0.values.map(\.count) }.max() ?? 0) taken=\(takenByFunction.values.reduce(0) { $0 + $1.count }) functions=\(reached.count)\n".data(using: .utf8)!)
 				}
 				for variant in cyclic {
 					reentriesTakenByVariant[Int(variant)] = (takenByFunction[ZZFunction(variant: variant, isTwin: false)] ?? []).sorted().map { reentryKinds[$0] }
@@ -6344,7 +6410,16 @@ enum ZZFresh {
 	}
 }
 
+struct ZZKindKey: Hashable {
+	let isConstant: Bool
+	let type: TypeDescription
+	let label: String
+}
+
 enum ZZFlags {
+	static let noGroups = ProcessInfo.processInfo.environment["ZZ_NOGROUPS"] != nil
+	static let seams = ProcessInfo.processInfo.environment["ZZ_SEAMS"] != nil
+	static let stat = ProcessInfo.processInfo.environment["ZZ_STAT"] != nil
 	@TaskLocal static var isOff = false
 	static let unneeded = ProcessInfo.processInfo.environment["ZZ_KEEPALL"] == nil
 	static let debug = ProcessInfo.processInfo.environment["ZZ_RE"] != nil
