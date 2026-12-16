@@ -752,6 +752,1251 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 	}
 
 	@Test
+	mutating func generate_readsEachCallsValue_whenCycleMemberTheRootBuildsBeforeItsLabelIsBuiltAgainBeneathALoopBuiltAfterIt() async throws {
+		// `T1` receives `t3` only if available. The root builds `t1Builder` before `t3`, so its `T1` reads `nil`; the `T1` that
+		// `T4` builds beneath the root's later `t2Builder` reads the root's `t3`, as 2.4.5 builds it. Both call `T1`'s one
+		// function, which takes `t3`: its construction reads that parameter, which each call passes as it sees it.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(t1Builder: Instantiator<T1>, t3: T3, t2Builder: Instantiator<T2>, anyT3Builder: ErasedInstantiator<(), AnyT3>) {
+			        self.t1Builder = t1Builder
+			        self.t3 = t3
+			        self.t2Builder = t2Builder
+			        self.anyT3Builder = anyT3Builder
+			    }
+
+			    @Instantiated let t1Builder: Instantiator<T1>
+			    @Instantiated let t3: T3
+			    @Instantiated let t2Builder: Instantiator<T2>
+			    @Instantiated(fulfilledByType: "T3", erasedToConcreteExistential: true) let anyT3Builder: ErasedInstantiator<(), AnyT3>
+			}
+
+			@Instantiable
+			public final class T1: Instantiable {
+			    public init(t2Builder: Instantiator<T2>, t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) {
+			        self.t2Builder = t2Builder
+			        self.t3 = t3
+			        self.anyT3Builder = anyT3Builder
+			    }
+
+			    @Instantiated let t2Builder: Instantiator<T2>
+			    @Received(onlyIfAvailable: true) let t3: T3?
+			    @Received let anyT3Builder: ErasedInstantiator<(), AnyT3>
+			}
+
+			@Instantiable
+			public final class T2: Instantiable {
+			    public init(t4Builder: Instantiator<T4>) {
+			        self.t4Builder = t4Builder
+			    }
+
+			    @Instantiated let t4Builder: Instantiator<T4>
+			}
+
+			@Instantiable
+			public final class T4: Instantiable {
+			    public init(t1Builder: Instantiator<T1>) {
+			        self.t1Builder = t1Builder
+			    }
+
+			    @Instantiated let t1Builder: Instantiator<T1>
+			}
+
+			@Instantiable
+			public final class T3: Instantiable {
+			    public init(t1Builder: Instantiator<T1>) {
+			        self.t1Builder = t1Builder
+			    }
+
+			    @Received let t1Builder: Instantiator<T1>
+			}
+
+			public final class AnyT3 {
+			    public init(_ value: T3) {
+			        self.value = value
+			    }
+
+			    public let value: T3
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_anyT3Builder() -> T3 {
+		            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_received)
+		            return T3(t1Builder: t1Builder)
+		        }
+		        func __safeDI_anyT3Builder_received() -> T3 {
+		            __safeDI_anyT3Builder()
+		        }
+		        func __safeDI_t1Builder(t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T1 {
+		            let t2Builder = Instantiator<T2> {
+		                __safeDI_t2Builder(t3: t3, anyT3Builder: anyT3Builder)
+		            }
+		            return T1(t2Builder: t2Builder, t3: t3, anyT3Builder: anyT3Builder)
+		        }
+		        func __safeDI_t2Builder(t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T2 {
+		            let t4Builder = Instantiator<T4> {
+		                __safeDI_t4Builder(t3: t3, anyT3Builder: anyT3Builder)
+		            }
+		            return T2(t4Builder: t4Builder)
+		        }
+		        func __safeDI_t4Builder(t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T4 {
+		            func __safeDI_t1Builder_received() -> T1 {
+		                __safeDI_t1Builder(t3: t3, anyT3Builder: anyT3Builder)
+		            }
+		            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_received)
+		            return T4(t1Builder: t1Builder)
+		        }
+		        func __safeDI_t1Builder_received() -> T1 {
+		            let anyT3Builder = ErasedInstantiator<(), AnyT3> {
+		                AnyT3(__safeDI_anyT3Builder_received())
+		            }
+		            return __safeDI_t1Builder(t3: nil, anyT3Builder: anyT3Builder)
+		        }
+		        let t1Builder = Instantiator<T1>(__safeDI_t1Builder_received)
+		        let anyT3Builder = ErasedInstantiator<(), AnyT3> {
+		            AnyT3(__safeDI_anyT3Builder_received())
+		        }
+		        let t3 = T3(t1Builder: t1Builder)
+		        let t2Builder = Instantiator<T2> {
+		            __safeDI_t2Builder(t3: t3, anyT3Builder: anyT3Builder)
+		        }
+		        self.init(t1Builder: t1Builder, t3: t3, t2Builder: t2Builder, anyT3Builder: anyT3Builder)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	mutating func generate_readsEachCallsValue_whenUnrelatedCycleHoldsMemberDeclaredAsTheLabelCycleMemberReceivesOnlyIfAvailable() async throws {
+		// The graph of `generate_readsEachCallsValue_whenCycleMemberTheRootBuildsBeforeItsLabelIsBuiltAgainBeneathALoopBuiltAfterIt`
+		// beside a second cycle, of `T6` and the `T7` it declares as `t3`. That `t3` is no member of `T1`'s cycle, so `T1`
+		// still reads the root's `t3` from its function's parameter, as 2.4.5 builds it.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(t1Builder: Instantiator<T1>, t3: T3, t2Builder: Instantiator<T2>, anyT3Builder: ErasedInstantiator<(), AnyT3>, t6Builder: Instantiator<T6>, t6: T6) {
+			        self.t6Builder = t6Builder
+			        self.t6 = t6
+			        self.t1Builder = t1Builder
+			        self.t3 = t3
+			        self.t2Builder = t2Builder
+			        self.anyT3Builder = anyT3Builder
+			    }
+
+			    @Instantiated let t1Builder: Instantiator<T1>
+			    @Instantiated let t3: T3
+			    @Instantiated let t2Builder: Instantiator<T2>
+			    @Instantiated(fulfilledByType: "T3", erasedToConcreteExistential: true) let anyT3Builder: ErasedInstantiator<(), AnyT3>
+			    @Instantiated let t6Builder: Instantiator<T6>
+			    @Instantiated let t6: T6
+			}
+
+			@Instantiable
+			public final class T1: Instantiable {
+			    public init(t2Builder: Instantiator<T2>, t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) {
+			        self.t2Builder = t2Builder
+			        self.t3 = t3
+			        self.anyT3Builder = anyT3Builder
+			    }
+
+			    @Instantiated let t2Builder: Instantiator<T2>
+			    @Received(onlyIfAvailable: true) let t3: T3?
+			    @Received let anyT3Builder: ErasedInstantiator<(), AnyT3>
+			}
+
+			@Instantiable
+			public final class T2: Instantiable {
+			    public init(t4Builder: Instantiator<T4>) {
+			        self.t4Builder = t4Builder
+			    }
+
+			    @Instantiated let t4Builder: Instantiator<T4>
+			}
+
+			@Instantiable
+			public final class T4: Instantiable {
+			    public init(t1Builder: Instantiator<T1>) {
+			        self.t1Builder = t1Builder
+			    }
+
+			    @Instantiated let t1Builder: Instantiator<T1>
+			}
+
+			@Instantiable
+			public final class T3: Instantiable {
+			    public init(t1Builder: Instantiator<T1>) {
+			        self.t1Builder = t1Builder
+			    }
+
+			    @Received let t1Builder: Instantiator<T1>
+			}
+
+			public final class AnyT3 {
+			    public init(_ value: T3) {
+			        self.value = value
+			    }
+
+			    public let value: T3
+			}
+
+			@Instantiable
+			public final class T6: Instantiable {
+			    public init(t3: T7) {
+			        self.t3 = t3
+			    }
+
+			    @Instantiated let t3: T7
+			}
+
+			@Instantiable
+			public final class T7: Instantiable {
+			    public init(t6Builder: Instantiator<T6>) {
+			        self.t6Builder = t6Builder
+			    }
+
+			    @Instantiated let t6Builder: Instantiator<T6>
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_anyT3Builder() -> T3 {
+		            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_received)
+		            return T3(t1Builder: t1Builder)
+		        }
+		        func __safeDI_anyT3Builder_received() -> T3 {
+		            __safeDI_anyT3Builder()
+		        }
+		        func __safeDI_t1Builder(t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T1 {
+		            let t2Builder = Instantiator<T2> {
+		                __safeDI_t2Builder(t3: t3, anyT3Builder: anyT3Builder)
+		            }
+		            return T1(t2Builder: t2Builder, t3: t3, anyT3Builder: anyT3Builder)
+		        }
+		        func __safeDI_t2Builder(t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T2 {
+		            let t4Builder = Instantiator<T4> {
+		                __safeDI_t4Builder(t3: t3, anyT3Builder: anyT3Builder)
+		            }
+		            return T2(t4Builder: t4Builder)
+		        }
+		        func __safeDI_t4Builder(t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T4 {
+		            func __safeDI_t1Builder_received() -> T1 {
+		                __safeDI_t1Builder(t3: t3, anyT3Builder: anyT3Builder)
+		            }
+		            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_received)
+		            return T4(t1Builder: t1Builder)
+		        }
+		        func __safeDI_t1Builder_received() -> T1 {
+		            let anyT3Builder = ErasedInstantiator<(), AnyT3> {
+		                AnyT3(__safeDI_anyT3Builder_received())
+		            }
+		            return __safeDI_t1Builder(t3: nil, anyT3Builder: anyT3Builder)
+		        }
+		        let t1Builder = Instantiator<T1>(__safeDI_t1Builder_received)
+		        let anyT3Builder = ErasedInstantiator<(), AnyT3> {
+		            AnyT3(__safeDI_anyT3Builder_received())
+		        }
+		        let t3 = T3(t1Builder: t1Builder)
+		        let t2Builder = Instantiator<T2> {
+		            __safeDI_t2Builder(t3: t3, anyT3Builder: anyT3Builder)
+		        }
+		        func __safeDI_t6Builder() -> T6 {
+		            let t3: T7 = __safeDI_t3()
+		            return T6(t3: t3)
+		        }
+		        func __safeDI_t3() -> T7 {
+		            let t6Builder = Instantiator<T6>(__safeDI_t6Builder)
+		            return T7(t6Builder: t6Builder)
+		        }
+		        let t6Builder = Instantiator<T6>(__safeDI_t6Builder)
+		        let t6: T6 = __safeDI_t6Builder()
+		        self.init(t1Builder: t1Builder, t3: t3, t2Builder: t2Builder, anyT3Builder: anyT3Builder, t6Builder: t6Builder, t6: t6)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	mutating func generate_readsEachCallsValue_whenCycleMemberIsDeclaredAsTheLabelOfAnotherType() async throws {
+		// `T1` receives `t3: T3?` only if available. `T2`, of `T1`'s cycle, declares `t3: T8`, another type, and `T4`, beneath
+		// it, declares the `t3: T3` that `T5`'s `T1` reads. That `T3` is on no cycle, so `T1`'s construction reads the value each
+		// call passes: `T5`'s passes `T4`'s `t3`, and the root's and `T4`'s own, each made before its `t3`, pass `nil`.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(t1Builder: Instantiator<T1>, t3: T3, t2Builder: Instantiator<T2>, anyT3Builder: ErasedInstantiator<(), AnyT3>) {
+			        self.t1Builder = t1Builder
+			        self.t3 = t3
+			        self.t2Builder = t2Builder
+			        self.anyT3Builder = anyT3Builder
+			    }
+
+			    @Instantiated let t1Builder: Instantiator<T1>
+			    @Instantiated let t3: T3
+			    @Instantiated let t2Builder: Instantiator<T2>
+			    @Instantiated(fulfilledByType: "T3", erasedToConcreteExistential: true) let anyT3Builder: ErasedInstantiator<(), AnyT3>
+			}
+
+			@Instantiable
+			public final class T1: Instantiable {
+			    public init(t2Builder: Instantiator<T2>, t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) {
+			        self.t2Builder = t2Builder
+			        self.t3 = t3
+			        self.anyT3Builder = anyT3Builder
+			    }
+
+			    @Instantiated let t2Builder: Instantiator<T2>
+			    @Received(onlyIfAvailable: true) let t3: T3?
+			    @Received let anyT3Builder: ErasedInstantiator<(), AnyT3>
+			}
+
+			@Instantiable
+			public final class T2: Instantiable {
+			    public init(t3: T8) {
+			        self.t3 = t3
+			    }
+			    @Instantiated let t3: T8
+			}
+			@Instantiable
+			public final class T8: Instantiable {
+			    public init(t4Builder: Instantiator<T4>) {
+			        self.t4Builder = t4Builder
+			    }
+			    @Instantiated let t4Builder: Instantiator<T4>
+			}
+			@Instantiable
+			public final class T4: Instantiable {
+			    public init(t5Builder: Instantiator<T5>, t1Builder: Instantiator<T1>, t3: T3) {
+			        self.t5Builder = t5Builder
+			        self.t1Builder = t1Builder
+			        self.t3 = t3
+			    }
+			    @Instantiated let t5Builder: Instantiator<T5>
+			    @Instantiated let t1Builder: Instantiator<T1>
+			    @Instantiated let t3: T3
+			}
+			@Instantiable
+			public final class T5: Instantiable {
+			    public init(t1Builder: Instantiator<T1>) {
+			        self.t1Builder = t1Builder
+			    }
+			    @Instantiated let t1Builder: Instantiator<T1>
+			}
+			@Instantiable
+			public final class T3: Instantiable {
+			    public init(t1Builder: Instantiator<T1>) {
+			        self.t1Builder = t1Builder
+			    }
+
+			    @Received let t1Builder: Instantiator<T1>
+			}
+
+			public final class AnyT3 {
+			    public init(_ value: T3) {
+			        self.value = value
+			    }
+
+			    public let value: T3
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_anyT3Builder() -> T3 {
+		            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_received)
+		            return T3(t1Builder: t1Builder)
+		        }
+		        func __safeDI_anyT3Builder_received() -> T3 {
+		            __safeDI_anyT3Builder()
+		        }
+		        func __safeDI_t1Builder(t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T1 {
+		            let t2Builder = Instantiator<T2> {
+		                __safeDI_t2Builder(anyT3Builder: anyT3Builder)
+		            }
+		            return T1(t2Builder: t2Builder, t3: t3, anyT3Builder: anyT3Builder)
+		        }
+		        func __safeDI_t2Builder(anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T2 {
+		            let t3: T8 = __safeDI_t3(anyT3Builder: anyT3Builder)
+		            return T2(t3: t3)
+		        }
+		        func __safeDI_t3(anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T8 {
+		            let t4Builder = Instantiator<T4> {
+		                __safeDI_t4Builder(anyT3Builder: anyT3Builder)
+		            }
+		            return T8(t4Builder: t4Builder)
+		        }
+		        func __safeDI_t4Builder(anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T4 {
+		            func __safeDI_t1Builder_received(t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T1 {
+		                __safeDI_t1Builder(t3: t3, anyT3Builder: anyT3Builder)
+		            }
+		            let t1Builder = Instantiator<T1> {
+		                __safeDI_t1Builder_received(t3: nil, anyT3Builder: anyT3Builder)
+		            }
+		            let t3 = T3(t1Builder: t1Builder)
+		            let t5Builder = Instantiator<T5> {
+		                __safeDI_t5Builder(t3: t3, anyT3Builder: anyT3Builder)
+		            }
+		            return T4(t5Builder: t5Builder, t1Builder: t1Builder, t3: t3)
+		        }
+		        func __safeDI_t5Builder(t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T5 {
+		            func __safeDI_t1Builder_received(t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T1 {
+		                __safeDI_t1Builder(t3: t3, anyT3Builder: anyT3Builder)
+		            }
+		            let t1Builder = Instantiator<T1> {
+		                __safeDI_t1Builder_received(t3: t3, anyT3Builder: anyT3Builder)
+		            }
+		            return T5(t1Builder: t1Builder)
+		        }
+		        func __safeDI_t1Builder_received() -> T1 {
+		            let anyT3Builder = ErasedInstantiator<(), AnyT3> {
+		                AnyT3(__safeDI_anyT3Builder_received())
+		            }
+		            return __safeDI_t1Builder(t3: nil, anyT3Builder: anyT3Builder)
+		        }
+		        let t1Builder = Instantiator<T1>(__safeDI_t1Builder_received)
+		        let anyT3Builder = ErasedInstantiator<(), AnyT3> {
+		            AnyT3(__safeDI_anyT3Builder_received())
+		        }
+		        let t3 = T3(t1Builder: t1Builder)
+		        let t2Builder = Instantiator<T2> {
+		            __safeDI_t2Builder(anyT3Builder: anyT3Builder)
+		        }
+		        self.init(t1Builder: t1Builder, t3: t3, t2Builder: t2Builder, anyT3Builder: anyT3Builder)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	mutating func generate_passesNil_whenCycleMemberReceivesOnlyIfAvailableLabelAnotherCycleMemberIsDeclaredAsAnOptionalOf() async throws {
+		// The graph of `generate_passesNil_whenCycleMemberReceivesOnlyIfAvailableLabelAnotherCycleMemberIsDeclaredAs`, whose
+		// `T0` declares its `t2` as an optional. That `t2` is still being built where it builds `t5Builder` all the same.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(t5Builder: Instantiator<T5>) {
+			        self.t5Builder = t5Builder
+			    }
+
+			    @Instantiated let t5Builder: Instantiator<T5>
+			}
+
+			@Instantiable
+			public final class T5: Instantiable {
+			    public init(t0Builder: Instantiator<T0>, anyT4Builder: Instantiator<T4>, t2: T2?) {
+			        self.t0Builder = t0Builder
+			        self.anyT4Builder = anyT4Builder
+			        self.t2 = t2
+			    }
+
+			    @Instantiated let t0Builder: Instantiator<T0>
+			    @Instantiated let anyT4Builder: Instantiator<T4>
+			    @Received(onlyIfAvailable: true) let t2: T2?
+			}
+
+			@Instantiable
+			public final class T0: Instantiable {
+			    public init(t2: T2?) {
+			        self.t2 = t2
+			    }
+
+			    @Instantiated(onlyIfAvailable: true) let t2: T2?
+			}
+
+			@Instantiable
+			public final class T2: Instantiable {
+			    public init(t4Builder: Instantiator<T4>, t5Builder: Instantiator<T5>, t2Builder: Instantiator<T2>?) {
+			        self.t4Builder = t4Builder
+			        self.t5Builder = t5Builder
+			        self.t2Builder = t2Builder
+			    }
+
+			    @Instantiated let t4Builder: Instantiator<T4>
+			    @Instantiated let t5Builder: Instantiator<T5>
+			    @Received(onlyIfAvailable: true) let t2Builder: Instantiator<T2>?
+			}
+
+			@Instantiable
+			public final class T4: Instantiable {
+			    public init(t2Builder: Instantiator<T2>) {
+			        self.t2Builder = t2Builder
+			    }
+
+			    @Instantiated let t2Builder: Instantiator<T2>
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_t5Builder(t2: T2?, t2Builder: Instantiator<T2>?) -> T5 {
+		            let t0Builder = Instantiator<T0> {
+		                __safeDI_t0Builder(t2Builder: t2Builder)
+		            }
+		            let anyT4Builder = Instantiator<T4>(__safeDI_t4Builder)
+		            return T5(t0Builder: t0Builder, anyT4Builder: anyT4Builder, t2: nil)
+		        }
+		        func __safeDI_t0Builder(t2Builder: Instantiator<T2>?) -> T0 {
+		            let t2: T2? = __safeDI_t2(t2Builder: t2Builder)
+		            return T0(t2: t2)
+		        }
+		        func __safeDI_t2(t2Builder: Instantiator<T2>?) -> T2 {
+		            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
+		            let t5Builder = Instantiator<T5> {
+		                __safeDI_t5Builder(t2: nil, t2Builder: t2Builder)
+		            }
+		            return T2(t4Builder: t4Builder, t5Builder: t5Builder, t2Builder: t2Builder)
+		        }
+		        func __safeDI_t4Builder() -> T4 {
+		            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+		            return T4(t2Builder: t2Builder)
+		        }
+		        func __safeDI_t2Builder() -> T2 {
+		            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+		            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
+		            let t5Builder = Instantiator<T5> {
+		                __safeDI_t5Builder(t2: nil, t2Builder: t2Builder)
+		            }
+		            return T2(t4Builder: t4Builder, t5Builder: t5Builder, t2Builder: t2Builder)
+		        }
+		        let t5Builder = Instantiator<T5> {
+		            __safeDI_t5Builder(t2: nil, t2Builder: nil)
+		        }
+		        self.init(t5Builder: t5Builder)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	mutating func generate_passesNil_whenCycleMemberIsDeclaredAsTheLabelOfAnotherTypeAndNothingDeclaresItsOwnType() async throws {
+		// `T1` receives `t3: T3?` only if available. Nothing declares a `T3`: the one `t3`, which `T2`, of `T1`'s cycle,
+		// declares, is a `T8`. So `T1`'s construction writes `nil`.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(t1Builder: Instantiator<T1>, t2Builder: Instantiator<T2>, anyT3Builder: ErasedInstantiator<(), AnyT3>) {
+			        self.t1Builder = t1Builder
+			        self.t2Builder = t2Builder
+			        self.anyT3Builder = anyT3Builder
+			    }
+
+			    @Instantiated let t1Builder: Instantiator<T1>
+			    @Instantiated let t2Builder: Instantiator<T2>
+			    @Instantiated(fulfilledByType: "T3", erasedToConcreteExistential: true) let anyT3Builder: ErasedInstantiator<(), AnyT3>
+			}
+
+			@Instantiable
+			public final class T1: Instantiable {
+			    public init(t2Builder: Instantiator<T2>, t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) {
+			        self.t2Builder = t2Builder
+			        self.t3 = t3
+			        self.anyT3Builder = anyT3Builder
+			    }
+
+			    @Instantiated let t2Builder: Instantiator<T2>
+			    @Received(onlyIfAvailable: true) let t3: T3?
+			    @Received let anyT3Builder: ErasedInstantiator<(), AnyT3>
+			}
+
+			@Instantiable
+			public final class T2: Instantiable {
+			    public init(t3: T8) {
+			        self.t3 = t3
+			    }
+			    @Instantiated let t3: T8
+			}
+			@Instantiable
+			public final class T8: Instantiable {
+			    public init(t4Builder: Instantiator<T4>) {
+			        self.t4Builder = t4Builder
+			    }
+			    @Instantiated let t4Builder: Instantiator<T4>
+			}
+			@Instantiable
+			public final class T4: Instantiable {
+			    public init(t5Builder: Instantiator<T5>, t1Builder: Instantiator<T1>) {
+			        self.t5Builder = t5Builder
+			        self.t1Builder = t1Builder
+			    }
+			    @Instantiated let t5Builder: Instantiator<T5>
+			    @Instantiated let t1Builder: Instantiator<T1>
+			}
+			@Instantiable
+			public final class T5: Instantiable {
+			    public init(t1Builder: Instantiator<T1>) {
+			        self.t1Builder = t1Builder
+			    }
+			    @Instantiated let t1Builder: Instantiator<T1>
+			}
+			@Instantiable
+			public final class T3: Instantiable {
+			    public init(t1Builder: Instantiator<T1>) {
+			        self.t1Builder = t1Builder
+			    }
+
+			    @Received let t1Builder: Instantiator<T1>
+			}
+
+			public final class AnyT3 {
+			    public init(_ value: T3) {
+			        self.value = value
+			    }
+
+			    public let value: T3
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_t1Builder_received() -> T1 {
+		            let anyT3Builder = ErasedInstantiator<(), AnyT3> {
+		                AnyT3(__safeDI_anyT3Builder_received())
+		            }
+		            return __safeDI_t1Builder(anyT3Builder: anyT3Builder)
+		        }
+		        func __safeDI_anyT3Builder() -> T3 {
+		            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_received)
+		            return T3(t1Builder: t1Builder)
+		        }
+		        func __safeDI_anyT3Builder_received() -> T3 {
+		            __safeDI_anyT3Builder()
+		        }
+		        func __safeDI_t1Builder(anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T1 {
+		            let t2Builder = Instantiator<T2> {
+		                __safeDI_t2Builder(anyT3Builder: anyT3Builder)
+		            }
+		            return T1(t2Builder: t2Builder, t3: nil, anyT3Builder: anyT3Builder)
+		        }
+		        func __safeDI_t2Builder(anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T2 {
+		            let t3: T8 = __safeDI_t3(anyT3Builder: anyT3Builder)
+		            return T2(t3: t3)
+		        }
+		        func __safeDI_t3(anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T8 {
+		            let t4Builder = Instantiator<T4> {
+		                __safeDI_t4Builder(anyT3Builder: anyT3Builder)
+		            }
+		            return T8(t4Builder: t4Builder)
+		        }
+		        func __safeDI_t4Builder(anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T4 {
+		            let t5Builder = Instantiator<T5> {
+		                __safeDI_t5Builder(anyT3Builder: anyT3Builder)
+		            }
+		            func __safeDI_t1Builder_received(anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T1 {
+		                __safeDI_t1Builder(anyT3Builder: anyT3Builder)
+		            }
+		            let t1Builder = Instantiator<T1> {
+		                __safeDI_t1Builder_received(anyT3Builder: anyT3Builder)
+		            }
+		            return T4(t5Builder: t5Builder, t1Builder: t1Builder)
+		        }
+		        func __safeDI_t5Builder(anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T5 {
+		            func __safeDI_t1Builder_received(anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T1 {
+		                __safeDI_t1Builder(anyT3Builder: anyT3Builder)
+		            }
+		            let t1Builder = Instantiator<T1> {
+		                __safeDI_t1Builder_received(anyT3Builder: anyT3Builder)
+		            }
+		            return T5(t1Builder: t1Builder)
+		        }
+		        let t1Builder = Instantiator<T1>(__safeDI_t1Builder_received)
+		        let anyT3Builder = ErasedInstantiator<(), AnyT3> {
+		            AnyT3(__safeDI_anyT3Builder_received())
+		        }
+		        let t2Builder = Instantiator<T2> {
+		            __safeDI_t2Builder(anyT3Builder: anyT3Builder)
+		        }
+		        self.init(t1Builder: t1Builder, t2Builder: t2Builder, anyT3Builder: anyT3Builder)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	mutating func generate_passesNil_whenCycleMemberReceivesOnlyIfAvailableLabelAnotherCycleMemberIsDeclaredAsWithErasedType() async throws {
+		// The graph of `generate_passesNil_whenCycleMemberReceivesOnlyIfAvailableLabelAnotherCycleMemberIsDeclaredAs`, whose
+		// `T0` declares its `t2` erased to `AnyT2`, the type `T5` receives.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(t5Builder: Instantiator<T5>) {
+			        self.t5Builder = t5Builder
+			    }
+
+			    @Instantiated let t5Builder: Instantiator<T5>
+			}
+
+			@Instantiable
+			public final class T5: Instantiable {
+			    public init(t0Builder: Instantiator<T0>, anyT4Builder: Instantiator<T4>, t2: AnyT2?) {
+			        self.t0Builder = t0Builder
+			        self.anyT4Builder = anyT4Builder
+			        self.t2 = t2
+			    }
+
+			    @Instantiated let t0Builder: Instantiator<T0>
+			    @Instantiated let anyT4Builder: Instantiator<T4>
+			    @Received(onlyIfAvailable: true) let t2: AnyT2?
+			}
+
+			@Instantiable
+			public final class T0: Instantiable {
+			    public init(t2: AnyT2) {
+			        self.t2 = t2
+			    }
+
+			    @Instantiated(fulfilledByType: "T2", erasedToConcreteExistential: true) let t2: AnyT2
+			}
+
+			@Instantiable
+			public final class T2: Instantiable {
+			    public init(t4Builder: Instantiator<T4>, t5Builder: Instantiator<T5>, t2Builder: Instantiator<T2>?) {
+			        self.t4Builder = t4Builder
+			        self.t5Builder = t5Builder
+			        self.t2Builder = t2Builder
+			    }
+
+			    @Instantiated let t4Builder: Instantiator<T4>
+			    @Instantiated let t5Builder: Instantiator<T5>
+			    @Received(onlyIfAvailable: true) let t2Builder: Instantiator<T2>?
+			}
+
+			@Instantiable
+			public final class T4: Instantiable {
+			    public init(t2Builder: Instantiator<T2>) {
+			        self.t2Builder = t2Builder
+			    }
+
+			    @Instantiated let t2Builder: Instantiator<T2>
+			}
+
+			public final class AnyT2 {
+			    public init(_ value: T2) { self.value = value }
+			    public let value: T2
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_t5Builder(t2: AnyT2?, t2Builder: Instantiator<T2>?) -> T5 {
+		            let t0Builder = Instantiator<T0> {
+		                __safeDI_t0Builder(t2Builder: t2Builder)
+		            }
+		            let anyT4Builder = Instantiator<T4>(__safeDI_t4Builder)
+		            return T5(t0Builder: t0Builder, anyT4Builder: anyT4Builder, t2: nil)
+		        }
+		        func __safeDI_t0Builder(t2Builder: Instantiator<T2>?) -> T0 {
+		            let t2 = AnyT2(__safeDI_t2(t2Builder: t2Builder))
+		            return T0(t2: t2)
+		        }
+		        func __safeDI_t2(t2Builder: Instantiator<T2>?) -> T2 {
+		            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
+		            let t5Builder = Instantiator<T5> {
+		                __safeDI_t5Builder(t2: nil, t2Builder: t2Builder)
+		            }
+		            return T2(t4Builder: t4Builder, t5Builder: t5Builder, t2Builder: t2Builder)
+		        }
+		        func __safeDI_t4Builder() -> T4 {
+		            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+		            return T4(t2Builder: t2Builder)
+		        }
+		        func __safeDI_t2Builder() -> T2 {
+		            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+		            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
+		            let t5Builder = Instantiator<T5> {
+		                __safeDI_t5Builder(t2: nil, t2Builder: t2Builder)
+		            }
+		            return T2(t4Builder: t4Builder, t5Builder: t5Builder, t2Builder: t2Builder)
+		        }
+		        let t5Builder = Instantiator<T5> {
+		            __safeDI_t5Builder(t2: nil, t2Builder: nil)
+		        }
+		        self.init(t5Builder: t5Builder)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	mutating func generate_passesNil_whenCycleMemberReceivesOnlyIfAvailableLabelAnotherCycleMemberIsDeclaredAsInLazyWrapper() async throws {
+		// The graph of `generate_passesNil_whenCycleMemberReceivesOnlyIfAvailableLabelAnotherCycleMemberIsDeclaredAs`, whose
+		// `T0` declares its `t2` as a `LazilyInstantiated<T2>`, whose instance `T5` receives.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(t5Builder: Instantiator<T5>) {
+			        self.t5Builder = t5Builder
+			    }
+
+			    @Instantiated let t5Builder: Instantiator<T5>
+			}
+
+			@Instantiable
+			public final class T5: Instantiable {
+			    public init(t0Builder: Instantiator<T0>, anyT4Builder: Instantiator<T4>, t2: T2?) {
+			        self.t0Builder = t0Builder
+			        self.anyT4Builder = anyT4Builder
+			        self.t2 = t2
+			    }
+
+			    @Instantiated let t0Builder: Instantiator<T0>
+			    @Instantiated let anyT4Builder: Instantiator<T4>
+			    @Received(onlyIfAvailable: true) let t2: T2?
+			}
+
+			@Instantiable
+			public final class T0: Instantiable {
+			    public init(t2: LazilyInstantiated<T2>) {
+			        self.t2 = t2
+			    }
+
+			    @Instantiated let t2: LazilyInstantiated<T2>
+			}
+
+			@Instantiable
+			public final class T2: Instantiable {
+			    public init(t4Builder: Instantiator<T4>, t5Builder: Instantiator<T5>, t2Builder: Instantiator<T2>?) {
+			        self.t4Builder = t4Builder
+			        self.t5Builder = t5Builder
+			        self.t2Builder = t2Builder
+			    }
+
+			    @Instantiated let t4Builder: Instantiator<T4>
+			    @Instantiated let t5Builder: Instantiator<T5>
+			    @Received(onlyIfAvailable: true) let t2Builder: Instantiator<T2>?
+			}
+
+			@Instantiable
+			public final class T4: Instantiable {
+			    public init(t2Builder: Instantiator<T2>) {
+			        self.t2Builder = t2Builder
+			    }
+
+			    @Instantiated let t2Builder: Instantiator<T2>
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_t5Builder(t2: T2?, t2Builder: Instantiator<T2>?) -> T5 {
+		            let t0Builder = Instantiator<T0> {
+		                __safeDI_t0Builder(t2Builder: t2Builder)
+		            }
+		            let anyT4Builder = Instantiator<T4>(__safeDI_t4Builder)
+		            return T5(t0Builder: t0Builder, anyT4Builder: anyT4Builder, t2: nil)
+		        }
+		        func __safeDI_t0Builder(t2Builder: Instantiator<T2>?) -> T0 {
+		            let t2 = LazilyInstantiated<T2> {
+		                __safeDI_t2(t2Builder: t2Builder)
+		            }
+		            return T0(t2: t2)
+		        }
+		        func __safeDI_t2(t2Builder: Instantiator<T2>?) -> T2 {
+		            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
+		            let t5Builder = Instantiator<T5> {
+		                __safeDI_t5Builder(t2: nil, t2Builder: t2Builder)
+		            }
+		            return T2(t4Builder: t4Builder, t5Builder: t5Builder, t2Builder: t2Builder)
+		        }
+		        func __safeDI_t4Builder() -> T4 {
+		            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+		            return T4(t2Builder: t2Builder)
+		        }
+		        func __safeDI_t2Builder() -> T2 {
+		            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+		            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
+		            let t5Builder = Instantiator<T5> {
+		                __safeDI_t5Builder(t2: nil, t2Builder: t2Builder)
+		            }
+		            return T2(t4Builder: t4Builder, t5Builder: t5Builder, t2Builder: t2Builder)
+		        }
+		        let t5Builder = Instantiator<T5> {
+		            __safeDI_t5Builder(t2: nil, t2Builder: nil)
+		        }
+		        self.init(t5Builder: t5Builder)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	mutating func generate_readsEachCallsValue_whenCycleMemberReceivesOnlyIfAvailableLabelAnotherCycleMemberIsRenamedTo() async throws {
+		// The graph of `generate_passesNil_whenCycleMemberReceivesOnlyIfAvailableLabelAnotherCycleMemberIsDeclaredAs`, whose
+		// `T0` declares the `T2` as `mate`, which `T9`, beneath it, receives renamed to `t2`. `T9` builds `T5` once `mate` is
+		// built, so `T5`'s construction reads the `t2` that `T9`'s call passes, and the root's call passes `nil`.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(t5Builder: Instantiator<T5>) {
+			        self.t5Builder = t5Builder
+			    }
+
+			    @Instantiated let t5Builder: Instantiator<T5>
+			}
+
+			@Instantiable
+			public final class T5: Instantiable {
+			    public init(t0Builder: Instantiator<T0>, anyT4Builder: Instantiator<T4>, t2: T2?) {
+			        self.t0Builder = t0Builder
+			        self.anyT4Builder = anyT4Builder
+			        self.t2 = t2
+			    }
+
+			    @Instantiated let t0Builder: Instantiator<T0>
+			    @Instantiated let anyT4Builder: Instantiator<T4>
+			    @Received(onlyIfAvailable: true) let t2: T2?
+			}
+
+			@Instantiable
+			public final class T0: Instantiable {
+			    public init(mate: T2, t9Builder: Instantiator<T9>) {
+			        self.mate = mate
+			        self.t9Builder = t9Builder
+			    }
+
+			    @Instantiated let mate: T2
+			    @Instantiated let t9Builder: Instantiator<T9>
+			}
+
+			@Instantiable
+			public final class T2: Instantiable {
+			    public init(t4Builder: Instantiator<T4>, t5Builder: Instantiator<T5>, t2Builder: Instantiator<T2>?) {
+			        self.t4Builder = t4Builder
+			        self.t5Builder = t5Builder
+			        self.t2Builder = t2Builder
+			    }
+
+			    @Instantiated let t4Builder: Instantiator<T4>
+			    @Instantiated let t5Builder: Instantiator<T5>
+			    @Received(onlyIfAvailable: true) let t2Builder: Instantiator<T2>?
+			}
+
+			@Instantiable
+			public final class T4: Instantiable {
+			    public init(t2Builder: Instantiator<T2>) {
+			        self.t2Builder = t2Builder
+			    }
+
+			    @Instantiated let t2Builder: Instantiator<T2>
+			}
+
+			@Instantiable
+			public final class T9: Instantiable {
+			    public init(t2: T2, t5Builder: Instantiator<T5>) {
+			        self.t2 = t2
+			        self.t5Builder = t5Builder
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "mate", ofType: T2.self) let t2: T2
+			    @Instantiated let t5Builder: Instantiator<T5>
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_t5Builder(t2: T2?, t2Builder: Instantiator<T2>?) -> T5 {
+		            let t0Builder = Instantiator<T0> {
+		                __safeDI_t0Builder(t2Builder: t2Builder, t2: t2)
+		            }
+		            let anyT4Builder = Instantiator<T4> {
+		                __safeDI_t4Builder(t2: t2)
+		            }
+		            return T5(t0Builder: t0Builder, anyT4Builder: anyT4Builder, t2: t2)
+		        }
+		        func __safeDI_t0Builder(t2Builder: Instantiator<T2>?, t2: T2?) -> T0 {
+		            let mate: T2 = __safeDI_mate(t2Builder: t2Builder, t2: t2)
+		            let t9Builder = Instantiator<T9> {
+		                __safeDI_t9Builder(mate: mate, t2Builder: t2Builder)
+		            }
+		            return T0(mate: mate, t9Builder: t9Builder)
+		        }
+		        func __safeDI_mate(t2Builder: Instantiator<T2>?, t2: T2?) -> T2 {
+		            let t4Builder = Instantiator<T4> {
+		                __safeDI_t4Builder(t2: t2)
+		            }
+		            let t5Builder = Instantiator<T5> {
+		                __safeDI_t5Builder(t2: t2, t2Builder: t2Builder)
+		            }
+		            return T2(t4Builder: t4Builder, t5Builder: t5Builder, t2Builder: t2Builder)
+		        }
+		        func __safeDI_t4Builder(t2: T2?) -> T4 {
+		            let t2Builder = Instantiator<T2> {
+		                __safeDI_t2Builder(t2: t2)
+		            }
+		            return T4(t2Builder: t2Builder)
+		        }
+		        func __safeDI_t2Builder(t2: T2?) -> T2 {
+		            let t2Builder = Instantiator<T2> {
+		                __safeDI_t2Builder(t2: t2)
+		            }
+		            let t4Builder = Instantiator<T4> {
+		                __safeDI_t4Builder(t2: t2)
+		            }
+		            let t5Builder = Instantiator<T5> {
+		                __safeDI_t5Builder(t2: t2, t2Builder: t2Builder)
+		            }
+		            return T2(t4Builder: t4Builder, t5Builder: t5Builder, t2Builder: t2Builder)
+		        }
+		        func __safeDI_t9Builder(mate: T2, t2Builder: Instantiator<T2>?) -> T9 {
+		            let t2: T2 = mate // Declared as T9.t2
+		            let t5Builder = Instantiator<T5> {
+		                __safeDI_t5Builder(t2: t2, t2Builder: t2Builder)
+		            }
+		            return T9(t2: t2, t5Builder: t5Builder)
+		        }
+		        let t5Builder = Instantiator<T5> {
+		            __safeDI_t5Builder(t2: nil, t2Builder: nil)
+		        }
+		        self.init(t5Builder: t5Builder)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	mutating func generate_passesNil_whenCycleMemberReceivesOnlyIfAvailableLabelAnotherCycleMemberIsDeclaredAs() async throws {
+		// `T5` receives `t2` only if available. The root declares no `t2`, and the `t2` that `T0` declares is a member of
+		// `T5`'s cycle, still being built where it builds `t5Builder`. So each call of `T5`'s function passes `nil`, and
+		// `T5`'s construction writes `nil` too.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(t5Builder: Instantiator<T5>) {
+			        self.t5Builder = t5Builder
+			    }
+
+			    @Instantiated let t5Builder: Instantiator<T5>
+			}
+
+			@Instantiable
+			public final class T5: Instantiable {
+			    public init(t0Builder: Instantiator<T0>, anyT4Builder: Instantiator<T4>, t2: T2?) {
+			        self.t0Builder = t0Builder
+			        self.anyT4Builder = anyT4Builder
+			        self.t2 = t2
+			    }
+
+			    @Instantiated let t0Builder: Instantiator<T0>
+			    @Instantiated let anyT4Builder: Instantiator<T4>
+			    @Received(onlyIfAvailable: true) let t2: T2?
+			}
+
+			@Instantiable
+			public final class T0: Instantiable {
+			    public init(t2: T2) {
+			        self.t2 = t2
+			    }
+
+			    @Instantiated let t2: T2
+			}
+
+			@Instantiable
+			public final class T2: Instantiable {
+			    public init(t4Builder: Instantiator<T4>, t5Builder: Instantiator<T5>, t2Builder: Instantiator<T2>?) {
+			        self.t4Builder = t4Builder
+			        self.t5Builder = t5Builder
+			        self.t2Builder = t2Builder
+			    }
+
+			    @Instantiated let t4Builder: Instantiator<T4>
+			    @Instantiated let t5Builder: Instantiator<T5>
+			    @Received(onlyIfAvailable: true) let t2Builder: Instantiator<T2>?
+			}
+
+			@Instantiable
+			public final class T4: Instantiable {
+			    public init(t2Builder: Instantiator<T2>) {
+			        self.t2Builder = t2Builder
+			    }
+
+			    @Instantiated let t2Builder: Instantiator<T2>
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_t5Builder(t2: T2?, t2Builder: Instantiator<T2>?) -> T5 {
+		            let t0Builder = Instantiator<T0> {
+		                __safeDI_t0Builder(t2Builder: t2Builder)
+		            }
+		            let anyT4Builder = Instantiator<T4>(__safeDI_t4Builder)
+		            return T5(t0Builder: t0Builder, anyT4Builder: anyT4Builder, t2: nil)
+		        }
+		        func __safeDI_t0Builder(t2Builder: Instantiator<T2>?) -> T0 {
+		            let t2: T2 = __safeDI_t2(t2Builder: t2Builder)
+		            return T0(t2: t2)
+		        }
+		        func __safeDI_t2(t2Builder: Instantiator<T2>?) -> T2 {
+		            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
+		            let t5Builder = Instantiator<T5> {
+		                __safeDI_t5Builder(t2: nil, t2Builder: t2Builder)
+		            }
+		            return T2(t4Builder: t4Builder, t5Builder: t5Builder, t2Builder: t2Builder)
+		        }
+		        func __safeDI_t4Builder() -> T4 {
+		            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+		            return T4(t2Builder: t2Builder)
+		        }
+		        func __safeDI_t2Builder() -> T2 {
+		            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+		            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
+		            let t5Builder = Instantiator<T5> {
+		                __safeDI_t5Builder(t2: nil, t2Builder: t2Builder)
+		            }
+		            return T2(t4Builder: t4Builder, t5Builder: t5Builder, t2Builder: t2Builder)
+		        }
+		        let t5Builder = Instantiator<T5> {
+		            __safeDI_t5Builder(t2: nil, t2Builder: nil)
+		        }
+		        self.init(t5Builder: t5Builder)
+		    }
+		}
+		"""])
+	}
+
+	@Test(
+		arguments: [
+			("LazilyInstantiated", "Tag"),
+			("SendableLazilyInstantiated", "Tag"),
+			("SendableLazilyInstantiated", "LazilyInstantiated<Tag>"),
+			("LazilyInstantiated", "SendableLazilyInstantiated<Tag>"),
+		],
+		[true, false],
+	)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesRoot_whenCycleMemberBuiltInTwoSpellingsReceivesAWrapperOnlyIfAvailableWhoseLabelIsDeclaredInAnotherForm(forms: (received: String, declared: String), leafReceivesTag: Bool) async {
+		// `Model`, which a cycle builds as `ModelP` and `Ht0` and `Ht1` build as `any ModelP`, receives `tag` as a wrapper no
+		// declaration provides: the root declares the value, and `Y`, on the cycle, another form. Every `Model` is passed
+		// `nil`, where a call from outside the cycle would pass a wrapper made of the root's `tag`. Releases 2.4.5 and 2.4.6
+		// generate these graphs, passing `nil`.
+		let received = forms.received
+		let declared = forms.declared
+		let leaf = leafReceivesTag ? """
+		@Instantiable
+		public final class Leaf: Instantiable {
+		    public init(tag: \(received)<Tag>?) {
+		        self.tag = tag
+		    }
+
+		    @Received(onlyIfAvailable: true) let tag: \(received)<Tag>?
+		}
+		""" : """
+		@Instantiable
+		public struct Leaf: Instantiable {
+		    public init() {}
+		}
+		"""
+		await assertThrowsError(diagnostics: { fixtures in
+			"\(fixtures["Root.swift"]):1:1: error: SafeDI cannot yet generate code for `Root`: production root tree (kind notLaidOut). Please file an issue with this graph."
+		}) {
+			try await executeSafeDIToolTest(swiftFileContent: [
+				"""
+				public protocol ModelP {}
+				""",
+				"""
+				@Instantiable
+				public struct Tag: Instantiable, Sendable {
+				    public init() {}
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Ht0: Instantiable {
+				    public init(model: any ModelP) {
+				        self.model = model
+				    }
+
+				    @Instantiated let model: any ModelP
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Ht1: Instantiable {
+				    public init(model: LazilyInstantiated<any ModelP>) {
+				        self.model = model
+				    }
+
+				    @Instantiated let model: LazilyInstantiated<any ModelP>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Hloop: Instantiable {
+				    public init(model: ModelP) {
+				        self.model = model
+				    }
+
+				    @Instantiated let model: ModelP
+				}
+				""",
+				"""
+				@Instantiable(fulfillingAdditionalTypes: [ModelP.self])
+				public final class Model: Instantiable, ModelP {
+				    public init(tag: \(received)<Tag>?, yBuilder: Instantiator<Y>, leaf: Leaf) {
+				        self.tag = tag
+				        self.yBuilder = yBuilder
+				        self.leaf = leaf
+				    }
+
+				    @Received(onlyIfAvailable: true) let tag: \(received)<Tag>?
+				    @Instantiated let yBuilder: Instantiator<Y>
+				    @Instantiated let leaf: Leaf
+				}
+				""",
+				leaf,
+				"""
+				@Instantiable
+				public final class Y: Instantiable {
+				    public init(tag: \(declared), model: ModelP) {
+				        self.tag = tag
+				        self.model = model
+				    }
+
+				    @Instantiated let tag: \(declared)
+				    @Instantiated let model: ModelP
+				}
+				""",
+				"""
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable {
+				    public init(tag: Tag, ht0: Ht0, ht1: Ht1, hloop: Hloop) {
+				        self.tag = tag
+				        self.ht0 = ht0
+				        self.ht1 = ht1
+				        self.hloop = hloop
+				    }
+
+				    @Instantiated let tag: Tag
+				    @Instantiated let ht0: Ht0
+				    @Instantiated let ht1: Ht1
+				    @Instantiated let hloop: Hloop
+				}
+				""",
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
 	mutating func generate_passesNilToSharedFunction_whenParentBuildsLabelAfterCallThatAnotherCallSeesAbove() async throws {
 		// `Reader` renames `value` only if available. Built in `Opener`'s lazy wrapper, it reads the root's `value`; built by
 		// `Parent`, which builds its own `value` after it (`Value`'s `Leaf` reads `reader`), it reads `nil`, since `Parent`'s

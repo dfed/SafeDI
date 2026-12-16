@@ -436,10 +436,11 @@ struct ScopeTable: Sendable {
 	/// The records of the map a table was frozen from, and that map's keys, each with the position of its scope: shared,
 	/// never copied, by every table made from it (a signature pass's, a root's), each of which holds only what it adds.
 	fileprivate final class Storage: Sendable {
-		init(records: [ScopeRecord], idByKey: [TypeDescription: ScopeID], moduleDeclarations: FrozenModuleDeclarations = FrozenModuleDeclarations()) {
+		init(records: [ScopeRecord], idByKey: [TypeDescription: ScopeID], moduleDeclarations: FrozenModuleDeclarations = FrozenModuleDeclarations(), cycleDeclarations: FrozenCycleDeclarations = FrozenCycleDeclarations()) {
 			self.records = records
 			self.idByKey = idByKey
 			self.moduleDeclarations = moduleDeclarations
+			self.cycleDeclarations = cycleDeclarations
 			holdsSeamCallOmittingParameter = records.contains(where: \.callsSeamTierOmittingParameter)
 		}
 
@@ -449,6 +450,8 @@ struct ScopeTable: Sendable {
 		let idByKey: [TypeDescription: ScopeID]
 		/// The module declaration IDs of what `records` declare, given at the freeze.
 		let moduleDeclarations: FrozenModuleDeclarations
+		/// What the members of each cycle of `records` are declared as, found at the freeze.
+		let cycleDeclarations: FrozenCycleDeclarations
 		/// Whether one of `records` calls a seam tier that omits a parameter, or one no tier takes: found once per freeze of
 		/// a map, in one pass over its records.
 		let holdsSeamCallOmittingParameter: Bool
@@ -462,6 +465,12 @@ struct ScopeTable: Sendable {
 	/// shared, as `storage` is, by every table made from it.
 	var moduleDeclarations: FrozenModuleDeclarations {
 		storage.moduleDeclarations
+	}
+
+	/// What the members of each cycle of the map this table was frozen from are declared as, found at that map's freeze:
+	/// shared, as `storage` is, by every table made from it.
+	var cycleDeclarations: FrozenCycleDeclarations {
+		storage.cycleDeclarations
 	}
 
 	/// Whether a record of this table calls a seam tier that omits a parameter, or one no tier takes: the only table whose
@@ -507,8 +516,11 @@ struct ScopeTable: Sendable {
 ///    own entries, so this adds none; the rule makes the order total either way.
 struct FrozenScopeMap {
 	/// Freezes the map whose entries are `entries`, in whatever order they arrive.
-	/// - Parameter internerSpace: The generator's ID space, in which the records' values are interned.
-	init(freezing entries: some Sequence<(key: TypeDescription, scope: Scope)>, interningIn internerSpace: ConstructionInternerSpace) {
+	/// - Parameters:
+	///   - internerSpace: The generator's ID space, in which the records' values are interned.
+	///   - findingCycleDeclarations: Whether a production root is laid out from the table, whose cycles read what their
+	///     members are declared as (`FrozenCycleDeclarations`); a mock root's never ask.
+	init(freezing entries: some Sequence<(key: TypeDescription, scope: Scope)>, interningIn internerSpace: ConstructionInternerSpace, findingCycleDeclarations: Bool = true) {
 		self.internerSpace = internerSpace
 		table = ScopeTable(interner: internerSpace.snapshot())
 		var entries = Array(entries)
@@ -568,8 +580,9 @@ struct FrozenScopeMap {
 		let interner = internerSpace.snapshot()
 		let records = (0..<table.count).compactMap { table.overlaidRecords[$0] }
 		let moduleDeclarations = FrozenModuleDeclarations(numbering: records, interningIn: internerSpace)
+		let cycleDeclarations = findingCycleDeclarations ? FrozenCycleDeclarations(of: records) : FrozenCycleDeclarations()
 		table = table.changing { contents in
-			contents.storage = ScopeTable.Storage(records: records, idByKey: idByKey, moduleDeclarations: moduleDeclarations)
+			contents.storage = ScopeTable.Storage(records: records, idByKey: idByKey, moduleDeclarations: moduleDeclarations, cycleDeclarations: cycleDeclarations)
 			contents.overlaidRecords = [:]
 			contents.interner = interner
 		}
@@ -1082,6 +1095,74 @@ final class FrozenModuleDeclarations: Sendable {
 	private let idBySlot: [Int32]
 	/// For lookup only, never iterated: the module ID of each declaration of a base record built as a property.
 	private let idByChild: [Child: Int32]
+}
+
+/// What the members of each dependency cycle of a frozen map are declared as: found once, when the map freezes
+/// (`FrozenScopeMap.init(freezing:interningIn:findingCycleDeclarations:)`), and read by every root whose world holds a member.
+///
+/// A cycle's members are the same whichever root reaches it: what a record builds is the record's own, so a root that
+/// reaches one member reaches them all by the same declarations, and nothing a root itself declares is built beneath the
+/// cycle. A declaration is on a cycle where the record that makes it and the record it builds reach each other.
+///
+/// The map a seam's signature pass reads builds the module's seams in place, where the pass calls them
+/// (`FrozenScopeMap.overlaying`). A seam's call passes only what the seam's tree builds, so a cycle through one holds at
+/// least here what it holds there; every other cycle is the same. A root that calls such a seam as a leaf can so keep `nil`
+/// for a label only the seam's own tree declares on the cycle, where the call passes a value.
+///
+/// It holds a component's number for each record and the forms of each cycle's declarations, for as long as its map's table.
+final class FrozenCycleDeclarations: Sendable {
+	/// No cycle: what a table frozen from no map holds, or from one whose readers ask for none.
+	init() {
+		componentByRecord = []
+		formsByComponent = [:]
+	}
+
+	/// Finds the cycles of `records`, where one of them receives a property only if available: no other type's
+	/// construction asks.
+	init(of records: [ScopeRecord]) {
+		guard records.contains(where: { record in
+			record.instantiable.dependencies.contains { $0.source == .received(onlyIfAvailable: true) }
+		}) else {
+			componentByRecord = []
+			formsByComponent = [:]
+			return
+		}
+		let declarationsByRecord = records.map(Self.declarations(madeBy:))
+		GenerationWork.record(records.count + declarationsByRecord.reduce(0) { $0 + $1.count }, by: .findingCycleDeclarations)
+		let componentByRecord = ScopeGenerator.stronglyConnectedComponents(of: declarationsByRecord.map { Set($0.map(\.record)) })
+		var formsByComponent = [Int: Set<Property>]()
+		for (record, declarations) in declarationsByRecord.enumerated() {
+			for declaration in declarations where componentByRecord[record] == componentByRecord[declaration.record] {
+				formsByComponent[componentByRecord[record], default: []].formUnion(CycleParameter.forms(providedBy: declaration.property))
+			}
+		}
+		self.componentByRecord = componentByRecord
+		self.formsByComponent = formsByComponent
+	}
+
+	/// Whether a member of the cycle the record at `record` is on is declared as `property` or as its optional: the label
+	/// and the type, since two members can be declared as one label of two types. The optional is the form asked for, since
+	/// a declaration of either provides it: a member declared `@Instantiated(onlyIfAvailable: true)` is an optional itself.
+	func isMember(ofCycleOfRecord record: Int, declaredAs property: Property) -> Bool {
+		componentByRecord.indices.contains(record) && formsByComponent[componentByRecord[record]]?.contains(property.asOptionalProperty) == true
+	}
+
+	/// The declarations `record` makes that build a record, each with that record's position.
+	private static func declarations(madeBy record: ScopeRecord) -> [(record: Int, property: Property)] {
+		var declarations = [(record: Int, property: Property)]()
+		for case let .instantiated(property, id, _, _) in record.propertiesToGenerate {
+			declarations.append((Int(id.index), property))
+		}
+		for case let .fill(hole, id, _) in record.holeArguments {
+			declarations.append((Int(id.index), hole.property))
+		}
+		return declarations
+	}
+
+	/// The strongly connected component of each record, by its position. Empty where nothing asks.
+	private let componentByRecord: [Int]
+	/// For lookup only, never iterated: each form the members of a component's cycles provide, by the component.
+	private let formsByComponent: [Int: Set<Property>]
 }
 
 /// How the tests order the module declaration IDs a freeze gives: set by the tests, never by the tool.

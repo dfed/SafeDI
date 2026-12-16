@@ -3331,8 +3331,80 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
 		// Linear in the families: each variant's parameters are folded once, and the callers of each variant whose tree reads
 		// a label from above are asked once, however many calls and places ask for them. Each body whose calls pass `nil` has
-		// its calls indexed by callee once, the root's two calls a family among them.
-		#expect(workByFamilyCount == [1_251, 2_501, 5_001, 10_001])
+		// its calls indexed by callee once, the root's two calls a family among them, and each member whose type receives a
+		// label only if available asks its function's parameters once at its place.
+		#expect(workByFamilyCount == [1_301, 2_601, 5_201, 10_401])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsEachMembersParametersReceivedOnlyIfAvailableOnce_whenRootHoldsGrowingNumberOfCyclesWhoseMemberIsBuiltTwoWays() async throws {
+		// The families of `generate_foldsEachVariantsParametersOnce_whenRootHoldsGrowingNumberOfCyclesWhoseMemberIsBuiltTwoWays`:
+		// each `T1`, a member of a cycle built two ways, receives `t2` only if available, so its place reads its type's
+		// dependencies and its function's parameters once and looks its one such label up once among what its own cycle's
+		// members are declared as.
+		var workByFamilyCount = [Int]()
+		for familyCount in [50, 100, 200, 400] {
+			let (work, _) = try await Self.countingWork(of: .readingParametersReceivedOnlyIfAvailable, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.twoWaysFamilies(count: familyCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			workByFamilyCount.append(work)
+		}
+		// Linear in the families, 7 a family: `T1`'s two dependencies, its function's parameters, its label's one lookup and the
+		// one label its type's calls answer with a value, at its place, however many families the root holds.
+		#expect(workByFamilyCount == [350, 700, 1_400, 2_800])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsOneMembersParametersReceivedOnlyIfAvailableOnce_whenRootHoldsGrowingNumberOfOtherCycles() async throws {
+		// One family of `twoWaysFamilies`, whose `T1` is the one member that receives a label only if available, beside a
+		// growing number of other cycles, each with a member declared as that same label.
+		var workByCycleCount = [Int]()
+		for cycleCount in [50, 100, 200, 400] {
+			let (work, _) = try await Self.countingWork(of: .readingParametersReceivedOnlyIfAvailable, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.twoWaysFamilies(count: 1, otherCycleCount: cycleCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			workByCycleCount.append(work)
+		}
+		// The family's own 7, whatever else the root holds, and 2 a cycle: the one dependency of each of its two members, read at
+		// the member's own place.
+		#expect(workByCycleCount == [107, 207, 407, 807])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsWhatCycleMembersAreDeclaredAsOnce_whenGrowingNumberOfRootsReachTheCycles() async throws {
+		// Roots that each build the same ten families of `twoWaysFamilies`, so that every root's layout reads what the same
+		// ten cycles' members are declared as.
+		var workByRootCount = [Int]()
+		var laidOutByRootCount = [[Bool]]()
+		for rootCount in [1, 2, 4, 8] {
+			let (work, reports) = try await Self.countingWork(of: .findingCycleDeclarations, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.twoWaysFamilies(count: 10, rootCount: rootCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			workByRootCount.append(work)
+			laidOutByRootCount.append(reports.map(\.isLaidOutFromNodeRecords))
+		}
+		#expect(laidOutByRootCount == [1, 2, 4, 8].map { Array(repeating: true, count: $0) })
+		// The cycles' 60, each family's three records and three declarations, once for the module, and 21 a root: its own record
+		// and the 20 declarations it makes.
+		#expect(workByRootCount == [81, 102, 144, 228])
 	}
 
 	@Test
@@ -3557,9 +3629,23 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		return type("Root", rootProperties.map { (attribute: "@Instantiated", label: $0.label, type: $0.type) }).replacingOccurrences(of: "@Instantiable public final class Root", with: "@Instantiable(isRoot: true) public final class Root") + families
 	}
 
-	private static func twoWaysFamilies(count: Int) -> String {
+	private static func twoWaysFamilies(count: Int, otherCycleCount: Int = 0, rootCount: Int = 1) -> String {
 		var rootProperties = [(label: String, type: String)]()
 		var families = ""
+		for cycle in 0..<otherCycleCount {
+			rootProperties.append((label: "other\(cycle)", type: "Other\(cycle)"))
+			families += """
+			@Instantiable public final class Other\(cycle): Instantiable {
+			    @Instantiated let mateBuilder: Instantiator<Mate\(cycle)>
+			    public init(mateBuilder: Instantiator<Mate\(cycle)>) { self.mateBuilder = mateBuilder }
+			}
+			@Instantiable public final class Mate\(cycle): Instantiable {
+			    @Instantiated let t2x0: Other\(cycle)
+			    public init(t2x0: Other\(cycle)) { self.t2x0 = t2x0 }
+			}
+
+			"""
+		}
 		for family in 0..<count {
 			rootProperties += [(label: "t2x\(family)", type: "T2x\(family)"), (label: "t1Builderx\(family)", type: "Instantiator<T0x\(family)>")]
 			families += """
@@ -3586,12 +3672,15 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		let declarations = rootProperties.map { "    @Instantiated let \($0.label): \($0.type)\n" }.joined()
 		let parameters = rootProperties.map { "\($0.label): \($0.type)" }.joined(separator: ", ")
 		let assignments = rootProperties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")
-		return """
-		@Instantiable(isRoot: true) public final class Root: Instantiable {
-		\(declarations)    public init(\(parameters)) { \(assignments) }
-		}
+		let roots = (0..<rootCount).map { root in
+			"""
+			@Instantiable(isRoot: true) public final class Root\(root == 0 ? "" : "\(root)"): Instantiable {
+			\(declarations)    public init(\(parameters)) { \(assignments) }
+			}
 
-		""" + families
+			"""
+		}.joined()
+		return roots + families
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
