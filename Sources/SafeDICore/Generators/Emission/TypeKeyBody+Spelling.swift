@@ -485,6 +485,16 @@ extension TypeKeyLayout {
 			}
 			return spelledCall(of: classByBody[child], binding: record.property, triedFirst: record.wrapperValueTriedFirst, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .closer(record, target):
+			if !record.heldNames.isEmpty || record.knownFirst != nil {
+				guard let plain = spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: nil, triedFirst: nil, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index), let equals = plain.range(of: " = ") else { return nil }
+				let built = String(plain[equals.upperBound...])
+				guard record.heldNames.isEmpty else {
+					let conditions = (record.notHeldName.map { ["\($0) == nil"] } ?? []) + record.heldNames.map { "let \($0)" }
+					return "let \(record.boundProperty.asSource) = if \(conditions.joined(separator: ", ")) { \(built) } else { nil }"
+				}
+				let first = record.wrapperValueTriedFirst.map { "if let \($0) { \($0)\(record.property.propertyType.isConstant ? ".instantiate()" : "") } else " } ?? ""
+				return "\(plain[..<equals.upperBound])\(first)if let \(record.knownFirst!) { \(record.knownFirst!) } else { \(built) }"
+			}
 			return spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: record.rebindsRenameAs, triedFirst: record.wrapperValueTriedFirst, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .alias(record):
 			if let textInsideSendableFunctions = record.textInsideSendableFunctions, isDecorated[owner] {
@@ -903,10 +913,15 @@ extension TypeKeyLayout {
 			passedNil.insert(label)
 		}
 		let namesRead = namesRead(byStatementAt: index, inClass: owner)
+		let heldNames: [String] = if case let .closer(record, _) = bodies[owner == 0 ? 0 : membersByClass[owner][0]].statements[index] { record.heldNames } else { [] }
 		for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed {
 			let name = namesRead[label] ?? label
 			if ZZFlags.debug, parameterTypes[callee][label] == nil || (!passedNil.contains(label) && spelledArgument(name, passing: typeLookUp(name, inClass: owner, before: index), to: parameterTypes[callee][label]!) == nil) {
 				FileHandle.standardError.write("ZZS callee=\(callee) owner=\(owner)@\(index) label=\(label) name=\(name) type=\(String(describing: parameterTypes[callee][label])) lookUp=\(typeLookUp(name, inClass: owner, before: index))\n".data(using: .utf8)!)
+			}
+			if heldNames.contains(label) {
+				arguments.append("\(label.spelledAsArgumentLabel): \(label)")
+				continue
 			}
 			guard let parameterType = parameterTypes[callee][label],
 			      let value = passedNil.contains(label) ? "nil" : spelledArgument(name, passing: typeLookUp(name, inClass: owner, before: index), to: parameterType)

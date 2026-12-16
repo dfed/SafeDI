@@ -2589,22 +2589,6 @@ struct NodeRecords: Sendable {
 					work.append(callee)
 				}
 			}
-			var takenWork = (0..<Int32(world.variantCount)).map(\.self)
-			while let variant = takenWork.popLast() {
-				guard cycleVariantIndex[Int(variant)] != nil else { continue }
-				let own = reentryKind(of: variant)
-				var taken = reentriesTakenByVariant[Int(variant)]
-				for callee in calleesOf[Int(variant)] {
-					// A certain re-entry makes no call, so it takes only the re-entry it reads.
-					for kind in [reentryKind(of: callee)].compactMap(\.self) + (isCertainCall(into: callee, inBodyOf: variant) ? [] : reentriesTakenByVariant[Int(callee)]) where kind != own && !taken.contains(kind) && !blocks(variant, kind) {
-						taken.append(kind)
-					}
-				}
-				if taken.count != reentriesTakenByVariant[Int(variant)].count {
-					reentriesTakenByVariant[Int(variant)] = taken
-					takenWork.append(contentsOf: callersOf[Int(variant)])
-				}
-			}
 		}
 		/// The re-entry's name: its kind's label, and the kind's position where another kind shares the label.
 		func reentryName(of kind: Property) -> String {
@@ -2612,9 +2596,18 @@ struct NodeRecords: Sendable {
 			guard sharing.count > 1, let index = sharing.firstIndex(of: kind) else { return ReservedName.reentryName(ofLabel: kind.label) }
 			return ReservedName.reentryName(ofLabel: "\(kind.label)\(index)")
 		}
+		// ZZ throwaway: the variant whose second function, which takes no payload, is being made.
+		var twinBody: VariantID?
+		var witnessesByVariant = [Set<Int>](repeating: [], count: usesReentries ? world.variantCount : 0)
+		var hasTwin = [Bool](repeating: false, count: usesReentries ? world.variantCount : 0)
+		var zzTwins = [VariantID]()
+		var twinIndexByVariant = [Int](repeating: -1, count: usesReentries ? world.variantCount : 0)
+		var reentriesTakenByTwin = [[Property]](repeating: [], count: usesReentries ? world.variantCount : 0)
+		var reachedFunctions = Set<ZZFunction>()
+		var callTarget: (BodyEntry, VariantID, VariantID) -> ZZCallTarget = { _, _, _ in .payload }
 		func holdsCertainly(_ kind: Property, inBodyOf variant: VariantID) -> Bool {
 			guard usesReentries, cycleVariantIndex[Int(variant)] != nil, let index = reentryKinds.firstIndex(of: kind) else { return false }
-			return reentryKind(of: variant) == kind || certainByVariant[Int(variant)][index / 64] & (1 << UInt64(index % 64)) != 0
+			return reentryKind(of: variant) == kind || certainByVariant[Int(variant)][index / 64] & (1 << UInt64(index % 64)) != 0 || (variant == twinBody && witnessesByVariant[Int(variant)].contains(index))
 		}
 		/// Whether a call of `callee` from `variant`'s body is the re-entry `variant` holds on every route.
 		func isCertainCall(_ entry: BodyEntry, into callee: VariantID, inBodyOf variant: VariantID) -> Bool {
@@ -2624,6 +2617,223 @@ struct NodeRecords: Sendable {
 		func isCertainCall(into callee: VariantID, inBodyOf variant: VariantID) -> Bool {
 			guard let kind = reentryKind(of: callee) else { return false }
 			return holdsCertainly(kind, inBodyOf: variant)
+		}
+		// ZZ throwaway: the function of `variant` that takes no payload, where the re-entries `witnesses` are held.
+		func zzKinds(_ bits: [UInt64]) -> Set<Int> {
+			Set(reentryKinds.indices.filter { bits[$0 / 64] & (1 << UInt64($0 % 64)) != 0 })
+		}
+		if usesReentries {
+			let cyclic = (0..<Int32(world.variantCount)).filter { cycleVariantIndex[Int($0)] != nil }
+			var calls = [[(callee: VariantID, kind: Int?)]](repeating: [], count: world.variantCount)
+			var always = [Bool](repeating: false, count: world.variantCount)
+			for variant in 0..<Int32(world.variantCount) {
+				for entry in entries[Int(variant)] {
+					guard let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) else { continue }
+					let callee = cycleVariants[index]
+					calls[Int(variant)].append((callee, reentryKind(ofCall: entry, into: callee).flatMap { reentryKinds.firstIndex(of: $0) }))
+				}
+			}
+			func readsPayload(_ variant: VariantID, _ visited: inout Set<VariantID>) -> Bool {
+				for entry in entries[Int(variant)] {
+					if let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) {
+						if cycleVariantIndex[Int(variant)] == nil, !nodeEdgeBindings(of: entry, inBodyOf: variant).isEmpty { return true }
+						_ = index
+					} else if case let .place(placed) = entry {
+						if kinds[Int(world.declaration(of: placed))] == .seamHole { return true }
+						if visited.insert(placed).inserted, readsPayload(placed, &visited) { return true }
+					}
+				}
+				return false
+			}
+			var hasRawPayload = [Bool](repeating: false, count: world.variantCount)
+			for variant in 0..<Int32(world.variantCount) {
+				for entry in entries[Int(variant)] {
+					guard let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex), !nodeEdgeBindings(of: entry, inBodyOf: variant).isEmpty else { continue }
+					hasRawPayload[Int(cycleVariants[index])] = true
+				}
+			}
+			let own = (0..<world.variantCount).map { kindIndexByVariant[$0] }
+			let certain = certainByVariant.map(zzKinds)
+			let blocked = blockedKindsByVariant.map(zzKinds)
+			var possible = [Set<Int>](repeating: [], count: world.variantCount)
+			var changed = true
+			while changed {
+				changed = false
+				for variant in cyclic {
+					for call in calls[Int(variant)] {
+						var held = possible[Int(variant)]
+						if own[Int(variant)] >= 0 { held.insert(own[Int(variant)]) }
+						held.subtract(blocked[Int(call.callee)])
+						if !held.isSubset(of: possible[Int(call.callee)]) {
+							possible[Int(call.callee)].formUnion(held)
+							changed = true
+						}
+					}
+				}
+			}
+			for variant in cyclic {
+				var visited = Set<VariantID>()
+				always[Int(variant)] = readsPayload(variant, &visited)
+			}
+			changed = true
+			while changed {
+				changed = false
+				for variant in cyclic where !always[Int(variant)] {
+					if calls[Int(variant)].contains(where: { call in always[Int(call.callee)] && (call.kind.map { !possible[Int(variant)].contains($0) && own[Int(variant)] != $0 } ?? true) }) {
+						always[Int(variant)] = true
+						changed = true
+					}
+				}
+			}
+			var leads = always
+			changed = true
+			while changed {
+				changed = false
+				for variant in cyclic where !leads[Int(variant)] && calls[Int(variant)].contains(where: { leads[Int($0.callee)] }) {
+					leads[Int(variant)] = true
+					changed = true
+				}
+			}
+			var implied = [Set<Int>?](repeating: nil, count: reentryKinds.count)
+			for variant in 0..<Int32(world.variantCount) {
+				for call in calls[Int(variant)] {
+					guard let kind = call.kind else { continue }
+					var held = cycleVariantIndex[Int(variant)] == nil ? [] : certain[Int(variant)].union(own[Int(variant)] >= 0 ? [own[Int(variant)]] : [])
+					held.subtract(blocked[Int(call.callee)])
+					held.insert(kind)
+					implied[kind] = implied[kind]?.intersection(held) ?? held
+				}
+			}
+			for kind in reentryKinds.indices {
+				for variant in cyclic where !blocked[Int(variant)].contains(kind) {
+					implied[kind]?.subtract(blocked[Int(variant)].subtracting([kind]))
+				}
+			}
+			var settled = false
+			for _ in 0..<60 {
+				var next = witnessesByVariant
+				for variant in cyclic where !always[Int(variant)] {
+					var witnesses = Set<Int>()
+					let ownKind = own[Int(variant)]
+					for call in calls[Int(variant)] where leads[Int(call.callee)] {
+						if let kind = call.kind {
+							guard kind != ownKind else { continue }
+							if always[Int(call.callee)] || certain[Int(variant)].contains(kind) {
+								witnesses.insert(kind)
+								continue
+							}
+						}
+						var beneath = witnessesByVariant[Int(call.callee)].subtracting([ownKind])
+						if let kind = call.kind { beneath.remove(kind) }
+						let rest = beneath.subtracting(certain[Int(variant)])
+						if let kind = call.kind, rest.contains(where: { implied[$0]?.contains(kind) ?? false }) {
+							witnesses.insert(kind)
+						} else {
+							witnesses.formUnion(beneath)
+						}
+					}
+					next[Int(variant)] = witnesses
+				}
+				if next == witnessesByVariant {
+					settled = true
+					break
+				}
+				witnessesByVariant = next
+			}
+			guard settled else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+			for variant in cyclic {
+				hasTwin[Int(variant)] = !always[Int(variant)] && hasRawPayload[Int(variant)] && witnessesByVariant[Int(variant)].isDisjoint(with: blocked[Int(variant)]) && witnessesByVariant[Int(variant)].isSubset(of: possible[Int(variant)].union(certain[Int(variant)]))
+			}
+			func target(_ call: (callee: VariantID, kind: Int?), from variant: VariantID, asTwin: Bool) -> ZZCallTarget {
+				var held = Set<Int>()
+				var mayHold = Set<Int>()
+				if cycleVariantIndex[Int(variant)] != nil {
+					held = certain[Int(variant)]
+					if own[Int(variant)] >= 0 { held.insert(own[Int(variant)]) }
+					if asTwin { held.formUnion(witnessesByVariant[Int(variant)]) }
+					mayHold = possible[Int(variant)].union(held)
+				}
+				if let kind = call.kind, held.contains(kind) { return .certain }
+				guard hasTwin[Int(call.callee)] else { return .payload }
+				let needed = witnessesByVariant[Int(call.callee)].subtracting(call.kind.map { [$0] } ?? [])
+				return if needed.isSubset(of: held) { .twin } else if needed.isSubset(of: mayHold) { .either(needed.subtracting(held).sorted()) } else { .payload }
+			}
+			changed = true
+			while changed {
+				changed = false
+				for variant in cyclic where hasTwin[Int(variant)] && calls[Int(variant)].contains(where: { call in
+					guard hasRawPayload[Int(call.callee)] else { return false }
+					switch target(call, from: variant, asTwin: true) { case .certain, .twin: return false; case .payload, .either: return true }
+				}) {
+					hasTwin[Int(variant)] = false
+					changed = true
+				}
+			}
+			// Which functions a call reaches, and the re-entries each takes.
+			var reached = Set((0..<Int32(world.variantCount)).filter { cycleVariantIndex[Int($0)] == nil }.map { ZZFunction(variant: $0, isTwin: false) })
+			var functionWork = reached.sorted { $0.variant < $1.variant }
+			var callersOfFunction = [ZZFunction: Set<ZZFunction>]()
+			func functionsCalled(by function: ZZFunction) -> [(call: (callee: VariantID, kind: Int?), target: ZZCallTarget, functions: [ZZFunction])] {
+				calls[Int(function.variant)].map { call in
+					let target = target(call, from: function.variant, asTwin: function.isTwin)
+					let functions: [ZZFunction] = switch target {
+					case .certain: []
+					case .twin: [ZZFunction(variant: call.callee, isTwin: true)]
+					case .either: [ZZFunction(variant: call.callee, isTwin: true), ZZFunction(variant: call.callee, isTwin: false)]
+					case .payload: [ZZFunction(variant: call.callee, isTwin: false)]
+					}
+					return (call, target, functions)
+				}
+			}
+			while let function = functionWork.popLast() {
+				for call in functionsCalled(by: function) {
+					for called in call.functions {
+						callersOfFunction[called, default: []].insert(function)
+						if reached.insert(called).inserted { functionWork.append(called) }
+					}
+				}
+			}
+			reachedFunctions = reached
+			var takenByFunction = [ZZFunction: Set<Int>]()
+			var takenWork = reached.filter { cycleVariantIndex[Int($0.variant)] != nil }.sorted { ($0.variant, $0.isTwin ? 1 : 0) < ($1.variant, $1.isTwin ? 1 : 0) }
+			while let function = takenWork.popLast() {
+				let variant = Int(function.variant)
+				var taken = takenByFunction[function] ?? []
+				let mayHold = possible[variant].union(certain[variant])
+				for call in functionsCalled(by: function) {
+					if let kind = call.call.kind { taken.insert(kind) }
+					for called in call.functions {
+						taken.formUnion((takenByFunction[called] ?? []).union(called.isTwin ? witnessesByVariant[Int(called.variant)] : []).subtracting(call.call.kind.map { [$0] } ?? []).subtracting([own[Int(called.variant)]]))
+					}
+				}
+				taken.formIntersection(mayHold)
+				taken.remove(own[variant])
+				taken.subtract(blocked[variant])
+				if taken != takenByFunction[function] ?? [] {
+					takenByFunction[function] = taken
+					takenWork.append(contentsOf: callersOfFunction[function, default: []].filter { cycleVariantIndex[Int($0.variant)] != nil }.sorted { ($0.variant, $0.isTwin ? 1 : 0) < ($1.variant, $1.isTwin ? 1 : 0) })
+				}
+			}
+			for variant in cyclic {
+				reentriesTakenByVariant[Int(variant)] = (takenByFunction[ZZFunction(variant: variant, isTwin: false)] ?? []).sorted().map { reentryKinds[$0] }
+				let twin = ZZFunction(variant: variant, isTwin: true)
+				guard reached.contains(twin) else { continue }
+				twinIndexByVariant[Int(variant)] = zzTwins.count
+				zzTwins.append(variant)
+				reentriesTakenByTwin[Int(variant)] = (takenByFunction[twin] ?? []).sorted().map { reentryKinds[$0] }
+			}
+			callTarget = { entry, callee, variant in
+				target((callee, reentryKind(ofCall: entry, into: callee).flatMap { reentryKinds.firstIndex(of: $0) }), from: variant, asTwin: variant == twinBody)
+			}
+			if ZZFlags.debug {
+				for variant in cyclic {
+					FileHandle.standardError.write("ZZW \(variant) \(world.property(of: world.declaration(of: variant))?.label ?? "-") always=\(always[Int(variant)]) raw=\(hasRawPayload[Int(variant)]) twin=\(hasTwin[Int(variant)]) W=\(witnessesByVariant[Int(variant)].sorted()) own=\(own[Int(variant)]) certain=\(certain[Int(variant)].sorted()) possible=\(possible[Int(variant)].sorted()) main=\(reached.contains(ZZFunction(variant: variant, isTwin: false))) twinReached=\(reached.contains(ZZFunction(variant: variant, isTwin: true)))\n".data(using: .utf8)!)
+				}
+			}
+		}
+		func reentriesTaken(inBodyOf variant: VariantID) -> [Property] {
+			guard usesReentries else { return [] }
+			return variant == twinBody ? reentriesTakenByTwin[Int(variant)] : reentriesTakenByVariant[Int(variant)]
 		}
 		func reentryParameter(of kind: Property, of variant: VariantID) -> TypeFactsParameter {
 			TypeFactsParameter(property: Property(label: reentryName(of: kind), typeDescription: holdsCertainly(kind, inBodyOf: variant) ? kind.typeDescription : .optional(kind.typeDescription)), readsInstanceOfWrapper: false)
@@ -2675,8 +2885,14 @@ struct NodeRecords: Sendable {
 				}
 			}
 		}
+		func zzNeedsPayload(_ entry: BodyEntry, into callee: VariantID, inBodyOf variant: VariantID) -> Bool {
+			switch callTarget(entry, callee, variant) {
+			case .certain, .twin: false
+			case .either, .payload: true
+			}
+		}
 		func edgeBindings(of entry: BodyEntry, inBodyOf variant: VariantID) -> [SeamHoles.ValuesBinding] {
-			if usesReentries, let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex), isCertainCall(entry, into: cycleVariants[index], inBodyOf: variant) {
+			if usesReentries, let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex), !zzNeedsPayload(entry, into: cycleVariants[index], inBodyOf: variant) {
 				return []
 			}
 			let bindings = nodeEdgeBindings(of: entry, inBodyOf: variant)
@@ -2716,12 +2932,13 @@ struct NodeRecords: Sendable {
 			return payloadMakers.filter { maker in edgeBindingParametersByVariant[Int(variant)].contains { $0.property.label == maker.name } }
 		}
 		let self_entries = entries
+		var passesPayloadOn = false
 		func foldEdgeBindingParameters() {
 			if isBuiltTwoWays, bindsHolesPayloads {
 				// ZZ throwaway: a call that is a certain re-entry binds nothing and passes nothing.
 				let entries = usesReentries ? (0..<Int32(world.variantCount)).map { body in self_entries[Int(body)].filter { entry in
 					guard let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) else { return true }
-					return !isCertainCall(entry, into: cycleVariants[index], inBodyOf: body)
+					return reachedFunctions.contains(ZZFunction(variant: body, isTwin: false)) && zzNeedsPayload(entry, into: cycleVariants[index], inBodyOf: body)
 				} } : self_entries
 				for body in 0..<Int32(world.variantCount) {
 					GenerationWork.record(entries[Int(body)].count, by: .foldingEdgeBindingParameters)
@@ -2759,7 +2976,7 @@ struct NodeRecords: Sendable {
 						GenerationWork.record(bindings.count * boundByCalls.count, by: .foldingEdgeBindingParameters)
 						for binding in bindings {
 							let madeFrom = binding.memberCall.parentName
-							guard boundByCalls.contains(where: { $0.contains(madeFrom) }), !boundByCalls.allSatisfy({ $0.contains(madeFrom) }), let maker = SeamPayloadMaker(binding: binding) else {
+							guard !usesReentries, boundByCalls.contains(where: { $0.contains(madeFrom) }), !boundByCalls.allSatisfy({ $0.contains(madeFrom) }), let maker = SeamPayloadMaker(binding: binding) else {
 								keptBindingReads.formUnion(binding.reads(readingInstancesOf: []).map(\.label))
 								continue
 							}
@@ -2855,8 +3072,10 @@ struct NodeRecords: Sendable {
 						GenerationWork.record(bound.count + edgeBindingParametersByVariant[Int(callee)].count, by: .foldingEdgeBindingParameters)
 						var takesNewPayload = false
 						for parameter in edgeBindingParametersByVariant[Int(callee)] where !bound.contains(parameter.property.label) && !edgeBindingParametersByVariant[Int(caller)].contains(where: { $0.property.label == parameter.property.label }) && (!runStructNames.contains(parameter.property.label) || namesReadByBindings[Int(callee)].contains(parameter.property.label)) {
+							if ZZFlags.debug { FileHandle.standardError.write("ZZP \(caller) -> \(callee) binds no \(parameter.property.label)\n".data(using: .utf8)!) }
 							edgeBindingParametersByVariant[Int(caller)].append(parameter)
 							takesNewPayload = true
+							passesPayloadOn = usesReentries
 						}
 						if takesNewPayload {
 							calleesToPassOn.append(caller)
@@ -2866,6 +3085,8 @@ struct NodeRecords: Sendable {
 			}
 		}
 		foldEdgeBindingParameters()
+		// ZZ throwaway: a call made afresh whose edge makes no value has none to pass.
+		guard !passesPayloadOn || ZZFlags.passOn else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 		// A place outside the cycle of a world laid out by index because a cycle is opened in both families, whose type no
 		// member shares, is one function for every place of its variant, where today's tree writes one in each body that
 		// builds it. Where it makes a mate of its loop of builders again, the one function would read the mate's `_received`
@@ -3113,6 +3334,16 @@ struct NodeRecords: Sendable {
 					frame = callee
 				}
 			}
+		}
+		/// ZZ throwaway: the parameters of `variant`'s function, or of its second, which takes no payload.
+		func parametersOfFunction(_ variant: VariantID, isTwin: Bool) -> [TypeFactsParameter] {
+			let parameters = twoWaysParameters(of: variant)
+			guard isTwin else { return parameters }
+			let payloads = Set(edgeBindingParametersByVariant[Int(variant)].map(\.property.label))
+			let bodyBefore = twinBody
+			twinBody = variant
+			defer { twinBody = bodyBefore }
+			return parameters.filter { !payloads.contains($0.property.label) && !$0.property.label.hasSuffix("_reenter") } + reentriesTakenByTwin[Int(variant)].map { reentryParameter(of: $0, of: variant) }
 		}
 		if bindsHolesPayloads, holdsCycle {
 			// A world built two ways takes each variant's parameters as its function's (`twoWaysParameters(of:)`), so a value
@@ -3673,7 +3904,7 @@ struct NodeRecords: Sendable {
 		// parameters: a place several bodies share records the label as its first call saw it, which another call need not.
 		// ZZ throwaway: a body that holds no re-entry of a kind (one blocked there) passes `nil` for it.
 		func argumentPassingNilForReentryNotHeld(_ argument: PlaceRead, inBodyOf callingVariant: VariantID) -> PlaceRead {
-			guard usesReentries, argument.label.hasSuffix("_reenter"), let kind = reentryKinds.first(where: { reentryName(of: $0) == argument.label }), reentryKind(of: callingVariant) != kind, !reentriesTakenByVariant[Int(callingVariant)].contains(kind) else { return argument }
+			guard usesReentries, argument.label.hasSuffix("_reenter"), let kind = reentryKinds.first(where: { reentryName(of: $0) == argument.label }), reentryKind(of: callingVariant) != kind, !reentriesTaken(inBodyOf: callingVariant).contains(kind) else { return argument }
 			return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
 		}
 		func argumentPassingNilWhereNothingIsAvailable(_ argument: PlaceRead, at call: CallIntoCycle, inBodyOf callingVariant: VariantID, parameters: (VariantID) -> [TypeFactsParameter]) -> PlaceRead {
@@ -3845,7 +4076,8 @@ struct NodeRecords: Sendable {
 				}
 			}
 			// ZZ throwaway: a variant of a public mock's loop binds the wrapper that enters it again, of its own parameters.
-			if let kind = reentryKind(of: variant), let ownIndex = cycleVariantIndex[Int(variant)], case var .closer(selfCall) = try Self.callPlaceRecord(callingVariant: ownIndex, of: world.declaration(of: variant), cycleArguments: Self.cycleArguments(of: twoWaysParameters(of: variant), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)), from: variant, in: world, enteredSlots: enteredSlots) {
+			if let kind = reentryKind(of: variant), let ownIndex = cycleVariantIndex[Int(variant)], case var .closer(selfCall) = try Self.callPlaceRecord(callingVariant: ownIndex, of: world.declaration(of: variant), cycleArguments: Self.cycleArguments(of: parametersOfFunction(variant, isTwin: variant == twinBody), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)), from: variant, in: world, enteredSlots: enteredSlots) {
+				if variant == twinBody { selfCall.targetVariant = cycleVariants.count + twinIndexByVariant[Int(variant)] }
 				if selfCall.property.typeDescription != kind.typeDescription {
 					var wrapped = ClosingPlaceRecord(property: Property(label: selfCall.property.label, typeDescription: kind.typeDescription), isErased: false, isExtension: selfCall.isExtension, closedOnFunctionName: selfCall.closedOnFunctionName, forwardedProperties: selfCall.forwardedProperties, cycleArguments: selfCall.cycleArguments, passedArguments: selfCall.passedArguments, targetVariant: selfCall.targetVariant)
 					wrapped.rebindsLoopMember = selfCall.rebindsLoopMember
@@ -3921,16 +4153,33 @@ struct NodeRecords: Sendable {
 				// Each call passes `nil` where nothing is available to it, as a call of a function a cycle closes on passes
 				// (`argumentPassingNilWhereNothingIsAvailable(_:at:inBodyOf:parameters:)`), rather than a label its body would
 				// look up past the declaration still being built.
-				var record = try Self.callPlaceRecord(
-					callingVariant: index,
+				let zzTarget = usesReentries ? callTarget(entry, callee, variant) : .payload
+				func zzRecord(isTwin: Bool) throws -> PlaceRecord { try Self.callPlaceRecord(
+					callingVariant: isTwin ? cycleVariants.count + twinIndexByVariant[Int(callee)] : index,
 					of: builtDeclaration,
-					cycleArguments: Self.cycleArguments(of: twoWaysParameters(of: callee), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 }.map { argument in call.map { argumentPassingNilWhereNothingIsAvailable(argument, at: $0, inBodyOf: variant, parameters: twoWaysParameters(of:)) } ?? argument }.map { argumentPassingNilForReentryNotHeld($0, inBodyOf: variant) },
+					cycleArguments: Self.cycleArguments(of: parametersOfFunction(callee, isTwin: isTwin), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 }.map { argument in call.map { argumentPassingNilWhereNothingIsAvailable(argument, at: $0, inBodyOf: variant, parameters: twoWaysParameters(of:)) } ?? argument }.map { argumentPassingNilForReentryNotHeld($0, inBodyOf: variant) },
 					from: variant,
 					in: world,
 					enteredSlots: enteredSlots,
-				)
+				) }
+				var record = switch zzTarget {
+				case .twin: try zzRecord(isTwin: true)
+				case .certain, .either, .payload: try zzRecord(isTwin: false)
+				}
+				if zzTarget.isTwinCall, receivedFunctionRebindingsByBody[variant]?[builtDeclaration] != nil { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+				if case let .either(kindsNeeded) = zzTarget, case var .closer(known) = try zzRecord(isTwin: true), case var .closer(closer) = record {
+					let name = "__safeDI_\(known.property.label)_known"
+					known.rebindsRenameAs = Property(label: name, typeDescription: .optional(known.property.typeDescription.unwrapped))
+					known.heldNames = kindsNeeded.map { reentryName(of: reentryKinds[$0]) }
+					if known.property.propertyType.isConstant, let kind = reentryKind(ofCall: entry, into: callee), reentriesTaken(inBodyOf: variant).contains(kind) {
+						known.notHeldName = reentryName(of: kind)
+					}
+					children.append(.indented(.place(PlacePlan(code: .empty, record: .closer(known))), by: indentation))
+					closer.knownFirst = name
+					record = .closer(closer)
+				}
 				// ZZ throwaway: a call into a kind a re-entry is held for tries the re-entry first.
-				if let kind = reentryKind(ofCall: entry, into: callee), reentryKind(of: variant) == kind || reentriesTakenByVariant[Int(variant)].contains(kind), case var .closer(closer) = record {
+				if let kind = reentryKind(ofCall: entry, into: callee), reentryKind(of: variant) == kind || reentriesTaken(inBodyOf: variant).contains(kind), case var .closer(closer) = record {
 					closer.wrapperValueTriedFirst = reentryName(of: kind)
 					record = .closer(closer)
 				}
@@ -4596,7 +4845,15 @@ struct NodeRecords: Sendable {
 				}
 			}
 		}
-		self.cycleVariants = try cycleVariantRecords()
+		var twinRecords = [CycleVariantRecord]()
+		for variant in zzTwins {
+			twinBody = variant
+			let made = try place(of: variant, body: body(of: variant))
+			guard case let .built(built)? = made.record, capturedParameters(of: variant) == nil, sharedAcrossFamilies == nil else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+			try twinRecords.append(CycleVariantRecord(record: built, isInSendableFamily: ownSendableMark(of: variant), parameters: parametersOfFunction(variant, isTwin: true).map(\.property)))
+			twinBody = nil
+		}
+		self.cycleVariants = try cycleVariantRecords() + twinRecords
 		// Last, so that a world refused for a kind reports that kind first.
 		for declaration in 0..<Int32(declarationCount) where Self.owesFacts(declaration, in: world) {
 			throw NodeRecordRefusal.readAnsweredTwoWays
@@ -5543,8 +5800,70 @@ extension NodeRecords {
 }
 
 // ZZ throwaway: debug switches, read once.
+/// ZZ throwaway: one of the two functions of a variant: the second takes no payload.
+struct ZZFunction: Hashable {
+	let variant: VariantID
+	let isTwin: Bool
+}
+
+/// ZZ throwaway: what a call into the cycle is: a re-entry its body certainly holds, a call of the function that takes no
+/// payload, either by whether the body holds the kinds named, or a call of the function that takes the payload.
+enum ZZCallTarget {
+	case certain
+	case twin
+	case either([Int])
+	case payload
+
+	var isTwinCall: Bool {
+		switch self {
+		case .twin, .either: true
+		case .certain, .payload: false
+		}
+	}
+}
+
+/// ZZ throwaway: makes each payload only in the branch that enters its function afresh, on the generated text.
+enum ZZFresh {
+	static func rewritten(_ text: String) -> String {
+		guard text.contains("_reenter") else { return text }
+		var lines = text.components(separatedBy: "\n")
+		var dead = Set<Int>()
+		for index in lines.indices {
+			let line = lines[index]
+			let indent = line.prefix { $0 == " " || $0 == "\t" }
+			let statement = line.dropFirst(indent.count)
+			guard statement.hasPrefix("let __safeDI_"), let equals = statement.range(of: " = ") else { continue }
+			let name = String(statement[..<equals.lowerBound].dropFirst(4).prefix { $0 != ":" })
+			guard name.contains("Builder_"), !name.hasSuffix("_reenter"), !name.hasSuffix("_known") else { continue }
+			let expression = String(statement[equals.upperBound...])
+			var uses = [Int]()
+			for later in lines.indices where later > index {
+				let other = lines[later]
+				let otherIndent = other.prefix { $0 == " " || $0 == "\t" }
+				if !other.isEmpty, otherIndent.count < indent.count { break }
+				if other.contains("\(name): \(name)") || other.contains(" \(name).") || other.contains("(\(name).") { uses.append(later) }
+			}
+			guard uses.count == 1 else {
+				if ZZFlags.debug, uses.count != 1 { FileHandle.standardError.write("ZZL \(name) uses=\(uses.count)\n".data(using: .utf8)!) }
+				continue
+			}
+			let use = lines[uses[0]]
+			guard let branch = use.range(of: " } else { ", options: .backwards), use.contains("\(name): \(name)") else { continue }
+			let tail = String(use[branch.upperBound...])
+			if let brace = tail.range(of: " { "), tail[..<brace.lowerBound].allSatisfy({ $0.isLetter || $0.isNumber || "_<>(), .?".contains($0) }), !tail.hasPrefix("__safeDI_") {
+				lines[uses[0]] = String(use[..<branch.upperBound]) + tail[..<brace.upperBound] + "[\(name) = \(expression)] in " + tail[brace.upperBound...]
+			} else {
+				lines[uses[0]] = String(use[..<branch.upperBound]) + tail.replacingOccurrences(of: "\(name): \(name)", with: "\(name): \(expression)")
+			}
+			dead.insert(index)
+		}
+		return lines.indices.filter { !dead.contains($0) }.map { lines[$0] }.joined(separator: "\n")
+	}
+}
+
 enum ZZFlags {
 	static let debug = ProcessInfo.processInfo.environment["ZZ_RE"] != nil
 	/// Head 1 leaves the @Sendable member-call payloads to head 2: on only with ZZ_SEND.
+	static let passOn = ProcessInfo.processInfo.environment["ZZ_PASSON"] != nil
 	static let send = ProcessInfo.processInfo.environment["ZZ_SEND"] != nil
 }

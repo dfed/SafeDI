@@ -437,6 +437,14 @@ struct ClosingPlaceRecord: Sendable {
 		set { changeFields { $0.rebindsRenameAs = newValue } }
 	}
 
+	/// ZZ throwaway: the re-entries the call's function takes non-optional that the body holds optionally: the binding is
+	/// `nil` where one of them is not held.
+	var heldNames = [String]()
+	/// ZZ throwaway: the re-entry whose absence the binding needs too, where the call is made as it is bound.
+	var notHeldName: String?
+	/// ZZ throwaway: the optional wrapper, or value, of the function that takes no payload, tried after the re-entry.
+	var knownFirst: String?
+
 	/// The optional value the place's binding reads first, `if let <name> { <name> } else { <wrapper> }`: the member a
 	/// public mock's caller passes for a loop member its root promotes, which every rebinding of the member reads, as the
 	/// root's binding does (`BuiltPlaceRecord.wrapperValueTriedFirst`). `nil` for every other place.
