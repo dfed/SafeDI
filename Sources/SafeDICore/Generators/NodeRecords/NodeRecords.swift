@@ -296,6 +296,9 @@ protocol NodeRecordLoopFacts {
 /// The cycle identity of a declaration, which the cycle kinds read.
 protocol NodeRecordCycleFacts {
 	func cycle(of declaration: DeclarationID) -> CycleID
+	/// Whether a member of the cycle `declaration` is on is declared as `property`, its label and its type
+	/// (`FrozenCycleDeclarations`), or may be: the freeze read no cycle of a record that is not one of its map's.
+	func isCycleMember(ofCycleOf declaration: DeclarationID, declaredAs property: Property) -> Bool
 }
 
 /// What the parameters of a production world's cycle functions read beyond the frozen interface: only a world node records
@@ -476,6 +479,11 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 
 	func property(of declaration: DeclarationID) -> Property? {
 		graph.nodes[Int(declaration)].property
+	}
+
+	func isCycleMember(ofCycleOf declaration: DeclarationID, declaredAs property: Property) -> Bool {
+		let node = graph.nodes[Int(declaration)]
+		return node.baseRecordIndex < 0 || node.scope.table.cycleDeclarations.isMember(ofCycleOfRecord: Int(node.baseRecordIndex), declaredAs: property)
 	}
 
 	func isErased(_ declaration: DeclarationID) -> Bool {
@@ -4128,29 +4136,13 @@ struct NodeRecords: Sendable {
 			GenerationWork.record(parameters.count, by: .readingParametersReceivedOnlyIfAvailable)
 			return Set(parameters.lazy.filter { !$0.readsInstanceOfWrapper && forms[$0.property.label] == $0.property.typeDescription.unwrapped }.map(\.property.label))
 		}
-		// The labels the members of each cycle of the world are declared as, by the cycle's component: found in one pass over
-		// the cycle variants, where a member's place first asks, and held while this world is laid out, one label at most per
-		// member.
-		var labelsOfCycleMembersByComponent: [ComponentID: Set<String>]?
-		func labelsDeclaredByCycleMembersByComponent() -> [ComponentID: Set<String>] {
-			if let labelsOfCycleMembersByComponent {
-				return labelsOfCycleMembersByComponent
-			} else {
-				GenerationWork.record(cycleVariants.count, by: .readingParametersReceivedOnlyIfAvailable)
-				var labels = [ComponentID: Set<String>]()
-				for variant in cycleVariants {
-					let declaration = world.declaration(of: variant)
-					labels[world.component(of: declaration), default: []].formUnion(world.property(of: declaration).map { [$0.label] } ?? [])
-				}
-				labelsOfCycleMembersByComponent = labels
-				return labels
-			}
-		}
-		// Those of `labels` that no member of `declaration`'s own cycle is declared as, each looked up once.
-		func labelsNoMateIsDeclaredAs(_ labels: Set<String>, inCycleOf declaration: DeclarationID) -> Set<String> {
+		// Those of `labels` that no member of `declaration`'s own cycle is declared as in the form `forms` gives the label, each
+		// looked up once in what the module's freeze found (`FrozenCycleDeclarations`).
+		func labelsNoMateIsDeclaredAs(_ labels: Set<String>, forms: [String: TypeDescription], inCycleOf declaration: DeclarationID) -> Set<String> {
 			GenerationWork.record(labels.count, by: .readingParametersReceivedOnlyIfAvailable)
-			let labelsOfMates = labelsDeclaredByCycleMembersByComponent()[world.component(of: declaration)] ?? []
-			return labels.filter { !labelsOfMates.contains($0) }
+			return labels.filter { label in
+				forms[label].map { world.isCycleMember(ofCycleOf: declaration, declaredAs: Property(label: label, typeDescription: $0)) } == false
+			}
 		}
 		func place(of variant: VariantID, body: (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>), path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: BuiltPlaceRecord?) {
 			let declaration = world.declaration(of: variant)
@@ -4221,11 +4213,11 @@ struct NodeRecords: Sendable {
 				// available that the function takes (`twoWaysParameters(of:)`), in the form it receives: each call passes the
 				// value it sees, `nil` where it sees none, where the facts' answers of the member's own calls alone would pass
 				// `nil` at every call (a `T1` the root builds before its `t3`, built again beneath a `T4` the root's later
-				// `t2Builder` makes, which 2.4.5 builds reading that `t3`). A label a member of the same cycle is declared as is
+				// `t2Builder` makes, which 2.4.5 builds reading that `t3`). A label a member of the same cycle is declared as, in that form, is
 				// still being built at a call made beneath that member, which passes `nil`, and the layout resolves no one
 				// parameter for it: the member keeps the facts' answer, `nil`, also where a call from outside that mate would see
 				// a value. A mock's cycles keep their per-call answers (`labelsAnsweredApartPerCall(of:)`).
-				labelsReadFromParameters: formsReceivedOnlyIfAvailable.isEmpty ? [] : labelsNoMateIsDeclaredAs(labelsReadInTheirForm(from: productionCycleMemberParameters ?? [], forms: formsReceivedOnlyIfAvailable), inCycleOf: declaration),
+				labelsReadFromParameters: formsReceivedOnlyIfAvailable.isEmpty ? [] : labelsNoMateIsDeclaredAs(labelsReadInTheirForm(from: productionCycleMemberParameters ?? [], forms: formsReceivedOnlyIfAvailable), forms: formsReceivedOnlyIfAvailable, inCycleOf: declaration),
 				rebindingCalls: try rebindingCalls(of: variant),
 				rebindingCallsTakingNoLevel: parentByVariant[variant].flatMap { receivedFunctionsTakingNoLevelByBody[$0] } ?? [],
 				callCycleArguments: (isBuiltTwoWays
