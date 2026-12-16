@@ -633,8 +633,10 @@ public struct GenerationWork: Sendable {
 		case readingParametersOfMatesTriedFirst
 		/// Reading what a member of a production cycle built two ways receives only if available, and its function's parameters of
 		/// those labels, so its construction reads the parameter (`NodeRecords`' `place(of:)`): each dependency of the member's
-		/// type, and each parameter of its function read from its memoized fold, once per such place. It grows with the places
-		/// times what each place's own type declares and its function takes, never with the calls or paths that reach it.
+		/// type, each parameter of its function read from its memoized fold, and each label so found looked up among those its
+		/// own cycle's members are declared as, once per such place; and, once per world that holds such a place, each of the
+		/// world's cycle members, for those labels. It grows with the places times what each place's own type declares and its
+		/// function takes, plus the world's cycle members, never with the calls or paths that reach a place.
 		case readingParametersReceivedOnlyIfAvailable
 		/// Folding the labels a variant's function takes for the twins a call closes on it from (`NodeRecords`'
 		/// `twinsLabelsTakenBetween(of:)`): each variant between it and the call and each twin, with each label it unions or
