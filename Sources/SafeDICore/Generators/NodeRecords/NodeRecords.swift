@@ -4360,6 +4360,7 @@ struct NodeRecords: Sendable {
 			}
 			return (labels, argumentsRead)
 		}
+		var zzCalls = [(caller: VariantID, callee: VariantID, bindsNode: Bool)]()
 		// `placesOnPath` holds the places of the children placed once for each path (`placesOfHolesOnSeveralPaths`) at the
 		// path the body is made at.
 		func body(of variant: VariantID, placesOnPath: [VariantID: PlaceOnPath] = [:]) throws -> (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>) {
@@ -4444,16 +4445,9 @@ struct NodeRecords: Sendable {
 					children.append(.indented(.place(PlacePlan(code: .empty, record: .alias(AliasPlaceRecord(property: property, fulfillingProperty: nil, text: property.propertyType.isConstant ? "let \(property.label) = \(name)\(handed.text).instantiate()" : "let \(property.label) = \(name)\(handed.text)", reads: [read] + handed.reads)))), by: indentation))
 					return
 				}
-				// ZZ throwaway: a callee that binds at its top a builder value this body binds for it too would not read this
-				// body's: one function cannot take both (the `@Sendable` functions, head 2).
-				if usesReentries, callee != variant {
-					let boundHere = Set((memberCallFactsByVariant[variant] ?? []).map(\.bound.label)).union(nodeEdgeBindings(of: entry, inBodyOf: variant).map(\.bindingName))
-					if (memberCallFactsByVariant[callee] ?? []).contains(where: { boundHere.contains($0.bound.label) }) {
-						if ZZFlags.debug {
-							FileHandle.standardError.write("ZZO names \(variant)->\(callee) \(boundHere) \(memberCallFactsByVariant[callee] ?? [])\n".data(using: .utf8)!)
-						}
-						throw NodeRecordRefusal.cycleMemberBuiltTwoWays
-					}
+				// ZZ throwaway: judged once every body is made (`zzCalls`).
+				if usesReentries, callee != variant, variant != world.rootVariant {
+					zzCalls.append((variant, callee, !nodeEdgeBindings(of: entry, inBodyOf: variant).isEmpty))
 				}
 				let makers = payloadMakersByVariant.isEmpty ? [] : payloadMakersByVariant[Int(variant)]
 				for binding in edgeBindings(of: entry, inBodyOf: variant) {
@@ -5262,6 +5256,17 @@ struct NodeRecords: Sendable {
 			twinBody = nil
 		}
 		self.cycleVariants = try cycleVariantRecords() + twinRecords
+		// ZZ throwaway: a function that makes a builder value at its top, of the root's, would not read that of a caller that
+		// holds its own: one function cannot take both (the `@Sendable` functions, head 2).
+		for call in zzCalls where !(memberCallFactsByVariant[call.callee] ?? []).isEmpty {
+			let holdsOwn = call.bindsNode || !(memberCallFactsByVariant[call.caller] ?? []).isEmpty || edgeBindingParametersByVariant[Int(call.caller)].contains { $0.property.label.contains("Builder_") }
+			if ZZFlags.debug {
+				FileHandle.standardError.write("ZZP \(call) \(holdsOwn)\n".data(using: .utf8)!)
+			}
+			if holdsOwn {
+				throw NodeRecordRefusal.cycleMemberBuiltTwoWays
+			}
+		}
 		// Last, so that a world refused for a kind reports that kind first.
 		for declaration in 0..<Int32(declarationCount) where Self.owesFacts(declaration, in: world) {
 			throw NodeRecordRefusal.readAnsweredTwoWays
