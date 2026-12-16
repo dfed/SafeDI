@@ -74,7 +74,7 @@ struct LoopReentryPlan {
 
 	/// The bodies of `world` before its records walk it, from its calls: a call that closes a cycle on another declaration
 	/// of its callee's identity is read here as a call of its callee.
-	static func bodies(ofCallsOf world: some NodeRecordWholeWorld, seamHoles: SeamHoles) -> [Body] {
+	static func bodies(ofCallsOf world: some NodeRecordWholeWorld, edgesBindingValues: Set<[Property]>) -> [Body] {
 		(0..<Int32(world.variantCount)).map { variant in
 			var body = Body()
 			let declaration = world.declaration(of: variant)
@@ -84,7 +84,7 @@ struct LoopReentryPlan {
 					continue
 				}
 				guard let property = world.property(of: child) else { continue }
-				body.calls.append(Call(callee: callee, property: property, bindsValue: !seamHoles.valuesBindings(onEdgeFrom: world.property(of: declaration), to: property).isEmpty))
+				body.calls.append(Call(callee: callee, property: property, bindsValue: edgesBindingValues.contains(world.property(of: declaration).map { [$0, property] } ?? [property])))
 			}
 			return body
 		}
@@ -106,13 +106,20 @@ struct LoopReentryPlan {
 	private let isOnCycle: [Bool]
 	private let properties: [Property?]
 	/// The names of the functions that build the world's variants, after the label of each.
-	private let functionNames: Set<String>
+	let functionNames: Set<String>
 	/// Where each variant on a cycle is in `shapes`.
 	private var places = [Place?]()
-	/// The kinds of each loop, by their numbers in its shape, and each kind's number there.
+	/// The kinds of each loop, and those of them whose re-entries some call may use, by their numbers in its shape.
+	private var kindsBuiltByLoop = [[Int]]()
 	private var kindsByLoop = [[Int]]()
-	private var numberByKind = [Int]()
+	/// Each kind's loop and number there, where some call may use its re-entry.
+	private var placeByKind = [(loop: Int, number: Int)?]()
+	/// By loop and form (`LoopReentryAnswer.index(of:)`), the kinds whose re-entries it takes, in order.
+	private var kindsTakenByForm = [[[Int]]]()
 	private var answers = [LoopReentryAnswer]()
+
+	/// Whether a loop that would use re-entries enters again a function that takes a value and has no re-entry.
+	private var leavesValueOfFunctionWithoutKind = false
 
 	private struct Place {
 		let loop: Int
@@ -204,7 +211,7 @@ struct LoopReentryPlan {
 			}
 		}
 		places = [Place?](repeating: nil, count: bodies.count)
-		numberByKind = [Int](repeating: 0, count: kindCount)
+		placeByKind = [(loop: Int, number: Int)?](repeating: nil, count: kindCount)
 		for variants in variantsByLoop {
 			readLoop(of: variants, loopByVariant: loopByVariant, isEntered: isEntered, takesValue: takesValue, readsValueItself: readsValueItself, leadsToRead: leadsToRead)
 		}
@@ -231,33 +238,43 @@ struct LoopReentryPlan {
 			places[variant] = Place(loop: loop, function: walked.count)
 			walked.append(variant)
 		}
-		var loopKinds = [Int]()
-		var isNumbered = Set<Int>()
-		for kind in walked.compactMap({ kindByVariant[$0] }) where isNumbered.insert(kind).inserted {
-			numberByKind[kind] = loopKinds.count
-			loopKinds.append(kind)
+		var kindsBuilt = [Int]()
+		var numberByKind = [Int: Int]()
+		for kind in walked.compactMap({ kindByVariant[$0] }) where numberByKind[kind] == nil {
+			numberByKind[kind] = kindsBuilt.count
+			kindsBuilt.append(kind)
 		}
-		kindsByLoop.append(loopKinds)
-		// A `@Sendable` function closes on no function outside it that is not, as 2.4.6 began a `@Sendable` function's closing
-		// afresh.
-		let kindsNotSendable = loopKinds.filter { !kinds[$0].type.propertyType.isSendable }
-		shapes.append(LoopReentryShape(
+		kindsBuiltByLoop.append(kindsBuilt)
+		let shape = LoopReentryShape(
 			functions: walked.map { variant in
 				LoopReentryShape.Function(
-					ownKind: kindByVariant[variant].map { numberByKind[$0] },
+					ownKind: kindByVariant[variant].flatMap { numberByKind[$0] },
 					calls: bodies[variant].calls.filter { loopByVariant[Int($0.callee)] == loopByVariant[variant] }.map { call in
-						LoopReentryShape.Call(callee: places[Int(call.callee)]?.function ?? 0, kind: kind(triedByCallBuilding: call.property, into: call.callee).map { numberByKind[$0] })
+						LoopReentryShape.Call(callee: places[Int(call.callee)]?.function ?? 0, kind: kind(triedByCallBuilding: call.property, into: call.callee).flatMap { numberByKind[$0] })
 					},
 					readsItsValue: readsValueItself[variant] || bodies[variant].calls.contains { call in
 						loopByVariant[Int(call.callee)] != loopByVariant[variant] && leadsToRead[Int(call.callee)]
 					},
 					takesValue: takesValue[variant],
 					isEntered: isEntered[variant],
-					kindsNeverHeld: properties[variant]?.propertyType.isSendable ?? false ? kindsNotSendable.filter { $0 != kindByVariant[variant] }.map { numberByKind[$0] }.sorted() : [],
+					isSendable: properties[variant]?.propertyType.isSendable ?? false,
 				)
 			},
-			kindCount: loopKinds.count,
-		))
+			kindCount: kindsBuilt.count,
+			// A `@Sendable` function closes on no function outside it that is not, as 2.4.6 began a `@Sendable` function's
+			// closing afresh.
+			kindsNotSendable: kindsBuilt.indices.filter { !kinds[kindsBuilt[$0]].type.propertyType.isSendable },
+		)
+		// A re-entry no call may use is bound and then left out, as nothing reads it, and is no part of the answer, which is so
+		// as large as what the loop's functions can take.
+		let (kindsEnteredAgain, entersAgainWithoutKind) = shape.kindsEnteredAgain()
+		leavesValueOfFunctionWithoutKind = leavesValueOfFunctionWithoutKind || entersAgainWithoutKind && kindsEnteredAgain.count > 0
+		let loopKinds = kindsEnteredAgain.elements.map { kindsBuilt[$0] }
+		for (number, kind) in loopKinds.enumerated() {
+			placeByKind[kind] = (loop, number)
+		}
+		kindsByLoop.append(loopKinds)
+		shapes.append(shape.keeping(kindsEnteredAgain))
 	}
 
 	/// The variants whose bodies, with the places of variants on no cycle beneath them, hold a hole, or a call on a cycle
@@ -303,10 +320,19 @@ struct LoopReentryPlan {
 	/// Takes each loop's answer from `answers`, the module's, and the labels each re-entry is handed. Returns whether the
 	/// loops can be written with re-entries.
 	mutating func take(_ moduleAnswers: LoopReentryAnswers, in world: some NodeRecordWholeWorld) -> Bool {
+		// Each root's shapes were folded before any root was lowered (`MockLowering.loopReentryShapes(recordFacts:)`), from
+		// the calls its records walk here. A shape the records number another way is folded here, and counted as a fold is.
 		answers = shapes.map { moduleAnswers.answer(for: $0) ?? LoopReentryFold.answer(for: $0) }
-		guard !answers.contains(where: \.leavesTwoWaysToNeedNoValue), let labels = labelsHandedByKind(in: world) else { return false }
+		guard !leavesValueOfFunctionWithoutKind, !answers.contains(where: \.leavesTwoWaysToNeedNoValue), let labels = labelsHandedByKind(in: world) else { return false }
 		labelsHanded = labels
 		nameKinds()
+		kindsTakenByForm = answers.enumerated().map { loop, answer in
+			answer.forms.map { form in
+				let taken = form.taken.elements.map { kindsByLoop[loop][$0] }.sorted()
+				GenerationWork.record(taken.count + 1, by: .readingLoopReentries)
+				return taken
+			}
+		}
 		for variant in bodies.indices where isReached(Int32(variant), takingNoValue: true) {
 			positionOfSecondFunction[Int32(variant)] = secondFunctions.count
 			secondFunctions.append(Int32(variant))
@@ -325,7 +351,7 @@ struct LoopReentryPlan {
 	/// never by the order the kinds are met in.
 	private mutating func nameKinds() {
 		names = [String](repeating: "", count: kinds.count)
-		for loopKinds in kindsByLoop {
+		for loopKinds in kindsBuiltByLoop {
 			let kindsByLabel = Dictionary(grouping: loopKinds) { kinds[$0].label }
 			for kind in loopKinds {
 				names[kind] = nameApartFromFunctions(builtAs: kinds[kind].type, sharesLabel: kindsByLabel[kinds[kind].label, default: []].count > 1) { ReservedName.reentryName(ofLabel: kinds[kind].label, typeIdentifier: $0) }
@@ -338,6 +364,13 @@ struct LoopReentryPlan {
 	private func nameApartFromFunctions(builtAs type: TypeDescription, sharesLabel: Bool = false, _ name: (_ typeIdentifier: String?) -> String) -> String {
 		let nameWithoutType = name(nil)
 		return sharesLabel || functionNames.contains(nameWithoutType) ? name(type.asIdentifier) : nameWithoutType
+	}
+
+	private static func isLazy(_ property: Property) -> Bool {
+		switch property.propertyType {
+		case .lazilyInstantiated, .sendableLazilyInstantiated: true
+		case .constant, .erasedInstantiator, .instantiator, .sendableErasedInstantiator, .sendableInstantiator: false
+		}
 	}
 
 	private func labelsHandedByKind(in world: some NodeRecordWholeWorld) -> [[Property]]? {
@@ -366,24 +399,37 @@ struct LoopReentryPlan {
 				}
 			}
 		}
-		// By label, the kinds whose functions read it, so that each declaration of it is looked at for those alone.
-		var kindsReading = [String: [Int]]()
-		for kind in kinds.indices {
-			for label in readLabels[kind] where !ownLabels[kind].contains(label) {
-				kindsReading[label, default: []].append(kind)
+		// By label, the ways the loops' functions declare it, each with the kind whose functions declare it so, or `nil` where
+		// those of more than one kind do, or one of none.
+		var declarationsByLabel = [String: [(property: Property, onlyKind: Int?)]]()
+		var positionByDeclaration = [Property: Int]()
+		for variant in bodies.indices where isOnCycle[variant] {
+			for dependency in world.scope(of: world.declaration(of: Int32(variant))).instantiable.dependencies {
+				GenerationWork.record(1, by: .readingLoopReentries)
+				let property = dependency.property
+				if case .received = dependency.source {
+					continue
+				} else if let position = positionByDeclaration[property] {
+					if declarationsByLabel[property.label]?[position].onlyKind != kindByVariant[variant] {
+						declarationsByLabel[property.label]?[position].onlyKind = nil
+					}
+				} else {
+					positionByDeclaration[property] = declarationsByLabel[property.label, default: []].count
+					declarationsByLabel[property.label, default: []].append((property, kindByVariant[variant]))
+				}
 			}
 		}
 		var handed = [[String: TypeDescription]](repeating: [:], count: kinds.count)
-		for variant in bodies.indices where isOnCycle[variant] {
-			for dependency in world.scope(of: world.declaration(of: Int32(variant))).instantiable.dependencies {
-				if case .received = dependency.source {
-					continue
-				}
-				for kind in kindsReading[dependency.property.label, default: []] where kind != kindByVariant[variant] {
-					let type = dependency.property.typeDescription.unwrapped
-					// A wrapper whose instance is made where it is read can't be handed as the value, nor one label as two types.
-					guard dependency.property.propertyType != .lazilyInstantiated, dependency.property.propertyType != .sendableLazilyInstantiated, handed[kind][dependency.property.label].map({ $0 == type }) ?? true else { return nil }
-					handed[kind][dependency.property.label] = type
+		for kind in kinds.indices {
+			for label in readLabels[kind] where !ownLabels[kind].contains(label) {
+				// Two types beside the kind's own can't both be handed, so this stops at the second.
+				for (property, onlyKind) in declarationsByLabel[label, default: []] where onlyKind == nil || onlyKind != kind {
+					GenerationWork.record(1, by: .readingLoopReentries)
+					let type = property.typeDescription.unwrapped
+					// A wrapper whose instance is made where it is read can't be handed as the value, nor one label as two types, nor
+					// an optional, or a closure a wrapper keeps, as a value that is there.
+					guard !Self.isLazy(property), !(requiredLabels[kind].contains(label) && (property.typeDescription.isOptional || type.asFunctionParameter != type)), handed[kind][label].map({ $0 == type }) ?? true else { return nil }
+					handed[kind][label] = type
 				}
 			}
 		}
@@ -423,7 +469,7 @@ struct LoopReentryPlan {
 		guard let callerPlace = places[Int(caller)], callerPlace.loop == place.loop else {
 			return answer.witnesses[place.function]?.isEmpty ?? false ? .withoutValue : .withValue
 		}
-		let call = LoopReentryShape.Call(callee: place.function, kind: kind(triedByCallBuilding: property, into: callee).map { numberByKind[$0] })
+		let call = LoopReentryShape.Call(callee: place.function, kind: kind(triedByCallBuilding: property, into: callee).flatMap { number(of: $0, inLoopOf: callee) })
 		let target = answer.target(of: call, in: LoopReentryAnswer.Form(function: callerPlace.function, takesNoValue: takingNoValue))
 		return if case let .withoutValueWhereHeld(needed) = target {
 			.withoutValueWhereHeld(needed.map { kindsByLoop[place.loop][$0] }.sorted())
@@ -439,19 +485,24 @@ struct LoopReentryPlan {
 
 	/// Whether `variant`'s function binds `kind`'s re-entry or takes it.
 	func has(_ kind: Int, inBodyOf variant: VariantID, takingNoValue: Bool) -> Bool {
-		kindByVariant[Int(variant)] == kind || kindsTaken(by: variant, takingNoValue: takingNoValue).contains(kind)
+		guard let number = number(of: kind, inLoopOf: variant) else { return false }
+		return kindByVariant[Int(variant)] == kind || answer(of: variant, takingNoValue: takingNoValue)?.taken.contains(number) ?? false
+	}
+
+	/// The number of `kind` in the loop `variant` is in, or `nil` where it is no kind of that loop.
+	private func number(of kind: Int, inLoopOf variant: VariantID) -> Int? {
+		placeByKind[kind].flatMap { $0.loop == places[Int(variant)]?.loop ? $0.number : nil }
 	}
 
 	/// The kinds whose re-entries `variant`'s function takes, in order.
 	func kindsTaken(by variant: VariantID, takingNoValue: Bool) -> [Int] {
-		guard let place = places[Int(variant)], let answer = answer(of: variant, takingNoValue: takingNoValue) else { return [] }
-		return answer.taken.elements.map { kindsByLoop[place.loop][$0] }.sorted()
+		places[Int(variant)].map { kindsTakenByForm[$0.loop][LoopReentryAnswer.index(of: LoopReentryAnswer.Form(function: $0.function, takesNoValue: takingNoValue))] } ?? []
 	}
 
 	/// Whether every route into `variant`'s function holds `kind`'s re-entry, which it then takes as a value that is there.
 	func alwaysHolds(_ kind: Int, inBodyOf variant: VariantID, takingNoValue: Bool) -> Bool {
-		guard let place = places[Int(variant)], kindsByLoop[place.loop].indices.contains(numberByKind[kind]), kindsByLoop[place.loop][numberByKind[kind]] == kind else { return false }
-		return answer(of: variant, takingNoValue: takingNoValue)?.held.contains(numberByKind[kind]) ?? false
+		guard let number = number(of: kind, inLoopOf: variant) else { return false }
+		return answer(of: variant, takingNoValue: takingNoValue)?.held.contains(number) ?? false
 	}
 
 	/// The re-entry of `kind` as `variant`'s function takes it.
@@ -465,9 +516,12 @@ struct LoopReentryPlan {
 		kindsTaken(by: variant, takingNoValue: takingNoValue).map { TypeFactsParameter(property: parameter(of: $0, inBodyOf: variant, takingNoValue: takingNoValue), readsInstanceOfWrapper: false) }
 	}
 
-	/// A wrapper, or where the re-entry is handed labels, a closure of them that makes it.
+	/// A wrapper, or where the re-entry is handed labels, a closure of them that makes it, which a `@Sendable` function that
+	/// makes a `Sendable` wrapper captures, as it does the wrapper.
 	func reentryType(of kind: Int) -> TypeDescription {
-		labelsHanded[kind].isEmpty ? wrapperTypes[kind] : .closure(arguments: labelsHanded[kind].map(\.typeDescription), isAsync: false, doesThrow: false, returnType: wrapperTypes[kind])
+		guard !labelsHanded[kind].isEmpty else { return wrapperTypes[kind] }
+		let closure = TypeDescription.closure(arguments: labelsHanded[kind].map(\.typeDescription), isAsync: false, doesThrow: false, returnType: wrapperTypes[kind])
+		return wrapperTypes[kind].propertyType.isSendable ? .attributed(closure, specifiers: [], attributes: ["Sendable"]) : closure
 	}
 
 	/// What a call of `callee`'s function from `caller`'s passes a re-entry it takes.
@@ -476,25 +530,26 @@ struct LoopReentryPlan {
 		case reentry
 		/// `nil`: the caller always holds a re-entry beside which it is unneeded.
 		case unneeded
-		/// The re-entry where none of these kinds, each of which the caller may hold, is held. `extending` is the kind whose own
-		/// condition, for the same call, is all of these but that kind.
-		case unneededBeside([Int], extending: Int?)
+		/// The re-entry where none of these kinds, as their loop numbers them, each of which the caller may hold, is held.
+		/// `extending` is the kind whose own condition, for the same call, is all of these but that kind.
+		case unneededBeside(LoopReentryKinds, extending: Int?)
 	}
 
 	func argument(for kind: Int, ofCallOf callee: VariantID, takingNoValue: Bool, inBodyOf caller: VariantID, callerTakingNoValue: Bool) -> Argument {
-		guard let place = places[Int(callee)], places[Int(caller)]?.loop == place.loop,
+		GenerationWork.record(1, by: .readingLoopReentries)
+		guard let place = places[Int(callee)], places[Int(caller)]?.loop == place.loop, let number = number(of: kind, inLoopOf: callee),
 		      let answer = answer(of: callee, takingNoValue: takingNoValue),
-		      let unneeded = answer.unneeded[numberByKind[kind]], !unneeded.beside.isEmpty,
-		      !(takingNoValue && answers[place.loop].witnesses[place.function]?.contains(numberByKind[kind]) ?? false)
+		      let unneeded = answer.unneeded[number], !unneeded.beside.isEmpty,
+		      !(takingNoValue && answers[place.loop].witnesses[place.function]?.contains(number) ?? false),
+		      let held = self.answer(of: caller, takingNoValue: callerTakingNoValue)
 		else { return .reentry }
-		guard unneeded.beside.isDisjoint(with: self.answer(of: caller, takingNoValue: callerTakingNoValue)?.held ?? LoopReentryKinds()) else { return .unneeded }
-		func kindsTakenByCaller(of beside: LoopReentryKinds) -> [Int] {
-			beside.elements.map { kindsByLoop[place.loop][$0] }.filter { has($0, inBodyOf: caller, takingNoValue: callerTakingNoValue) }.sorted()
-		}
-		let beside = kindsTakenByCaller(of: unneeded.beside)
+		guard unneeded.beside.isDisjoint(with: held.held) else { return .unneeded }
+		let own = kindByVariant[Int(caller)].flatMap { self.number(of: $0, inLoopOf: caller) }
+		let kindsHeld = held.taken.union(LoopReentryKinds(own.map { [$0] } ?? []))
+		let beside = unneeded.beside.intersection(kindsHeld)
 		guard !beside.isEmpty else { return .reentry }
 		let extended = unneeded.last.flatMap { last in
-			answer.unneeded[last].map { kindsTakenByCaller(of: $0.beside) }.flatMap { $0 == beside.filter { $0 != kindsByLoop[place.loop][last] } && !$0.isEmpty ? kindsByLoop[place.loop][last] : nil }
+			answer.unneeded[last].map { $0.beside.intersection(kindsHeld) }.flatMap { $0 == beside.subtracting(LoopReentryKinds([last])) && !$0.isEmpty ? kindsByLoop[place.loop][last] : nil }
 		}
 		return .unneededBeside(beside, extending: extended)
 	}
@@ -519,7 +574,7 @@ struct LoopReentryPlan {
 			arguments[position] = PlaceRead(argumentLabel: label, label: arguments[position].label, property: arguments[position].property, source: .nil)
 		}
 		var use = call.reentryUse ?? ReentryUse()
-		var neededBeside = [(kind: Int, beside: [Int], extending: Int?)]()
+		var neededBeside = [(kind: Int, beside: LoopReentryKinds, count: Int, extending: Int?)]()
 		for kind in kindsTaken(by: callee, takingNoValue: takingNoValue) {
 			let isHeld = has(kind, inBodyOf: caller, takingNoValue: callerTakingNoValue)
 			switch argument(for: kind, ofCallOf: callee, takingNoValue: takingNoValue, inBodyOf: caller, callerTakingNoValue: callerTakingNoValue) {
@@ -531,23 +586,26 @@ struct LoopReentryPlan {
 			case .reentry:
 				break
 			case let .unneededBeside(beside, extending):
-				neededBeside.append((kind, beside, extending))
+				neededBeside.append((kind, beside, beside.count, extending))
 			}
 		}
 		call.cycleArguments = arguments
 		// Each condition made of another's follows it, so that a chain of them is as long as its kinds.
 		var places = [GeneratedCode]()
 		var nameByKind = [Int: String]()
-		for (kind, beside, extending) in neededBeside.sorted(by: { ($0.beside.count, $0.kind) < ($1.beside.count, $1.kind) }) {
-			guard beside.count > 1 else {
-				use.conditions[names[kind]] = beside.first.map { .missing(names[$0]) }
+		func besideNames(of beside: LoopReentryKinds) -> [String] {
+			(self.places[Int(callee)].map { place in beside.elements.map { kindsByLoop[place.loop][$0] } } ?? []).sorted().map { names[$0] }
+		}
+		for (kind, beside, count, extending) in neededBeside.sorted(by: { ($0.count, $0.kind) < ($1.count, $1.kind) }) {
+			guard count > 1 else {
+				use.conditions[names[kind]] = besideNames(of: beside).first.map { .missing($0) }
 				continue
 			}
 			let name = nameApartFromFunctions(builtAs: call.property.typeDescription) { ReservedName.reentryNeedName(of: names[kind], byCallBuilding: call.property.label, typeIdentifier: $0, takingNoValue: takingNoValue) }
 			let (conditions, reads): ([String], [String]) = if let extending, let extended = nameByKind[extending] {
 				([extended, "\(names[extending]) == nil"], [extended, names[extending]])
 			} else {
-				(beside.map { "\(names[$0]) == nil" }, beside.map { names[$0] })
+				(besideNames(of: beside).map { "\($0) == nil" }, besideNames(of: beside))
 			}
 			GenerationWork.record(reads.count, by: .readingLoopReentries)
 			nameByKind[kind] = name

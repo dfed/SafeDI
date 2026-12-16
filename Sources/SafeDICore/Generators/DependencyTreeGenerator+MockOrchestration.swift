@@ -360,7 +360,7 @@ extension DependencyTreeGenerator {
 						do {
 							let builders = try publicMockBuilders(of: instantiable, unbuilt: unbuilt, mockDefaults: flatParameterMockDefaults, publicMockContext: publicMockContext, recordFacts: &moduleRecordFacts)
 							unbuilt = unbuilt.takingBuilders(builders, of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults)
-							loopReentries.add(unbuilt.loopReentryShapes(of: instantiable, recordFacts: &moduleRecordFacts))
+							loopReentries.add(unbuilt.loopReentryShapes(recordFacts: &moduleRecordFacts))
 						} catch let DependencyTreeGeneratorError.publicMockCannotBeGenerated(findings) {
 							mockRootErrors.append(.publicMockCannotBeGenerated(findings))
 							continue

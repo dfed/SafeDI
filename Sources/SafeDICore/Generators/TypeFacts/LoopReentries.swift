@@ -33,13 +33,13 @@ struct LoopReentryShape: Hashable, Sendable {
 		let callee: Int
 		/// The kind whose re-entry the call tries before it enters the function afresh: the callee's, or `nil` where the
 		/// property the call builds can't take that kind's wrapper.
-		let kind: Int?
+		var kind: Int?
 	}
 
 	/// One of the loop's functions.
 	struct Function: Hashable, Sendable {
 		/// The kind the function binds a re-entry of, or `nil` where it is entered as two kinds or as one no re-entry is made for.
-		let ownKind: Int?
+		var ownKind: Int?
 		/// The calls its body makes of the loop's functions, in its body's order.
 		var calls: [Call]
 		/// Whether its body reads the builder value it takes whatever it holds: a hole's place reads it, or a call of another
@@ -49,12 +49,110 @@ struct LoopReentryShape: Hashable, Sendable {
 		let takesValue: Bool
 		/// Whether a body outside the loop calls the function.
 		let isEntered: Bool
-		/// The kinds of the loop the function holds no re-entry of, whoever calls it, in order.
-		let kindsNeverHeld: [Int]
+		/// Whether the function is `@Sendable`: it holds no re-entry of `kindsNotSendable`, whoever calls it.
+		let isSendable: Bool
 	}
 
 	var functions: [Function]
-	let kindCount: Int
+	var kindCount: Int
+	/// The kinds of the loop whose re-entry is no `Sendable` wrapper, in order.
+	var kindsNotSendable: [Int]
+
+	/// The kinds whose re-entry some call may use: those entered again beneath themselves on a way that enters no function
+	/// whose own re-entry is held there, since a call of that one is its re-entry. A function dominates another where every
+	/// route from outside the loop to the other enters it first, so a re-entry of a kind is held wherever what the kind
+	/// dominates is; a kind is entered again only on a way that stays among what its nearest dominator dominates.
+	///
+	/// `entersAgainWithoutKind` is whether a function that takes a builder value and binds no re-entry, as a lazy wrapper’s, is
+	/// entered again the same way: no call can read which value it held, so a loop of such is not written with re-entries.
+	func kindsEnteredAgain() -> (kinds: LoopReentryKinds, entersAgainWithoutKind: Bool) {
+		let neverHeldSomewhere = LoopReentryKinds(functions.contains(where: \.isSendable) ? kindsNotSendable : [])
+		let outside = functions.count + kindCount
+		// The functions of one kind count as one, since a call of the kind may enter any of them.
+		let vertices = functions.enumerated().map { index, function in function.ownKind.map { functions.count + $0 } ?? index }
+		var edges = [(from: Int, to: Int)]()
+		for (index, function) in functions.enumerated() {
+			if function.isEntered {
+				edges.append((from: outside, to: vertices[index]))
+			}
+			edges += function.calls.map { (from: vertices[index], to: vertices[$0.callee]) }
+		}
+		var dominators = NearestDominators(vertexCount: outside + 1)
+		dominators.read(from: outside, along: edges)
+		// By vertex, its nearest dominator whose re-entry is held wherever it was entered, or what is outside the loop.
+		var nearestHeld = [Int](repeating: outside, count: outside + 1)
+		var childrenByVertex = [[Int]](repeating: [], count: outside + 1)
+		for vertex in dominators.vertices.dropFirst() {
+			let nearest = dominators.nearest(of: vertex) ?? outside
+			nearestHeld[vertex] = nearest == outside || (nearest >= functions.count && !neverHeldSomewhere.contains(nearest - functions.count)) ? nearest : nearestHeld[nearest]
+			childrenByVertex[nearestHeld[vertex]].append(vertex)
+		}
+		// Numbered so that what a vertex dominates this way follows it, up to the last of them.
+		var number = [Int](repeating: 0, count: outside + 1)
+		var last = number
+		var count = 0
+		var open = [(vertex: outside, next: 0)]
+		while let (vertex, next) = open.last {
+			if next == 0 {
+				number[vertex] = count
+				count += 1
+			}
+			if next < childrenByVertex[vertex].count {
+				open[open.count - 1].next += 1
+				open.append((vertex: childrenByVertex[vertex][next], next: 0))
+			} else {
+				last[vertex] = count
+				open.removeLast()
+			}
+		}
+		// A call from beneath one child of a vertex to another, or to itself.
+		var entered = [[Int]](repeating: [], count: outside + 1)
+		for (from, to) in edges where nearestHeld[to] != from && from != outside {
+			let siblings = childrenByVertex[nearestHeld[to]]
+			// The last child numbered no later than the caller is the one the caller is beneath.
+			var lower = 0, upper = siblings.count
+			while upper - lower > 1 {
+				GenerationWork.record(1, by: .readingLoopReentries)
+				let middle = (lower + upper) / 2
+				if number[siblings[middle]] <= number[from] {
+					lower = middle
+				} else {
+					upper = middle
+				}
+			}
+			entered[siblings[lower]].append(to)
+		}
+		GenerationWork.record(edges.count + dominators.steps, by: .readingLoopReentries)
+		let graph = OrderedGraph(roots: Array(dominators.vertices)) { entered[$0] }
+		var sizes = [Int](repeating: 0, count: graph.componentCount)
+		for node in graph.nodes.indices {
+			sizes[graph.component(of: node)] += 1
+		}
+		let enteredAgain = graph.nodes.enumerated().filter { sizes[graph.component(of: $0.offset)] > 1 || entered[$0.element].contains($0.element) }.map(\.element)
+		return (
+			kinds: LoopReentryKinds(enteredAgain.filter { $0 >= functions.count && $0 < outside }.map { $0 - functions.count }),
+			entersAgainWithoutKind: enteredAgain.contains { $0 < functions.count && functions[$0].takesValue },
+		)
+	}
+
+	/// The loop with the re-entries of `kinds` alone, numbered in their order.
+	func keeping(_ kinds: LoopReentryKinds) -> LoopReentryShape {
+		guard kinds.count < kindCount else { return self }
+		var numberByKind = [Int?](repeating: nil, count: kindCount)
+		for (number, kind) in kinds.elements.enumerated() {
+			numberByKind[kind] = number
+		}
+		var shape = self
+		shape.kindCount = kinds.count
+		shape.kindsNotSendable = kindsNotSendable.compactMap { numberByKind[$0] }
+		for index in functions.indices {
+			shape.functions[index].ownKind = functions[index].ownKind.flatMap { numberByKind[$0] }
+			for position in functions[index].calls.indices {
+				shape.functions[index].calls[position].kind = functions[index].calls[position].kind.flatMap { numberByKind[$0] }
+			}
+		}
+		return shape
+	}
 }
 
 /// Some of the kinds of a loop, as bits.
@@ -259,7 +357,8 @@ struct LoopReentryAnswer: Sendable {
 }
 
 /// The answers for the loops of a module's public mocks, one per shape (`LoopReentryShape`), made root by root before any
-/// root is lowered and read only from then on.
+/// root is lowered and read only from then on. The module's mock driver holds them until its last root is lowered: one
+/// answer for each way some root enters a loop, of as many sets of kinds as the loop has functions.
 struct LoopReentryAnswers: Sendable {
 	init() {}
 
@@ -299,20 +398,21 @@ struct LoopReentryFold {
 		} else {
 			fold.answer.leavesTwoWaysToNeedNoValue = true
 		}
-		GenerationWork.record(fold.steps, by: .foldingLoopReentries)
+		GenerationWork.record(fold.steps + fold.dominators.steps, by: .foldingLoopReentries)
 		return fold.answer
 	}
 
 	private init(shape: LoopReentryShape) {
 		self.shape = shape
 		allKinds = LoopReentryKinds(count: shape.kindCount)
-		kindsNeverHeld = shape.functions.map { LoopReentryKinds($0.kindsNeverHeld) }
+		let kindsNotSendable = LoopReentryKinds(shape.kindsNotSendable)
+		kindsNeverHeld = shape.functions.map { $0.isSendable ? kindsNotSendable : LoopReentryKinds() }
 		ownKinds = shape.functions.map { LoopReentryKinds($0.ownKind.map { [$0] } ?? []) }
 		heldByEveryRoute = shape.functions.map { _ in LoopReentryKinds() }
 		heldBySomeRoute = heldByEveryRoute
 		heldOnlyBeside = (0..<shape.kindCount).map { _ in LoopReentryKinds() }
 		impliedByKind = heldOnlyBeside
-		kindsNeverHeldSomewhere = kindsNeverHeld.reduce(into: LoopReentryKinds()) { $0.formUnion($1) }
+		kindsNeverHeldSomewhere = shape.functions.contains(where: \.isSendable) ? kindsNotSendable : LoopReentryKinds()
 		readsItsValue = shape.functions.map(\.readsItsValue)
 		leadsToRead = readsItsValue
 		callersByFunction = shape.functions.map { _ in [] }
@@ -321,6 +421,7 @@ struct LoopReentryFold {
 				callersByFunction[call.callee].append((caller: caller, position: position))
 			}
 		}
+		dominators = NearestDominators(vertexCount: 2 * shape.functions.count + 1 + shape.kindCount)
 		answer = LoopReentryAnswer(witnesses: shape.functions.map { _ in nil }, forms: shape.functions.flatMap { _ in [LoopReentryAnswer.FormAnswer(), LoopReentryAnswer.FormAnswer()] })
 	}
 
@@ -346,6 +447,7 @@ struct LoopReentryFold {
 	/// The forms that may call each form, by its index.
 	private var callersByForm = [[Int]]()
 	private var answer: LoopReentryAnswer
+	private var dominators: NearestDominators
 	private var steps = 0
 
 	/// A call by the function whose body makes it and its place among that body's calls.
@@ -656,7 +758,7 @@ struct LoopReentryFold {
 					inEveryWay.insert(kind)
 				}
 			}
-			var nearestAbove: [Int]?
+			var readsWaysBack = true
 			for (position, call) in function.calls.enumerated() where leadsToRead[call.callee] && !readsItsValue[call.callee] && call.kind != function.ownKind {
 				steps += 1
 				guard let kind = call.kind, !alwaysHeld.contains(kind) else { continue }
@@ -664,9 +766,11 @@ struct LoopReentryFold {
 				guard otherWay.isSubset(of: mayHold) else { continue }
 				var held = otherWay.union(alwaysHeld)
 				for other in otherWay.subtracting(alwaysHeld).elements {
-					let tree = nearestAbove ?? kindsMetOnWay(to: form)
-					nearestAbove = tree
-					held.formUnion(kindsHeld(wherever: other, isHeldBy: form, nearestAbove: tree))
+					if readsWaysBack {
+						readWaysBack(from: form)
+						readsWaysBack = false
+					}
+					held.formUnion(kindsHeld(wherever: other, isHeldBy: form))
 				}
 				if !witnesses.isSubset(of: held) {
 					found.insert(CallPlace(caller: index, position: position))
@@ -697,27 +801,27 @@ struct LoopReentryFold {
 	}
 
 	/// Walking from `form` back through its callers, what is met on every way to each vertex.
-	private mutating func kindsMetOnWay(to form: LoopReentryAnswer.Form) -> [Int] {
+	private mutating func readWaysBack(from form: LoopReentryAnswer.Form) {
 		var edges = [(from: Int, to: Int)]()
 		for index in answer.forms.indices where answer.forms[index].isReached {
 			for caller in callersByForm[index] {
 				edges.append((from: vertexOnWays(index), to: vertexOnWays(caller)))
 			}
 		}
-		return nearestOnEveryPath(from: vertexOnWays(LoopReentryAnswer.index(of: form)), edges: edges)
+		dominators.read(from: vertexOnWays(LoopReentryAnswer.index(of: form)), along: edges)
 	}
 
-	/// What `form` holds on every route on which it holds `kind`.
-	private mutating func kindsHeld(wherever kind: Int, isHeldBy form: LoopReentryAnswer.Form, nearestAbove: [Int]) -> LoopReentryKinds {
+	/// What `form` holds on every route on which it holds `kind`, where `dominators` are its ways back.
+	private mutating func kindsHeld(wherever kind: Int, isHeldBy form: LoopReentryAnswer.Form) -> LoopReentryKinds {
 		var held = impliedByKind[kind]
 		let last = vertexOnWays(LoopReentryAnswer.index(of: form))
-		var at = nearestAbove[vertex(ofKind: kind)]
-		while at >= 0, at != last {
+		var above = dominators.nearest(of: vertex(ofKind: kind))
+		while let at = above, at != last {
 			steps += 1
 			if let kind = self.kind(ofVertex: at) {
 				held.insert(kind)
 			}
-			at = nearestAbove[at]
+			above = dominators.nearest(of: at)
 		}
 		return held
 	}
@@ -730,8 +834,9 @@ struct LoopReentryFold {
 	private mutating func foldWhatFormsTake() {
 		foldTakenReentries()
 		for index in answer.forms.indices {
-			let allUnneeded = LoopReentryAnswer.Unneeded(beside: allKinds)
-			answer.forms[index].unneeded = Dictionary(uniqueKeysWithValues: answer.forms[index].taken.elements.map { ($0, allUnneeded) })
+			for kind in answer.forms[index].taken.elements {
+				answer.forms[index].unneeded[kind] = LoopReentryAnswer.Unneeded(beside: allKinds)
+			}
 		}
 		let taken = answer.forms.map(\.taken)
 		for isFirst in [true, false] {
@@ -814,25 +919,27 @@ struct LoopReentryFold {
 				}
 			}
 		}
-		for kind in 0..<shape.kindCount {
-			let nearest = nearestOnEveryPath(from: vertexBeneathUses, edges: edgesByKind[kind])
-			for index in answer.forms.indices where answer.forms[index].isReached && taken[index].contains(kind) {
-				guard nearest[index] >= 0 else {
-					// Nothing uses it.
-					answer.forms[index].unneeded[kind] = LoopReentryAnswer.Unneeded(beside: allKinds)
-					continue
+		var formsByKind = [[Int]](repeating: [], count: shape.kindCount)
+		for index in answer.forms.indices where answer.forms[index].isReached {
+			for kind in taken[index].elements {
+				formsByKind[kind].append(index)
+			}
+		}
+		for (kind, forms) in formsByKind.enumerated() where !forms.isEmpty {
+			dominators.read(from: vertexBeneathUses, along: edgesByKind[kind])
+			// By the place of each vertex reached, the kinds met on every path to it, its own among them.
+			var metByPlace = [LoopReentryAnswer.Unneeded]()
+			for (place, vertex) in dominators.vertices.enumerated() {
+				var met = place == 0 ? LoopReentryAnswer.Unneeded() : metByPlace[dominators.placeOfNearest[place]]
+				if let other = self.kind(ofVertex: vertex) {
+					met.beside.insert(other)
+					met.last = met.last ?? other
 				}
-				var unneeded = LoopReentryAnswer.Unneeded()
-				var at = nearest[index]
-				while at >= 0, at != vertexBeneathUses {
-					steps += 1
-					if let other = self.kind(ofVertex: at) {
-						unneeded.beside.insert(other)
-						unneeded.last = other
-					}
-					at = nearest[at]
-				}
-				answer.forms[index].unneeded[kind] = unneeded
+				metByPlace.append(met)
+			}
+			for index in forms {
+				// What nothing uses is unneeded beside every kind.
+				answer.forms[index].unneeded[kind] = dominators.place(of: index).map { metByPlace[dominators.placeOfNearest[$0]] } ?? LoopReentryAnswer.Unneeded(beside: allKinds)
 			}
 		}
 	}
@@ -877,99 +984,5 @@ struct LoopReentryFold {
 			}
 		}
 		return kindsByNode
-	}
-
-	// MARK: Dominators
-
-	/// By vertex, the last vertex before it that every path from `root` to it passes, or -1 for the root and for a vertex no
-	/// path reaches (Lengauer and Tarjan, "A fast algorithm for finding dominators in a flowgraph", 1979, with path
-	/// compression). Every walk keeps its own stack, so a loop's length deepens no thread's.
-	private mutating func nearestOnEveryPath(from root: Int, edges: [(from: Int, to: Int)]) -> [Int] {
-		let vertexCount = vertexBeneathUses + 1 + shape.kindCount
-		var nearestByVertex = [Int](repeating: -1, count: vertexCount)
-		guard !edges.isEmpty else { return nearestByVertex }
-		var targets = [[Int]](repeating: [], count: vertexCount)
-		var sources = targets
-		for (from, to) in edges {
-			steps += 1
-			targets[from].append(to)
-			sources[to].append(from)
-		}
-		// Each vertex reached, numbered in the order a depth first walk reaches it, with the number of the one it is reached
-		// from.
-		var numberByVertex = [Int](repeating: -1, count: vertexCount)
-		var vertices = [root]
-		var parents = [0]
-		numberByVertex[root] = 0
-		var open = [(vertex: root, next: 0)]
-		while let (vertex, next) = open.last {
-			guard next < targets[vertex].count else {
-				open.removeLast()
-				continue
-			}
-			open[open.count - 1].next += 1
-			let target = targets[vertex][next]
-			guard numberByVertex[target] < 0 else { continue }
-			numberByVertex[target] = vertices.count
-			parents.append(numberByVertex[vertex])
-			vertices.append(target)
-			open.append((vertex: target, next: 0))
-		}
-		var forest = DominatorForest(count: vertices.count)
-		var nearest = [Int](repeating: 0, count: vertices.count)
-		var waiting = [[Int]](repeating: [], count: vertices.count)
-		for number in vertices.indices.dropFirst().reversed() {
-			for source in sources[vertices[number]] where numberByVertex[source] >= 0 {
-				steps += 1
-				forest.semidominators[number] = min(forest.semidominators[number], forest.semidominators[forest.least(above: numberByVertex[source], steps: &steps)])
-			}
-			waiting[forest.semidominators[number]].append(number)
-			forest.ancestors[number] = parents[number]
-			for other in waiting[parents[number]] {
-				let least = forest.least(above: other, steps: &steps)
-				nearest[other] = forest.semidominators[least] < forest.semidominators[other] ? least : parents[number]
-			}
-			waiting[parents[number]] = []
-		}
-		for number in vertices.indices.dropFirst() {
-			if nearest[number] != forest.semidominators[number] {
-				nearest[number] = nearest[nearest[number]]
-			}
-			nearestByVertex[vertices[number]] = vertices[nearest[number]]
-		}
-		return nearestByVertex
-	}
-
-	/// The forest of vertices already handled, by number (`nearestOnEveryPath(from:edges:)`).
-	private struct DominatorForest {
-		init(count: Int) {
-			semidominators = Array(0..<count)
-			leasts = semidominators
-			ancestors = [Int](repeating: -1, count: count)
-		}
-
-		var semidominators: [Int]
-		var ancestors: [Int]
-		private var leasts: [Int]
-
-		/// The vertex of the least semidominator on the way from `number` up to its tree's root, that root left out.
-		mutating func least(above number: Int, steps: inout Int) -> Int {
-			var path = [Int]()
-			var at = number
-			while ancestors[at] >= 0 {
-				path.append(at)
-				at = ancestors[at]
-				steps += 1
-			}
-			let root = at
-			for (position, vertex) in path.enumerated().reversed().dropFirst() {
-				let above = path[position + 1]
-				if semidominators[leasts[above]] < semidominators[leasts[vertex]] {
-					leasts[vertex] = leasts[above]
-				}
-				ancestors[vertex] = root
-			}
-			return leasts[number]
-		}
 	}
 }

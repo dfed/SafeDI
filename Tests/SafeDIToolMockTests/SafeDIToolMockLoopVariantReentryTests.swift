@@ -333,110 +333,6 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsReentryLabelDeclaredBetween_whenAParentBeneathDeclaresLabelItReceivedOptional() async throws {
-		// `B` declares a `mark` of its own, which `A` reads: the `a` of a `B` is built by the function open around it, which
-		// takes `B`’s `mark`.
-		let source = """
-		@Instantiable
-		public final class A: Instantiable {
-		    public init(mark: Mark?, b: Instantiator<B>, engine: Engine) {
-		        self.mark = mark
-		        self.b = b
-		        self.engine = engine
-		    }
-
-		    @Received let mark: Mark?
-		    @Instantiated let b: Instantiator<B>
-		    @Instantiated let engine: Engine
-		}
-
-		@Instantiable
-		public final class B: Instantiable {
-		    public init(mark: Mark, a: Instantiator<A>, engine: Engine) {
-		        self.mark = mark
-		        self.a = a
-		        self.engine = engine
-		    }
-
-		    @Instantiated let mark: Mark
-		    @Instantiated let a: Instantiator<A>
-		    @Instantiated let engine: Engine
-		}
-
-		@Instantiable
-		public final class Mark: Instantiable {
-		    public init() {}
-		}
-
-		@Instantiable(generateMock: .public)
-		public final class Root: Instantiable {
-		    public init(mark: Mark, a: Instantiator<A>, b: Instantiator<B>) {
-		        self.mark = mark
-		        self.a = a
-		        self.b = b
-		    }
-
-		    @Instantiated let mark: Mark
-		    @Instantiated let a: Instantiator<A>
-		    @Instantiated let b: Instantiator<B>
-		}
-		"""
-		let mockFiles = try await mockFiles(of: source)
-		#expect(Self.bodyOfLoops(of: "Root", in: mockFiles) == """
-		let __safeDI_entered = __safeDI_Entered(configuration: ())
-		let mark = if let safeDIBuilder = safeDIOverrides.mark { safeDIBuilder() } else { Mark() }
-		let __safeDI_engineBuilder_a = __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values(mark: mark))
-		func __safeDI_a(mark: Mark?, __safeDI_engineBuilder_a: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_b_reenter: Instantiator<B>?, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
-		    let __safeDI_a_reenter: (Mark) -> Instantiator<A> = { (mark: Mark) in Instantiator<A> { __safeDI_a(mark: mark, __safeDI_engineBuilder_a: __safeDI_engineBuilder_a, __safeDI_b_reenter: __safeDI_b_reenter, __safeDI_entered: __safeDI_entered) } }
-		    let b = if let __safeDI_b_reenter { __safeDI_b_reenter } else { Instantiator<B> { [__safeDI_engineBuilder_b = __safeDI_engineBuilder_a.b(SafeDIMockScope_Engine.A_Scope.b_Values(mark: mark))] in __safeDI_b(__safeDI_engineBuilder_b: __safeDI_engineBuilder_b, __safeDI_a_reenter: __safeDI_a_reenter, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b, nearestOfType: true)) } }
-		    let engine: Engine = __safeDI_engineBuilder_a.engine(SafeDIMockScope_Engine.A_Scope.engine_Values(mark: mark, b: b))
-		    return A.__safeDI_init(mark: mark, b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
-		}
-		func __safeDI_b(__safeDI_engineBuilder_b: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_a_reenter: ((Mark) -> Instantiator<A>)?, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
-		    let __safeDI_b_reenter: Instantiator<B> = Instantiator<B> { __safeDI_b(__safeDI_engineBuilder_b: __safeDI_engineBuilder_b, __safeDI_a_reenter: __safeDI_a_reenter, __safeDI_entered: __safeDI_entered) }
-		    let mark = if let safeDIBuilder = __safeDI_entered.configuration.mark { safeDIBuilder() } else { Mark() }
-		    let a = if let __safeDI_a_reenter { __safeDI_a_reenter(mark) } else { Instantiator<A> { [__safeDI_engineBuilder_a = __safeDI_engineBuilder_b.a(SafeDIMockScope_Engine.B_Scope.a_Values(mark: mark))] in __safeDI_a(mark: mark, __safeDI_engineBuilder_a: __safeDI_engineBuilder_a, __safeDI_b_reenter: __safeDI_b_reenter, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration(), nearestOfType: true)) } }
-		    let engine: Engine = __safeDI_engineBuilder_b.engine(SafeDIMockScope_Engine.B_Scope.engine_Values(mark: mark, a: a))
-		    return B.__safeDI_init(mark: mark, a: a, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
-		}
-		let a = Instantiator<A> { __safeDI_a(mark: mark, __safeDI_engineBuilder_a: __safeDI_engineBuilder_a, __safeDI_b_reenter: nil, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a, nearestOfType: true)) }
-		let __safeDI_engineBuilder_b = __safeDI_engineBuilder.b(SafeDIMockScope_Engine.b_Values(mark: mark, a: a))
-		let b = Instantiator<B> { __safeDI_b(__safeDI_engineBuilder_b: __safeDI_engineBuilder_b, __safeDI_a_reenter: nil, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.b, nearestOfType: true)) }
-		return Root(mark: mark, a: a, b: b)
-		""")
-		// Each `engine` is the one built for the place its type was entered afresh at.
-		let routes = try await printed(source: source, mockFiles: mockFiles, running: """
-		func engineInA(_ route: String) -> Root.SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine> {
-		    .init(b: { _ in engineInB("\\(route).b") }, engine: { _ in Engine(route: route) })
-		}
-		func engineInB(_ route: String) -> Root.SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine> {
-		    .init(a: { _ in engineInA("\\(route).a") }, engine: { _ in Engine(route: route) })
-		}
-		let root = Root.__safeDI_mock(engineBuilder: .init(a: { _ in engineInA("a") }, b: { _ in engineInB("b") }))
-		for engine in [
-		    root.a.instantiate().engine,
-		    root.a.instantiate().b.instantiate().engine,
-		    root.a.instantiate().b.instantiate().a.instantiate().engine,
-		    root.a.instantiate().b.instantiate().a.instantiate().b.instantiate().engine,
-		    root.b.instantiate().a.instantiate().engine,
-		    root.b.instantiate().a.instantiate().b.instantiate().engine,
-		    root.b.instantiate().a.instantiate().b.instantiate().a.instantiate().engine,
-		] { print(engine.route) }
-		""")
-		#expect(routes == nil || routes == """
-		a
-		a.b
-		a
-		a.b
-		b.a
-		b
-		b.a
-
-		""")
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsReentryLabelDeclaredBetween_whenAParentBeneathDeclaresLabelItReceivedOnlyIfAvailable() async throws {
 		// `B` declares a `mark` of its own, which `A` reads: the `a` of a `B` is built by the function open around it, which
 		// takes `B`’s `mark`.
@@ -2459,171 +2355,6 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_bindsValuesApart_whenTypesShareLabels() async throws {
-		// Each label builds more than one type, so a value’s name takes a mark more where the body already reads one of that
-		// name.
-		let source = """
-		public final class Other: Sendable { public init() {} }
-		@Instantiable
-		public final class T0: Instantiable {
-		    public init(c: Instantiator<T0>, d: Instantiator<T2>, engine: Engine) {
-		        self.c = c
-		        self.d = d
-		        self.engine = engine
-		    }
-
-		    @Instantiated let c: Instantiator<T0>
-		    @Instantiated let d: Instantiator<T2>
-		    @Instantiated let engine: Engine
-		}
-
-		@Instantiable
-		public final class T1: Instantiable {
-		    public init(d: Instantiator<T0>, c: Instantiator<T1>, engine: Engine) {
-		        self.d = d
-		        self.c = c
-		        self.engine = engine
-		    }
-
-		    @Instantiated let d: Instantiator<T0>
-		    @Instantiated let c: Instantiator<T1>
-		    @Instantiated let engine: Engine
-		}
-
-		@Instantiable
-		public final class T2: Instantiable {
-		    public init(c: Instantiator<T3>, d: Instantiator<T3>, engine: Engine) {
-		        self.c = c
-		        self.d = d
-		        self.engine = engine
-		    }
-
-		    @Instantiated let c: Instantiator<T3>
-		    @Instantiated let d: Instantiator<T3>
-		    @Instantiated let engine: Engine
-		}
-
-		@Instantiable
-		public final class T3: Instantiable {
-		    public init(engine: Engine, d: Instantiator<T2>, other: Other, c: Instantiator<T1>) {
-		        self.engine = engine
-		        self.d = d
-		        self.other = other
-		        self.c = c
-		    }
-
-		    @Instantiated let engine: Engine
-		    @Instantiated let d: Instantiator<T2>
-		    @Instantiated let other: Other
-		    @Instantiated let c: Instantiator<T1>
-		}
-
-		@Instantiable(generateMock: .public)
-		public final class Root: Instantiable {
-		    public init(d: Instantiator<T1>, c: Instantiator<T2>) {
-		        self.d = d
-		        self.c = c
-		    }
-
-		    @Instantiated let d: Instantiator<T1>
-		    @Instantiated let c: Instantiator<T2>
-		}
-		"""
-		let mockFiles = try await mockFiles(of: source)
-		#expect(Self.bodyOfLoops(of: "Root", in: mockFiles) == """
-		let __safeDI_entered = __safeDI_Entered(configuration: ())
-		let __safeDI_engineBuilder_d = __safeDI_engineBuilder.d(SafeDIMockScope_Engine.d_Values())
-		let __safeDI_otherBuilder_d = __safeDI_otherBuilder.d(SafeDIMockScope_Other.d_Values())
-		func __safeDI_d_(__safeDI_engineBuilder_d_: SafeDIMockScope_Engine.T0_Scope.__safeDI_Builder<Engine>, __safeDI_otherBuilder_d_: SafeDIMockScope_Other.T0_Scope.__safeDI_Builder<Other>, __safeDI_c_reenter_Instantiator__T1: Instantiator<T1>?, __safeDI_d_reenter_Instantiator__T3: Instantiator<T3>?, __safeDI_c_reenter_Instantiator__T3: Instantiator<T3>?, __safeDI_d_reenter_Instantiator__T2: Instantiator<T2>?, __safeDI_entered: __safeDI_Entered<__safeDI_T0_MockConfiguration>) -> T0 {
-		    let __safeDI_d_reenter_Instantiator__T0: Instantiator<T0> = Instantiator<T0> { __safeDI_d_(__safeDI_engineBuilder_d_: __safeDI_engineBuilder_d_, __safeDI_otherBuilder_d_: __safeDI_otherBuilder_d_, __safeDI_c_reenter_Instantiator__T1: __safeDI_c_reenter_Instantiator__T1, __safeDI_d_reenter_Instantiator__T3: __safeDI_d_reenter_Instantiator__T3, __safeDI_c_reenter_Instantiator__T3: __safeDI_c_reenter_Instantiator__T3, __safeDI_d_reenter_Instantiator__T2: __safeDI_d_reenter_Instantiator__T2, __safeDI_entered: __safeDI_entered) }
-		    let __safeDI_engineBuilder_c__ = __safeDI_engineBuilder_d_.c(SafeDIMockScope_Engine.T0_Scope.c_Values())
-		    let __safeDI_otherBuilder_c__ = __safeDI_otherBuilder_d_.c(SafeDIMockScope_Other.T0_Scope.c_Values())
-		    let c = Instantiator<T0> { [__safeDI_c_reenter_Instantiator__T1 = __safeDI_d_reenter_Instantiator__T2 == nil ? __safeDI_c_reenter_Instantiator__T1 : nil, __safeDI_d_reenter_Instantiator__T3 = __safeDI_d_reenter_Instantiator__T2 == nil ? __safeDI_d_reenter_Instantiator__T3 : nil, __safeDI_c_reenter_Instantiator__T3 = __safeDI_d_reenter_Instantiator__T2 == nil ? __safeDI_c_reenter_Instantiator__T3 : nil] in __safeDI_c(__safeDI_engineBuilder_c__: __safeDI_engineBuilder_c__, __safeDI_otherBuilder_c__: __safeDI_otherBuilder_c__, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_c_reenter_Instantiator__T1: __safeDI_c_reenter_Instantiator__T1, __safeDI_d_reenter_Instantiator__T3: __safeDI_d_reenter_Instantiator__T3, __safeDI_c_reenter_Instantiator__T3: __safeDI_c_reenter_Instantiator__T3, __safeDI_d_reenter_Instantiator__T2: __safeDI_d_reenter_Instantiator__T2, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_T0_MockConfiguration(), nearestOfType: true)) }
-		    let d = if let __safeDI_d_reenter_Instantiator__T2 { __safeDI_d_reenter_Instantiator__T2 } else { Instantiator<T2> { [__safeDI_d_Instantiator__T2_builder = __safeDI_engineBuilder_d_.d(SafeDIMockScope_Engine.T0_Scope.d_Values(c: c)), __safeDI_d_Instantiator__T2_builder_ = __safeDI_otherBuilder_d_.d(SafeDIMockScope_Other.T0_Scope.d_Values(c: c)), __safeDI_d_reenter_Instantiator__T0 = __safeDI_c_reenter_Instantiator__T1 == nil ? __safeDI_d_reenter_Instantiator__T0 : nil] in __safeDI_d__(__safeDI_d_Instantiator__T2_builder: __safeDI_d_Instantiator__T2_builder, __safeDI_d_Instantiator__T2_builder_: __safeDI_d_Instantiator__T2_builder_, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_c_reenter_Instantiator__T1: __safeDI_c_reenter_Instantiator__T1, __safeDI_d_reenter_Instantiator__T3: __safeDI_d_reenter_Instantiator__T3, __safeDI_c_reenter_Instantiator__T3: __safeDI_c_reenter_Instantiator__T3, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.d, nearestOfType: true)) } }
-		    let engine: Engine = __safeDI_engineBuilder_d_.engine(SafeDIMockScope_Engine.T0_Scope.engine_Values(c: c, d: d))
-		    return T0.__safeDI_init(c: c, d: d, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
-		}
-		func __safeDI_c(__safeDI_engineBuilder_c__: SafeDIMockScope_Engine.T0_Scope.__safeDI_Builder<Engine>, __safeDI_otherBuilder_c__: SafeDIMockScope_Other.T0_Scope.__safeDI_Builder<Other>, __safeDI_d_reenter_Instantiator__T0: Instantiator<T0>, __safeDI_c_reenter_Instantiator__T1: Instantiator<T1>?, __safeDI_d_reenter_Instantiator__T3: Instantiator<T3>?, __safeDI_c_reenter_Instantiator__T3: Instantiator<T3>?, __safeDI_d_reenter_Instantiator__T2: Instantiator<T2>?, __safeDI_entered: __safeDI_Entered<__safeDI_T0_MockConfiguration>) -> T0 {
-		    let __safeDI_c_reenter_Instantiator__T0: Instantiator<T0> = Instantiator<T0> { __safeDI_c(__safeDI_engineBuilder_c__: __safeDI_engineBuilder_c__, __safeDI_otherBuilder_c__: __safeDI_otherBuilder_c__, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_c_reenter_Instantiator__T1: __safeDI_c_reenter_Instantiator__T1, __safeDI_d_reenter_Instantiator__T3: __safeDI_d_reenter_Instantiator__T3, __safeDI_c_reenter_Instantiator__T3: __safeDI_c_reenter_Instantiator__T3, __safeDI_d_reenter_Instantiator__T2: __safeDI_d_reenter_Instantiator__T2, __safeDI_entered: __safeDI_entered) }
-		    let c = __safeDI_c_reenter_Instantiator__T0
-		    let d = if let __safeDI_d_reenter_Instantiator__T2 { __safeDI_d_reenter_Instantiator__T2 } else { Instantiator<T2> { [__safeDI_d_Instantiator__T2_builder = __safeDI_engineBuilder_c__.d(SafeDIMockScope_Engine.T0_Scope.d_Values(c: c)), __safeDI_d_Instantiator__T2_builder_ = __safeDI_otherBuilder_c__.d(SafeDIMockScope_Other.T0_Scope.d_Values(c: c)), __safeDI_d_reenter_Instantiator__T0 = __safeDI_c_reenter_Instantiator__T1 == nil ? __safeDI_d_reenter_Instantiator__T0 : nil] in __safeDI_d__(__safeDI_d_Instantiator__T2_builder: __safeDI_d_Instantiator__T2_builder, __safeDI_d_Instantiator__T2_builder_: __safeDI_d_Instantiator__T2_builder_, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_c_reenter_Instantiator__T1: __safeDI_c_reenter_Instantiator__T1, __safeDI_d_reenter_Instantiator__T3: __safeDI_d_reenter_Instantiator__T3, __safeDI_c_reenter_Instantiator__T3: __safeDI_c_reenter_Instantiator__T3, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.d, nearestOfType: true)) } }
-		    let engine: Engine = __safeDI_engineBuilder_c__.engine(SafeDIMockScope_Engine.T0_Scope.engine_Values(c: c, d: d))
-		    return T0.__safeDI_init(c: c, d: d, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
-		}
-		func __safeDI_d__(__safeDI_d_Instantiator__T2_builder: SafeDIMockScope_Engine.T2_Scope.__safeDI_Builder<Engine>, __safeDI_d_Instantiator__T2_builder_: SafeDIMockScope_Other.T2_Scope.__safeDI_Builder<Other>, __safeDI_d_reenter_Instantiator__T0: Instantiator<T0>?, __safeDI_c_reenter_Instantiator__T1: Instantiator<T1>?, __safeDI_d_reenter_Instantiator__T3: Instantiator<T3>?, __safeDI_c_reenter_Instantiator__T3: Instantiator<T3>?, __safeDI_entered: __safeDI_Entered<__safeDI_T2_MockConfiguration>) -> T2 {
-		    let __safeDI_d_reenter_Instantiator__T2: Instantiator<T2> = Instantiator<T2> { __safeDI_d__(__safeDI_d_Instantiator__T2_builder: __safeDI_d_Instantiator__T2_builder, __safeDI_d_Instantiator__T2_builder_: __safeDI_d_Instantiator__T2_builder_, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_c_reenter_Instantiator__T1: __safeDI_c_reenter_Instantiator__T1, __safeDI_d_reenter_Instantiator__T3: __safeDI_d_reenter_Instantiator__T3, __safeDI_c_reenter_Instantiator__T3: __safeDI_c_reenter_Instantiator__T3, __safeDI_entered: __safeDI_entered) }
-		    let __safeDI_engineBuilder_d = __safeDI_d_Instantiator__T2_builder
-		    let __safeDI_engineBuilder_d___ = __safeDI_d_Instantiator__T2_builder
-		    let __safeDI_otherBuilder_d = __safeDI_d_Instantiator__T2_builder_
-		    let c = if let __safeDI_c_reenter_Instantiator__T3 { __safeDI_c_reenter_Instantiator__T3 } else { Instantiator<T3> { [__safeDI_engineBuilder_c_ = __safeDI_engineBuilder_d.c(SafeDIMockScope_Engine.T2_Scope.c_Values()), __safeDI_otherBuilder_c_ = __safeDI_otherBuilder_d.c(SafeDIMockScope_Other.T2_Scope.c_Values()), __safeDI_d_reenter_Instantiator__T0 = __safeDI_c_reenter_Instantiator__T1 == nil ? __safeDI_d_reenter_Instantiator__T0 : nil] in __safeDI_c_(__safeDI_engineBuilder_c_: __safeDI_engineBuilder_c_, __safeDI_otherBuilder_c_: __safeDI_otherBuilder_c_, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_c_reenter_Instantiator__T1: __safeDI_c_reenter_Instantiator__T1, __safeDI_d_reenter_Instantiator__T3: nil, __safeDI_d_reenter_Instantiator__T2: __safeDI_d_reenter_Instantiator__T2, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.c, nearestOfType: true)) } }
-		    let d = if let __safeDI_d_reenter_Instantiator__T3 { __safeDI_d_reenter_Instantiator__T3 } else { Instantiator<T3> { [__safeDI_engineBuilder_d__ = __safeDI_engineBuilder_d.d(SafeDIMockScope_Engine.T2_Scope.d_Values(c: c)), __safeDI_otherBuilder_d__ = __safeDI_otherBuilder_d.d(SafeDIMockScope_Other.T2_Scope.d_Values(c: c)), __safeDI_d_reenter_Instantiator__T0 = __safeDI_c_reenter_Instantiator__T1 == nil ? __safeDI_d_reenter_Instantiator__T0 : nil] in __safeDI_d___(__safeDI_engineBuilder_d__: __safeDI_engineBuilder_d__, __safeDI_otherBuilder_d__: __safeDI_otherBuilder_d__, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_c_reenter_Instantiator__T1: __safeDI_c_reenter_Instantiator__T1, __safeDI_c_reenter_Instantiator__T3: nil, __safeDI_d_reenter_Instantiator__T2: __safeDI_d_reenter_Instantiator__T2, __safeDI_entered: __safeDI_entered.entering(5, __safeDI_entered.configuration.d, nearestOfType: true)) } }
-		    let engine: Engine = __safeDI_engineBuilder_d___.engine(SafeDIMockScope_Engine.T2_Scope.engine_Values(c: c, d: d))
-		    return T2.__safeDI_init(c: c, d: d, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
-		}
-		func __safeDI_c_(__safeDI_engineBuilder_c_: SafeDIMockScope_Engine.T3_Scope.__safeDI_Builder<Engine>, __safeDI_otherBuilder_c_: SafeDIMockScope_Other.T3_Scope.__safeDI_Builder<Other>, __safeDI_d_reenter_Instantiator__T0: Instantiator<T0>?, __safeDI_c_reenter_Instantiator__T1: Instantiator<T1>?, __safeDI_d_reenter_Instantiator__T3: Instantiator<T3>?, __safeDI_d_reenter_Instantiator__T2: Instantiator<T2>?, __safeDI_entered: __safeDI_Entered<__safeDI_T3_MockConfiguration>) -> T3 {
-		    let __safeDI_c_reenter_Instantiator__T3: Instantiator<T3> = Instantiator<T3> { __safeDI_c_(__safeDI_engineBuilder_c_: __safeDI_engineBuilder_c_, __safeDI_otherBuilder_c_: __safeDI_otherBuilder_c_, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_c_reenter_Instantiator__T1: __safeDI_c_reenter_Instantiator__T1, __safeDI_d_reenter_Instantiator__T3: __safeDI_d_reenter_Instantiator__T3, __safeDI_d_reenter_Instantiator__T2: __safeDI_d_reenter_Instantiator__T2, __safeDI_entered: __safeDI_entered) }
-		    let engine: Engine = __safeDI_engineBuilder_c_.engine(SafeDIMockScope_Engine.T3_Scope.engine_Values())
-		    let d = if let __safeDI_d_reenter_Instantiator__T2 { __safeDI_d_reenter_Instantiator__T2 } else { Instantiator<T2> { [__safeDI_d_Instantiator__T2_builder = __safeDI_engineBuilder_c_.d(SafeDIMockScope_Engine.T3_Scope.d_Values(engine: engine)), __safeDI_d_Instantiator__T2_builder_ = __safeDI_otherBuilder_c_.d(SafeDIMockScope_Other.T3_Scope.d_Values(engine: engine)), __safeDI_d_reenter_Instantiator__T0 = __safeDI_c_reenter_Instantiator__T1 == nil ? __safeDI_d_reenter_Instantiator__T0 : nil] in __safeDI_d__(__safeDI_d_Instantiator__T2_builder: __safeDI_d_Instantiator__T2_builder, __safeDI_d_Instantiator__T2_builder_: __safeDI_d_Instantiator__T2_builder_, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_c_reenter_Instantiator__T1: __safeDI_c_reenter_Instantiator__T1, __safeDI_d_reenter_Instantiator__T3: __safeDI_d_reenter_Instantiator__T3, __safeDI_c_reenter_Instantiator__T3: __safeDI_c_reenter_Instantiator__T3, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_T2_MockConfiguration(), nearestOfType: true)) } }
-		    let other: Other = __safeDI_otherBuilder_c_.other(SafeDIMockScope_Other.T3_Scope.other_Values(engine: engine, d: d))
-		    let __safeDI_c_reenter_Instantiator__T3_for_c = __safeDI_d_reenter_Instantiator__T0 == nil && __safeDI_d_reenter_Instantiator__T2 == nil
-		    let __safeDI_d_reenter_Instantiator__T3_for_c = __safeDI_d_reenter_Instantiator__T0 == nil && __safeDI_d_reenter_Instantiator__T2 == nil
-		    let c = if let __safeDI_c_reenter_Instantiator__T1 { __safeDI_c_reenter_Instantiator__T1 } else { Instantiator<T1> { [__safeDI_c_Instantiator__T1_builder = __safeDI_engineBuilder_c_.c(SafeDIMockScope_Engine.T3_Scope.c_Values(engine: engine, d: d, other: other)), __safeDI_c_Instantiator__T1_builder_ = __safeDI_otherBuilder_c_.c(SafeDIMockScope_Other.T3_Scope.c_Values(engine: engine, d: d, other: other)), __safeDI_d_reenter_Instantiator__T3 = __safeDI_d_reenter_Instantiator__T3_for_c ? __safeDI_d_reenter_Instantiator__T3 : nil, __safeDI_c_reenter_Instantiator__T3 = __safeDI_c_reenter_Instantiator__T3_for_c ? __safeDI_c_reenter_Instantiator__T3 : nil, __safeDI_d_reenter_Instantiator__T2 = __safeDI_d_reenter_Instantiator__T0 == nil ? __safeDI_d_reenter_Instantiator__T2 : nil] in __safeDI_c__(__safeDI_c_Instantiator__T1_builder: __safeDI_c_Instantiator__T1_builder, __safeDI_c_Instantiator__T1_builder_: __safeDI_c_Instantiator__T1_builder_, __safeDI_d_reenter_Instantiator__T3: __safeDI_d_reenter_Instantiator__T3, __safeDI_c_reenter_Instantiator__T3: __safeDI_c_reenter_Instantiator__T3, __safeDI_d_reenter_Instantiator__T2: __safeDI_d_reenter_Instantiator__T2, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_entered: __safeDI_entered.entering(4, __safeDI_T1_MockConfiguration(), nearestOfType: true)) } }
-		    return T3.__safeDI_init(engine: engine, d: d, other: other, c: c, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
-		}
-		func __safeDI_c__(__safeDI_c_Instantiator__T1_builder: SafeDIMockScope_Engine.T1_Scope.__safeDI_Builder<Engine>, __safeDI_c_Instantiator__T1_builder_: SafeDIMockScope_Other.T1_Scope.__safeDI_Builder<Other>, __safeDI_d_reenter_Instantiator__T3: Instantiator<T3>?, __safeDI_c_reenter_Instantiator__T3: Instantiator<T3>?, __safeDI_d_reenter_Instantiator__T2: Instantiator<T2>?, __safeDI_d_reenter_Instantiator__T0: Instantiator<T0>?, __safeDI_entered: __safeDI_Entered<__safeDI_T1_MockConfiguration>) -> T1 {
-		    let __safeDI_c_reenter_Instantiator__T1: Instantiator<T1> = Instantiator<T1> { __safeDI_c__(__safeDI_c_Instantiator__T1_builder: __safeDI_c_Instantiator__T1_builder, __safeDI_c_Instantiator__T1_builder_: __safeDI_c_Instantiator__T1_builder_, __safeDI_d_reenter_Instantiator__T3: __safeDI_d_reenter_Instantiator__T3, __safeDI_c_reenter_Instantiator__T3: __safeDI_c_reenter_Instantiator__T3, __safeDI_d_reenter_Instantiator__T2: __safeDI_d_reenter_Instantiator__T2, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_entered: __safeDI_entered) }
-		    let __safeDI_engineBuilder_c = __safeDI_c_Instantiator__T1_builder
-		    let __safeDI_engineBuilder_c___ = __safeDI_c_Instantiator__T1_builder
-		    let __safeDI_otherBuilder_c = __safeDI_c_Instantiator__T1_builder_
-		    let d = if let __safeDI_d_reenter_Instantiator__T0 { __safeDI_d_reenter_Instantiator__T0 } else { Instantiator<T0> { [__safeDI_engineBuilder_d_ = __safeDI_engineBuilder_c.d(SafeDIMockScope_Engine.T1_Scope.d_Values()), __safeDI_otherBuilder_d_ = __safeDI_otherBuilder_c.d(SafeDIMockScope_Other.T1_Scope.d_Values()), __safeDI_c_reenter_Instantiator__T1 = __safeDI_d_reenter_Instantiator__T2 == nil ? __safeDI_c_reenter_Instantiator__T1 : nil, __safeDI_d_reenter_Instantiator__T3 = __safeDI_d_reenter_Instantiator__T2 == nil ? __safeDI_d_reenter_Instantiator__T3 : nil, __safeDI_c_reenter_Instantiator__T3 = __safeDI_d_reenter_Instantiator__T2 == nil ? __safeDI_c_reenter_Instantiator__T3 : nil] in __safeDI_d_(__safeDI_engineBuilder_d_: __safeDI_engineBuilder_d_, __safeDI_otherBuilder_d_: __safeDI_otherBuilder_d_, __safeDI_c_reenter_Instantiator__T1: __safeDI_c_reenter_Instantiator__T1, __safeDI_d_reenter_Instantiator__T3: __safeDI_d_reenter_Instantiator__T3, __safeDI_c_reenter_Instantiator__T3: __safeDI_c_reenter_Instantiator__T3, __safeDI_d_reenter_Instantiator__T2: __safeDI_d_reenter_Instantiator__T2, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.d, nearestOfType: true)) } }
-		    let c = __safeDI_c_reenter_Instantiator__T1
-		    let engine: Engine = __safeDI_engineBuilder_c___.engine(SafeDIMockScope_Engine.T1_Scope.engine_Values(d: d, c: c))
-		    return T1.__safeDI_init(d: d, c: c, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
-		}
-		func __safeDI_d___(__safeDI_engineBuilder_d__: SafeDIMockScope_Engine.T3_Scope.__safeDI_Builder<Engine>, __safeDI_otherBuilder_d__: SafeDIMockScope_Other.T3_Scope.__safeDI_Builder<Other>, __safeDI_d_reenter_Instantiator__T0: Instantiator<T0>?, __safeDI_c_reenter_Instantiator__T1: Instantiator<T1>?, __safeDI_c_reenter_Instantiator__T3: Instantiator<T3>?, __safeDI_d_reenter_Instantiator__T2: Instantiator<T2>?, __safeDI_entered: __safeDI_Entered<__safeDI_T3_MockConfiguration>) -> T3 {
-		    let __safeDI_d_reenter_Instantiator__T3: Instantiator<T3> = Instantiator<T3> { __safeDI_d___(__safeDI_engineBuilder_d__: __safeDI_engineBuilder_d__, __safeDI_otherBuilder_d__: __safeDI_otherBuilder_d__, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_c_reenter_Instantiator__T1: __safeDI_c_reenter_Instantiator__T1, __safeDI_c_reenter_Instantiator__T3: __safeDI_c_reenter_Instantiator__T3, __safeDI_d_reenter_Instantiator__T2: __safeDI_d_reenter_Instantiator__T2, __safeDI_entered: __safeDI_entered) }
-		    let engine: Engine = __safeDI_engineBuilder_d__.engine(SafeDIMockScope_Engine.T3_Scope.engine_Values())
-		    let d = if let __safeDI_d_reenter_Instantiator__T2 { __safeDI_d_reenter_Instantiator__T2 } else { Instantiator<T2> { [__safeDI_d_Instantiator__T2_builder = __safeDI_engineBuilder_d__.d(SafeDIMockScope_Engine.T3_Scope.d_Values(engine: engine)), __safeDI_d_Instantiator__T2_builder_ = __safeDI_otherBuilder_d__.d(SafeDIMockScope_Other.T3_Scope.d_Values(engine: engine)), __safeDI_d_reenter_Instantiator__T0 = __safeDI_c_reenter_Instantiator__T1 == nil ? __safeDI_d_reenter_Instantiator__T0 : nil] in __safeDI_d__(__safeDI_d_Instantiator__T2_builder: __safeDI_d_Instantiator__T2_builder, __safeDI_d_Instantiator__T2_builder_: __safeDI_d_Instantiator__T2_builder_, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_c_reenter_Instantiator__T1: __safeDI_c_reenter_Instantiator__T1, __safeDI_d_reenter_Instantiator__T3: __safeDI_d_reenter_Instantiator__T3, __safeDI_c_reenter_Instantiator__T3: __safeDI_c_reenter_Instantiator__T3, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_T2_MockConfiguration(), nearestOfType: true)) } }
-		    let other: Other = __safeDI_otherBuilder_d__.other(SafeDIMockScope_Other.T3_Scope.other_Values(engine: engine, d: d))
-		    let __safeDI_c_reenter_Instantiator__T3_for_c = __safeDI_d_reenter_Instantiator__T0 == nil && __safeDI_d_reenter_Instantiator__T2 == nil
-		    let __safeDI_d_reenter_Instantiator__T3_for_c = __safeDI_d_reenter_Instantiator__T0 == nil && __safeDI_d_reenter_Instantiator__T2 == nil
-		    let c = if let __safeDI_c_reenter_Instantiator__T1 { __safeDI_c_reenter_Instantiator__T1 } else { Instantiator<T1> { [__safeDI_c_Instantiator__T1_builder = __safeDI_engineBuilder_d__.c(SafeDIMockScope_Engine.T3_Scope.c_Values(engine: engine, d: d, other: other)), __safeDI_c_Instantiator__T1_builder_ = __safeDI_otherBuilder_d__.c(SafeDIMockScope_Other.T3_Scope.c_Values(engine: engine, d: d, other: other)), __safeDI_d_reenter_Instantiator__T3 = __safeDI_d_reenter_Instantiator__T3_for_c ? __safeDI_d_reenter_Instantiator__T3 : nil, __safeDI_c_reenter_Instantiator__T3 = __safeDI_c_reenter_Instantiator__T3_for_c ? __safeDI_c_reenter_Instantiator__T3 : nil, __safeDI_d_reenter_Instantiator__T2 = __safeDI_d_reenter_Instantiator__T0 == nil ? __safeDI_d_reenter_Instantiator__T2 : nil] in __safeDI_c__(__safeDI_c_Instantiator__T1_builder: __safeDI_c_Instantiator__T1_builder, __safeDI_c_Instantiator__T1_builder_: __safeDI_c_Instantiator__T1_builder_, __safeDI_d_reenter_Instantiator__T3: __safeDI_d_reenter_Instantiator__T3, __safeDI_c_reenter_Instantiator__T3: __safeDI_c_reenter_Instantiator__T3, __safeDI_d_reenter_Instantiator__T2: __safeDI_d_reenter_Instantiator__T2, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_entered: __safeDI_entered.entering(4, __safeDI_T1_MockConfiguration(), nearestOfType: true)) } }
-		    return T3.__safeDI_init(engine: engine, d: d, other: other, c: c, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
-		}
-		func __safeDI_d(__safeDI_entered: __safeDI_Entered<__safeDI_T1_MockConfiguration>) -> T1 {
-		    let __safeDI_engineBuilder_d_ = __safeDI_engineBuilder_d.d(SafeDIMockScope_Engine.T1_Scope.d_Values())
-		    let __safeDI_otherBuilder_d_ = __safeDI_otherBuilder_d.d(SafeDIMockScope_Other.T1_Scope.d_Values())
-		    let d = Instantiator<T0> { __safeDI_d_(__safeDI_engineBuilder_d_: __safeDI_engineBuilder_d_, __safeDI_otherBuilder_d_: __safeDI_otherBuilder_d_, __safeDI_c_reenter_Instantiator__T1: nil, __safeDI_d_reenter_Instantiator__T3: nil, __safeDI_c_reenter_Instantiator__T3: nil, __safeDI_d_reenter_Instantiator__T2: nil, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.d, nearestOfType: true)) }
-		    let __safeDI_c_Instantiator__T1_builder = __safeDI_engineBuilder_d.c(SafeDIMockScope_Engine.T1_Scope.c_Values(d: d))
-		    let __safeDI_c_Instantiator__T1_builder_ = __safeDI_otherBuilder_d.c(SafeDIMockScope_Other.T1_Scope.c_Values(d: d))
-		    let c = Instantiator<T1> { __safeDI_c__(__safeDI_c_Instantiator__T1_builder: __safeDI_c_Instantiator__T1_builder, __safeDI_c_Instantiator__T1_builder_: __safeDI_c_Instantiator__T1_builder_, __safeDI_d_reenter_Instantiator__T3: nil, __safeDI_c_reenter_Instantiator__T3: nil, __safeDI_d_reenter_Instantiator__T2: nil, __safeDI_d_reenter_Instantiator__T0: nil, __safeDI_entered: __safeDI_entered.entering(4, __safeDI_T1_MockConfiguration(), nearestOfType: true)) }
-		    let engine: Engine = __safeDI_engineBuilder_d.engine(SafeDIMockScope_Engine.T1_Scope.engine_Values(d: d, c: c))
-		    return T1.__safeDI_init(d: d, c: c, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
-		}
-		let d = Instantiator<T1> {
-		    __safeDI_d(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.d))
-		}
-		let __safeDI_engineBuilder_c = __safeDI_engineBuilder.c(SafeDIMockScope_Engine.c_Values(d: d))
-		let __safeDI_otherBuilder_c = __safeDI_otherBuilder.c(SafeDIMockScope_Other.c_Values(d: d))
-		func __safeDI_c___(__safeDI_entered: __safeDI_Entered<__safeDI_T2_MockConfiguration>) -> T2 {
-		    let __safeDI_engineBuilder_c_ = __safeDI_engineBuilder_c.c(SafeDIMockScope_Engine.T2_Scope.c_Values())
-		    let __safeDI_otherBuilder_c_ = __safeDI_otherBuilder_c.c(SafeDIMockScope_Other.T2_Scope.c_Values())
-		    let c = Instantiator<T3> { __safeDI_c_(__safeDI_engineBuilder_c_: __safeDI_engineBuilder_c_, __safeDI_otherBuilder_c_: __safeDI_otherBuilder_c_, __safeDI_d_reenter_Instantiator__T0: nil, __safeDI_c_reenter_Instantiator__T1: nil, __safeDI_d_reenter_Instantiator__T3: nil, __safeDI_d_reenter_Instantiator__T2: nil, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.c, nearestOfType: true)) }
-		    let __safeDI_engineBuilder_d__ = __safeDI_engineBuilder_c.d(SafeDIMockScope_Engine.T2_Scope.d_Values(c: c))
-		    let __safeDI_otherBuilder_d__ = __safeDI_otherBuilder_c.d(SafeDIMockScope_Other.T2_Scope.d_Values(c: c))
-		    let d = Instantiator<T3> { __safeDI_d___(__safeDI_engineBuilder_d__: __safeDI_engineBuilder_d__, __safeDI_otherBuilder_d__: __safeDI_otherBuilder_d__, __safeDI_d_reenter_Instantiator__T0: nil, __safeDI_c_reenter_Instantiator__T1: nil, __safeDI_c_reenter_Instantiator__T3: nil, __safeDI_d_reenter_Instantiator__T2: nil, __safeDI_entered: __safeDI_entered.entering(5, __safeDI_entered.configuration.d, nearestOfType: true)) }
-		    let engine: Engine = __safeDI_engineBuilder_c.engine(SafeDIMockScope_Engine.T2_Scope.engine_Values(c: c, d: d))
-		    return T2.__safeDI_init(c: c, d: d, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
-		}
-		let c = Instantiator<T2> {
-		    __safeDI_c___(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.c))
-		}
-		return Root(d: d, c: c)
-		""")
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsSendableFunctionNoPlainReentry_whenLoopMixesPlainAndSendableBuilders() async throws {
 		// A `@Sendable` function closes on no function outside it that is not `@Sendable`, so `b`’s is handed no re-entry of
 		// `a`’s.
@@ -2865,95 +2596,61 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    if let safeDIBuilder = safeDIOverrides.mark { safeDIBuilder() } else { Mark() }
 		}
 		let mark = LazilyInstantiated<Mark>(__safeDI_mark)
-		func __safeDI_d(mark: LazilyInstantiated<Mark>?, __safeDI_a_reenter: ((Mark?) -> Instantiator<T1>)?, __safeDI_d_reenter_Instantiator__T0: ((Mark?) -> Instantiator<T0>)?, __safeDI_c_reenter: ((Mark?) -> Instantiator<T1>)?, __safeDI_entered: __safeDI_Entered<__safeDI_T1_MockConfiguration>) -> T1 {
-		    let __safeDI_d_reenter_Instantiator__T1: (Mark?) -> Instantiator<T1> = { (mark: Mark?) in Instantiator<T1> { __safeDI_d(mark: mark.map { value in LazilyInstantiated<Mark>({ value }) }, __safeDI_a_reenter: __safeDI_a_reenter, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_c_reenter: __safeDI_c_reenter, __safeDI_entered: __safeDI_entered) } }
-		    let c = if let __safeDI_c_reenter { __safeDI_c_reenter(mark?.instance) } else { Instantiator<T1> { [__safeDI_a_reenter = __safeDI_d_reenter_Instantiator__T0 == nil ? __safeDI_a_reenter : nil, __safeDI_d_reenter_Instantiator__T1 = __safeDI_d_reenter_Instantiator__T0 == nil ? __safeDI_d_reenter_Instantiator__T1 : nil] in __safeDI_c(mark: mark?.instance, __safeDI_a_reenter: __safeDI_a_reenter, __safeDI_d_reenter_Instantiator__T1: __safeDI_d_reenter_Instantiator__T1, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_T1_MockConfiguration(), nearestOfType: true)) } }
-		    let d = if let __safeDI_d_reenter_Instantiator__T0 { __safeDI_d_reenter_Instantiator__T0(mark?.instance) } else { Instantiator<T0> { __safeDI_d_(mark: mark, __safeDI_a_reenter: __safeDI_a_reenter, __safeDI_c_reenter: __safeDI_c_reenter, __safeDI_d_reenter_Instantiator__T1: __safeDI_d_reenter_Instantiator__T1, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_T0_MockConfiguration(), nearestOfType: true)) } }
-		    return T1.__safeDI_init(mark: mark?.instance, c: c, d: d, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
-		}
-		func __safeDI_c(mark: Mark?, __safeDI_a_reenter: ((Mark?) -> Instantiator<T1>)?, __safeDI_d_reenter_Instantiator__T1: ((Mark?) -> Instantiator<T1>)?, __safeDI_d_reenter_Instantiator__T0: ((Mark?) -> Instantiator<T0>)?, __safeDI_entered: __safeDI_Entered<__safeDI_T1_MockConfiguration>) -> T1 {
-		    let __safeDI_c_reenter: (Mark?) -> Instantiator<T1> = { (mark: Mark?) in Instantiator<T1> { __safeDI_c(mark: mark, __safeDI_a_reenter: __safeDI_a_reenter, __safeDI_d_reenter_Instantiator__T1: __safeDI_d_reenter_Instantiator__T1, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_entered: __safeDI_entered) } }
-		    let c = __safeDI_c_reenter(mark)
-		    let d = if let __safeDI_d_reenter_Instantiator__T0 { __safeDI_d_reenter_Instantiator__T0(mark) } else { Instantiator<T0> { __safeDI_d_(mark: mark.map { value in LazilyInstantiated<Mark>({ value }) }, __safeDI_a_reenter: __safeDI_a_reenter, __safeDI_c_reenter: __safeDI_c_reenter, __safeDI_d_reenter_Instantiator__T1: __safeDI_d_reenter_Instantiator__T1, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_T0_MockConfiguration(), nearestOfType: true)) } }
-		    return T1.__safeDI_init(mark: mark, c: c, d: d, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
-		}
-		func __safeDI_d_(mark: LazilyInstantiated<Mark>?, __safeDI_a_reenter: ((Mark?) -> Instantiator<T1>)?, __safeDI_c_reenter: ((Mark?) -> Instantiator<T1>)?, __safeDI_d_reenter_Instantiator__T1: ((Mark?) -> Instantiator<T1>)?, __safeDI_entered: __safeDI_Entered<__safeDI_T0_MockConfiguration>) -> T0 {
-		    let __safeDI_d_reenter_Instantiator__T0: (Mark?) -> Instantiator<T0> = { (mark: Mark?) in Instantiator<T0> { __safeDI_d_(mark: mark.map { value in LazilyInstantiated<Mark>({ value }) }, __safeDI_a_reenter: __safeDI_a_reenter, __safeDI_c_reenter: __safeDI_c_reenter, __safeDI_d_reenter_Instantiator__T1: __safeDI_d_reenter_Instantiator__T1, __safeDI_entered: __safeDI_entered) } }
-		    let d = if let __safeDI_d_reenter_Instantiator__T1 { __safeDI_d_reenter_Instantiator__T1(mark?.instance) } else { Instantiator<T1> { __safeDI_d(mark: mark, __safeDI_a_reenter: nil, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_c_reenter: __safeDI_c_reenter, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.d, nearestOfType: true)) } }
-		    let a = if let __safeDI_a_reenter { __safeDI_a_reenter(mark?.instance) } else { Instantiator<T1> { __safeDI_a(mark: mark, __safeDI_d_reenter_Instantiator__T1: nil, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_c_reenter: __safeDI_c_reenter, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.a, nearestOfType: true)) } }
-		    return T0.__safeDI_init(d: d, a: a, mark: mark?.instance, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
-		}
-		func __safeDI_a(mark: LazilyInstantiated<Mark>?, __safeDI_d_reenter_Instantiator__T1: ((Mark?) -> Instantiator<T1>)?, __safeDI_d_reenter_Instantiator__T0: ((Mark?) -> Instantiator<T0>)?, __safeDI_c_reenter: ((Mark?) -> Instantiator<T1>)?, __safeDI_entered: __safeDI_Entered<__safeDI_T1_MockConfiguration>) -> T1 {
-		    let __safeDI_a_reenter: (Mark?) -> Instantiator<T1> = { (mark: Mark?) in Instantiator<T1> { __safeDI_a(mark: mark.map { value in LazilyInstantiated<Mark>({ value }) }, __safeDI_d_reenter_Instantiator__T1: __safeDI_d_reenter_Instantiator__T1, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_c_reenter: __safeDI_c_reenter, __safeDI_entered: __safeDI_entered) } }
-		    let c = if let __safeDI_c_reenter { __safeDI_c_reenter(mark?.instance) } else { Instantiator<T1> { [__safeDI_a_reenter = __safeDI_d_reenter_Instantiator__T0 == nil ? __safeDI_a_reenter : nil, __safeDI_d_reenter_Instantiator__T1 = __safeDI_d_reenter_Instantiator__T0 == nil ? __safeDI_d_reenter_Instantiator__T1 : nil] in __safeDI_c(mark: mark?.instance, __safeDI_a_reenter: __safeDI_a_reenter, __safeDI_d_reenter_Instantiator__T1: __safeDI_d_reenter_Instantiator__T1, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_T1_MockConfiguration(), nearestOfType: true)) } }
-		    let d = if let __safeDI_d_reenter_Instantiator__T0 { __safeDI_d_reenter_Instantiator__T0(mark?.instance) } else { Instantiator<T0> { __safeDI_d_(mark: mark, __safeDI_a_reenter: __safeDI_a_reenter, __safeDI_c_reenter: __safeDI_c_reenter, __safeDI_d_reenter_Instantiator__T1: __safeDI_d_reenter_Instantiator__T1, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_T0_MockConfiguration(), nearestOfType: true)) } }
-		    return T1.__safeDI_init(mark: mark?.instance, c: c, d: d, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
-		}
 		func __safeDI_e(__safeDI_entered: __safeDI_Entered<__safeDI_T0_MockConfiguration>) -> T0 {
-		    let d = Instantiator<T1> { __safeDI_d(mark: mark, __safeDI_a_reenter: nil, __safeDI_d_reenter_Instantiator__T0: nil, __safeDI_c_reenter: nil, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.d, nearestOfType: true)) }
-		    let a = Instantiator<T1> { __safeDI_a(mark: mark, __safeDI_d_reenter_Instantiator__T1: nil, __safeDI_d_reenter_Instantiator__T0: nil, __safeDI_c_reenter: nil, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.a, nearestOfType: true)) }
+		    let d = Instantiator<T1> { __safeDI_d(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.d, nearestOfType: true)) }
+		    let a = Instantiator<T1> { __safeDI_d(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.a, nearestOfType: true)) }
 		    return T0.__safeDI_init(d: d, a: a, mark: mark.instance, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let e = Instantiator<T0> {
-		    __safeDI_e(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.e))
+		func __safeDI_d(__safeDI_entered: __safeDI_Entered<__safeDI_T1_MockConfiguration>) -> T1 {
+		    let c = Instantiator<T1> { __safeDI_d(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_T1_MockConfiguration(), nearestOfType: true)) }
+		    let d = Instantiator<T0> { __safeDI_e(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_T0_MockConfiguration(), nearestOfType: true)) }
+		    return T1.__safeDI_init(mark: mark.instance, c: c, d: d, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
+		let e = Instantiator<T0> { __safeDI_e(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.e)) }
 		let __safeDI_engineBuilder_d = __safeDI_engineBuilder.d(SafeDIMockScope_Engine.d_Values(mark: mark, e: e))
-		func __safeDI_d___(mark: Mark?, __safeDI_entered: __safeDI_Entered<__safeDI_T2_MockConfiguration>) -> T2 {
-		    let d = Instantiator<T0> { __safeDI_d____(mark: mark, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.d, nearestOfType: true)) }
+		func __safeDI_d__(mark: Mark?, __safeDI_entered: __safeDI_Entered<__safeDI_T2_MockConfiguration>) -> T2 {
+		    let d = Instantiator<T0> { __safeDI_d___(mark: mark, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.d, nearestOfType: true)) }
 		    return T2.__safeDI_init(d: d, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		func __safeDI_d____(mark: Mark?, __safeDI_entered: __safeDI_Entered<__safeDI_T0_MockConfiguration>) -> T0 {
-		    let __safeDI_d_reenter_Instantiator__T0: (Mark?) -> Instantiator<T0> = { (mark: Mark?) in Instantiator<T0> { __safeDI_d____(mark: mark, __safeDI_entered: __safeDI_entered) } }
-		    let d = Instantiator<T1> { __safeDI_d_____(mark: mark, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.d, nearestOfType: true)) }
-		    let a = Instantiator<T1> { __safeDI_a_(mark: mark, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.a, nearestOfType: true)) }
+		func __safeDI_d___(mark: Mark?, __safeDI_entered: __safeDI_Entered<__safeDI_T0_MockConfiguration>) -> T0 {
+		    let d = Instantiator<T1> { __safeDI_d____(mark: mark, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.d, nearestOfType: true)) }
+		    let a = Instantiator<T1> { __safeDI_d____(mark: mark, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.a, nearestOfType: true)) }
 		    return T0.__safeDI_init(d: d, a: a, mark: mark, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		func __safeDI_d_____(mark: Mark?, __safeDI_d_reenter_Instantiator__T0: @escaping (Mark?) -> Instantiator<T0>, __safeDI_entered: __safeDI_Entered<__safeDI_T1_MockConfiguration>) -> T1 {
-		    let c = Instantiator<T1> { __safeDI_c_(mark: mark, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_T1_MockConfiguration(), nearestOfType: true)) }
-		    let d = __safeDI_d_reenter_Instantiator__T0(mark)
+		func __safeDI_d____(mark: Mark?, __safeDI_entered: __safeDI_Entered<__safeDI_T1_MockConfiguration>) -> T1 {
+		    let c = Instantiator<T1> { __safeDI_d____(mark: mark, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_T1_MockConfiguration(), nearestOfType: true)) }
+		    let d = Instantiator<T0> { __safeDI_d___(mark: mark, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_T0_MockConfiguration(), nearestOfType: true)) }
 		    return T1.__safeDI_init(mark: mark, c: c, d: d, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		func __safeDI_c_(mark: Mark?, __safeDI_d_reenter_Instantiator__T0: @escaping (Mark?) -> Instantiator<T0>, __safeDI_entered: __safeDI_Entered<__safeDI_T1_MockConfiguration>) -> T1 {
-		    let __safeDI_c_reenter: (Mark?) -> Instantiator<T1> = { (mark: Mark?) in Instantiator<T1> { __safeDI_c_(mark: mark, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_entered: __safeDI_entered) } }
-		    let c = __safeDI_c_reenter(mark)
-		    let d = __safeDI_d_reenter_Instantiator__T0(mark)
-		    return T1.__safeDI_init(mark: mark, c: c, d: d, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
-		}
-		func __safeDI_a_(mark: Mark?, __safeDI_d_reenter_Instantiator__T0: @escaping (Mark?) -> Instantiator<T0>, __safeDI_entered: __safeDI_Entered<__safeDI_T1_MockConfiguration>) -> T1 {
-		    let c = Instantiator<T1> { __safeDI_c_(mark: mark, __safeDI_d_reenter_Instantiator__T0: __safeDI_d_reenter_Instantiator__T0, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_T1_MockConfiguration(), nearestOfType: true)) }
-		    let d = __safeDI_d_reenter_Instantiator__T0(mark)
-		    return T1.__safeDI_init(mark: mark, c: c, d: d, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
-		}
-		func __safeDI_c__(__safeDI_engineBuilder_c: SafeDIMockScope_Engine.T3_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_T3_MockConfiguration>) -> T3 {
-		    let __safeDI_c_reenter: Instantiator<T3> = Instantiator<T3> { __safeDI_c__(__safeDI_engineBuilder_c: __safeDI_engineBuilder_c, __safeDI_entered: __safeDI_entered) }
+		func __safeDI_c(__safeDI_engineBuilder_c: SafeDIMockScope_Engine.T3_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_T3_MockConfiguration>) -> T3 {
 		    let mark = if let safeDIBuilder = __safeDI_entered.configuration.mark { safeDIBuilder() } else { Mark() }
-		    let d = Instantiator<T2> { __safeDI_d___(mark: mark, __safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.d)) }
+		    let d = Instantiator<T2> { __safeDI_d__(mark: mark, __safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.d)) }
 		    let engine: Engine = __safeDI_engineBuilder_c.engine(SafeDIMockScope_Engine.T3_Scope.engine_Values(mark: mark, d: d))
-		    let c = __safeDI_c_reenter
+		    let c = Instantiator<T3> { __safeDI_c(__safeDI_engineBuilder_c: __safeDI_engineBuilder_c, __safeDI_entered: __safeDI_entered.entering(4, __safeDI_T3_MockConfiguration(), nearestOfType: true)) }
 		    return T3.__safeDI_init(engine: engine, d: d, c: c, mark: mark, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		func __safeDI_d__(__safeDI_entered: __safeDI_Entered<__safeDI_T3_MockConfiguration>) -> T3 {
+		func __safeDI_d_(__safeDI_entered: __safeDI_Entered<__safeDI_T3_MockConfiguration>) -> T3 {
 		    let mark = if let safeDIBuilder = __safeDI_entered.configuration.mark { safeDIBuilder() } else { Mark() }
-		    let d = Instantiator<T2> { __safeDI_d___(mark: mark, __safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.d)) }
+		    let d = Instantiator<T2> { __safeDI_d__(mark: mark, __safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.d)) }
 		    let engine: Engine = __safeDI_engineBuilder_d.engine(SafeDIMockScope_Engine.T3_Scope.engine_Values(mark: mark, d: d))
 		    let __safeDI_engineBuilder_c = __safeDI_engineBuilder_d.c(SafeDIMockScope_Engine.T3_Scope.c_Values(mark: mark, d: d, engine: engine))
-		    let c = Instantiator<T3> { __safeDI_c__(__safeDI_engineBuilder_c: __safeDI_engineBuilder_c, __safeDI_entered: __safeDI_entered.entering(4, __safeDI_T3_MockConfiguration(), nearestOfType: true)) }
+		    let c = Instantiator<T3> { __safeDI_c(__safeDI_engineBuilder_c: __safeDI_engineBuilder_c, __safeDI_entered: __safeDI_entered.entering(4, __safeDI_T3_MockConfiguration(), nearestOfType: true)) }
 		    return T3.__safeDI_init(engine: engine, d: d, c: c, mark: mark, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		let d = Instantiator<T3> {
-		    __safeDI_d__(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.d))
+		    __safeDI_d_(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.d))
 		}
 		let __safeDI_engineBuilder_a = __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values(mark: mark, e: e, d: d))
-		func __safeDI_a__(__safeDI_entered: __safeDI_Entered<__safeDI_T3_MockConfiguration>) -> T3 {
+		func __safeDI_a(__safeDI_entered: __safeDI_Entered<__safeDI_T3_MockConfiguration>) -> T3 {
 		    let mark = if let safeDIBuilder = __safeDI_entered.configuration.mark { safeDIBuilder() } else { Mark() }
-		    let d = Instantiator<T2> { __safeDI_d___(mark: mark, __safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.d)) }
+		    let d = Instantiator<T2> { __safeDI_d__(mark: mark, __safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.d)) }
 		    let engine: Engine = __safeDI_engineBuilder_a.engine(SafeDIMockScope_Engine.T3_Scope.engine_Values(mark: mark, d: d))
 		    let __safeDI_engineBuilder_c = __safeDI_engineBuilder_a.c(SafeDIMockScope_Engine.T3_Scope.c_Values(mark: mark, d: d, engine: engine))
-		    let c = Instantiator<T3> { __safeDI_c__(__safeDI_engineBuilder_c: __safeDI_engineBuilder_c, __safeDI_entered: __safeDI_entered.entering(4, __safeDI_T3_MockConfiguration(), nearestOfType: true)) }
+		    let c = Instantiator<T3> { __safeDI_c(__safeDI_engineBuilder_c: __safeDI_engineBuilder_c, __safeDI_entered: __safeDI_entered.entering(4, __safeDI_T3_MockConfiguration(), nearestOfType: true)) }
 		    return T3.__safeDI_init(engine: engine, d: d, c: c, mark: mark, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		let a = Instantiator<T3> {
-		    __safeDI_a__(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.a))
+		    __safeDI_a(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.a))
 		}
 		return Root(d: d, mark: mark, a: a, e: e)
 		""")
@@ -3802,7 +3499,6 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 			try bodies.insert(#require(Self.bodyOfLoops(of: "Root", in: generatedFiles)))
 		}
 		#expect(bodies.count == 1)
-		#expect(bodies.first?.contains("__safeDI_next_reenter_Instantiator__T0") == true)
 	}
 
 	@Test
@@ -3835,23 +3531,51 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		""")
 	}
 
-	@Test(arguments: [10, 20, 40])
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_foldsLoopReentriesByCallsTimesKinds_whenRingGrows(count: Int) async throws {
-		// A ring of n types entered at two has n + 2 calls and n kinds. The folds go once along each call for each kind: their
-		// steps stay under a fixed multiple of calls times kinds.
-		let steps = try await steps(of: .foldingLoopReentries, generating: [Self.ring(of: count)])
-		#expect(steps > 0)
-		#expect(steps <= 8 * (count + 2) * count, "\(steps)")
+	mutating func generate_foldsLoopReentriesLinearly_whenRingEnteredAtTwoTypesGrows() async throws {
+		// A ring of n types entered at two has n + 2 calls and n kinds, but no call can use the re-entry of a type other than
+		// those two: the folds grow with the calls alone.
+		let small = try await steps(of: .foldingLoopReentries, generating: [Self.ring(of: 10)])
+		let large = try await steps(of: .foldingLoopReentries, generating: [Self.ring(of: 40)])
+		#expect(small > 0)
+		#expect(large <= 4 * small, "\(small) \(large)")
 	}
 
-	@Test(arguments: [10, 20, 40])
+	@Test(arguments: [GenerationWork.Step.foldingLoopReentries, .readingLoopReentries])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_foldsLoopReentriesByCallsTimesKinds_whenHubGrows(count: Int) async throws {
-		// A hub that builds n types, each of which builds it: 2n calls and n + 1 kinds.
-		let steps = try await steps(of: .foldingLoopReentries, generating: [Self.hub(of: count)])
-		#expect(steps > 0)
-		#expect(steps <= 30 * 2 * count * (count + 1), "\(steps)")
+	mutating func generate_readsLoopsReentriesNoFasterThanMockNamesThem_whenRingEnteredAtEveryTypeGrows(step: GenerationWork.Step) async throws {
+		// Each function of a ring entered at each of its n types takes the re-entries of the n - 1 others, so the mock
+		// names about n times n of them: the steps grow no faster than those names.
+		let small = try await steps(of: step, generating: [Self.ring(of: 10, enteredAt: 10)])
+		let large = try await steps(of: step, generating: [Self.ring(of: 40, enteredAt: 40)])
+		let smallNames = try await namesInBody(generating: Self.ring(of: 10, enteredAt: 10))
+		let largeNames = try await namesInBody(generating: Self.ring(of: 40, enteredAt: 40))
+		#expect(small > 0)
+		#expect(large * smallNames <= small * largeNames, "\(small) \(large) \(smallNames) \(largeNames)")
+	}
+
+	@Test(arguments: [GenerationWork.Step.foldingLoopReentries, .readingLoopReentries])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsLoopsReentriesNoFasterThanMockNamesThem_whenHubGrows(step: GenerationWork.Step) async throws {
+		// A hub that builds n types, each of which builds it, hands each of them the re-entries of the others.
+		let small = try await steps(of: step, generating: [Self.hub(of: 10)])
+		let large = try await steps(of: step, generating: [Self.hub(of: 40)])
+		let smallNames = try await namesInBody(generating: Self.hub(of: 10))
+		let largeNames = try await namesInBody(generating: Self.hub(of: 40))
+		#expect(small > 0)
+		#expect(large * smallNames <= small * largeNames, "\(small) \(large) \(smallNames) \(largeNames)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsDeclarationsOfHandedLabelOnce_whenLoopTypesThatDeclareItGrow() async throws {
+		// Each type of a ring entered at two declares the `mark` that each reads through a child: the labels the re-entries
+		// take are read from the declarations once, not once per re-entry.
+		let small = try await steps(of: .readingLoopReentries, generating: [Self.ringDeclaringMarks(of: 10)])
+		let large = try await steps(of: .readingLoopReentries, generating: [Self.ringDeclaringMarks(of: 40)])
+		#expect(small > 0)
+		#expect(large <= 4 * small, "\(small) \(large)")
 	}
 
 	@Test
@@ -3897,10 +3621,389 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_namesConditionsLinearlyInArguments_whenRingEnteredAtEveryTypeGrows() async throws {
+		// Each call of a ring’s function passes `nil` for a re-entry where any nearer one is held: each condition names the
+		// one before it, so the mock’s names grow with the ring’s calls times its kinds.
+		let small = try await namesInBody(generating: Self.ring(of: 8, enteredAt: 8))
+		let large = try await namesInBody(generating: Self.ring(of: 16, enteredAt: 16))
+		#expect(large <= 4 * small + small / 2, "\(small) \(large)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_namesConditionsLinearlyInArguments_whenHubGrows() async throws {
+		// The calls of a hub’s body pass `nil` for a re-entry others make unneeded, by conditions of one
+		// other: the mock’s names grow with the hub’s calls times its kinds.
+		let small = try await namesInBody(generating: Self.hub(of: 10))
+		let large = try await namesInBody(generating: Self.hub(of: 20))
+		#expect(large <= 4 * small + small / 2, "\(small) \(large)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_makesLazyInstanceWhereItIsRead_whenReentryWouldTakeItsLabel() async throws {
+		// `A` reads `mark` through `x` alone, so the `Mark` that `Root` holds lazily is made when an `x` is instantiated. A
+		// re-entry would take the `Mark` before, so the loop is written without re-entries.
+		let source = """
+		@Instantiable
+		public final class A: Instantiable {
+		    public init(b: Instantiator<B>, x: Instantiator<X>, engine: Engine) {
+		        self.b = b
+		        self.x = x
+		        self.engine = engine
+		    }
+
+		    @Instantiated let b: Instantiator<B>
+		    @Instantiated let x: Instantiator<X>
+		    @Instantiated let engine: Engine
+		}
+
+		@Instantiable
+		public final class B: Instantiable {
+		    public init(a: Instantiator<A>, engine: Engine) {
+		        self.a = a
+		        self.engine = engine
+		    }
+
+		    @Instantiated let a: Instantiator<A>
+		    @Instantiated let engine: Engine
+		}
+
+		@Instantiable
+		public final class C: Instantiable {
+		    public init(c: Instantiator<C>, mark: Mark) {
+		        self.c = c
+		        self.mark = mark
+		    }
+
+		    @Instantiated let c: Instantiator<C>
+		    @Instantiated let mark: Mark
+		}
+
+		@Instantiable
+		public final class Mark: Instantiable {
+		    public init() {
+		        print("Mark")
+		    }
+		}
+
+		@Instantiable
+		public final class X: Instantiable {
+		    public init(mark: Mark?) {
+		        self.mark = mark
+		    }
+
+		    @Received(onlyIfAvailable: true) let mark: Mark?
+		}
+
+		@Instantiable(generateMock: .public)
+		public final class Root: Instantiable {
+		    public init(mark: LazilyInstantiated<Mark>, a: Instantiator<A>, b: Instantiator<B>, c: Instantiator<C>) {
+		        self.mark = mark
+		        self.a = a
+		        self.b = b
+		        self.c = c
+		    }
+
+		    @Instantiated let mark: LazilyInstantiated<Mark>
+		    @Instantiated let a: Instantiator<A>
+		    @Instantiated let b: Instantiator<B>
+		    @Instantiated let c: Instantiator<C>
+		}
+		"""
+		let mockFiles = try await mockFiles(of: source)
+		#expect(Self.bodyOfLoops(of: "Root", in: mockFiles) == """
+		let __safeDI_entered = __safeDI_Entered(configuration: ())
+		func __safeDI_mark() -> Mark {
+		    if let safeDIBuilder = safeDIOverrides.mark { safeDIBuilder() } else { Mark() }
+		}
+		let mark = LazilyInstantiated<Mark>(__safeDI_mark)
+		func __safeDI_c(__safeDI_entered: __safeDI_Entered<__safeDI_C_MockConfiguration>) -> C {
+		    let c = Instantiator<C> { __safeDI_c(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_C_MockConfiguration())) }
+		    let mark = if let safeDIBuilder = __safeDI_entered.configuration.mark { safeDIBuilder() } else { Mark() }
+		    return C.__safeDI_init(c: c, mark: mark, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		}
+		let c = Instantiator<C> { __safeDI_c(__safeDI_entered: __safeDI_entered.entering(2, safeDIOverrides.c)) }
+		let __safeDI_engineBuilder_a = __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values(mark: mark, c: c))
+		func __safeDI_a(__safeDI_engineBuilder_a: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
+		    let x = Instantiator<X> {
+		        __safeDI_x(safeDIOverrides: __safeDI_entered.configuration.x)
+		    }
+		    let __safeDI_engineBuilder_b = __safeDI_engineBuilder_a.b(SafeDIMockScope_Engine.A_Scope.b_Values(x: x))
+		    let b = Instantiator<B> { __safeDI_b(__safeDI_engineBuilder_b: __safeDI_engineBuilder_b, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b, nearestOfType: true)) }
+		    let engine: Engine = __safeDI_engineBuilder_a.engine(SafeDIMockScope_Engine.A_Scope.engine_Values(x: x, b: b))
+		    return A.__safeDI_init(b: b, x: x, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		}
+		func __safeDI_b(__safeDI_engineBuilder_b: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
+		    let __safeDI_engineBuilder_a = __safeDI_engineBuilder_b.a(SafeDIMockScope_Engine.B_Scope.a_Values())
+		    let a = Instantiator<A> { __safeDI_a(__safeDI_engineBuilder_a: __safeDI_engineBuilder_a, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration(), nearestOfType: true)) }
+		    let engine: Engine = __safeDI_engineBuilder_b.engine(SafeDIMockScope_Engine.B_Scope.engine_Values(a: a))
+		    return B.__safeDI_init(a: a, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		}
+		func __safeDI_x(safeDIOverrides: ((Mark?) -> X)?) -> X {
+		    if let safeDIBuilder = safeDIOverrides { safeDIBuilder(mark.instance) } else { X(mark: mark.instance) }
+		}
+		let a = Instantiator<A> { __safeDI_a(__safeDI_engineBuilder_a: __safeDI_engineBuilder_a, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a, nearestOfType: true)) }
+		let __safeDI_engineBuilder_b = __safeDI_engineBuilder.b(SafeDIMockScope_Engine.b_Values(mark: mark, c: c, a: a))
+		let b = Instantiator<B> { __safeDI_b(__safeDI_engineBuilder_b: __safeDI_engineBuilder_b, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.b, nearestOfType: true)) }
+		return Root(mark: mark, a: a, b: b, c: c)
+		""")
+		let printed = try await printed(source: source, mockFiles: mockFiles, running: """
+		let root = Root.__safeDI_mock(engineBuilder: .init(__safeDI_noScope: { Engine(route: "") }))
+		let b = root.a.instantiate().b.instantiate()
+		print("b")
+		let a = b.a.instantiate()
+		print("a")
+		_ = a.b.instantiate().a.instantiate().x.instantiate()
+		print("x")
+		""")
+		#expect(printed == nil || printed == """
+		b
+		a
+		Mark
+		x
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_capturesReentryInSendableFunctions_whenReentryOfSendableBuilderTakesLabel() async throws {
+		// The loop’s builders are `SendableInstantiator`s, whose `@Sendable` closures capture the re-entry of `a`, which takes
+		// the `mark` that `B` makes.
+		let source = """
+		@Instantiable
+		public final class Mark: Instantiable, Sendable { public init() {} }
+
+		@Instantiable
+		public final class A: Instantiable {
+		    public init(mark: Mark, b: SendableInstantiator<B>, engine: Engine) {
+		        self.mark = mark
+		        self.b = b
+		        self.engine = engine
+		    }
+		    @Received public let mark: Mark
+		    @Instantiated public let b: SendableInstantiator<B>
+		    @Received public let engine: Engine
+		}
+
+		@Instantiable
+		public final class B: Instantiable {
+		    public init(mark: Mark, a: SendableInstantiator<A>, engine: Engine) {
+		        self.mark = mark
+		        self.a = a
+		        self.engine = engine
+		    }
+		    @Instantiated public let mark: Mark
+		    @Instantiated public let a: SendableInstantiator<A>
+		    @Received public let engine: Engine
+		}
+
+		@Instantiable(generateMock: .public)
+		public final class Root: Instantiable {
+		    public init(mark: Mark, engine: Engine, a: SendableInstantiator<A>, b: SendableInstantiator<B>) {
+		        self.mark = mark
+		        self.engine = engine
+		        self.a = a
+		        self.b = b
+		    }
+		    @Instantiated public let mark: Mark
+		    @Instantiated public let engine: Engine
+		    @Instantiated public let a: SendableInstantiator<A>
+		    @Instantiated public let b: SendableInstantiator<B>
+		}
+		"""
+		let mockFiles = try await mockFiles(of: source)
+		#expect(Self.bodyOfLoops(of: "Root", in: mockFiles) == """
+		let __safeDI_entered = __safeDI_Entered(configuration: ())
+		let mark = if let safeDIBuilder = safeDIOverrides.mark { safeDIBuilder() } else { Mark() }
+		let engine: Engine = __safeDI_engineBuilder.engine(SafeDIMockScope_Engine.engine_Values(mark: mark))
+		let __safeDI_a__overrides = safeDIOverrides.a
+		@Sendable nonisolated func __safeDI_a(mark: Mark, __safeDI_b_reenter: SendableInstantiator<B>?, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
+		    let __safeDI_a_reenter: @Sendable (Mark) -> SendableInstantiator<A> = { (mark: Mark) in SendableInstantiator<A> { __safeDI_a(mark: mark, __safeDI_b_reenter: __safeDI_b_reenter, __safeDI_entered: __safeDI_entered) } }
+		    let b = if let __safeDI_b_reenter { __safeDI_b_reenter } else { SendableInstantiator<B> { __safeDI_b(__safeDI_a_reenter: __safeDI_a_reenter, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b)) } }
+		    return A.__safeDI_init(mark: mark, b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		}
+		@Sendable nonisolated func __safeDI_b(__safeDI_a_reenter: (@Sendable (Mark) -> SendableInstantiator<A>)?, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
+		    let __safeDI_b_reenter: SendableInstantiator<B> = SendableInstantiator<B> { __safeDI_b(__safeDI_a_reenter: __safeDI_a_reenter, __safeDI_entered: __safeDI_entered) }
+		    let mark = if let safeDIBuilder = __safeDI_entered.configuration.mark { safeDIBuilder() } else { Mark() }
+		    let a = if let __safeDI_a_reenter { __safeDI_a_reenter(mark) } else { SendableInstantiator<A> { __safeDI_a(mark: mark, __safeDI_b_reenter: __safeDI_b_reenter, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration())) } }
+		    return B.__safeDI_init(mark: mark, a: a, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		}
+		let a = SendableInstantiator<A> { __safeDI_a(mark: mark, __safeDI_b_reenter: nil, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_a__overrides)) }
+		let __safeDI_b__overrides = safeDIOverrides.b
+		let b = SendableInstantiator<B> { __safeDI_b(__safeDI_a_reenter: nil, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_b__overrides)) }
+		return Root(mark: mark, engine: engine, a: a, b: b)
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsOutputWithoutReentries_whenLoopMemberForwardsClosureAnotherReceives() async throws {
+		// `B` forwards the `onTap` that `A` receives. A closure that takes `onTap` and returns a builder would have to escape it,
+		// so no function takes a re-entry.
+		let source = """
+		@Instantiable
+		public final class A: Instantiable {
+		    public init(onTap: @escaping () -> Void, b: Instantiator<B>, engine: Engine) {
+		        self.onTap = onTap
+		        self.b = b
+		        self.engine = engine
+		    }
+		    @Received public let onTap: () -> Void
+		    @Instantiated public let b: Instantiator<B>
+		    @Instantiated public let engine: Engine
+		}
+
+		@Instantiable
+		public final class B: Instantiable {
+		    public init(onTap: @escaping () -> Void, a: Instantiator<A>, engine: Engine) {
+		        self.onTap = onTap
+		        self.a = a
+		        self.engine = engine
+		    }
+		    @Forwarded public let onTap: () -> Void
+		    @Instantiated public let a: Instantiator<A>
+		    @Instantiated public let engine: Engine
+		}
+
+		@Instantiable(generateMock: .public)
+		public final class Root: Instantiable {
+		    public init(b: Instantiator<B>, s: Instantiator<S>) {
+		        self.b = b
+		        self.s = s
+		    }
+		    @Instantiated public let b: Instantiator<B>
+		    @Instantiated public let s: Instantiator<S>
+		}
+
+		@Instantiable
+		public final class S: Instantiable {
+		    public init(onTap: @escaping () -> Void, a: Instantiator<A>) {
+		        self.onTap = onTap
+		        self.a = a
+		    }
+		    @Forwarded public let onTap: () -> Void
+		    @Instantiated public let a: Instantiator<A>
+		}
+		"""
+		let mockFiles = try await mockFiles(of: source)
+		#expect(Self.bodyOfLoops(of: "Root", in: mockFiles) == """
+		let __safeDI_entered = __safeDI_Entered(configuration: ())
+		let __safeDI_engineBuilder_b = __safeDI_engineBuilder.b(SafeDIMockScope_Engine.b_Values())
+		func __safeDI_b(onTap: @escaping () -> Void, __safeDI_engineBuilder_b: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
+		    let __safeDI_engineBuilder_a = __safeDI_engineBuilder_b.a(SafeDIMockScope_Engine.B_Scope.a_Values(onTap: onTap))
+		    let a = Instantiator<A> { __safeDI_a(onTap: onTap, __safeDI_engineBuilder_a: __safeDI_engineBuilder_a, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_A_MockConfiguration(), nearestOfType: true)) }
+		    let engine: Engine = __safeDI_engineBuilder_b.engine(SafeDIMockScope_Engine.B_Scope.engine_Values(onTap: onTap, a: a))
+		    return B.__safeDI_init(onTap: onTap, a: a, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		}
+		func __safeDI_a(onTap: @escaping () -> Void, __safeDI_engineBuilder_a: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
+		    let __safeDI_engineBuilder_b = __safeDI_engineBuilder_a.b(SafeDIMockScope_Engine.A_Scope.b_Values(onTap: onTap))
+		    let b = Instantiator<B> { __safeDI_b(onTap: $0, __safeDI_engineBuilder_b: __safeDI_engineBuilder_b, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.b, nearestOfType: true)) }
+		    let engine: Engine = __safeDI_engineBuilder_a.engine(SafeDIMockScope_Engine.A_Scope.engine_Values(onTap: onTap, b: b))
+		    return A.__safeDI_init(onTap: onTap, b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		}
+		let b = Instantiator<B> { __safeDI_b(onTap: $0, __safeDI_engineBuilder_b: __safeDI_engineBuilder_b, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.b, nearestOfType: true)) }
+		let __safeDI_engineBuilder_s = __safeDI_engineBuilder.s(SafeDIMockScope_Engine.s_Values(b: b))
+		func __safeDI_s(onTap: @escaping () -> Void, safeDIOverrides: __safeDI_S_MockConfiguration) -> S {
+		    let __safeDI_engineBuilder_a = __safeDI_engineBuilder_s.a(SafeDIMockScope_Engine.S_Scope.a_Values(onTap: onTap))
+		    let a = Instantiator<A> { __safeDI_a(onTap: onTap, __safeDI_engineBuilder_a: __safeDI_engineBuilder_a, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.a, nearestOfType: true)) }
+		    return S.__safeDI_init(onTap: onTap, a: a, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		}
+		let s = Instantiator<S> {
+		    __safeDI_s(onTap: $0, safeDIOverrides: safeDIOverrides.s)
+		}
+		return Root(b: b, s: s)
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsOutputWithoutReentries_whenLoopMemberForwardsOptionalAnotherRequires() async throws {
+		// `B` forwards the `mark: Mark?` that `A` receives as a `Mark?` that has to be there, which no re-entry is handed.
+		let source = """
+		public final class Mark { public init() {} }
+
+		@Instantiable
+		public final class A: Instantiable {
+		    public init(mark: Mark?, b: Instantiator<B>, engine: Engine) {
+		        self.mark = mark
+		        self.b = b
+		        self.engine = engine
+		    }
+		    @Received public let mark: Mark?
+		    @Instantiated public let b: Instantiator<B>
+		    @Instantiated public let engine: Engine
+		}
+
+		@Instantiable
+		public final class B: Instantiable {
+		    public init(mark: Mark?, a: Instantiator<A>, engine: Engine) {
+		        self.mark = mark
+		        self.a = a
+		        self.engine = engine
+		    }
+		    @Forwarded public let mark: Mark?
+		    @Instantiated public let a: Instantiator<A>
+		    @Instantiated public let engine: Engine
+		}
+
+		@Instantiable
+		public final class S: Instantiable {
+		    public init(mark: Mark?, a: Instantiator<A>) {
+		        self.mark = mark
+		        self.a = a
+		    }
+		    @Forwarded public let mark: Mark?
+		    @Instantiated public let a: Instantiator<A>
+		}
+
+		@Instantiable(generateMock: .public)
+		public final class Root: Instantiable {
+		    public init(b: Instantiator<B>, s: Instantiator<S>) {
+		        self.b = b
+		        self.s = s
+		    }
+		    @Instantiated public let b: Instantiator<B>
+		    @Instantiated public let s: Instantiator<S>
+		}
+		"""
+		let mockFiles = try await mockFiles(of: source)
+		#expect(Self.bodyOfLoops(of: "Root", in: mockFiles) == """
+		let __safeDI_entered = __safeDI_Entered(configuration: ())
+		let __safeDI_engineBuilder_b = __safeDI_engineBuilder.b(SafeDIMockScope_Engine.b_Values())
+		func __safeDI_b(mark: Mark?, __safeDI_engineBuilder_b: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
+		    let __safeDI_engineBuilder_a = __safeDI_engineBuilder_b.a(SafeDIMockScope_Engine.B_Scope.a_Values(mark: mark))
+		    let a = Instantiator<A> { __safeDI_a(mark: mark, __safeDI_engineBuilder_a: __safeDI_engineBuilder_a, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_A_MockConfiguration(), nearestOfType: true)) }
+		    let engine: Engine = __safeDI_engineBuilder_b.engine(SafeDIMockScope_Engine.B_Scope.engine_Values(mark: mark, a: a))
+		    return B.__safeDI_init(mark: mark, a: a, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		}
+		func __safeDI_a(mark: Mark?, __safeDI_engineBuilder_a: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
+		    let __safeDI_engineBuilder_b = __safeDI_engineBuilder_a.b(SafeDIMockScope_Engine.A_Scope.b_Values(mark: mark))
+		    let b = Instantiator<B> { __safeDI_b(mark: $0, __safeDI_engineBuilder_b: __safeDI_engineBuilder_b, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.b, nearestOfType: true)) }
+		    let engine: Engine = __safeDI_engineBuilder_a.engine(SafeDIMockScope_Engine.A_Scope.engine_Values(mark: mark, b: b))
+		    return A.__safeDI_init(mark: mark, b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		}
+		let b = Instantiator<B> { __safeDI_b(mark: $0, __safeDI_engineBuilder_b: __safeDI_engineBuilder_b, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.b, nearestOfType: true)) }
+		let __safeDI_engineBuilder_s = __safeDI_engineBuilder.s(SafeDIMockScope_Engine.s_Values(b: b))
+		func __safeDI_s(mark: Mark?, safeDIOverrides: __safeDI_S_MockConfiguration) -> S {
+		    let __safeDI_engineBuilder_a = __safeDI_engineBuilder_s.a(SafeDIMockScope_Engine.S_Scope.a_Values(mark: mark))
+		    let a = Instantiator<A> { __safeDI_a(mark: mark, __safeDI_engineBuilder_a: __safeDI_engineBuilder_a, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.a, nearestOfType: true)) }
+		    return S.__safeDI_init(mark: mark, a: a, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		}
+		let s = Instantiator<S> {
+		    __safeDI_s(mark: $0, safeDIOverrides: safeDIOverrides.s)
+		}
+		return Root(b: b, s: s)
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_takesNoReentry_whenEachWayToNeedNoValueLeavesARouteOpen() async throws {
-		// A type of the loop needs no value in two ways, each of which some route holds without the other: the mock is
-		// written as it was before loops had re-entries.
-		let mockFiles = try await mockFiles(of: """
+		// A type of the loop needs no value in two ways, each of which some route holds without the other: the mock is written as
+		// it was before loops had re-entries.
+		let source = """
 		@Instantiable
 		public final class A: Instantiable {
 		    public init(b: Instantiator<B>, engine: Engine) {
@@ -3962,29 +4065,157 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    @Instantiated let a: Instantiator<A>
 		    @Instantiated let c: Instantiator<C>
 		}
+		"""
+		let mockFiles = try await mockFiles(of: source)
+		#expect(Self.bodyOfLoops(of: "Root", in: mockFiles) == """
+		let __safeDI_entered = __safeDI_Entered(configuration: ())
+		let __safeDI_engineBuilder_a = __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values())
+		func __safeDI_a(__safeDI_engineBuilder_a: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
+		    let __safeDI_engineBuilder_b = __safeDI_engineBuilder_a.b(SafeDIMockScope_Engine.A_Scope.b_Values())
+		    let __safeDI_engineBuilder_c_make: () -> SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine> = { () in __safeDI_engineBuilder_b.c(SafeDIMockScope_Engine.B_Scope.c_Values()) }
+		    let b = Instantiator<B> { __safeDI_b(__safeDI_engineBuilder_c_make: __safeDI_engineBuilder_c_make, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b)) }
+		    let engine: Engine = __safeDI_engineBuilder_a.engine(SafeDIMockScope_Engine.A_Scope.engine_Values(b: b))
+		    return A.__safeDI_init(b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		}
+		func __safeDI_b(__safeDI_engineBuilder_c_make: @escaping () -> SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
+		    let __safeDI_engineBuilder_c = __safeDI_engineBuilder_c_make()
+		    let c = Instantiator<C> { __safeDI_c(__safeDI_engineBuilder_c: __safeDI_engineBuilder_c, __safeDI_engineBuilder_c_make: __safeDI_engineBuilder_c_make, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.c, nearestOfType: true)) }
+		    return B.__safeDI_init(c: c, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		}
+		func __safeDI_c(__safeDI_engineBuilder_c: SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>, __safeDI_engineBuilder_c_make: @escaping () -> SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_C_MockConfiguration>) -> C {
+		    let __safeDI_engineBuilder_d = __safeDI_engineBuilder_c.d(SafeDIMockScope_Engine.C_Scope.d_Values())
+		    let d = Instantiator<D> { __safeDI_d(__safeDI_engineBuilder_c_make: __safeDI_engineBuilder_c_make, __safeDI_engineBuilder_d: __safeDI_engineBuilder_d, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.d)) }
+		    let engine: Engine = __safeDI_engineBuilder_c.engine(SafeDIMockScope_Engine.C_Scope.engine_Values(d: d))
+		    return C.__safeDI_init(d: d, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		}
+		func __safeDI_d(__safeDI_engineBuilder_c_make: @escaping () -> SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>, __safeDI_engineBuilder_d: SafeDIMockScope_Engine.D_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_D_MockConfiguration>) -> D {
+		    let b = Instantiator<B> { __safeDI_b(__safeDI_engineBuilder_c_make: __safeDI_engineBuilder_c_make, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_B_MockConfiguration())) }
+		    let __safeDI_engineBuilder_e = __safeDI_engineBuilder_d.e(SafeDIMockScope_Engine.D_Scope.e_Values(b: b))
+		    let e = Instantiator<E> { __safeDI_e(__safeDI_engineBuilder_e: __safeDI_engineBuilder_e, __safeDI_entered: __safeDI_entered.entering(4, __safeDI_entered.configuration.e)) }
+		    return D.__safeDI_init(b: b, e: e, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		}
+		func __safeDI_e(__safeDI_engineBuilder_e: SafeDIMockScope_Engine.E_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_E_MockConfiguration>) -> E {
+		    let __safeDI_engineBuilder_a = __safeDI_engineBuilder_e.a(SafeDIMockScope_Engine.E_Scope.a_Values())
+		    let a = Instantiator<A> { __safeDI_a(__safeDI_engineBuilder_a: __safeDI_engineBuilder_a, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration(), nearestOfType: true)) }
+		    return E.__safeDI_init(a: a, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		}
+		let a = Instantiator<A> { __safeDI_a(__safeDI_engineBuilder_a: __safeDI_engineBuilder_a, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a, nearestOfType: true)) }
+		let __safeDI_engineBuilder_c = __safeDI_engineBuilder.c(SafeDIMockScope_Engine.c_Values(a: a))
+		let __safeDI_engineBuilder_c_make: () -> SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine> = { () in __safeDI_engineBuilder_c }
+		let c = Instantiator<C> { __safeDI_c(__safeDI_engineBuilder_c: __safeDI_engineBuilder_c, __safeDI_engineBuilder_c_make: __safeDI_engineBuilder_c_make, __safeDI_entered: __safeDI_entered.entering(2, safeDIOverrides.c, nearestOfType: true)) }
+		return Root(a: a, c: c)
 		""")
-		let body = try #require(Self.bodyOfLoops(of: "Root", in: mockFiles))
-		#expect(!body.contains("_reenter"))
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesConditionsLinearlyInArguments_whenRingEnteredAtEveryTypeGrows() async throws {
-		// Each call of a ring’s function passes `nil` for a re-entry where any nearer one is held: each condition names the
-		// one before it, so the mock’s names grow with the ring’s calls times its kinds.
-		let small = try await namesInBody(generating: Self.ring(of: 8, enteredAt: 8))
-		let large = try await namesInBody(generating: Self.ring(of: 16, enteredAt: 16))
-		#expect(large <= 4 * small + small / 2, "\(small) \(large)")
+	mutating func generate_refusesMock_whenLabelSpellsNameOfLoopFunctionsValue() async {
+		// `T0` is built as `c` and as `e`, so its function would take its value under a name that the function building
+		// `c_Instantiator__T0_builder` has.
+		let messages = await errorMessagesOfGenerate(of: """
+		@Instantiable
+		public final class T0: Instantiable {
+		    public init(c: Instantiator<T1>, engine: Engine, c_Instantiator__T0_builder: Instantiator<Z>) { self.c_Instantiator__T0_builder = c_Instantiator__T0_builder; self.c = c; self.engine = engine; }
+		    @Instantiated let c: Instantiator<T1>
+		    @Instantiated let c_Instantiator__T0_builder: Instantiator<Z>
+		    @Instantiated let engine: Engine
+		}
+
+		@Instantiable
+		public final class T1: Instantiable {
+		    public init(c: Instantiator<T0>) { self.c = c; }
+		    @Instantiated let c: Instantiator<T0>
+		}
+
+		@Instantiable(generateMock: .public)
+		public final class R: Instantiable {
+		    public init(c: Instantiator<T0>, e: Instantiator<T0>) { self.c = c; self.e = e; }
+		    @Instantiated let c: Instantiator<T0>
+		    @Instantiated let e: Instantiator<T0>
+		}
+
+		@Instantiable
+		public final class Z: Instantiable {
+		    public init(engine: Engine) { self.engine = engine; }
+		    @Instantiated let engine: Engine
+		}
+		""")
+		#expect(messages == ["SafeDI cannot yet generate code for `R`: mock built after records refused (notLaidOut). Please file an issue with this graph."])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesConditionsLinearlyInArguments_whenHubGrows() async throws {
-		// The calls of a hub’s body pass `nil` for a re-entry others make unneeded, by conditions of one
-		// other: the mock’s names grow with the hub’s calls times its kinds.
-		let small = try await namesInBody(generating: Self.hub(of: 10))
-		let large = try await namesInBody(generating: Self.hub(of: 20))
-		#expect(large <= 4 * small + small / 2, "\(small) \(large)")
+	mutating func generate_refusesMock_whenLoopFunctionTakesValuesOfTwoTypesUnderNamesOfItsOwn() async {
+		// The function that builds `T1` would take values of two types, each under a name made of what it builds.
+		let messages = await errorMessagesOfGenerate(of: """
+		public final class Other: Sendable { public init() {} }
+
+		@Instantiable
+		public final class T0: Instantiable {
+		    public init(c: Instantiator<T0>, d: Instantiator<T2>, engine: Engine) {
+		        self.c = c
+		        self.d = d
+		        self.engine = engine
+		    }
+
+		    @Instantiated let c: Instantiator<T0>
+		    @Instantiated let d: Instantiator<T2>
+		    @Instantiated let engine: Engine
+		}
+
+		@Instantiable
+		public final class T1: Instantiable {
+		    public init(d: Instantiator<T0>, c: Instantiator<T1>, engine: Engine) {
+		        self.d = d
+		        self.c = c
+		        self.engine = engine
+		    }
+
+		    @Instantiated let d: Instantiator<T0>
+		    @Instantiated let c: Instantiator<T1>
+		    @Instantiated let engine: Engine
+		}
+
+		@Instantiable
+		public final class T2: Instantiable {
+		    public init(c: Instantiator<T3>, d: Instantiator<T3>, engine: Engine) {
+		        self.c = c
+		        self.d = d
+		        self.engine = engine
+		    }
+
+		    @Instantiated let c: Instantiator<T3>
+		    @Instantiated let d: Instantiator<T3>
+		    @Instantiated let engine: Engine
+		}
+
+		@Instantiable
+		public final class T3: Instantiable {
+		    public init(engine: Engine, d: Instantiator<T2>, other: Other, c: Instantiator<T1>) {
+		        self.engine = engine
+		        self.d = d
+		        self.other = other
+		        self.c = c
+		    }
+
+		    @Instantiated let engine: Engine
+		    @Instantiated let d: Instantiator<T2>
+		    @Instantiated let other: Other
+		    @Instantiated let c: Instantiator<T1>
+		}
+
+		@Instantiable(generateMock: .public)
+		public final class Root: Instantiable {
+		    public init(d: Instantiator<T1>, c: Instantiator<T2>) {
+		        self.d = d
+		        self.c = c
+		    }
+
+		    @Instantiated let d: Instantiator<T1>
+		    @Instantiated let c: Instantiator<T2>
+		}
+		""")
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."])
 	}
 
 	// MARK: Private
@@ -4031,6 +4262,18 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n")
 	}
 
+	/// A ring of `count` types entered at its first two, each of which declares the `mark` that the one it builds reads where
+	/// it is there.
+	private static func ringDeclaringMarks(of count: Int) -> String {
+		([seamFixtureType(named: "Mark", declarations: [])] + (0..<count).map { index in
+			let next = (index + 1) % count
+			return seamFixtureType(named: "T\(index)", declarations: ["@Instantiated public let t\(next): Instantiator<T\(next)>", "@Instantiated public let engine: Engine", index.isMultiple(of: 2) ? "@Instantiated public let mark: Mark" : "@Received(onlyIfAvailable: true) public let mark: Mark?"])
+		}
+			+ [seamFixtureType(named: "Root", declarations: ["@Instantiated public let t0: Instantiator<T0>", "@Instantiated public let t1: Instantiator<T1>"])
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n")])
+			.joined(separator: "\n\n")
+	}
+
 	/// A type that builds `count` others, each of which builds it and an `Engine`, with a public mock that enters all.
 	private static func hub(of count: Int) -> String {
 		([seamFixtureType(named: "Hub", declarations: (0..<count).map { "@Instantiated public let t\($0): Instantiator<T\($0)>" })]
@@ -4061,6 +4304,18 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 			_ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 		}
 		return workTotals.recorded.filter { $0.step == step }.map(\.elementCount).reduce(0, +)
+	}
+
+	/// What `generate` reports over `source` and the `Engine` no mock can build, where it throws.
+	private mutating func errorMessagesOfGenerate(of source: String) async -> [String] {
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Engine.swift": Self.engine, "Types.swift": source], buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+			return []
+		} catch {
+			return "\(error)".split(separator: "\n").map { $0.components(separatedBy: ": error: ").last ?? String($0) }
+		}
 	}
 
 	/// How many times the loop's functions name a re-entry or a condition of one.

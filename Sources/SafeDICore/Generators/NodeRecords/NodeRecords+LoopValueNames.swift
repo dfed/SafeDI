@@ -39,21 +39,22 @@ extension NodeRecords {
 	///   - calls: By variant, the values each call of it binds.
 	///   - namesRead: By variant, the names its body's bindings make their values from.
 	///   - placesByVariant: By variant, the variants its body places, in order.
+	///   - functionNames: The names of the functions that build the world's variants, which no value may hide.
 	static func loopValueNames(
 		nameByType: [[String: String]],
 		calls: [[[SeamHoles.ValuesBinding]]],
 		namesRead: [Set<String>],
 		placesByVariant: [[VariantID]],
+		functionNames: Set<String>,
 		in world: some NodeRecordWholeWorld,
 		seamHoles: SeamHoles,
-		heldInstanceProperties: HeldInstanceProperties,
-	) -> LoopValueNames {
+	) throws -> LoopValueNames {
 		var names = LoopValueNames(nameByType: nameByType, bindings: calls.map { _ in [] })
 		var typesByName = [String: Set<String>]()
 		for binding in calls.joined().joined() {
 			typesByName[binding.bindingName, default: []].insert(binding.boundType.asSource)
 		}
-		let placerByVariant = firstPlacers(placesByVariant, from: world.rootVariant)
+		let valuesReadByHoles = valuesRead(byHolesIn: placesByVariant, in: world, seamHoles: seamHoles)
 		for (callee, callsOfCallee) in calls.enumerated() where !callsOfCallee.isEmpty {
 			guard let property = world.property(of: world.declaration(of: VariantID(callee))) else { continue }
 			var typeBySource = [String: TypeDescription]()
@@ -68,26 +69,16 @@ extension NodeRecords {
 					namesReadByType[type, default: []].insert(name)
 				}
 			}
-			// The bodies around the function on the first route to it, which a hole's place reads its path from.
-			var route = [VariantID(callee)]
-			if placesByVariant[callee].contains(where: { world.kind(of: world.declaration(of: $0)) == .hole }) {
-				while let last = route.last, last != world.rootVariant, let placer = placerByVariant[Int(last)], route.count <= placerByVariant.count {
-					route.append(placer)
-				}
-			}
-			for placed in placesByVariant[callee] {
-				guard let read = valueRead(byHole: world.declaration(of: placed), through: route.map(world.declaration(of:)), in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties),
-				      typeBySource[read.levelType.asSource] != nil
-				else { continue }
+			for read in valuesReadByHoles[callee] where typeBySource[read.levelType.asSource] != nil {
 				namesReadByType[read.levelType.asSource, default: []].insert(read.bindingName)
 			}
 			for (type, bound) in namesByType.sorted(by: { $0.key < $1.key }) {
 				let read = namesReadByType[type, default: []]
 				guard bound.union(read).count > 1, let valueType = typeBySource[type] else { continue }
-				var name = ReservedName.loopValueName(ofLabel: property.label, typeIdentifier: property.typeDescription.asIdentifier)
-				while typesByName[name] != nil || names.nameByType[callee].values.contains(name) {
-					name += "_"
-				}
+				let name = ReservedName.loopValueName(ofLabel: property.label, typeIdentifier: property.typeDescription.asIdentifier)
+				// The name is taken where a label of the world spells it, or where the function takes values of two types so: the
+				// mock is then laid out without re-entries.
+				guard typesByName[name] == nil, !functionNames.contains(name), !names.nameByType[callee].values.contains(name) else { throw NodeRecordRefusal.loopNotWrittenWithReentries }
 				names.nameByType[callee][type] = name
 				names.bindings[callee] += read.sorted().map { ($0, Property(label: name, typeDescription: valueType)) }
 			}
@@ -95,24 +86,37 @@ extension NodeRecords {
 		return names
 	}
 
-	/// The body a walk from `root` first places each variant in, each body's places in order; `nil` for the root.
-	private static func firstPlacers(_ placesByVariant: [[VariantID]], from root: VariantID) -> [VariantID?] {
-		var placerByVariant = [VariantID?](repeating: nil, count: placesByVariant.count)
+	/// The builder values the holes each variant's body places read, each the last that the first route to the body binds on
+	/// the way to the hole's site. One walk holds the path to the body it is in, so that only the look-up of a site, by its
+	/// path as the builders of `mock()` hold it, is as long as the path.
+	private static func valuesRead(byHolesIn placesByVariant: [[VariantID]], in world: some NodeRecordWholeWorld, seamHoles: SeamHoles) -> [[SeamSignature.Hole.RouteStep.Member]] {
+		var valuesRead = [[SeamSignature.Hole.RouteStep.Member]](repeating: [], count: placesByVariant.count)
 		var isEntered = [Bool](repeating: false, count: placesByVariant.count)
-		isEntered[Int(root)] = true
-		var open: [(body: VariantID, next: Int)] = [(root, 0)]
-		while let (body, next) = open.popLast() {
-			guard next < placesByVariant[Int(body)].count else { continue }
-			open.append((body, next + 1))
-			let callee = placesByVariant[Int(body)][next]
+		isEntered[Int(world.rootVariant)] = true
+		var path = [Property]()
+		var open: [(body: VariantID, next: Int, pathLength: Int)] = [(world.rootVariant, 0, 0)]
+		while let (body, next, pathLength) = open.last {
+			path.removeLast(path.count - pathLength)
+			guard next < placesByVariant[Int(body)].count else {
+				open.removeLast()
+				continue
+			}
+			open[open.count - 1].next += 1
 			GenerationWork.record(1, by: .readingLoopReentries)
-			if !isEntered[Int(callee)] {
-				isEntered[Int(callee)] = true
-				placerByVariant[Int(callee)] = body
-				open.append((callee, 0))
+			let placed = placesByVariant[Int(body)][next]
+			let declaration = world.declaration(of: placed)
+			guard let property = world.property(of: declaration) else { continue }
+			let isHole = world.kind(of: declaration) == .hole
+			guard isHole || !isEntered[Int(placed)] else { continue }
+			path += sitePathSegment(to: declaration, building: property, from: world.declaration(of: body), in: world, isEdge: { _ in true })
+			if isHole, let member = seamHoles.routeMembers(at: path).last ?? nil {
+				valuesRead[Int(body)].append(member)
+			} else if !isHole {
+				isEntered[Int(placed)] = true
+				open.append((placed, 0, path.count))
 			}
 		}
-		return placerByVariant
+		return valuesRead
 	}
 
 	/// The place at the top of a function's body that binds `name`, which the body reads a builder value by, to the

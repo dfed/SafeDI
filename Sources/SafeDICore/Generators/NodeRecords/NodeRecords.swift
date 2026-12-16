@@ -2460,7 +2460,7 @@ struct NodeRecords: Sendable {
 		// The name each function of the per-type plan reads a payload of a type under: the name its own body's bindings make
 		// their payloads from, where a call into it binds a payload of that type under it.
 		var payloadNameByVariant = [[String: String]](repeating: [:], count: isBuiltTwoWays && bindsHolesPayloads ? world.variantCount : 0)
-		func namePayloadsReadByFunctions() {
+		func namePayloadsReadByFunctions() throws {
 			if isBuiltTwoWays, bindsHolesPayloads {
 				var namesReadByVariant = [Set<String>](repeating: [], count: world.variantCount)
 				var callsByCallee = [[(caller: VariantID, entry: BodyEntry)]](repeating: [], count: world.variantCount)
@@ -2477,8 +2477,8 @@ struct NodeRecords: Sendable {
 						}
 					}
 				}
-				if loopReentries != nil, let seamHoles {
-					let names = Self.loopValueNames(
+				if let loopReentries, let seamHoles {
+					let names = try Self.loopValueNames(
 						nameByType: payloadNameByVariant,
 						calls: callsByCallee.map { calls in calls.map { nodeEdgeBindings(of: $0.entry, inBodyOf: $0.caller) } },
 						namesRead: namesReadByVariant,
@@ -2488,16 +2488,16 @@ struct NodeRecords: Sendable {
 								return placed
 							}
 						},
+						functionNames: loopReentries.functionNames,
 						in: world,
 						seamHoles: seamHoles,
-						heldInstanceProperties: heldInstanceProperties,
 					)
 					payloadNameByVariant = names.nameByType
 					loopValueBindingsByVariant = names.bindings
 				}
 			}
 		}
-		namePayloadsReadByFunctions()
+		try namePayloadsReadByFunctions()
 		// What a call into a loop written with re-entries is (`LoopReentryPlan.target(ofCallBuilding:into:inBodyOf:takingNoValue:)`),
 		// in the body of `variant`'s function, or of its second, which takes no builder value.
 		func loopCallTarget(of entry: BodyEntry, inBodyOf variant: VariantID, takingNoValue: Bool) -> LoopReentryPlan.Target? {

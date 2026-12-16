@@ -165,7 +165,9 @@ extension TypeKeyLayout {
 		}
 	}
 
-	/// What `reentry` builds for `property`: its wrapper, or what the wrapper of a constant's re-entry builds.
+	/// What `reentry` builds for `property`: its wrapper, or what the wrapper of a constant's re-entry builds. `nil` where the
+	/// body holds a label the re-entry takes as a lazy wrapper of the value: handing the re-entry the value would make it
+	/// before what the re-entry builds reads it, so the mock is laid out without re-entries.
 	func spelledReentry(_ reentry: ReentryUse.Reentry, building property: Property, inClass owner: Int, before index: Int) -> String? {
 		var arguments = [String]()
 		for handed in reentry.labelsHanded {
@@ -174,12 +176,8 @@ extension TypeKeyLayout {
 				continue
 			}
 			let declared = type(of: typeLookUp(read.label, inClass: owner, before: index), label: read.label)
-			if let declared, let instance = declared.unwrapped.lazilyInstantiatedInstanceType, instance.unwrapped == handed.type.unwrapped {
-				guard !declared.isOptional || handed.type.isOptional else { return nil }
-				arguments.append("\(read.label)\(declared.isOptional ? "?" : "").\(Dependency.lazilyInstantiatedInstancePropertyName)")
-			} else {
-				arguments.append(read.label)
-			}
+			guard declared?.unwrapped.lazilyInstantiatedInstanceType == nil else { return nil }
+			arguments.append(read.label)
 		}
 		let wrapper = arguments.isEmpty ? reentry.name : "\(reentry.name)(\(arguments.joined(separator: ", ")))"
 		return property.propertyType.isConstant ? "\(wrapper).instantiate()" : wrapper
