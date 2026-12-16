@@ -1018,6 +1018,10 @@ extension TypeKeyLayout {
 				),
 			)
 			let call = Expression.call(function: functionName, arguments: arguments.joined(separator: ", ")).erased(to: property.typeDescription.unwrapped, where: isErased).spelled
+			// ZZ throwaway: a constant tries a re-entry's wrapper first by instantiating it.
+			if let triedFirst, triedFirst.hasSuffix("_reenter") {
+				return "\(declaration.spelled) = if let \(triedFirst) { \(triedFirst).instantiate() } else { \(call) }"
+			}
 			return "\(declaration.spelled) = \(triedFirst.map { ScopeGenerator.passing($0, orBuilding: call) } ?? call)"
 		}
 	}

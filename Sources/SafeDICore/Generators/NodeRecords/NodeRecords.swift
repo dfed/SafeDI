@@ -2442,23 +2442,74 @@ struct NodeRecords: Sendable {
 		// ZZ throwaway (closer closure): each variant of a public mock's loop built two ways binds a wrapper that enters it
 		// again, and takes the re-entries of the kinds (properties) its calls, and its callees' calls, try first.
 		let usesReentries = isBuiltTwoWays && bindsHolesPayloads && world.isMockWorld
+		// A kind is what a variant's function returns, and whether it is of the `@Sendable` family: a call of any property of
+		// that type re-enters the function, as 2.4.6's nested functions close on the nearest function of the type.
+		func reentryKindKey(of variant: VariantID) -> (key: String, wrapper: TypeDescription, label: String)? {
+			guard usesReentries, cycleVariantIndex[Int(variant)] != nil else { return nil }
+			let declaration = world.declaration(of: variant)
+			guard let property = world.property(of: declaration), !world.scope(of: declaration).instantiable.dependencies.contains(where: { $0.source == .forwarded }) else { return nil }
+			switch property.propertyType {
+			case .lazilyInstantiated, .sendableLazilyInstantiated:
+				return nil
+			case .constant:
+				guard !world.isErased(declaration), !property.typeDescription.isOptional else { return nil }
+				return ("constant|\(property.typeDescription.asSource)", .simple(name: "Instantiator", generics: [property.typeDescription]), "\(property.label)Constant")
+			case .instantiator, .erasedInstantiator, .sendableInstantiator, .sendableErasedInstantiator:
+				return ("wrapper|\(property.typeDescription.asSource)", property.typeDescription, property.label)
+			}
+		}
 		func reentryKind(of variant: VariantID) -> Property? {
-			guard usesReentries, cycleVariantIndex[Int(variant)] != nil, let property = world.property(of: world.declaration(of: variant)), !property.propertyType.isConstant else { return nil }
-			return property
+			guard usesReentries, !kindIndexByVariant.isEmpty, kindIndexByVariant[Int(variant)] >= 0 else { return nil }
+			return reentryKinds[kindIndexByVariant[Int(variant)]]
+		}
+		/// The kind a call of `entry` tries, where the property it builds can take the kind's wrapper.
+		func reentryKind(ofCall entry: BodyEntry, into callee: VariantID) -> Property? {
+			guard let kind = reentryKind(of: callee) else { return nil }
+			let built: DeclarationID = switch entry {
+			case let .place(placed): world.declaration(of: placed)
+			case let .closer(closingOn: _, building: declaration): declaration
+			}
+			guard let property = world.property(of: built) else { return nil }
+			let calleeIsConstant = world.property(of: world.declaration(of: callee))?.propertyType.isConstant ?? false
+			if !property.propertyType.isConstant, !calleeIsConstant, property.typeDescription == kind.typeDescription { return kind }
+			if property.propertyType.isConstant, calleeIsConstant, !world.isErased(built), kind.typeDescription == .simple(name: "Instantiator", generics: [property.typeDescription]) { return kind }
+			return nil
 		}
 		var reentryKinds = [Property]()
+		var reentryKindKeys = [String]()
 		var kindIndexByVariant = [Int](repeating: -1, count: usesReentries ? world.variantCount : 0)
 		var reentriesTakenByVariant = [[Property]](repeating: [], count: usesReentries ? world.variantCount : 0)
 		// The kinds whose re-entry every route into a variant holds, as bits: the fold starts from every kind and only takes away.
 		var certainByVariant = [[UInt64]]()
 		if usesReentries {
 			for variant in 0..<Int32(world.variantCount) {
-				guard let kind = reentryKind(of: variant) else { continue }
-				if let index = reentryKinds.firstIndex(of: kind) {
+				guard let kind = reentryKindKey(of: variant) else { continue }
+				if let index = reentryKindKeys.firstIndex(of: kind.key) {
 					kindIndexByVariant[Int(variant)] = index
 				} else {
 					kindIndexByVariant[Int(variant)] = reentryKinds.count
-					reentryKinds.append(kind)
+					reentryKindKeys.append(kind.key)
+					reentryKinds.append(Property(label: kind.label, typeDescription: kind.wrapper))
+				}
+			}
+			// A variant entered by calls of more than one kind (a constant and a wrapper of its type) holds no kind of its own:
+			// which kind it is depends on the call, as 2.4.6 writes a function for each.
+			var entryKeyByVariant = [String?](repeating: nil, count: world.variantCount)
+			for body in 0..<Int32(world.variantCount) {
+				for entry in entries[Int(body)] {
+					guard let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) else { continue }
+					let callee = Int(cycleVariants[index])
+					let built: DeclarationID = switch entry {
+					case let .place(placed): world.declaration(of: placed)
+					case let .closer(closingOn: _, building: declaration): declaration
+					}
+					guard let property = world.property(of: built) else { continue }
+					let key = property.propertyType.isConstant ? "constant|\(property.typeDescription.asSource)" : "wrapper|\(property.typeDescription.asSource)"
+					if let existing = entryKeyByVariant[callee], existing != key {
+						kindIndexByVariant[callee] = -1
+					} else {
+						entryKeyByVariant[callee] = key
+					}
 				}
 			}
 			let words = (reentryKinds.count + 63) / 64
@@ -2526,6 +2577,10 @@ struct NodeRecords: Sendable {
 			return reentryKind(of: variant) == kind || certainByVariant[Int(variant)][index / 64] & (1 << UInt64(index % 64)) != 0
 		}
 		/// Whether a call of `callee` from `variant`'s body is the re-entry `variant` holds on every route.
+		func isCertainCall(_ entry: BodyEntry, into callee: VariantID, inBodyOf variant: VariantID) -> Bool {
+			guard let kind = reentryKind(ofCall: entry, into: callee) else { return false }
+			return holdsCertainly(kind, inBodyOf: variant)
+		}
 		func isCertainCall(into callee: VariantID, inBodyOf variant: VariantID) -> Bool {
 			guard let kind = reentryKind(of: callee) else { return false }
 			return holdsCertainly(kind, inBodyOf: variant)
@@ -2575,7 +2630,7 @@ struct NodeRecords: Sendable {
 			}
 		}
 		func edgeBindings(of entry: BodyEntry, inBodyOf variant: VariantID) -> [SeamHoles.ValuesBinding] {
-			if usesReentries, let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex), isCertainCall(into: cycleVariants[index], inBodyOf: variant) {
+			if usesReentries, let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex), isCertainCall(entry, into: cycleVariants[index], inBodyOf: variant) {
 				return []
 			}
 			let bindings = nodeEdgeBindings(of: entry, inBodyOf: variant)
@@ -2620,7 +2675,7 @@ struct NodeRecords: Sendable {
 				// ZZ throwaway: a call that is a certain re-entry binds nothing and passes nothing.
 				let entries = usesReentries ? (0..<Int32(world.variantCount)).map { body in self_entries[Int(body)].filter { entry in
 					guard let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) else { return true }
-					return !isCertainCall(into: cycleVariants[index], inBodyOf: body)
+					return !isCertainCall(entry, into: cycleVariants[index], inBodyOf: body)
 				} } : self_entries
 				for body in 0..<Int32(world.variantCount) {
 					GenerationWork.record(entries[Int(body)].count, by: .foldingEdgeBindingParameters)
@@ -3740,6 +3795,11 @@ struct NodeRecords: Sendable {
 			}
 			// ZZ throwaway: a variant of a public mock's loop binds the wrapper that enters it again, of its own parameters.
 			if let kind = reentryKind(of: variant), let ownIndex = cycleVariantIndex[Int(variant)], case var .closer(selfCall) = try Self.callPlaceRecord(callingVariant: ownIndex, of: world.declaration(of: variant), cycleArguments: Self.cycleArguments(of: twoWaysParameters(of: variant), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)), from: variant, in: world, enteredSlots: enteredSlots) {
+				if selfCall.property.typeDescription != kind.typeDescription {
+					var wrapped = ClosingPlaceRecord(property: Property(label: selfCall.property.label, typeDescription: kind.typeDescription), isErased: false, isExtension: selfCall.isExtension, closedOnFunctionName: selfCall.closedOnFunctionName, forwardedProperties: selfCall.forwardedProperties, cycleArguments: selfCall.cycleArguments, passedArguments: selfCall.passedArguments, targetVariant: selfCall.targetVariant)
+					wrapped.rebindsLoopMember = selfCall.rebindsLoopMember
+					selfCall = wrapped
+				}
 				selfCall.passedArguments = selfCall.passedArguments.map { PassedArgument(parameterName: $0.parameterName, type: $0.type, value: .passedArgument($0.parameterName), staysOutsideSendableFunctions: $0.staysOutsideSendableFunctions) }
 				selfCall.rebindsRenameAs = Property(label: reentryName(of: kind), typeDescription: kind.typeDescription)
 				children.append(.indented(.place(PlacePlan(code: .empty, record: .closer(selfCall))), by: indentation))
@@ -3772,7 +3832,7 @@ struct NodeRecords: Sendable {
 			// values.
 			func placeCallIntoCycle(_ entry: BodyEntry, at entryIndex: Int, callingVariant index: Int) throws {
 				let callee = cycleVariants[index]
-				if isCertainCall(into: callee, inBodyOf: variant), let kind = reentryKind(of: callee) {
+				if isCertainCall(entry, into: callee, inBodyOf: variant), let kind = reentryKind(ofCall: entry, into: callee) {
 					let builtDeclaration: DeclarationID = switch entry {
 					case let .place(placed): world.declaration(of: placed)
 					case let .closer(closingOn: _, building: declaration): declaration
@@ -3780,7 +3840,7 @@ struct NodeRecords: Sendable {
 					guard let property = world.property(of: builtDeclaration) else { throw NodeRecordRefusal.noInitializer }
 					let name = reentryName(of: kind)
 					let read = PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: kind.typeDescription), source: .binding(label: name))
-					children.append(.indented(.place(PlacePlan(code: .empty, record: .alias(AliasPlaceRecord(property: property, fulfillingProperty: nil, text: "let \(property.label) = \(name)", reads: [read])))), by: indentation))
+					children.append(.indented(.place(PlacePlan(code: .empty, record: .alias(AliasPlaceRecord(property: property, fulfillingProperty: nil, text: property.propertyType.isConstant ? "let \(property.label) = \(name).instantiate()" : "let \(property.label) = \(name)", reads: [read])))), by: indentation))
 					return
 				}
 				let makers = payloadMakersByVariant.isEmpty ? [] : payloadMakersByVariant[Int(variant)]
@@ -3819,7 +3879,7 @@ struct NodeRecords: Sendable {
 					enteredSlots: enteredSlots,
 				)
 				// ZZ throwaway: a call into a kind a re-entry is held for tries the re-entry first.
-				if let kind = reentryKind(of: callee), reentryKind(of: variant) == kind || reentriesTakenByVariant[Int(variant)].contains(kind), case var .closer(closer) = record {
+				if let kind = reentryKind(ofCall: entry, into: callee), reentryKind(of: variant) == kind || reentriesTakenByVariant[Int(variant)].contains(kind), case var .closer(closer) = record {
 					closer.wrapperValueTriedFirst = reentryName(of: kind)
 					record = .closer(closer)
 				}
