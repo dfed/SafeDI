@@ -263,6 +263,12 @@ extension TypeKeyLayout {
 
 	mutating func spelledRootStatements(indentation: String = TypeKeyBody.rootStatementIndentation) -> [GeneratedCode]? {
 		loopValuePlaces = placesOfLoopValues()
+		bindsLoopReentries = variantBodies.contains { body in
+			bodies[body].statements.contains { statement in
+				guard case let .closer(record, _) = statement else { return false }
+				return record.reentryUse?.labelsReentryTakes != nil
+			}
+		}
 		var functionCode = [GeneratedCode](repeatedly: .empty, count: membersByClass.count)
 		let classesByDepth = membersByClass.indices.dropFirst().sorted { placementDepth[$0] > placementDepth[$1] }
 		// A class whose body declares a function of another class holds that function's text, which is no row's own.
@@ -495,7 +501,7 @@ extension TypeKeyLayout {
 			if let reentry = record.reentryHeld {
 				return spelledReentry(reentry, building: record.property, inClass: owner, before: index).map { "let \(record.property.label) = \($0)" }
 			}
-			guard !handsRunWrapperOfValue(record, inClass: owner, before: index) else { return nil }
+			guard !handsBuilderWrapperOfValue(record, inClass: owner, before: index) else { return nil }
 			if let textInsideSendableFunctions = record.textInsideSendableFunctions, isDecorated[owner] {
 				return textInsideSendableFunctions
 			}
@@ -929,7 +935,8 @@ extension TypeKeyLayout {
 			      let value = passedNil.contains(label) ? "nil" : spelledArgument(name, passing: typeLookUp(name, inClass: owner, before: index), to: parameterType, declaredAs: reentryUse?.labelsReentryTakes?.first { $0.label == label }?.typeDescription)
 			else { return nil }
 			if let madeHere = loopValueMadeByCall(reading: typeLookUp(name, inClass: owner, before: index)) {
-				arguments.append(SpelledCallArgument(label: label, value: madeHere, isMadeForCall: true))
+				guard !handsBuilderWrapperOfValue(madeHere.record, inClass: owner, before: index) else { return nil }
+				arguments.append(SpelledCallArgument(label: label, value: madeHere.expression, isMadeForCall: true))
 			} else if value != "nil", let condition = reentryUse?.conditions[label] {
 				arguments.append(SpelledCallArgument(label: label, value: "\(condition.spelled) ? \(value) : nil", isMadeForCall: true))
 			} else {

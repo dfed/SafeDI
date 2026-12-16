@@ -147,7 +147,7 @@ struct UnbuiltMockRoot: Sendable {
 	/// The loops of a public mock's world, as the keys of the answers its functions' re-entries are written by
 	/// (`LoopReentryAnswers`); none where the mock holds no hole site of its own, or its world no cycle.
 	func loopReentryShapes(of instantiable: Instantiable, recordFacts: inout TypeFactsRecordFacts.ByRecord) -> [LoopReentryShape] {
-		guard let seamHoles = ownHoles(of: instantiable), seamHoles.bindsPayloads else { return [] }
+		guard let seamHoles = ownHoles(of: instantiable) else { return [] }
 		let world = worldBuiltWhole(recordFacts: &recordFacts)
 		guard (0..<Int32(world.declarationCount)).contains(where: world.isOnCycle) else { return [] }
 		return LoopReentryPlan(bodies: LoopReentryPlan.bodies(ofCallsOf: world, seamHoles: seamHoles), in: world).shapes

@@ -2540,9 +2540,17 @@ struct NodeRecords: Sendable {
 			GenerationWork.record(payloadMakers.count, by: .foldingEdgeBindingParameters)
 			return payloadMakers.filter { maker in edgeBindingParametersByVariant[Int(variant)].contains { $0.property.label == maker.name } }
 		}
-		// The entries whose values the fold reads: in a loop written with re-entries, only those of the bodies a call reaches.
+		// The entries whose values the fold reads: in a loop written with re-entries, only those of the bodies a call reaches,
+		// but for the calls that make no value.
 		let entriesBindingValues = loopReentries.map { loopReentries in
-			entries.enumerated().map { body, entries in loopReentries.isWritten(VariantID(body), takingNoValue: false) ? entries : [] }
+			entries.enumerated().map { body, entries in
+				loopReentries.isWritten(VariantID(body), takingNoValue: false) ? entries.filter { entry in
+					switch loopCallTarget(of: entry, inBodyOf: VariantID(body), takingNoValue: false) {
+					case .heldReentry, .withoutValue: false
+					case .withoutValueWhereHeld, .withValue, nil: true
+					}
+				} : []
+			}
 		} ?? entries
 		// Whether a function of a loop written with re-entries would take a value from its callers for a call it makes.
 		var handsValueOn = false
@@ -3182,9 +3190,10 @@ struct NodeRecords: Sendable {
 			}
 		}
 		nameReceivedFunctions()
-		// A public mock's world binds its loops' payloads as a seam's tree does: every member's before the loop's first.
+		// A public mock's world binds its loops' payloads as a seam's tree does: every member's before the loop's first. Where
+		// its loops are written with re-entries, each call of a member makes the member's own.
 		func bindLoopsPayloads() throws {
-			if bindsHolesPayloads, let seamHoles, !world.isMockWorld || world.mockRootNames.publicMock != nil {
+			if bindsHolesPayloads, loopReentries == nil, let seamHoles, !world.isMockWorld || world.mockRootNames.publicMock != nil {
 				seamLoops = try Self.seamLoopPayloads(
 					in: world,
 					bodies: [world.rootVariant] + postOrder,
@@ -4136,7 +4145,7 @@ struct NodeRecords: Sendable {
 				}
 				if let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) {
 					let bodyCall = BodyCall(body: variant, entry: entryIndex)
-					if let placed = placesByLoopCall[bodyCall] {
+					if !takingNoValue, let placed = placesByLoopCall[bodyCall] {
 						children.append(contentsOf: placed)
 					} else {
 						let start = children.count

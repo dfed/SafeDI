@@ -175,20 +175,20 @@ extension TypeKeyLayout {
 		return property.propertyType.isConstant ? "\(wrapper).instantiate()" : wrapper
 	}
 
-	/// Whether a run's struct a function of a public mock makes is handed a lazy wrapper of a value it holds, which does not
-	/// compile.
-	func handsRunWrapperOfValue(_ record: AliasPlaceRecord, inClass owner: Int, before index: Int) -> Bool {
-		guard case .run = record.loopFunctionValue else { return false }
+	/// Whether a place of a public mock whose loops bind re-entries hands a builder a lazy wrapper in place of the value it
+	/// takes, which does not compile: the mock is then laid out without re-entries.
+	func handsBuilderWrapperOfValue(_ record: AliasPlaceRecord, inClass owner: Int, before index: Int) -> Bool {
+		guard bindsLoopReentries else { return false }
 		return record.listedReads.contains { read in
 			guard case .binding = read.source, let declared = type(of: typeLookUp(read.label, inClass: owner, before: index), label: read.label), let instance = declared.unwrapped.lazilyInstantiatedInstanceType else { return false }
 			return read.property.typeDescription.unwrapped == instance.unwrapped
 		}
 	}
 
-	/// The expression of the value `declaration` binds, where the one call that reads it makes it.
-	func loopValueMadeByCall(reading declaration: TypeDeclaration) -> String? {
+	/// The place that binds the value `declaration` is, where the one call that reads it makes it.
+	func loopValueMadeByCall(reading declaration: TypeDeclaration) -> (record: AliasPlaceRecord, expression: String)? {
 		guard case let .statement(owner, index) = declaration, loopValuePlaces[CallSite(owner: owner, index: index)] == .madeByCall, case let .alias(record) = statements(ofClass: owner)[index] else { return nil }
-		return record.loopFunctionValue?.expression
+		return record.loopFunctionValue?.expression.map { (record, $0) }
 	}
 
 	/// What a call hands one parameter.
