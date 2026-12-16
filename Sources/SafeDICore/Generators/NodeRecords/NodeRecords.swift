@@ -2481,6 +2481,7 @@ struct NodeRecords: Sendable {
 		}
 		var reentryKinds = [Property]()
 		var reentryKindKeys = [ZZKindKey]()
+		var zzLoop = [Int]()
 		var kindIndexByVariant = [Int](repeating: -1, count: usesReentries ? world.variantCount : 0)
 		var reentriesTakenByVariant = [[Property]](repeating: [], count: usesReentries ? world.variantCount : 0)
 		// The kinds whose re-entry every route into a variant holds, as bits: the fold starts from every kind and only takes away.
@@ -2598,7 +2599,9 @@ struct NodeRecords: Sendable {
 			// The loops: the parts of the calls in which every function reaches every other, where the functions of one kind
 			// count as one function, since a call of the kind may enter any of them.
 			let vertexCount = world.variantCount + reentryKinds.count
-			func vertex(_ variant: Int) -> Int { kindIndexByVariant[variant] >= 0 ? world.variantCount + kindIndexByVariant[variant] : variant }
+			func vertex(_ variant: Int) -> Int {
+				kindIndexByVariant[variant] >= 0 ? world.variantCount + kindIndexByVariant[variant] : variant
+			}
 			var successors = [[Int]](repeating: [], count: vertexCount)
 			var predecessors = successors
 			for body in 0..<world.variantCount {
@@ -2639,6 +2642,7 @@ struct NodeRecords: Sendable {
 				}
 				loopCount += 1
 			}
+			zzLoop = (0..<world.variantCount).map { loopOf[vertex($0)] }
 			if !ZZFlags.noGroups {
 				for variant in 0..<world.variantCount where cycleVariantIndex[variant] != nil {
 					for index in reentryKinds.indices where loopOf[world.variantCount + index] != loopOf[vertex(variant)] {
@@ -2648,10 +2652,14 @@ struct NodeRecords: Sendable {
 			}
 			if ZZFlags.stat {
 				var kindsOf = [Int: Int](), callsOf = [Int: Int](), functionsOf = [Int: Int]()
-				for index in reentryKinds.indices { kindsOf[loopOf[world.variantCount + index], default: 0] += 1 }
+				for index in reentryKinds.indices {
+					kindsOf[loopOf[world.variantCount + index], default: 0] += 1
+				}
 				for body in 0..<world.variantCount where cycleVariantIndex[body] != nil {
 					functionsOf[loopOf[vertex(body)], default: 0] += 1
-					for callee in calleesOf[body] where loopOf[vertex(Int(callee))] == loopOf[vertex(body)] { callsOf[loopOf[vertex(body)], default: 0] += 1 }
+					for callee in calleesOf[body] where loopOf[vertex(Int(callee))] == loopOf[vertex(body)] {
+						callsOf[loopOf[vertex(body)], default: 0] += 1
+					}
 				}
 				let product = functionsOf.keys.reduce(0) { $0 + (callsOf[$1] ?? 0) * (kindsOf[$1] ?? 0) }
 				FileHandle.standardError.write("ZZSTAT root=\(world.scope(of: world.declaration(of: world.rootVariant)).instantiable.concreteInstantiable.asSource) functions=\(functionsOf.values.reduce(0, +)) calls=\(callsOf.values.reduce(0, +)) kinds=\(reentryKinds.count) loops=\(functionsOf.count) largestKinds=\(kindsOf.values.max() ?? 0) callsTimesKinds=\(product)\n".data(using: .utf8)!)
@@ -2860,7 +2868,9 @@ struct NodeRecords: Sendable {
 						next[Int(variant)] = witnesses
 					}
 					if next == witnessesByVariant {
-						if ZZFlags.stat { FileHandle.standardError.write("ZZW-settled\n".data(using: .utf8)!) }
+						if ZZFlags.stat {
+							FileHandle.standardError.write("ZZW-settled\n".data(using: .utf8)!)
+						}
 						settled = true
 						break
 					}
@@ -2990,7 +3000,9 @@ struct NodeRecords: Sendable {
 					let isSettled = certainNow == certainByFunction && possibleNow == possibleByFunction
 					certainByFunction = certainNow
 					possibleByFunction = possibleNow
-					if ZZFlags.stat, isSettled { FileHandle.standardError.write("ZZROUNDS \(round + 1)\n".data(using: .utf8)!) }
+					if ZZFlags.stat, isSettled {
+						FileHandle.standardError.write("ZZROUNDS \(round + 1)\n".data(using: .utf8)!)
+					}
 					guard !isSettled else { break }
 					guard round < 5 else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 				}
@@ -3141,6 +3153,56 @@ struct NodeRecords: Sendable {
 								changes = true
 							}
 						}
+					}
+				}
+				if ZZFlags.loopKeys {
+					func name(_ representative: VariantID) -> String {
+						let index = cycleVariantIndex[Int(representative)]
+						return (0..<Int32(world.variantCount)).filter { $0 == representative || (index != nil && cycleVariantIndex[Int($0)] == index) }.map { variant in
+							let declaration = world.declaration(of: variant)
+							return "\(world.scope(of: declaration).instantiable.concreteInstantiable.asSource):\(world.property(of: declaration)?.asSource ?? "root")[\(world.family(of: variant))\(world.keys(of: variant).map { "\(world.answer($0).form)" })]"
+						}.sorted().joined(separator: "&")
+					}
+					func names(_ kinds: Set<Int>) -> String {
+						kinds.map { "\(reentryKinds[$0].asSource)" }.sorted().joined(separator: "+")
+					}
+					for loop in Set(cyclic.map { zzLoop[Int($0)] }).sorted() {
+						let members = cyclic.filter { zzLoop[Int($0)] == loop && cycleVariantIndex[Int($0)].map { cycleVariants[$0] } == $0 }
+						var entered = [(callee: VariantID, text: String)]()
+						var enteredMembers = Set<VariantID>()
+						for body in 0..<Int32(world.variantCount) where cycleVariantIndex[Int(body)] == nil || zzLoop[Int(body)] != loop {
+							for call in calls[Int(body)] where zzLoop[Int(call.callee)] == loop && cycleVariantIndex[Int(call.callee)] != nil {
+								let bringsValue = entries[Int(body)].contains { entry in Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex).map { cycleVariants[$0] == call.callee } ?? false && !nodeEdgeBindings(of: entry, inBodyOf: body).isEmpty }
+								enteredMembers.insert(call.callee)
+								entered.append((call.callee, "\(call.kind.map { reentryKinds[$0].label } ?? "-")/\(bringsValue)"))
+							}
+						}
+						// The loop as written: its functions numbered as a walk from the entered ones reaches them, with each one's calls.
+						var number = [VariantID: Int]()
+						var walked = enteredMembers.sorted { (name($0), $0) < (name($1), $1) }
+						for member in walked {
+							number[member] = number.count
+						}
+						var at = 0
+						while at < walked.count {
+							for call in calls[Int(walked[at])] where zzLoop[Int(call.callee)] == loop && number[call.callee] == nil {
+								number[call.callee] = number.count
+								walked.append(call.callee)
+							}
+							at += 1
+						}
+						let key = walked.map { member in
+							let bodyCalls = calls[Int(member)].filter { zzLoop[Int($0.callee)] == loop }.map { "\(number[$0.callee] ?? -1)/\($0.kind.map { reentryKinds[$0].label } ?? "-")" }
+							return "\(name(member)){always=\(always[Int(member)]) value=\(hasRawPayload[Int(member)]) \(bodyCalls.joined(separator: ","))}"
+						}.joined(separator: ";") + " <= " + Set(entered.map { "\(number[$0.callee] ?? -1)/\($0.text)" }).sorted().joined(separator: ",")
+						let value = members.flatMap { member in
+							[false, true].map { isTwin in
+								let function = ZZFunction(variant: member, isTwin: isTwin)
+								return "\(number[member] ?? -1) \(name(member))\(isTwin ? "'" : "") reached=\(reached.contains(function)) taken=\(names(takenByFunction[function] ?? [])) held=\(names(heldByFunction[function] ?? [])) witnesses=\(isTwin ? names(witnessesByVariant[Int(member)]) : "") beside=\((unneededBeside[function] ?? [:]).map { "\(names([$0.key])):\(names($0.value.intersection(takenByFunction[function] ?? [])))" }.filter { !$0.hasSuffix(":") }.sorted())"
+							}
+						}.sorted().joined(separator: " | ")
+						let root = world.scope(of: world.declaration(of: world.rootVariant)).instantiable.concreteInstantiable.asSource
+						FileHandle.standardError.write("ZZLOOP\t\(root)\t\(key)\t\(value)\n".data(using: .utf8)!)
 					}
 				}
 				if ZZFlags.stat {
@@ -6418,6 +6480,7 @@ struct ZZKindKey: Hashable {
 
 enum ZZFlags {
 	static let noGroups = ProcessInfo.processInfo.environment["ZZ_NOGROUPS"] != nil
+	static let loopKeys = ProcessInfo.processInfo.environment["ZZ_LOOPKEYS"] != nil
 	static let seams = ProcessInfo.processInfo.environment["ZZ_SEAMS"] != nil
 	static let stat = ProcessInfo.processInfo.environment["ZZ_STAT"] != nil
 	@TaskLocal static var isOff = false
