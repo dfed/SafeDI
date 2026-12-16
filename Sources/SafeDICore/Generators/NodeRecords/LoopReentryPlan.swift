@@ -89,7 +89,8 @@ struct LoopReentryPlan {
 
 	/// The kinds, in the order of the variants that bind their re-entries.
 	private(set) var kinds = [Kind]()
-	/// The wrapper each kind's re-entry is of: the kind's type, or an `Instantiator` of a constant's.
+	/// The wrapper each kind's re-entry is of: the kind's type, or an `ErasedInstantiator` of a constant's, which need not be
+	/// `Instantiable` as what an `Instantiator` builds must be.
 	private(set) var wrapperTypes = [TypeDescription]()
 	/// What each kind's re-entry is bound and taken as.
 	private(set) var names = [String]()
@@ -122,7 +123,7 @@ struct LoopReentryPlan {
 		case .lazilyInstantiated, .sendableLazilyInstantiated:
 			nil
 		case .constant:
-			isErased || property.typeDescription.isOptional ? nil : (Kind(property), .simple(name: "Instantiator", generics: [property.typeDescription]))
+			isErased || property.typeDescription.isOptional ? nil : (Kind(property), .simple(name: Dependency.erasedInstantiatorType, generics: [.void(.tuple), property.typeDescription]))
 		case .instantiator, .erasedInstantiator, .sendableInstantiator, .sendableErasedInstantiator:
 			(Kind(property), property.typeDescription)
 		}

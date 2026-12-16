@@ -238,6 +238,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingSharedGraphOutcomes,
 			.foldingEdgeBindingParameters,
 			.foldingLabelsCallsAnswerApart,
+			.foldingLoopReentries,
 			.foldingMockRootCycleErrorReach,
 			.foldingMockRootCycleLabelReach,
 			.foldingMockRootCycleSubtrees,
