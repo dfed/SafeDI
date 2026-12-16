@@ -485,7 +485,7 @@ extension TypeKeyLayout {
 			}
 			return spelledCall(of: classByBody[child], binding: record.property, triedFirst: record.wrapperValueTriedFirst, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .closer(record, target):
-			if !record.heldNames.isEmpty || record.knownFirst != nil || record.reentryParameters != nil || record.wrapperValueTriedFirst?.hasSuffix("_reenter") == true {
+			if !record.heldNames.isEmpty || record.knownFirst != nil || record.reentryParameters != nil || record.wrapperValueTriedFirst?.contains("_reenter") == true {
 				guard let plain = spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: nil, triedFirst: nil, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index), let equals = plain.range(of: " = ") else { return nil }
 				let built = String(plain[equals.upperBound...])
 				if let reentryParameters = record.reentryParameters {
@@ -513,7 +513,7 @@ extension TypeKeyLayout {
 			}), bodies.contains(where: { body in
 				body.statements.contains { statement in
 					guard case let .closer(call, _) = statement else { return false }
-					return call.rebindsRenameAs?.label.hasSuffix("_reenter") == true
+					return call.rebindsRenameAs?.label.contains("_reenter") == true
 				}
 			}) {
 				return nil
@@ -1068,7 +1068,7 @@ extension TypeKeyLayout {
 			)
 			let call = Expression.call(function: functionName, arguments: arguments.joined(separator: ", ")).erased(to: property.typeDescription.unwrapped, where: isErased).spelled
 			// ZZ throwaway: a constant tries a re-entry's wrapper first by instantiating it.
-			if let triedFirst, triedFirst.hasSuffix("_reenter") {
+			if let triedFirst, triedFirst.contains("_reenter") {
 				return "\(declaration.spelled) = if let \(triedFirst) { \(triedFirst).instantiate() } else { \(call) }"
 			}
 			return "\(declaration.spelled) = \(triedFirst.map { ScopeGenerator.passing($0, orBuilding: call) } ?? call)"

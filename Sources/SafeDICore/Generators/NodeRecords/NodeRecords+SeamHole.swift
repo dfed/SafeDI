@@ -73,6 +73,12 @@ extension NodeRecords {
 		} ?? .empty
 	}
 
+	/// ZZ throwaway: the payload the place of `declaration`, a hole, reads: the last the routes to its site bind.
+	static func zzPayloadRead(byHole declaration: DeclarationID, through parents: [DeclarationID], in world: some NodeRecordSources, seamHoles: SeamHoles, heldInstanceProperties: HeldInstanceProperties) -> SeamSignature.Hole.RouteStep.Member? {
+		guard world.kind(of: declaration) == .hole else { return nil }
+		return seamHoles.routeMembers(at: pathFacts(of: declaration, through: parents, in: world, heldInstanceProperties: heldInstanceProperties).path).last ?? nil
+	}
+
 	/// The place of a node built on the route to a hole's place, `builtPlace`, after the payloads the seam's tree binds just
 	/// before building it (`SeamHoles.valuesBindings(at:)`), each a place of its own, as a scope's place is written
 	/// (`HoleSitePlaces.valuesBindingPlaces(of:readingInstancesOf:)`); `builtPlace` alone off every route.

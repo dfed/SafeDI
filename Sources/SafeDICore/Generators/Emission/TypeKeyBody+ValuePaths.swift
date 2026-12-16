@@ -90,7 +90,7 @@ extension ClosingPlaceRecord {
 
 	/// ZZ throwaway: the re-entry a call tries first, read as a label.
 	var reentryReads: [PlaceRead] {
-		((wrapperValueTriedFirst.map { $0.hasSuffix("_reenter") ? [$0] : [] } ?? []) + heldNames + [notHeldName, knownFirst].compactMap(\.self)).map { name in
+		((wrapperValueTriedFirst.map { $0.contains("_reenter") ? [$0] : [] } ?? []) + heldNames + [notHeldName, knownFirst].compactMap(\.self)).map { name in
 			PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: .optional(property.typeDescription)), source: .binding(label: name))
 		} + reentryArgumentReads
 	}
