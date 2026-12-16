@@ -652,6 +652,7 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 	/// (`outcomes_pass_forTheSeedsThatReFindTheSendableCaptureRule`).
 	private static let sendableCaptureReFindingSeeds: [UInt64] = [1_412, 2_519]
 	/// The first twelve seeds from 100 of the roll's shape whose graphs the tool generates and the oracle judges
-	/// (`outcomes_passAtLeastTheJudgedFloor_forTheSendableInstantiatorShapesSeeds`).
+	/// (`outcomes_passAtLeastTheJudgedFloor_forTheSendableInstantiatorShapesSeeds`). Seed 278 is left
+	/// out, as release 2.4.5 also builds three leaves where the draw expects two.
 	private static let sendableInstantiatorShapeSeeds: [UInt64] = [103, 108, 139, 147, 153, 161, 171, 190, 255, 269, 270, 291]
 }

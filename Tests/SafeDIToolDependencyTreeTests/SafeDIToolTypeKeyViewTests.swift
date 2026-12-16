@@ -140,7 +140,7 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsSendableCapturesOncePerCallSiteOfEachRoot_whenRootsOpeningScreensDouble() async throws {
+	mutating func generate_findsSendableCapturesInEqualWorkForEachRoot_whenRootsOpeningScreensDouble() async throws {
 		// The eight screens of `screensReadingLazyLeaf(screenCount:)`, opened by four and then eight roots that each declare
 		// a lazily instantiated `leaf`. Each root's layout checks whether a call captures what it reads in the visits of its
 		// own call sites that find the lazy wrappers the calls hold, so the work doubles with the roots and is the same for

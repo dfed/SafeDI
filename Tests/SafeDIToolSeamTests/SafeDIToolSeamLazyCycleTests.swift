@@ -4051,6 +4051,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			}
 			"""], dependencies: ["Core"]),
 		]
+		// One integration: the two differ in how a module's facts arrive, which this layout does not depend on.
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		let appOutput = try #require(output.modules["App"])
 		#expect(appOutput.generatedFiles == ["App.swift": generatedFileHeader + """
@@ -4197,6 +4198,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			}
 			"""], dependencies: ["Core"]),
 		]
+		// One integration: the two differ in how a module's facts arrive, which this layout does not depend on.
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		let appOutput = try #require(output.modules["App"])
 		#expect(appOutput.generatedFiles == ["App.swift": generatedFileHeader + """
@@ -4333,6 +4335,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			}
 			"""], dependencies: ["Feed"]),
 		]
+		// One integration: the two differ in how a module's facts arrive, which this layout does not depend on.
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		let appOutput = try #require(output.modules["App"])
 		#expect(appOutput.generatedFiles == ["App.swift": generatedFileHeader + """

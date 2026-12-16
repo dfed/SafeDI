@@ -1895,8 +1895,8 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 	mutating func mock_typesARenameOfAnotherClassesParameterAsTheLine_whenItsLoopTypeBuildsItselfThroughASendableInstantiator() async throws {
 		// `T4` renames `T2`'s `SendableLazilyInstantiated` `leaf` and builds itself through a `SendableInstantiator`; `T2` is
 		// built both inside `Root`'s `@Sendable` builder and beneath `T1`. The mock's rename reads `leaf` as the mock's path
-		// key binds it, a deliberate gap beside production, so the class whose parameter it reads takes the wrapper its
-		// calls hold, as the line before this change lays the mock out.
+		// key binds it, so the class whose parameter it reads takes the wrapper its calls hold: a mock that compiled stays
+		// generated.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""

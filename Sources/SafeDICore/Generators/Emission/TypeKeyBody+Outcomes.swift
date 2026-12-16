@@ -327,7 +327,7 @@ extension TypeKeyLayout {
 		var sendableSites = [(owner: Int, label: String, declaration: TypeDeclaration, name: String)]()
 		// Whether a mock's `@Sendable` call makes a function nested beneath a `LazilyInstantiated` it reads, for the check at
 		// the end.
-		var mockCapturesLazyDeclarationInSendableCall = false
+		var capturesLazyDeclarationInSendableCall = false
 		// The calls that pass on a parameter of the class whose function they are in, for the check of a parameter taken as
 		// the instance for a `@Sendable` capture at the end.
 		var parameterSites = [(owner: Int, label: String, declaringClass: Int, parameter: String)]()
@@ -347,7 +347,7 @@ extension TypeKeyLayout {
 				} else if !readsInstancesThroughTakenWrappers, membersByClass[owner].contains(where: { valueReads[$0].contains(label) }), type(of: declaration, label: label)?.unwrapped.propertyType == .lazilyInstantiated {
 					for site in callSitesByClass[owner] {
 						sitesVisited += 1
-						mockCapturesLazyDeclarationInSendableCall = mockCapturesLazyDeclarationInSendableCall || isSendableCall(statements(ofClass: site.owner)[site.index])
+						capturesLazyDeclarationInSendableCall = capturesLazyDeclarationInSendableCall || isSendableCall(statements(ofClass: site.owner)[site.index])
 					}
 				}
 			}
@@ -572,7 +572,7 @@ extension TypeKeyLayout {
 		// "capture of 'leaf' with non-Sendable type 'LazilyInstantiated<…>' in a '@Sendable' local function"): the layout is
 		// refused, as the line refuses the graph. A production root's such capture is reported by
 		// `validateSendableBuildersCaptureNoNonSendableWrapper`, whose diagnostic a refusal here would change.
-		guard !mockCapturesLazyDeclarationInSendableCall else { return false }
+		guard !capturesLazyDeclarationInSendableCall else { return false }
 		// A parameter taken as the instance of a `LazilyInstantiated` for a `@Sendable` capture is not handed on in a
 		// `SendableLazilyInstantiated`: a read of that wrapper is not answered by the `LazilyInstantiated` declaration whose
 		// instance it is, as 2.4.5 answers it `nil`, so the layout is refused, as the line refuses it.
