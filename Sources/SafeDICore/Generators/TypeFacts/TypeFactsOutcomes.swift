@@ -154,7 +154,7 @@ struct TypeFactsOutcomes: Sendable {
 				for (read, source) in sources.enumerated() {
 					let cell = Int(readOffsets[callee]) + read
 					guard input.cellReadsOnlyIfAvailable[cell] else { continue }
-					if calleeIsFill, source.kind != .none || source.payload < 0 {
+					if calleeIsFill {
 						offer(.fillSite, to: cell)
 					}
 					let callerIsRoot = input.hasRoot && input.rootTakesMockValues && caller == 0

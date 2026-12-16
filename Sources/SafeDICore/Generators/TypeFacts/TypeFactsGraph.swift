@@ -1774,7 +1774,6 @@ struct TypeFactsGraph: Sendable {
 			// Through a mutating call: a closure that calls the nonmutating `key` on the table it captures copies the whole
 			// table for each call, retaining every column (Swift 6.2).
 			key: { table.keyInPlace($0, $1, $2) },
-			handsOn: { table.handsOnInPlace($0, callersKey: $1, from: $2, to: $3) },
 			madeAgain: madeAgain,
 			keepsCycleApartBeneathMember: forMockGeneration,
 		)
@@ -2123,7 +2122,6 @@ struct TypeFactsGraph: Sendable {
 				binding: { edge, readID in binding(at: edge, of: readID) },
 				family: family,
 				key: { keyInPlace($0, $1, $2) },
-				handsOn: { handsOnInPlace($0, callersKey: $1, from: $2, to: $3) },
 				madeAgain: madeAgain,
 				bucket: TypeFactsVariants.hash,
 				offeredClass: { readID, isBound in
@@ -2231,13 +2229,8 @@ struct TypeFactsGraph: Sendable {
 			}
 			let node = Int(sourceByEdge[edge])
 			if let fields = fieldsByEdge[edge], let field = fillField(at: fields, labeled: read.label) {
-				// A field that provides no form any receive of the label beneath the fill reads answers a read only if available
-				// none, as a declaration of a node's scope does (below).
-				let isInNoFormRead = isOptionalRead[Int(readID)] && onlyIfAvailableReceivesByLabel[Int(edgeTargets[edge])][read.label].map { receives in
-					!receives.contains { propertyFacts.provides(field.id, aFormReadBy: $0) }
-				} == true
 				let text = "\(read.channel.name) fill field \(formsText(of: field.property))"
-				return VariantBinding(answer: answer(text: text, beingBuilt: false, keyText: text, kind: field.property.propertyType, property: field.id), declaration: Int32(node), isInNoFormRead: isInNoFormRead)
+				return VariantBinding(answer: answer(text: text, beingBuilt: false, keyText: text, kind: field.property.propertyType, property: field.id), declaration: Int32(node))
 			}
 			let child = graph.nodes[Int(edgeTargets[edge])]
 			// A child answers its own label's read as the declaration being built, by the property it is built as; any
@@ -2409,40 +2402,6 @@ struct TypeFactsGraph: Sendable {
 		/// worklist.
 		mutating func keyInPlace(_ readID: Int32, _ answer: Int32, _ target: Int32) -> Int32 {
 			key(readID, answer, target)
-		}
-
-		/// `handsOn`, for a closure that holds the table in place, as `keyInPlace`.
-		mutating func handsOnInPlace(_ readID: Int32, callersKey: Int32, from caller: Int32, to target: Int32) -> Bool {
-			handsOn(readID, callersKey: callersKey, from: caller, to: target)
-		}
-
-		/// Whether what a caller keyed `callersKey` for a read only if available is handed may be in a form some receive of the
-		/// label in the target's subtree reads. The key keeps the kind of what it stands for (`optionalParameterKey(of:)`): a
-		/// lazy wrapper's serves a receive of that wrapper or of its instance; the optional parameter's serves one of a value or
-		/// a builder, or of the one wrapper every receive beneath the caller names (`isInReadForm`). It reads the receives of
-		/// the one label, so a call asks about as many as the forms its callee's subtree reads.
-		func handsOn(_ readID: Int32, callersKey: Int32, from caller: Int32, to target: Int32) -> Bool {
-			guard isOptionalRead[Int(readID)], let receives = onlyIfAvailableReceivesByLabel[Int(target)][readTable[Int(readID)].label] else { return true }
-			GenerationWork.record(receives.count, by: .askingWhetherAHandedFormIsRead)
-			return switch callersKey {
-			case TypeFactsGraph.optionalParameterKey, TypeFactsGraph.optionalParameterKeyFillingCall:
-				receives.contains { !wrapperKind(of: $0).isLazilyInstantiated } || {
-					let callersKinds = onlyIfAvailableReceivesByLabel[Int(caller)][readTable[Int(readID)].label]?.map { wrapperKind(of: $0) } ?? []
-					GenerationWork.record(callersKinds.count, by: .askingWhetherAHandedFormIsRead)
-					return callersKinds.allSatisfy { $0 == callersKinds.first && $0.isLazilyInstantiated }
-				}()
-			case TypeFactsGraph.optionalLazilyInstantiatedParameterKey:
-				receives.contains { wrapperKind(of: $0) == .lazilyInstantiated || wrapperKind(of: $0).isConstant }
-			case TypeFactsGraph.optionalSendableLazilyInstantiatedParameterKey:
-				receives.contains { wrapperKind(of: $0) == .sendableLazilyInstantiated || wrapperKind(of: $0).isConstant }
-			default:
-				true
-			}
-		}
-
-		/// The kind of the unwrapped type a receive only if available names its label with.
-		private func wrapperKind(of receive: Int32) -> Property.PropertyType {
-			fillFieldPropertyTable[Int(propertyFacts.unwrapped[Int(receive)])].propertyType
 		}
 
 		func key(_ readID: Int32, _ answer: Int32, _ target: Int32) -> Int32 {
