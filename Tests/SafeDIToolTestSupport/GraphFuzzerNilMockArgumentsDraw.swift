@@ -51,8 +51,11 @@ import Testing
 ///   `LazilyInstantiated` and `SendableInstantiator` beside it.
 /// - `Leaf` with a default-valued parameter of its own: the family's `leafField` cells read no extraction local the
 ///   `title` cells do not, and they were equal to 2.4.5 on the line and with the fix.
-/// - A seam, a hole or another module's public mock beneath `X`: the fix binds locals of `Root`'s own extraction; a call of
-///   another module's mock takes its arguments from the same locals, which `Leaf` in `Kit` stands for.
+/// - A seam beneath `X`: the fix binds locals of `Root`'s own extraction, and `Leaf` in `Kit` stands for a type of another
+///   module beneath it.
+/// - Another module's public mock beneath `X` whose hole a type of `App` fills: the fix refuses it, and it did not compile
+///   before the fix; `mock_refusesRoot_whenCallOfAnotherModulesPublicMockFillsPlaceBeneathTypeBuiltOutsideExtraction` pins the
+///   refusal, and it is a queue row of its own ("safeDIBuilder read unbound outside a cycle").
 /// - The cycle-slot form (an extraction inside a lazy cycle): the fix refuses it, and it does not compile on the line; it is
 ///   a queue row of its own ("cycle slot").
 /// - Spellings of `X`'s type (closure, optional, tuple, `any P`, nested, generic, typealias): the fix changes which locals a
