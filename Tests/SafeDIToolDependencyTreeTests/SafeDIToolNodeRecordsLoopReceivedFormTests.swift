@@ -683,25 +683,23 @@ struct SafeDIToolNodeRecordsLoopReceivedFormTests: ~Copyable {
 		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
 		#expect(output.dependencyTreeFiles == [
-			"Root+SafeDI.swift": generatedFileHeader + (
-				"""
-				extension Root {
-				    public convenience init() {
-				        let tag = Tag()
-				        func __safeDI_model() -> Model {
-				            let yBuilder = Instantiator<Y>(__safeDI_yBuilder)
-				            return Model(tag: nil, yBuilder: yBuilder)
-				        }
-				        func __safeDI_yBuilder() -> Y {
-				            let modelBuilder = Instantiator<Model>(__safeDI_model)
-				            return Y(tag: tag, modelBuilder: modelBuilder)
-				        }
-				        let model: Model = __safeDI_model()
-				        self.init(\(declaresTagFirst ? "tag: tag, model: model" : "model: model, tag: tag"))
-				    }
-				}
-				"""
-			),
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        let tag = Tag()
+			        func __safeDI_model() -> Model {
+			            let yBuilder = Instantiator<Y>(__safeDI_yBuilder)
+			            return Model(tag: nil, yBuilder: yBuilder)
+			        }
+			        func __safeDI_yBuilder() -> Y {
+			            let modelBuilder = Instantiator<Model>(__safeDI_model)
+			            return Y(tag: tag, modelBuilder: modelBuilder)
+			        }
+			        let model: Model = __safeDI_model()
+			        self.init(\(declaresTagFirst ? "tag: tag, model: model" : "model: model, tag: tag"))
+			    }
+			}
+			""",
 		])
 	}
 
