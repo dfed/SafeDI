@@ -1,0 +1,45 @@
+fuzzer suite on 3f1440833748d2d3dd09ca09cf9f524a1003b659: not run (the test build failed)
+Building for production...
+[Computing dependencies]
+[Pre-planning 1 / 1319]
+[Planning deferred tasks]
+[1 / 10]
+[2 / 7] SafeDIMacros
+[3 / 8] SafeDIMacros
+[5 / 8] SafeDIMacros
+[6 / 9] SafeDIMacros
+[10 / 13] SafeDI
+[28 / 49] SafeDICore
+[30 / 50] SafeDIMacros
+[37 / 56] SafeDIMacrosTests-product
+[38 / 57] SafeDIMacrosTests-product
+[40 / 57] SafeDIMacrosTests-product
+[40 / 57] SafeDICore
+[48 / 65] SafeDITests-product
+[50 / 66] SafeDITests-product
+[52 / 68] SafeDITests-product
+[54 / 68] SafeDITests-product
+[54 / 68] SafeDIToolLibrary
+[59 / 77] SafeDITool-product
+[63 / 78] SafeDITool-product
+[64 / 78] SafeDICoreTests-product
+[66 / 78] SafeDICoreTests-product
+[66 / 78] SafeDITool-product
+[68 / 80] SafeDIToolTestSupport
+[73 / 87] SafeDIToolSeamTests-product
+[78 / 90] SafeDIToolTests-product
+[80 / 93] SafeDIToolDependencyTreeTests-product
+[80 / 95]
+[81 / 96]
+[85 / 96] SafeDIToolMockTests-product
+[86 / 97] SafeDIToolTests-product
+[89 / 97] SafeDIToolTests-product
+[90 / 97] SafeDIToolTests-product
+[92 / 99] SafeDIToolTests-product
+[92 / 99] SafeDIToolFuzzerTests-product
+[94 / 99] SafeDIToolFuzzerTests-product
+[94 / 99] SafeDIToolDependencyTreeTests-product
+[96 / 99] SafeDIToolDependencyTreeTests-product
+[96 / 99] SafeDIToolSeamTests-product
+[101 / 110] SafeDIToolSeamTests-product
+[103 / 110] SafeDIToolSeamTests-product
