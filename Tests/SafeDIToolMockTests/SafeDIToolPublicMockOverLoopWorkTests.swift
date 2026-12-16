@@ -59,7 +59,7 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 		// their parameters: once for the mock root. Solved apart for the root's builders and for the places they are read in,
 		// each count doubled. That the count follows the routes is known growth, which one hole per case of a public mock removes.
 		let work = try await work(of: .walkingCycleFunctionBodies, memberCounts: [4, 6, 8], receivesMark: true)
-		#expect(work == [4: 116, 6: 419, 8: 1352])
+		#expect(work == [4: 116, 6: 419, 8: 1_352])
 	}
 
 	@Test
