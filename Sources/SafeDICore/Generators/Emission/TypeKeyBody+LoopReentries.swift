@@ -100,9 +100,13 @@ extension TypeKeyLayout {
 			let namesRead = namesRead(byStatementAt: index, inClass: owner)
 			var labels = [(label: String, reader: LoopValueReader)]()
 			for label in reads[membersByClass[callee][0]] {
-				guard outcomes[callee][label] == .passed else {
+				switch outcomes[callee][label] {
+				case .passed: break
+				case .captured:
 					labels.append((label, .several))
 					continue
+				// No call provides the label, so the function reads `nil`.
+				case .some(.none), nil: continue
 				}
 				guard !(labelsPassedNilByCall[[owner == 0 ? 0 : membersByClass[owner][0], index]]?.contains(label) ?? false && everyMemberPassesNil(label, inClass: owner, at: index)) else { continue }
 				labels.append((namesRead[label] ?? label, triesFirst ? .callEnteringAfresh : .several))
