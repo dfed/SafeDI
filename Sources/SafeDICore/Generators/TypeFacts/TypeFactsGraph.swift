@@ -1688,6 +1688,7 @@ struct TypeFactsGraph: Sendable {
 				let channel = readTable[Int(reads[reads.startIndex + position])].channel
 				return channel == .optional || channel == .optionalValue
 			},
+			isFill: !answersCalls ? nil : { graph.nodes[Int(variants.node(of: $0))].key.isFill },
 		))
 	}
 

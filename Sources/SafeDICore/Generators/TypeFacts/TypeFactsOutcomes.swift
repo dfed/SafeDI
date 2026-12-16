@@ -150,9 +150,13 @@ struct TypeFactsOutcomes: Sendable {
 				}
 			}
 			forEachCall { caller, callee, _, sources, _, firstSource in
+				let calleeIsFill = !input.variantIsFill.isEmpty && input.variantIsFill[callee]
 				for (read, source) in sources.enumerated() {
 					let cell = Int(readOffsets[callee]) + read
 					guard input.cellReadsOnlyIfAvailable[cell] else { continue }
+					if calleeIsFill {
+						offer(.fillSite, to: cell)
+					}
 					let callerIsRoot = input.hasRoot && input.rootTakesMockValues && caller == 0
 					switch Self.callAnswer(of: source, callerIsRoot: callerIsRoot, pin: firstSource >= 0 ? pin(firstSource + read) : .unpinnable) {
 					case .nilValue:
@@ -207,10 +211,12 @@ struct TypeFactsOutcomes: Sendable {
 			rootTakesMockValues: Bool = true,
 			sourcePin: ((_ variant: Int, _ edgeIndex: Int, _ position: Int) -> SourcePin)? = nil,
 			readsOnlyIfAvailable: ((_ variant: Int, _ position: Int) -> Bool)? = nil,
+			isFill: ((_ variant: Int) -> Bool)? = nil,
 		) {
 			self.hasRoot = hasRoot
 			self.rootTakesMockValues = rootTakesMockValues
 			cellReadsOnlyIfAvailable = []
+			variantIsFill = []
 			readOffsets = [0]
 			cellRules = []
 			families = []
@@ -231,6 +237,9 @@ struct TypeFactsOutcomes: Sendable {
 				}
 				readOffsets.append(Int32(cellRules.count))
 				families.append(variants.family(of: variant))
+				if let isFill {
+					variantIsFill.append(isFill(variant))
+				}
 				let firstEdge = edgeOffset(Int(variants.node(of: variant)))
 				for (edgeIndex, callee) in variants.callees(of: variant).enumerated() {
 					callees.append(callee)
@@ -276,6 +285,7 @@ struct TypeFactsOutcomes: Sendable {
 			self.sourceIsBeingBuilt = sourceIsBeingBuilt
 			sourcePins = []
 			cellReadsOnlyIfAvailable = []
+			variantIsFill = []
 			self.rootSources = rootSources
 		}
 
@@ -330,6 +340,9 @@ struct TypeFactsOutcomes: Sendable {
 		/// (`TypeFactsCallAnswer`); empty where the world answers no call, as for any world but a mock root's built from its
 		/// root.
 		var cellReadsOnlyIfAvailable: [Bool]
+		/// Per variant, whether it is a seam's fill (`TypeFactsConstruction.fill`), whose site, not its world's call, knows
+		/// what each route to it holds; empty where the world answers no call.
+		var variantIsFill: [Bool]
 
 		/// What the mock root's pins make of a source.
 		enum SourcePin: UInt8, Sendable {
@@ -395,7 +408,13 @@ struct TypeFactsOutcomes: Sendable {
 	/// What the calls into `variant` hand its read at `position`, over every call (`TypeFactsCallAnswer`): empty for a read
 	/// that is not only if available, or of a world that answers no call.
 	func callAnswers(of variant: Int32, at position: Int) -> TypeFactsCallAnswers {
-		callAnswers.isEmpty ? [] : callAnswers[Int(readOffsets[Int(variant)]) + position]
+		callAnswers.isEmpty ? [] : callAnswers[Int(readOffsets[Int(variant)]) + position].subtracting(.fillSite)
+	}
+
+	/// Whether every call of `variant` is known to answer its read only if available at `position` `nil`: not where a fill
+	/// hands the read on, whose site holds what each route to the fill holds (`TypeFactsCallAnswers.fillSite`).
+	func everyCallAnswersNil(_ variant: Int32, at position: Int) -> Bool {
+		!callAnswers.isEmpty && callAnswers[Int(readOffsets[Int(variant)]) + position] == .nilValue
 	}
 
 	/// What `variant`'s call at `edgeIndex`, whose source for the callee's read at `position` is `source`, hands that read
@@ -699,6 +718,9 @@ struct TypeFactsCallAnswers: OptionSet, Hashable, Sendable {
 	static let mockRootValue = TypeFactsCallAnswers(rawValue: 1 << 0)
 	static let nilValue = TypeFactsCallAnswers(rawValue: 1 << 1)
 	static let declaration = TypeFactsCallAnswers(rawValue: 1 << 2)
+	/// What a route to a seam's fill holds, which the fill's site knows and its world's call does not: beside the answers
+	/// above, never an answer of its own (`TypeFactsOutcomes.callAnswers(of:at:)` leaves it out).
+	static let fillSite = TypeFactsCallAnswers(rawValue: 1 << 3)
 
 	/// What a pinned source hands on of these: the mock root's value is `nil` beneath the pin.
 	var pinned: TypeFactsCallAnswers {

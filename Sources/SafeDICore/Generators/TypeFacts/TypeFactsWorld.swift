@@ -266,6 +266,9 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVa
 	/// What the calls into the variant hand its read at `position`, over every call into it
 	/// (`TypeFactsOutcomes.callAnswers(of:at:)`).
 	func callAnswers(of variant: VariantID, at position: Int) -> TypeFactsCallAnswers
+	/// Whether every call of the variant is known to answer its read only if available at `position` `nil`
+	/// (`TypeFactsOutcomes.everyCallAnswersNil(_:at:)`).
+	func everyCallAnswersNil(_ variant: VariantID, at position: Int) -> Bool
 	/// What the variant's call at `edgeIndex` hands the callee's read at `position` (`TypeFactsCallAnswer`): its source,
 	/// with the mock root's pins applied.
 	func callAnswer(ofCall edgeIndex: Int, of variant: VariantID, at position: Int) -> TypeFactsCallAnswer
@@ -638,6 +641,10 @@ extension TypeFactsGraph: TypeFactsWorld {
 
 	func callAnswers(of variant: VariantID, at position: Int) -> TypeFactsCallAnswers {
 		outcomes.callAnswers(of: variant, at: position)
+	}
+
+	func everyCallAnswersNil(_ variant: VariantID, at position: Int) -> Bool {
+		outcomes.everyCallAnswersNil(variant, at: position)
 	}
 
 	func callAnswer(ofCall edgeIndex: Int, of variant: VariantID, at position: Int) -> TypeFactsCallAnswer {
