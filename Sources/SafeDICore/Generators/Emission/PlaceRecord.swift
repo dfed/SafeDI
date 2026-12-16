@@ -445,6 +445,12 @@ struct ClosingPlaceRecord: Sendable {
 		set { changeFields { $0.wrapperValueTriedFirst = newValue } }
 	}
 
+	/// How the place uses the re-entries of a public mock's loop its body holds; `nil` for every other place.
+	var reentryUse: ReentryUse? {
+		get { storage.fields.reentryUse }
+		set { changeFields { $0.reentryUse = newValue } }
+	}
+
 	/// The property the place declares: the rename it rebinds, or else `property`.
 	var boundProperty: Property {
 		rebindsRenameAs ?? property
@@ -471,6 +477,7 @@ private struct ClosingPlaceRecordFields: Sendable {
 	var targetVariant: Int?
 	var rebindsRenameAs: Property?
 	var wrapperValueTriedFirst: String?
+	var reentryUse: ReentryUse?
 }
 
 /// The box of a `ClosingPlaceRecord`'s fields, held once however often the record is copied.
@@ -622,6 +629,20 @@ struct AliasPlaceRecord: Sendable {
 		set { changeFields { $0.textReadingOptionalWrapper = newValue } }
 	}
 
+	/// Set where the place binds a value for the calls of a public mock's loop functions alone, which the layout makes where
+	/// it is read (`TypeKeyLayout.placesOfLoopValues()`); `nil` for any other place.
+	var loopFunctionValue: LoopFunctionValue? {
+		get { storage.fields.loopFunctionValue }
+		set { changeFields { $0.loopFunctionValue = newValue } }
+	}
+
+	/// Set where the place binds what a re-entry its function always holds builds, spelled from the types the re-entry is
+	/// handed its labels as; `nil` for any other place.
+	var reentryHeld: ReentryUse.Reentry? {
+		get { storage.fields.reentryHeld }
+		set { changeFields { $0.reentryHeld = newValue } }
+	}
+
 	/// The names of the functions the text calls, compared as text: where sharing would name a callee apart, the engine
 	/// rewrites the name in the text or keeps the place one per path, never assuming the name stays.
 	var calledFunctionNames: [String] {
@@ -691,6 +712,8 @@ private struct AliasPlaceRecordFields: Sendable {
 	var textReadingValue: String?
 	var textReadingOptionalValue: String?
 	var textReadingOptionalWrapper: String?
+	var loopFunctionValue: LoopFunctionValue?
+	var reentryHeld: ReentryUse.Reentry?
 	var calledFunctionNames: [String]
 	var declaredFunctionNames: [String]
 	var calledRootFunctionNames: [String]

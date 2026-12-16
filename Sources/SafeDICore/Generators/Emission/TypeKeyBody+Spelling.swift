@@ -262,6 +262,13 @@ extension TypeKeyLayout {
 	// MARK: Spelling
 
 	mutating func spelledRootStatements(indentation: String = TypeKeyBody.rootStatementIndentation) -> [GeneratedCode]? {
+		loopValuePlaces = placesOfLoopValues()
+		bindsLoopReentries = variantBodies.contains { body in
+			bodies[body].statements.contains { statement in
+				guard case let .closer(record, _) = statement else { return false }
+				return record.reentryUse?.labelsReentryTakes != nil
+			}
+		}
 		var functionCode = [GeneratedCode](repeatedly: .empty, count: membersByClass.count)
 		let classesByDepth = membersByClass.indices.dropFirst().sorted { placementDepth[$0] > placementDepth[$1] }
 		// A class whose body declares a function of another class holds that function's text, which is no row's own.
@@ -451,6 +458,8 @@ extension TypeKeyLayout {
 				// The function is spelled at each statement that declares it, before the text's binding of its wrapper.
 				code.append(.indented(functionCode[classByBody[function]], by: indentation))
 			}
+			// A value only a later call makes, or nothing reads, is not bound.
+			guard loopValuePlaces[site] == nil else { continue }
 			guard let text = spelledStatement(statement, inClass: owner, at: index) else { return nil }
 			// A place that declares only its function binds nothing.
 			if case let .built(child) = statement, bodies[child].record?.declaresOnlyItsFunction == true {
@@ -484,8 +493,15 @@ extension TypeKeyLayout {
 			}
 			return spelledCall(of: classByBody[child], binding: record.property, triedFirst: record.wrapperValueTriedFirst, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .closer(record, target):
-			return spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: record.rebindsRenameAs, triedFirst: record.wrapperValueTriedFirst, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index)
+			guard let use = record.reentryUse else {
+				return spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: record.rebindsRenameAs, triedFirst: record.wrapperValueTriedFirst, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index)
+			}
+			return spelledCall(of: target, by: record, using: use, inClass: owner, at: index)
 		case let .alias(record):
+			guard record.reentryHeld == nil else {
+				return record.reentryHeld.flatMap { spelledReentry($0, building: record.property, inClass: owner, before: index) }.map { "let \(record.property.label) = \($0)" }
+			}
+			guard !handsBuilderWrapperOfValue(record, inClass: owner, before: index) else { return nil }
 			if let textInsideSendableFunctions = record.textInsideSendableFunctions, isDecorated[owner] {
 				return textInsideSendableFunctions
 			}
@@ -895,7 +911,13 @@ extension TypeKeyLayout {
 	/// each read the function takes as a parameter. A call that passes a name the mock root binds the label's form apart by
 	/// (`namesRead(byCallOf:)`) spells that name, which the nearest declaration of the label is not.
 	func spelledArguments(toCallOf callee: Int, inClass owner: Int, at index: Int) -> [String]? {
-		var arguments = [String]()
+		spelledCallArguments(toCallOf: callee, inClass: owner, at: index)?.map(\.spelled)
+	}
+
+	/// `spelledArguments(toCallOf:inClass:at:)`, each with its label and whether the call makes it.
+	func spelledCallArguments(toCallOf callee: Int, inClass owner: Int, at index: Int) -> [SpelledCallArgument]? {
+		var arguments = [SpelledCallArgument]()
+		let reentryUse = reentryUse(ofStatementAt: index, inClass: owner)
 		// A loop, not `filter`: the closure `filter` takes captures the layout, which is copied for each call.
 		var passedNil = Set<String>()
 		for label in labelsPassedNilByCall[[owner == 0 ? 0 : membersByClass[owner][0], index]] ?? [] where everyMemberPassesNil(label, inClass: owner, at: index) {
@@ -904,16 +926,28 @@ extension TypeKeyLayout {
 		let namesRead = namesRead(byStatementAt: index, inClass: owner)
 		for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed {
 			let name = namesRead[label] ?? label
+			// A place that needs the re-entry to be there hands the one it found.
+			if reentryUse?.bindsWhereHeld.contains(label) == true {
+				arguments.append(SpelledCallArgument(label: label, value: label))
+				continue
+			}
 			guard let parameterType = parameterTypes[callee][label],
-			      let value = passedNil.contains(label) ? "nil" : spelledArgument(name, passing: typeLookUp(name, inClass: owner, before: index), to: parameterType)
+			      let value = passedNil.contains(label) ? "nil" : spelledArgument(name, passing: typeLookUp(name, inClass: owner, before: index), to: parameterType, declaredAs: reentryUse?.labelsReentryTakes?.first { $0.label == label }?.typeDescription)
 			else { return nil }
-			arguments.append("\(label.spelledAsArgumentLabel): \(value)")
+			if let madeHere = loopValueMadeByCall(reading: typeLookUp(name, inClass: owner, before: index)) {
+				guard !handsBuilderWrapperOfValue(madeHere.record, inClass: owner, before: index) else { return nil }
+				arguments.append(SpelledCallArgument(label: label, value: madeHere.expression, isMadeForCall: true))
+			} else if value != "nil", let condition = reentryUse?.conditions[label] {
+				arguments.append(SpelledCallArgument(label: label, value: "\(condition.spelled) ? \(value) : nil", isMadeForCall: true))
+			} else {
+				arguments.append(SpelledCallArgument(label: label, value: value))
+			}
 		}
 		// The members of `owner` hand their calls passed arguments of one shape (`structuralKey`), so its first member's
 		// spell every member's.
 		for argument in passedArguments(ofStatementAt: index, inBody: owner == 0 ? 0 : membersByClass[owner][0]) {
 			guard let value = spelledValuePath(argument.value, inClass: owner, before: index) else { return nil }
-			arguments.append("\(argument.parameterName.spelledAsArgumentLabel): \(value)")
+			arguments.append(SpelledCallArgument(label: argument.parameterName, value: value))
 		}
 		return arguments
 	}
@@ -1019,7 +1053,7 @@ extension TypeKeyLayout {
 	}
 
 	/// The arguments a wrapper's closure hands a builder function of `forwardedProperties`, spread from what it is forwarded.
-	private static func spreadForwardedArguments(of forwardedProperties: [Property]) -> [String] {
+	static func spreadForwardedArguments(of forwardedProperties: [Property]) -> [String] {
 		let isOnly = forwardedProperties.count == 1
 		return forwardedProperties.map {
 			CallArgument(label: $0.label, source: .forwardedSpread(label: $0.label, isOnly: isOnly, spreadName: "$0")).spelled
@@ -1028,9 +1062,9 @@ extension TypeKeyLayout {
 
 	/// What a call passes a parameter `label` of type `parameterType` where it passes `declaration`
 	/// (its nearest declaration of the label, `typeLookUp(_:inClass:before:)`): the declaration, `nil`, or a wrapper made of a value where
-	/// the parameter takes a wrapper.
-	func spelledArgument(_ label: String, passing declaration: TypeDeclaration, to parameterType: TypeDescription) -> String? {
-		guard let declaredType = type(of: declaration, label: label) else {
+	/// the parameter takes a wrapper. Where the closure around the call takes the label itself, `handedType` is its type there.
+	func spelledArgument(_ label: String, passing declaration: TypeDeclaration, to parameterType: TypeDescription, declaredAs handedType: TypeDescription? = nil) -> String? {
+		guard let declaredType = handedType ?? type(of: declaration, label: label) else {
 			return parameterType.isOptional ? "nil" : nil
 		}
 		if declaredType == parameterType || (parameterType.isOptional && parameterType.unwrapped == declaredType) {
