@@ -6318,6 +6318,28 @@ enum ZZFresh {
 				lines[index] = String(before[..<brace.upperBound]) + "[\(name) = \(value)" + (inner.hasPrefix("[__safeDI_") ? ", " + inner.dropFirst() : "] in " + inner) + ": \(name)" + String(line[close.upperBound...])
 			}
 		}
+		// A re-entry nothing in its function reads is not bound.
+		for index in lines.indices where !dead.contains(index) {
+			let indent = lines[index].prefix { $0 == " " || $0 == "\t" }
+			let statement = lines[index].dropFirst(indent.count)
+			guard statement.hasPrefix("let __safeDI_") else { continue }
+			let name = String(statement.dropFirst(4).prefix { $0 != ":" && $0 != " " })
+			guard name.hasSuffix("_reenter") else { continue }
+			var isRead = false
+			for later in lines.indices where later > index && !dead.contains(later) {
+				let other = lines[later]
+				if !other.isEmpty, other.prefix(while: { $0 == " " || $0 == "\t" }).count < indent.count {
+					break
+				}
+				if other.replacingOccurrences(of: "\(name): ", with: "").replacingOccurrences(of: "\(name) = ", with: "").contains(name) {
+					isRead = true
+					break
+				}
+			}
+			if !isRead {
+				dead.insert(index)
+			}
+		}
 		return lines.indices.filter { !dead.contains($0) }.map { lines[$0] }.joined(separator: "\n")
 	}
 }
