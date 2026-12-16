@@ -2536,7 +2536,9 @@ struct NodeRecords: Sendable {
 			for variant in 0..<Int32(world.variantCount) where kindIndexByVariant[Int(variant)] >= 0 {
 				let declaration = world.declaration(of: variant)
 				for read in world.reads(of: declaration).lazy.map({ world.read($0) }) {
-					if case .value = read.channel { requiredReads[kindIndexByVariant[Int(variant)]].insert(world.text(ofLabel: read.label)) }
+					if case .value = read.channel {
+						requiredReads[kindIndexByVariant[Int(variant)]].insert(world.text(ofLabel: read.label))
+					}
 				}
 				kindReads[kindIndexByVariant[Int(variant)]].formUnion(world.reads(of: declaration).lazy.map { world.read($0) }.filter(\.channel.readsValueOfLabel).map { world.text(ofLabel: $0.label) }.filter { !Self.labelsDeclared(by: declaration, in: world).contains($0) })
 			}
@@ -2564,7 +2566,9 @@ struct NodeRecords: Sendable {
 					var handed = [String: TypeDescription]()
 					for variant in 0..<Int32(world.variantCount) where cycleVariantIndex[Int(variant)] != nil && kindIndexByVariant[Int(variant)] != index {
 						for dependency in world.scope(of: world.declaration(of: variant)).instantiable.dependencies where kindReads[index].contains(dependency.property.label) && dependency.property.label != ownLabel {
-							if case .received = dependency.source { continue }
+							if case .received = dependency.source {
+								continue
+							}
 							let type = dependency.property.typeDescription.unwrapped
 							guard dependency.property.propertyType != .lazilyInstantiated, dependency.property.propertyType != .sendableLazilyInstantiated, handed[dependency.property.label] == nil || handed[dependency.property.label] == type else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 							handed[dependency.property.label] = type
@@ -2626,6 +2630,8 @@ struct NodeRecords: Sendable {
 		// ZZ throwaway: the variant whose second function, which takes no payload, is being made.
 		var twinBody: VariantID?
 		var witnessesByVariant = [Set<Int>](repeating: [], count: usesReentries ? world.variantCount : 0)
+		var certainByFunction = [ZZFunction: Set<Int>]()
+		var possibleByFunction = [ZZFunction: Set<Int>]()
 		var hasTwin = [Bool](repeating: false, count: usesReentries ? world.variantCount : 0)
 		var zzTwins = [VariantID]()
 		var twinIndexByVariant = [Int](repeating: -1, count: usesReentries ? world.variantCount : 0)
@@ -2634,7 +2640,7 @@ struct NodeRecords: Sendable {
 		var callTarget: (BodyEntry, VariantID, VariantID) -> ZZCallTarget = { _, _, _ in .payload }
 		func holdsCertainly(_ kind: Property, inBodyOf variant: VariantID) -> Bool {
 			guard usesReentries, cycleVariantIndex[Int(variant)] != nil, let index = reentryKinds.firstIndex(of: kind) else { return false }
-			return reentryKind(of: variant) == kind || certainByVariant[Int(variant)][index / 64] & (1 << UInt64(index % 64)) != 0 || (variant == twinBody && witnessesByVariant[Int(variant)].contains(index))
+			return reentryKind(of: variant) == kind || certainByVariant[Int(variant)][index / 64] & (1 << UInt64(index % 64)) != 0 || (certainByFunction[ZZFunction(variant: variant, isTwin: variant == twinBody)]?.contains(index) ?? false)
 		}
 		/// Whether a call of `callee` from `variant`'s body is the re-entry `variant` holds on every route.
 		func isCertainCall(_ entry: BodyEntry, into callee: VariantID, inBodyOf variant: VariantID) -> Bool {
@@ -2785,14 +2791,15 @@ struct NodeRecords: Sendable {
 				var held = Set<Int>()
 				var mayHold = Set<Int>()
 				if cycleVariantIndex[Int(variant)] != nil {
-					held = certain[Int(variant)]
+					let function = ZZFunction(variant: variant, isTwin: asTwin)
+					held = certainByFunction[function] ?? certain[Int(variant)]
 					if own[Int(variant)] >= 0 {
 						held.insert(own[Int(variant)])
 					}
 					if asTwin {
 						held.formUnion(witnessesByVariant[Int(variant)])
 					}
-					mayHold = possible[Int(variant)].union(held)
+					mayHold = (possibleByFunction[function] ?? possible[Int(variant)]).union(held)
 				}
 				if let kind = call.kind, held.contains(kind) {
 					return .certain
@@ -2818,9 +2825,9 @@ struct NodeRecords: Sendable {
 					changed = true
 				}
 			}
-			// Which functions a call reaches, and the re-entries each takes.
-			var reached = Set((0..<Int32(world.variantCount)).filter { cycleVariantIndex[Int($0)] == nil }.map { ZZFunction(variant: $0, isTwin: false) })
-			var functionWork = reached.sorted { $0.variant < $1.variant }
+			// Which functions a call reaches, and the re-entries each takes: what a function's callers hold certainly, or may
+			// hold, is folded over the functions the last round's calls reach, so each round only takes calls away.
+			var reached = Set<ZZFunction>()
 			var callersOfFunction = [ZZFunction: Set<ZZFunction>]()
 			func functionsCalled(by function: ZZFunction) -> [(call: (callee: VariantID, kind: Int?), target: ZZCallTarget, functions: [ZZFunction])] {
 				calls[Int(function.variant)].map { call in
@@ -2834,15 +2841,74 @@ struct NodeRecords: Sendable {
 					return (call, target, functions)
 				}
 			}
-			while let function = functionWork.popLast() {
-				for call in functionsCalled(by: function) {
-					for called in call.functions {
-						callersOfFunction[called, default: []].insert(function)
-						if reached.insert(called).inserted {
-							functionWork.append(called)
+			for round in 0..<12 {
+				reached = Set((0..<Int32(world.variantCount)).filter { cycleVariantIndex[Int($0)] == nil }.map { ZZFunction(variant: $0, isTwin: false) })
+				var functionWork = reached.sorted { $0.variant < $1.variant }
+				callersOfFunction = [:]
+				var calledByFunction = [ZZFunction: [ZZFunction]]()
+				while let function = functionWork.popLast() {
+					for call in functionsCalled(by: function) {
+						for called in call.functions {
+							callersOfFunction[called, default: []].insert(function)
+							calledByFunction[function, default: []].append(called)
+							if reached.insert(called).inserted {
+								functionWork.append(called)
+							}
 						}
 					}
 				}
+				let functions = reached.filter { cycleVariantIndex[Int($0.variant)] != nil }.sorted { ($0.variant, $0.isTwin ? 1 : 0) < ($1.variant, $1.isTwin ? 1 : 0) }
+				func withOwn(_ kinds: Set<Int>, _ function: ZZFunction) -> Set<Int> {
+					own[Int(function.variant)] >= 0 ? kinds.union([own[Int(function.variant)]]) : kinds
+				}
+				var certainNow = [ZZFunction: Set<Int>](uniqueKeysWithValues: functions.map { ($0, Set(reentryKinds.indices)) })
+				var possibleNow = [ZZFunction: Set<Int>](uniqueKeysWithValues: functions.map { ($0, $0.isTwin ? witnessesByVariant[Int($0.variant)] : []) })
+				var moves = true
+				while moves {
+					moves = false
+					for function in functions {
+						var held: Set<Int>?
+						for caller in callersOfFunction[function, default: []] {
+							let callers = cycleVariantIndex[Int(caller.variant)] == nil ? [] : withOwn(certainNow[caller] ?? [], caller)
+							held = held?.intersection(callers) ?? callers
+						}
+						var next = (held ?? []).subtracting(blocked[Int(function.variant)])
+						if function.isTwin {
+							next.formUnion(witnessesByVariant[Int(function.variant)])
+						}
+						if next != certainNow[function] {
+							certainNow[function] = next
+							moves = true
+						}
+					}
+				}
+				moves = true
+				while moves {
+					moves = false
+					for function in functions {
+						var held = possibleNow[function] ?? []
+						for caller in callersOfFunction[function, default: []] where cycleVariantIndex[Int(caller.variant)] != nil {
+							held.formUnion(withOwn((possibleNow[caller] ?? []).union(certainNow[caller] ?? []), caller).subtracting(blocked[Int(function.variant)]))
+						}
+						// The function that takes the payload is called only where some witness is not held: where one is all there is,
+						// it is never held there.
+						if !function.isTwin, hasTwin[Int(function.variant)] {
+							let open = witnessesByVariant[Int(function.variant)].subtracting(certainNow[function] ?? [])
+							if open.count == 1 {
+								held.subtract(open)
+							}
+						}
+						if held != possibleNow[function] {
+							possibleNow[function] = held
+							moves = true
+						}
+					}
+				}
+				let isSettled = certainNow == certainByFunction && possibleNow == possibleByFunction
+				certainByFunction = certainNow
+				possibleByFunction = possibleNow
+				guard !isSettled else { break }
+				guard round < 11 else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 			}
 			reachedFunctions = reached
 			var takenByFunction = [ZZFunction: Set<Int>]()
@@ -2850,7 +2916,7 @@ struct NodeRecords: Sendable {
 			while let function = takenWork.popLast() {
 				let variant = Int(function.variant)
 				var taken = takenByFunction[function] ?? []
-				let mayHold = possible[variant].union(certain[variant])
+				let mayHold = (possibleByFunction[function] ?? []).union(certainByFunction[function] ?? [])
 				for call in functionsCalled(by: function) {
 					if let kind = call.call.kind {
 						taken.insert(kind)
@@ -5944,7 +6010,7 @@ enum ZZFresh {
 			guard let branch = use.range(of: " } else { ", options: .backwards), use.contains("\(name): \(name)") else { continue }
 			let tail = String(use[branch.upperBound...])
 			if let brace = tail.range(of: " { "), tail[..<brace.lowerBound].allSatisfy({ $0.isLetter || $0.isNumber || "_<>(), .?".contains($0) }), !tail.hasPrefix("__safeDI_") {
-				lines[uses[0]] = String(use[..<branch.upperBound]) + tail[..<brace.upperBound] + "[\(name) = \(expression)] in " + tail[brace.upperBound...]
+				lines[uses[0]] = String(use[..<branch.upperBound]) + tail[..<brace.upperBound] + "[\(name) = \(expression)" + (tail[brace.upperBound...].hasPrefix("[__safeDI_") ? ", " + tail[brace.upperBound...].dropFirst() : "] in " + tail[brace.upperBound...])
 			} else {
 				lines[uses[0]] = String(use[..<branch.upperBound]) + tail.replacingOccurrences(of: "\(name): \(name)", with: "\(name): \(expression)")
 			}
