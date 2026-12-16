@@ -732,6 +732,7 @@ extension NodeRecords {
 	/// takes the closure binds, takes the closure too and hands it on, so that each lap makes `T`'s payload from its own
 	/// values where the one function is also called apart from the loop, whose call makes the closure from the payload it
 	/// binds for `T`, unless that call's body also makes the closure from `C`'s payload, which would declare it twice.
+	/// A public mock's loops hand re-entries down instead (`LoopReentryPlan`), which a seam's don't yet, a known gap.
 	struct SeamPayloadMaker {
 		/// The binding of the payload the function makes, as its tree binds it on the edge to the call.
 		let binding: SeamHoles.ValuesBinding
