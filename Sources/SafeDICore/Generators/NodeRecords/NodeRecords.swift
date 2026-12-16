@@ -4449,7 +4449,9 @@ struct NodeRecords: Sendable {
 				if usesReentries, callee != variant {
 					let boundHere = Set((memberCallFactsByVariant[variant] ?? []).map(\.bound.label)).union(nodeEdgeBindings(of: entry, inBodyOf: variant).map(\.bindingName))
 					if (memberCallFactsByVariant[callee] ?? []).contains(where: { boundHere.contains($0.bound.label) }) {
-						if ZZFlags.debug { FileHandle.standardError.write("ZZO names \(variant)->\(callee) \(boundHere) \(memberCallFactsByVariant[callee] ?? [])\n".data(using: .utf8)!) }
+						if ZZFlags.debug {
+							FileHandle.standardError.write("ZZO names \(variant)->\(callee) \(boundHere) \(memberCallFactsByVariant[callee] ?? [])\n".data(using: .utf8)!)
+						}
 						throw NodeRecordRefusal.cycleMemberBuiltTwoWays
 					}
 				}
@@ -4858,7 +4860,9 @@ struct NodeRecords: Sendable {
 				func chunkReads(_ label: String, at index: Int) -> Bool {
 					for code in chunk(index) {
 						if let record = code.placeRecord, case let .alias(alias) = record, alias.function == nil, let reads = alias.reads {
-							if reads.contains(where: { $0.label == label }) { return true }
+							if reads.contains(where: { $0.label == label }) {
+								return true
+							}
 						} else if Self.codeReads(localNamed: label, in: [code]) {
 							return true
 						}
@@ -4887,8 +4891,12 @@ struct NodeRecords: Sendable {
 				bodyEntries.indices.forEach(place)
 				if order != Array(bodyEntries.indices) {
 					if isConflicting || loopBindingsIndex != nil {
-						if ZZFlags.debug { FileHandle.standardError.write("ZZO order \(variant) \(isConflicting) loop=\(String(describing: loopBindingsIndex)) \(boundLabels) \(readByPayload)\n".data(using: .utf8)!) }
-						if usesReentries { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+						if ZZFlags.debug {
+							FileHandle.standardError.write("ZZO order \(variant) \(isConflicting) loop=\(String(describing: loopBindingsIndex)) \(boundLabels) \(readByPayload)\n".data(using: .utf8)!)
+						}
+						if usesReentries {
+							throw NodeRecordRefusal.cycleMemberBuiltTwoWays
+						}
 					} else {
 						children = Array(children[..<zzFirstChunk]) + order.flatMap { chunk($0) }
 					}

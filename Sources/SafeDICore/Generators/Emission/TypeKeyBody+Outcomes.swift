@@ -142,9 +142,15 @@ extension TypeKeyLayout {
 						.passed
 					}
 				} else if !membersByClass[owner].contains(where: { member in
-					// ZZ throwaway: a function its own re-entry hands the label takes it.
-					bodies[member].statements.contains { if case let .closer(record, _) = $0 { record.reentryLabels.contains(label) } else { false } }
-				}), capturedPositions.count == 1,
+				          	// ZZ throwaway: a function its own re-entry hands the label takes it.
+				          	bodies[member].statements.contains {
+				          		if case let .closer(record, _) = $0 {
+				          			record.reentryLabels.contains(label)
+				          		} else {
+				          			false
+				          		}
+				          	}
+				          }), capturedPositions.count == 1,
 				          let position = capturedPositions.first ?? nil,
 				          typeLookUp(label, inClass: placementOwner[owner], before: placementIndex[owner]) == .statement(owner: 0, index: position)
 				{
