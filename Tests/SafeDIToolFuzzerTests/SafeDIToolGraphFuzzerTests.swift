@@ -7029,6 +7029,14 @@ struct SafeDIToolGraphFuzzerTests {
 			return
 		}
 		let corpus = Self.corpus(for: features)
+		// A run that only writes the drawn graphs (`SAFEDI_GRAPH_FUZZER_DRAWN_FIXTURES`) runs the tool once for each seed,
+		// which writes the graph, and judges none.
+		if GraphFuzzerAcceptedFixtures.drawnDirectory != nil {
+			for seed in (0..<configuration.iterations).map(configuration.seed(at:)) {
+				_ = try await GraphFuzzerOracle.toolOutcome(of: GraphFuzzerGenerator.fixture(forSeed: seed, features: corpus.features))
+			}
+			return
+		}
 		let knownIssueListProblems = Self.knownIssueListProblems(corpus.knownIssues, corpusSeedCount: corpus.seedCount)
 		guard knownIssueListProblems.isEmpty else {
 			knownIssueListProblems.forEach(reportProblem)
