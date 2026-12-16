@@ -509,7 +509,12 @@ extension TypeKeyLayout {
 			// (cause pmb-values-given-lazy-wrapper).
 			if !ZZFlags.isOff, record.text.contains("_Values("), record.listedReads.contains(where: { read in
 				guard case .binding = read.source, let declared = type(of: typeLookUp(read.label, inClass: owner, before: index), label: read.label), let instance = declared.unwrapped.lazilyInstantiatedInstanceType else { return false }
-				return read.property.typeDescription.unwrapped == instance.unwrapped
+				return read.property.typeDescription.unwrapped == instance.unwrapped && [",", ")"].contains { record.text.contains("\(read.label): \(read.label)\($0)") }
+			}), bodies.contains(where: { body in
+				body.statements.contains { statement in
+					guard case let .closer(call, _) = statement else { return false }
+					return call.rebindsRenameAs?.label.hasSuffix("_reenter") == true
+				}
 			}) {
 				return nil
 			}
