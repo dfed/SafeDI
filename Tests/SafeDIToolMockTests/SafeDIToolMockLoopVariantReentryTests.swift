@@ -1749,6 +1749,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		return R(c: c, d: d, e: e)
 		""")
 	}
+
 	@Test(arguments: [MultiModuleIntegration.moduleInfo, .swiftPackagePlugin])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_closesNestedCall_whenLoopIsDeclaredInAnotherModule(integration: MultiModuleIntegration) async throws {
@@ -2119,7 +2120,6 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		let large = try await namesInBody(generating: Self.hub(of: 20))
 		#expect(large <= 4 * small + small / 2, "\(small) \(large)")
 	}
-
 
 	// MARK: Private
 
