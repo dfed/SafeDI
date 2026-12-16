@@ -2420,7 +2420,7 @@ struct NodeRecords: Sendable {
 		// their payloads from, where a call into it binds a payload of that type under it.
 		let usesReentriesForNames = isBuiltTwoWays && bindsHolesPayloads && (world.isMockWorld || ZZFlags.seams) && !ZZFlags.isOff
 		var payloadNameByVariant = [[String: String]](repeating: [:], count: isBuiltTwoWays && bindsHolesPayloads ? world.variantCount : 0)
-		var zzReadsPayloadUnderTwoNames = false
+		var payloadAliasesByVariant = [[(name: String, from: Property)]](repeating: [], count: world.variantCount)
 		func namePayloadsReadByFunctions() {
 			if isBuiltTwoWays, bindsHolesPayloads {
 				var namesReadByVariant = [Set<String>](repeating: [], count: world.variantCount)
@@ -2453,41 +2453,54 @@ struct NodeRecords: Sendable {
 					}
 					return chain.map { world.declaration(of: $0) }
 				}
+				var typesByName = [String: Set<String>]()
+				for calls in callsByCallee {
+					for (caller, entry) in calls {
+						for binding in nodeEdgeBindings(of: entry, inBodyOf: caller) {
+							typesByName[binding.bindingName, default: []].insert(binding.boundType.asSource)
+						}
+					}
+				}
+				var payloadTypeBySource = [String: TypeDescription]()
 				for callee in 0..<world.variantCount {
 					for (caller, entry) in callsByCallee[callee] {
 						for binding in nodeEdgeBindings(of: entry, inBodyOf: caller) where namesReadByVariant[callee].contains(binding.bindingName) && payloadNameByVariant[callee][binding.boundType.asSource] == nil {
 							payloadNameByVariant[callee][binding.boundType.asSource] = binding.bindingName
 						}
 					}
-					// ZZ throwaway: two bodies of a loop can bind one type's payload under two names (two loop members held under one
-					// label). The function takes it under the one name its own code reads, its holes' places and its own bindings.
-					guard usesReentriesForNames, let seamHoles else { continue }
+					// ZZ throwaway: the function takes a value under the one name every call binds it by and its own code reads it by.
+					// Where there is more than one such name (loop members held under one label), it takes it under a name made of
+					// what it builds, label and type, and its body binds each name it reads to it (`payloadAliasesByVariant`).
+					guard usesReentriesForNames, let seamHoles, let property = world.property(of: world.declaration(of: VariantID(callee))) else { continue }
 					var boundNamesByType = [String: Set<String>]()
 					for (caller, entry) in callsByCallee[callee] {
 						for binding in nodeEdgeBindings(of: entry, inBodyOf: caller) where binding.formsRunAfter == nil {
 							boundNamesByType[binding.boundType.asSource, default: []].insert(binding.bindingName)
+							payloadTypeBySource[binding.boundType.asSource] = binding.boundType
 						}
 					}
-					var readNamesByType = boundNamesByType.mapValues { $0.intersection(namesReadByVariant[callee]) }
+					var readNamesByType = [String: Set<String>]()
+					for name in namesReadByVariant[callee] {
+						for type in typesByName[name, default: []] where boundNamesByType[type] != nil {
+							readNamesByType[type, default: []].insert(name)
+						}
+					}
 					for entry in entries[callee] {
-						guard case let .place(placed) = entry, let read = Self.zzPayloadRead(byHole: world.declaration(of: placed), through: zzPlacers(of: VariantID(callee)), in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties) else { continue }
-						readNamesByType[read.levelType.asSource]?.insert(read.bindingName)
+						guard case let .place(placed) = entry, let read = Self.zzPayloadRead(byHole: world.declaration(of: placed), through: zzPlacers(of: VariantID(callee)), in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties), boundNamesByType[read.levelType.asSource] != nil else { continue }
+						readNamesByType[read.levelType.asSource, default: []].insert(read.bindingName)
 					}
-					if ZZFlags.debug {
-						FileHandle.standardError.write("ZZN \(callee) bound \(boundNamesByType) parents \(namesReadByVariant[callee].sorted()) holes \(entries[callee].compactMap { entry in if case let .place(placed) = entry { Self.zzPayloadRead(byHole: world.declaration(of: placed), through: zzPlacers(of: VariantID(callee)), in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)?.bindingName } else { nil } })\n".data(using: .utf8)!)
-					}
-					for (type, names) in readNamesByType {
-						if names.count > 1 {
-							zzReadsPayloadUnderTwoNames = true
-						} else if let name = names.first ?? boundNamesByType[type]?.min() {
-							payloadNameByVariant[callee][type] = name
-						}
+					for (type, bound) in boundNamesByType {
+						let read = readNamesByType[type, default: []]
+						guard bound.union(read).count > 1, let levelType = payloadTypeBySource[type] else { continue }
+						let stem = (bound.union(read).min() ?? "").components(separatedBy: "Builder_")[0]
+						let name = "\(stem)Builder_\(property.label)_\(property.typeDescription.asIdentifier)"
+						payloadNameByVariant[callee][type] = name
+						payloadAliasesByVariant[callee] += read.sorted().map { (name: $0, from: Property(label: name, typeDescription: levelType)) }
 					}
 				}
 			}
 		}
 		namePayloadsReadByFunctions()
-		guard !zzReadsPayloadUnderTwoNames else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 		if ZZFlags.debug {
 			for body in 0..<Int32(payloadNameByVariant.count) {
 				for (entry, index) in entries[Int(body)].compactMap({ entry in Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex).map { (entry, $0) } }) {
@@ -3650,23 +3663,6 @@ struct NodeRecords: Sendable {
 				guard let name = names[binding.boundType.asSource], name != binding.bindingName, binding.formsRunAfter == nil else { return binding }
 				return binding.renamed(to: name)
 			}
-		}
-		/// ZZ throwaway: the payloads a call binds under a name of their own, by the name of the parameter each is passed as: the
-		/// calling body reads the parameter's name as another payload, its own or another call's.
-		func payloadsBoundApart(by entry: BodyEntry, inBodyOf variant: VariantID) -> [String: SeamHoles.ValuesBinding] {
-			guard usesReentries, let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) else { return [:] }
-			let names = payloadNameByVariant[Int(cycleVariants[index])]
-			var apart = [String: SeamHoles.ValuesBinding]()
-			for binding in nodeEdgeBindings(of: entry, inBodyOf: variant) where binding.formsRunAfter == nil {
-				guard let name = names[binding.boundType.asSource], name != binding.bindingName else { continue }
-				let isReadHere = payloadNameByVariant[Int(variant)].values.contains(name) || entries[Int(variant)].contains { other in
-					nodeEdgeBindings(of: other, inBodyOf: variant).contains { $0.memberCall.parentName == name || ($0.boundType != binding.boundType && $0.bindingName == name) }
-				}
-				if isReadHere {
-					apart[name] = binding
-				}
-			}
-			return apart
 		}
 		var edgeBindingParametersByVariant = [[TypeFactsParameter]](repeating: [], count: isBuiltTwoWays && bindsHolesPayloads ? world.variantCount : 0)
 		var payloadMakersByVariant = [[SeamPayloadMaker]](repeating: [], count: isBuiltTwoWays && bindsHolesPayloads ? world.variantCount : 0)
@@ -4899,6 +4895,13 @@ struct NodeRecords: Sendable {
 			var childPlaces = [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)]()
 			var escaping = Set<TypeDescription>()
 			var fromSendableFunction = Set<VariantID>()
+			// ZZ throwaway: the names this body reads the value it takes under.
+			if usesReentries, cycleVariantIndex[Int(variant)] != nil, twinBody != variant {
+				for alias in payloadAliasesByVariant[Int(variant)] {
+					let read = PlaceRead(argumentLabel: alias.from.label, label: alias.from.label, property: alias.from, source: .binding(label: alias.from.label))
+					children.append(.indented(.place(PlacePlan(code: .empty, record: .alias(AliasPlaceRecord(property: Property(label: alias.name, typeDescription: alias.from.typeDescription), fulfillingProperty: nil, text: "let \(alias.name) = \(alias.from.label)", reads: [read])))), by: indentation))
+				}
+			}
 			var closedOn = Set<VariantID>()
 			// Where the locals of the loop members' overrides go: before the first member.
 			var loopBindingsIndex: Int?
@@ -4955,9 +4958,7 @@ struct NodeRecords: Sendable {
 					zzCalls.append((variant, callee, !nodeEdgeBindings(of: entry, inBodyOf: variant).isEmpty))
 				}
 				let makers = payloadMakersByVariant.isEmpty ? [] : payloadMakersByVariant[Int(variant)]
-				let boundApart = payloadsBoundApart(by: entry, inBodyOf: variant)
-				for renamed in edgeBindings(of: entry, inBodyOf: variant) {
-					let binding = boundApart[renamed.bindingName] ?? renamed
+				for binding in edgeBindings(of: entry, inBodyOf: variant) {
 					if let maker = makers.first(where: { $0.binding.bindingName == binding.bindingName }) {
 						children.append(.indented(maker.bindingPlace(readingInstancesOf: instancePropertiesInBody(of: variant)), by: indentation))
 					} else {
@@ -4989,10 +4990,7 @@ struct NodeRecords: Sendable {
 					let record = try Self.callPlaceRecord(
 						callingVariant: isTwin ? cycleVariants.count + twinIndexByVariant[Int(callee)] : index,
 						of: builtDeclaration,
-						cycleArguments: Self.cycleArguments(of: parametersOfFunction(callee, isTwin: isTwin), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 }.map { argument in call.map { argumentPassingNilWhereNothingIsAvailable(argument, at: $0, inBodyOf: variant, parameters: twoWaysParameters(of:)) } ?? argument }.map { argumentPassingNilForReentryNotHeld($0, inBodyOf: variant, alwaysNil: nilWhileHeld.always) }.map { argument in
-							guard let binding = boundApart[argument.label], argument.source == .binding(label: argument.label) else { return argument }
-							return PlaceRead(argumentLabel: argument.argumentLabel, label: binding.bindingName, property: Property(label: binding.bindingName, typeDescription: argument.property.typeDescription), source: .binding(label: binding.bindingName), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
-						},
+						cycleArguments: Self.cycleArguments(of: parametersOfFunction(callee, isTwin: isTwin), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 }.map { argument in call.map { argumentPassingNilWhereNothingIsAvailable(argument, at: $0, inBodyOf: variant, parameters: twoWaysParameters(of:)) } ?? argument }.map { argumentPassingNilForReentryNotHeld($0, inBodyOf: variant, alwaysNil: nilWhileHeld.always) },
 						from: variant,
 						in: world,
 						enteredSlots: enteredSlots,
@@ -5777,8 +5775,16 @@ struct NodeRecords: Sendable {
 		self.cycleVariants = try cycleVariantRecords() + twinRecords
 		// ZZ throwaway: a function that makes a builder value at its top, of the root's, would not read that of a caller that
 		// holds its own: one function cannot take both (the `@Sendable` functions, head 2).
+		var zzBoundApart = Set<VariantID>()
+		if !zzCalls.isEmpty, !memberCallFactsByVariant.isEmpty {
+			for body in 0..<Int32(world.variantCount) {
+				for case let .place(placed) in entries[Int(body)] where !nodeEdgeBindings(of: .place(placed), inBodyOf: body).isEmpty {
+					zzBoundApart.insert(placed)
+				}
+			}
+		}
 		for call in zzCalls where !(memberCallFactsByVariant[call.callee] ?? []).isEmpty {
-			let holdsOwn = call.bindsNode || !(memberCallFactsByVariant[call.caller] ?? []).isEmpty || edgeBindingParametersByVariant[Int(call.caller)].contains { $0.property.label.contains("Builder_") }
+			let holdsOwn = call.bindsNode || zzBoundApart.contains(call.caller) || !(memberCallFactsByVariant[call.caller] ?? []).isEmpty || edgeBindingParametersByVariant[Int(call.caller)].contains { $0.property.label.contains("Builder_") }
 			if ZZFlags.debug {
 				FileHandle.standardError.write("ZZP \(call) \(holdsOwn)\n".data(using: .utf8)!)
 			}
