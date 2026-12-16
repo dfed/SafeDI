@@ -1,0 +1,6 @@
+12:58:24Z taken: waiting for the shared build of f95cad69bcb9ca4388fd2a56814c4e6de7f01cc7
+12:58:24Z building
+12:58:43Z started: 40 suites
+12:59:43Z building
+13:00:43Z suites finished: 0 of 40
+13:01:43Z suites finished: 1 of 40
