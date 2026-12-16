@@ -3057,7 +3057,8 @@ struct NodeRecords: Sendable {
 						let forced = Set(others.compactMap { each in each.kind.flatMap { always[Int(each.callee)] && witnesses.contains($0) ? $0 : nil } })
 						guard other.union(forced).isSubset(of: mayHold) else { continue }
 						var held = other.union(forced).union(alwaysHeld)
-						for each in held {
+						// What the function holds on every route it holds already, whatever else it is asked beside.
+						for each in other.union(forced).subtracting(alwaysHeld) {
 							held.formUnion(heldWherever(each, isHeldBy: main))
 						}
 						guard !witnesses.isSubset(of: held) else { continue }
@@ -3206,6 +3207,7 @@ struct NodeRecords: Sendable {
 					}
 				}
 				if ZZFlags.stat {
+					FileHandle.standardError.write("ZZASKED \(heldWithKind.count) of \(reentryKinds.count)\n".data(using: .utf8)!)
 					FileHandle.standardError.write("ZZBESIDE \(unneededBeside.values.flatMap { $0.values.map(\.count) }.max() ?? 0) taken=\(takenByFunction.values.reduce(0) { $0 + $1.count }) functions=\(reached.count)\n".data(using: .utf8)!)
 				}
 				for variant in cyclic {
