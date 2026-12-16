@@ -320,6 +320,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.readingMockTreeNamesReach: Unit(of: .world, asserting: .noInteraction),
 		.closingTwinsInMockTreeNamesReach: Unit(of: .world, asserting: .noInteraction),
 		.findingInlinePlaceBuildersOfMockRoot: Unit(of: .world, asserting: .noInteraction),
+		.findingLabelsReceivedInCycles: Unit(of: .world, asserting: .noInteraction),
 		.spellingEarlyReturns: Unit(of: .world, asserting: .noInteraction),
 		.readingMockTreeNamesInGenerationOrder: Unit(of: .world, asserting: .noInteraction),
 		.readingMockTreeNamesInDeclarationOrder: Unit(of: .world, asserting: .noInteraction),
