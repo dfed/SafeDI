@@ -299,6 +299,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.readingFormsWhereAvailable,
 			.readingHandedMemosOfFilledCall,
 			.readingLabelsOfBodiesWrappingMates,
+			.readingLoopReentries,
 			.readingParametersOfMatesTriedFirst,
 			.readingParametersReceivedOnlyIfAvailable,
 			.readingMockRootBuiltNodes,
