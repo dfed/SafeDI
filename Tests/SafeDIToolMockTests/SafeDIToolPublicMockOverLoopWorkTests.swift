@@ -77,7 +77,7 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 		// Each declaration on a mock root's loop is read once, with the labels its subtree receives, whatever the routes.
 		var workByRootCount = [Int: [Int: Int]]()
 		for rootCount in [1, 2, 4] {
-			workByRootCount[rootCount] = try await work(of: .findingLabelsReceivedInCycles, memberCounts: [4, 6, 8], receivesMark: true, rootCount: rootCount)
+			workByRootCount[rootCount] = try await work(of: .findingLabelsReceivedInCycles, memberCounts: [4, 6, 8], receivesMark: true, ringCount: rootCount)
 		}
 		#expect(workByRootCount == [1: [4: 8, 6: 11, 8: 14], 2: [4: 16, 6: 22, 8: 28], 4: [4: 32, 6: 44, 8: 56]])
 	}
@@ -89,9 +89,31 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 		// them: never once per route, and not twice per root. One hole per case of a public mock removes the solve.
 		var workByRootCount = [Int: [Int: Int]]()
 		for rootCount in [1, 2, 4] {
-			workByRootCount[rootCount] = try await work(of: .findingLabelsReceivedInCycles, memberCounts: [4, 6], receivesMark: true, rootCountAboveOneRing: rootCount)
+			workByRootCount[rootCount] = try await work(of: .findingLabelsReceivedInCycles, memberCounts: [4, 6], receivesMark: true, mockedRoots: .aboveEveryRing(count: rootCount))
 		}
 		#expect(workByRootCount == [1: [4: 8, 6: 11], 2: [4: 16, 6: 22], 4: [4: 32, 6: 44]])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_sizesClosableCyclesInLineWithSeparateLoops_whenLoopsBeneathOneMockDouble() async throws {
+		// Which members of its loop a type can close on takes one word for each 64 types of that loop. With a word for each 64
+		// types of every loop beneath the mock, the count grew with the loops times the types: 33, 66 and 132 types take one, two
+		// and three such words each.
+		var workByRingCount = [Int: Int]()
+		for ringCount in [11, 22, 44] {
+			workByRingCount[ringCount] = try await work(of: .sizingClosableCycles, memberCounts: [3], receivesMark: false, ringCount: ringCount, mockedRoots: .aboveEveryRing(count: 1))[3]
+		}
+		#expect(workByRingCount == [11: 33, 22: 66, 44: 132])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_findsStepsToReenteringCallsOncePerBuild_whenLoopGrows() async throws {
+		// The edges of each build of a member, told apart by the members above it, are read once, however many walks pass the
+		// build: read again at each visit, they counted once per walk that passes it.
+		let work = try await work(of: .findingSeamReentrySteps, memberCounts: [4, 6], receivesMark: true)
+		#expect(work == [4: 61, 6: 181])
 	}
 
 	@Test
@@ -219,16 +241,33 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// The elements counted of `step` in a run over `rootCount` rings of each of `memberCounts` members, the first of each with
-	/// a public mock, or over one ring that `rootCountAboveOneRing` types with a public mock each hold.
+	/// Which types of a run have a public mock.
+	private enum MockedRoots {
+		/// The first member of each ring.
+		case firstMemberOfEachRing
+		/// `count` types that each hold the first member of every ring.
+		case aboveEveryRing(count: Int)
+	}
+
+	/// The elements counted of `step` in a run over `ringCount` rings of each of `memberCounts` members.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func work(of step: GenerationWork.Step, memberCounts: [Int], receivesMark: Bool, rootCount: Int = 1, rootCountAboveOneRing: Int? = nil) async throws -> [Int: Int] {
+	private mutating func work(of step: GenerationWork.Step, memberCounts: [Int], receivesMark: Bool, ringCount: Int = 1, mockedRoots: MockedRoots = .firstMemberOfEachRing) async throws -> [Int: Int] {
+		let rootsAboveRings: [String]
+		let isFirstMemberMocked: Bool
+		switch mockedRoots {
+		case .firstMemberOfEachRing:
+			rootsAboveRings = []
+			isFirstMemberMocked = true
+		case let .aboveEveryRing(count):
+			rootsAboveRings = (0..<count).map { Self.root($0, aboveRingCount: ringCount) }
+			isFirstMemberMocked = false
+		}
 		var workByMemberCount = [Int: Int]()
 		for memberCount in memberCounts {
 			let workTotals = GenerationWorkTotals()
 			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolTest(
-					swiftFileContent: [Self.sharedDeclarations] + (0..<rootCount).map { Self.ring($0, memberCount: memberCount, receivesMark: receivesMark, isMocked: rootCountAboveOneRing == nil) } + (0..<(rootCountAboveOneRing ?? 0)).map(Self.rootAboveRing),
+					swiftFileContent: [Self.sharedDeclarations] + (0..<ringCount).map { Self.ring($0, memberCount: memberCount, receivesMark: receivesMark, isFirstMemberMocked: isFirstMemberMocked) } + rootsAboveRings,
 					buildSwiftOutputDirectory: true,
 					filesToDelete: &filesToDelete,
 					// Only the counted work is checked.
@@ -251,23 +290,23 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 	}
 	"""
 
-	/// The type numbered `root`, with a public mock, that holds the first member of the ring numbered 0.
-	private static func rootAboveRing(_ root: Int) -> String {
+	/// The type numbered `root`, with a public mock, that holds the first member of each of `ringCount` rings.
+	private static func root(_ root: Int, aboveRingCount ringCount: Int) -> String {
 		"""
 		@Instantiable(generateMock: .public)
 		public final class Root\(root): Instantiable {
-		    public init(memberBuilder: Instantiator<Ring0Member0>) {
-		        self.memberBuilder = memberBuilder
+		    public init(\((0..<ringCount).map { "ring\($0)Builder: Instantiator<Ring\($0)Member0>" }.joined(separator: ", "))) {
+		\((0..<ringCount).map { "        self.ring\($0)Builder = ring\($0)Builder" }.joined(separator: "\n"))
 		    }
 
-		    @Instantiated let memberBuilder: Instantiator<Ring0Member0>
+		\((0..<ringCount).map { "    @Instantiated let ring\($0)Builder: Instantiator<Ring\($0)Member0>" }.joined(separator: "\n"))
 		}
 		"""
 	}
 
-	/// The ring numbered `ring`, of `memberCount` members, the first with a public mock where `isMocked`. With `receivesMark`, each also
+	/// The ring numbered `ring`, of `memberCount` members, the first with a public mock where `isFirstMemberMocked`. With `receivesMark`, each also
 	/// holds `mark`, which the first and every odd member instantiates and the others receive.
-	private static func ring(_ ring: Int, memberCount: Int, receivesMark: Bool, isMocked: Bool) -> String {
+	private static func ring(_ ring: Int, memberCount: Int, receivesMark: Bool, isFirstMemberMocked: Bool) -> String {
 		var source = ""
 		for index in 0..<memberCount {
 			var properties = [(attribute: "@Instantiated", label: "engine", type: "Engine")]
@@ -279,7 +318,7 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 				properties.append((attribute: "@Instantiated", label: "member\(next)Builder", type: "Instantiator<Ring\(ring)Member\(next)>"))
 			}
 			source += """
-			@Instantiable\(index == 0 && isMocked ? "(generateMock: .public)" : "")
+			@Instantiable\(index == 0 && isFirstMemberMocked ? "(generateMock: .public)" : "")
 			public final class Ring\(ring)Member\(index): Instantiable {
 			    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
 			\(properties.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))

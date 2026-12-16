@@ -81,7 +81,10 @@ extension TypeFactsGraph {
 		} else {
 			let declaredLabels = declaring.labelsByGroup.values.reduce(into: Set<String>()) { $0.formUnion($1) }
 			return graph.nodes.indices.contains { index in
-				graph.nodes[index].key.isFill && receives.receivedIncludingFills(inRow: index).contains { declaredLabels.contains(propertyTable[Int($0)].label) }
+				guard graph.nodes[index].key.isFill else { return false }
+				let received = receives.receivedIncludingFills(inRow: index)
+				GenerationWork.record(1 + received.count, by: .findingLabelsReceivedInCycles)
+				return received.contains { declaredLabels.contains(propertyTable[Int($0)].label) }
 			}
 		}
 	}
@@ -121,9 +124,7 @@ extension TypeFactsGraph {
 			for property in receivedForms where declaredLabels.contains(propertyTable[Int(property)].label) {
 				formsByLabel[propertyTable[Int(property)].label, default: []].insert(propertyTable[Int(property)])
 			}
-			if isSought(formsByLabel) {
-				return true
-			}
+			guard !isSought(formsByLabel) else { return true }
 		}
 		return false
 	}

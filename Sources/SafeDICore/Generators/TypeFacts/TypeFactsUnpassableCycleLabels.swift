@@ -86,42 +86,63 @@ struct TypeFactsCycleFunctionParameters {
 	/// by no call beneath it, so it is no part of a place.
 	let closableCycles: ClosableCycles
 
-	/// Each declaration's closable cycle identities as bits, one bit for each identity some declaration can close on, so
-	/// that joining two declarations' identities copies a few words.
+	/// Each declaration's closable cycle identities as bits, one bit for each identity of the declarations of its group, so
+	/// that joining two declarations' identities copies a few words. A declaration's calls can close on no member of another
+	/// group, so each group has its own bits and words: separate cycles add up, and a declaration of no group has none.
 	struct ClosableCycles {
-		/// The closable identities of every declaration, none of any at first.
-		init(declarationCount: Int, cycles: Set<CycleID>) {
-			let ordered = cycles.sorted()
-			bitByCycle = Dictionary(ordered.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
-			wordCount = (ordered.count + 63) / 64
-			words = [UInt64](repeating: 0, count: declarationCount * wordCount)
+		/// The closable identities of every declaration of `cycleGroups`, none of any at first. `cycle` gives the cycle
+		/// identity of a declaration.
+		init(cycleGroups: [Int32], cycle: (Int32) -> CycleID) {
+			var bitByCycle = [CycleID: Bit]()
+			var bitCountByGroup = [Int32: Int]()
+			for (declaration, group) in cycleGroups.enumerated() where group >= 0 {
+				let cycle = cycle(Int32(declaration))
+				guard bitByCycle[cycle] == nil else { continue }
+				bitByCycle[cycle] = Bit(group: group, index: bitCountByGroup[group, default: 0])
+				bitCountByGroup[group, default: 0] += 1
+			}
+			var wordCount = 0
+			firstWords = cycleGroups.map { group in
+				let firstWord = wordCount
+				wordCount += (bitCountByGroup[group, default: 0] + 63) / 64
+				return firstWord
+			}
+			self.cycleGroups = cycleGroups
+			self.bitByCycle = bitByCycle
+			words = [UInt64](repeating: 0, count: wordCount)
+			GenerationWork.record(wordCount, by: .sizingClosableCycles)
 		}
 
 		/// No identities, of no declaration.
 		init() {
-			self.init(declarationCount: 0, cycles: [])
+			self.init(cycleGroups: [], cycle: { $0 })
 		}
 
 		mutating func insert(_ cycle: CycleID, of declaration: Int32) {
-			guard let bit = bitByCycle[cycle] else { return }
-			words[Int(declaration) * wordCount + bit / 64] |= 1 << UInt64(bit % 64)
+			guard let bit = bitByCycle[cycle], bit.group == cycleGroups[Int(declaration)] else { return }
+			words[firstWords[Int(declaration)] + bit.index / 64] |= bit.mask
 		}
 
-		func contains(_ cycle: CycleID, of declaration: Int32) -> Bool {
-			guard let bit = bitByCycle[cycle] else { return false }
-			return words[Int(declaration) * wordCount + bit / 64] & (1 << UInt64(bit % 64)) != 0
-		}
-
-		/// Whether any of `declarations` can close on `cycle`.
+		/// Whether any of `declarations`, each of the group of `cycle`, can close on `cycle`.
 		func contains(_ cycle: CycleID, ofAny declarations: [Int32]) -> Bool {
 			guard let bit = bitByCycle[cycle] else { return false }
-			let mask: UInt64 = 1 << UInt64(bit % 64)
-			return declarations.contains { words[Int($0) * wordCount + bit / 64] & mask != 0 }
+			return declarations.contains { bit.group == cycleGroups[Int($0)] && words[firstWords[Int($0)] + bit.index / 64] & bit.mask != 0 }
 		}
 
-		private let bitByCycle: [CycleID: Int]
-		private let wordCount: Int
-		/// `wordCount` words per declaration.
+		/// The bit of a cycle identity among its group's.
+		private struct Bit {
+			let group: Int32
+			let index: Int
+
+			var mask: UInt64 {
+				1 << UInt64(index % 64)
+			}
+		}
+
+		private let cycleGroups: [Int32]
+		private let bitByCycle: [CycleID: Bit]
+		/// Where each declaration's words begin: as many words as its group's identities take.
+		private let firstWords: [Int]
 		private var words: [UInt64]
 	}
 }
@@ -298,7 +319,7 @@ extension TypeFactsGraph {
 			guard visitedPlaces.insert(place).inserted else { return }
 			// A declaration no call beneath it can build again has no function a cycle closes on: its body hands nothing to
 			// one above it that the body of that one's own place does not walk.
-			if cycleGroups[Int(declaration)] >= 0, closableCycles.contains(cycle(of: declaration), of: declaration) {
+			if cycleGroups[Int(declaration)] >= 0, closableCycles.contains(cycle(of: declaration), ofAny: [declaration]) {
 				places.append(place)
 			}
 			visitFrames.append((declaration, edges(from: declaration)))
@@ -524,8 +545,7 @@ extension TypeFactsGraph {
 	/// members times the edges beneath them, never with the paths to them.
 	private func closableCycles(cycleGroups: [Int32]) -> TypeFactsCycleFunctionParameters.ClosableCycles {
 		let dominators = Self.immediateDominators(of: graph, followsEdge: { _ in true })
-		let cyclesOfGroups = Set((0..<declarationCount).filter { cycleGroups[$0] >= 0 }.map { cycle(of: Int32($0)) })
-		var closableCycles = TypeFactsCycleFunctionParameters.ClosableCycles(declarationCount: declarationCount, cycles: cyclesOfGroups)
+		var closableCycles = TypeFactsCycleFunctionParameters.ClosableCycles(cycleGroups: cycleGroups, cycle: cycle(of:))
 		for declaration in 0..<declarationCount where cycleGroups[declaration] >= 0 {
 			var dominatingCycles = Set<CycleID>()
 			var dominator = declaration

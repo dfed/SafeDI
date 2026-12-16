@@ -302,6 +302,7 @@ extension SeamAssembledPlaces {
 					.scope(memo.id(of: SeamCycleReentryScope(variant: callee, membersAbove: cycles.placeMembers(of: target, in: path, in: world))))
 				}
 			}
+			GenerationWork.record(steps.count, by: .findingSeamReentrySteps)
 			memo.setSteps(steps, of: scopeID)
 			return steps
 		}
