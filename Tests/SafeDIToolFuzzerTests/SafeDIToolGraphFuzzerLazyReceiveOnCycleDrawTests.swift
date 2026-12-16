@@ -167,12 +167,15 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 
 	/// The shape the roll after the template's rolls adds, a graph whose types are not `Sendable` with a `Sendable`
 	/// instantiator on its cycle, judged to pass at least the judged floor of times. The floor's own seeds of that shape are
-	/// refusals (`knownIssues`), so these seeds come from beyond it.
+	/// refusals (`knownIssues`), so these seeds come from beyond it: of the 26 seeds of the shape in 100 to 291, these twelve
+	/// pass. None is of the capture rule's own shape (`hubTakesInstanceForSendableCapture`), which
+	/// `outcomes_pass_forTheSeedsThatReFindTheSendableCaptureRule` judges.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_passAtLeastTheJudgedFloor_forTheSendableInstantiatorShapesSeeds() async throws {
 		let draws = Self.sendableInstantiatorShapeSeeds.map(GraphFuzzerLazyReceiveOnCycleDraw.draw(seed:))
 		#expect(draws.allSatisfy { $0.drawsSendableInstantiatorBetweenTypesThatAreNotSendable })
+		#expect(draws.allSatisfy { !$0.hubTakesInstanceForSendableCapture })
 		let outcomes = try await GraphFuzzerLazyReceiveOnCycleOracle.outcomes(of: draws)
 		for (seed, outcome) in zip(Self.sendableInstantiatorShapeSeeds, outcomes) {
 			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
