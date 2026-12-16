@@ -495,12 +495,16 @@ extension TypeKeyLayout {
 					let conditions = (record.notHeldName.map { ["\($0) == nil"] } ?? []) + record.heldNames.map { "let \($0)" }
 					return "let \(record.boundProperty.asSource) = if \(conditions.joined(separator: ", ")) { \(built) } else { nil }"
 				}
-				let first = record.wrapperValueTriedFirst.map { "if let \($0) { \($0)\(record.reentryArguments)\(record.property.propertyType.isConstant ? ".instantiate()" : "") } else " } ?? ""
+				guard let reentryArguments = zzSpelledHanded(record.reentryArguments, inClass: owner, before: index) else { return nil }
+				let first = record.wrapperValueTriedFirst.map { "if let \($0) { \($0)\(reentryArguments)\(record.property.propertyType.isConstant ? ".instantiate()" : "") } else " } ?? ""
 				let known = record.knownFirst.map { "if let \($0) { \($0) } else " } ?? ""
 				return "\(plain[..<equals.upperBound])\(first)\(known){ \(built) }"
 			}
 			return spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: record.rebindsRenameAs, triedFirst: record.wrapperValueTriedFirst, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .alias(record):
+			if record.text.contains("⟦") {
+				return zzSpelledHanded(record.text, inClass: owner, before: index)
+			}
 			if let textInsideSendableFunctions = record.textInsideSendableFunctions, isDecorated[owner] {
 				return textInsideSendableFunctions
 			}
@@ -917,6 +921,11 @@ extension TypeKeyLayout {
 			passedNil.insert(label)
 		}
 		let namesRead = namesRead(byStatementAt: index, inClass: owner)
+		let handedTypes: [String: TypeDescription] = if case let .closer(record, _) = bodies[owner == 0 ? 0 : membersByClass[owner][0]].statements[index] {
+			record.reentryLabels
+		} else {
+			[:]
+		}
 		let heldNames: [String] = if case let .closer(record, _) = bodies[owner == 0 ? 0 : membersByClass[owner][0]].statements[index] {
 			record.heldNames
 		} else {
@@ -932,7 +941,7 @@ extension TypeKeyLayout {
 				continue
 			}
 			guard let parameterType = parameterTypes[callee][label],
-			      let value = passedNil.contains(label) ? "nil" : spelledArgument(name, passing: typeLookUp(name, inClass: owner, before: index), to: parameterType)
+			      let value = passedNil.contains(label) ? "nil" : spelledArgument(name, passing: typeLookUp(name, inClass: owner, before: index), to: parameterType, declaredAs: handedTypes[label])
 			else { return nil }
 			if value != "nil", case let .closer(record, _) = bodies[owner == 0 ? 0 : membersByClass[owner][0]].statements[index], let unless = record.nilWhileHeld[label] {
 				arguments.append("\(label.spelledAsArgumentLabel): (\(unless) ? \(value) : nil)")
@@ -1061,11 +1070,31 @@ extension TypeKeyLayout {
 		}
 	}
 
+	/// ZZ throwaway: the text with each `⟦name⇢type⟧` spelled as the read of `name` in that type.
+	func zzSpelledHanded(_ text: String, inClass owner: Int, before index: Int) -> String? {
+		var parts = text.components(separatedBy: "⟦")
+		for position in parts.indices.dropFirst() {
+			let halves = parts[position].components(separatedBy: "⟧")
+			let marker = halves[0].components(separatedBy: "⇢")
+			let name = marker[0]
+			let declared = type(of: typeLookUp(name, inClass: owner, before: index), label: name)
+			let spelled: String
+			if let declared, let instance = declared.unwrapped.lazilyInstantiatedInstanceType {
+				guard !declared.isOptional || marker[1].hasSuffix("?") else { return nil }
+				spelled = instance.unwrapped.asSource == marker[1].replacingOccurrences(of: "?", with: "") ? "\(name)\(declared.isOptional ? "?" : "").instance" : name
+			} else {
+				spelled = name
+			}
+			parts[position] = spelled + halves[1]
+		}
+		return parts.joined()
+	}
+
 	/// What a call passes a parameter `label` of type `parameterType` where it passes `declaration`
 	/// (its nearest declaration of the label, `typeLookUp(_:inClass:before:)`): the declaration, `nil`, or a wrapper made of a value where
 	/// the parameter takes a wrapper.
-	func spelledArgument(_ label: String, passing declaration: TypeDeclaration, to parameterType: TypeDescription) -> String? {
-		guard let declaredType = type(of: declaration, label: label) else {
+	func spelledArgument(_ label: String, passing declaration: TypeDeclaration, to parameterType: TypeDescription, declaredAs handedType: TypeDescription? = nil) -> String? {
+		guard let declaredType = handedType ?? type(of: declaration, label: label) else {
 			return parameterType.isOptional ? "nil" : nil
 		}
 		if declaredType == parameterType || (parameterType.isOptional && parameterType.unwrapped == declaredType) {

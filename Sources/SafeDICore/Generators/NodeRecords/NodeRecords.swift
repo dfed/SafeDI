@@ -2453,9 +2453,9 @@ struct NodeRecords: Sendable {
 				return nil
 			case .constant:
 				guard !world.isErased(declaration), !property.typeDescription.isOptional else { return nil }
-				return ("constant|\(property.typeDescription.asSource)", .simple(name: "Instantiator", generics: [property.typeDescription]), "\(property.label)Constant")
+				return ("constant|\(property.typeDescription.asSource)|\(property.label)", .simple(name: "Instantiator", generics: [property.typeDescription]), "\(property.label)Constant")
 			case .instantiator, .erasedInstantiator, .sendableInstantiator, .sendableErasedInstantiator:
-				return ("wrapper|\(property.typeDescription.asSource)", property.typeDescription, property.label)
+				return ("wrapper|\(property.typeDescription.asSource)|\(property.label)", property.typeDescription, property.label)
 			}
 		}
 		func reentryKind(of variant: VariantID) -> Property? {
@@ -2511,6 +2511,8 @@ struct NodeRecords: Sendable {
 			// A variant entered by calls of more than one kind (a constant and a wrapper of its type) holds no kind of its own:
 			// which kind it is depends on the call, as 2.4.6 writes a function for each.
 			var entryKeyByVariant = [String?](repeating: nil, count: world.variantCount)
+			// The labels the kind's own wrappers are built under, which its re-entry is itself.
+			var ownLabelsByKind = [Set<String>](repeating: [], count: reentryKinds.count)
 			for body in 0..<Int32(world.variantCount) {
 				for entry in entries[Int(body)] {
 					guard let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) else { continue }
@@ -2520,7 +2522,10 @@ struct NodeRecords: Sendable {
 					case let .closer(closingOn: _, building: declaration): declaration
 					}
 					guard let property = world.property(of: built) else { continue }
-					let key = property.propertyType.isConstant ? "constant|\(property.typeDescription.asSource)" : "wrapper|\(property.typeDescription.asSource)"
+					if kindIndexByVariant[callee] >= 0 {
+						ownLabelsByKind[kindIndexByVariant[callee]].insert(property.label)
+					}
+					let key = "\(property.propertyType.isConstant ? "constant" : "wrapper")|\(property.typeDescription.asSource)|\(property.label)"
 					if let existing = entryKeyByVariant[callee], existing != key {
 						kindIndexByVariant[callee] = -1
 					} else {
@@ -2565,7 +2570,7 @@ struct NodeRecords: Sendable {
 					let ownLabel = String(reentryKinds[index].label.dropLast(reentryKinds[index].label.hasSuffix("Constant") ? 8 : 0))
 					var handed = [String: TypeDescription]()
 					for variant in 0..<Int32(world.variantCount) where cycleVariantIndex[Int(variant)] != nil && kindIndexByVariant[Int(variant)] != index {
-						for dependency in world.scope(of: world.declaration(of: variant)).instantiable.dependencies where kindReads[index].contains(dependency.property.label) && dependency.property.label != ownLabel {
+						for dependency in world.scope(of: world.declaration(of: variant)).instantiable.dependencies where kindReads[index].contains(dependency.property.label) && dependency.property.label != ownLabel && !ownLabelsByKind[index].contains(dependency.property.label) {
 							if case .received = dependency.source {
 								continue
 							}
@@ -4388,7 +4393,7 @@ struct NodeRecords: Sendable {
 				selfCall.passedArguments = selfCall.passedArguments.map { PassedArgument(parameterName: $0.parameterName, type: $0.type, value: .passedArgument($0.parameterName), staysOutsideSendableFunctions: $0.staysOutsideSendableFunctions) }
 				selfCall.rebindsRenameAs = Property(label: reentryName(of: kind), typeDescription: reentryType(of: kind))
 				if case .closure = reentryType(of: kind) {
-					selfCall.reentryLabels = Set(labelsHanded(to: kind).map(\.label))
+					selfCall.reentryLabels = Dictionary(labelsHanded(to: kind).map { ($0.label, $0.typeDescription) }, uniquingKeysWith: { first, _ in first })
 					selfCall.reentryParameters = "(\(labelsHanded(to: kind).map(\.asSource).joined(separator: ", ")))"
 				}
 				children.append(.indented(.place(PlacePlan(code: .empty, record: .closer(selfCall))), by: indentation))
@@ -4432,7 +4437,7 @@ struct NodeRecords: Sendable {
 				}
 				let arguments = Self.cycleArguments(of: twoWaysParameters(of: callee), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { argumentReadingNameApart($0, inBodyOf: variant) }.map { argument in call.map { argumentPassingNilWhereNothingIsAvailable(argument, at: $0, inBodyOf: variant, parameters: twoWaysParameters(of:)) } ?? argument }
 				let handed = labels.map { label in arguments.first { $0.argumentLabel == label.label && $0.source != .nil } }
-				return ("(\(handed.map { $0?.label ?? "nil" }.joined(separator: ", ")))", handed.compactMap(\.self))
+				return ("(\(zip(labels, handed).map { label, read in read.map { "⟦\($0.label)⇢\(label.typeDescription.asSource)⟧" } ?? "nil" }.joined(separator: ", ")))", handed.compactMap(\.self))
 			}
 			func placeCallIntoCycle(_ entry: BodyEntry, at entryIndex: Int, callingVariant index: Int) throws {
 				let callee = cycleVariants[index]

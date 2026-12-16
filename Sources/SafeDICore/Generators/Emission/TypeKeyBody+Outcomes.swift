@@ -145,7 +145,7 @@ extension TypeKeyLayout {
 				          	// ZZ throwaway: a function its own re-entry hands the label takes it.
 				          	bodies[member].statements.contains {
 				          		if case let .closer(record, _) = $0 {
-				          			record.reentryLabels.contains(label)
+				          			record.reentryLabels[label] != nil
 				          		} else {
 				          			false
 				          		}
