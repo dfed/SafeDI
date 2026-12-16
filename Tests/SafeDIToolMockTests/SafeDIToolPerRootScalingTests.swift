@@ -429,6 +429,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.carryingLabelReadsByNameUp: Unit(of: .world, asserting: .noInteraction),
 		.foldingTwoWaysParameters: Unit(of: .record, asserting: .flatInRoots),
 		.readingLabelsOfBodiesWrappingMates: Unit(of: .record, asserting: .flatInRoots),
+		.readingMatesDeclaredOnChains: Unit(of: .record, asserting: .flatInRoots),
 		.handingMatesOfMatesOn: Unit(of: .record, asserting: .boundedByOutput),
 		.readingParametersOfMatesTriedFirst: Unit(of: .record, asserting: .flatInRoots),
 		.readingParametersReceivedOnlyIfAvailable: Unit(of: .record, asserting: .flatInRoots),

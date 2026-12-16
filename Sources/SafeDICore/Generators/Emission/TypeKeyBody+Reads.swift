@@ -314,6 +314,9 @@ extension TypeKeyLayout {
 			case let .inline(record):
 				record.constructionReads.forEach(addRead)
 			case let .closer(record, target):
+				if record.readsWrapperValueTriedFirstAlone, let label = record.wrapperValueTriedFirst {
+					add(label, readByAliasAt: index, readsValue: true)
+				}
 				if record.targetVariant == nil {
 					record.callSiteReads.forEach(addRead)
 					addReads(of: target)

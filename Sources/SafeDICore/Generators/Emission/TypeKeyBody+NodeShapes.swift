@@ -199,6 +199,7 @@ extension TypeKeyLayout {
 			rebindsLoopMember = record.rebindsLoopMember
 			rebindsRenameAs = record.rebindsRenameAs
 			wrapperValueTriedFirst = record.wrapperValueTriedFirst
+			readsWrapperValueTriedFirstAlone = record.readsWrapperValueTriedFirstAlone
 		}
 
 		let property: Property
@@ -213,6 +214,7 @@ extension TypeKeyLayout {
 		let rebindsLoopMember: Bool
 		let rebindsRenameAs: Property?
 		let wrapperValueTriedFirst: String?
+		let readsWrapperValueTriedFirstAlone: Bool
 	}
 
 	/// What a place written as text records besides its text, its types also by spelling.

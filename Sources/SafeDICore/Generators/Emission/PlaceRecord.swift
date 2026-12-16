@@ -445,6 +445,14 @@ struct ClosingPlaceRecord: Sendable {
 		set { changeFields { $0.wrapperValueTriedFirst = newValue } }
 	}
 
+	/// Whether the body's function takes `wrapperValueTriedFirst` for the place's binding alone: a loop mate that a type
+	/// declares on a chain down to the body, and that the body's own type neither declares nor receives
+	/// (`NodeRecords`' `matesDeclaredOnChains(madeAgainIn:)`). Then the binding is what reads it.
+	var readsWrapperValueTriedFirstAlone: Bool {
+		get { storage.fields.readsWrapperValueTriedFirstAlone }
+		set { changeFields { $0.readsWrapperValueTriedFirstAlone = newValue } }
+	}
+
 	/// The property the place declares: the rename it rebinds, or else `property`.
 	var boundProperty: Property {
 		rebindsRenameAs ?? property
@@ -471,6 +479,7 @@ private struct ClosingPlaceRecordFields: Sendable {
 	var targetVariant: Int?
 	var rebindsRenameAs: Property?
 	var wrapperValueTriedFirst: String?
+	var readsWrapperValueTriedFirstAlone = false
 }
 
 /// The box of a `ClosingPlaceRecord`'s fields, held once however often the record is copied.
