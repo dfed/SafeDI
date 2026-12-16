@@ -449,9 +449,8 @@ struct TypeKeyLayout {
 	var hidesDeclarationsAboveLaterOnes = false
 	/// Whether the layout is a production root's (`DependencyTreeGenerator.laidOutRootCode(of:body:cycleVariants:)`) or a
 	/// seam's own tree's (`DependencyTreeGenerator.laidOutSeamRootCode(of:seamRoot:nodeRecords:)`), not a mock's or a
-	/// filled call's: it decides the two deliberate gaps of a mock's layout, how a rename of a class's own parameter is
-	/// typed (`computeParameterTypes()`) and whether a required read of an optional wrapper's instance is refused
-	/// (`spelledArgumentValues`).
+	/// filled call's: it decides the deliberate gap of a mock's layout, how a rename of a class's own parameter is typed
+	/// (`computeParameterTypes()`).
 	var readsInstancesThroughTakenWrappers = false
 	/// The parameters of the function the root's body is written in that a value path of the root's body may name as a
 	/// passed argument.
