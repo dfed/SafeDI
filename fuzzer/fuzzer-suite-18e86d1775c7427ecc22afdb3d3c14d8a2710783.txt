@@ -1,0 +1,13 @@
+fuzzer suite on 18e86d1775c7427ecc22afdb3d3c14d8a2710783: not run (the test build failed)
+Building for production...
+[Computing dependencies]
+[1 / 6]
+[2 / 10] SafeDICore
+[3 / 11] SafeDICore
+[12 / 22] SafeDIToolFuzzerTests-product
+[15 / 22] SafeDITests-product
+[17 / 25] SafeDIToolDependencyTreeTests-product
+[19 / 26]
+[21 / 26] SafeDITool-product
+[22 / 27] SafeDIToolTests-product
+[24 / 31] SafeDIToolSeamTests-product
