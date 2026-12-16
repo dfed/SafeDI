@@ -171,6 +171,13 @@ public enum ReservedName: Hashable, Sendable {
 		"\(builderFunctionNamePrefix)\(typeIdentifier)_LoopOverrides".spelledAsJoinedIdentifier
 	}
 
+	/// The name a function of a public mock's loop binds the wrapper that enters it again under, its re-entry, and the one
+	/// each function beneath it takes that re-entry under (`LoopReentryPlan`): after the label of the property the function
+	/// builds and, where the loop builds another type under that label too, that property's type.
+	static func reentryName(ofLabel label: String, typeIdentifier: String?) -> String {
+		"\(builderFunctionNamePrefix)\(label)_reenter\(typeIdentifier.map { "_\($0)" } ?? "")".spelledAsJoinedIdentifier
+	}
+
 	/// The name of the closure a function of a seam's builder loop takes in place of the payload bound under
 	/// `bindingName` where only some calls of the function bind the payload that payload is made from: each call makes it
 	/// from what it holds (`NodeRecords.SeamPayloadMaker`).
