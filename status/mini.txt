@@ -1,1 +1,1 @@
-running 1: 1 parts, 0 macbuilds, 0 values; fuzzer suite d92e91d1f21e; shared build d92e91d1f21efe5913028cc9ac32e184a5bd903f-release; load 3/4/8 on 18 cores
+running 2: 2 parts, 0 macbuilds, 0 values; fuzzer suite d92e91d1f21e; load 15/6/9 on 18 cores
