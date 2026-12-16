@@ -31,8 +31,9 @@ import Testing
 /// `Reader` is called with the wrapper, with a value, and with `nil`; and now and then `Reader` also builds `OtherOpener`,
 /// which declares `leaf` as the other lazy wrapper, so that calls hold both wrapper kinds. Every edge between the types is
 /// one of the seven wrappers (`Wrapper`, the template's): by value, the two instantiators, the two erased ones and the two
-/// lazy wrappers, `Sendable` ones only in a graph whose types are all `Sendable` (`isSendable`), with every cycle closed
-/// by an instantiator: the tool rejects a cycle of values and lazy wrappers ("A lazily instantiated dependency is created
+/// lazy wrappers, `Sendable` ones in a graph whose types are all `Sendable` (`isSendable`) and, now and then, `Sendable`
+/// instantiators between types that are not `Sendable`, whose `@Sendable` closures a loop's lazy wrapper must not be
+/// captured in. Every cycle is closed by an instantiator: the tool rejects a cycle of values and lazy wrappers ("A lazily instantiated dependency is created
 /// once, so it cannot break a dependency cycle"). Each type declares its properties in the drawn order or in reverse; `Leaf` lives in
 /// the feature module, or the cycle with it, or both in the app module (`Placement`); a `Hub` of the feature module is
 /// now and then a seam (`hubIsSeam`), whose `Reader` now and then holds `Opener`, declared in the app module, as a hole
@@ -64,6 +65,7 @@ import Testing
 /// - Required, optional and only if available, on the owner: `Root`'s and `Provider`'s `leaf` are drawn by value and only
 ///   if available. The wrapper only if available is a macro error ("`onlyIfAvailable: true` is not supported on an
 ///   @Instantiated `LazilyInstantiated`", `InjectableError.onlyIfAvailableInstantiatedWrapper`), which no tool run sees.
+///   An owner's `@Instantiated` optional `leaf` without only if available is a macro error too (`test-design.md`).
 /// - A type reached under two parents: drawn (`Reader` beneath `Hub` and beneath `Provider`; `Hub` beneath `Root`, twice,
 ///   and beneath each opener).
 /// - The type's own property versus the tree's: `Reader` only receives `leaf`. A `Reader` that declares its own `leaf`
@@ -144,7 +146,7 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 	struct Draw: Equatable {
 		let seed: UInt64
 		/// Whether `Hub`, `Reader`, `Opener` and `Provider` are `Sendable`, so that each edge between them is by value or
-		/// `Sendable`.
+		/// `Sendable`. In a graph where they are not, some instantiators may still be `Sendable` ones.
 		let isSendable: Bool
 		/// How `Opener` declares `leaf`: `.lazy` or `.sendableLazy`. `OtherOpener` declares the other.
 		let leafWrapper: Wrapper
@@ -200,10 +202,25 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 		}
 
 		/// Whether an opener that builds `Hub` by value reads its instance in that step: `Hub` builds `Reader` by value, which
-		/// receives the instance. Nothing else reads it there, by the Manual's first read, also where calls hold both wrapper
-		/// kinds (`cycle-generation.md` takes the instance at such a call, which the draw's known issues list).
+		/// receives the instance, or `Hub` takes the instance because a `@Sendable` closure would capture what it takes
+		/// (`hubTakesInstanceForSendableCapture`). Nothing else reads it there, by the Manual's first read, also where calls
+		/// hold both wrapper kinds (`cycle-generation.md` takes the instance at such a call, which the draw's known issues
+		/// list).
 		var openerReadsInstanceBuildingHub: Bool {
-			hubReaderWrapper == .value
+			hubReaderWrapper == .value || hubTakesInstanceForSendableCapture
+		}
+
+		/// Whether `Hub` builds `Reader` through a `Sendable` instantiator while `Opener` holds `leaf` in a plain
+		/// `LazilyInstantiated`: the `@Sendable` closure would capture the wrapper `Hub`'s function takes, so `Hub` takes the
+		/// instance and the opener's call creates it where it builds `Hub`, as release 2.4.5 does (Swift 6.2: "capture of
+		/// non-Sendable type 'LazilyInstantiated<…>' in a '@Sendable' closure").
+		var hubTakesInstanceForSendableCapture: Bool {
+			leafWrapper == .lazy && !holdsBothWrapperKinds && [.sendableInstantiator, .sendableErasedInstantiator].contains(hubReaderWrapper)
+		}
+
+		/// Whether the last roll drew a `Sendable` instantiator between types that are not `Sendable`.
+		var drawsSendableInstantiatorBetweenTypesThatAreNotSendable: Bool {
+			!isSendable && edges.contains { [.sendableInstantiator, .sendableErasedInstantiator].contains($0.wrapper) }
 		}
 
 		/// Whether this is the shape of the fix: an only-if-available receive whose cycle function is called with the
@@ -291,6 +308,24 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 			cycle in cycle.allSatisfy { [.value, .lazy, .sendableLazy].contains(cycleWrappers[$0]) }
 		}
 		let reversedTypes = ["Root", "Hub", "Provider", "Reader", "Opener", "OtherOpener"].filter { _ in random.percentChance(50) }
+		let generatesMock = random.percentChance(50)
+		let integration: MultiModuleIntegration = random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin
+		// Drawn after every roll above, so a graph it leaves alone is drawn as before: in a graph whose types are not
+		// `Sendable`, some of the instantiators between the types are `Sendable` ones, whose `@Sendable` closures may
+		// capture neither `Opener`'s plain `LazilyInstantiated` nor a parameter that holds it.
+		if !isSendable, random.percentChance(35) {
+			// `OtherOpener`'s edges (5 and 6) keep their wrappers, so its plain instantiators are still drawn.
+			for index in 0..<5 where random.percentChance(60) {
+				switch cycleWrappers[index] {
+				case .instantiator:
+					cycleWrappers[index] = .sendableInstantiator
+				case .erasedInstantiator:
+					cycleWrappers[index] = .sendableErasedInstantiator
+				case .value, .lazy, .sendableLazy, .sendableInstantiator, .sendableErasedInstantiator:
+					break
+				}
+			}
+		}
 		return Draw(
 			seed: seed,
 			isSendable: isSendable,
@@ -312,8 +347,8 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 			placement: placement,
 			hubIsSeam: hubIsSeam,
 			openerFillsAHole: openerFillsAHole,
-			generatesMock: random.percentChance(50),
-			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+			generatesMock: generatesMock,
+			integration: integration,
 		)
 	}
 

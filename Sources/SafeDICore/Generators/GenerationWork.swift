@@ -163,12 +163,15 @@ public struct GenerationWork: Sendable {
 		/// read resolving otherwise (`TypeKeyBody.statements(ofRootBody:…)`'s `nestsLoopMembersWhereReadsResolveOtherwise`):
 		/// once per layout that retries, whatever the number of loops in the body.
 		case layingOutRootBodyNested
-		/// Gathering the labels a rename or a text place of any class reads (`TypeKeyLayout.computeParameterTypes()`'s
-		/// `labelsReadAsText`), once per production root's or seam's own layout where a call holds a lazy wrapper: each
-		/// class, and each label either of its sets holds. The set is the layout's, made once before the passes that type the
-		/// variants' parameters, never once per pass or per label; a mock's or a filled call's layout makes none. It grows
-		/// with the roots, which "Listed growth debt" in `generator-design.md` lists.
-		case collectingLabelsReadAsText
+		/// Finding the parameters a `@Sendable` call captures (`TypeKeyLayout.computeParameterTypes()`'s
+		/// `capturedBySendableCall`), in the visit of each call site for each label its callee takes that finds the lazy
+		/// wrappers calls hold: one per visit. The visits run in every layout, and are recorded only in a layout where a call
+		/// holds a lazy wrapper, the only layout where a capture can change a type. The visits that only check whether a
+		/// `@Sendable` call captures a `LazilyInstantiated` declared above its callee are counted in the same total, so in a
+		/// layout where no call holds a wrapper they run uncounted; they grow alike there. It adds no walk: the
+		/// visits are the ones finding the wrappers makes, so it grows with the layout's call sites and the labels each
+		/// callee takes.
+		case findingSendableCaptures
 		/// Finding the lazy wrapper a class's calls hold for a variant's parameter (`TypeKeyLayout.wrapperPassed`), asked
 		/// once per variant parameter in each pass that types the layout's parameters, and only where a call of the layout
 		/// holds a lazy wrapper of the label: each call of the class that passes more than `nil`. An optional value is asked
@@ -309,6 +312,10 @@ public struct GenerationWork: Sendable {
 		/// (`NodeRecords.publicMockActorExtractionLocals(startedBy:in:slots:)`): each node beneath the starting node the walk
 		/// visits, once per extraction it is asked for.
 		case findingPublicMockActorExtractionLocals
+		/// Listing the locals of a public mock's extraction a node's record reads where a body outside that extraction places
+		/// it (`NodeRecords.publicMockExtractionLocalsOfAnotherBody(forPlaceOf:record:builtBy:in:)`): each node beneath the
+		/// placed node the walk visits, once per such place, each writing its locals' bindings in that body.
+		case findingPublicMockExtractionLocalsOfAnotherBody
 		/// Promoting a mock root's received dependencies and checking its promoted scope
 		/// (`DependencyTreeGenerator.promoteMockRootScope`): each scope each walk of the mock root's tree visits there (the
 		/// order of the promoted children, the forwarded-property check, the hand-written mocks' parameters and

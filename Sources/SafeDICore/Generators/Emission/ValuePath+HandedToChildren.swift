@@ -191,3 +191,64 @@ extension ValuePath {
 		return .members(members, of: resolved)
 	}
 }
+
+extension ValuePath {
+	/// The path with a read of each local `values` names reading that local's value instead: a record resolved for a body
+	/// that binds the locals, written in another body that holds their values otherwise
+	/// (`NodeRecords.publicMockExtractionLocalsOfAnotherBody(forPlaceOf:record:builtBy:in:)`).
+	func readingLocals(_ values: [String: ValuePath]) -> ValuePath {
+		switch self {
+		case let .read(read):
+			values[read.label] ?? self
+		// A local of an extraction is read whole. A read beneath any other path keeps its local, which no statement of
+		// this body binds, so the layout refuses the mock (TypeKeyBody+ValuePaths.swift `spelledValue`) rather than
+		// spell a wrong value.
+		case .memberRead,
+		     .rootDeclaration,
+		     .passedArgument,
+		     .call,
+		     .implicitMemberCall,
+		     .emptyInitialization,
+		     .spliced:
+			self
+		}
+	}
+}
+
+extension AliasPlaceRecord {
+	/// The record with each read of a local `values` names reading that local's value in the call it writes where its
+	/// place is (`ValuePath.readingLocals(_:)`).
+	func readingLocals(_ values: [String: ValuePath]) -> AliasPlaceRecord {
+		guard let call else { return self }
+		var record = self
+		record.call = InPlaceCall(
+			record: call.record.readingLocals(values),
+			statementsBeforeLeadingStatement: call.statementsBeforeLeadingStatement,
+			statementsAfterLeadingStatement: call.statementsAfterLeadingStatement,
+		)
+		return record
+	}
+}
+
+extension BuiltPlaceRecord {
+	/// The record with each read of a local `values` names reading that local's value in every value it holds
+	/// (`ValuePath.readingLocals(_:)`).
+	func readingLocals(_ values: [String: ValuePath]) -> BuiltPlaceRecord {
+		guard let sharingFields else { return self }
+		var record = self
+		record.sharingFields = PlaceSharingFields(
+			passedArguments: sharingFields.passedArguments.map { PassedArgument(parameterName: $0.parameterName, type: $0.type, value: $0.value.readingLocals(values), staysOutsideSendableFunctions: $0.staysOutsideSendableFunctions) },
+			constructionValue: sharingFields.constructionValue.map { ConstructionValue(value: $0.value.readingLocals(values), resultWrapper: $0.resultWrapper) },
+			alternatives: sharingFields.alternatives.map { alternative in
+				var replaced = ConstructionAlternative(closure: alternative.closure.readingLocals(values), bindingName: alternative.bindingName, requiresAbsent: alternative.requiresAbsent.map { $0.readingLocals(values) }, use: alternative.use, resultWrapper: alternative.resultWrapper)
+				replaced.positionsCalledWithArgumentAsRead = alternative.positionsCalledWithArgumentAsRead
+				replaced.argumentsMadeOfOtherArguments = alternative.argumentsMadeOfOtherArguments
+				replaced.answersBeforeBody = alternative.answersBeforeBody
+				return replaced
+			},
+			argumentValues: sharingFields.argumentValues.mapValues { $0.readingLocals(values) },
+			functionReturnType: sharingFields.functionReturnType,
+		)
+		return record
+	}
+}
