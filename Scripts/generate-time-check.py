@@ -238,6 +238,10 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
   MH-public-mock-hole-at-every-screen
                                the same, with every screen also instantiating `any Tracker`, which only `LiveTracker`
                                in `App` fulfills, so every screen is a place of the mock's builder.
+  DP-public-mock-over-dense-loop
+                               one module: a public mock over a loop of types that each instantiate an `Engine` nothing
+                               fulfills and hold an `Instantiator` of every other type of the loop.
+  RP-public-mock-over-ring     the same, where each type holds an `Instantiator` of the next two of a ring.
   Q-seam-own-module-paths      module `Feature`: layers of four screens, each receiving `service` and holding
                                `Instantiator`s of three screens of the next layer, every screen of the first layer a
                                seam, and no hole; module `App`: the root, which instantiates the first seam.
@@ -899,6 +903,19 @@ def shape_k(layers, width=4):
             properties = [("@Instantiated", f"screen{child}Builder", f"Instantiator<Screen{child}>") for child in children]
             source += declaration("@Instantiable(generateMock: true)", f"Screen{layer}x{position}", properties)
     return [("Feature", [], source)]
+
+
+def shape_public_mock_over_loop(members, links=None):
+    """One module: a public mock of the first of `members` types, each of which instantiates an `Engine` no type fulfills,
+    so each is a place of the mock's builder, and holds an `Instantiator` of the next `links` of them, or of every other
+    one: a loop whose routes grow by a factor with each type, where the mock's builder has one level per type."""
+    module = "import SafeDI\n\npublic final class Engine {\n    public init() {}\n}\n\n"
+    for index in range(members):
+        targets = [(index + offset) % members for offset in range(1, members if links is None else links + 1)]
+        properties = [("@Instantiated", "engine", "Engine")]
+        properties += [("@Instantiated", f"member{target}Builder", f"Instantiator<Member{target}>") for target in targets]
+        module += declaration("@Instantiable(generateMock: .public)" if index == 0 else "@Instantiable", f"Member{index}", properties)
+    return [("App", [], module)]
 
 
 def shape_public_mock_layers(layers, hole, width=4):
@@ -1800,6 +1817,16 @@ GROWTH_ROWS = {
     "K-mock-at-every-screen": (lambda layers: shape_k(layers), 6, {"time": 6.5, "code": 10.5}),
     "M-public-mock-layers": (lambda layers: shape_public_mock_layers(layers, hole=False), 6, {"time": 5.0, "code": 9.0}),
     "MH-public-mock-hole-at-every-screen": (lambda layers: shape_public_mock_layers(layers, hole=True), 6, {"time": 12.5, "memory": 5.5, "size": 12.5, "code": 9.0}),
+    # A public mock's builder holds a place for each route through a loop, in memory and in its `.safedi` file, so these two
+    # grow by a factor with each type of the loop. DP 0.054 s and 0.424 s (7.83), 43.2 MB and 71.3 MB (1.65), 12,939 and
+    # 556,491 bytes of `.safedi` (43.01), 35,671 and 71,936 bytes of code (2.02, which is each type's builders of every
+    # other), 0.291 and 3.341 billion instructions (11.47); RP 0.077 s and 0.363 s (4.73), 45.4 MB and 71.6 MB (1.58),
+    # 51,564 and 510,273 bytes of `.safedi` (9.90), 51,082 and 73,582 bytes of code (1.44), 0.518 and 2.934 billion
+    # instructions (5.67). A tool that solves the loop's parameters twice for each mock root, also where no type of the loop
+    # receives a label, grows 12.66 and 6.24 times in time, 20.10 and 8.21 in instructions. A public mock that
+    # keeps one hole per case removes these limits.
+    "DP-public-mock-over-dense-loop": (lambda members: shape_public_mock_over_loop(members), (4, 6), {"time": 10.5, "size": 47.0, "code": 2.3, "instructions": 12.5}),
+    "RP-public-mock-over-ring": (lambda members: shape_public_mock_over_loop(members, links=2), (8, 12), {"time": 6.0, "size": 11.0, "instructions": 6.2}),
     "Q-seam-own-module-paths": (lambda layers: shape_q(layers), 9, {}),
     # These two start at few layers because more take minutes today. Once a row's growth is removed, give it more
     # layers with its limits' removal: from two layers to four, work that grows with the graph doubles.

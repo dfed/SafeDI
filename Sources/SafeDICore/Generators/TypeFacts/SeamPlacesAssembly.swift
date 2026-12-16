@@ -56,7 +56,11 @@ extension SeamPlacesDrafts {
 	/// - Parameter declaresRootForwardedProperties: Whether the root's level declares what its type forwards, as a mock root's
 	///   scope binds it, rather than reading it from the seam's `parameters`.
 	func assembledLevels(parameters: [SeamSignature.Parameter], access: SeamPlacesFieldAccess? = nil, solvesCycleFunctionParameters: Bool, declaresRootForwardedProperties: Bool = false) -> SeamPlacesLevelAssembly {
-		let cycleParameters = SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: solvesCycleFunctionParameters)
+		assembledLevels(parameters: parameters, access: access, cycleParameters: SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: solvesCycleFunctionParameters), declaresRootForwardedProperties: declaresRootForwardedProperties)
+	}
+
+	/// The same, with the cycle parameters of the drafts' world the caller solved.
+	func assembledLevels(parameters: [SeamSignature.Parameter], access: SeamPlacesFieldAccess?, cycleParameters: SeamPlacesCycleParameters, declaresRootForwardedProperties: Bool = false) -> SeamPlacesLevelAssembly {
 		let drafter = SeamPlacesDeclarationDrafter(drafts: self, parameters: parameters, access: access, cycleParameters: cycleParameters.solved)
 		let rootVariant = drafter.rootVariant
 		let closesOn = Dictionary(closedOnEntries().map { ($0.level, $0.entry) }, uniquingKeysWith: { first, _ in first })

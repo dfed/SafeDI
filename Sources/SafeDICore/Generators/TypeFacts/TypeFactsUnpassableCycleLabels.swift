@@ -52,7 +52,8 @@ struct TypeFactsCycleFunctionParameters {
 	}
 
 	/// Every place of a declaration on a cycle, in the order a walk from the root first meets each, with its function's
-	/// parameters.
+	/// parameters; empty for a world where no function a cycle closes on can take one
+	/// (`TypeFactsGraph.passesLabelReceivedInCycle(declaredLabels:ownReceives:cycleGroups:)`).
 	let places: [(place: Place, parameters: [Parameter])]
 	/// The labels no one parameter can pass, each at a place of its function, in the order a walk from the root first
 	/// meets the places, then in label order.
@@ -83,7 +84,46 @@ struct TypeFactsCycleFunctionParameters {
 	/// For each declaration of a group, the cycle identities of the declarations a call beneath it can build
 	/// (`TypeFactsGraph.closableCycles(cycleGroups:)`): a member of its group above it that none of them shares is closed on
 	/// by no call beneath it, so it is no part of a place.
-	let closableCycles: [Set<CycleID>]
+	let closableCycles: ClosableCycles
+
+	/// Each declaration's closable cycle identities as bits, one bit for each identity some declaration can close on, so
+	/// that joining two declarations' identities copies a few words.
+	struct ClosableCycles {
+		/// The closable identities of every declaration, none of any at first.
+		init(declarationCount: Int, cycles: Set<CycleID>) {
+			let ordered = cycles.sorted()
+			bitByCycle = Dictionary(uniqueKeysWithValues: ordered.enumerated().map { ($0.element, $0.offset) })
+			wordCount = (ordered.count + 63) / 64
+			words = [UInt64](repeating: 0, count: declarationCount * wordCount)
+		}
+
+		/// No identities, of no declaration.
+		init() {
+			self.init(declarationCount: 0, cycles: [])
+		}
+
+		mutating func insert(_ cycle: CycleID, of declaration: Int32) {
+			guard let bit = bitByCycle[cycle] else { return }
+			words[Int(declaration) * wordCount + bit / 64] |= 1 << UInt64(bit % 64)
+		}
+
+		func contains(_ cycle: CycleID, of declaration: Int32) -> Bool {
+			guard let bit = bitByCycle[cycle] else { return false }
+			return words[Int(declaration) * wordCount + bit / 64] & (1 << UInt64(bit % 64)) != 0
+		}
+
+		/// Whether any of `declarations` can close on `cycle`.
+		func contains(_ cycle: CycleID, ofAny declarations: [Int32]) -> Bool {
+			guard let bit = bitByCycle[cycle] else { return false }
+			let mask: UInt64 = 1 << UInt64(bit % 64)
+			return declarations.contains { words[Int($0) * wordCount + bit / 64] & mask != 0 }
+		}
+
+		private let bitByCycle: [CycleID: Int]
+		private let wordCount: Int
+		/// `wordCount` words per declaration.
+		private var words: [UInt64]
+	}
 }
 
 extension TypeFactsGraph {
@@ -235,6 +275,10 @@ extension TypeFactsGraph {
 		}
 		let cycleGroups = cycleFacts.cycleGroups
 		let closableCycles = closableCycles(cycleGroups: cycleGroups)
+		// Where none can take a parameter no place is kept apart: the places are one per route into the groups.
+		guard passesLabelReceivedInCycle(declaredLabels: declaredLabels, ownReceives: ownReceives, cycleGroups: cycleGroups) else {
+			return TypeFactsCycleFunctionParameters(places: [], unpassableLabels: [], closingCallsByPlace: [:], cycleGroups: cycleGroups, closableCycles: closableCycles)
+		}
 		func componentMembers(of declaration: Int32, in path: [Int32]) -> [Int32] {
 			self.componentMembers(of: declaration, in: path, cycleGroups: cycleGroups, closableCycles: closableCycles)
 		}
@@ -254,7 +298,7 @@ extension TypeFactsGraph {
 			guard visitedPlaces.insert(place).inserted else { return }
 			// A declaration no call beneath it can build again has no function a cycle closes on: its body hands nothing to
 			// one above it that the body of that one's own place does not walk.
-			if cycleGroups[Int(declaration)] >= 0, closableCycles[Int(declaration)].contains(cycle(of: declaration)) {
+			if cycleGroups[Int(declaration)] >= 0, closableCycles.contains(cycle(of: declaration), of: declaration) {
 				places.append(place)
 			}
 			visitFrames.append((declaration, edges(from: declaration)))
@@ -473,14 +517,48 @@ extension TypeFactsGraph {
 		)
 	}
 
+	/// Whether some function a cycle closes on could take a parameter: a declaration beneath a group's receives a label
+	/// that a declaration between a group's function and a call that closes on it can declare. Every body a cycle closes on,
+	/// and every way down to a closing call, starts at a declaration of a group, and each way ends at one, so where no label
+	/// is both, every place's function takes none, whatever the routes. One walk down the edges and one up them: linear in
+	/// the world's declarations and their dependencies.
+	private func passesLabelReceivedInCycle(declaredLabels: [[String: CycleParameter.Redeclaration]], ownReceives: [[(property: Property, isRequired: Bool)]], cycleGroups: [Int32]) -> Bool {
+		let members = (0..<Int32(declarationCount)).filter { cycleGroups[Int($0)] >= 0 }
+		func reached(along edges: (Int32) -> some Sequence<Int32>) -> Set<Int32> {
+			var reached = Set(members)
+			var declarationsToVisit = members
+			while let declaration = declarationsToVisit.popLast() {
+				for next in edges(declaration) where reached.insert(next).inserted {
+					declarationsToVisit.append(next)
+				}
+			}
+			return reached
+		}
+		var callers = [[Int32]](repeating: [], count: declarationCount)
+		for declaration in 0..<Int32(declarationCount) {
+			for child in edges(from: declaration) {
+				callers[Int(child)].append(declaration)
+			}
+		}
+		let beneath = reached { edges(from: $0) }
+		let above = reached { callers[Int($0)] }
+		GenerationWork.record(beneath.count + above.count, by: .findingLabelsReceivedInCycles)
+		var labelsReceived = Set<String>()
+		for declaration in beneath {
+			labelsReceived.formUnion(ownReceives[Int(declaration)].map(\.property.label))
+		}
+		return beneath.contains { above.contains($0) && declaredLabels[Int($0)].keys.contains(where: labelsReceived.contains) }
+	}
+
 	/// For each declaration of a group, the cycle identities of the declarations a call beneath it can build, and empty for
 	/// every other declaration. A walk beneath a declaration stops at each call that builds again one of the declarations
 	/// that dominate it, which are above it on every path, so a search that stops there reaches every call a walk beneath
 	/// it on any path reaches. One search per group member, each within what that member reaches: it grows with a group's
 	/// members times the edges beneath them, never with the paths to them.
-	private func closableCycles(cycleGroups: [Int32]) -> [Set<CycleID>] {
+	private func closableCycles(cycleGroups: [Int32]) -> TypeFactsCycleFunctionParameters.ClosableCycles {
 		let dominators = Self.immediateDominators(of: graph, followsEdge: { _ in true })
-		var closableCycles = [Set<CycleID>](repeating: [], count: declarationCount)
+		let cyclesOfGroups = Set((0..<declarationCount).filter { cycleGroups[$0] >= 0 }.map { cycle(of: Int32($0)) })
+		var closableCycles = TypeFactsCycleFunctionParameters.ClosableCycles(declarationCount: declarationCount, cycles: cyclesOfGroups)
 		for declaration in 0..<declarationCount where cycleGroups[declaration] >= 0 {
 			var dominatingCycles = Set<CycleID>()
 			var dominator = declaration
@@ -492,7 +570,7 @@ extension TypeFactsGraph {
 			var declarationsToVisit = [Int32(declaration)]
 			while let node = declarationsToVisit.popLast() {
 				for child in edges(from: node) {
-					closableCycles[declaration].insert(cycle(of: child))
+					closableCycles.insert(cycle(of: child), of: Int32(declaration))
 					if !dominatingCycles.contains(cycle(of: child)), isReached.insert(child).inserted {
 						declarationsToVisit.append(child)
 					}
@@ -514,15 +592,16 @@ extension TypeFactsGraph {
 	/// place of such a member keeps, since a call that closes on it names that member's place, and a fill, which such a
 	/// call reenters (`reentersFill(_:in:closesOn:)`). Keeping the others would make a place for every path through a
 	/// group. The members are read innermost first, so each kept member adds what its own place keeps above it.
-	func componentMembers(of declaration: Int32, in path: some BidirectionalCollection<Int32>, cycleGroups: [Int32], closableCycles: [Set<CycleID>]) -> [Int32] {
+	func componentMembers(of declaration: Int32, in path: some BidirectionalCollection<Int32>, cycleGroups: [Int32], closableCycles: TypeFactsCycleFunctionParameters.ClosableCycles) -> [Int32] {
 		let group = cycleGroups[Int(declaration)]
 		guard group >= 0 else { return [] }
-		var closable = closableCycles[Int(declaration)]
+		// The declaration, then each kept member whose own closable identities count too.
+		var closing = [declaration]
 		var kept = [Int32]()
 		for member in path.reversed() where cycleGroups[Int(member)] == group {
-			if closable.contains(cycle(of: member)) {
+			if closableCycles.contains(cycle(of: member), ofAny: closing) {
 				kept.append(member)
-				closable.formUnion(closableCycles[Int(member)])
+				closing.append(member)
 			} else if graph.nodes[Int(member)].key.isFill {
 				kept.append(member)
 			}

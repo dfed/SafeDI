@@ -390,7 +390,7 @@ extension TypeFactsGraph {
 		var solvesCycleParameters = false
 		var placesByDeclaration = [DeclarationID: [(place: TypeFactsCycleFunctionParameters.Place, parameters: [TypeFactsVariantCycleParameters.Parameter])]]()
 		var cycleGroups = [Int32]()
-		var closableCycles = [Set<CycleID>]()
+		var closableCycles = TypeFactsCycleFunctionParameters.ClosableCycles()
 		/// The parameters a function takes where a walk enters its cycle, by their index in `declarations`: the same at
 		/// every place of the function, or differing between them.
 		enum EntryParameters {

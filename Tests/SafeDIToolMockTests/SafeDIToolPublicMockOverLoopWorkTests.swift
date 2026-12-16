@@ -1,0 +1,147 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// The work of generating a public mock whose tree holds a dependency loop: `Member0` to `Member<n - 1>`, each of which
+/// holds an `Instantiator` of the next two, so the routes through the ring grow by a factor with each member while its
+/// declarations grow by three. Each member also instantiates an `Engine` no type of the module fulfills, so each is a
+/// place of the mock's builder.
+struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_walksNoCycleFunctionBody_whenNoLoopMemberReceivesLabelLoopDeclares() async throws {
+		// No function the loop closes on can take a parameter, so no place of one is kept apart, however many routes lead to
+		// it. Walked, the places counted one per route.
+		let work = try await work(of: .walkingCycleFunctionBodies, memberCounts: [4, 6, 8], receivesMark: false)
+		#expect(work == [4: 0, 6: 0, 8: 0])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_walksEachCycleFunctionBodyOnce_whenLoopMemberReceivesLabelLoopDeclares() async throws {
+		// Every other member receives `mark`, which the members between declare again, so the loop's functions are solved for
+		// their parameters: once for the mock root. Solved apart for the root's builders and for the places they are read in,
+		// each count doubled. That the count follows the routes is known growth, which one hole per case of a public mock removes.
+		let work = try await work(of: .walkingCycleFunctionBodies, memberCounts: [4, 6, 8], receivesMark: true)
+		#expect(work == [4: 116, 6: 419, 8: 1352])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_shapesBuildersOnce_whenNoParameterHasBuildersLabel() async throws {
+		// The names the builders are claimed apart from are taken once each time the builders are shaped.
+		let work = try await work(of: .namingSeamBuilders, memberCounts: [4], receivesMark: false)
+		#expect(work == [4: 21])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_findsLabelsReceivedInLoopsInLineWithTypesAndMockRoots_whenLoopsGrow() async throws {
+		// Each declaration of a mock root's loop is met once beneath the loop and once above it, whatever the routes.
+		var workByRootCount = [Int: [Int: Int]]()
+		for rootCount in [1, 2, 4] {
+			workByRootCount[rootCount] = try await work(of: .findingLabelsReceivedInCycles, memberCounts: [4, 6, 8], receivesMark: true, rootCount: rootCount)
+		}
+		#expect(workByRootCount == [1: [4: 14, 6: 20, 8: 26], 2: [4: 28, 6: 40, 8: 52], 4: [4: 56, 6: 80, 8: 104]])
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// The elements counted of `step` in a run over `rootCount` rings of each of `memberCounts` members.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func work(of step: GenerationWork.Step, memberCounts: [Int], receivesMark: Bool, rootCount: Int = 1) async throws -> [Int: Int] {
+		var work = [Int: Int]()
+		for memberCount in memberCounts {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: [Self.sharedDeclarations] + (0..<rootCount).map { Self.ring($0, memberCount: memberCount, receivesMark: receivesMark) },
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					// Only the counted work is checked.
+					skipCompileVerification: true,
+				)
+			}
+			work[memberCount] = workTotals.recorded.filter { $0.step == step }.map(\.elementCount).reduce(0, +)
+		}
+		return work
+	}
+
+	private static let sharedDeclarations = """
+	public final class Engine {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Mark: Instantiable {
+	    public init() {}
+	}
+	"""
+
+	/// The ring numbered `ring`, of `memberCount` members, the first with a public mock. With `receivesMark`, each also
+	/// holds `mark`, which the first and every odd member instantiates and the others receive.
+	private static func ring(_ ring: Int, memberCount: Int, receivesMark: Bool) -> String {
+		var source = ""
+		for index in 0..<memberCount {
+			var properties = [(attribute: "@Instantiated", label: "engine", type: "Engine")]
+			if receivesMark {
+				properties.append((attribute: index == 0 || index % 2 == 1 ? "@Instantiated" : "@Received", label: "mark", type: "Mark"))
+			}
+			for offset in 1...2 {
+				let next = (index + offset) % memberCount
+				properties.append((attribute: "@Instantiated", label: "member\(next)Builder", type: "Instantiator<Ring\(ring)Member\(next)>"))
+			}
+			source += """
+			@Instantiable\(index == 0 ? "(generateMock: .public)" : "")
+			public final class Ring\(ring)Member\(index): Instantiable {
+			    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+			\(properties.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))
+			    }
+
+			\(properties.map { "    \($0.attribute) let \($0.label): \($0.type)" }.joined(separator: "\n"))
+			}
+
+
+			"""
+		}
+		return source
+	}
+}

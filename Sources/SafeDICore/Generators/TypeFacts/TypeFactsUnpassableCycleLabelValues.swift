@@ -61,7 +61,7 @@ extension TypeFactsGraph {
 		at place: CyclePlace,
 		parameterLabels: [CyclePlace: Set<String>],
 		cycleGroups: [Int32],
-		closableCycles: [Set<CycleID>],
+		closableCycles: TypeFactsCycleFunctionParameters.ClosableCycles,
 		walking: Set<CyclePlace>,
 	) -> CycleParameter.Receiver? {
 		let walking = walking.union([place])
