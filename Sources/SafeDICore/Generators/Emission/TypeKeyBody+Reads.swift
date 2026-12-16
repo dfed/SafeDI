@@ -106,7 +106,7 @@ extension TypeKeyLayout {
 	/// which is on no cycle, so every call of the variant sees that one declaration. Its function captures such a statement
 	/// where it is declared after it (`variantsCaptureTheRootStatementsTheyRead`).
 	func variantsReadOnlyTheirCycleParameters() -> Bool {
-		if ProcessInfo.processInfo.environment["ZZ_RE"] != nil {
+		if ZZFlags.debug {
 			for variant in variantBodies {
 				for (label, value) in escapingReads[variant] where {
 					if case let .statement(b, _) = value {

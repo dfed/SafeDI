@@ -2543,7 +2543,7 @@ struct NodeRecords: Sendable {
 				}
 				return blocked
 			}
-			if ProcessInfo.processInfo.environment["ZZ_RE"] != nil { FileHandle.standardError.write("ZZK kinds=\(reentryKinds.map(\.label)) reads=\(kindReads) blocked=\(blockedKindsByVariant.map { $0.first ?? 0 })\n".data(using: .utf8)!) }
+			if ZZFlags.debug { FileHandle.standardError.write("ZZK kinds=\(reentryKinds.map(\.label)) reads=\(kindReads) blocked=\(blockedKindsByVariant.map { $0.first ?? 0 })\n".data(using: .utf8)!) }
 			var callersOf = [[VariantID]](repeating: [], count: world.variantCount)
 			var calleesOf = [[VariantID]](repeating: [], count: world.variantCount)
 			for body in 0..<Int32(world.variantCount) {
@@ -2624,10 +2624,10 @@ struct NodeRecords: Sendable {
 		// parameter of the function, which each call passes its own nearest binding of, as an edge's payload is.
 		var memberCallNamesBoundByVariant = [Set<String>](repeating: [], count: usesReentries ? world.variantCount : 0)
 		var memberCallParentReadsByVariant = [[TypeFactsParameter]](repeating: [], count: usesReentries ? world.variantCount : 0)
-		if usesReentries, let seamHoles {
+		if usesReentries, ZZFlags.send, let seamHoles {
 			for variant in 0..<Int32(world.variantCount) where cycleVariantIndex[Int(variant)] != nil && memberCallFactsByVariant[variant] == nil {
 				let declaration = world.declaration(of: variant)
-				if ProcessInfo.processInfo.environment["ZZ_RE"] != nil { do { let m = try Self.memberCallPlaces(of: declaration, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties); FileHandle.standardError.write("ZZE \(variant) places=\(m.places.count) each=\(m.readsLevelsWrittenByEachParent) routes=\(enteredSlots?.routeParametersByDeclaration[declaration]?.count ?? -1)\n".data(using: .utf8)!) } catch { FileHandle.standardError.write("ZZE \(variant) threw \(error)\n".data(using: .utf8)!) } }
+				if ZZFlags.debug { do { let m = try Self.memberCallPlaces(of: declaration, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties); FileHandle.standardError.write("ZZE \(variant) places=\(m.places.count) each=\(m.readsLevelsWrittenByEachParent) routes=\(enteredSlots?.routeParametersByDeclaration[declaration]?.count ?? -1)\n".data(using: .utf8)!) } catch { FileHandle.standardError.write("ZZE \(variant) threw \(error)\n".data(using: .utf8)!) } }
 				let places: [GeneratedCode] = if !Self.isOneSendableFunctionOfEveryPath(declaration, in: world), let made = try? Self.memberCallPlaces(of: declaration, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties) {
 					made.places
 				} else {
@@ -2639,8 +2639,8 @@ struct NodeRecords: Sendable {
 					}
 				}
 			}
-			if ProcessInfo.processInfo.environment["ZZ_RE"] != nil {
-			if ProcessInfo.processInfo.environment["ZZ_RE"] != nil { for v in 0..<Int32(world.variantCount) { let d = world.declaration(of: v); FileHandle.standardError.write("ZZI \(v) \(world.property(of: d)?.label ?? "root") cyc=\(cycleVariantIndex[Int(v)] != nil) oneSendable=\(Self.isOneSendableFunctionOfEveryPath(d, in: world)) parents=\(world.parents(of: d).count) onCycle=\(world.isOnCycle(d))\n".data(using: .utf8)!) } }
+			if ZZFlags.debug {
+			if ZZFlags.debug { for v in 0..<Int32(world.variantCount) { let d = world.declaration(of: v); FileHandle.standardError.write("ZZI \(v) \(world.property(of: d)?.label ?? "root") cyc=\(cycleVariantIndex[Int(v)] != nil) oneSendable=\(Self.isOneSendableFunctionOfEveryPath(d, in: world)) parents=\(world.parents(of: d).count) onCycle=\(world.isOnCycle(d))\n".data(using: .utf8)!) } }
 				for (v, f) in memberCallFactsByVariant.sorted(by: { $0.key < $1.key }) {
 					FileHandle.standardError.write("ZZF \(v) \(f.map { "\($0.bound.label)<-\($0.reads)" })\n".data(using: .utf8)!)
 				}
@@ -2721,7 +2721,7 @@ struct NodeRecords: Sendable {
 						}
 					}
 				}
-				for variant in 0..<world.variantCount where usesReentries && ProcessInfo.processInfo.environment["ZZ_NOSEND"] == nil {
+				for variant in 0..<world.variantCount where usesReentries && ZZFlags.send {
 					for parameter in memberCallParentReadsByVariant[variant] where !edgeBindingParametersByVariant[variant].contains(where: { $0.property.label == parameter.property.label }) {
 						edgeBindingParametersByVariant[variant].append(parameter)
 					}
@@ -3027,7 +3027,7 @@ struct NodeRecords: Sendable {
 			if usesReentries {
 				parameters.append(contentsOf: reentriesTakenByVariant[Int(variant)].map { reentryParameter(of: $0, of: variant) })
 			}
-			if ProcessInfo.processInfo.environment["ZZ_RE"] != nil {
+			if ZZFlags.debug {
 				FileHandle.standardError.write("ZZ params \(variant) \(parameters.map(\.property.label))\n".data(using: .utf8)!)
 			}
 			return parameters
@@ -3657,6 +3657,11 @@ struct NodeRecords: Sendable {
 		// between takes. A label the root's body declares, or the walk declares nowhere above the call, is left to the
 		// layout, which finds what the root's own declarations around the walk hold of it, as a seam's world holds its fill's
 		// parameters: a place several bodies share records the label as its first call saw it, which another call need not.
+		// ZZ throwaway: a body that holds no re-entry of a kind (one blocked there) passes `nil` for it.
+		func argumentPassingNilForReentryNotHeld(_ argument: PlaceRead, inBodyOf callingVariant: VariantID) -> PlaceRead {
+			guard usesReentries, argument.label.hasSuffix("_reenter"), let kind = reentryKinds.first(where: { reentryName(of: $0) == argument.label }), reentryKind(of: callingVariant) != kind, !reentriesTakenByVariant[Int(callingVariant)].contains(kind) else { return argument }
+			return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
+		}
 		func argumentPassingNilWhereNothingIsAvailable(_ argument: PlaceRead, at call: CallIntoCycle, inBodyOf callingVariant: VariantID, parameters: (VariantID) -> [TypeFactsParameter]) -> PlaceRead {
 			guard let nearestDeclaration = nearestDeclarations[call]?[argument.label], nearestDeclaration.depth > 0, argument.property.typeDescription.isOptional, followedLabels.contains(argument.label), !(nearestDeclaration.property.map { ScopeGenerator.provides($0, aFormReadBy: argument.property) } ?? false) else { return argument }
 			var frame = callingVariant
@@ -3905,7 +3910,7 @@ struct NodeRecords: Sendable {
 				var record = try Self.callPlaceRecord(
 					callingVariant: index,
 					of: builtDeclaration,
-					cycleArguments: Self.cycleArguments(of: twoWaysParameters(of: callee), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 }.map { argument in call.map { argumentPassingNilWhereNothingIsAvailable(argument, at: $0, inBodyOf: variant, parameters: twoWaysParameters(of:)) } ?? argument },
+					cycleArguments: Self.cycleArguments(of: twoWaysParameters(of: callee), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 }.map { argument in call.map { argumentPassingNilWhereNothingIsAvailable(argument, at: $0, inBodyOf: variant, parameters: twoWaysParameters(of:)) } ?? argument }.map { argumentPassingNilForReentryNotHeld($0, inBodyOf: variant) },
 					from: variant,
 					in: world,
 					enteredSlots: enteredSlots,
@@ -5521,4 +5526,11 @@ extension NodeRecords {
 		let callers: [VariantID]
 		var next = 0
 	}
+}
+
+// ZZ throwaway: debug switches, read once.
+enum ZZFlags {
+	static let debug = ProcessInfo.processInfo.environment["ZZ_RE"] != nil
+	/// Head 1 leaves the @Sendable member-call payloads to head 2: on only with ZZ_SEND.
+	static let send = ProcessInfo.processInfo.environment["ZZ_SEND"] != nil
 }
