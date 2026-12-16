@@ -1876,19 +1876,18 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 
 	@Test(
 		arguments: [
-			("LazilyInstantiated", "Tag"),
-			("SendableLazilyInstantiated", "Tag"),
-			("SendableLazilyInstantiated", "LazilyInstantiated<Tag>"),
-			("LazilyInstantiated", "SendableLazilyInstantiated<Tag>"),
+			("LazilyInstantiated", "Tag", "Tag()", ""),
+			("SendableLazilyInstantiated", "Tag", "Tag()", ""),
+			("SendableLazilyInstantiated", "LazilyInstantiated<Tag>", "LazilyInstantiated<Tag>(__safeDI_tag)", "\n        func __safeDI_tag() -> Tag {\n            Tag()\n        }"),
+			("LazilyInstantiated", "SendableLazilyInstantiated<Tag>", "SendableLazilyInstantiated<Tag>(__safeDI_tag)", "\n        @Sendable nonisolated func __safeDI_tag() -> Tag {\n            Tag()\n        }"),
 		],
 		[true, false],
 	)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesRoot_whenCycleMemberBuiltInTwoSpellingsReceivesAWrapperOnlyIfAvailableWhoseLabelIsDeclaredInAnotherForm(forms: (received: String, declared: String), leafReceivesTag: Bool) async {
+	mutating func generate_passesNil_whenCycleMemberBuiltInTwoSpellingsReceivesAWrapperOnlyIfAvailableWhoseLabelIsDeclaredInAnotherForm(forms: (received: String, declared: String, declaredValue: String, declaredFunction: String), leafReceivesTag: Bool) async throws {
 		// `Model`, which a cycle builds as `ModelP` and `Ht0` and `Ht1` build as `any ModelP`, receives `tag` as a wrapper no
 		// declaration provides: the root declares the value, and `Y`, on the cycle, another form. Every `Model` is passed
-		// `nil`, where a call from outside the cycle would pass a wrapper made of the root's `tag`. Releases 2.4.5 and 2.4.6
-		// generate these graphs, passing `nil`.
+		// `nil`, never a wrapper made of the root's `tag` or of `Y`'s.
 		let received = forms.received
 		let declared = forms.declared
 		let leaf = leafReceivesTag ? """
@@ -1906,94 +1905,257 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		    public init() {}
 		}
 		"""
-		await assertThrowsError(diagnostics: { fixtures in
-			"\(fixtures["Root.swift"]):1:1: error: SafeDI cannot yet generate code for `Root`: production root tree (kind notLaidOut). Please file an issue with this graph."
-		}) {
-			try await executeSafeDIToolTest(swiftFileContent: [
-				"""
-				public protocol ModelP {}
-				""",
-				"""
-				@Instantiable
-				public struct Tag: Instantiable, Sendable {
-				    public init() {}
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Ht0: Instantiable {
-				    public init(model: any ModelP) {
-				        self.model = model
-				    }
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			public protocol ModelP {}
+			""",
+			"""
+			@Instantiable
+			public struct Tag: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Ht0: Instantiable {
+			    public init(model: any ModelP) {
+			        self.model = model
+			    }
 
-				    @Instantiated let model: any ModelP
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Ht1: Instantiable {
-				    public init(model: LazilyInstantiated<any ModelP>) {
-				        self.model = model
-				    }
+			    @Instantiated let model: any ModelP
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Ht1: Instantiable {
+			    public init(model: LazilyInstantiated<any ModelP>) {
+			        self.model = model
+			    }
 
-				    @Instantiated let model: LazilyInstantiated<any ModelP>
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Hloop: Instantiable {
-				    public init(model: ModelP) {
-				        self.model = model
-				    }
+			    @Instantiated let model: LazilyInstantiated<any ModelP>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Hloop: Instantiable {
+			    public init(model: ModelP) {
+			        self.model = model
+			    }
 
-				    @Instantiated let model: ModelP
-				}
-				""",
-				"""
-				@Instantiable(fulfillingAdditionalTypes: [ModelP.self])
-				public final class Model: Instantiable, ModelP {
-				    public init(tag: \(received)<Tag>?, yBuilder: Instantiator<Y>, leaf: Leaf) {
-				        self.tag = tag
-				        self.yBuilder = yBuilder
-				        self.leaf = leaf
-				    }
+			    @Instantiated let model: ModelP
+			}
+			""",
+			"""
+			@Instantiable(fulfillingAdditionalTypes: [ModelP.self])
+			public final class Model: Instantiable, ModelP {
+			    public init(tag: \(received)<Tag>?, yBuilder: Instantiator<Y>, leaf: Leaf) {
+			        self.tag = tag
+			        self.yBuilder = yBuilder
+			        self.leaf = leaf
+			    }
 
-				    @Received(onlyIfAvailable: true) let tag: \(received)<Tag>?
-				    @Instantiated let yBuilder: Instantiator<Y>
-				    @Instantiated let leaf: Leaf
-				}
-				""",
-				leaf,
-				"""
-				@Instantiable
-				public final class Y: Instantiable {
-				    public init(tag: \(declared), model: ModelP) {
-				        self.tag = tag
-				        self.model = model
-				    }
+			    @Received(onlyIfAvailable: true) let tag: \(received)<Tag>?
+			    @Instantiated let yBuilder: Instantiator<Y>
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			leaf,
+			"""
+			@Instantiable
+			public final class Y: Instantiable {
+			    public init(tag: \(declared), model: ModelP) {
+			        self.tag = tag
+			        self.model = model
+			    }
 
-				    @Instantiated let tag: \(declared)
-				    @Instantiated let model: ModelP
-				}
-				""",
-				"""
-				@Instantiable(isRoot: true)
-				public final class Root: Instantiable {
-				    public init(tag: Tag, ht0: Ht0, ht1: Ht1, hloop: Hloop) {
-				        self.tag = tag
-				        self.ht0 = ht0
-				        self.ht1 = ht1
-				        self.hloop = hloop
-				    }
+			    @Instantiated let tag: \(declared)
+			    @Instantiated let model: ModelP
+			}
+			""",
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(tag: Tag, ht0: Ht0, ht1: Ht1, hloop: Hloop) {
+			        self.tag = tag
+			        self.ht0 = ht0
+			        self.ht1 = ht1
+			        self.hloop = hloop
+			    }
 
-				    @Instantiated let tag: Tag
-				    @Instantiated let ht0: Ht0
-				    @Instantiated let ht1: Ht1
-				    @Instantiated let hloop: Hloop
-				}
-				""",
-			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			    @Instantiated let tag: Tag
+			    @Instantiated let ht0: Ht0
+			    @Instantiated let ht1: Ht1
+			    @Instantiated let hloop: Hloop
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+
+		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        let tag = Tag()
+		        func __safeDI_model(tag: \(received)<Tag>?) -> Model {
+		            let yBuilder = Instantiator<Y>(__safeDI_yBuilder)
+		            let leaf = Leaf(\(leafReceivesTag ? "tag: nil" : ""))
+		            return Model(tag: tag, yBuilder: yBuilder, leaf: leaf)
+		        }
+		        func __safeDI_yBuilder() -> Y {
+		            let tag = \(forms.declaredValue)
+		            let model: ModelP = __safeDI_model(tag: nil)
+		            return Y(tag: tag, model: model)
+		        }\(forms.declaredFunction)
+		        func __safeDI_ht0() -> Ht0 {
+		            let model: any ModelP = __safeDI_model(tag: nil)
+		            return Ht0(model: model)
+		        }
+		        let ht0: Ht0 = __safeDI_ht0()
+		        func __safeDI_ht1() -> Ht1 {
+		            let model = LazilyInstantiated<any ModelP> {
+		                __safeDI_model(tag: nil)
+		            }
+		            return Ht1(model: model)
+		        }
+		        let ht1: Ht1 = __safeDI_ht1()
+		        func __safeDI_hloop() -> Hloop {
+		            let model: ModelP = __safeDI_model(tag: nil)
+		            return Hloop(model: model)
+		        }
+		        let hloop: Hloop = __safeDI_hloop()
+		        self.init(tag: tag, ht0: ht0, ht1: ht1, hloop: hloop)
+		    }
 		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsEachCallsValue_whenSeamBuildsCycleMemberThatReceivesOnlyIfAvailableWhatSeamDeclaresBetweenItsCalls() async throws {
+		// A seam is the root of its own module's generation. `Root`'s own `t1Builder`, made before `t3`, passes `T1` `nil`; its
+		// `t2Builder`, made after, hands `t3` on to the `T1` it builds again. `T3` receives `t1Builder`, so its `T1` reads `nil` too.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class Root: Instantiable {
+			    public init(t1Builder: Instantiator<T1>, t3: T3, t2Builder: Instantiator<T2>, anyT3Builder: ErasedInstantiator<(), AnyT3>) {
+			        self.t1Builder = t1Builder
+			        self.t3 = t3
+			        self.t2Builder = t2Builder
+			        self.anyT3Builder = anyT3Builder
+			    }
+
+			    @Instantiated let t1Builder: Instantiator<T1>
+			    @Instantiated let t3: T3
+			    @Instantiated let t2Builder: Instantiator<T2>
+			    @Instantiated(fulfilledByType: "T3", erasedToConcreteExistential: true) let anyT3Builder: ErasedInstantiator<(), AnyT3>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class T1: Instantiable {
+			    public init(t2Builder: Instantiator<T2>, t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) {
+			        self.t2Builder = t2Builder
+			        self.t3 = t3
+			        self.anyT3Builder = anyT3Builder
+			    }
+
+			    @Instantiated let t2Builder: Instantiator<T2>
+			    @Received(onlyIfAvailable: true) let t3: T3?
+			    @Received let anyT3Builder: ErasedInstantiator<(), AnyT3>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class T2: Instantiable {
+			    public init(t4Builder: Instantiator<T4>) {
+			        self.t4Builder = t4Builder
+			    }
+
+			    @Instantiated let t4Builder: Instantiator<T4>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class T4: Instantiable {
+			    public init(t1Builder: Instantiator<T1>) {
+			        self.t1Builder = t1Builder
+			    }
+
+			    @Instantiated let t1Builder: Instantiator<T1>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class T3: Instantiable {
+			    public init(t1Builder: Instantiator<T1>) {
+			        self.t1Builder = t1Builder
+			    }
+
+			    @Received let t1Builder: Instantiator<T1>
+			}
+			""",
+			"""
+			public final class AnyT3 {
+			    public init(_ value: T3) {
+			        self.value = value
+			    }
+
+			    public let value: T3
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+
+		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    /// Code you write and code SafeDI generates can both call this initializer.
+		    public convenience init() {
+		        @inline(never) func __safeDI_anyT3Builder() -> T3 {
+		            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_received)
+		            return T3(t1Builder: t1Builder)
+		        }
+		        @inline(never) func __safeDI_anyT3Builder_received() -> T3 {
+		            __safeDI_anyT3Builder()
+		        }
+		        @inline(never) func __safeDI_t1Builder(t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T1 {
+		            let t2Builder = Instantiator<T2> {
+		                __safeDI_t2Builder(t3: t3, anyT3Builder: anyT3Builder)
+		            }
+		            return T1(t2Builder: t2Builder, t3: t3, anyT3Builder: anyT3Builder)
+		        }
+		        @inline(never) func __safeDI_t2Builder(t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T2 {
+		            let t4Builder = Instantiator<T4> {
+		                __safeDI_t4Builder(t3: t3, anyT3Builder: anyT3Builder)
+		            }
+		            return T2(t4Builder: t4Builder)
+		        }
+		        @inline(never) func __safeDI_t4Builder(t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T4 {
+		            @inline(never) func __safeDI_t1Builder_received() -> T1 {
+		                __safeDI_t1Builder(t3: t3, anyT3Builder: anyT3Builder)
+		            }
+		            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_received)
+		            return T4(t1Builder: t1Builder)
+		        }
+		        @inline(never) func __safeDI_t1Builder_received() -> T1 {
+		            let anyT3Builder = ErasedInstantiator<(), AnyT3> {
+		                AnyT3(__safeDI_anyT3Builder_received())
+		            }
+		            return __safeDI_t1Builder(t3: nil, anyT3Builder: anyT3Builder)
+		        }
+		        let t1Builder = Instantiator<T1>(__safeDI_t1Builder_received)
+		        let anyT3Builder = ErasedInstantiator<(), AnyT3> {
+		            AnyT3(__safeDI_anyT3Builder_received())
+		        }
+		        let t3 = T3(t1Builder: t1Builder)
+		        let t2Builder = Instantiator<T2> {
+		            __safeDI_t2Builder(t3: t3, anyT3Builder: anyT3Builder)
+		        }
+		        self.init(t1Builder: t1Builder, t3: t3, t2Builder: t2Builder, anyT3Builder: anyT3Builder)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_CBF29CE484222325 {}
+		}
+		"""])
 	}
 
 	@Test
