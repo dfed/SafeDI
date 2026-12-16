@@ -1,0 +1,44 @@
+fuzzer suite on 66725ced85aa77b3c51efeccf243870cd7522e73: not run (the test build failed)
+Building for production...
+[Computing dependencies]
+[Using on-disk description]
+[1 / 10]
+[2 / 7] SafeDIMacros
+[3 / 8] SafeDIMacros
+[5 / 8] SafeDIMacros
+[6 / 9] SafeDIMacros
+[10 / 13] SafeDI
+[27 / 48] SafeDIMacros
+[28 / 49] SafeDICore
+[30 / 50] SafeDIMacros
+[37 / 56] SafeDIMacrosTests-product
+[38 / 57] SafeDIMacrosTests-product
+[40 / 57] SafeDIMacrosTests-product
+[40 / 57] SafeDICore
+[46 / 64] SafeDICore
+[48 / 65] SafeDIToolLibrary
+[51 / 67] SafeDICoreTests-product
+[52 / 68] SafeDITests-product
+[54 / 68] SafeDITests-product
+[54 / 68] SafeDIToolLibrary
+[58 / 76] SafeDITool-product
+[59 / 77] SafeDITool-product
+[63 / 78] SafeDITool-product
+[64 / 78] SafeDICoreTests-product
+[66 / 78] SafeDICoreTests-product
+[66 / 78] SafeDITool-product
+[68 / 80] SafeDIToolTestSupport
+[78 / 90] SafeDIToolTests-product
+[80 / 95] SafeDIToolSeamTests-product
+[81 / 97]
+[86 / 97] SafeDIToolTests-product
+[89 / 97] SafeDIToolTests-product
+[90 / 97] SafeDIToolTests-product
+[92 / 99] SafeDIToolTests-product
+[92 / 99] SafeDIToolFuzzerTests-product
+[94 / 99] SafeDIToolFuzzerTests-product
+[94 / 99] SafeDIToolDependencyTreeTests-product
+[96 / 99] SafeDIToolDependencyTreeTests-product
+[96 / 99] SafeDIToolSeamTests-product
+[101 / 110] SafeDIToolSeamTests-product
+[103 / 110] SafeDIToolSeamTests-product
