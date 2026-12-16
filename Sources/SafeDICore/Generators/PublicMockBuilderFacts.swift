@@ -135,7 +135,7 @@ extension DependencyTreeGenerator {
 		// tree's build names them (`buildMockRootTree`).
 		let otherParameters = Self.publicMockOfWorld(of: instantiable, unbuilt: unbuilt, builders: builders, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts)
 			.ownPlan.plan.parameters.filter { $0.builder == nil }.map { (label: $0.name, access: $0.access) }
-		let buildersNamedApart = shapedBuilders(namedApartFrom: otherParameters)
+		let buildersNamedApart = builders.keepNames(besideParametersLabeled: otherParameters.map(\.label)) ? builders : shapedBuilders(namedApartFrom: otherParameters)
 		try throwIfPublicMockBuildersPlacesForwardOtherValues(of: instantiable, places: holes.holes, builders: buildersNamedApart)
 		return buildersNamedApart.builders.map(SeamSignature.CallShape.Builder.init) == builders.builders.map(SeamSignature.CallShape.Builder.init) ? builders : buildersNamedApart
 	}
