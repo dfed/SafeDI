@@ -53,7 +53,7 @@ struct TypeFactsCycleFunctionParameters {
 
 	/// Every place of a declaration on a cycle, in the order a walk from the root first meets each, with its function's
 	/// parameters; empty for a world where no function a cycle closes on can take one
-	/// (`TypeFactsGraph.passesLabelReceivedInCycle(declaredLabels:ownReceives:cycleGroups:)`).
+	/// (`TypeFactsGraph.mayPassCycleFunctionParameter(in:)`).
 	let places: [(place: Place, parameters: [Parameter])]
 	/// The labels no one parameter can pass, each at a place of its function, in the order a walk from the root first
 	/// meets the places, then in label order.
@@ -183,6 +183,10 @@ extension TypeFactsGraph {
 	/// parameter that function takes for it: the functions' parameters are solved together, to a fixed point, as the
 	/// tree's are.
 	func cycleFunctionParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsCycleFunctionParameters {
+		// Where no function can take a parameter no place is kept apart: the places are one per route into the groups.
+		guard mayPassCycleFunctionParameter(in: cycleFacts) else {
+			return TypeFactsCycleFunctionParameters(places: [], unpassableLabels: [], closingCallsByPlace: [:], cycleGroups: cycleFacts.cycleGroups, closableCycles: closableCycles(cycleGroups: cycleFacts.cycleGroups))
+		}
 		var ownReceives = [[(property: Property, isRequired: Bool)]]()
 		var declaredLabels = [[String: CycleParameter.Redeclaration]]()
 		// The forms each declaration provides to the scopes beneath it, as `ScopeGenerator.providedProperties` lists them.
@@ -275,10 +279,6 @@ extension TypeFactsGraph {
 		}
 		let cycleGroups = cycleFacts.cycleGroups
 		let closableCycles = closableCycles(cycleGroups: cycleGroups)
-		// Where none can take a parameter no place is kept apart: the places are one per route into the groups.
-		guard passesLabelReceivedInCycle(declaredLabels: declaredLabels, ownReceives: ownReceives, cycleGroups: cycleGroups) else {
-			return TypeFactsCycleFunctionParameters(places: [], unpassableLabels: [], closingCallsByPlace: [:], cycleGroups: cycleGroups, closableCycles: closableCycles)
-		}
 		func componentMembers(of declaration: Int32, in path: [Int32]) -> [Int32] {
 			self.componentMembers(of: declaration, in: path, cycleGroups: cycleGroups, closableCycles: closableCycles)
 		}
@@ -515,39 +515,6 @@ extension TypeFactsGraph {
 			cycleGroups: cycleGroups,
 			closableCycles: closableCycles,
 		)
-	}
-
-	/// Whether some function a cycle closes on could take a parameter: a declaration beneath a group's receives a label
-	/// that a declaration between a group's function and a call that closes on it can declare. Every body a cycle closes on,
-	/// and every way down to a closing call, starts at a declaration of a group, and each way ends at one, so where no label
-	/// is both, every place's function takes none, whatever the routes. One walk down the edges and one up them: linear in
-	/// the world's declarations and their dependencies.
-	private func passesLabelReceivedInCycle(declaredLabels: [[String: CycleParameter.Redeclaration]], ownReceives: [[(property: Property, isRequired: Bool)]], cycleGroups: [Int32]) -> Bool {
-		let members = (0..<Int32(declarationCount)).filter { cycleGroups[Int($0)] >= 0 }
-		func reached(along edges: (Int32) -> some Sequence<Int32>) -> Set<Int32> {
-			var reached = Set(members)
-			var declarationsToVisit = members
-			while let declaration = declarationsToVisit.popLast() {
-				for next in edges(declaration) where reached.insert(next).inserted {
-					declarationsToVisit.append(next)
-				}
-			}
-			return reached
-		}
-		var callers = [[Int32]](repeating: [], count: declarationCount)
-		for declaration in 0..<Int32(declarationCount) {
-			for child in edges(from: declaration) {
-				callers[Int(child)].append(declaration)
-			}
-		}
-		let beneath = reached { edges(from: $0) }
-		let above = reached { callers[Int($0)] }
-		GenerationWork.record(beneath.count + above.count, by: .findingLabelsReceivedInCycles)
-		var labelsReceived = Set<String>()
-		for declaration in beneath {
-			labelsReceived.formUnion(ownReceives[Int(declaration)].map(\.property.label))
-		}
-		return beneath.contains { above.contains($0) && declaredLabels[Int($0)].keys.contains(where: labelsReceived.contains) }
 	}
 
 	/// For each declaration of a group, the cycle identities of the declarations a call beneath it can build, and empty for

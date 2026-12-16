@@ -74,12 +74,133 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsLabelsReceivedInLoopsInLineWithTypesAndMockRoots_whenLoopsGrow() async throws {
-		// Each declaration of a mock root's loop is met once beneath the loop and once above it, whatever the routes.
+		// Each declaration on a mock root's loop is read once, with the labels its subtree receives, whatever the routes.
 		var workByRootCount = [Int: [Int: Int]]()
 		for rootCount in [1, 2, 4] {
 			workByRootCount[rootCount] = try await work(of: .findingLabelsReceivedInCycles, memberCounts: [4, 6, 8], receivesMark: true, rootCount: rootCount)
 		}
-		#expect(workByRootCount == [1: [4: 14, 6: 20, 8: 26], 2: [4: 28, 6: 40, 8: 52], 4: [4: 56, 6: 80, 8: 104]])
+		#expect(workByRootCount == [1: [4: 8, 6: 11, 8: 14], 2: [4: 16, 6: 22, 8: 28], 4: [4: 32, 6: 44, 8: 56]])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_walksCycleFunctionBodies_whenOnlyFillThatCalledMockBindsReceivesLabelLoopDeclares() async throws {
+		// `Root`'s mock calls `Feed`'s public mock of `Screen`, whose `service` `DefaultService` fills. Beneath the fill are two
+		// loops, of `First` with `Second` and with `Third`, which both declare `tag`, and `First` calls the mock again, whose
+		// fill receives `tag`. That call enters the fill it is beneath again, so no type of the loops has `tag` among what its
+		// subtree receives, yet a body of a loop reads it, so the bodies are walked.
+		let workTotals = GenerationWorkTotals()
+		_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(
+						name: "Feed",
+						packageName: "Feed",
+						swiftFileContent: [
+							"""
+							public protocol Service {}
+							""",
+							"""
+							@Instantiable(generateMock: .public)
+							public final class Screen: Instantiable {
+							    init(service: Service) {
+							        self.service = service
+							    }
+
+							    @Instantiated let service: Service
+							}
+							""",
+						],
+					),
+					ModuleFixture(
+						name: "App",
+						packageName: "App",
+						swiftFileContent: [
+							"""
+							import Feed
+
+							@Instantiable(generateMock: true)
+							public final class Root: Instantiable {
+							    public init(tag: Tag, screen: Screen) {
+							        self.tag = tag
+							        self.screen = screen
+							    }
+
+							    @Instantiated let tag: Tag
+							    @Instantiated let screen: Screen
+							}
+							""",
+							"""
+							@Instantiable
+							public final class Tag: Instantiable {
+							    public init() {}
+							}
+							""",
+							"""
+							import Feed
+
+							@Instantiable(fulfillingAdditionalTypes: [Service.self])
+							public final class DefaultService: Service, Instantiable {
+							    public init(first: First, secondBuilder: Instantiator<Second>, renamedTag: Tag?) {
+							        self.first = first
+							        self.secondBuilder = secondBuilder
+							        self.renamedTag = renamedTag
+							    }
+
+							    @Instantiated let first: First
+							    @Instantiated let secondBuilder: Instantiator<Second>
+							    @Received(fulfilledByDependencyNamed: "tag", ofType: Tag.self, onlyIfAvailable: true) let renamedTag: Tag?
+							}
+							""",
+							"""
+							import Feed
+
+							@Instantiable
+							public final class First: Instantiable {
+							    public init(thirdBuilder: Instantiator<Third>, secondBuilder: Instantiator<Second>, screenBuilder: Instantiator<Screen>) {
+							        self.thirdBuilder = thirdBuilder
+							        self.secondBuilder = secondBuilder
+							        self.screenBuilder = screenBuilder
+							    }
+
+							    @Instantiated let thirdBuilder: Instantiator<Third>
+							    @Instantiated let secondBuilder: Instantiator<Second>
+							    @Instantiated let screenBuilder: Instantiator<Screen>
+							}
+							""",
+							"""
+							@Instantiable
+							public final class Second: Instantiable {
+							    public init(first: First, tag: Tag) {
+							        self.first = first
+							        self.tag = tag
+							    }
+
+							    @Instantiated let first: First
+							    @Instantiated let tag: Tag
+							}
+							""",
+							"""
+							@Instantiable
+							public final class Third: Instantiable {
+							    public init(first: First, tag: Tag) {
+							        self.first = first
+							        self.tag = tag
+							    }
+
+							    @Instantiated let first: First
+							    @Instantiated let tag: Tag
+							}
+							""",
+						],
+						dependencies: ["Feed"],
+					),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(workTotals.recorded.filter { $0.step == .walkingCycleFunctionBodies }.map(\.elementCount).reduce(0, +) == 34)
 	}
 
 	// MARK: Private
@@ -89,7 +210,7 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 	/// The elements counted of `step` in a run over `rootCount` rings of each of `memberCounts` members.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func work(of step: GenerationWork.Step, memberCounts: [Int], receivesMark: Bool, rootCount: Int = 1) async throws -> [Int: Int] {
-		var work = [Int: Int]()
+		var workByMemberCount = [Int: Int]()
 		for memberCount in memberCounts {
 			let workTotals = GenerationWorkTotals()
 			try await GenerationWork.$observer.withValue(workTotals.observer) {
@@ -101,9 +222,9 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 					skipCompileVerification: true,
 				)
 			}
-			work[memberCount] = workTotals.recorded.filter { $0.step == step }.map(\.elementCount).reduce(0, +)
+			workByMemberCount[memberCount] = workTotals.recorded.filter { $0.step == step }.map(\.elementCount).reduce(0, +)
 		}
-		return work
+		return workByMemberCount
 	}
 
 	private static let sharedDeclarations = """

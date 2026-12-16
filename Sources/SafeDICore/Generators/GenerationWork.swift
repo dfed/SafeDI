@@ -503,9 +503,9 @@ public struct GenerationWork: Sendable {
 		/// of builders that each build both builders of the next layer inside one cycle count their declarations; keyed by
 		/// every member above and by the labels declared above, places and states were one per path.
 		case walkingCycleFunctionBodies
-		/// Finding whether a function a lazy cycle closes on could take a parameter, before the walk above, which a world with
-		/// no such function skips (`TypeFactsGraph.passesLabelReceivedInCycle(declaredLabels:ownReceives:cycleGroups:)`): each
-		/// declaration at or beneath a cycle's, and each at or above one, met once however many paths lead to it.
+		/// Finding whether a declaration on a cycle receives a label its cycle declares (`TypeFactsGraph.mayPassCycleFunctionParameter(in:)`,
+		/// `TypeFactsGraph.mayHoldUnpassableCycleLabel`), without which no function a cycle closes on takes a parameter and the
+		/// walk above is skipped: each declaration on a cycle read, with what its received row holds.
 		case findingLabelsReceivedInCycles
 		/// Finding the children of a scope of a seam's tree from its facts (`SeamSiteWalk.children(of:)`): each edge of a call's or
 		/// type's own scope handed (a fill's own scope hands its one child uncounted),
