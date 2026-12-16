@@ -65,7 +65,8 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_shapesBuildersOnce_whenNoParameterHasBuildersLabel() async throws {
-		// The names the builders are claimed apart from are taken once each time the builders are shaped.
+		// Four names the builders are claimed apart from are taken each time the builders are shaped: shaped again with
+		// nothing to name them apart from, the count was 25.
 		let work = try await work(of: .namingSeamBuilders, memberCounts: [4], receivesMark: false)
 		#expect(work == [4: 21])
 	}

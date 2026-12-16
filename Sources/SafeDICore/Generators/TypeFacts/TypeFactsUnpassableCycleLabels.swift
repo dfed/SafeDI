@@ -92,7 +92,7 @@ struct TypeFactsCycleFunctionParameters {
 		/// The closable identities of every declaration, none of any at first.
 		init(declarationCount: Int, cycles: Set<CycleID>) {
 			let ordered = cycles.sorted()
-			bitByCycle = Dictionary(uniqueKeysWithValues: ordered.enumerated().map { ($0.element, $0.offset) })
+			bitByCycle = Dictionary(ordered.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
 			wordCount = (ordered.count + 63) / 64
 			words = [UInt64](repeating: 0, count: declarationCount * wordCount)
 		}
