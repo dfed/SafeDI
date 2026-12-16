@@ -1,2 +1,4 @@
 07:16:33Z building
 07:16:45Z started: 39 suites
+07:17:45Z suites finished: 1 of 39
+07:18:45Z suites finished: 8 of 39
