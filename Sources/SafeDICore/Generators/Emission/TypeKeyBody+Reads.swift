@@ -414,7 +414,7 @@ extension TypeKeyLayout {
 					note(argument.label, pathValue(of: argument, inBody: body, before: index))
 				}
 			case let .closer(record, _):
-				for argument in record.callSiteReads {
+				for argument in record.callSiteReads where !(argument.source == .nil && record.nilWhileHeld[argument.label] == "always") {
 					note(argument.label, pathValue(of: argument, inBody: body, before: index))
 				}
 			case let .alias(record):

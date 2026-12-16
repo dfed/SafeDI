@@ -934,6 +934,10 @@ extension TypeKeyLayout {
 			guard let parameterType = parameterTypes[callee][label],
 			      let value = passedNil.contains(label) ? "nil" : spelledArgument(name, passing: typeLookUp(name, inClass: owner, before: index), to: parameterType)
 			else { return nil }
+			if value != "nil", case let .closer(record, _) = bodies[owner == 0 ? 0 : membersByClass[owner][0]].statements[index], let unless = record.nilWhileHeld[label] {
+				arguments.append("\(label.spelledAsArgumentLabel): (\(unless) ? \(value) : nil)")
+				continue
+			}
 			arguments.append("\(label.spelledAsArgumentLabel): \(value)")
 		}
 		// The members of `owner` hand their calls passed arguments of one shape (`structuralKey`), so its first member's

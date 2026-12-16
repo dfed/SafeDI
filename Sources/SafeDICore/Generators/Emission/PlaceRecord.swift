@@ -440,6 +440,7 @@ struct ClosingPlaceRecord: Sendable {
 	/// ZZ throwaway: the re-entries the call's function takes non-optional that the body holds optionally: the binding is
 	/// `nil` where one of them is not held.
 	var heldNames = [String]()
+	var nilWhileHeld = [String: String]()
 	/// ZZ throwaway: the re-entry whose absence the binding needs too, where the call is made as it is bound.
 	var notHeldName: String?
 	/// ZZ throwaway: the optional wrapper, or value, of the function that takes no payload, tried after the re-entry.

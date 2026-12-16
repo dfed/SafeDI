@@ -2637,6 +2637,10 @@ struct NodeRecords: Sendable {
 		var twinIndexByVariant = [Int](repeating: -1, count: usesReentries ? world.variantCount : 0)
 		var reentriesTakenByTwin = [[Property]](repeating: [], count: usesReentries ? world.variantCount : 0)
 		var reachedFunctions = Set<ZZFunction>()
+		// ZZ throwaway: of each re-entry a function takes, the kinds it is unneeded beside: each use of it is made only where
+		// the function holds none of them.
+		var unneededBeside = [ZZFunction: [Int: Set<Int>]]()
+		var heldByFunction = [ZZFunction: Set<Int>]()
 		var callTarget: (BodyEntry, VariantID, VariantID) -> ZZCallTarget = { _, _, _ in .payload }
 		func holdsCertainly(_ kind: Property, inBodyOf variant: VariantID) -> Bool {
 			guard usesReentries, cycleVariantIndex[Int(variant)] != nil, let index = reentryKinds.firstIndex(of: kind) else { return false }
@@ -3002,26 +3006,73 @@ struct NodeRecords: Sendable {
 				if !ambiguous.isEmpty, ZZFlags.refusesAmbiguous {
 					throw NodeRecordRefusal.cycleMemberBuiltTwoWays
 				}
+				let all = Set(reentryKinds.indices)
+				for function in reached where cycleVariantIndex[Int(function.variant)] != nil {
+					heldByFunction[function] = (certainByFunction[function] ?? []).union(own[Int(function.variant)] >= 0 ? [own[Int(function.variant)]] : []).union(function.isTwin ? witnessesByVariant[Int(function.variant)] : [])
+				}
 				var takenByFunction = [ZZFunction: Set<Int>]()
-				var takenWork = reached.filter { cycleVariantIndex[Int($0.variant)] != nil }.sorted { ($0.variant, $0.isTwin ? 1 : 0) < ($1.variant, $1.isTwin ? 1 : 0) }
-				while let function = takenWork.popLast() {
-					let variant = Int(function.variant)
-					var taken = takenByFunction[function] ?? []
-					let mayHold = (possibleByFunction[function] ?? []).union(certainByFunction[function] ?? [])
-					for call in functionsCalled(by: function) {
-						if let kind = call.call.kind {
-							taken.insert(kind)
+				for passIndex in 0..<2 {
+					takenByFunction = [:]
+					var takenWork = reached.filter { cycleVariantIndex[Int($0.variant)] != nil }.sorted { ($0.variant, $0.isTwin ? 1 : 0) < ($1.variant, $1.isTwin ? 1 : 0) }
+					while let function = takenWork.popLast() {
+						let variant = Int(function.variant)
+						var taken = takenByFunction[function] ?? []
+						let mayHold = (possibleByFunction[function] ?? []).union(certainByFunction[function] ?? [])
+						for call in functionsCalled(by: function) {
+							if let kind = call.call.kind {
+								taken.insert(kind)
+							}
+							for called in call.functions {
+								let passed = (takenByFunction[called] ?? []).union(called.isTwin ? witnessesByVariant[Int(called.variant)] : []).subtracting(call.call.kind.map { [$0] } ?? []).subtracting([own[Int(called.variant)]])
+								taken.formUnion(passed.filter { (unneededBeside[called]?[$0] ?? []).isDisjoint(with: heldByFunction[function] ?? []) })
+							}
 						}
-						for called in call.functions {
-							taken.formUnion((takenByFunction[called] ?? []).union(called.isTwin ? witnessesByVariant[Int(called.variant)] : []).subtracting(call.call.kind.map { [$0] } ?? []).subtracting([own[Int(called.variant)]]))
+						taken.formIntersection(mayHold)
+						taken.remove(own[variant])
+						taken.subtract(blocked[variant])
+						if taken != takenByFunction[function] ?? [] {
+							takenByFunction[function] = taken
+							takenWork.append(contentsOf: callersOfFunction[function, default: []].filter { cycleVariantIndex[Int($0.variant)] != nil }.sorted { ($0.variant, $0.isTwin ? 1 : 0) < ($1.variant, $1.isTwin ? 1 : 0) })
 						}
 					}
-					taken.formIntersection(mayHold)
-					taken.remove(own[variant])
-					taken.subtract(blocked[variant])
-					if taken != takenByFunction[function] ?? [] {
-						takenByFunction[function] = taken
-						takenWork.append(contentsOf: callersOfFunction[function, default: []].filter { cycleVariantIndex[Int($0.variant)] != nil }.sorted { ($0.variant, $0.isTwin ? 1 : 0) < ($1.variant, $1.isTwin ? 1 : 0) })
+					guard passIndex == 0, ZZFlags.unneeded else { break }
+					let functions = reached.filter { cycleVariantIndex[Int($0.variant)] != nil }.sorted { ($0.variant, $0.isTwin ? 1 : 0) < ($1.variant, $1.isTwin ? 1 : 0) }
+					for function in functions {
+						unneededBeside[function] = Dictionary(uniqueKeysWithValues: (takenByFunction[function] ?? []).map { ($0, all) })
+					}
+					var changes = true
+					while changes {
+						changes = false
+						for function in functions {
+							let taken = takenByFunction[function] ?? []
+							let held = heldByFunction[function] ?? []
+							var beside = Dictionary(uniqueKeysWithValues: taken.map { ($0, held.contains($0) ? [] : all) })
+							for call in functionsCalled(by: function) {
+								let guardKind = call.call.kind.flatMap { taken.contains($0) ? $0 : nil }
+								if let guardKind {
+									beside[guardKind] = []
+								}
+								if case let .either(kinds) = call.target {
+									for kind in kinds where beside[kind] != nil {
+										beside[kind]?.formIntersection(guardKind.map { [$0] } ?? [])
+									}
+								}
+								for called in call.functions {
+									for kind in taken where kind != call.call.kind && kind != own[Int(called.variant)] {
+										let isWitness = called.isTwin && witnessesByVariant[Int(called.variant)].contains(kind)
+										guard isWitness || (takenByFunction[called]?.contains(kind) ?? false) else { continue }
+										var beneath = isWitness ? [] : unneededBeside[called]?[kind] ?? []
+										guard beneath.isDisjoint(with: held) else { continue }
+										beneath.formIntersection(taken)
+										beside[kind]?.formIntersection(beneath.union(guardKind.map { [$0] } ?? []))
+									}
+								}
+							}
+							if beside != unneededBeside[function] {
+								unneededBeside[function] = beside
+								changes = true
+							}
+						}
 					}
 				}
 				for variant in cyclic {
@@ -4117,7 +4168,30 @@ struct NodeRecords: Sendable {
 		// layout, which finds what the root's own declarations around the walk hold of it, as a seam's world holds its fill's
 		// parameters: a place several bodies share records the label as its first call saw it, which another call need not.
 		// ZZ throwaway: a body that holds no re-entry of a kind (one blocked there) passes `nil` for it.
-		func argumentPassingNilForReentryNotHeld(_ argument: PlaceRead, inBodyOf callingVariant: VariantID) -> PlaceRead {
+		func zzNilWhileHeld(callOf callee: VariantID, isTwin: Bool, inBodyOf caller: VariantID) -> (always: Set<String>, beside: [String: String]) {
+			var always = Set<String>()
+			var beside = [String: String]()
+			guard usesReentries, let unneeded = unneededBeside[ZZFunction(variant: callee, isTwin: isTwin)] else { return (always, beside) }
+			let function = ZZFunction(variant: caller, isTwin: caller == twinBody)
+			let held = heldByFunction[function] ?? []
+			let taken = reentriesTaken(inBodyOf: caller)
+			for (kind, kinds) in unneeded where !kinds.isEmpty && !(isTwin && witnessesByVariant[Int(callee)].contains(kind)) {
+				let name = reentryName(of: reentryKinds[kind])
+				if !kinds.isDisjoint(with: held) {
+					always.insert(name)
+				} else {
+					let names = kinds.sorted().map { reentryKinds[$0] }.filter { taken.contains($0) }.map(reentryName(of:))
+					if !names.isEmpty {
+						beside[name] = names.map { "\($0) == nil" }.joined(separator: " && ")
+					}
+				}
+			}
+			return (always, beside)
+		}
+		func argumentPassingNilForReentryNotHeld(_ argument: PlaceRead, inBodyOf callingVariant: VariantID, alwaysNil: Set<String> = []) -> PlaceRead {
+			if alwaysNil.contains(argument.label) {
+				return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
+			}
 			guard usesReentries, argument.label.hasSuffix("_reenter"), let kind = reentryKinds.first(where: { reentryName(of: $0) == argument.label }), reentryKind(of: callingVariant) != kind, !reentriesTaken(inBodyOf: callingVariant).contains(kind) else { return argument }
 			return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
 		}
@@ -4390,14 +4464,21 @@ struct NodeRecords: Sendable {
 				// look up past the declaration still being built.
 				let zzTarget = usesReentries ? callTarget(entry, callee, variant) : .payload
 				func zzRecord(isTwin: Bool) throws -> PlaceRecord {
-					try Self.callPlaceRecord(
+					let nilWhileHeld = zzNilWhileHeld(callOf: callee, isTwin: isTwin, inBodyOf: variant)
+					let record = try Self.callPlaceRecord(
 						callingVariant: isTwin ? cycleVariants.count + twinIndexByVariant[Int(callee)] : index,
 						of: builtDeclaration,
-						cycleArguments: Self.cycleArguments(of: parametersOfFunction(callee, isTwin: isTwin), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 }.map { argument in call.map { argumentPassingNilWhereNothingIsAvailable(argument, at: $0, inBodyOf: variant, parameters: twoWaysParameters(of:)) } ?? argument }.map { argumentPassingNilForReentryNotHeld($0, inBodyOf: variant) },
+						cycleArguments: Self.cycleArguments(of: parametersOfFunction(callee, isTwin: isTwin), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 }.map { argument in call.map { argumentPassingNilWhereNothingIsAvailable(argument, at: $0, inBodyOf: variant, parameters: twoWaysParameters(of:)) } ?? argument }.map { argumentPassingNilForReentryNotHeld($0, inBodyOf: variant, alwaysNil: nilWhileHeld.always) },
 						from: variant,
 						in: world,
 						enteredSlots: enteredSlots,
 					)
+					guard case var .closer(closer) = record else { return record }
+					closer.nilWhileHeld = nilWhileHeld.beside.filter { key, _ in reentriesTaken(inBodyOf: variant).contains { reentryName(of: $0) == key } || reentryKind(of: variant).map(reentryName(of:)) == key }
+					for name in nilWhileHeld.always {
+						closer.nilWhileHeld[name] = "always"
+					}
+					return .closer(closer)
 				}
 				var record = switch zzTarget {
 				case .twin: try zzRecord(isTwin: true)
@@ -6109,11 +6190,27 @@ enum ZZFresh {
 			}
 			dead.insert(index)
 		}
+		for index in lines.indices where !dead.contains(index) && lines[index].contains("== nil ? ") {
+			while let open = lines[index].range(of: ": (__safeDI_") {
+				let line = lines[index]
+				guard let close = line.range(of: " : nil)", range: open.upperBound..<line.endIndex) else { break }
+				let value = String(line[line.index(open.lowerBound, offsetBy: 3)..<line.index(before: close.upperBound)])
+				let name = String(value[value.range(of: " ? ")!.upperBound...].dropLast(6))
+				let before = line[..<open.lowerBound]
+				guard let brace = before.range(of: "> { ", options: .backwards) else {
+					lines[index] = String(before) + ": " + value + String(line[close.upperBound...])
+					continue
+				}
+				let inner = before[brace.upperBound...]
+				lines[index] = String(before[..<brace.upperBound]) + "[\(name) = \(value)" + (inner.hasPrefix("[__safeDI_") ? ", " + inner.dropFirst() : "] in " + inner) + ": \(name)" + String(line[close.upperBound...])
+			}
+		}
 		return lines.indices.filter { !dead.contains($0) }.map { lines[$0] }.joined(separator: "\n")
 	}
 }
 
 enum ZZFlags {
+	static let unneeded = ProcessInfo.processInfo.environment["ZZ_KEEPALL"] == nil
 	static let debug = ProcessInfo.processInfo.environment["ZZ_RE"] != nil
 	/// Head 1 leaves the @Sendable member-call payloads to head 2: on only with ZZ_SEND.
 	static let blocks = ProcessInfo.processInfo.environment["ZZ_BLOCKS"] != nil
