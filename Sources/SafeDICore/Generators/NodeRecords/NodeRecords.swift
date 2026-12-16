@@ -3480,6 +3480,27 @@ struct NodeRecords: Sendable {
 			}
 			return argument
 		}
+		// Whether a fill's tree builds `variant`: what its calls answer for a label the fill's routes hold apart is not what
+		// each route hands it, so a `nil` it hands on is no answer. Folded once a world, each call from a variant beneath a
+		// fill once, and only for a world whose call hands on a `nil` its own function takes no parameter for.
+		var foldedVariantsBeneathFills: Set<VariantID>?
+		func isBeneathFill(_ variant: VariantID) -> Bool {
+			if let foldedVariantsBeneathFills {
+				return foldedVariantsBeneathFills.contains(variant)
+			}
+			var pending = (0..<Int32(world.variantCount)).filter { world.construction(of: world.declaration(of: $0)) == .fill }
+			var found = Set(pending)
+			while let next = pending.popLast() {
+				let calls = world.calls(of: next)
+				GenerationWork.record(calls.count, by: .askingWhichLabelsACallAnswersNil)
+				for callee in calls where found.insert(callee).inserted {
+					pending.append(callee)
+				}
+			}
+			GenerationWork.record(world.variantCount, by: .askingWhichLabelsACallAnswersNil)
+			foldedVariantsBeneathFills = found
+			return found.contains(variant)
+		}
 		// For each type built alike, inside a `@Sendable` function or not, whose variants one function may serve, the labels
 		// some variant's calls answer otherwise than `nil`: folded once, linear in the reads of the world's variants, and only
 		// for a world with a cycle member that may read such a label from its function's parameter
@@ -3599,11 +3620,13 @@ struct NodeRecords: Sendable {
 			// (`labelsAnsweredNil(byCallOf:from:atEdge:in:)`): outright, or by handing on what every call of `variant` answers
 			// `nil`, unless `variant`'s own function takes the label, whose parameter the call then reads.
 			func labelsAnsweredNil(byCallOf callee: VariantID) -> Set<String> {
-				guard let edge = firstEdge(of: callee) else { return [] }
+				// The site a fill is called from, not its world's call, knows what each route to the fill holds.
+				guard world.construction(of: world.declaration(of: callee)) != .fill, let edge = firstEdge(of: callee) else { return [] }
 				let labels = Self.labelsAnsweredNil(byCallOf: callee, from: variant, atEdge: edge, in: world)
 				guard !labels.handedOn.isEmpty else { return labels.outright }
 				let taken = Set((isBuiltTwoWays ? twoWaysParameters(of: variant) : cycleParameters(of: variant)).map(\.property.label))
-				return labels.outright.union(labels.handedOn.subtracting(taken))
+				let handedOn = labels.handedOn.subtracting(taken)
+				return handedOn.isEmpty || isBeneathFill(variant) ? labels.outright : labels.outright.union(handedOn)
 			}
 			// `arguments` of a call that calls a cycle's function, each passed `nil` where the call answers its label `nil`. A
 			// call that closes the cycle is no edge of the world, and keeps what its nearest declarations answer
