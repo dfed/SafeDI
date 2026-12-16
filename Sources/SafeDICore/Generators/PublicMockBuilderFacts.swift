@@ -86,7 +86,9 @@ extension DependencyTreeGenerator {
 		let factsView = SeamFactsView(ofSeamWorld: world)
 		// Made once, for the root's node and its own sites' holes: a copy shares its tables.
 		let siteWalk = SeamSiteWalk(view: factsView)
-		let factsRoot = SeamFactsNode.root(of: factsView, walk: siteWalk)
+		// Solved once, for the root's node and the places its sites are read in.
+		let cycleParameters = SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: true)
+		let factsRoot = SeamFactsNode.root(of: factsView, walk: siteWalk, cycleParameters: cycleParameters)
 		let rootFields = rootLevel.parameters.map(\.property)
 		let assembledPlaces = SeamPlacesDrafts(world: factsView.world).assembledPlaces(
 			parameters: rootLevel.parameters,
@@ -100,6 +102,7 @@ extension DependencyTreeGenerator {
 					receivesBoundAgainByType: Self.receivesBoundAgainOfAnyBuild(inTreeRootedAt: factsRoot, rootFields: rootFields, namesApartAtRoot: rootLevel.namesApart),
 				),
 			),
+			cycleParameters: cycleParameters,
 		)
 		let builderFunctionNames = world.builderFunctionNamesOfRoot
 		// The facts read the places its calls pass up where a call passes one (`holdsCallPassingUpPlaces(_:)`), so every

@@ -95,7 +95,7 @@ struct TypeFactsVariantCycleParameters {
 	/// Each declaration's group (`TypeFactsCycleFunctionParameters.cycleGroups`).
 	let cycleGroups: [Int32]
 	/// The cycles a call beneath each declaration can close on (`TypeFactsCycleFunctionParameters.closableCycles`).
-	let closableCycles: [Set<CycleID>]
+	let closableCycles: TypeFactsCycleFunctionParameters.ClosableCycles
 }
 
 extension TypeFactsGraph {
