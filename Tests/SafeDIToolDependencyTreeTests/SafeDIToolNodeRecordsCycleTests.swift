@@ -2573,11 +2573,12 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	mutating func generate_solvesTheCycleFunctionsOfARootOnce_whenTwinsPartitionTheCycleApartBeneathLayersOfScreens() async throws {
 		// Each screen of a layer instantiates both screens of the next and holds an `Instantiator` of the first screen of the
 		// layer above, and each last-layer screen instantiates `TwinFirst`, whose `LazilyInstantiated<Model>` and
-		// `TwinSecond`'s `Model` partition the cycle's variants apart; `Model` receives the root's `tag`. The root's labels
+		// `TwinSecond`'s `Model` partition the cycle's variants apart; `Model` receives `tag`, which the root and `TwinSecond`
+		// declare. The root's labels
 		// and its records read the parameters of the cycle's functions, which are solved once for both: solved again for
 		// the records, every count doubled. Each function's body is walked once, not once per pass of the solve.
-		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: true)
-		#expect(work == [2: 45, 3: 345, 4: 2_489])
+		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: true, cycleDeclaresTag: true)
+		#expect(work == [2: 52, 3: 388, 4: 2_732])
 	}
 
 	@Test
@@ -2597,20 +2598,29 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		// as a `LazilyInstantiated<Tag>?`: beside `Model`'s `Tag`, a form one parameter may not pass, so the root solves the
 		// cycle's functions for its labels and the records read what it solved. Solved again for the records, every count
 		// doubled. Each function's body is walked once, not once per pass of the solve.
-		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: true, rootBuildsBystander: true)
-		#expect(work == [2: 46, 3: 346, 4: 2_490])
+		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: true, cycleDeclaresTag: true, rootBuildsBystander: true)
+		#expect(work == [2: 53, 3: 389, 4: 2_733])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_walksNoCycleFunctionBody_whenTwinsReceiveLabelOnlyRootDeclares() async throws {
+		// `Model` receives `tag`, which nothing between a function of the cycle and a call that closes on it declares, so no
+		// function takes it as a parameter: each body captures the root's. Walked, the bodies counted 45, 345 and 2,489.
+		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: true)
+		#expect(work == [:])
 	}
 
 	/// The work of `walkingCycleFunctionBodies` in a run over `screensOverTwinCycle(layerCount:modelReceivesTag:)` for each
 	/// of `layerCounts`.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func cycleFunctionBodyWork(layerCounts: [Int], modelReceivesTag: Bool, rootBuildsBystander: Bool = false) async throws -> [Int: Int] {
+	private mutating func cycleFunctionBodyWork(layerCounts: [Int], modelReceivesTag: Bool, cycleDeclaresTag: Bool = false, rootBuildsBystander: Bool = false) async throws -> [Int: Int] {
 		var work = [Int: Int]()
 		for layerCount in layerCounts {
 			let workTotals = GenerationWorkTotals()
 			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolTest(
-					swiftFileContent: [Self.screensOverTwinCycle(layerCount: layerCount, modelReceivesTag: modelReceivesTag, rootBuildsBystander: rootBuildsBystander)],
+					swiftFileContent: [Self.screensOverTwinCycle(layerCount: layerCount, modelReceivesTag: modelReceivesTag, cycleDeclaresTag: cycleDeclaresTag, rootBuildsBystander: rootBuildsBystander)],
 					buildSwiftOutputDirectory: true,
 					filesToDelete: &filesToDelete,
 					// Only the counted work is checked.
@@ -3159,9 +3169,10 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	/// `layerCount` layers of two screens over a cycle whose member `Model` is declared twice, lazily by `TwinFirst` and by
 	/// value by `TwinSecond`, as the growth check's `LST` row lays them out; where `modelReceivesTag`, the root declares a
-	/// `tag` that `Model` receives; where `rootBuildsBystander`, the root also builds `Bystander`, outside the cycle, which
+	/// `tag` that `Model` receives; where `cycleDeclaresTag`, `TwinSecond`, whose `Model` closes the cycle, declares it
+	/// again; where `rootBuildsBystander`, the root also builds `Bystander`, outside the cycle, which
 	/// receives `tag` only if available as a `LazilyInstantiated<Tag>?`.
-	private static func screensOverTwinCycle(layerCount: Int, modelReceivesTag: Bool, rootBuildsBystander: Bool = false) -> String {
+	private static func screensOverTwinCycle(layerCount: Int, modelReceivesTag: Bool, cycleDeclaresTag: Bool = false, rootBuildsBystander: Bool = false) -> String {
 		var source = """
 		@Instantiable public final class Tag: Instantiable {
 		    public init() {}
@@ -3172,12 +3183,8 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		    public init(model: LazilyInstantiated<Model>) { self.model = model }
 		}
 
-		@Instantiable public final class TwinSecond: Instantiable {
-		    @Instantiated let model: Model
-		    public init(model: Model) { self.model = model }
-		}
-
 		"""
+		source += screen(attribute: "@Instantiable", named: "TwinSecond", properties: [("model", "Model")] + (cycleDeclaresTag ? [("tag", "Tag")] : []))
 		source += screen(attribute: "@Instantiable", named: "Model", properties: [("secondBuilder", "Instantiator<TwinSecond>")], received: modelReceivesTag ? [("tag", "Tag")] : [])
 		for layer in 0..<layerCount {
 			for position in 0..<2 {
