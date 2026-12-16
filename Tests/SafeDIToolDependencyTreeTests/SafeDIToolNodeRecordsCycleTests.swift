@@ -3334,8 +3334,8 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	mutating func generate_readsEachMembersParametersReceivedOnlyIfAvailableOnce_whenRootHoldsGrowingNumberOfCyclesWhoseMemberIsBuiltTwoWays() async throws {
 		// The families of `generate_foldsEachVariantsParametersOnce_whenRootHoldsGrowingNumberOfCyclesWhoseMemberIsBuiltTwoWays`:
 		// each `T1`, a member of a cycle built two ways, receives `t2` only if available, so its place reads its type's
-		// dependencies and its function's parameters once and looks its one such label up once among those its own cycle's
-		// members are declared as, and the world's cycle members are read once for those labels.
+		// dependencies and its function's parameters once and looks its one such label up once among what its own cycle's
+		// members are declared as.
 		var workByFamilyCount = [Int]()
 		for familyCount in [50, 100, 200, 400] {
 			let (work, _) = try await Self.countingWork(of: .readingParametersReceivedOnlyIfAvailable, filesToDelete: &filesToDelete) { filesToDelete in
@@ -3348,9 +3348,9 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			}
 			workByFamilyCount.append(work)
 		}
-		// Linear in the families, 9 a family: `T1`'s two dependencies, its function's parameters and its label's one lookup, at
-		// its place, and the family's three cycle members, read once for the world, however many families the root holds.
-		#expect(workByFamilyCount == [450, 900, 1_800, 3_600])
+		// Linear in the families, 6 a family: `T1`'s two dependencies, its function's parameters and its label's one lookup, at
+		// its place, however many families the root holds.
+		#expect(workByFamilyCount == [300, 600, 1_200, 2_400])
 	}
 
 	@Test
@@ -3370,8 +3370,34 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			}
 			workByCycleCount.append(work)
 		}
-		// The family's own 9, whatever else the root holds, and 4 a cycle, whose members are each read once for the world.
-		#expect(workByCycleCount == [209, 409, 809, 1_609])
+		// The family's own 6, whatever else the root holds, and 2 a cycle: the one dependency of each of its two members, read at
+		// the member's own place.
+		#expect(workByCycleCount == [106, 206, 406, 806])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsWhatCycleMembersAreDeclaredAsOnce_whenGrowingNumberOfRootsReachTheCycles() async throws {
+		// Roots that each build the same ten families of `twoWaysFamilies`, so that every root's layout reads what the same
+		// ten cycles' members are declared as.
+		var workByRootCount = [Int]()
+		var laidOutByRootCount = [[Bool]]()
+		for rootCount in [1, 2, 4, 8] {
+			let (work, reports) = try await Self.countingWork(of: .findingCycleDeclarations, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.twoWaysFamilies(count: 10, rootCount: rootCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			workByRootCount.append(work)
+			laidOutByRootCount.append(reports.map(\.isLaidOutFromNodeRecords))
+		}
+		#expect(laidOutByRootCount == [1, 2, 4, 8].map { Array(repeating: true, count: $0) })
+		// The cycles' 60, each family's three records and three declarations, once for the module, and 21 a root: its own record
+		// and the 20 declarations it makes.
+		#expect(workByRootCount == [81, 102, 144, 228])
 	}
 
 	@Test
@@ -3596,7 +3622,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		return type("Root", rootProperties.map { (attribute: "@Instantiated", label: $0.label, type: $0.type) }).replacingOccurrences(of: "@Instantiable public final class Root", with: "@Instantiable(isRoot: true) public final class Root") + families
 	}
 
-	private static func twoWaysFamilies(count: Int, otherCycleCount: Int = 0) -> String {
+	private static func twoWaysFamilies(count: Int, otherCycleCount: Int = 0, rootCount: Int = 1) -> String {
 		var rootProperties = [(label: String, type: String)]()
 		var families = ""
 		for cycle in 0..<otherCycleCount {
@@ -3639,12 +3665,15 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		let declarations = rootProperties.map { "    @Instantiated let \($0.label): \($0.type)\n" }.joined()
 		let parameters = rootProperties.map { "\($0.label): \($0.type)" }.joined(separator: ", ")
 		let assignments = rootProperties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")
-		return """
-		@Instantiable(isRoot: true) public final class Root: Instantiable {
-		\(declarations)    public init(\(parameters)) { \(assignments) }
-		}
+		let roots = (0..<rootCount).map { root in
+			"""
+			@Instantiable(isRoot: true) public final class Root\(root == 0 ? "" : "\(root)"): Instantiable {
+			\(declarations)    public init(\(parameters)) { \(assignments) }
+			}
 
-		""" + families
+			"""
+		}.joined()
+		return roots + families
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
