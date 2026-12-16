@@ -2481,6 +2481,11 @@ struct NodeRecords: Sendable {
 		var reentriesTakenByVariant = [[Property]](repeating: [], count: usesReentries ? world.variantCount : 0)
 		// The kinds whose re-entry every route into a variant holds, as bits: the fold starts from every kind and only takes away.
 		var certainByVariant = [[UInt64]]()
+		var blockedKindsByVariant = [[UInt64]]()
+		func blocks(_ variant: VariantID, _ kind: Property) -> Bool {
+			guard !blockedKindsByVariant.isEmpty, let index = reentryKinds.firstIndex(of: kind) else { return false }
+			return blockedKindsByVariant[Int(variant)][index / 64] & (1 << UInt64(index % 64)) != 0
+		}
 		if usesReentries {
 			for variant in 0..<Int32(world.variantCount) {
 				guard let kind = reentryKindKey(of: variant) else { continue }
@@ -2513,6 +2518,32 @@ struct NodeRecords: Sendable {
 				}
 			}
 			let words = (reentryKinds.count + 63) / 64
+			// A variant that declares a label a kind's type reads from above holds no re-entry of that kind: a call beneath it
+			// reads its declaration, so it builds the kind again, as 2.4.6 closes no cycle past such a declaration.
+			var kindReads = [Set<String>](repeating: [], count: reentryKinds.count)
+			for variant in 0..<Int32(world.variantCount) where kindIndexByVariant[Int(variant)] >= 0 {
+				let declaration = world.declaration(of: variant)
+				kindReads[kindIndexByVariant[Int(variant)]].formUnion(world.reads(of: declaration).lazy.map { world.read($0) }.filter(\.channel.readsValueOfLabel).map { world.text(ofLabel: $0.label) }.filter { !Self.labelsDeclared(by: declaration, in: world).contains($0) })
+			}
+			blockedKindsByVariant = (0..<Int32(world.variantCount)).map { variant in
+				var blocked = [UInt64](repeating: 0, count: words)
+				guard cycleVariantIndex[Int(variant)] != nil else { return blocked }
+				let declared = Set(Self.labelsDeclared(by: world.declaration(of: variant), in: world))
+				for index in reentryKinds.indices where index != kindIndexByVariant[Int(variant)] && !kindReads[index].subtracting([reentryKinds[index].label, String(reentryKinds[index].label.dropLast(reentryKinds[index].label.hasSuffix("Constant") ? 8 : 0))]).isDisjoint(with: declared) {
+					blocked[index / 64] |= 1 << UInt64(index % 64)
+				}
+				// A @Sendable copy closes on no function outside it, as 2.4.6 starts a @Sendable copy's closing afresh.
+				switch world.property(of: world.declaration(of: variant))?.propertyType {
+				case .sendableInstantiator, .sendableErasedInstantiator, .sendableLazilyInstantiated:
+					for index in reentryKinds.indices where index != kindIndexByVariant[Int(variant)] && !reentryKindKeys[index].hasPrefix("wrapper|Sendable") {
+						blocked[index / 64] |= 1 << UInt64(index % 64)
+					}
+				case .constant, .instantiator, .erasedInstantiator, .lazilyInstantiated, nil:
+					break
+				}
+				return blocked
+			}
+			if ProcessInfo.processInfo.environment["ZZ_RE"] != nil { FileHandle.standardError.write("ZZK kinds=\(reentryKinds.map(\.label)) reads=\(kindReads) blocked=\(blockedKindsByVariant.map { $0.first ?? 0 })\n".data(using: .utf8)!) }
 			var callersOf = [[VariantID]](repeating: [], count: world.variantCount)
 			var calleesOf = [[VariantID]](repeating: [], count: world.variantCount)
 			for body in 0..<Int32(world.variantCount) {
@@ -2542,6 +2573,7 @@ struct NodeRecords: Sendable {
 						certain[word] &= held[word]
 					}
 				}
+				for word in 0..<words { certain[word] &= ~blockedKindsByVariant[Int(variant)][word] }
 				guard certain != certainByVariant[Int(variant)] else { continue }
 				certainByVariant[Int(variant)] = certain
 				for callee in calleesOf[Int(variant)] where !inWork[Int(callee)] && cycleVariantIndex[Int(callee)] != nil {
@@ -2556,7 +2588,7 @@ struct NodeRecords: Sendable {
 				var taken = reentriesTakenByVariant[Int(variant)]
 				for callee in calleesOf[Int(variant)] {
 					// A certain re-entry makes no call, so it takes only the re-entry it reads.
-					for kind in [reentryKind(of: callee)].compactMap(\.self) + (isCertainCall(into: callee, inBodyOf: variant) ? [] : reentriesTakenByVariant[Int(callee)]) where kind != own && !taken.contains(kind) {
+					for kind in [reentryKind(of: callee)].compactMap(\.self) + (isCertainCall(into: callee, inBodyOf: variant) ? [] : reentriesTakenByVariant[Int(callee)]) where kind != own && !taken.contains(kind) && !blocks(variant, kind) {
 						taken.append(kind)
 					}
 				}
@@ -2689,7 +2721,7 @@ struct NodeRecords: Sendable {
 						}
 					}
 				}
-				for variant in 0..<world.variantCount where usesReentries {
+				for variant in 0..<world.variantCount where usesReentries && ProcessInfo.processInfo.environment["ZZ_NOSEND"] == nil {
 					for parameter in memberCallParentReadsByVariant[variant] where !edgeBindingParametersByVariant[variant].contains(where: { $0.property.label == parameter.property.label }) {
 						edgeBindingParametersByVariant[variant].append(parameter)
 					}
