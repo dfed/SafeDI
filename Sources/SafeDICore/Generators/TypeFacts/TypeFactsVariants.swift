@@ -372,8 +372,9 @@ struct TypeFactsVariants: Sendable {
 				} else if let position = reads.rank(of: read, inRow: node) {
 					let callersKey = columns.key(ofVariant: caller, at: position)
 					guard handsOn(read, callersKey, Int32(node), target) else {
-						// What the caller is handed is in no form the callee reads: the caller hides it, as a declaration would.
-						scratchKeys.append(key(read, -1, target))
+						// What the caller is handed is in no form the callee reads: the call answers the read none, as beneath a
+						// declaration in no such form. The key stays the caller's, so no variant is told apart or shared for it.
+						scratchKeys.append(callersKey)
 						scratchSources.append(.hidden(by: Int32(node)))
 						scratchOffered.append(columns.offered(ofVariant: caller, at: position))
 						return
