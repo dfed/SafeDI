@@ -2471,8 +2471,12 @@ struct NodeRecords: Sendable {
 			}
 			guard let property = world.property(of: built) else { return nil }
 			let calleeIsConstant = world.property(of: world.declaration(of: callee))?.propertyType.isConstant ?? false
-			if !property.propertyType.isConstant, !calleeIsConstant, property.typeDescription == kind.typeDescription { return kind }
-			if property.propertyType.isConstant, calleeIsConstant, !world.isErased(built), kind.typeDescription == .simple(name: "Instantiator", generics: [property.typeDescription]) { return kind }
+			if !property.propertyType.isConstant, !calleeIsConstant, property.typeDescription == kind.typeDescription {
+				return kind
+			}
+			if property.propertyType.isConstant, calleeIsConstant, !world.isErased(built), kind.typeDescription == .simple(name: "Instantiator", generics: [property.typeDescription]) {
+				return kind
+			}
 			return nil
 		}
 		var reentryKinds = [Property]()
@@ -2543,7 +2547,9 @@ struct NodeRecords: Sendable {
 				}
 				return blocked
 			}
-			if ZZFlags.debug { FileHandle.standardError.write("ZZK kinds=\(reentryKinds.map(\.label)) reads=\(kindReads) blocked=\(blockedKindsByVariant.map { $0.first ?? 0 })\n".data(using: .utf8)!) }
+			if ZZFlags.debug {
+				FileHandle.standardError.write("ZZK kinds=\(reentryKinds.map(\.label)) reads=\(kindReads) blocked=\(blockedKindsByVariant.map { $0.first ?? 0 })\n".data(using: .utf8)!)
+			}
 			var callersOf = [[VariantID]](repeating: [], count: world.variantCount)
 			var calleesOf = [[VariantID]](repeating: [], count: world.variantCount)
 			for body in 0..<Int32(world.variantCount) {
@@ -2573,7 +2579,9 @@ struct NodeRecords: Sendable {
 						certain[word] &= held[word]
 					}
 				}
-				for word in 0..<words { certain[word] &= ~blockedKindsByVariant[Int(variant)][word] }
+				for word in 0..<words {
+					certain[word] &= ~blockedKindsByVariant[Int(variant)][word]
+				}
 				guard certain != certainByVariant[Int(variant)] else { continue }
 				certainByVariant[Int(variant)] = certain
 				for callee in calleesOf[Int(variant)] where !inWork[Int(callee)] && cycleVariantIndex[Int(callee)] != nil {
@@ -2627,7 +2635,9 @@ struct NodeRecords: Sendable {
 		if usesReentries, ZZFlags.send, let seamHoles {
 			for variant in 0..<Int32(world.variantCount) where cycleVariantIndex[Int(variant)] != nil && memberCallFactsByVariant[variant] == nil {
 				let declaration = world.declaration(of: variant)
-				if ZZFlags.debug { do { let m = try Self.memberCallPlaces(of: declaration, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties); FileHandle.standardError.write("ZZE \(variant) places=\(m.places.count) each=\(m.readsLevelsWrittenByEachParent) routes=\(enteredSlots?.routeParametersByDeclaration[declaration]?.count ?? -1)\n".data(using: .utf8)!) } catch { FileHandle.standardError.write("ZZE \(variant) threw \(error)\n".data(using: .utf8)!) } }
+				if ZZFlags.debug {
+					do { let m = try Self.memberCallPlaces(of: declaration, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties); FileHandle.standardError.write("ZZE \(variant) places=\(m.places.count) each=\(m.readsLevelsWrittenByEachParent) routes=\(enteredSlots?.routeParametersByDeclaration[declaration]?.count ?? -1)\n".data(using: .utf8)!) } catch { FileHandle.standardError.write("ZZE \(variant) threw \(error)\n".data(using: .utf8)!) }
+				}
 				let places: [GeneratedCode] = if !Self.isOneSendableFunctionOfEveryPath(declaration, in: world), let made = try? Self.memberCallPlaces(of: declaration, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties) {
 					made.places
 				} else {
@@ -2640,7 +2650,11 @@ struct NodeRecords: Sendable {
 				}
 			}
 			if ZZFlags.debug {
-			if ZZFlags.debug { for v in 0..<Int32(world.variantCount) { let d = world.declaration(of: v); FileHandle.standardError.write("ZZI \(v) \(world.property(of: d)?.label ?? "root") cyc=\(cycleVariantIndex[Int(v)] != nil) oneSendable=\(Self.isOneSendableFunctionOfEveryPath(d, in: world)) parents=\(world.parents(of: d).count) onCycle=\(world.isOnCycle(d))\n".data(using: .utf8)!) } }
+				if ZZFlags.debug {
+					for v in 0..<Int32(world.variantCount) {
+						let d = world.declaration(of: v); FileHandle.standardError.write("ZZI \(v) \(world.property(of: d)?.label ?? "root") cyc=\(cycleVariantIndex[Int(v)] != nil) oneSendable=\(Self.isOneSendableFunctionOfEveryPath(d, in: world)) parents=\(world.parents(of: d).count) onCycle=\(world.isOnCycle(d))\n".data(using: .utf8)!)
+					}
+				}
 				for (v, f) in memberCallFactsByVariant.sorted(by: { $0.key < $1.key }) {
 					FileHandle.standardError.write("ZZF \(v) \(f.map { "\($0.bound.label)<-\($0.reads)" })\n".data(using: .utf8)!)
 				}
