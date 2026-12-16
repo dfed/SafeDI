@@ -444,6 +444,11 @@ struct ClosingPlaceRecord: Sendable {
 	var notHeldName: String?
 	/// ZZ throwaway: the optional wrapper, or value, of the function that takes no payload, tried after the re-entry.
 	var knownFirst: String?
+	/// ZZ throwaway: what a re-entry tried first is called with, and what that reads.
+	var reentryArguments = ""
+	var reentryArgumentReads = [PlaceRead]()
+	/// ZZ throwaway: the parameters of the closure that makes the wrapper entering the function again.
+	var reentryParameters: String?
 
 	/// The optional value the place's binding reads first, `if let <name> { <name> } else { <wrapper> }`: the member a
 	/// public mock's caller passes for a loop member its root promotes, which every rebinding of the member reads, as the

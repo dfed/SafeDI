@@ -258,7 +258,7 @@ extension TypeKeyLayout {
 			guard let record = bodies[child].record else { return .text("") }
 			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, rebindsRenameAs: nil, declaresOnlyItsFunction: record.declaresOnlyItsFunction, triedFirst: record.wrapperValueTriedFirst)
 		case let .closer(record, target):
-			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, rebindsRenameAs: record.rebindsRenameAs?.asSource, declaresOnlyItsFunction: false, triedFirst: ([record.wrapperValueTriedFirst, record.knownFirst, record.notHeldName].map { $0 ?? "" } + record.heldNames).joined(separator: "|"))
+			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, rebindsRenameAs: record.rebindsRenameAs?.asSource, declaresOnlyItsFunction: false, triedFirst: ([record.wrapperValueTriedFirst, record.knownFirst, record.notHeldName].map { $0 ?? "" } + record.heldNames + [record.reentryArguments, record.reentryParameters ?? ""]).joined(separator: "|"))
 		case let .function(record, function):
 			return .functionStatement(
 				property: record.property.asSource,

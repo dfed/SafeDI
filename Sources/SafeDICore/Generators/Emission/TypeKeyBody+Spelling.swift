@@ -485,15 +485,19 @@ extension TypeKeyLayout {
 			}
 			return spelledCall(of: classByBody[child], binding: record.property, triedFirst: record.wrapperValueTriedFirst, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .closer(record, target):
-			if !record.heldNames.isEmpty || record.knownFirst != nil {
+			if !record.heldNames.isEmpty || record.knownFirst != nil || record.reentryParameters != nil || record.wrapperValueTriedFirst?.hasSuffix("_reenter") == true {
 				guard let plain = spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: nil, triedFirst: nil, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index), let equals = plain.range(of: " = ") else { return nil }
 				let built = String(plain[equals.upperBound...])
+				if let reentryParameters = record.reentryParameters {
+					return "let \(record.boundProperty.asSource) = { \(reentryParameters) in \(built) }"
+				}
 				guard record.heldNames.isEmpty else {
 					let conditions = (record.notHeldName.map { ["\($0) == nil"] } ?? []) + record.heldNames.map { "let \($0)" }
 					return "let \(record.boundProperty.asSource) = if \(conditions.joined(separator: ", ")) { \(built) } else { nil }"
 				}
-				let first = record.wrapperValueTriedFirst.map { "if let \($0) { \($0)\(record.property.propertyType.isConstant ? ".instantiate()" : "") } else " } ?? ""
-				return "\(plain[..<equals.upperBound])\(first)if let \(record.knownFirst!) { \(record.knownFirst!) } else { \(built) }"
+				let first = record.wrapperValueTriedFirst.map { "if let \($0) { \($0)\(record.reentryArguments)\(record.property.propertyType.isConstant ? ".instantiate()" : "") } else " } ?? ""
+				let known = record.knownFirst.map { "if let \($0) { \($0) } else " } ?? ""
+				return "\(plain[..<equals.upperBound])\(first)\(known){ \(built) }"
 			}
 			return spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: record.rebindsRenameAs, triedFirst: record.wrapperValueTriedFirst, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .alias(record):

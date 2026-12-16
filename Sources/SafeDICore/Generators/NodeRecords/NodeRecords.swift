@@ -2486,6 +2486,13 @@ struct NodeRecords: Sendable {
 		// The kinds whose re-entry every route into a variant holds, as bits: the fold starts from every kind and only takes away.
 		var certainByVariant = [[UInt64]]()
 		var blockedKindsByVariant = [[UInt64]]()
+		// ZZ throwaway: the labels a kind's type reads from above that a variant between declares: its re-entry is handed them
+		// where it is used, as 2.4.6's nested functions take them.
+		var labelsHandedByKind = [[Property]]()
+		func reentryType(of kind: Property) -> TypeDescription {
+			guard let index = reentryKinds.firstIndex(of: kind), index < labelsHandedByKind.count, !labelsHandedByKind[index].isEmpty else { return kind.typeDescription }
+			return .closure(arguments: labelsHandedByKind[index].map(\.typeDescription), isAsync: false, doesThrow: false, returnType: kind.typeDescription)
+		}
 		func blocks(_ variant: VariantID, _ kind: Property) -> Bool {
 			guard !blockedKindsByVariant.isEmpty, let index = reentryKinds.firstIndex(of: kind) else { return false }
 			return blockedKindsByVariant[Int(variant)][index / 64] & (1 << UInt64(index % 64)) != 0
@@ -2525,14 +2532,18 @@ struct NodeRecords: Sendable {
 			// A variant that declares a label a kind's type reads from above holds no re-entry of that kind: a call beneath it
 			// reads its declaration, so it builds the kind again, as 2.4.6 closes no cycle past such a declaration.
 			var kindReads = [Set<String>](repeating: [], count: reentryKinds.count)
+			var requiredReads = kindReads
 			for variant in 0..<Int32(world.variantCount) where kindIndexByVariant[Int(variant)] >= 0 {
 				let declaration = world.declaration(of: variant)
+				for read in world.reads(of: declaration).lazy.map({ world.read($0) }) {
+					if case .value = read.channel { requiredReads[kindIndexByVariant[Int(variant)]].insert(world.text(ofLabel: read.label)) }
+				}
 				kindReads[kindIndexByVariant[Int(variant)]].formUnion(world.reads(of: declaration).lazy.map { world.read($0) }.filter(\.channel.readsValueOfLabel).map { world.text(ofLabel: $0.label) }.filter { !Self.labelsDeclared(by: declaration, in: world).contains($0) })
 			}
 			blockedKindsByVariant = (0..<Int32(world.variantCount)).map { variant in
 				var blocked = [UInt64](repeating: 0, count: words)
 				guard cycleVariantIndex[Int(variant)] != nil else { return blocked }
-				let declared = Set(Self.labelsDeclared(by: world.declaration(of: variant), in: world))
+				let declared = ZZFlags.blocks ? Set(Self.labelsDeclared(by: world.declaration(of: variant), in: world)) : []
 				for index in reentryKinds.indices where index != kindIndexByVariant[Int(variant)] && !kindReads[index].subtracting([reentryKinds[index].label, String(reentryKinds[index].label.dropLast(reentryKinds[index].label.hasSuffix("Constant") ? 8 : 0))]).isDisjoint(with: declared) {
 					blocked[index / 64] |= 1 << UInt64(index % 64)
 				}
@@ -2547,7 +2558,23 @@ struct NodeRecords: Sendable {
 				}
 				return blocked
 			}
+			if !ZZFlags.blocks {
+				labelsHandedByKind = try reentryKinds.indices.map { index in
+					let ownLabel = String(reentryKinds[index].label.dropLast(reentryKinds[index].label.hasSuffix("Constant") ? 8 : 0))
+					var handed = [String: TypeDescription]()
+					for variant in 0..<Int32(world.variantCount) where cycleVariantIndex[Int(variant)] != nil && kindIndexByVariant[Int(variant)] != index {
+						for dependency in world.scope(of: world.declaration(of: variant)).instantiable.dependencies where kindReads[index].contains(dependency.property.label) && dependency.property.label != ownLabel {
+							if case .received = dependency.source { continue }
+							let type = dependency.property.typeDescription.unwrapped
+							guard dependency.property.propertyType != .lazilyInstantiated, dependency.property.propertyType != .sendableLazilyInstantiated, handed[dependency.property.label] == nil || handed[dependency.property.label] == type else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+							handed[dependency.property.label] = type
+						}
+					}
+					return handed.sorted { $0.key < $1.key }.map { Property(label: $0.key, typeDescription: requiredReads[index].contains($0.key) ? $0.value : .optional($0.value)) }
+				}
+			}
 			if ZZFlags.debug {
+				FileHandle.standardError.write("ZZH \(labelsHandedByKind.map { $0.map(\.asSource) })\n".data(using: .utf8)!)
 				FileHandle.standardError.write("ZZK kinds=\(reentryKinds.map(\.label)) reads=\(kindReads) blocked=\(blockedKindsByVariant.map { $0.first ?? 0 })\n".data(using: .utf8)!)
 			}
 			var callersOf = [[VariantID]](repeating: [], count: world.variantCount)
@@ -2862,7 +2889,7 @@ struct NodeRecords: Sendable {
 			return variant == twinBody ? reentriesTakenByTwin[Int(variant)] : reentriesTakenByVariant[Int(variant)]
 		}
 		func reentryParameter(of kind: Property, of variant: VariantID) -> TypeFactsParameter {
-			TypeFactsParameter(property: Property(label: reentryName(of: kind), typeDescription: holdsCertainly(kind, inBodyOf: variant) ? kind.typeDescription : .optional(kind.typeDescription)), readsInstanceOfWrapper: false)
+			TypeFactsParameter(property: Property(label: reentryName(of: kind), typeDescription: holdsCertainly(kind, inBodyOf: variant) ? reentryType(of: kind) : .optional(reentryType(of: kind))), readsInstanceOfWrapper: false)
 		}
 		// ZZ throwaway: a `@Sendable` payload a cycle variant's function makes at its top from its parent's payload is a
 		// parameter of the function, which each call passes its own nearest binding of, as an edge's payload is.
@@ -4114,7 +4141,10 @@ struct NodeRecords: Sendable {
 					selfCall = wrapped
 				}
 				selfCall.passedArguments = selfCall.passedArguments.map { PassedArgument(parameterName: $0.parameterName, type: $0.type, value: .passedArgument($0.parameterName), staysOutsideSendableFunctions: $0.staysOutsideSendableFunctions) }
-				selfCall.rebindsRenameAs = Property(label: reentryName(of: kind), typeDescription: kind.typeDescription)
+				selfCall.rebindsRenameAs = Property(label: reentryName(of: kind), typeDescription: reentryType(of: kind))
+				if case .closure = reentryType(of: kind) {
+					selfCall.reentryParameters = "(\(labelsHanded(to: kind).map(\.asSource).joined(separator: ", ")))"
+				}
 				children.append(.indented(.place(PlacePlan(code: .empty, record: .closer(selfCall))), by: indentation))
 			}
 			// Each child's declaration and place before it is indented, which a filled call's fills are built from.
@@ -4143,6 +4173,21 @@ struct NodeRecords: Sendable {
 			}
 			// Each kind of entry is placed by a function of its own, so that the stack beneath a place holds no other kind's
 			// values.
+			func labelsHanded(to kind: Property) -> [Property] {
+				reentryKinds.firstIndex(of: kind).flatMap { $0 < labelsHandedByKind.count ? labelsHandedByKind[$0] : nil } ?? []
+			}
+			/// ZZ throwaway: what a use of `kind`'s re-entry hands it: what the call would pass the function for each label.
+			func zzHanded(to kind: Property, by entry: BodyEntry, at entryIndex: Int, into callee: VariantID) -> (text: String, reads: [PlaceRead]) {
+				let labels = labelsHanded(to: kind)
+				guard !labels.isEmpty else { return ("", []) }
+				let call: CallIntoCycle? = switch entry {
+				case let .place(placed): followedLabels.isEmpty || walkParent[Int(placed)] == variant ? .firstCall(of: placed) : nil
+				case .closer: .closer(inBodyOf: variant, entry: entryIndex)
+				}
+				let arguments = Self.cycleArguments(of: twoWaysParameters(of: callee), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { argumentReadingNameApart($0, inBodyOf: variant) }.map { argument in call.map { argumentPassingNilWhereNothingIsAvailable(argument, at: $0, inBodyOf: variant, parameters: twoWaysParameters(of:)) } ?? argument }
+				let handed = labels.map { label in arguments.first { $0.argumentLabel == label.label && $0.source != .nil } }
+				return ("(\(handed.map { $0?.label ?? "nil" }.joined(separator: ", ")))", handed.compactMap(\.self))
+			}
 			func placeCallIntoCycle(_ entry: BodyEntry, at entryIndex: Int, callingVariant index: Int) throws {
 				let callee = cycleVariants[index]
 				if isCertainCall(entry, into: callee, inBodyOf: variant), let kind = reentryKind(ofCall: entry, into: callee) {
@@ -4153,7 +4198,8 @@ struct NodeRecords: Sendable {
 					guard let property = world.property(of: builtDeclaration) else { throw NodeRecordRefusal.noInitializer }
 					let name = reentryName(of: kind)
 					let read = PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: kind.typeDescription), source: .binding(label: name))
-					children.append(.indented(.place(PlacePlan(code: .empty, record: .alias(AliasPlaceRecord(property: property, fulfillingProperty: nil, text: property.propertyType.isConstant ? "let \(property.label) = \(name).instantiate()" : "let \(property.label) = \(name)", reads: [read])))), by: indentation))
+					let handed = zzHanded(to: kind, by: entry, at: entryIndex, into: callee)
+					children.append(.indented(.place(PlacePlan(code: .empty, record: .alias(AliasPlaceRecord(property: property, fulfillingProperty: nil, text: property.propertyType.isConstant ? "let \(property.label) = \(name)\(handed.text).instantiate()" : "let \(property.label) = \(name)\(handed.text)", reads: [read] + handed.reads)))), by: indentation))
 					return
 				}
 				let makers = payloadMakersByVariant.isEmpty ? [] : payloadMakersByVariant[Int(variant)]
@@ -4215,6 +4261,9 @@ struct NodeRecords: Sendable {
 				// ZZ throwaway: a call into a kind a re-entry is held for tries the re-entry first.
 				if let kind = reentryKind(ofCall: entry, into: callee), reentryKind(of: variant) == kind || reentriesTaken(inBodyOf: variant).contains(kind), case var .closer(closer) = record {
 					closer.wrapperValueTriedFirst = reentryName(of: kind)
+					let handed = zzHanded(to: kind, by: entry, at: entryIndex, into: callee)
+					closer.reentryArguments = handed.text
+					closer.reentryArgumentReads = handed.reads
 					record = .closer(closer)
 				}
 				// A call of a member whose world's places capture labels enters the member's place, or returns to it.
@@ -5870,6 +5919,10 @@ enum ZZFresh {
 			let name = String(statement[..<equals.lowerBound].dropFirst(4).prefix { $0 != ":" })
 			guard name.contains("Builder_"), !name.hasSuffix("_reenter"), !name.hasSuffix("_known") else { continue }
 			let expression = String(statement[equals.upperBound...])
+			if index + 1 < lines.count, lines[index + 1] == line {
+				dead.insert(index)
+				continue
+			}
 			var uses = [Int]()
 			for later in lines.indices where later > index {
 				let other = lines[later]
@@ -5904,6 +5957,7 @@ enum ZZFresh {
 enum ZZFlags {
 	static let debug = ProcessInfo.processInfo.environment["ZZ_RE"] != nil
 	/// Head 1 leaves the @Sendable member-call payloads to head 2: on only with ZZ_SEND.
+	static let blocks = ProcessInfo.processInfo.environment["ZZ_BLOCKS"] != nil
 	static let passOn = ProcessInfo.processInfo.environment["ZZ_PASSON"] != nil
 	static let send = ProcessInfo.processInfo.environment["ZZ_SEND"] != nil
 }
