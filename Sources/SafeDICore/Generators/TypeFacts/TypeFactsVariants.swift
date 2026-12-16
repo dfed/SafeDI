@@ -38,6 +38,10 @@ struct AnswerSource: Equatable, Sendable {
 	}
 
 	static let none = AnswerSource(kind: .none, payload: -1, answer: -1)
+	/// Nothing answers the read: the caller binds its label in no form the read takes, which hides every declaration above.
+	static func hidden(by declaration: Int32) -> AnswerSource {
+		AnswerSource(kind: .none, payload: declaration, answer: -1)
+	}
 
 	static func bound(_ declaration: Int32, answer: Int32) -> AnswerSource {
 		AnswerSource(kind: .bound, payload: declaration, answer: answer)
@@ -359,7 +363,7 @@ struct TypeFactsVariants: Sendable {
 				if let bound = binding(read) {
 					// A node that binds a read's label and answers it none hides it from above and hands no answer.
 					scratchKeys.append(key(read, bound.answer, target))
-					scratchSources.append(bound.answer < 0 ? .none : .bound(bound.declaration, answer: bound.answer))
+					scratchSources.append(bound.answer < 0 ? .hidden(by: bound.declaration) : .bound(bound.declaration, answer: bound.answer))
 					scratchOffered.append((offeredClass?(read, true) ?? .unclassed).rawValue)
 				} else if let position = reads.rank(of: read, inRow: node) {
 					// The caller's key, as it is: an answer its callers share, which is all a body shared by them can hand

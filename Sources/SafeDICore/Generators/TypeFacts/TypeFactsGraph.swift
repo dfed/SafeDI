@@ -2229,6 +2229,14 @@ struct TypeFactsGraph: Sendable {
 			}
 			let node = Int(sourceByEdge[edge])
 			if let fields = fieldsByEdge[edge], let field = fillField(at: fields, labeled: read.label) {
+				// A field that provides no form any receive of the label beneath the fill reads answers a read only if available
+				// none, as a declaration of a node's scope does (below).
+				if read.channel == .optional || read.channel == .optionalValue,
+				   let receives = onlyIfAvailableReceivesByLabel[Int(edgeTargets[edge])][read.label],
+				   !receives.contains(where: { propertyFacts.provides(field.id, aFormReadBy: $0) })
+				{
+					return VariantBinding(answer: -1, declaration: Int32(node))
+				}
 				let text = "\(read.channel.name) fill field \(formsText(of: field.property))"
 				return VariantBinding(answer: answer(text: text, beingBuilt: false, keyText: text, kind: field.property.propertyType, property: field.id), declaration: Int32(node))
 			}
