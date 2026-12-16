@@ -35,6 +35,19 @@ extension ScopeGenerator {
 	/// carries (`UnbuiltMockRootLowering.refusal`).
 	@inline(never)
 	static func nodeRecordsMockStatements(of instantiable: Instantiable, world: TypeFactsGraph, levelNames: MockLowering.RootLevelNames, rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, sendableConfigurationTypeNames: Set<String>, outerDeclarations declarationsAroundReceivesBoundAgain: (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]), handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], cleanWorld: MockWorldsSharing.CleanWorld?, prelaidRows: PrelaidRows? = nil, ownHome: MockHomes.OneCall? = nil, declaresEnteredPlacesInModule: Bool = false, mockRootHoles: SeamHoles? = nil, refused: (NodeRecordRefusal) -> Void = { _ in }) throws -> (statements: String, surface: MockLowering.RootSurface, bindings: MockLowering.RootBindings, calledHomeRows: [Int32], homeClaims: MockHomeClaims?, callsOwnHome: Bool, moduleEnteredPlacesUse: MockEnteredPlacesUse?)? {
+		// A public mock's loops of types built two ways are written with re-entries, or where they can't be, or the records or
+		// their layout refuse the mock so, without.
+		if world.mockRootNames.loopReentries != nil, mockRootHoles?.bindsPayloads == true, let laidOut = try laidOutMockStatements(of: instantiable, world: world, levelNames: levelNames, rootBindings: rootBindings, sendableConfigurationTypeNames: sendableConfigurationTypeNames, outerDeclarations: declarationsAroundReceivesBoundAgain, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters, cleanWorld: cleanWorld, prelaidRows: prelaidRows, ownHome: ownHome, declaresEnteredPlacesInModule: declaresEnteredPlacesInModule, mockRootHoles: mockRootHoles, reportsRefusal: false, refused: refused) {
+			return laidOut
+		}
+		var worldWithoutReentries = world
+		worldWithoutReentries.mockRootNames.loopReentries = nil
+		return try laidOutMockStatements(of: instantiable, world: worldWithoutReentries, levelNames: levelNames, rootBindings: rootBindings, sendableConfigurationTypeNames: sendableConfigurationTypeNames, outerDeclarations: declarationsAroundReceivesBoundAgain, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters, cleanWorld: cleanWorld, prelaidRows: prelaidRows, ownHome: ownHome, declaresEnteredPlacesInModule: declaresEnteredPlacesInModule, mockRootHoles: mockRootHoles, reportsRefusal: true, refused: refused)
+	}
+
+	/// `nodeRecordsMockStatements` by the names `world` has, reporting why the records refuse the root only where
+	/// `reportsRefusal`.
+	private static func laidOutMockStatements(of instantiable: Instantiable, world: TypeFactsGraph, levelNames: MockLowering.RootLevelNames, rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, sendableConfigurationTypeNames: Set<String>, outerDeclarations declarationsAroundReceivesBoundAgain: (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]), handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], cleanWorld: MockWorldsSharing.CleanWorld?, prelaidRows: PrelaidRows?, ownHome: MockHomes.OneCall?, declaresEnteredPlacesInModule: Bool, mockRootHoles: SeamHoles?, reportsRefusal: Bool, refused: (NodeRecordRefusal) -> Void) throws -> (statements: String, surface: MockLowering.RootSurface, bindings: MockLowering.RootBindings, calledHomeRows: [Int32], homeClaims: MockHomeClaims?, callsOwnHome: Bool, moduleEnteredPlacesUse: MockEnteredPlacesUse?)? {
 		var world = world
 		world.mockRootNames.sendableConfigurationTypeNames = sendableConfigurationTypeNames
 		// What the root binds beside its nodes and passes the mocked type follows from those names, and its receives bound
@@ -57,6 +70,7 @@ extension ScopeGenerator {
 		// Every refusal is listed only where the report is made: a clean world, whose refusal is not reported, is no world to
 		// list a whole world's refusals in.
 		func report(refusal: NodeRecordRefusal?, everyRefusal: () -> [NodeRecordRefusal], isLaidOut: Bool, recordCount: Int) {
+			guard refusal == nil || reportsRefusal else { return }
 			if let refusal {
 				refused(refusal)
 			}

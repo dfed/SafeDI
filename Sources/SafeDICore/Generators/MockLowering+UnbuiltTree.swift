@@ -137,6 +137,22 @@ struct UnbuiltMockRoot: Sendable {
 		TypeFactsGraph(root: worldRoot, forMockGeneration: true, inlinePlaceBuilderReads: inlinePlaceBuilderReads, recordFacts: &recordFacts)
 	}
 
+	/// The hole sites of a public mock's own, with the builders `mock()` takes for them; `nil` for a root with none.
+	func ownHoles(of instantiable: Instantiable) -> SeamHoles? {
+		inputs.mockBuilders.flatMap { builders in
+			builders.holes.isEmpty ? nil : SeamHoles(seamType: instantiable.concreteInstantiable, holes: builders.holes, builders: builders.builders, callRoutes: builders.callRoutes, routeMembersBySite: builders.routeMembersBySite)
+		}
+	}
+
+	/// The loops of a public mock's world, as the keys of the answers its functions' re-entries are written by
+	/// (`LoopReentryAnswers`); none where the mock holds no hole site of its own, or its world no cycle.
+	func loopReentryShapes(of instantiable: Instantiable, recordFacts: inout TypeFactsRecordFacts.ByRecord) -> [LoopReentryShape] {
+		guard let seamHoles = ownHoles(of: instantiable), seamHoles.bindsPayloads else { return [] }
+		let world = worldBuiltWhole(recordFacts: &recordFacts)
+		guard (0..<Int32(world.declarationCount)).contains(where: world.isOnCycle) else { return [] }
+		return LoopReentryPlan(bodies: LoopReentryPlan.bodies(ofCallsOf: world, seamHoles: seamHoles), in: world).shapes
+	}
+
 	/// The root's world built whole, as `worldBuiltWhole(recordFacts:)` gives it, outside the driver's serial phase: the
 	/// facts the module's mock graphs made of its records are read from `moduleRecordFacts`.
 	func worldBuiltWhole(reading moduleRecordFacts: TypeFactsRecordFacts.ByRecord.Frozen) -> TypeFactsGraph {
@@ -771,6 +787,7 @@ extension ScopeGenerator {
 		}
 		if let publicMockRoot {
 			world.mockRootNames.publicMock = publicMockRoot.names
+			world.mockRootNames.loopReentries = context.loopReentries
 			// Its calls read each builder under the internal name its plan gives it.
 			world.mockRootNames.filledCallBuilders = publicMockRoot.plan.filledCallBuildersByFamily
 			// It takes each child it promotes as an optional parameter, `T? = nil` whether the child is optional or not
@@ -822,9 +839,7 @@ extension ScopeGenerator {
 			declaresEnteredPlacesInModule: publicMockRoot == nil,
 			// A public mock's own hole sites are bound from the builders `mock()` takes, as the walk's records bind them
 			// (`lowerMockRootWithTree(of:context:worldRoot:)`).
-			mockRootHoles: root.inputs.mockBuilders.flatMap { builders in
-				builders.holes.isEmpty ? nil : SeamHoles(seamType: instantiable.concreteInstantiable, holes: builders.holes, builders: builders.builders, callRoutes: builders.callRoutes, routeMembersBySite: builders.routeMembersBySite)
-			},
+			mockRootHoles: root.ownHoles(of: instantiable),
 			refused: refused,
 		)
 		return laidOut.map { (layout: $0, fulfillersOfWorldBuiltWhole: fulfillersOfWorldBuiltWhole) }
