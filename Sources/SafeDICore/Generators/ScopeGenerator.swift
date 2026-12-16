@@ -501,11 +501,12 @@ actor ScopeGenerator: Sendable {
 	///
 	/// `unwrappedTypeDescription` is the property's unwrapped type as a construction spells it (`spelledForConstruction`),
 	/// which the caller spells already.
-	private static func instantiatorExpression(of property: Property, spelledForConstruction unwrappedTypeDescription: String, isErased erasedToConcreteExistential: Bool, handing functionName: String, forwardedArguments: String, onOneLine: Bool) -> String {
+	/// `captures` are what the closure captures by a value of its own, each `<name> = <expression>`.
+	static func instantiatorExpression(of property: Property, spelledForConstruction unwrappedTypeDescription: String, isErased erasedToConcreteExistential: Bool, handing functionName: String, forwardedArguments: String, onOneLine: Bool, capturing captures: [String] = []) -> String {
 		guard !forwardedArguments.isEmpty || erasedToConcreteExistential else { return "\(unwrappedTypeDescription)(\(functionName))" }
 		let call: Expression = .call(function: functionName, arguments: forwardedArguments)
 		let closureBody = erasedToConcreteExistential ? Expression.erasure(call, as: property.typeDescription.unwrapped.asInstantiatedType).spelled : call.spelled
-		return wrapperClosure(of: unwrappedTypeDescription, calling: closureBody, onOneLine: onOneLine)
+		return wrapperClosure(of: unwrappedTypeDescription, calling: captures.isEmpty ? closureBody : "[\(captures.joined(separator: ", "))] in \(closureBody)", onOneLine: onOneLine)
 	}
 
 	/// `wrapperType` built around a closure whose one statement is `body`: on one line where `onOneLine` holds, else with
@@ -559,6 +560,7 @@ actor ScopeGenerator: Sendable {
 		cycleArguments: String,
 		erasedToConcreteExistential: Bool,
 		onOneLine: Bool = false,
+		capturing captures: [String] = [],
 	) -> String {
 		let unwrappedTypeDescription = property
 			.typeDescription
@@ -567,7 +569,7 @@ actor ScopeGenerator: Sendable {
 		guard !cycleArguments.isEmpty || erasedToConcreteExistential else { return "\(unwrappedTypeDescription)(\(functionName))" }
 		let call: Expression = .call(function: functionName, arguments: cycleArguments)
 		let closureBody = erasedToConcreteExistential ? Expression.erasure(call, as: property.typeDescription.asInstantiatedType).spelled : call.spelled
-		return wrapperClosure(of: unwrappedTypeDescription, calling: closureBody, onOneLine: onOneLine)
+		return wrapperClosure(of: unwrappedTypeDescription, calling: captures.isEmpty ? closureBody : "[\(captures.joined(separator: ", "))] in \(closureBody)", onOneLine: onOneLine)
 	}
 
 	private static func structDeclaration(named name: String, fields: [SeamSignature.Hole.Field], indent: String, typesDeclaredEscaping: Set<TypeDescription>, isNonisolated: Bool = false) -> String {

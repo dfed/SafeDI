@@ -117,6 +117,7 @@ extension TypeKeyLayout {
 		outcomes = [[String: ReadOutcome]](repeatedly: [String: ReadOutcome](), count: membersByClass.count)
 		for owner in membersByClass.indices.dropFirst() {
 			guard let variant = membersByClass[owner].first(where: { variantBodies.contains($0) }) else { continue }
+			let labelsHandedByOwnReentry = labelsHandedByOwnReentry(ofClass: owner)
 			for label in reads[membersByClass[owner][0]] {
 				// Every label a variant of the per-type plan reads from above is a parameter of its body
 				// (`CycleVariantRecord.parameters`), or one its body was built with `nil` for, which it reads as `nil`
@@ -141,7 +142,7 @@ extension TypeKeyLayout {
 					} else {
 						.passed
 					}
-				} else if capturedPositions.count == 1,
+				} else if !labelsHandedByOwnReentry.contains(label), capturedPositions.count == 1,
 				          let position = capturedPositions.first ?? nil,
 				          typeLookUp(label, inClass: placementOwner[owner], before: placementIndex[owner]) == .statement(owner: 0, index: position)
 				{
