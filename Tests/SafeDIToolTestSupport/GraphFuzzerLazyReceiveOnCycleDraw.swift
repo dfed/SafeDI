@@ -108,7 +108,8 @@ import Testing
 /// own in half the graphs, and the probes also read the `leaf` that each `Inner` holds. It takes a second stream
 /// (`seamRandomSeedMask`), so `draw(seed:)`'s graphs stay as they are. Its cells not drawn: `Hub` as the seam, which
 /// `draw(seed:)` draws, since an opener then calls the seam's initializer and no function of one world closes the loop;
-/// and a `Reader` that requires `leaf`, since every function then takes the value.
+/// and a `Reader` that requires `leaf`, since every function then takes the value. A graph that also builds `OtherOpener`
+/// is drawn, and of the floor's only seed 74 passes: the calls of the others hold both wrapper kinds, a known issue.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerLazyReceiveOnCycleOracle`).

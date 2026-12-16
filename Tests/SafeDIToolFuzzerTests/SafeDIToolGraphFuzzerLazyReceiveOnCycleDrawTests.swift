@@ -289,6 +289,11 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 		}
 	}
 
+	@Test
+	func knownIssuesBeneathSeam_areAmongTheFloorsSeeds_forEveryEntry() {
+		#expect(Self.knownIssuesBeneathSeam.keys.allSatisfy { $0 < Self.seamFloorSeedCount }, "Every known issue is among the seeds judged")
+	}
+
 	/// Judges every seed of the cell's floor in one batch, as `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds` does.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -309,7 +314,7 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 		for seed in Self.seamReFindingSeeds {
 			#expect(outcomes[Int(seed)] == .passed, "Seed \(seed) fails: \(outcomes[Int(seed)])")
 		}
-		#expect(Self.seamReFindingSeeds.count >= Self.judgedSeedFloor)
+		#expect(Self.seamReFindingSeeds.count(where: { outcomes[Int($0)] == .passed }) >= Self.judgedSeedFloor)
 	}
 
 	/// The seeds of the cell's floor judged in one batch, shared by the tests that read them.
@@ -709,10 +714,9 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 	/// The seeds of `drawBeneathSeam(seed:)` whose graphs fail today, each with its outcome, as `knownIssues` holds
 	/// `draw(seed:)`'s.
 	static let knownIssuesBeneathSeam: [UInt64: GraphFuzzerLazyReceiveOnCycleOracle.Outcome] = [
-		// A seam root over a type that declares `leaf` as a `SendableLazilyInstantiated` in a graph whose types are not
-		// `Sendable`: the seam's root holds the `leaf` it is passed in a `LazilyInstantiated`, so the cycle's functions are
-		// called with both wrapper kinds and no layout is found. Release 2.4.5 generates each: a finding of its own in
-		// `Tests/GraphFuzzerFindings.md`.
+		// A seam root whose calls hold both lazy wrapper kinds of `leaf`: the one the seam's root holds the `leaf` it is
+		// passed in, and the other one, which a type on the cycle declares. No layout is found. Release 2.4.5 generates
+		// each: a finding of its own in `Tests/GraphFuzzerFindings.md`.
 		5: .rejected(causeLine: "App.swift:15:1: error: SafeDI cannot yet generate code for `S5_Station`: seam own root tree (not laid out). Please file an issue with this graph."),
 		7: .rejected(causeLine: "App.swift:28:1: error: SafeDI cannot yet generate code for `S7_Station`: seam own root tree (not laid out). Please file an issue with this graph."),
 		10: .rejected(causeLine: "Feature.swift:16:1: error: SafeDI cannot yet generate code for `S10_Station`: seam own root tree (not laid out). Please file an issue with this graph."),
@@ -725,7 +729,7 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 		62: .rejected(causeLine: "Feature.swift:16:1: error: SafeDI cannot yet generate code for `S62_Station`: seam own root tree (not laid out). Please file an issue with this graph."),
 		66: .rejected(causeLine: "Feature.swift:16:1: error: SafeDI cannot yet generate code for `S66_Station`: seam own root tree (not laid out). Please file an issue with this graph."),
 		// Mocks of a root or a seam that the layout does not lay out, which release 2.4.5 generates: the next finding there, and
-		// for 27 and 59, whose calls hold both wrapper kinds too, the one above.
+		// for 27 and 59, which generate where every lazy wrapper is the `Sendable` one, the one above.
 		0: .rejected(causeLine: "Feature.swift:16:1: error: SafeDI cannot yet generate code for `S0_Station`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		12: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S12_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		26: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S26_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
@@ -737,13 +741,16 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 		58: .rejected(causeLine: "App.swift:15:1: error: SafeDI cannot yet generate code for `S58_Station`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		59: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S59_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		64: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S64_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
+		68: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S68_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		// A receive inside a `@Sendable` function, which release 2.4.5 refuses too.
 		11: .rejected(causeLine: "Feature.swift:46:5: error: @Received property `leaf: S11_Leaf` cannot be received inside a `@Sendable` function in chain: S11_Station -> S11_Hub -> S11_Reader -> S11_Opener -> S11_Hub -> S11_Reader. SafeDI builds `readerBuilder: SendableErasedInstantiator<(), S11_Reader>` on `S11_Hub` in a `@Sendable` function, which cannot capture `leaf: LazilyInstantiated<S11_Leaf>` on `S11_Opener`, because `LazilyInstantiated<S11_Leaf>` is not `Sendable`. Declare `leaf` on `S11_Opener` as `SendableLazilyInstantiated<S11_Leaf>` to fix. A `SendableLazilyInstantiated` requires its instance type, `S11_Leaf`, to be `Sendable`."),
 		31: .rejected(causeLine: "App.swift:45:5: error: @Received property `leaf: S31_Leaf` cannot be received inside a `@Sendable` function in chain: S31_Station -> S31_Hub -> S31_Reader -> S31_Opener -> S31_Hub -> S31_Reader. SafeDI builds `readerBuilder: SendableErasedInstantiator<(), S31_Reader>` on `S31_Hub` in a `@Sendable` function, which cannot capture `leaf: LazilyInstantiated<S31_Leaf>` on `S31_Opener`, because `LazilyInstantiated<S31_Leaf>` is not `Sendable`. Declare `leaf` on `S31_Opener` as `SendableLazilyInstantiated<S31_Leaf>` to fix. A `SendableLazilyInstantiated` requires its instance type, `S31_Leaf`, to be `Sendable`."),
 		38: .rejected(causeLine: "Feature.swift:47:5: error: @Received property `leaf: S38_Leaf?` cannot be received inside a `@Sendable` function in chain: S38_Station -> S38_Hub -> S38_Provider -> S38_Reader -> S38_Opener -> S38_Hub -> S38_Reader. SafeDI builds `hub: S38_Hub` on `S38_Opener` in a `@Sendable` function (a `@Sendable` builder function in the tree of `S38_Hub` builds it again), which cannot capture `leaf: LazilyInstantiated<S38_Leaf>` on `S38_Opener`, because `LazilyInstantiated<S38_Leaf>` is not `Sendable`. Declare `leaf` on `S38_Opener` as `SendableLazilyInstantiated<S38_Leaf>` to fix. A `SendableLazilyInstantiated` requires its instance type, `S38_Leaf`, to be `Sendable`."),
-		// The draw's expectation is the wrong side: release 2.4.5 also creates the opener's leaf where the opener is built.
+		// Calls that hold both lazy wrapper kinds take the instance in production, as seed 31's do in `knownIssues`: the
+		// seam's root holds one kind and an opener declares the other. Release 2.4.5 creates the leaf there too.
 		20: .readsOtherValues(causeLine: "tree station hub readerBuilder lazyOpener: leaves built: reads String \"2\" where the draw reads 1"),
 		54: .readsOtherValues(causeLine: "tree station hub readerBuilder openerBuilder: leaves built: reads String \"2\" where the draw reads 1"),
+		69: .readsOtherValues(causeLine: "tree station hub readerBuilder openerBuilder: leaves built: reads String \"2\" where the draw reads 1"),
 	]
 
 	// MARK: Private
@@ -752,7 +759,7 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 	/// Half of the 68 of the 100 the tool accepted when the floor was set.
 	private static let acceptedSeedFloor = 34
 	/// The seeds of `drawBeneathSeam(seed:)` judged.
-	private static let seamFloorSeedCount: UInt64 = 68
+	private static let seamFloorSeedCount: UInt64 = 75
 	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins").
 	private static let judgedSeedFloor = 10
 	/// The seeds that fail with the fix reverted and pass with it (`outcomes_pass_forTheSeedsThatReFindTheFix`).
@@ -766,5 +773,5 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 	private static let sendableInstantiatorShapeSeeds: [UInt64] = [103, 108, 139, 147, 153, 161, 171, 190, 255, 269, 270, 291]
 	/// The seeds of `drawBeneathSeam(seed:)` that fail with the seam's rule reverted and pass with it
 	/// (`outcomes_passAtLeastTheJudgedFloor_forTheSeedsThatReFindTheSeamsRequiredLabel`).
-	private static let seamReFindingSeeds: [UInt64] = [6, 9, 18, 22, 23, 24, 28, 29, 33, 34, 35, 37, 39, 41, 42, 44, 47, 52, 55, 63, 67]
+	private static let seamReFindingSeeds: [UInt64] = [6, 9, 18, 22, 23, 24, 28, 29, 33, 34, 35, 37, 39, 41, 42, 44, 47, 52, 55, 63, 67, 72, 73, 74]
 }
