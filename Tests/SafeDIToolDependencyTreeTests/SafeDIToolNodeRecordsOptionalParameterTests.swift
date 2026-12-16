@@ -133,10 +133,10 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		            Token()
 		        }
 		        func __safeDI_source(token: Instantiator<Token>) -> Source {
-		            let maker: Maker = __safeDI_maker(token: token)
+		            let maker: Maker = __safeDI_maker()
 		            return Source(token: token, maker: maker)
 		        }
-		        func __safeDI_maker(token: Instantiator<Token>) -> Maker {
+		        func __safeDI_maker() -> Maker {
 		            let leafBuilder = Instantiator<Leaf> {
 		                __safeDI_leafBuilder(token: nil)
 		            }

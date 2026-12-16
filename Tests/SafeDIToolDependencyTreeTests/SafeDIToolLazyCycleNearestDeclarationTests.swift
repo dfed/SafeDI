@@ -675,7 +675,8 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 	mutating func generate_passesNilOnlyWhereNearestDeclarationIsGeneratedAfterCycleClosingScope_whenLabelIsReceivedOnlyIfAvailable() async throws {
 		// A logger's tree receives `t3Builder` only if available, which `Root` and `T0` each honor before `T3`'s receive of the
 		// logger, so each builds its logger after its `t3Builder` and passes it `nil`; `T0` passes its session, built before.
-		// `T4`, between `T3` and another cycle-closing scope, declares neither label, so that scope passes `T3`'s parameters on.
+		// `T4`, between `T3` and another cycle-closing scope, declares neither label, so that scope passes `T3`'s session on. No call
+		// answers `T3`'s read of `logger`, so its function takes none.
 		// `T3` also aliases `session` only if available, so the parameter is optional and the alias is bound from it as such.
 		let fixture = [
 			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let logger: Logger", "@Instantiated let t3Builder: Instantiator<T3>"])
@@ -696,30 +697,30 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let session = Session()
-		        func __safeDI_t3Builder(session: Session?, logger: Logger?) -> T3 {
+		        func __safeDI_t3Builder(session: Session?) -> T3 {
 		            let aliasedSession: Session? = session // Declared as T3.aliasedSession
 		            let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
 		            let t4Builder = Instantiator<T4> {
-		                __safeDI_t4Builder(session: session, logger: logger)
+		                __safeDI_t4Builder(session: session)
 		            }
-		            return T3(session: session, aliasedSession: aliasedSession, logger: logger, t0Builder: t0Builder, t4Builder: t4Builder)
+		            return T3(session: session, aliasedSession: aliasedSession, logger: nil, t0Builder: t0Builder, t4Builder: t4Builder)
 		        }
 		        func __safeDI_t0Builder() -> T0 {
 		            let session = Session()
 		            let t3Builder = Instantiator<T3> {
-		                __safeDI_t3Builder(session: session, logger: nil)
+		                __safeDI_t3Builder(session: session)
 		            }
 		            let logger = Logger(t3Builder: t3Builder)
 		            return T0(session: session, logger: logger, t3Builder: t3Builder)
 		        }
-		        func __safeDI_t4Builder(session: Session?, logger: Logger?) -> T4 {
+		        func __safeDI_t4Builder(session: Session?) -> T4 {
 		            let t3Builder = Instantiator<T3> {
-		                __safeDI_t3Builder(session: session, logger: logger)
+		                __safeDI_t3Builder(session: session)
 		            }
 		            return T4(t3Builder: t3Builder)
 		        }
 		        let t3Builder = Instantiator<T3> {
-		            __safeDI_t3Builder(session: session, logger: nil)
+		            __safeDI_t3Builder(session: session)
 		        }
 		        let logger = Logger(t3Builder: t3Builder)
 		        self.init(session: session, logger: logger, t3Builder: t3Builder)
@@ -2184,7 +2185,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_mid(v2: Other?) -> Mid {
+			        func __safeDI_mid() -> Mid {
 			            let v1: T1 = __safeDI_v1(v2: nil)
 			            return Mid(v1: v1)
 			        }
@@ -2202,7 +2203,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 			        }
 			        func __safeDI_w() -> W {
 			            let v2 = Other()
-			            let mid: Mid = __safeDI_mid(v2: v2)
+			            let mid: Mid = __safeDI_mid()
 			            return W(v2: v2, mid: mid)
 			        }
 			        let w: W = __safeDI_w()

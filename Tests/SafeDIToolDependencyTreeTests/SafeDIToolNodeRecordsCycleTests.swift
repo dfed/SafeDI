@@ -3333,7 +3333,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		// a label from above are asked once, however many calls and places ask for them. Each body whose calls pass `nil` has
 		// its calls indexed by callee once, the root's two calls a family among them, and each member whose type receives a
 		// label only if available asks its function's parameters once at its place.
-		#expect(workByFamilyCount == [1_301, 2_601, 5_201, 10_401])
+		#expect(workByFamilyCount == [1_701, 3_401, 6_801, 13_601])
 	}
 
 	@Test
@@ -3380,6 +3380,30 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		// The family's own 7, whatever else the root holds, and 2 a cycle: the one dependency of each of its two members, read at
 		// the member's own place.
 		#expect(workByCycleCount == [106, 206, 406, 806])
+	}
+
+	@Test(arguments: LazyReceiveLoops.growing)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_asksWhichLabelsEachCallAnswersNilOnce_whenRootsLoopsLabelsLapsOrCallersDouble(growth: LazyReceiveLoops.Growth) async throws {
+		// Each loop's `M` receives its labels as lazy wrappers only if available, and one of its loop's types declares the
+		// first, so every call of `M` from outside the loop, beneath a root that declares the values, is answered `nil`.
+		var workByCount = [Int]()
+		var laidOutByCount = [[Bool]]()
+		for loops in growth.loops {
+			let (work, reports) = try await Self.countingWork(of: .askingWhichLabelsACallAnswersNil, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [loops.swiftFileContent],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			workByCount.append(work)
+			laidOutByCount.append(reports.map(\.isLaidOutFromNodeRecords))
+		}
+		#expect(laidOutByCount == growth.loops.map { Array(repeating: true, count: $0.rootCount) })
+		// Linear in each: a root asks about each call it makes once, in one pass over the labels the called type reads.
+		#expect(workByCount == growth.expectedWork)
 	}
 
 	@Test
@@ -4710,4 +4734,66 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	    @Instantiated let editor: Editor
 	}
 	"""
+}
+
+/// A module whose loops each hold a type that receives `labelCount` labels as lazy wrappers only if available, which its
+/// `callerCount` callers outside the loop build beneath `rootCount` roots that declare the labels' values.
+struct LazyReceiveLoops {
+	/// One count of `LazyReceiveLoops` doubled, and the work at each size.
+	struct Growth: CustomTestStringConvertible, Sendable {
+		let testDescription: String
+		let loops: [LazyReceiveLoops]
+		let expectedWork: [Int]
+	}
+
+	static let growing = [
+		Growth(testDescription: "roots", loops: [1, 2, 4, 8].map { LazyReceiveLoops(rootCount: $0) }, expectedWork: [12, 24, 48, 96]),
+		Growth(testDescription: "loops", loops: [5, 10, 20, 40].map { LazyReceiveLoops(loopCount: $0) }, expectedWork: [56, 111, 221, 441]),
+		Growth(testDescription: "labels", loops: [1, 2, 4, 8].map { LazyReceiveLoops(labelCount: $0) }, expectedWork: [12, 21, 39, 75]),
+		Growth(testDescription: "types in a loop", loops: [2, 4, 8, 16].map { LazyReceiveLoops(typesInLoop: $0) }, expectedWork: [12, 18, 30, 54]),
+		Growth(testDescription: "callers", loops: [1, 2, 4, 8].map { LazyReceiveLoops(callerCount: $0) }, expectedWork: [12, 18, 30, 54]),
+	]
+
+	var rootCount = 1
+	var loopCount = 1
+	var labelCount = 1
+	var typesInLoop = 2
+	var callerCount = 1
+
+	var swiftFileContent: String {
+		let labels = (0..<labelCount).map { "tag\($0)" }
+		var declarations = ["@Instantiable public struct Tag: Instantiable, Sendable { public init() {} }"]
+		var rootDependencies = labels.map { Self.instantiated($0, "Tag") }
+		for loop in 0..<loopCount {
+			declarations.append(Self.type("M\(loop)", dependencies: labels.map {
+				(macro: "@Received(onlyIfAvailable: true)", label: $0, type: "LazilyInstantiated<Tag>?")
+			} + [Self.instantiated("y", "Instantiator<Y\(loop)x0>")]))
+			for member in 0..<(typesInLoop - 1) {
+				let next = member < typesInLoop - 2 ? "Y\(loop)x\(member + 1)" : "M\(loop)"
+				let declared = member == 0 ? [Self.instantiated("tag0", "LazilyInstantiated<Tag>")] : []
+				declarations.append(Self.type("Y\(loop)x\(member)", dependencies: declared + [Self.instantiated("next", next)]))
+			}
+			for caller in 0..<callerCount {
+				declarations.append(Self.type("H\(loop)x\(caller)", dependencies: [Self.instantiated("m", "M\(loop)")]))
+				rootDependencies.append(Self.instantiated("h\(loop)x\(caller)", "H\(loop)x\(caller)"))
+			}
+		}
+		for root in 0..<rootCount {
+			declarations.append(Self.type("Root\(root)", macro: "@Instantiable(isRoot: true)", dependencies: rootDependencies))
+		}
+		return declarations.joined(separator: "\n")
+	}
+
+	private static func instantiated(_ label: String, _ type: String) -> (macro: String, label: String, type: String) {
+		(macro: "@Instantiated", label: label, type: type)
+	}
+
+	private static func type(_ name: String, macro: String = "@Instantiable", dependencies: [(macro: String, label: String, type: String)]) -> String {
+		"""
+		\(macro) public final class \(name): Instantiable {
+		\(dependencies.map { "    \($0.macro) let \($0.label): \($0.type)" }.joined(separator: "\n"))
+		    public init(\(dependencies.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) { \(dependencies.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")) }
+		}
+		"""
+	}
 }
