@@ -913,7 +913,11 @@ extension TypeKeyLayout {
 			passedNil.insert(label)
 		}
 		let namesRead = namesRead(byStatementAt: index, inClass: owner)
-		let heldNames: [String] = if case let .closer(record, _) = bodies[owner == 0 ? 0 : membersByClass[owner][0]].statements[index] { record.heldNames } else { [] }
+		let heldNames: [String] = if case let .closer(record, _) = bodies[owner == 0 ? 0 : membersByClass[owner][0]].statements[index] {
+			record.heldNames
+		} else {
+			[]
+		}
 		for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed {
 			let name = namesRead[label] ?? label
 			if ZZFlags.debug, parameterTypes[callee][label] == nil || (!passedNil.contains(label) && spelledArgument(name, passing: typeLookUp(name, inClass: owner, before: index), to: parameterTypes[callee][label]!) == nil) {
