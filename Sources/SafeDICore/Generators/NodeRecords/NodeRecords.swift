@@ -4360,6 +4360,9 @@ struct NodeRecords: Sendable {
 			}
 			return (labels, argumentsRead)
 		}
+		// ZZ throwaway: what a call of a loop's function adds to a body, which no route to the body changes: made once for
+		// every route the body is placed on.
+		var zzPlacedCalls = [ZZPlacedCall: [GeneratedCode]]()
 		var zzCalls = [(caller: VariantID, callee: VariantID, bindsNode: Bool)]()
 		// `placesOnPath` holds the places of the children placed once for each path (`placesOfHolesOnSeveralPaths`) at the
 		// path the body is made at.
@@ -4820,7 +4823,16 @@ struct NodeRecords: Sendable {
 					children.append(.indented(place, by: indentation))
 				}
 				if let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) {
-					try placeCallIntoCycle(entry, at: entryIndex, callingVariant: index)
+					let zzKey = ZZPlacedCall(body: variant, isTwin: variant == twinBody, entry: entryIndex)
+					if usesReentries, receivedFunctionRebindingsByBody[variant] == nil, let placed = zzPlacedCalls[zzKey] {
+						children.append(contentsOf: placed)
+					} else {
+						let firstAdded = children.count
+						try placeCallIntoCycle(entry, at: entryIndex, callingVariant: index)
+						if usesReentries {
+							zzPlacedCalls[zzKey] = Array(children[firstAdded...])
+						}
+					}
 					continue
 				}
 				switch entry {
@@ -6236,6 +6248,12 @@ enum ZZCallTarget {
 }
 
 /// ZZ throwaway: makes each payload only in the branch that enters its function afresh, on the generated text.
+struct ZZPlacedCall: Hashable {
+	let body: VariantID
+	let isTwin: Bool
+	let entry: Int
+}
+
 enum ZZFresh {
 	static func rewritten(_ text: String) -> String {
 		guard text.contains("_reenter") else { return text }
