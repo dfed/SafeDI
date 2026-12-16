@@ -250,6 +250,8 @@ extension DependencyTreeGenerator {
 		// once for the module. It holds every record it reached, with its facts, until it is frozen after the roots are
 		// named, for the lowering to read (`ScopeGenerator.MockContext.moduleRecordFacts`).
 		var moduleRecordFacts = TypeFactsRecordFacts.ByRecord()
+		// The answers for the loops the module's public mocks hold, each made once (`LoopReentryPlan`).
+		var loopReentries = LoopReentryAnswers()
 		var graphsMakingCallParts = await MockWorldsGraph(worlds: promotedMockRoots.map { (mockedType: $0.instantiable.concreteInstantiable, root: $0.promoted.worldRoot) }, declaredTypeNames: declaredTypeNames, recordFacts: &moduleRecordFacts)
 		await graphsMakingCallParts?.makeCallParts(callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, recordFacts: &moduleRecordFacts)
 		// Changed only in this serial phase, where a root named before the rounds makes its world's top graph, and read only
@@ -358,6 +360,7 @@ extension DependencyTreeGenerator {
 						do {
 							let builders = try publicMockBuilders(of: instantiable, unbuilt: unbuilt, mockDefaults: flatParameterMockDefaults, publicMockContext: publicMockContext, recordFacts: &moduleRecordFacts)
 							unbuilt = unbuilt.takingBuilders(builders, of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults)
+							loopReentries.add(unbuilt.loopReentryShapes(recordFacts: &moduleRecordFacts))
 						} catch let DependencyTreeGeneratorError.publicMockCannotBeGenerated(findings) {
 							mockRootErrors.append(.publicMockCannotBeGenerated(findings))
 							continue
@@ -587,6 +590,7 @@ extension DependencyTreeGenerator {
 			foreignPublicMockTypesCalled: Set(foreignPublicMocks.keys.filter { typeDescriptionToScopeMap[$0]?.publicMockCall != nil }),
 			publicMockCallParts: mockWorldsGraphs?.callParts ?? MockWorldsCallParts(),
 			moduleRecordFacts: frozenModuleRecordFacts,
+			loopReentries: loopReentries,
 		)
 		// Each root left unbuilt is laid out from its node records with no tree; where they refuse it, its tree is built after
 		// all, in type order, and it is lowered with the others. Its promotion passed, and the build's own checks do not
