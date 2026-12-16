@@ -2441,7 +2441,7 @@ struct NodeRecords: Sendable {
 		namePayloadsReadByFunctions()
 		// ZZ throwaway (closer closure): each variant of a public mock's loop built two ways binds a wrapper that enters it
 		// again, and takes the re-entries of the kinds (properties) its calls, and its callees' calls, try first.
-		let usesReentries = isBuiltTwoWays && bindsHolesPayloads && world.isMockWorld
+		let usesReentries = isBuiltTwoWays && bindsHolesPayloads && world.isMockWorld && !ZZFlags.isOff
 		// A kind is what a variant's function returns, and whether it is of the `@Sendable` family: a call of any property of
 		// that type re-enters the function, as 2.4.6's nested functions close on the nearest function of the type.
 		func reentryKindKey(of variant: VariantID) -> (key: String, wrapper: TypeDescription, label: String)? {
@@ -3521,6 +3521,14 @@ struct NodeRecords: Sendable {
 					parameters.append(TypeFactsParameter(property: Property(label: label, typeDescription: .optional(type)), readsInstanceOfWrapper: false))
 				}
 			}
+			// ZZ throwaway: a re-entry handed a label hands it on to its function, which takes it wherever its tree reads it.
+			if usesReentries, let kind = reentryKind(of: variant), let index = reentryKinds.firstIndex(of: kind), index < labelsHandedByKind.count {
+				let declaration = world.declaration(of: variant)
+				let read = Set(world.reads(of: declaration).lazy.map { world.read($0) }.filter(\.channel.readsValueOfLabel).map { world.text(ofLabel: $0.label) }).subtracting(Self.labelsDeclared(by: declaration, in: world))
+				for property in labelsHandedByKind[index] where read.contains(property.label) && !parameters.contains(where: { $0.property.label == property.label }) {
+					parameters.append(TypeFactsParameter(property: property, readsInstanceOfWrapper: false))
+				}
+			}
 			if !edgeBindingParametersByVariant.isEmpty {
 				parameters.append(contentsOf: edgeBindingParametersByVariant[Int(variant)])
 			}
@@ -4376,6 +4384,7 @@ struct NodeRecords: Sendable {
 				selfCall.passedArguments = selfCall.passedArguments.map { PassedArgument(parameterName: $0.parameterName, type: $0.type, value: .passedArgument($0.parameterName), staysOutsideSendableFunctions: $0.staysOutsideSendableFunctions) }
 				selfCall.rebindsRenameAs = Property(label: reentryName(of: kind), typeDescription: reentryType(of: kind))
 				if case .closure = reentryType(of: kind) {
+					selfCall.reentryLabels = Set(labelsHanded(to: kind).map(\.label))
 					selfCall.reentryParameters = "(\(labelsHanded(to: kind).map(\.asSource).joined(separator: ", ")))"
 				}
 				children.append(.indented(.place(PlacePlan(code: .empty, record: .closer(selfCall))), by: indentation))
@@ -6210,6 +6219,7 @@ enum ZZFresh {
 }
 
 enum ZZFlags {
+	@TaskLocal static var isOff = false
 	static let unneeded = ProcessInfo.processInfo.environment["ZZ_KEEPALL"] == nil
 	static let debug = ProcessInfo.processInfo.environment["ZZ_RE"] != nil
 	/// Head 1 leaves the @Sendable member-call payloads to head 2: on only with ZZ_SEND.
