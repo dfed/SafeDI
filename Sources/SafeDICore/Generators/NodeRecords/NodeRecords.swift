@@ -4444,6 +4444,15 @@ struct NodeRecords: Sendable {
 					children.append(.indented(.place(PlacePlan(code: .empty, record: .alias(AliasPlaceRecord(property: property, fulfillingProperty: nil, text: property.propertyType.isConstant ? "let \(property.label) = \(name)\(handed.text).instantiate()" : "let \(property.label) = \(name)\(handed.text)", reads: [read] + handed.reads)))), by: indentation))
 					return
 				}
+				// ZZ throwaway: a callee that binds at its top a builder value this body binds for it too would not read this
+				// body's: one function cannot take both (the `@Sendable` functions, head 2).
+				if usesReentries, callee != variant {
+					let boundHere = Set((memberCallFactsByVariant[variant] ?? []).map(\.bound.label)).union(nodeEdgeBindings(of: entry, inBodyOf: variant).map(\.bindingName))
+					if (memberCallFactsByVariant[callee] ?? []).contains(where: { boundHere.contains($0.bound.label) }) {
+						if ZZFlags.debug { FileHandle.standardError.write("ZZO names \(variant)->\(callee) \(boundHere) \(memberCallFactsByVariant[callee] ?? [])\n".data(using: .utf8)!) }
+						throw NodeRecordRefusal.cycleMemberBuiltTwoWays
+					}
+				}
 				let makers = payloadMakersByVariant.isEmpty ? [] : payloadMakersByVariant[Int(variant)]
 				for binding in edgeBindings(of: entry, inBodyOf: variant) {
 					if let maker = makers.first(where: { $0.binding.bindingName == binding.bindingName }) {
@@ -4806,7 +4815,10 @@ struct NodeRecords: Sendable {
 				let builtPlace = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(toResolve.place, record: toResolve.record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots, bindsEnteredConfigurationAhead: toResolve.bindsEnteredConfigurationAhead, bindsLoopOverridesLocalAhead: toResolve.bindsLoopOverridesLocalAhead, differsFromFirstParentsPlace: toResolve.differsFromFirstParentsPlace, isWrittenInsideFillOnly: !isWrittenOnlyInsideFills.isEmpty && isWrittenOnlyInsideFills[Int(world.declaration(of: variant))] && readsOverrideOutsideFills[Int(world.declaration(of: callee))]) : toResolve.place
 				appendPlace(builtPlace, of: callee, record: toResolve.record)
 			}
+			let zzFirstChunk = children.count
+			var zzChunkStarts = [Int]()
 			for (entryIndex, entry) in entries[Int(variant)].enumerated() {
+				zzChunkStarts.append(children.count)
 				// A loop's first member follows the places that bind every member's payloads (`SeamLoopPayloads`).
 				for place in seamLoops.placesBeforeEntry[variant]?[entryIndex] ?? [] {
 					children.append(.indented(place, by: indentation))
@@ -4824,6 +4836,62 @@ struct NodeRecords: Sendable {
 					children.append(.indented(.place(PlacePlan(code: .empty, record: sharedAcrossFamilies?.callingSharedVariant(call, closingOn: callee) ?? call)), by: indentation))
 				case let .place(callee):
 					try placePlace(callee, at: entryIndex)
+				}
+			}
+			// ZZ throwaway: a call that hands a builder values of this body follows the siblings those values are.
+			if isBuiltTwoWays, bindsHolesPayloads, world.isMockWorld {
+				let bodyEntries = entries[Int(variant)]
+				let boundLabels = bodyEntries.map { entry -> String? in
+					let declaration: DeclarationID = switch entry {
+					case let .place(placed): world.declaration(of: placed)
+					case let .closer(closingOn: _, building: declaration): declaration
+					}
+					return world.property(of: declaration)?.label
+				}
+				let readByPayload = bodyEntries.map { entry -> Set<String> in
+					guard Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) != nil else { return [] }
+					return Set(edgeBindings(of: entry, inBodyOf: variant).flatMap { $0.reads(readingInstancesOf: instancePropertiesInBody(of: variant), bindingNamesPassedByName: [:]).map(\.label) })
+				}
+				func chunk(_ index: Int) -> ArraySlice<GeneratedCode> {
+					children[zzChunkStarts[index]..<(index + 1 < zzChunkStarts.count ? zzChunkStarts[index + 1] : children.count)]
+				}
+				func chunkReads(_ label: String, at index: Int) -> Bool {
+					for code in chunk(index) {
+						if let record = code.placeRecord, case let .alias(alias) = record, alias.function == nil, let reads = alias.reads {
+							if reads.contains(where: { $0.label == label }) { return true }
+						} else if Self.codeReads(localNamed: label, in: [code]) {
+							return true
+						}
+					}
+					return false
+				}
+				var order = [Int]()
+				var state = [Int](repeating: 0, count: bodyEntries.count)
+				var isConflicting = false
+				func place(_ index: Int) {
+					guard state[index] != 2 else { return }
+					guard state[index] == 0 else {
+						isConflicting = true
+						return
+					}
+					state[index] = 1
+					for other in bodyEntries.indices where other != index && state[other] != 2 {
+						guard let label = boundLabels[other] else { continue }
+						if readByPayload[index].contains(label) || (other < index && chunkReads(label, at: index)) {
+							place(other)
+						}
+					}
+					state[index] = 2
+					order.append(index)
+				}
+				bodyEntries.indices.forEach(place)
+				if order != Array(bodyEntries.indices) {
+					if isConflicting || loopBindingsIndex != nil {
+						if ZZFlags.debug { FileHandle.standardError.write("ZZO order \(variant) \(isConflicting) loop=\(String(describing: loopBindingsIndex)) \(boundLabels) \(readByPayload)\n".data(using: .utf8)!) }
+						if usesReentries { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+					} else {
+						children = Array(children[..<zzFirstChunk]) + order.flatMap { chunk($0) }
+					}
 				}
 			}
 			if let loopBindingsIndex {
