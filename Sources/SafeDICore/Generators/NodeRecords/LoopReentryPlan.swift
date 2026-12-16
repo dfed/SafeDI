@@ -268,7 +268,7 @@ struct LoopReentryPlan {
 		// A re-entry no call may use is bound and then left out, as nothing reads it, and is no part of the answer, which is so
 		// as large as what the loop's functions can take.
 		let (kindsEnteredAgain, entersAgainWithoutKind) = shape.kindsEnteredAgain()
-		leavesValueOfFunctionWithoutKind = leavesValueOfFunctionWithoutKind || entersAgainWithoutKind && kindsEnteredAgain.count > 0
+		leavesValueOfFunctionWithoutKind = leavesValueOfFunctionWithoutKind || entersAgainWithoutKind && !kindsEnteredAgain.isEmpty
 		let loopKinds = kindsEnteredAgain.elements.map { kindsBuilt[$0] }
 		for (number, kind) in loopKinds.enumerated() {
 			placeByKind[kind] = (loop, number)
