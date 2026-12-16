@@ -335,8 +335,11 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVa
 	/// `readBeforeSendableFunction` read is bound before (the outermost such edge), -1 for every other outcome.
 	func boundBefore(of variant: VariantID) -> ArraySlice<Int32>
 	/// What arrives at a root's reads from outside the world (`TypeFactsReadArrivals`): `nil` alone at a root nothing
-	/// calls, also an answer where a caller passes the root its reads (a seam's caller, a mock's parameters).
+	/// calls, also an answer where a caller passes the root its reads (a seam's caller, a mock's parameters). There a read
+	/// of a label the root's subtree receives as required gets the answer alone (`TypeFactsReadArrivals.init(world:)`).
 	var rootReadArrivals: TypeFactsArrivals { get }
+	/// The labels the declaration's subtree receives from above as required (`TypeFactsReceives.required`).
+	func requiredReceiveLabels(of declaration: DeclarationID) -> [Int32]
 	/// The facts producers still owe the declaration's answers (`TypeFactsOwedFacts`).
 	func owedFacts(of declaration: DeclarationID) -> TypeFactsOwedFacts
 	/// Whether the declaration an answer binds provides a form that a receive of the read's label in the declaration's
@@ -648,6 +651,10 @@ extension TypeFactsGraph: TypeFactsWorld {
 		return forMockGeneration || root.generatesDependencyTree ? [.nil, .answer] : .nil
 	}
 
+	func requiredReceiveLabels(of declaration: DeclarationID) -> [Int32] {
+		receives.required.columns(inRow: Int(declaration)).map { propertyFacts.labels[Int($0)] }
+	}
+
 	func providesFormRead(by answer: AnswerID, _ read: ReadID, beneath declaration: DeclarationID) -> Bool {
 		guard answer >= 0 else { return false }
 		// A declaration being built is the one its own label's reads beneath it name, around the cycle it closes.
@@ -714,9 +721,9 @@ extension TypeFactsGraph: TypeFactsWorld {
 			// The wrapper the calls pass: the form of it the body itself receives, where it receives one, else the
 			// wrapper of the value's type. Every form of a label keyed with a wrapper is that wrapper or its value.
 			// A mock's function takes it whatever reads the label, so the instance is created at first read; the production
-			// tree takes the instance where a rename or a text place reads the label beside an optional value, or where the
-			// calls hold both lazy wrappers: a deliberate gap, stated at `TypeKeyLayout.computeParameterTypes()` (“Eager
-			// instances at a lazy cycle’s calls” in `.claude/rules/cycle-generation.md`).
+			// tree takes the instance where the calls hold both lazy wrappers or a `@Sendable` call captures the parameter:
+			// a deliberate gap, stated at `TypeKeyLayout.computeParameterTypes()` (“Eager instances at a lazy cycle’s
+			// calls” in `.claude/rules/cycle-generation.md`).
 			let unwrappedForms = forms.map(\.asUnwrappedProperty).sorted()
 			guard let wrapper = unwrappedForms.first(where: { $0.asLazilyInstantiatedInstanceProperty != nil })
 				?? unwrappedForms.first.map({ Property(label: $0.label, typeDescription: .simple(name: wrapperName, generics: [$0.typeDescription])) })

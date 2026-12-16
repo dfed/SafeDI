@@ -56,26 +56,75 @@ extension TypeFactsGraph {
 	/// Linear in the world's declarations, their received rows and the members their loops make again.
 	var mayHoldUnpassableCycleLabel: Bool {
 		guard !holdsTwinOutsideFills else { return true }
-		let nodes = graph.nodes
-		// The labels the declarations of each component on a cycle declare or forward.
-		var declaredLabelsByComponent = [Int: Set<String>]()
-		for index in nodes.indices where nodes[index].key.leaf == .none && graph.isOnCycle(index) {
-			declaredLabelsByComponent[graph.component(of: index), default: []].formUnion(nodes[index].scope.declaredLabels)
+		let declaring = cycleDeclarations(groupedBy: { graph.isOnCycle($0) ? graph.componentByNode[$0] : nil })
+		return holds(declaring) { formsByLabel in
+			formsByLabel.values.contains { $0.count > 1 && !Self.passesEveryReceive(of: $0) }
 		}
-		for index in nodes.indices where nodes[index].key.leaf == .none && graph.isOnCycle(index) {
-			let declaredLabels = declaredLabelsByComponent[graph.component(of: index), default: []]
+	}
+
+	/// Whether some function a cycle of the world closes on can take a parameter: one whose body receives from above a label
+	/// that a declaration between the function and a call that closes on it declares, so that the call passes another value
+	/// than the function's first caller does. The function, the declaration between and the caller are of one group
+	/// (`TypeFactsCycleFacts.cycleGroups`), which joins twins' components, so where no declaration of a group receives a
+	/// label its group declares, every function's parameters are empty and `cycleFunctionParameters(in:)` walks no place.
+	///
+	/// A declaration's received row leaves out what the call of a fill beneath it passes the fill, which a function's body
+	/// still reads of its caller where it enters again a fill it is beneath. So a world some group of which declares a label
+	/// a fill receives may pass it too.
+	///
+	/// Linear in the received rows of the declarations on the world's cycles and of its fills, and in the members their
+	/// loops make again: rows the world holds, with nothing beneath a declaration walked.
+	func mayPassCycleFunctionParameter(in cycleFacts: TypeFactsCycleFacts) -> Bool {
+		let declaring = cycleDeclarations(groupedBy: { cycleFacts.cycleGroups[$0] >= 0 ? cycleFacts.cycleGroups[$0] : nil })
+		if holds(declaring, receiving: { !$0.isEmpty }) {
+			return true
+		} else {
+			let declaredLabels = declaring.labelsByGroup.values.reduce(into: Set<String>()) { $0.formUnion($1) }
+			return graph.nodes.indices.contains { index in
+				guard graph.nodes[index].key.isFill else { return false }
+				let received = receives.receivedIncludingFills(inRow: index)
+				GenerationWork.record(1 + received.count, by: .findingLabelsReceivedInCycles)
+				return received.contains { declaredLabels.contains(propertyTable[Int($0)].label) }
+			}
+		}
+	}
+
+	/// The declarations on the world's cycles, each with its group, and the labels the declarations of each group declare or
+	/// forward: `groupedBy` gives a declaration's group, or `nil` for one on no cycle.
+	private func cycleDeclarations(groupedBy group: (Int) -> Int32?) -> (members: [(index: Int, group: Int32)], labelsByGroup: [Int32: Set<String>]) {
+		let nodes = graph.nodes
+		let members = nodes.indices.compactMap { index in
+			nodes[index].key.leaf == .none ? group(index).map { (index: index, group: $0) } : nil
+		}
+		var labelsByGroup = [Int32: Set<String>]()
+		for member in members {
+			labelsByGroup[member.group, default: []].formUnion(nodes[member.index].scope.declaredLabels)
+			// What a mock's root declares for the types beneath it is among its children alone.
+			for child in edges(from: Int32(member.index)) {
+				if let property = nodes[Int(child)].property {
+					labelsByGroup[member.group, default: []].insert(property.label)
+				}
+			}
+		}
+		return (members, labelsByGroup)
+	}
+
+	/// Whether `isSought` holds for what one of `declaring`'s declarations receives from above of the labels its group
+	/// declares, in which forms.
+	private func holds(_ declaring: (members: [(index: Int, group: Int32)], labelsByGroup: [Int32: Set<String>]), receiving isSought: ([String: Set<Property>]) -> Bool) -> Bool {
+		for member in declaring.members {
+			let declaredLabels = declaring.labelsByGroup[member.group, default: []]
 			// What the subtree receives with the receives inside fills counted: a fill's receive is the function's body's too.
-			var receivedForms = Set(receives.receivedIncludingFills(inRow: index))
-			for mate in madeAgain?.targets(of: index) ?? [] {
+			var receivedForms = Set(receives.receivedIncludingFills(inRow: member.index))
+			for mate in madeAgain?.targets(of: member.index) ?? [] {
 				receivedForms.formUnion(receives.receivedIncludingFills(inRow: Int(mate)))
 			}
+			GenerationWork.record(1 + receivedForms.count, by: .findingLabelsReceivedInCycles)
 			var formsByLabel = [String: Set<Property>]()
 			for property in receivedForms where declaredLabels.contains(propertyTable[Int(property)].label) {
 				formsByLabel[propertyTable[Int(property)].label, default: []].insert(propertyTable[Int(property)])
 			}
-			for forms in formsByLabel.values where forms.count > 1 {
-				guard Self.passesEveryReceive(of: forms) else { return true }
-			}
+			guard !isSought(formsByLabel) else { return true }
 		}
 		return false
 	}

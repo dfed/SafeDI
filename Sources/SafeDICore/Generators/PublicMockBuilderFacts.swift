@@ -59,7 +59,8 @@ extension DependencyTreeGenerator {
 	/// as `unbuilt`, read from its world's facts: the holes of its own sites by the reader a seam's own sites are read by
 	/// (`ownHolesFromFacts`), with the mock's root level (`publicMockRootLevel`) in place of a seam's parameters, shaped over
 	/// the facts' nodes (`SeamFactsNode`) by `shapedBuilders`, as `buildMockRootTree` shapes them over the tree: first with
-	/// no other parameter, then named apart from the parameters of the plan those builders give. Throws where the places of
+	/// no other parameter, then, where a parameter of the plan those builders give has a builder's label
+	/// (`ShapedBuilders.keepNames(besideParametersLabeled:)`), again, named apart from those parameters. Throws where the places of
 	/// one builder forward other values, as the tree's build does, or where the mock binds a site apart from its label
 	/// (`requireNoHoleSiteBoundApart(of:labelsBoundApart:in:)`). Refuses a root whose facts do not give a site, which the
 	/// place tree shaped before it was deleted (`PublicMockHolesDecline.siteNotInFacts`).
@@ -86,7 +87,9 @@ extension DependencyTreeGenerator {
 		let factsView = SeamFactsView(ofSeamWorld: world)
 		// Made once, for the root's node and its own sites' holes: a copy shares its tables.
 		let siteWalk = SeamSiteWalk(view: factsView)
-		let factsRoot = SeamFactsNode.root(of: factsView, walk: siteWalk)
+		// Solved once, for the root's node and the places its sites are read in.
+		let cycleParameters = SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: true)
+		let factsRoot = SeamFactsNode.root(of: factsView, walk: siteWalk, cycleParameters: cycleParameters)
 		let rootFields = rootLevel.parameters.map(\.property)
 		let assembledPlaces = SeamPlacesDrafts(world: factsView.world).assembledPlaces(
 			parameters: rootLevel.parameters,
@@ -100,6 +103,7 @@ extension DependencyTreeGenerator {
 					receivesBoundAgainByType: Self.receivesBoundAgainOfAnyBuild(inTreeRootedAt: factsRoot, rootFields: rootFields, namesApartAtRoot: rootLevel.namesApart),
 				),
 			),
+			cycleParameters: cycleParameters,
 		)
 		let builderFunctionNames = world.builderFunctionNamesOfRoot
 		// The facts read the places its calls pass up where a call passes one (`holdsCallPassingUpPlaces(_:)`), so every
@@ -132,7 +136,7 @@ extension DependencyTreeGenerator {
 		// tree's build names them (`buildMockRootTree`).
 		let otherParameters = Self.publicMockOfWorld(of: instantiable, unbuilt: unbuilt, builders: builders, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts)
 			.ownPlan.plan.parameters.filter { $0.builder == nil }.map { (label: $0.name, access: $0.access) }
-		let buildersNamedApart = shapedBuilders(namedApartFrom: otherParameters)
+		let buildersNamedApart = builders.keepNames(besideParametersLabeled: otherParameters.map(\.label)) ? builders : shapedBuilders(namedApartFrom: otherParameters)
 		try throwIfPublicMockBuildersPlacesForwardOtherValues(of: instantiable, places: holes.holes, builders: buildersNamedApart)
 		return buildersNamedApart.builders.map(SeamSignature.CallShape.Builder.init) == builders.builders.map(SeamSignature.CallShape.Builder.init) ? builders : buildersNamedApart
 	}

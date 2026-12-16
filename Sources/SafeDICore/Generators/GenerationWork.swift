@@ -246,6 +246,10 @@ public struct GenerationWork: Sendable {
 		/// already visited with the same context, as far as the generator's subtree reads it, is skipped and its children
 		/// are not reached, so the generators and the contexts their parents are visited in count, not the paths to them.
 		case findingSeamReceivers
+		/// Finding the steps down the edges of a scope on the way to the calls that close a cycle on one above it
+		/// (`SeamAssembledPlaces.wayDownSteps(from:group:cycles:memo:)`): each edge, once per scope of a memo. Found at each
+		/// visit, a scope's edges counted once per walk that passes it.
+		case findingSeamReentrySteps
 		/// Presenting the places a seam's calls pass up from the tree's walk of the calls, since the seam's facts, walked
 		/// while a test observes the place graph, walk no route to one of them (`SeamSiteWalk.callsPassingUpPlaces`): one for
 		/// each seam. Each place that walk gives no
@@ -269,6 +273,11 @@ public struct GenerationWork: Sendable {
 		/// (`MockLowering.inlinePlaceBuilders(in:builders:foreignPublicMocks:)`): each edge of the world its walk
 		/// follows and each declaration it then asks about, once, on a world of a root whose calls fill a builder.
 		case findingInlinePlaceBuildersOfMockRoot
+		/// Finding whether a declaration on a cycle receives a label its cycle declares (`TypeFactsGraph.mayPassCycleFunctionParameter(in:)`,
+		/// `TypeFactsGraph.mayHoldUnpassableCycleLabel`), without which no function a cycle closes on takes a parameter and
+		/// their walk (`walkingCycleFunctionBodies`) is skipped: each declaration on a cycle read, with what its received row holds,
+		/// and each fill likewise where no declaration on a cycle receives one.
+		case findingLabelsReceivedInCycles
 		/// Spelling the returns a function writes before its body where a builder a public mock's caller passes answers for its
 		/// place (`TypeKeyLayout.spelledEarlyReturns(of:argumentValues:argumentValuesAsRead:erasingKeptCallTo:inClass:before:)`):
 		/// each alternative taken off the front of a function's record, once per function laid out.
@@ -286,6 +295,10 @@ public struct GenerationWork: Sendable {
 		/// a declaration on a cycle hides an uncovered dependency where the hidden-dependency search's bounds differ: each state
 		/// the search visits and each node its walk to the creator visits.
 		case searchingMockTreeNamesHiddenOnCycle
+		/// Noting the labels a seam's or mock's root's subtree receives as required, before its reads are seeded with what
+		/// arrives from outside the world (`TypeFactsReadArrivals.init(world:)`): one element per such label, once per root of
+		/// each world that folds arrivals. A production root counts none.
+		case seedingRootReadArrivals
 		/// Reading a mock root's inputs from its world (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:at:declaring:)`): each
 		/// element of the root's received row and each edge from the root.
 		case readingMockRootInputs
@@ -561,6 +574,11 @@ public struct GenerationWork: Sendable {
 		/// once per called type per module, so the fields every mock world interns for a call are flat in the mock roots and
 		/// linear in the call's places, where each fill's own list held the fields bound before its place.
 		case sharingFillFieldsAsPrefixes
+		/// Sizing the bits that say which cycles a call beneath each declaration can close on
+		/// (`TypeFactsCycleFunctionParameters.ClosableCycles`): the words set aside, for each declaration of a cycle group one
+		/// for each 64 cycle identities of its own group, so separate cycles add up. Words for every group's identities grew
+		/// with a world's declarations times its cycles.
+		case sizingClosableCycles
 		/// Building a world's graph of per-type facts: each world ID it gives a property, type, label, module name or
 		/// declaration location, by class or by value, once per world (`TypeFactsWorldIDs`). Every world gives its own IDs,
 		/// so a value many worlds read is given an ID in each: counted so that a module's mock roots' interning shows in the

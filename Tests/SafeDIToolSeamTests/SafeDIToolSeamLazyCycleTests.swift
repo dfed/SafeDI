@@ -4670,91 +4670,6 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		"""], "Unexpected output \(appOutput.generatedFiles["App.swift"] ?? "")")
 	}
 
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesSeamsOwnRoot_whenRequiredReadInLoopIsAnsweredOnlyByOptionalLazyWrapper() async {
-		// `Opener` holds `leaf` lazily in the loop of `Hub`, `Reader` and `Opener`; `Reader` receives `leaf` only if
-		// available and builds `Inner`, which requires it. Beneath the seam's own root nothing else declares `leaf`, so
-		// `Reader`'s function takes the optional wrapper, and `Inner`'s required read has no value to pass: the seam's own
-		// root is refused, where the line before this change passed the wrapper to `Inner`, which does not compile
-		// (Swift 6.2: "cannot convert value of type 'LazilyInstantiated<Leaf>' to expected argument type 'Leaf'").
-		// Releases 2.4.5 and 2.4.6 generate this graph; it is fixed in its own row. The refusal is pinned to show that the
-		// root gets this error and not code that does not compile, not to keep it: that fix replaces this expectation.
-		let modules = [
-			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["App.swift": """
-			import SafeDI
-
-			@Instantiable(generateDependencyTree: true)
-			public final class Root: Instantiable {
-			    public init(hub: Hub) {
-			        self.hub = hub
-			    }
-			    @Instantiated let hub: Hub
-			}
-			@Instantiable
-			public final class Hub: Instantiable {
-			    public init(readerBuilder: Instantiator<Reader>, providerBuilder: Instantiator<Provider>) {
-			        self.readerBuilder = readerBuilder
-			        self.providerBuilder = providerBuilder
-			    }
-			    @Instantiated let readerBuilder: Instantiator<Reader>
-			    @Instantiated let providerBuilder: Instantiator<Provider>
-			}
-			@Instantiable
-			public final class Provider: Instantiable {
-			    public init(leaf: Leaf, reader: Reader) {
-			        self.leaf = leaf
-			        self.reader = reader
-			    }
-			    @Instantiated let leaf: Leaf
-			    @Instantiated let reader: Reader
-			}
-			@Instantiable
-			public final class Reader: Instantiable {
-			    public init(opener: Opener, leaf: Leaf?, innerBuilder: Instantiator<Inner>) {
-			        self.opener = opener
-			        self.leaf = leaf
-			        self.innerBuilder = innerBuilder
-			    }
-			    @Instantiated let opener: Opener
-			    @Received(onlyIfAvailable: true) let leaf: Leaf?
-			    @Instantiated let innerBuilder: Instantiator<Inner>
-			}
-			@Instantiable
-			public final class Inner: Instantiable {
-			    public init(leaf: Leaf) {
-			        self.leaf = leaf
-			    }
-			    @Received let leaf: Leaf
-			}
-			@Instantiable
-			public final class Opener: Instantiable {
-			    public init(leaf: LazilyInstantiated<Leaf>, hubLazy: LazilyInstantiated<Hub>) {
-			        self.leaf = leaf
-			        self.hubLazy = hubLazy
-			    }
-			    @Instantiated let leaf: LazilyInstantiated<Leaf>
-			    @Instantiated let hubLazy: LazilyInstantiated<Hub>
-			}
-			@Instantiable
-			public final class Leaf: Instantiable {
-			    public init() {}
-			}
-			"""]),
-		]
-		var messages = [String]()
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		do {
-			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-		} catch {
-			messages = "\(error)".split(separator: "\n").map { line in
-				line.components(separatedBy: "/").last ?? String(line)
-			}
-		}
-		#expect(messages == ["App.swift:3:1: error: SafeDI cannot yet generate code for `Root`: seam own root tree (not laid out). Please file an issue with this graph."])
-	}
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -4997,22 +4912,6 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 	    @Instantiated let tokenCache: TokenCache
 	}
 	"""
-
-	/// The errors `generate` reports for `modules` under the module-info integration, without their locations, or none
-	/// where it generates every module.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private static func errorMessages(generating modules: [ModuleFixture], filesToDelete: inout [URL]) async -> [String] {
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		do {
-			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-			return []
-		} catch {
-			return "\(error)".split(separator: "\n").map { line in
-				line.components(separatedBy: ": error: ").last ?? String(line)
-			}
-		}
-	}
 
 	/// `hubsModule`; `Core`, in package `pkg`, with `coreWhosePublicMockOmitsFilter` as its file `Service.swift`, and
 	/// `Hub.Space` and `Hub.Space.FilterProtocol`, a `public` protocol in an extension of `Hub.Space`, which `Core` declares
