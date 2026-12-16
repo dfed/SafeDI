@@ -1,0 +1,2 @@
+08:00:20Z building
+08:00:31Z started: 40 suites
