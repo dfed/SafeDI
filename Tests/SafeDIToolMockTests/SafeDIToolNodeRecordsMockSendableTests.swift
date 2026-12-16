@@ -2937,10 +2937,10 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 			}
 		} catch {
 			messages = "\(error)".split(separator: "\n").map { line in
-				line.components(separatedBy: ": error: ").last ?? String(line)
+				line.components(separatedBy: "/").last ?? String(line)
 			}
 		}
-		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."])
+		#expect(messages == ["Root.swift:1:1: error: SafeDI cannot yet generate code for `Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."])
 	}
 
 	@Test
@@ -3006,10 +3006,10 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 			}
 		} catch {
 			messages = "\(error)".split(separator: "\n").map { line in
-				line.components(separatedBy: ": error: ").last ?? String(line)
+				line.components(separatedBy: "/").last ?? String(line)
 			}
 		}
-		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."])
+		#expect(messages == ["Root.swift:1:1: error: SafeDI cannot yet generate code for `Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."])
 	}
 
 	// MARK: Private

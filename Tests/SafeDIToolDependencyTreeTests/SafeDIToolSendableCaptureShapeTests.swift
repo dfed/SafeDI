@@ -1466,7 +1466,8 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		// `readerBuilder` would capture it, takes the instance. `Provider` holds `leaf` in a `SendableLazilyInstantiated`
 		// and builds `Hub` again through a `SendableInstantiator`: that function's calls hold only the `Sendable` wrapper,
 		// which its `@Sendable` call may capture, so it takes the wrapper and `Reader` reads its instance when it is built,
-		// not when `hubLazy` is instantiated.
+		// not when `hubLazy` is instantiated. No mock is pinned beside it: SafeDI
+		// rejects this root's mock, whose `hub` it finds receiving `leaf` inside a `@Sendable` function, a diagnostic of its own.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
@@ -1820,10 +1821,10 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 			)
 		} catch {
 			messages = "\(error)".split(separator: "\n").map { line in
-				line.components(separatedBy: ": error: ").last ?? String(line)
+				line.components(separatedBy: "/").last ?? String(line)
 			}
 		}
-		#expect(messages == ["SafeDI cannot yet generate code for `Root`: production root tree (kind notLaidOut). Please file an issue with this graph."])
+		#expect(messages == ["Root.swift:1:1: error: SafeDI cannot yet generate code for `Root`: production root tree (kind notLaidOut). Please file an issue with this graph."])
 	}
 
 	@Test
@@ -1884,10 +1885,10 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 			)
 		} catch {
 			messages = "\(error)".split(separator: "\n").map { line in
-				line.components(separatedBy: ": error: ").last ?? String(line)
+				line.components(separatedBy: "/").last ?? String(line)
 			}
 		}
-		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."])
+		#expect(messages == ["Root.swift:1:1: error: SafeDI cannot yet generate code for `Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."])
 	}
 
 	@Test
@@ -1896,7 +1897,8 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		// `T4` renames `T2`'s `SendableLazilyInstantiated` `leaf` and builds itself through a `SendableInstantiator`; `T2` is
 		// built both inside `Root`'s `@Sendable` builder and beneath `T1`. The mock's rename reads `leaf` as the mock's path
 		// key binds it, so the class whose parameter it reads takes the wrapper its calls hold: a mock that compiled stays
-		// generated.
+		// generated. This typing is the mock's alone (`TypeKeyLayout.computeParameterTypes()`), and the test pins that the mock
+		// compiles with it, not that it has to differ from production.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""

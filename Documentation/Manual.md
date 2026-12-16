@@ -630,7 +630,7 @@ A type further down the dependency tree receives a lazily instantiated dependenc
 
 A `LazilyInstantiated` whose instance may be `nil`, such as `LazilyInstantiated<ExportService>?` or `LazilyInstantiated<ExportService?>`, can be received only as the `LazilyInstantiated`, not as its instance.
 
-Receiving the instance creates it. If a type created together with the declaring type receives the instance, the instance is created at once, not lazily, and SafeDI warns at the `LazilyInstantiated` declaration. To keep it lazy, receive the instance only in types created later, typically by an [`Instantiator`](#instantiator), as `ExportView` is above.
+Receiving the instance creates it. If a type created together with the declaring type receives the instance, the instance is created at once, not lazily, and SafeDI warns at the `LazilyInstantiated` declaration. To keep it lazy, receive the instance only in types created later, typically by an [`Instantiator`](#instantiator), as `ExportView` is above. On a dependency cycle, a `LazilyInstantiated` whose instance a type on the cycle receives is also created early where a `@Sendable` function SafeDI generates would have to capture it, as with a `SendableInstantiator` on the cycle, because Swift does not allow that capture: it is created when the type that declares it builds the next type of the cycle. Declare it as its [`Sendable` twin](#sendable-wrappers) to keep it lazy.
 
 A `LazilyInstantiated` property accepts the same `fulfilledByType` and `erasedToConcreteExistential` parameters as any other `@Instantiated` property:
 
