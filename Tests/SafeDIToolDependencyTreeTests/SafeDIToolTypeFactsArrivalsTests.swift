@@ -120,6 +120,30 @@ struct SafeDIToolTypeFactsArrivalsTests: ~Copyable {
 		#expect(try TypeFactsReadArrivals(world: graph).arrivals(at: position(of: "theme", in: root, of: graph), of: root) == [.nil, .answer])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func readArrivals_holdsOnlyTheAnswerAtTheRootsRequiredRead_whenTheRootIsASeam() async throws {
+		// A seam's caller always passes what the seam requires, and may leave `nil` what it receives only if available.
+		let graph = try await world(of: Self.rootReadingFixture(isMocked: false), root: "Leaf")
+
+		let root = graph.rootVariant(0)
+		let arrivals = TypeFactsReadArrivals(world: graph)
+		#expect(try arrivals.arrivals(at: position(of: "theme", in: root, of: graph), of: root) == .answer)
+		#expect(try arrivals.arrivals(at: position(of: "style", in: root, of: graph), of: root) == [.nil, .answer])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func readArrivals_holdsOnlyTheAnswerAtTheRootsRequiredRead_whenTheRootIsAMockRoot() async throws {
+		// A mock root's required read is a `mock()` parameter its caller always passes.
+		let graph = try await world(of: Self.rootReadingFixture(isMocked: true), root: "Leaf", forMockGeneration: true)
+
+		let root = graph.rootVariant(0)
+		let arrivals = TypeFactsReadArrivals(world: graph)
+		#expect(try arrivals.arrivals(at: position(of: "theme", in: root, of: graph), of: root) == .answer)
+		#expect(try arrivals.arrivals(at: position(of: "style", in: root, of: graph), of: root) == [.nil, .answer])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -156,6 +180,17 @@ struct SafeDIToolTypeFactsArrivalsTests: ~Copyable {
 
 	private func position(of label: String, in variant: VariantID, of graph: TypeFactsGraph) throws -> Int {
 		try #require(graph.reads(of: graph.declaration(of: variant)).firstIndex { graph.labelTexts[Int(graph.read($0).label)] == label }.map { $0 - graph.reads(of: graph.declaration(of: variant)).startIndex })
+	}
+
+	/// `Leaf`, a seam (or a type whose mock is generated, where `isMocked`), receives `theme` as required and `style` only if
+	/// available, and builds itself again through `leafBuilder`.
+	private static func rootReadingFixture(isMocked: Bool) -> [String] {
+		let leaf = seamFixtureType(named: "Leaf", isSeam: !isMocked, isFinalClass: true, declarations: ["@Received let theme: Theme", "@Received(onlyIfAvailable: true) let style: Style?", "@Instantiated let leafBuilder: Instantiator<Leaf>"])
+		return [
+			isMocked ? leaf.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n") : leaf,
+			seamFixtureType(named: "Style", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Theme", isFinalClass: true, declarations: []),
+		]
 	}
 
 	/// `Leaf` receives `theme: Theme?` only if available and builds itself again through `leafBuilder`; each of `places`,
