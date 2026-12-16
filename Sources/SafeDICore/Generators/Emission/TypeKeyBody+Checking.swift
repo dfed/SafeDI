@@ -237,9 +237,16 @@ extension TypeKeyLayout {
 		if let pathType, typeModeType.asSource == pathType.asSource {
 			return true
 		}
-		guard bindingOptional, case .read = declaration, typeModeType.isOptional else { return false }
-		guard let pathType else { return expected == .none }
-		return typeModeType.unwrapped.asSource == pathType.asSource
+		// The class takes the lazy wrapper of the value the path key reads, optional or not, and the rename reads its
+		// instance through it, so the instance is created at first read; through an optional wrapper only where the rename
+		// binds an optional.
+		if let pathType, pathType.unwrapped.lazilyInstantiatedInstanceType == nil, let instance = typeModeType.unwrapped.lazilyInstantiatedInstanceType, !instance.isOptional, pathType.unwrapped.asSource == instance.asSource, !typeModeType.isOptional || bindingOptional {
+			return true
+		} else {
+			guard bindingOptional, case .read = declaration, typeModeType.isOptional else { return false }
+			guard let pathType else { return expected == .none }
+			return typeModeType.unwrapped.asSource == pathType.asSource
+		}
 	}
 
 	/// A class's statement at `statement`, or -1 for the arguments of the class's own place.

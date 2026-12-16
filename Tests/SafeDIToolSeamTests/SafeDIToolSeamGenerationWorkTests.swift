@@ -57,8 +57,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// then discards, which records or not as tasks are scheduled; `SafeDIToolTypeKeyViewTests` counts it on production
 		// roots, which take one pass, as it does the type key's checks of reads at every member and its search for the lazy
 		// wrapper a variant's calls hold: the last counts nothing on any seam shape, which `productionRootSteps` holds each
-		// shape to. A seam's own layout gathers the labels its renames and text places read only where a call holds a lazy
-		// wrapper, which none of these shapes' does: `generate_gathersLabelsReadAsTextOncePerSeam_…` below counts it per seam.
+		// shape to. A seam's own layout looks for the `@Sendable` calls that capture a label only where a call holds a lazy
+		// wrapper, which none of these shapes' does: `generate_findsSendableCapturesFlatPerSeam_…` below counts it per seam.
 		// A lookup in the construction memo asks the candidates its context answers alike, whatever the shape:
 		// `SafeDIToolConstructionMemoTests` counts them on a tree with cycles, and the reads it files entries under on a chain.
 		// The walk that collects the types a tree builds visits each generator once, and places of a seam's tree with
@@ -193,7 +193,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.collectingDeclarationsOfACycle,
 			.collectingImportsOfHostedRows,
 			.collectingImportsOfLaidOutRoots,
-			.collectingLabelsReadAsText,
 			.collectingTypesOfATree,
 			.countingRoutesOfDeclarations,
 			.expandingCleanWorldRows,
@@ -226,6 +225,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingRootFunctions,
 			.findingSeamReceivers,
 			.findingSendableAutoclosureExtractionNodes,
+			.findingSendableCaptures,
 			.findingSendableCloserCallSites,
 			.findingSharedGraphOutcomes,
 			.foldingEdgeBindingParameters,
@@ -518,13 +518,13 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_gathersLabelsReadAsTextOncePerSeam_whenSeamsWhoseHoleFillReadsLazyCycleLabelDouble() async throws {
+	mutating func generate_findsSendableCapturesFlatPerSeam_whenSeamsWhoseHoleFillReadsLazyCycleLabelDouble() async throws {
 		// One, two and then four copies in one module of a seam whose hole's fill reads a lazy cycle's label
-		// (`SafeDIToolSeamLazyCycleTests`' `FeatureSeam`). Each seam's own layout gathers the labels its renames and text places
-		// read once, with the same work, so the work is flat per seam; a mock's layout gathers none.
+		// (`SafeDIToolSeamLazyCycleTests`' `FeatureSeam`). Each seam's own layout finds what its `@Sendable` calls capture in
+		// the visits of its own call sites, and so does its mock's, with the same work: two layouts of four visits per seam.
 		var countsBySeams = [[Int]]()
 		for seamCount in [1, 2, 4] {
-			let workLog = GenerationWorkLog(of: [.collectingLabelsReadAsText])
+			let workLog = GenerationWorkLog(of: [.findingSendableCaptures])
 			_ = try await GenerationWork.$observer.withValue(workLog.observer) {
 				try await executeSafeDIToolTest(
 					swiftFileContent: (0..<seamCount).map(Self.seamWhoseHoleFillReadsLazyCycleLabel(index:)),
@@ -535,12 +535,12 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 				)
 			}
 			var counts = [Int]()
-			for work in workLog.recorded where work.step == .collectingLabelsReadAsText {
+			for work in workLog.recorded where work.step == .findingSendableCaptures {
 				counts.append(work.elementCount)
 			}
 			countsBySeams.append(counts)
 		}
-		#expect(countsBySeams == [[11], [11, 11], [11, 11, 11, 11]])
+		#expect(countsBySeams == [[4, 4], [4, 4, 4, 4], [4, 4, 4, 4, 4, 4, 4, 4]])
 	}
 
 	// MARK: Private
