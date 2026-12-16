@@ -2426,10 +2426,12 @@ struct TypeFactsGraph: Sendable {
 		/// the one label, so a call asks about as many as the forms its callee's subtree reads.
 		func handsOn(_ readID: Int32, callersKey: Int32, from caller: Int32, to target: Int32) -> Bool {
 			guard isOptionalRead[Int(readID)], let receives = onlyIfAvailableReceivesByLabel[Int(target)][readTable[Int(readID)].label] else { return true }
+			GenerationWork.record(receives.count, by: .askingWhetherAHandedFormIsRead)
 			return switch callersKey {
 			case TypeFactsGraph.optionalParameterKey, TypeFactsGraph.optionalParameterKeyFillingCall:
 				receives.contains { !wrapperKind(of: $0).isLazilyInstantiated } || {
 					let callersKinds = onlyIfAvailableReceivesByLabel[Int(caller)][readTable[Int(readID)].label]?.map { wrapperKind(of: $0) } ?? []
+					GenerationWork.record(callersKinds.count, by: .askingWhetherAHandedFormIsRead)
 					return callersKinds.allSatisfy { $0 == callersKinds.first && $0.isLazilyInstantiated }
 				}()
 			case TypeFactsGraph.optionalLazilyInstantiatedParameterKey:

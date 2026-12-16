@@ -656,6 +656,11 @@ public struct GenerationWork: Sendable {
 		/// value, once per such place. It grows with the places times what each place's own type declares and reads and its
 		/// function takes, never with the calls or paths that reach a place.
 		case readingParametersReceivedOnlyIfAvailable
+		/// Asking whether what a call hands on of a read only if available is in a form its callee reads
+		/// (`TypeFactsGraph.AnswerTable.handsOn(_:callersKey:from:to:)`): each receive of the label beneath the callee, and
+		/// beneath the caller where the callee's are all lazy wrappers, once per read a call hands on unbound. It grows with
+		/// the calls a world makes times the forms the called type's subtree receives each such label in.
+		case askingWhetherAHandedFormIsRead
 		/// Asking which labels a production call answers `nil` (`NodeRecords.labelsAnsweredNil(byCallOf:from:atEdge:in:)`): each
 		/// read of the callee's type, once per place of a body and once more where the place calls a cycle's function. It grows
 		/// with the calls a world makes times the labels the called type reads from above.
