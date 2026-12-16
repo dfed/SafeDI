@@ -3797,8 +3797,7 @@ struct NodeRecords: Sendable {
 					guard receivedFunctionRebindingsByBody[variant]?[builtDeclaration] == nil else { throw NodeRecordRefusal.loopNotWrittenWithReentries }
 					record = try callRecord(takingNoValue: true)
 				case let .withoutValueWhereHeld(kinds):
-					guard receivedFunctionRebindingsByBody[variant]?[builtDeclaration] == nil else { throw NodeRecordRefusal.loopNotWrittenWithReentries }
-					guard let loopReentries, case var .closer(known) = try callRecord(takingNoValue: true) else { throw NodeRecordRefusal.loopNotWrittenWithReentries }
+					guard receivedFunctionRebindingsByBody[variant]?[builtDeclaration] == nil, let loopReentries, case var .closer(known) = try callRecord(takingNoValue: true) else { throw NodeRecordRefusal.loopNotWrittenWithReentries }
 					let name = loopReentries.bindWhereHeld(kinds, &known, into: callee, inBodyOf: variant, callerTakingNoValue: takingNoValue)
 					children.append(.indented(.place(PlacePlan(code: .empty, record: .closer(known))), by: indentation))
 					guard case var .closer(closer) = try callRecord(takingNoValue: false) else { throw NodeRecordRefusal.loopNotWrittenWithReentries }

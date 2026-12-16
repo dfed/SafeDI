@@ -53,7 +53,7 @@ extension TypeKeyLayout {
 					case (nil, _):
 						places[CallSite(owner: owner, index: index)] = .unread
 						continue
-					case (.callEnteringAfresh, .alias(let record)) where record.loopFunctionValue?.expression != nil:
+					case let (.callEnteringAfresh, .alias(record)) where record.loopFunctionValue?.expression != nil:
 						places[CallSite(owner: owner, index: index)] = .madeByCall
 					case (.callEnteringAfresh, _), (.several, _):
 						break
