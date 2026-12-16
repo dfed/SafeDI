@@ -101,10 +101,21 @@ import Testing
 ///   graph: `Opener`'s two edges are drawn so with each of the two lazy wrappers, and `OtherOpener` differs from `Opener`
 ///   only in which of them it declares.
 ///
+/// `drawBeneathSeam(seed:)` puts the seed's cycle beneath a seam that always receives `leaf` (`SeamAbove`): `Root`, which
+/// builds its `leaf` by value, holds the seam `Station`, which holds the `Hub`s, and `Reader`, which receives `leaf` only
+/// if available, also builds `Inner`, which requires it. So the seam's root always has a `leaf` to pass, `Opener` passes
+/// its wrapper, and the functions of the cycle take the wrapper, never an optional one. `Station` generates a mock of its
+/// own in half the graphs, and the probes also read the `leaf` that each `Inner` holds. It takes a second stream
+/// (`seamRandomSeedMask`), so `draw(seed:)`'s graphs stay as they are. Its cells not drawn: `Hub` as the seam, which
+/// `draw(seed:)` draws, since an opener then calls the seam's initializer and no function of one world closes the loop;
+/// and a `Reader` that requires `leaf`, since every function then takes the value. A graph that also builds `OtherOpener`
+/// is drawn, and of the floor's only seed 74 passes: the calls of the others hold both wrapper kinds, a known issue.
+///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerLazyReceiveOnCycleOracle`).
 enum GraphFuzzerLazyReceiveOnCycleDraw {
 	static let randomSeedMask: UInt64 = 0x4C617A7952656376
+	static let seamRandomSeedMask: UInt64 = 0x4C617A795365616D
 
 	/// How a type holds another type of the graph: the template's seven wrappers.
 	typealias Wrapper = GraphFuzzerTemplateDraw.Wrapper
@@ -149,6 +160,23 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 		}
 	}
 
+	/// The seam between `Root` and the cycle, and the type beneath the cycle's `Reader` that requires `leaf` of it.
+	struct SeamAbove: Equatable {
+		/// How `Root` holds the seam, `Station`.
+		let rootStationWrapper: Wrapper
+		/// Whether `Station` generates a mock of its own, whose paths the probes take too.
+		let generatesMock: Bool
+		/// How `Reader` holds `Inner`.
+		let readerInnerWrapper: Wrapper
+		/// Whether `Inner` receives `leaf` under another label (`heldLeaf`).
+		let innerReceiveRenamed: Bool
+
+		/// The label of `Inner`'s receive.
+		var innerReceiveLabel: String {
+			innerReceiveRenamed ? "heldLeaf" : "leaf"
+		}
+	}
+
 	/// One seed's draw, before it is spelled as source.
 	struct Draw: Equatable {
 		let seed: UInt64
@@ -158,13 +186,13 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 		/// How `Opener` declares `leaf`: `.lazy` or `.sendableLazy`. `OtherOpener` declares the other.
 		let leafWrapper: Wrapper
 		/// How `Reader` receives `leaf`.
-		let receiveKind: ReceiveKind
+		var receiveKind: ReceiveKind
 		/// Whether `Reader` receives `leaf` under another label (`currentLeaf`).
 		let receiveRenamed: Bool
 		/// Whether `Reader`'s renamed receive only if available is erased to `(any Leafing)?`.
 		let receiveErased: Bool
 		/// How `Root` builds a `leaf` of its own.
-		let rootLeaf: OwnLeaf
+		var rootLeaf: OwnLeaf
 		/// How `Root` holds `Hub`: once, or twice under labels of different wrappers.
 		let rootHubWrappers: [Wrapper]
 		let hubReaderWrapper: Wrapper
@@ -175,23 +203,30 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 		/// How `Provider` holds `Reader`, where `Hub` builds a `Provider`.
 		let providerReaderWrapper: Wrapper?
 		/// How `Provider` builds its `leaf`: `.value` or `.onlyIfAvailable`, `.none` where `Hub` builds no `Provider`.
-		let providerLeaf: OwnLeaf
+		var providerLeaf: OwnLeaf
 		/// How `Reader` holds `OtherOpener`, where it builds one.
 		let readerOtherOpenerWrapper: Wrapper?
 		/// How `OtherOpener` holds `Hub`, where `Reader` builds one.
 		let otherOpenerHubWrapper: Wrapper?
 		/// The types that declare their properties in reverse order.
-		let reversedTypes: [String]
+		var reversedTypes: [String]
 		let placement: Placement
 		/// Whether `Hub`, in the feature module, is a seam (`generateDependencyTree: true`), which `Root` calls.
-		let hubIsSeam: Bool
+		var hubIsSeam: Bool
 		/// Whether `Opener` is declared in the app module, beside `Root`, so that the seam's `Reader` holds it as a hole
 		/// (`any Opening`, `fulfilledByType: "Opener"`) that each call of the seam fills.
-		let openerFillsAHole: Bool
+		var openerFillsAHole: Bool
 		/// Whether `Root` generates a mock, whose paths the probes take too.
 		let generatesMock: Bool
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
+		/// The seam that holds the `Hub`s in place of `Root`, in a graph of `drawBeneathSeam(seed:)`.
+		var seamAbove: SeamAbove?
+
+		/// The type that holds the first `Hub` of each path from `Root`.
+		var hubHolder: String {
+			seamAbove == nil ? "Root" : "Station"
+		}
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -238,7 +273,11 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 
 		/// Every edge of the graph, in the order its holders declare them before `reversedTypes`.
 		var edges: [Edge] {
-			var edges = rootHubWrappers.map { Edge(holder: "Root", stem: "hub", target: "Hub", wrapper: $0) }
+			var edges = [Edge]()
+			if let seamAbove {
+				edges.append(Edge(holder: "Root", stem: "station", target: "Station", wrapper: seamAbove.rootStationWrapper))
+			}
+			edges += rootHubWrappers.map { Edge(holder: hubHolder, stem: "hub", target: "Hub", wrapper: $0) }
 			edges.append(Edge(holder: "Hub", stem: "reader", target: "Reader", wrapper: hubReaderWrapper))
 			if let hubProviderWrapper, let providerReaderWrapper {
 				edges.append(Edge(holder: "Hub", stem: "provider", target: "Provider", wrapper: hubProviderWrapper))
@@ -249,6 +288,9 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 			if let readerOtherOpenerWrapper, let otherOpenerHubWrapper {
 				edges.append(Edge(holder: "Reader", stem: "otherOpener", target: "OtherOpener", wrapper: readerOtherOpenerWrapper))
 				edges.append(Edge(holder: "OtherOpener", stem: "hub", target: "Hub", wrapper: otherOpenerHubWrapper))
+			}
+			if let seamAbove {
+				edges.append(Edge(holder: "Reader", stem: "inner", target: "Inner", wrapper: seamAbove.readerInnerWrapper))
 			}
 			return edges
 		}
@@ -359,6 +401,31 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 		)
 	}
 
+	/// The seed's graph of `draw(seed:)` beneath a seam that always receives `leaf` (`SeamAbove`).
+	static func drawBeneathSeam(seed: UInt64) -> Draw {
+		var draw = draw(seed: seed)
+		draw.receiveKind = .onlyIfAvailable
+		draw.rootLeaf = .value
+		if draw.providerLeaf == .onlyIfAvailable {
+			// `Inner` requires `leaf` beneath `Provider` too, where a `Leaf?` would hide the one above: the tool rejects that.
+			draw.providerLeaf = .value
+		}
+		draw.hubIsSeam = false
+		draw.openerFillsAHole = false
+		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ seamRandomSeedMask)
+		let nonValueWrappers = Wrapper.allCases.filter { $0 != .value && $0.isSendable == draw.isSendable }
+		draw.seamAbove = SeamAbove(
+			rootStationWrapper: random.percentChance(50) ? .value : random.element(of: nonValueWrappers),
+			generatesMock: random.percentChance(50),
+			readerInnerWrapper: random.percentChance(30) ? .value : random.element(of: nonValueWrappers),
+			innerReceiveRenamed: random.percentChance(40),
+		)
+		if random.percentChance(50) {
+			draw.reversedTypes.append("Station")
+		}
+		return draw
+	}
+
 	/// The modules of `draw`: `Feature`, and `App`, which depends on it, each in a package of its own.
 	static func modules(of draw: Draw) -> [ModuleFixture] {
 		let prefix = draw.typePrefix
@@ -431,6 +498,10 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 		if draw.holdsBothWrapperKinds {
 			cycle.append(declaration(of: "OtherOpener", in: draw, members: edges(of: "OtherOpener") + [Member(attribute: "@Instantiated", label: "leaf", type: otherLeafWrapper.spelling(of: leafType))], conformances: conformances))
 		}
+		if let seamAbove = draw.seamAbove {
+			cycle.insert(declaration(of: "Station", in: draw, members: edges(of: "Station"), macro: seamAbove.generatesMock ? "@Instantiable(generateDependencyTree: true, generateMock: true)" : "@Instantiable(generateDependencyTree: true)", conformances: conformances), at: 0)
+			cycle.append(declaration(of: "Inner", in: draw, members: [Member(attribute: seamAbove.innerReceiveRenamed ? "@Received(fulfilledByDependencyNamed: \"leaf\", ofType: \(leafType).self)" : "@Received", label: seamAbove.innerReceiveLabel, type: leafType)], conformances: conformances))
+		}
 		var root = declaration(of: "Root", in: draw, members: ownLeaf(draw.rootLeaf) + edges(of: "Root"), macro: draw.generatesMock ? "@Instantiable(isRoot: true, generateMock: true)" : "@Instantiable(isRoot: true)")
 		if draw.openerFillsAHole {
 			root += "\n" + opener
@@ -465,7 +536,7 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 			0
 		}
 		for edge in draw.edges where edge.holder == type && edge.wrapper == .value {
-			if edge.target == "Hub", type != "Root", draw.openerReadsInstanceBuildingHub {
+			if edge.target == "Hub", type != draw.hubHolder, draw.openerReadsInstanceBuildingHub {
 				count += 1
 			}
 			count += leavesBuilt(building: edge.target, in: draw)
@@ -480,23 +551,28 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 	/// root, since an opener held by value is built in the step that builds its `Reader`.
 	static func probePaths(of draw: Draw) -> [ProbePath] {
 		let prefix = draw.typePrefix
-		var roots = [(name: "tree", expression: "\(prefix)Root()")]
+		// Each root's type, the statements that build it as `node0`, and the expression of the `leaf` it holds or is given.
+		var roots = [(name: "tree", type: "Root", statements: ["let node0 = \(prefix)Root()"], leaf: "node0.leaf")]
 		if draw.generatesMock {
-			roots.append((name: "mock", expression: "\(prefix)Root.mock()"))
+			roots.append((name: "mock", type: "Root", statements: ["let node0 = \(prefix)Root.mock()"], leaf: "node0.leaf"))
 		}
-		var routes = [[Edge]]()
-		for rootHub in draw.edges where rootHub.holder == "Root" {
-			routes.append([rootHub] + [draw.edge(from: "Hub", to: "Reader")].compactMap(\.self))
+		if let seamAbove = draw.seamAbove, seamAbove.generatesMock {
+			roots.append((name: "seam mock", type: "Station", statements: ["let given = \(prefix)Leaf()", "let node0 = \(prefix)Station.mock(safeDIOverrides: .init(leaf: { given }))"], leaf: "given"))
+		}
+		var routesFromHubHolder = [[Edge]]()
+		for firstHub in draw.edges where firstHub.holder == draw.hubHolder {
+			routesFromHubHolder.append([firstHub] + [draw.edge(from: "Hub", to: "Reader")].compactMap(\.self))
 			if let hubProvider = draw.edge(from: "Hub", to: "Provider"), let providerReader = draw.edge(from: "Provider", to: "Reader") {
-				routes.append([rootHub, hubProvider, providerReader])
+				routesFromHubHolder.append([firstHub, hubProvider, providerReader])
 			}
 		}
-		let openers = draw.edges.filter { $0.holder == "Reader" }
+		let openers = draw.edges.filter { $0.holder == "Reader" && $0.target != "Inner" }
+		let readerInner = draw.edge(from: "Reader", to: "Inner")
 		let readStatement = { (node: Int) in
 			draw.receiveKind == .onlyIfAvailable ? "guard let read = node\(node).\(draw.receiveLabel) else { return \"nil\" }" : "let read = node\(node).\(draw.receiveLabel)"
 		}
-		func statements(root: String, steps: [Edge]) -> [String] {
-			["\(prefix)Count.leavesBuilt = 0", "let node0 = \(root)"] + steps.enumerated().map { index, step in
+		func statements(root: [String], steps: [Edge]) -> [String] {
+			["\(prefix)Count.leavesBuilt = 0"] + root + steps.enumerated().map { index, step in
 				// A hole's instance is the protocol `any Opening`, which the probe reads as the `Opener` that fills it.
 				let cast = step.target == "Opener" && draw.openerFillsAHole ? " as! \(prefix)Opener" : ""
 				return "let node\(index + 1) = node\(index)\(step.wrapper.step(to: step.stem))\(cast)"
@@ -506,41 +582,47 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 			([root] + steps.map(\.label)).joined(separator: " ")
 		}
 		var probes = [ProbePath]()
+		// Which of `candidates`' instances the `Reader` at the end of `steps` holds, and the `Inner` that `Reader` builds.
+		func appendReads(root: (name: String, type: String, statements: [String], leaf: String), steps: [Edge], candidates: [String], expected: String) {
+			let readerRead = statements(root: root.statements, steps: steps) + [readStatement(steps.count)]
+			probes.append(ProbePath(name: name(root.name, steps) + ": \(draw.receiveLabel)", expression: "{ () -> String in " + (readerRead + candidates + ["return \"other\""]).joined(separator: "; ") + " }()", expected: expected))
+			if let seamAbove = draw.seamAbove, let readerInner {
+				let innerSteps = steps + [readerInner]
+				let innerRead = statements(root: root.statements, steps: innerSteps) + ["let read = node\(innerSteps.count).\(seamAbove.innerReceiveLabel)"]
+				probes.append(ProbePath(name: name(root.name, innerSteps) + ": \(seamAbove.innerReceiveLabel)", expression: "{ () -> String in " + (innerRead + candidates + ["return \"other\""]).joined(separator: "; ") + " }()", expected: expected))
+			}
+		}
 		for root in roots {
+			let routes = routesFromHubHolder.map { (root.type == draw.hubHolder ? [] : [draw.edge(from: "Root", to: draw.hubHolder)].compactMap(\.self)) + $0 }
 			for route in routes {
 				// The `Reader` reached from the root holds the nearest `leaf` above it.
 				let providerNode = route.firstIndex { $0.target == "Provider" }.map { $0 + 1 }
-				var readStatements = statements(root: root.expression, steps: route) + [readStatement(route.count)]
+				var candidates = [String]()
 				var nearest = "nil"
 				if draw.rootLeaf != .none {
-					readStatements.append("if (read as AnyObject) === node0.leaf { return \"the root's leaf\" }")
+					candidates.append("if (read as AnyObject) === \(root.leaf) { return \"the root's leaf\" }")
 					nearest = "the root's leaf"
 				}
 				if let providerNode {
-					readStatements.append("if (read as AnyObject) === node\(providerNode).leaf { return \"the provider's leaf\" }")
+					candidates.append("if (read as AnyObject) === node\(providerNode).leaf { return \"the provider's leaf\" }")
 					nearest = "the provider's leaf"
 				}
-				readStatements.append("return \"other\"")
-				probes.append(ProbePath(name: name(root.name, route) + ": \(draw.receiveLabel)", expression: "{ () -> String in " + readStatements.joined(separator: "; ") + " }()", expected: nearest))
+				appendReads(root: root, steps: route, candidates: candidates, expected: nearest)
 				for opener in openers {
 					let steps = route + [opener]
-					var leavesExpected = leavesBuilt(building: "Root", in: draw)
+					// A seam's mock is given the `leaf` a `Root` above it would build.
+					var leavesExpected = leavesBuilt(building: root.type, in: draw) + (root.type == "Root" ? 0 : 1)
 					for step in steps where step.wrapper != .value {
 						leavesExpected += leavesBuilt(building: step.target, in: draw)
 					}
 					probes.append(ProbePath(
 						name: name(root.name, steps) + ": leaves built",
-						expression: "{ () -> String in " + (statements(root: root.expression, steps: steps) + ["return String(\(prefix)Count.leavesBuilt)"]).joined(separator: "; ") + " }()",
+						expression: "{ () -> String in " + (statements(root: root.statements, steps: steps) + ["return String(\(prefix)Count.leavesBuilt)"]).joined(separator: "; ") + " }()",
 						expected: String(leavesExpected),
 					))
 					guard let openerHub = draw.edge(from: opener.target, to: "Hub"), let hubReader = draw.edge(from: "Hub", to: "Reader") else { continue }
 					let readerSteps = steps + [openerHub, hubReader]
-					let openerReadStatements = statements(root: root.expression, steps: readerSteps) + [
-						readStatement(readerSteps.count),
-						"if (read as AnyObject) === node\(steps.count).leaf.instance { return \"the opener's leaf\" }",
-						"return \"other\"",
-					]
-					probes.append(ProbePath(name: name(root.name, readerSteps) + ": \(draw.receiveLabel)", expression: "{ () -> String in " + openerReadStatements.joined(separator: "; ") + " }()", expected: "the opener's leaf"))
+					appendReads(root: root, steps: readerSteps, candidates: ["if (read as AnyObject) === node\(steps.count).leaf.instance { return \"the opener's leaf\" }"], expected: "the opener's leaf")
 				}
 			}
 		}
