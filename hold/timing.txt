@@ -1,0 +1,1 @@
+timing: waiting for the gate to stay idle
