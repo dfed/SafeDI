@@ -75,17 +75,20 @@ enum HoleSitePlaces {
 	/// the type key lays them out as statements; `nil` where there are none. A field a mock's body passes the construction
 	/// of its level's node under a name apart (`NodeRecords.MockNamesReadApart.wrapperArgumentNames`), `namesReadApart`, is
 	/// read by that name, which is all the body binds of it.
-	static func valuesBindingPlaces(of valuesBindings: [SeamHoles.ValuesBinding], readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>, namesReadApart: [Property: String] = [:]) -> [GeneratedCode]? {
+	static func valuesBindingPlaces(of valuesBindings: [SeamHoles.ValuesBinding], readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>, namesReadApart: [Property: String] = [:], bindsForLoopFunctions: Bool = false) -> [GeneratedCode]? {
 		guard !valuesBindings.isEmpty else { return nil }
 		return valuesBindings.map { binding in
 			let namesPassed = binding.bindingNamesPassedByName(reading: namesReadApart)
 			let line = binding.line(readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: namesPassed)
-			let record = AliasPlaceRecord(
+			var record = AliasPlaceRecord(
 				property: Property(label: binding.bindingName, typeDescription: binding.boundType),
 				fulfillingProperty: nil,
 				text: line,
 				reads: binding.reads(readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: namesPassed),
 			)
+			if bindsForLoopFunctions {
+				record.loopFunctionValue = binding.formsRunAfter == nil ? .madeWhereRead(binding.expression(readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: namesPassed)) : .run
+			}
 			return .place(PlacePlan(code: .text("\(line)\n"), record: .alias(record)))
 		}
 	}

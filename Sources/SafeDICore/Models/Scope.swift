@@ -1571,6 +1571,24 @@ struct SeamHoles: Sendable {
 		valuesBindingsByEdge.isEmpty ? [] : valuesBindingsByEdge[parent.map { [$0, property] } ?? [property], default: []]
 	}
 
+	/// The edges `valuesBindings(onEdgeFrom:to:)` finds values bound on, for a public mock's own holes, without what it
+	/// binds: read from the holes' routes alone, where the sites of the mock are not looked up yet.
+	static func edgesBindingValues(holes: [SeamSignature.Hole], callRoutes: [SeamSignature.CallRoute], routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]]) -> Set<[Property]> {
+		var edges = Set<[Property]>()
+		func addEdges(bindingValuesOf members: [SeamSignature.Hole.RouteStep.Member?], onRouteTo sitePath: [Property]) {
+			for case let member? in members where !member.isCalledInsideFunction {
+				edges.insert(Array(member.bindingPath(onRouteTo: sitePath).suffix(2)))
+			}
+		}
+		for callRoute in callRoutes {
+			addEdges(bindingValuesOf: callRoute.routeMembers, onRouteTo: callRoute.sitePath)
+		}
+		for hole in holes where hole.innerSeamType == nil {
+			addEdges(bindingValuesOf: routeMembersBySite[hole.site] ?? [], onRouteTo: hole.sitePath)
+		}
+		return edges
+	}
+
 	/// Whether any builder function of the seam's tree makes a member call at its top (`memberCallsInsideFunction(at:)`).
 	var makesMemberCallsInsideFunctions: Bool {
 		!memberCallsInsideFunctionByPath.isEmpty

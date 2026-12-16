@@ -69,4 +69,7 @@ struct MockContext {
 	/// root's lowering reads rather than makes again (`TypeFactsRecordFacts.ByRecord.init(reading:)`). It holds those
 	/// records and their facts for as long as the context lives, which ends with the mock pass.
 	let moduleRecordFacts: TypeFactsRecordFacts.ByRecord.Frozen
+	/// The answers for the loops of types built two ways that the module's public mocks hold, made once for each way a loop
+	/// is written and entered, whatever the number of mocks that hold it so (`LoopReentryPlan`).
+	let loopReentries: LoopReentryAnswers
 }
