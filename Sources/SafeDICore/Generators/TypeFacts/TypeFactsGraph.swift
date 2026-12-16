@@ -1968,20 +1968,6 @@ struct TypeFactsGraph: Sendable {
 			self.reachesFillingCall = reachesFillingCall
 			fixed = Fixed(graph: graph, reads: reads, readTable: readTable, nodeProperties: nodeProperties, propertyLabels: propertyLabels, bindings: bindings, bindingOffsets: bindingOffsets, bindingsBefore: bindingsBefore, forms: forms, onlyIfAvailableReceivesByLabel: onlyIfAvailableReceivesByLabel, propertyFacts: propertyFacts, madeAgain: madeAgain, sourceByEdge: sourceByEdge, declarationsByLabelByNode: declarationsByLabelByNode, edgeTargets: edgeTargets, fieldsByEdge: fieldsByEdge, fieldsByLabelByStart: fieldsByLabelByStart, fillFields: fillFields, firstFieldPositionByLabelByRunStart: firstFieldPositionByLabelByRunStart, fillFieldLabelTexts: fillFieldLabelTexts, fillFieldPropertyTable: fillFieldPropertyTable, reboundByLabelBySet: reboundByLabelBySet, rootDeclarationByLabel: rootDeclarationByLabel, isOptionalRead: isOptionalRead, rankOffsets: rankOffsets, slotByRank: slotByRank)
 			self.ids = ids
-			// The kinds each slot's read is received in, only if available, anywhere beneath its node (`handsOn`).
-			var kindsRead = [UInt8](repeating: 0, count: Int(slotCount))
-			for node in graph.nodes.indices where rankOffsets[node] < rankOffsets[node + 1] {
-				var kindsByLabel = [Int32: UInt8]()
-				forms.rows.forEachColumn(inRow: node) { form, _ in
-					kindsByLabel[forms.table[Int(form)].label, default: 0] |= Self.kindBit(atPosition: forms.table[Int(form)].kind)
-				}
-				guard !kindsByLabel.isEmpty else { continue }
-				for read in reads.columns(inRow: node) {
-					guard let slot = optionalSlot(of: read, in: node) else { continue }
-					kindsRead[slot] = kindsByLabel[readTable[Int(read)].label] ?? 0
-				}
-			}
-			self.kindsRead = kindsRead
 			var reaching = [UInt8](repeating: 0, count: Int(slotCount))
 			// What each edge's optional reads are bound to, by slot of the target, and the caller's slot each passes through.
 			var edgeClasses = [(target: Int, slot: Int, bound: UInt8, passedFrom: Int?, isFill: Bool)]()
@@ -2433,36 +2419,31 @@ struct TypeFactsGraph: Sendable {
 			handsOn(readID, callersKey: callersKey, from: caller, to: target)
 		}
 
-		/// Whether what a caller keyed `callersKey` for a read only if available is handed may be in a form the target's
-		/// subtree receives the label in. The key keeps the kind of what it stands for (`optionalParameterKey(of:)`): a lazy
-		/// wrapper's serves a receive of that wrapper or of its instance; the optional parameter's serves one of a value or a
-		/// builder, or of the one wrapper every receive beneath the caller names (`isInReadForm`).
+		/// Whether what a caller keyed `callersKey` for a read only if available is handed may be in a form some receive of the
+		/// label in the target's subtree reads. The key keeps the kind of what it stands for (`optionalParameterKey(of:)`): a
+		/// lazy wrapper's serves a receive of that wrapper or of its instance; the optional parameter's serves one of a value or
+		/// a builder, or of the one wrapper every receive beneath the caller names (`isInReadForm`). It reads the receives of
+		/// the one label, so a call asks about as many as the forms its callee's subtree reads.
 		func handsOn(_ readID: Int32, callersKey: Int32, from caller: Int32, to target: Int32) -> Bool {
-			guard let callerSlot = optionalSlot(of: readID, in: Int(caller)), let slot = optionalSlot(of: readID, in: Int(target)), kindsRead[slot] != 0 else { return true }
+			guard isOptionalRead[Int(readID)], let receives = onlyIfAvailableReceivesByLabel[Int(target)][readTable[Int(readID)].label] else { return true }
 			return switch callersKey {
 			case TypeFactsGraph.optionalParameterKey, TypeFactsGraph.optionalParameterKeyFillingCall:
-				kindsRead[slot] & 0b1001 != 0 || kindsRead[callerSlot] == 0b0010 || kindsRead[callerSlot] == 0b0100
+				receives.contains { !wrapperKind(of: $0).isLazilyInstantiated } || {
+					let callersKinds = onlyIfAvailableReceivesByLabel[Int(caller)][readTable[Int(readID)].label]?.map { wrapperKind(of: $0) } ?? []
+					return callersKinds.allSatisfy { $0 == callersKinds.first && $0.isLazilyInstantiated }
+				}()
 			case TypeFactsGraph.optionalLazilyInstantiatedParameterKey:
-				kindsRead[slot] & 0b0011 != 0
+				receives.contains { wrapperKind(of: $0) == .lazilyInstantiated || wrapperKind(of: $0).isConstant }
 			case TypeFactsGraph.optionalSendableLazilyInstantiatedParameterKey:
-				kindsRead[slot] & 0b0101 != 0
+				receives.contains { wrapperKind(of: $0) == .sendableLazilyInstantiated || wrapperKind(of: $0).isConstant }
 			default:
 				true
 			}
 		}
 
-		/// A kind's bit in `kindsRead`: 1 a value, 2 a lazy wrapper, 4 a Sendable lazy wrapper, 8 a builder.
-		private static func kindBit(atPosition position: Int) -> UInt8 {
-			switch Property.PropertyType.allCases.first(where: { OnlyIfAvailableForm.position(of: $0) == position }) {
-			case .lazilyInstantiated:
-				2
-			case .sendableLazilyInstantiated:
-				4
-			case .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator:
-				8
-			case .constant, nil:
-				1
-			}
+		/// The kind of the unwrapped type a receive only if available names its label with.
+		private func wrapperKind(of receive: Int32) -> Property.PropertyType {
+			fillFieldPropertyTable[Int(propertyFacts.unwrapped[Int(receive)])].propertyType
 		}
 
 		func key(_ readID: Int32, _ answer: Int32, _ target: Int32) -> Int32 {
@@ -2709,9 +2690,6 @@ struct TypeFactsGraph: Sendable {
 
 		/// What reaches each slot, beneath its call too (rule A's bits).
 		private var beneath = [UInt8]()
-
-		/// The kinds each slot's read is received in beneath its node (`kindBit(atPosition:)`), for `handsOn`.
-		private var kindsRead = [UInt8]()
 
 		/// Whether a value bound at a call of each slot keys as the `nil` keyed apart for a filled call that reaches the slot
 		/// too (`optionalParameterKeyFillingCall`).
