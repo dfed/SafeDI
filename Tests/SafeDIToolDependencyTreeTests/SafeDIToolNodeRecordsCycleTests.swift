@@ -4469,4 +4469,181 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		])
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
+
+	// MARK: One protocol spelled with and without any around a loop
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesLabelLoopRedeclares_whenTypesOutsideLoopSpellItsProtocolWithAny() async throws {
+		// `LiveDocument` and `Page` build each other, and `Page` declares `tag` again, which `LiveDocument` receives, so the
+		// function each builds it in takes `tag`: the ones for `Reader` and `Shelf`, which spell the protocol with `any`, and
+		// the one for `Editor`, which spells it as the loop does. `theme` is bound lazily for the first two alone.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [Self.loopOfProtocolSpelledTwoWays],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.dependencyTreeFiles == [
+			"Tag+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        let tag = Tag()
+			        func __safeDI_theme() -> Theme {
+			            Theme()
+			        }
+			        func __safeDI_document(tag: Tag, theme: LazilyInstantiated<Theme>) -> LiveDocument {
+			            let pageBuilder = Instantiator<Page> {
+			                __safeDI_pageBuilder(theme: theme)
+			            }
+			            return LiveDocument(tag: tag, theme: theme.instance, pageBuilder: pageBuilder)
+			        }
+			        func __safeDI_pageBuilder(theme: LazilyInstantiated<Theme>) -> Page {
+			            let tag = Tag()
+			            let document: Document = __safeDI_document(tag: tag, theme: theme)
+			            return Page(tag: tag, document: document)
+			        }
+			        func __safeDI_reader() -> Reader {
+			            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
+			            let document: any Document = __safeDI_document(tag: tag, theme: theme)
+			            return Reader(theme: theme, document: document)
+			        }
+			        let reader: Reader = __safeDI_reader()
+			        func __safeDI_shelf() -> Shelf {
+			            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
+			            let document = LazilyInstantiated<any Document> {
+			                __safeDI_document(tag: tag, theme: theme)
+			            }
+			            return Shelf(theme: theme, document: document)
+			        }
+			        let shelf: Shelf = __safeDI_shelf()
+			        func __safeDI_document_(tag: Tag, theme: Theme) -> LiveDocument {
+			            let pageBuilder = Instantiator<Page> {
+			                __safeDI_pageBuilder_(theme: theme)
+			            }
+			            return LiveDocument(tag: tag, theme: theme, pageBuilder: pageBuilder)
+			        }
+			        func __safeDI_pageBuilder_(theme: Theme) -> Page {
+			            let tag = Tag()
+			            let document: Document = __safeDI_document_(tag: tag, theme: theme)
+			            return Page(tag: tag, document: document)
+			        }
+			        func __safeDI_editor() -> Editor {
+			            let theme = Theme()
+			            let document: Document = __safeDI_document_(tag: tag, theme: theme)
+			            return Editor(theme: theme, document: document)
+			        }
+			        let editor: Editor = __safeDI_editor()
+			        self.init(tag: tag, reader: reader, shelf: shelf, editor: editor)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_walksLoopFunctionsBeneathEachSpelling_whenTypesOutsideLoopSpellItsProtocolWithAny() async throws {
+		// The two declarations that spell the protocol with `any` are twins, a cycle group apart from the loop, whose own
+		// declaration has the same cycle identity. Told apart by identity alone, not by group, the loop's own function was
+		// taken for one no call closes on, and the count was 20.
+		let workTotals = GenerationWorkTotals()
+		try await GenerationWork.$observer.withValue(workTotals.observer) {
+			_ = try await executeSafeDIToolTest(
+				swiftFileContent: [Self.loopOfProtocolSpelledTwoWays],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				// Only the counted work is checked.
+				skipCompileVerification: true,
+			)
+		}
+		#expect(workTotals.recorded.filter { $0.step == .walkingCycleFunctionBodies }.map(\.elementCount).reduce(0, +) == 26)
+	}
+
+	/// A loop of `LiveDocument` and `Page` through `document: Document`, which `Editor` also holds, beside `Reader` and
+	/// `Shelf`, which hold `document` as `any Document`, as a value and lazily.
+	private static let loopOfProtocolSpelledTwoWays = """
+	public protocol Document {}
+
+	@Instantiable
+	public struct Tag: Instantiable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Reader: Instantiable {
+	    public init(theme: LazilyInstantiated<Theme>, document: any Document) {
+	        self.theme = theme
+	        self.document = document
+	    }
+
+	    @Instantiated let theme: LazilyInstantiated<Theme>
+	    @Instantiated let document: any Document
+	}
+
+	@Instantiable
+	public final class Shelf: Instantiable {
+	    public init(theme: LazilyInstantiated<Theme>, document: LazilyInstantiated<any Document>) {
+	        self.theme = theme
+	        self.document = document
+	    }
+
+	    @Instantiated let theme: LazilyInstantiated<Theme>
+	    @Instantiated let document: LazilyInstantiated<any Document>
+	}
+
+	@Instantiable
+	public final class Editor: Instantiable {
+	    public init(theme: Theme, document: Document) {
+	        self.theme = theme
+	        self.document = document
+	    }
+
+	    @Instantiated let theme: Theme
+	    @Instantiated let document: Document
+	}
+
+	@Instantiable
+	public struct Theme: Instantiable {
+	    public init() {}
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Document.self])
+	public final class LiveDocument: Instantiable, Document {
+	    public init(tag: Tag, theme: Theme, pageBuilder: Instantiator<Page>) {
+	        self.tag = tag
+	        self.theme = theme
+	        self.pageBuilder = pageBuilder
+	    }
+
+	    @Received let tag: Tag
+	    @Received let theme: Theme
+	    @Instantiated let pageBuilder: Instantiator<Page>
+	}
+
+	@Instantiable
+	public final class Page: Instantiable {
+	    public init(tag: Tag, document: Document) {
+	        self.tag = tag
+	        self.document = document
+	    }
+
+	    @Instantiated let tag: Tag
+	    @Instantiated let document: Document
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(tag: Tag, reader: Reader, shelf: Shelf, editor: Editor) {
+	        self.tag = tag
+	        self.reader = reader
+	        self.shelf = shelf
+	        self.editor = editor
+	    }
+
+	    @Instantiated let tag: Tag
+	    @Instantiated let reader: Reader
+	    @Instantiated let shelf: Shelf
+	    @Instantiated let editor: Editor
+	}
+	"""
 }

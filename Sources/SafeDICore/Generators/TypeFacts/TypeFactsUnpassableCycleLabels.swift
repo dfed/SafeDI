@@ -93,13 +93,19 @@ struct TypeFactsCycleFunctionParameters {
 		/// The closable identities of every declaration of `cycleGroups`, none of any at first. `cycle` gives the cycle
 		/// identity of a declaration.
 		init(cycleGroups: [Int32], cycle: (Int32) -> CycleID) {
-			var bitByCycle = [CycleID: Bit]()
+			var bitByIdentity = [Identity: Int]()
 			var bitCountByGroup = [Int32: Int]()
-			for (declaration, group) in cycleGroups.enumerated() where group >= 0 {
-				let cycle = cycle(Int32(declaration))
-				guard bitByCycle[cycle] == nil else { continue }
-				bitByCycle[cycle] = Bit(group: group, index: bitCountByGroup[group, default: 0])
-				bitCountByGroup[group, default: 0] += 1
+			bits = cycleGroups.enumerated().map { declaration, group in
+				guard group >= 0 else { return -1 }
+				let identity = Identity(group: group, cycle: cycle(Int32(declaration)))
+				if let bit = bitByIdentity[identity] {
+					return bit
+				} else {
+					let bit = bitCountByGroup[group, default: 0]
+					bitByIdentity[identity] = bit
+					bitCountByGroup[group] = bit + 1
+					return bit
+				}
 			}
 			var wordCount = 0
 			firstWords = cycleGroups.map { group in
@@ -108,7 +114,7 @@ struct TypeFactsCycleFunctionParameters {
 				return firstWord
 			}
 			self.cycleGroups = cycleGroups
-			self.bitByCycle = bitByCycle
+			self.bitByIdentity = bitByIdentity
 			words = [UInt64](repeating: 0, count: wordCount)
 			GenerationWork.record(wordCount, by: .sizingClosableCycles)
 		}
@@ -118,29 +124,30 @@ struct TypeFactsCycleFunctionParameters {
 			self.init(cycleGroups: [], cycle: { $0 })
 		}
 
+		/// Adds `cycle` to what `declaration`, of a group, can close on, where its group holds that identity: one outside the
+		/// group is closed on by no call beneath a member.
 		mutating func insert(_ cycle: CycleID, of declaration: Int32) {
-			guard let bit = bitByCycle[cycle], bit.group == cycleGroups[Int(declaration)] else { return }
-			words[firstWords[Int(declaration)] + bit.index / 64] |= bit.mask
+			guard let bit = bitByIdentity[Identity(group: cycleGroups[Int(declaration)], cycle: cycle)] else { return }
+			words[firstWords[Int(declaration)] + bit / 64] |= 1 << UInt64(bit % 64)
 		}
 
-		/// Whether any of `declarations`, each of the group of `cycle`, can close on `cycle`.
-		func contains(_ cycle: CycleID, ofAny declarations: [Int32]) -> Bool {
-			guard let bit = bitByCycle[cycle] else { return false }
-			return declarations.contains { bit.group == cycleGroups[Int($0)] && words[firstWords[Int($0)] + bit.index / 64] & bit.mask != 0 }
+		/// Whether any of `declarations` can close on the cycle identity of `member`, all of one group.
+		func containsCycle(of member: Int32, ofAny declarations: [Int32]) -> Bool {
+			let bit = bits[Int(member)]
+			return declarations.contains { words[firstWords[Int($0)] + bit / 64] & (1 << UInt64(bit % 64)) != 0 }
 		}
 
-		/// The bit of a cycle identity among its group's.
-		private struct Bit {
+		/// A cycle identity among those of one group. Two groups can hold one identity, which compares by class: twins that
+		/// spell a protocol with `any` are a group apart from the cycle that spells it without.
+		private struct Identity: Hashable {
 			let group: Int32
-			let index: Int
-
-			var mask: UInt64 {
-				1 << UInt64(index % 64)
-			}
+			let cycle: CycleID
 		}
 
 		private let cycleGroups: [Int32]
-		private let bitByCycle: [CycleID: Bit]
+		private let bitByIdentity: [Identity: Int]
+		/// The bit of each declaration's own identity in its group, or -1 for a declaration of no group.
+		private let bits: [Int]
 		/// Where each declaration's words begin: as many words as its group's identities take.
 		private let firstWords: [Int]
 		private var words: [UInt64]
@@ -319,7 +326,7 @@ extension TypeFactsGraph {
 			guard visitedPlaces.insert(place).inserted else { return }
 			// A declaration no call beneath it can build again has no function a cycle closes on: its body hands nothing to
 			// one above it that the body of that one's own place does not walk.
-			if cycleGroups[Int(declaration)] >= 0, closableCycles.contains(cycle(of: declaration), ofAny: [declaration]) {
+			if cycleGroups[Int(declaration)] >= 0, closableCycles.containsCycle(of: declaration, ofAny: [declaration]) {
 				places.append(place)
 			}
 			visitFrames.append((declaration, edges(from: declaration)))
@@ -586,7 +593,7 @@ extension TypeFactsGraph {
 		var closing = [declaration]
 		var kept = [Int32]()
 		for member in path.reversed() where cycleGroups[Int(member)] == group {
-			if closableCycles.contains(cycle(of: member), ofAny: closing) {
+			if closableCycles.containsCycle(of: member, ofAny: closing) {
 				kept.append(member)
 				closing.append(member)
 			} else if graph.nodes[Int(member)].key.isFill {
