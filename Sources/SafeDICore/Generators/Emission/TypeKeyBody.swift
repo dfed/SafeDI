@@ -512,6 +512,11 @@ struct TypeKeyLayout {
 	/// ordered by the first reach of their cycle and then their own, and last the one whose only call is the statement.
 	var hoistedFunctions = [CallSite: [Int]]()
 	var attachedFunction = [CallSite: Int]()
+	/// The statements that bind a value for the calls of a public mock's loop functions and are not bound where they stand
+	/// (`placesOfLoopValues()`), set before the statements are spelled.
+	var loopValuePlaces = [CallSite: LoopValuePlace]()
+	/// Whether the functions of a public mock's loops bind wrappers that enter them again (`ReentryUse`), set with them.
+	var bindsLoopReentries = false
 	/// Whether each member of a loop of builders whose function one statement of the root's body alone reaches is declared
 	/// right before that statement (`TypeKeyBody.statements(ofRootBody:…)`), and the members so declared.
 	var declaresLoopMembersAsThePathKeyDoes = false
