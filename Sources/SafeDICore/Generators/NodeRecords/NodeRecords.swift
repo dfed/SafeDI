@@ -2941,8 +2941,12 @@ struct NodeRecords: Sendable {
 					// What a function's callers hold certainly, or may hold, and the functions a call reaches, at once: from the bodies
 					// outside the loops, each function is told the kinds it may lack and the kinds it may hold, each once.
 					let none = [Set<Int>](repeating: [], count: 2 * world.variantCount)
-					func id(_ function: ZZFunction) -> Int { 2 * Int(function.variant) + (function.isTwin ? 1 : 0) }
-					func isOnLoop(_ function: ZZFunction) -> Bool { cycleVariantIndex[Int(function.variant)] != nil }
+					func id(_ function: ZZFunction) -> Int {
+						2 * Int(function.variant) + (function.isTwin ? 1 : 0)
+					}
+					func isOnLoop(_ function: ZZFunction) -> Bool {
+						cycleVariantIndex[Int(function.variant)] != nil
+					}
 					let mineOf = (0..<world.variantCount).map { variant in Set(reentryKinds.indices.filter { zzKindLoop[$0] == zzLoop[variant] }) }
 					var lack = none, may = none, waiting = none, newLack = none, newMay = none
 					var entered = [ZZFunction: Set<ZZEntry>]()
@@ -2950,7 +2954,9 @@ struct NodeRecords: Sendable {
 					var work = [ZZFunction]()
 					var isInWork = Set<ZZFunction>()
 					func push(_ function: ZZFunction) {
-						if isInWork.insert(function).inserted { work.append(function) }
+						if isInWork.insert(function).inserted {
+							work.append(function)
+						}
 					}
 					func addLack(_ kinds: Set<Int>, to function: ZZFunction) {
 						let index = id(function)
@@ -3015,7 +3021,9 @@ struct NodeRecords: Sendable {
 								let called = entry.function, isNew = !known.contains(entry)
 								reach(called)
 								if !isOnLoop(function) || zzLoop[variant] != zzLoop[Int(called.variant)] {
-									if isNew { addLack(mineOf[Int(called.variant)], to: called) }
+									if isNew {
+										addLack(mineOf[Int(called.variant)], to: called)
+									}
 									continue
 								}
 								let ownKinds: Set<Int> = own[variant] >= 0 ? [own[variant]] : []
@@ -3032,7 +3040,9 @@ struct NodeRecords: Sendable {
 							zzSteps["read", default: 0] += 1
 							for called in call.functions {
 								callersOfFunction[called, default: []].insert(function)
-								if reached.insert(called).inserted { left.append(called) }
+								if reached.insert(called).inserted {
+									left.append(called)
+								}
 							}
 						}
 					}
@@ -3063,11 +3073,17 @@ struct NodeRecords: Sendable {
 					}
 					let all = Set(reentryKinds.indices)
 					let count = 2 * world.variantCount
-					func id(_ function: ZZFunction) -> Int { 2 * Int(function.variant) + (function.isTwin ? 1 : 0) }
-					func isOwnLoop(_ function: ZZFunction) -> Bool { cycleVariantIndex[Int(function.variant)] != nil }
+					func id(_ function: ZZFunction) -> Int {
+						2 * Int(function.variant) + (function.isTwin ? 1 : 0)
+					}
+					func isOwnLoop(_ function: ZZFunction) -> Bool {
+						cycleVariantIndex[Int(function.variant)] != nil
+					}
 					let none = [Set<Int>](repeating: [], count: count)
 					var start = none, never = none, out = [[ZZFold.Edge]](repeating: [], count: count)
-					func mine(_ function: ZZFunction) -> Set<Int> { all.filter { zzKindLoop[$0] == zzLoop[Int(function.variant)] } }
+					func mine(_ function: ZZFunction) -> Set<Int> {
+						all.filter { zzKindLoop[$0] == zzLoop[Int(function.variant)] }
+					}
 					for function in functions {
 						start[id(function)] = blocked[Int(function.variant)].intersection(mine(function))
 						if function.isTwin {
@@ -3125,7 +3141,9 @@ struct NodeRecords: Sendable {
 				func heldWherever(_ kind: Int, isHeldBy function: ZZFunction) -> Set<Int> {
 					if ZZFlags.dominators {
 						let sink = 2 * world.variantCount
-						func vertex(_ function: ZZFunction) -> Int { own[Int(function.variant)] >= 0 ? sink + 1 + own[Int(function.variant)] : 2 * Int(function.variant) + (function.isTwin ? 1 : 0) }
+						func vertex(_ function: ZZFunction) -> Int {
+							own[Int(function.variant)] >= 0 ? sink + 1 + own[Int(function.variant)] : 2 * Int(function.variant) + (function.isTwin ? 1 : 0)
+						}
 						if zzTrees[function.variant] == nil {
 							var edges = [(from: Int, to: Int)]()
 							for each in cyclicFunctions {
@@ -3153,7 +3171,9 @@ struct NodeRecords: Sendable {
 					let all = Set(reentryKinds.indices)
 					var start = [Set<Int>](repeating: [], count: 2 * world.variantCount)
 					var never = start, out = [[ZZFold.Edge]](repeating: [], count: 2 * world.variantCount)
-					func id(_ function: ZZFunction) -> Int { 2 * Int(function.variant) + (function.isTwin ? 1 : 0) }
+					func id(_ function: ZZFunction) -> Int {
+						2 * Int(function.variant) + (function.isTwin ? 1 : 0)
+					}
 					for each in cyclicFunctions where own[Int(each.variant)] != kind {
 						never[id(each)] = certainByFunction[each] ?? []
 						for caller in callersOfFunction[each, default: []] where cycleVariantIndex[Int(caller.variant)] != nil {
@@ -3227,7 +3247,9 @@ struct NodeRecords: Sendable {
 				for passIndex in 0..<2 {
 					takenByFunction = [:]
 					do {
-						func id(_ function: ZZFunction) -> Int { 2 * Int(function.variant) + (function.isTwin ? 1 : 0) }
+						func id(_ function: ZZFunction) -> Int {
+							2 * Int(function.variant) + (function.isTwin ? 1 : 0)
+						}
 						var start = [Set<Int>](repeating: [], count: 2 * world.variantCount)
 						var never = start, gains = start, out = [[ZZFold.Edge]](repeating: [], count: 2 * world.variantCount)
 						let functions = reached.filter { cycleVariantIndex[Int($0.variant)] != nil }
@@ -3262,7 +3284,9 @@ struct NodeRecords: Sendable {
 					}
 					if ZZFlags.dominators {
 						let blockedSomewhere = cyclic.reduce(into: Set<Int>()) { result, variant in result.formUnion(blocked[Int(variant)].filter { zzLoop[Int(variant)] == zzKindLoop[$0] }) }
-						func id(_ function: ZZFunction) -> Int { 2 * Int(function.variant) + (function.isTwin ? 1 : 0) }
+						func id(_ function: ZZFunction) -> Int {
+							2 * Int(function.variant) + (function.isTwin ? 1 : 0)
+						}
 						let called = functions.map { ($0, functionsCalled(by: $0)) }
 						var known: [ZZFunction: [Int: Set<Int>]]?
 						for _ in 0..<2 {
@@ -3363,11 +3387,17 @@ struct NodeRecords: Sendable {
 								}
 							}
 							if beside != unneededBeside[function] {
-								if ZZFlags.besidePasses > 0 { nextBeside[function] = beside } else { unneededBeside[function] = beside }
+								if ZZFlags.besidePasses > 0 {
+									nextBeside[function] = beside
+								} else {
+									unneededBeside[function] = beside
+								}
 								changes = true
 							}
 						}
-						if ZZFlags.besidePasses > 0 { unneededBeside = nextBeside }
+						if ZZFlags.besidePasses > 0 {
+							unneededBeside = nextBeside
+						}
 					}
 				}
 				if ZZFlags.loopKeys {
