@@ -38,6 +38,9 @@ import Testing
 /// builds two ("two"). A path through an actor is not readable: an actor's property is read only with `await`, and a probe is
 /// a synchronous expression.
 ///
+/// Every graph has two parents of `X`, one at the end of each path. The declaration order of the two paths in `Root` is
+/// drawn (`rootDeclaresBFirst`).
+///
 /// The tool runs on the modules as Bazel runs it (`.moduleInfo`) in half the graphs, and as the SwiftPM plugin does
 /// (`.swiftPackagePlugin`) in the rest.
 ///

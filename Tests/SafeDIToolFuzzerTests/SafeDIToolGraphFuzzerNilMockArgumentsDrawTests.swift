@@ -78,23 +78,37 @@ struct SafeDIToolGraphFuzzerNilMockArgumentsDrawTests {
 		#expect(acceptedCount >= Self.acceptedSeedFloor, "\(acceptedCount) of \(seeds.count) accepted")
 	}
 
+	@Test
+	func knownIssues_areAmongTheFloorsSeeds_forEveryEntry() {
+		#expect(Self.knownIssues.keys.allSatisfy { $0 < Self.floorSeedCount }, "Every known issue is among the seeds judged")
+	}
+
 	/// Judges every seed of the floor, in one batch of the comparator, so that each failure is a known issue and each known
 	/// issue still fails as it says.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds() async throws {
-		let seeds = Array(UInt64(0)..<Self.floorSeedCount)
-		let draws = seeds.map(GraphFuzzerNilMockArgumentsDraw.draw(seed:))
-		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: draws)
-		#expect(Self.knownIssues.keys.allSatisfy { $0 < Self.floorSeedCount }, "Every known issue is among the seeds judged")
-		// A draw whose oracle judges nothing in the fix's shape fails here.
-		let judgedFixShapeCount = zip(draws, outcomes).count { $0.isTheFixShape && $1.isJudged }
-		#expect(judgedFixShapeCount >= Self.judgedSeedFloor, "\(judgedFixShapeCount) of \(seeds.count) judged in the fix's shape")
-		for (draw, outcome) in zip(draws, outcomes) {
-			// A graph whose every readable path is through an actor has no probe: compiled, and not judged.
-			let unjudged: GraphFuzzerNilMockArgumentsOracle.Outcome = GraphFuzzerNilMockArgumentsDraw.probePaths(of: draw).isEmpty ? .noProbes : .passed
-			#expect(outcome == Self.knownIssues[draw.seed] ?? unjudged, "Seed \(draw.seed) fails otherwise than its known issue says: \(outcome)")
+		let outcomes = try await Self.floorOutcomes.value
+		for (seed, outcome) in zip(UInt64(0)..<Self.floorSeedCount, outcomes) {
+			// A graph whose every path is through an actor has no probe: compiled, and not judged.
+			let unjudged: GraphFuzzerNilMockArgumentsOracle.Outcome = GraphFuzzerNilMockArgumentsDraw.probePaths(of: GraphFuzzerNilMockArgumentsDraw.draw(seed: seed)).isEmpty ? .noProbes : .passed
+			#expect(outcome == Self.knownIssues[seed] ?? unjudged, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
 		}
+	}
+
+	/// A draw whose oracle judges nothing of the fix's shape fails here. It reads the same batch as the test above, compiled
+	/// once.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_judgeAtLeastTheFloor_inTheFloorsSeeds() async throws {
+		let outcomes = try await Self.floorOutcomes.value
+		let judgedFixShapeCount = zip(UInt64(0)..<Self.floorSeedCount, outcomes).count { GraphFuzzerNilMockArgumentsDraw.draw(seed: $0.0).isTheFixShape && $0.1.isJudged }
+		#expect(judgedFixShapeCount >= Self.judgedSeedFloor, "\(judgedFixShapeCount) of the fix's shape judged")
+	}
+
+	/// The floor's seeds judged in one batch, shared by the tests that read them.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private static let floorOutcomes = SharedTestWork {
+		try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: (UInt64(0)..<floorSeedCount).map(GraphFuzzerNilMockArgumentsDraw.draw(seed:)))
 	}
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
@@ -105,14 +119,17 @@ struct SafeDIToolGraphFuzzerNilMockArgumentsDrawTests {
 		// expected argument type '__safeDI_App_N28_X_MockConfiguration'"), and 91 is refused ("mock built after records refused
 		// (notLaidOut)"). With it, each reads what 2.4.5 reads at every probe. Seed 40, refused so too, compiles with the fix but
 		// has no probe (both paths through actors), so it is left out here.
-		#expect(!Self.reFindingSeeds.isEmpty)
-		let draws = Self.reFindingSeeds.map(GraphFuzzerNilMockArgumentsDraw.draw(seed:))
-		for draw in draws {
-			#expect(draw.isTheFixShape, "Seed \(draw.seed) is not of the fix's shape")
-		}
-		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: draws)
+		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: Self.reFindingSeeds.map(GraphFuzzerNilMockArgumentsDraw.draw(seed:)))
 		for (seed, outcome) in zip(Self.reFindingSeeds, outcomes) {
 			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+		}
+	}
+
+	@Test
+	func reFindingSeeds_areOfTheFixShape_whenDrawn() {
+		#expect(!Self.reFindingSeeds.isEmpty)
+		for draw in Self.reFindingSeeds.map(GraphFuzzerNilMockArgumentsDraw.draw(seed:)) {
+			#expect(draw.isTheFixShape, "Seed \(draw.seed) is not of the fix's shape")
 		}
 	}
 
@@ -140,6 +157,11 @@ struct SafeDIToolGraphFuzzerNilMockArgumentsDrawTests {
 			draw.seed == Self.reFindingSeeds[0] ? [] : GraphFuzzerNilMockArgumentsDraw.probePaths(of: draw)
 		}
 		#expect(outcomes == [.noProbes] + Self.reFindingSeeds.dropFirst().map { _ in .passed })
+	}
+
+	/// A graph with no probe does not count toward the judged floor.
+	@Test
+	func isJudged_isFalse_forAGraphWithNoProbes() {
 		#expect(!GraphFuzzerNilMockArgumentsOracle.Outcome.noProbes.isJudged)
 	}
 
@@ -190,7 +212,11 @@ struct SafeDIToolGraphFuzzerNilMockArgumentsDrawTests {
 			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": Self.appSource], dependencies: ["Kit"]),
 		]
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
 		#if canImport(Kit)
 		import Kit
 		#endif
@@ -459,7 +485,11 @@ struct SafeDIToolGraphFuzzerNilMockArgumentsDrawTests {
 
 	/// What release 2.4.5's `SafeDITool generate` wrote for `App`, run on the fixture per module as Bazel runs it
 	/// (`--module-name`, `--package-name`, `Kit`'s `.safedi` listed), on 2026-12-15.
-	private static let release245AppCode = generatedFileHeader + """
+	private static let release245AppCode = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
 	#if canImport(Kit)
 	import Kit
 	#endif
@@ -660,7 +690,11 @@ struct SafeDIToolGraphFuzzerNilMockArgumentsDrawTests {
 	"""
 
 	/// What release 2.4.5 wrote for `Kit` in the same run.
-	private static let release245KitCode = generatedFileHeader + """
+	private static let release245KitCode = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
 	#if canImport(SafeDI)
 	import SafeDI
 	#endif
