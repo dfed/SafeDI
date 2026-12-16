@@ -1,1 +1,1 @@
-fuzzer suite running
+timing: 3000 chain
