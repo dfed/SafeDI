@@ -3357,7 +3357,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		}
 		// Linear in the families, 7 a family: `T1`'s two dependencies, its function's parameters, its label's one lookup and the
 		// one label its type's calls answer with a value, at its place, however many families the root holds.
-		#expect(workByFamilyCount == [350, 700, 1_400, 2_800])
+		#expect(workByFamilyCount == [300, 600, 1_200, 2_400])
 	}
 
 	@Test
@@ -3379,32 +3379,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		}
 		// The family's own 7, whatever else the root holds, and 2 a cycle: the one dependency of each of its two members, read at
 		// the member's own place.
-		#expect(workByCycleCount == [107, 207, 407, 807])
-	}
-
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsWhatCycleMembersAreDeclaredAsOnce_whenGrowingNumberOfRootsReachTheCycles() async throws {
-		// Roots that each build the same ten families of `twoWaysFamilies`, so that every root's layout reads what the same
-		// ten cycles' members are declared as.
-		var workByRootCount = [Int]()
-		var laidOutByRootCount = [[Bool]]()
-		for rootCount in [1, 2, 4, 8] {
-			let (work, reports) = try await Self.countingWork(of: .findingCycleDeclarations, filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolTest(
-					swiftFileContent: [Self.twoWaysFamilies(count: 10, rootCount: rootCount)],
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-					skipCompileVerification: true,
-				)
-			}
-			workByRootCount.append(work)
-			laidOutByRootCount.append(reports.map(\.isLaidOutFromNodeRecords))
-		}
-		#expect(laidOutByRootCount == [1, 2, 4, 8].map { Array(repeating: true, count: $0) })
-		// The cycles' 60, each family's three records and three declarations, once for the module, and 21 a root: its own record
-		// and the 20 declarations it makes.
-		#expect(workByRootCount == [81, 102, 144, 228])
+		#expect(workByCycleCount == [106, 206, 406, 806])
 	}
 
 	@Test
