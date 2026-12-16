@@ -302,6 +302,7 @@ struct LoopReentryPlan {
 		labelsHanded = labels
 		nameKinds()
 		for variant in bodies.indices where isReached(Int32(variant), takingNoValue: true) {
+			positionOfSecondFunction[Int32(variant)] = secondFunctions.count
 			secondFunctions.append(Int32(variant))
 		}
 		return true
@@ -309,6 +310,7 @@ struct LoopReentryPlan {
 
 	/// The variants with a second function, which takes no value, in order.
 	private(set) var secondFunctions = [VariantID]()
+	private var positionOfSecondFunction = [VariantID: Int]()
 	/// By kind, the labels its function reads from above that another function of its loop declares: its re-entry is handed
 	/// them where it is used, as 2.4.6's nested functions took them.
 	private(set) var labelsHanded = [[Property]]()
@@ -389,6 +391,18 @@ struct LoopReentryPlan {
 		answer(of: variant, takingNoValue: takingNoValue)?.isReached ?? false
 	}
 
+	/// Whether `variant`'s function, or its second, is written: the second, and the function of a variant on a cycle, only
+	/// where a call reaches it.
+	func isWritten(_ variant: VariantID, takingNoValue: Bool) -> Bool {
+		places[Int(variant)] == nil ? !takingNoValue : isReached(variant, takingNoValue: takingNoValue)
+	}
+
+	/// The index of `variant`'s second function among the functions the layout is handed, which follow the `count` first
+	/// functions, or `nil` for a first function, whose index is its variant's.
+	func index(ofFunctionOf variant: VariantID, takingNoValue: Bool, after count: Int) -> Int? {
+		takingNoValue ? positionOfSecondFunction[variant].map { count + $0 } : nil
+	}
+
 	/// What the call that builds `property` in `caller`'s body, or its second function's, is.
 	func target(ofCallBuilding property: Property, into callee: VariantID, inBodyOf caller: VariantID, takingNoValue: Bool) -> Target {
 		guard let place = places[Int(callee)] else { return .withValue }
@@ -433,6 +447,11 @@ struct LoopReentryPlan {
 		return Property(label: names[kind], typeDescription: alwaysHolds(kind, inBodyOf: variant, takingNoValue: takingNoValue) ? type : .optional(type))
 	}
 
+	/// The re-entries `variant`'s function takes, as its parameters.
+	func parameters(of variant: VariantID, takingNoValue: Bool) -> [TypeFactsParameter] {
+		kindsTaken(by: variant, takingNoValue: takingNoValue).map { TypeFactsParameter(property: parameter(of: $0, inBodyOf: variant, takingNoValue: takingNoValue), readsInstanceOfWrapper: false) }
+	}
+
 	/// A wrapper, or where the re-entry is handed labels, a closure of them that makes it.
 	func reentryType(of kind: Int) -> TypeDescription {
 		labelsHanded[kind].isEmpty ? wrapperTypes[kind] : .closure(arguments: labelsHanded[kind].map(\.typeDescription), isAsync: false, doesThrow: false, returnType: wrapperTypes[kind])
@@ -469,5 +488,83 @@ struct LoopReentryPlan {
 
 	private func answer(of variant: VariantID, takingNoValue: Bool) -> LoopReentryAnswer.FormAnswer? {
 		places[Int(variant)].map { answers[$0.loop][LoopReentryAnswer.Form(function: $0.function, takesNoValue: takingNoValue)] }
+	}
+
+	// MARK: Handing re-entries on
+
+	/// Has `call`, a call of `callee`'s function in `caller`'s body, hand each re-entry the function takes: `nil` for one the
+	/// body lacks or that is unneeded beside one it always holds, and one unneeded beside others the body may hold only where
+	/// it lacks those. Returns the places the call reads its conditions from, which stand before it.
+	func hand(to call: inout ClosingPlaceRecord, of callee: VariantID, takingNoValue: Bool, inBodyOf caller: VariantID, callerTakingNoValue: Bool) -> [GeneratedCode] {
+		var arguments = call.cycleArguments
+		var positionByLabel = [String: Int]()
+		for (position, argument) in arguments.enumerated() {
+			positionByLabel[argument.argumentLabel] = position
+		}
+		func passNil(_ label: String) {
+			guard let position = positionByLabel[label] else { return }
+			arguments[position] = PlaceRead(argumentLabel: label, label: arguments[position].label, property: arguments[position].property, source: .nil)
+		}
+		var use = call.reentryUse ?? ReentryUse()
+		var neededBeside = [(kind: Int, beside: [Int], extending: Int?)]()
+		for kind in kindsTaken(by: callee, takingNoValue: takingNoValue) {
+			let isHeld = has(kind, inBodyOf: caller, takingNoValue: callerTakingNoValue)
+			switch argument(for: kind, ofCallOf: callee, takingNoValue: takingNoValue, inBodyOf: caller, callerTakingNoValue: callerTakingNoValue) {
+			case .unneeded:
+				passNil(names[kind])
+				use.labelsUnneeded.insert(names[kind])
+			case .reentry where !isHeld, .unneededBeside where !isHeld:
+				passNil(names[kind])
+			case .reentry:
+				break
+			case let .unneededBeside(beside, extending):
+				neededBeside.append((kind, beside, extending))
+			}
+		}
+		call.cycleArguments = arguments
+		// Each condition made of another's follows it, so that a chain of them is as long as its kinds.
+		var places = [GeneratedCode]()
+		var nameByKind = [Int: String]()
+		for (kind, beside, extending) in neededBeside.sorted(by: { ($0.beside.count, $0.kind) < ($1.beside.count, $1.kind) }) {
+			guard beside.count > 1 else {
+				use.conditions[names[kind]] = beside.first.map { .missing(names[$0]) }
+				continue
+			}
+			let name = ReservedName.reentryNeedName(of: names[kind], byCallBuilding: call.property.label, takingNoValue: takingNoValue)
+			let (conditions, reads): ([String], [String]) = if let extending, let extended = nameByKind[extending] {
+				([extended, "\(names[extending]) == nil"], [extended, names[extending]])
+			} else {
+				(beside.map { "\(names[$0]) == nil" }, beside.map { names[$0] })
+			}
+			GenerationWork.record(reads.count, by: .readingLoopReentries)
+			nameByKind[kind] = name
+			use.conditions[names[kind]] = .holds(name)
+			places.append(.place(PlacePlan(code: .empty, record: .alias(AliasPlaceRecord(
+				property: Property(label: name, typeDescription: .simple(name: "Bool")),
+				fulfillingProperty: nil,
+				text: "let \(name) = \(conditions.joined(separator: " && "))",
+				reads: reads.map(PlaceRead.init(reentryValueNamed:)),
+			)))))
+		}
+		if !use.conditions.isEmpty || !use.labelsUnneeded.isEmpty {
+			call.reentryUse = use
+		}
+		return places
+	}
+
+	/// Has `call`, of `callee`'s second function in `caller`'s body, bind what the function builds under a name of its own,
+	/// which it returns, where the body has the re-entries of `kinds`, which the function takes as values that are there, and
+	/// `nil` elsewhere. A constant is built as it is bound, so one a re-entry the body may hold builds is bound to `nil` where
+	/// the body has that re-entry.
+	func bindWhereHeld(_ kinds: [Int], _ call: inout ClosingPlaceRecord, into callee: VariantID, inBodyOf caller: VariantID, callerTakingNoValue: Bool) -> String {
+		let name = ReservedName.valueOfSecondFunctionName(ofLabel: call.property.label)
+		call.rebindsRenameAs = Property(label: name, typeDescription: .optional(call.property.typeDescription.unwrapped))
+		var use = call.reentryUse ?? ReentryUse()
+		use.bindsWhereHeld = kinds.map { names[$0] }
+		if call.property.propertyType.isConstant {
+			use.bindsWhereMissing = kindTried(byCallBuilding: call.property, into: callee, inBodyOf: caller, takingNoValue: callerTakingNoValue).map { names[$0] }
+		}
+		call.reentryUse = use
+		return name
 	}
 }
