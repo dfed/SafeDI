@@ -3334,8 +3334,8 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	mutating func generate_readsEachMembersParametersReceivedOnlyIfAvailableOnce_whenRootHoldsGrowingNumberOfCyclesWhoseMemberIsBuiltTwoWays() async throws {
 		// The families of `generate_foldsEachVariantsParametersOnce_whenRootHoldsGrowingNumberOfCyclesWhoseMemberIsBuiltTwoWays`:
 		// each `T1`, a member of a cycle built two ways, receives `t2` only if available, so its place reads its type's
-		// dependencies and its function's parameters once, and the world's cycle members are read once for the labels they
-		// are declared as.
+		// dependencies and its function's parameters once and looks its one such label up once among those its own cycle's
+		// members are declared as, and the world's cycle members are read once for those labels.
 		var workByFamilyCount = [Int]()
 		for familyCount in [50, 100, 200, 400] {
 			let (work, _) = try await Self.countingWork(of: .readingParametersReceivedOnlyIfAvailable, filesToDelete: &filesToDelete) { filesToDelete in
@@ -3348,9 +3348,30 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			}
 			workByFamilyCount.append(work)
 		}
-		// Linear in the families, 8 a family: `T1`'s two dependencies and its function's parameters, read once at its place,
-		// and the family's three cycle members, read once for the world, however many families the root holds.
-		#expect(workByFamilyCount == [400, 800, 1_600, 3_200])
+		// Linear in the families, 9 a family: `T1`'s two dependencies, its function's parameters and its label's one lookup, at
+		// its place, and the family's three cycle members, read once for the world, however many families the root holds.
+		#expect(workByFamilyCount == [450, 900, 1_800, 3_600])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsOneMembersParametersReceivedOnlyIfAvailableOnce_whenRootHoldsGrowingNumberOfOtherCycles() async throws {
+		// One family of `twoWaysFamilies`, whose `T1` is the one member that receives a label only if available, beside a
+		// growing number of other cycles, each with a member declared as that same label.
+		var workByCycleCount = [Int]()
+		for cycleCount in [50, 100, 200, 400] {
+			let (work, _) = try await Self.countingWork(of: .readingParametersReceivedOnlyIfAvailable, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.twoWaysFamilies(count: 1, otherCycleCount: cycleCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			workByCycleCount.append(work)
+		}
+		// The family's own 9, whatever else the root holds, and 4 a cycle, whose members are each read once for the world.
+		#expect(workByCycleCount == [209, 409, 809, 1_609])
 	}
 
 	@Test
@@ -3575,9 +3596,23 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		return type("Root", rootProperties.map { (attribute: "@Instantiated", label: $0.label, type: $0.type) }).replacingOccurrences(of: "@Instantiable public final class Root", with: "@Instantiable(isRoot: true) public final class Root") + families
 	}
 
-	private static func twoWaysFamilies(count: Int) -> String {
+	private static func twoWaysFamilies(count: Int, otherCycleCount: Int = 0) -> String {
 		var rootProperties = [(label: String, type: String)]()
 		var families = ""
+		for cycle in 0..<otherCycleCount {
+			rootProperties.append((label: "other\(cycle)", type: "Other\(cycle)"))
+			families += """
+			@Instantiable public final class Other\(cycle): Instantiable {
+			    @Instantiated let mateBuilder: Instantiator<Mate\(cycle)>
+			    public init(mateBuilder: Instantiator<Mate\(cycle)>) { self.mateBuilder = mateBuilder }
+			}
+			@Instantiable public final class Mate\(cycle): Instantiable {
+			    @Instantiated let t2x0: Other\(cycle)
+			    public init(t2x0: Other\(cycle)) { self.t2x0 = t2x0 }
+			}
+
+			"""
+		}
 		for family in 0..<count {
 			rootProperties += [(label: "t2x\(family)", type: "T2x\(family)"), (label: "t1Builderx\(family)", type: "Instantiator<T0x\(family)>")]
 			families += """
