@@ -2755,7 +2755,7 @@ struct NodeRecords: Sendable {
 				}
 			}
 			// Where a body has two ways to need no value, the second function takes one of them: each choice found to leave a route
-			// on the other is turned once, and kept turned where fewer are left.
+			// on the other is turned in one second round, kept where fewer are left.
 			var turned = Set<[Int]>()
 			var bestTurned = Set<[Int]>()
 			var bestLeft = Int.max
@@ -2989,9 +2989,9 @@ struct NodeRecords: Sendable {
 					bestTurned = turned
 				}
 				if !isLast, !ambiguous.isEmpty {
-					if let next = ambiguous.first(where: { !tried.contains($0) }) {
-						tried.insert(next)
-						turned = bestTurned.symmetricDifference([next])
+					if tried.isEmpty {
+						tried.formUnion(ambiguous)
+						turned = Set(ambiguous)
 						continue
 					}
 					isLast = true
