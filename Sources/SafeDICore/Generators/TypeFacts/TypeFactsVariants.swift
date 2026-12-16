@@ -120,6 +120,7 @@ struct TypeFactsVariants: Sendable {
 		binding: (_ edge: Int, _ read: Int32) -> VariantBinding?,
 		family: (_ edge: Int, _ callerFamily: VariantFamily) -> VariantFamily,
 		key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
+		handsOn: (_ read: Int32, _ callersKey: Int32, _ caller: Int32, _ target: Int32) -> Bool = { _, _, _, _ in true },
 		madeAgain: MadeAgainEdges? = nil,
 		bucket: (_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int = TypeFactsVariants.hash,
 		keepsCycleApartBeneathMember: Bool = false,
@@ -131,7 +132,7 @@ struct TypeFactsVariants: Sendable {
 			rootKeys.append(key(read, answer?.answer ?? -1, 0))
 			rootSources.append(answer.map { .bound($0.declaration, answer: $0.answer) } ?? .none)
 		}
-		self.init(graph: graph, reads: reads, seeds: [Seed(node: 0, family: .plain, keys: rootKeys, offered: [])], rootSources: rootSources, binding: binding, family: family, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: nil, keepsCycleApartBeneathMember: keepsCycleApartBeneathMember)
+		self.init(graph: graph, reads: reads, seeds: [Seed(node: 0, family: .plain, keys: rootKeys, offered: [])], rootSources: rootSources, binding: binding, family: family, key: key, handsOn: handsOn, madeAgain: madeAgain, bucket: bucket, offeredClass: nil, keepsCycleApartBeneathMember: keepsCycleApartBeneathMember)
 	}
 
 	/// A body the worklist starts from where no root of the graph is: a call made from outside the graph, of `node` in
@@ -167,13 +168,14 @@ struct TypeFactsVariants: Sendable {
 		binding: (_ edge: Int, _ read: Int32) -> VariantBinding?,
 		family: (_ edge: Int, _ callerFamily: VariantFamily) -> VariantFamily,
 		key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
+		handsOn: (_ read: Int32, _ callersKey: Int32, _ caller: Int32, _ target: Int32) -> Bool = { _, _, _, _ in true },
 		madeAgain: MadeAgainEdges?,
 		bucket: (_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int,
 		offeredClass: ((_ read: Int32, _ isBound: Bool) -> OfferedClass)?,
 		keepsCycleApartBeneathMember: Bool,
 	) {
 		var worklist = Worklist(tracksOffered: offeredClass != nil, rootSources: rootSources, keepsCycleApartBeneathMember: keepsCycleApartBeneathMember)
-		worklist.run(seeds: seeds, graph: graph, reads: reads, binding: binding, family: family, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: offeredClass)
+		worklist.run(seeds: seeds, graph: graph, reads: reads, binding: binding, family: family, key: key, handsOn: handsOn, madeAgain: madeAgain, bucket: bucket, offeredClass: offeredClass)
 		self.init(finishing: worklist, graph: graph)
 	}
 
@@ -239,6 +241,7 @@ struct TypeFactsVariants: Sendable {
 			binding: (_ edge: Int, _ read: Int32) -> VariantBinding?,
 			family: (_ edge: Int, _ callerFamily: VariantFamily) -> VariantFamily,
 			key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
+			handsOn: (_ read: Int32, _ callersKey: Int32, _ caller: Int32, _ target: Int32) -> Bool,
 			madeAgain: MadeAgainEdges?,
 			bucket: (_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int,
 			offeredClass: ((_ read: Int32, _ isBound: Bool) -> OfferedClass)?,
@@ -267,7 +270,7 @@ struct TypeFactsVariants: Sendable {
 					scratchMembers.removeAll(keepingCapacity: true)
 					for (edgeIndex, target) in graph.edges(from: node).enumerated() where madeAgain.set(ofEdge: graph.edgeOffset(of: node) + edgeIndex) != 0 {
 						let edge = graph.edgeOffset(of: node) + edgeIndex
-						answerCall(of: target, from: caller, of: node, binding: { binding(edge, $0) }, reads: reads, key: key, offeredClass: offeredClass)
+						answerCall(of: target, from: caller, of: node, binding: { binding(edge, $0) }, reads: reads, key: key, handsOn: handsOn, offeredClass: offeredClass)
 						var answers = [target, Int32(family(edge, callerFamily).rawValue), madeAgain.identity(ofSet: madeAgain.set(ofEdge: edge))]
 						answers.append(contentsOf: scratchKeys)
 						answers.append(contentsOf: scratchOffered.lazy.map { Int32($0) })
@@ -307,7 +310,7 @@ struct TypeFactsVariants: Sendable {
 					} else {
 						-1
 					}
-					appendCall(of: target, from: caller, of: node, family: { family(edge, callerFamily) }, set: madeAgain?.set(ofEdge: edge) ?? 0, loopContext: loopContext, beneathMember: marker, binding: { binding(edge, $0) }, reads: reads, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: offeredClass)
+					appendCall(of: target, from: caller, of: node, family: { family(edge, callerFamily) }, set: madeAgain?.set(ofEdge: edge) ?? 0, loopContext: loopContext, beneathMember: marker, binding: { binding(edge, $0) }, reads: reads, key: key, handsOn: handsOn, madeAgain: madeAgain, bucket: bucket, offeredClass: offeredClass)
 				}
 				if let madeAgain {
 					columns.madeAgainOffsets.append(Int32(columns.callees.count))
@@ -318,7 +321,7 @@ struct TypeFactsVariants: Sendable {
 					// `nonSendableWrapperCaptures`' error), each of whose edges fixes its family whatever it is given.
 					let set = columns.sets[caller]
 					for (target, parentEdge) in zip(madeAgain.targets(ofSet: set), madeAgain.parentEdges(ofSet: set)) {
-						appendCall(of: target, from: caller, of: node, family: { family(Int(parentEdge), callerFamily) }, set: madeAgain.set(ofEdge: Int(parentEdge)), loopContext: columns.loopContexts[caller], binding: { binding(Int(parentEdge), $0) }, reads: reads, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: offeredClass)
+						appendCall(of: target, from: caller, of: node, family: { family(Int(parentEdge), callerFamily) }, set: madeAgain.set(ofEdge: Int(parentEdge)), loopContext: columns.loopContexts[caller], binding: { binding(Int(parentEdge), $0) }, reads: reads, key: key, handsOn: handsOn, madeAgain: madeAgain, bucket: bucket, offeredClass: offeredClass)
 					}
 				}
 			}
@@ -353,6 +356,7 @@ struct TypeFactsVariants: Sendable {
 			binding: (_ read: Int32) -> VariantBinding?,
 			reads: TypeFactsWorldReads,
 			key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
+			handsOn: (_ read: Int32, _ callersKey: Int32, _ caller: Int32, _ target: Int32) -> Bool,
 			offeredClass: ((_ read: Int32, _ isBound: Bool) -> OfferedClass)?,
 		) {
 			scratchKeys.removeAll(keepingCapacity: true)
@@ -366,9 +370,17 @@ struct TypeFactsVariants: Sendable {
 					scratchSources.append(bound.answer < 0 ? .hidden(by: bound.declaration) : .bound(bound.declaration, answer: bound.answer))
 					scratchOffered.append((offeredClass?(read, true) ?? .unclassed).rawValue)
 				} else if let position = reads.rank(of: read, inRow: node) {
+					let callersKey = columns.key(ofVariant: caller, at: position)
+					guard handsOn(read, callersKey, Int32(node), target) else {
+						// What the caller is handed is in no form the callee reads: the caller hides it, as a declaration would.
+						scratchKeys.append(key(read, -1, target))
+						scratchSources.append(.hidden(by: Int32(node)))
+						scratchOffered.append(columns.offered(ofVariant: caller, at: position))
+						return
+					}
 					// The caller's key, as it is: an answer its callers share, which is all a body shared by them can hand
 					// on. It is a key already, so `key` is never applied to it again. So is its offered class.
-					scratchKeys.append(columns.key(ofVariant: caller, at: position))
+					scratchKeys.append(callersKey)
 					scratchSources.append(.passedThrough(Int32(position)))
 					scratchOffered.append(columns.offered(ofVariant: caller, at: position))
 				} else {
@@ -391,11 +403,12 @@ struct TypeFactsVariants: Sendable {
 			binding: (_ read: Int32) -> VariantBinding?,
 			reads: TypeFactsWorldReads,
 			key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
+			handsOn: (_ read: Int32, _ callersKey: Int32, _ caller: Int32, _ target: Int32) -> Bool,
 			madeAgain: MadeAgainEdges?,
 			bucket: (_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int,
 			offeredClass: ((_ read: Int32, _ isBound: Bool) -> OfferedClass)?,
 		) {
-			answerCall(of: target, from: caller, of: node, binding: binding, reads: reads, key: key, offeredClass: offeredClass)
+			answerCall(of: target, from: caller, of: node, binding: binding, reads: reads, key: key, handsOn: handsOn, offeredClass: offeredClass)
 			columns.sourceOffsets.append(Int32(columns.sources.count))
 			columns.sources.append(contentsOf: scratchSources)
 			let callee = variant(of: target, family: calleeFamily(), set: set, loopContext: set == 0 ? beneathMember : loopContext, madeAgain: madeAgain, bucket: bucket)
