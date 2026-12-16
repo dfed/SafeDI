@@ -3348,9 +3348,9 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			}
 			workByFamilyCount.append(work)
 		}
-		// Linear in the families, 6 a family: `T1`'s two dependencies, its function's parameters and its label's one lookup, at
-		// its place, however many families the root holds.
-		#expect(workByFamilyCount == [300, 600, 1_200, 2_400])
+		// Linear in the families, 7 a family: `T1`'s two dependencies, its function's parameters, its label's one lookup and the
+		// one label its type's calls answer with a value, at its place, however many families the root holds.
+		#expect(workByFamilyCount == [350, 700, 1_400, 2_800])
 	}
 
 	@Test
@@ -3370,9 +3370,9 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			}
 			workByCycleCount.append(work)
 		}
-		// The family's own 6, whatever else the root holds, and 2 a cycle: the one dependency of each of its two members, read at
+		// The family's own 7, whatever else the root holds, and 2 a cycle: the one dependency of each of its two members, read at
 		// the member's own place.
-		#expect(workByCycleCount == [106, 206, 406, 806])
+		#expect(workByCycleCount == [107, 207, 407, 807])
 	}
 
 	@Test

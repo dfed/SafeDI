@@ -1874,6 +1874,128 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		"""])
 	}
 
+	@Test(
+		arguments: [
+			("LazilyInstantiated", "Tag"),
+			("SendableLazilyInstantiated", "Tag"),
+			("SendableLazilyInstantiated", "LazilyInstantiated<Tag>"),
+			("LazilyInstantiated", "SendableLazilyInstantiated<Tag>"),
+		],
+		[true, false],
+	)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesRoot_whenCycleMemberBuiltInTwoSpellingsReceivesAWrapperOnlyIfAvailableWhoseLabelIsDeclaredInAnotherForm(forms: (received: String, declared: String), leafReceivesTag: Bool) async {
+		// `Model`, which a cycle builds as `ModelP` and `Ht0` and `Ht1` build as `any ModelP`, receives `tag` as a wrapper no
+		// declaration provides: the root declares the value, and `Y`, on the cycle, another form. Every `Model` is passed
+		// `nil`, where a call from outside the cycle would pass a wrapper made of the root's `tag`. Releases 2.4.5 and 2.4.6
+		// generate these graphs, passing `nil`.
+		let received = forms.received
+		let declared = forms.declared
+		let leaf = leafReceivesTag ? """
+		@Instantiable
+		public final class Leaf: Instantiable {
+		    public init(tag: \(received)<Tag>?) {
+		        self.tag = tag
+		    }
+
+		    @Received(onlyIfAvailable: true) let tag: \(received)<Tag>?
+		}
+		""" : """
+		@Instantiable
+		public struct Leaf: Instantiable {
+		    public init() {}
+		}
+		"""
+		await assertThrowsError(diagnostics: { fixtures in
+			"\(fixtures["Root.swift"]):1:1: error: SafeDI cannot yet generate code for `Root`: production root tree (kind notLaidOut). Please file an issue with this graph."
+		}) {
+			try await executeSafeDIToolTest(swiftFileContent: [
+				"""
+				public protocol ModelP {}
+				""",
+				"""
+				@Instantiable
+				public struct Tag: Instantiable, Sendable {
+				    public init() {}
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Ht0: Instantiable {
+				    public init(model: any ModelP) {
+				        self.model = model
+				    }
+
+				    @Instantiated let model: any ModelP
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Ht1: Instantiable {
+				    public init(model: LazilyInstantiated<any ModelP>) {
+				        self.model = model
+				    }
+
+				    @Instantiated let model: LazilyInstantiated<any ModelP>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Hloop: Instantiable {
+				    public init(model: ModelP) {
+				        self.model = model
+				    }
+
+				    @Instantiated let model: ModelP
+				}
+				""",
+				"""
+				@Instantiable(fulfillingAdditionalTypes: [ModelP.self])
+				public final class Model: Instantiable, ModelP {
+				    public init(tag: \(received)<Tag>?, yBuilder: Instantiator<Y>, leaf: Leaf) {
+				        self.tag = tag
+				        self.yBuilder = yBuilder
+				        self.leaf = leaf
+				    }
+
+				    @Received(onlyIfAvailable: true) let tag: \(received)<Tag>?
+				    @Instantiated let yBuilder: Instantiator<Y>
+				    @Instantiated let leaf: Leaf
+				}
+				""",
+				leaf,
+				"""
+				@Instantiable
+				public final class Y: Instantiable {
+				    public init(tag: \(declared), model: ModelP) {
+				        self.tag = tag
+				        self.model = model
+				    }
+
+				    @Instantiated let tag: \(declared)
+				    @Instantiated let model: ModelP
+				}
+				""",
+				"""
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable {
+				    public init(tag: Tag, ht0: Ht0, ht1: Ht1, hloop: Hloop) {
+				        self.tag = tag
+				        self.ht0 = ht0
+				        self.ht1 = ht1
+				        self.hloop = hloop
+				    }
+
+				    @Instantiated let tag: Tag
+				    @Instantiated let ht0: Ht0
+				    @Instantiated let ht1: Ht1
+				    @Instantiated let hloop: Hloop
+				}
+				""",
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+	}
+
 	@Test
 	mutating func generate_passesNilToSharedFunction_whenParentBuildsLabelAfterCallThatAnotherCallSeesAbove() async throws {
 		// `Reader` renames `value` only if available. Built in `Opener`'s lazy wrapper, it reads the root's `value`; built by

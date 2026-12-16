@@ -3496,7 +3496,8 @@ struct NodeRecords: Sendable {
 		}
 		// For each type built alike, inside a `@Sendable` function or not, whose variants one function may serve, the labels
 		// some variant's calls answer otherwise than `nil` (`labelsPassedNil(byCallOf:from:atEdge:in:labelsAnsweredByVariantsBuiltAlike:)`):
-		// folded once, linear in the reads of the world's variants, and only for a world with a call that hands on a `nil`.
+		// folded once, linear in the reads of the world's variants, and only for a world with a call that hands on a `nil` or a
+		// cycle member that may read such a label from its function's parameter (`labelsAnsweredByACall(_:ofTypeBuiltBy:)`).
 		// A copy's `@Sendable` mark is this world's own (`NodeRecordWholeWorldFacts.sendableMarkOfOwnCalls(_:)`), never the
 		// mark joined over every mock world, which a row decided while the set of worlds grows must not read.
 		func builtAlike(_ variant: VariantID) -> BuiltAlike? {
@@ -4144,6 +4145,18 @@ struct NodeRecords: Sendable {
 				forms[label].map { world.isCycleMember(ofCycleOf: declaration, declaredAs: Property(label: label, typeDescription: $0)) } == false
 			}
 		}
+		// Those of `labels` some call of a variant of `declaration`'s type answers otherwise than `nil`, inside a `@Sendable`
+		// function or not, since the member's one function serves both. Where none does, as where the only declaration of a
+		// lazy wrapper's label is the value itself, every call passes `nil`, which the layout writes for the member's own
+		// calls alone: a call from outside the cycle would pass what it sees under the label, a wrapper made of that value,
+		// so the member keeps the facts' answer, `nil`.
+		func labelsAnsweredByACall(_ labels: Set<String>, ofTypeBuiltBy declaration: DeclarationID) -> Set<String> {
+			guard !labels.isEmpty else { return [] }
+			let builtType = world.builtType(of: declaration)
+			let answered = [false, true].compactMap { labelsAnsweredByVariantsBuiltAlike()[BuiltAlike(builtType: builtType, isSendable: $0)] }.reduce(into: Set()) { $0.formUnion($1) }
+			GenerationWork.record(answered.count, by: .readingParametersReceivedOnlyIfAvailable)
+			return labels.intersection(answered.lazy.map { world.text(ofLabel: $0) })
+		}
 		func place(of variant: VariantID, body: (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>), path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: BuiltPlaceRecord?) {
 			let declaration = world.declaration(of: variant)
 			let entryParameters = entryParameters(of: variant)
@@ -4216,8 +4229,8 @@ struct NodeRecords: Sendable {
 				// `t2Builder` makes, which 2.4.5 builds reading that `t3`). A label a member of the same cycle is declared as, in
 				// that form, is still being built at a call made beneath that member, which passes `nil`, and the layout resolves no one
 				// parameter for it: the member keeps the facts' answer, `nil`, also where a call from outside that mate would see
-				// a value. A mock's cycles keep their per-call answers (`labelsAnsweredApartPerCall(of:)`).
-				labelsReadFromParameters: formsReceivedOnlyIfAvailable.isEmpty ? [] : labelsNoMateIsDeclaredAs(labelsReadInTheirForm(from: productionCycleMemberParameters ?? [], forms: formsReceivedOnlyIfAvailable), forms: formsReceivedOnlyIfAvailable, inCycleOf: declaration),
+				// a value. So does a member whose label no call answers with a value. A mock's cycles keep their per-call answers (`labelsAnsweredApartPerCall(of:)`).
+				labelsReadFromParameters: formsReceivedOnlyIfAvailable.isEmpty ? [] : labelsAnsweredByACall(labelsNoMateIsDeclaredAs(labelsReadInTheirForm(from: productionCycleMemberParameters ?? [], forms: formsReceivedOnlyIfAvailable), forms: formsReceivedOnlyIfAvailable, inCycleOf: declaration), ofTypeBuiltBy: declaration),
 				rebindingCalls: try rebindingCalls(of: variant),
 				rebindingCallsTakingNoLevel: parentByVariant[variant].flatMap { receivedFunctionsTakingNoLevelByBody[$0] } ?? [],
 				callCycleArguments: (isBuiltTwoWays

@@ -634,8 +634,9 @@ public struct GenerationWork: Sendable {
 		/// Reading what a member of a production cycle built two ways receives only if available, and its function's parameters of
 		/// those labels, so its construction reads the parameter (`NodeRecords`' `place(of:)`): each dependency of the member's
 		/// type, each parameter of its function read from its memoized fold, and each label so found looked up among what its own
-		/// cycle's members are declared as (`findingCycleDeclarations`), once per such place. It grows with the places times what
-		/// each place's own type declares and its function takes, never with the calls or paths that reach a place.
+		/// cycle's members are declared as (`findingCycleDeclarations`) and among the labels some call of its type answers with a
+		/// value, once per such place. It grows with the places times what each place's own type declares and reads and its
+		/// function takes, never with the calls or paths that reach a place.
 		case readingParametersReceivedOnlyIfAvailable
 		/// Finding what the members of each cycle are declared as (`FrozenCycleDeclarations`): each record of a map and each
 		/// declaration it makes, once per freeze of a map a production root is laid out from, whatever the roots and places
