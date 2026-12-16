@@ -65,6 +65,7 @@ import Testing
 /// - Required, optional and only if available, on the owner: `Root`'s and `Provider`'s `leaf` are drawn by value and only
 ///   if available. The wrapper only if available is a macro error ("`onlyIfAvailable: true` is not supported on an
 ///   @Instantiated `LazilyInstantiated`", `InjectableError.onlyIfAvailableInstantiatedWrapper`), which no tool run sees.
+///   An owner's `@Instantiated` optional `leaf` without only if available is a macro error too (`test-design.md`).
 /// - A type reached under two parents: drawn (`Reader` beneath `Hub` and beneath `Provider`; `Hub` beneath `Root`, twice,
 ///   and beneath each opener).
 /// - The type's own property versus the tree's: `Reader` only receives `leaf`. A `Reader` that declares its own `leaf`
