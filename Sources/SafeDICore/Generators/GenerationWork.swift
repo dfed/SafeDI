@@ -269,6 +269,10 @@ public struct GenerationWork: Sendable {
 		/// (`MockLowering.inlinePlaceBuilders(in:builders:foreignPublicMocks:)`): each edge of the world its walk
 		/// follows and each declaration it then asks about, once, on a world of a root whose calls fill a builder.
 		case findingInlinePlaceBuildersOfMockRoot
+		/// Finding whether a declaration on a cycle receives a label its cycle declares (`TypeFactsGraph.mayPassCycleFunctionParameter(in:)`,
+		/// `TypeFactsGraph.mayHoldUnpassableCycleLabel`), without which no function a cycle closes on takes a parameter and
+		/// their walk (`walkingCycleFunctionBodies`) is skipped: each declaration on a cycle read, with what its received row holds.
+		case findingLabelsReceivedInCycles
 		/// Spelling the returns a function writes before its body where a builder a public mock's caller passes answers for its
 		/// place (`TypeKeyLayout.spelledEarlyReturns(of:argumentValues:argumentValuesAsRead:erasingKeptCallTo:inClass:before:)`):
 		/// each alternative taken off the front of a function's record, once per function laid out.
