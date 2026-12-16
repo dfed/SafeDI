@@ -58,19 +58,18 @@ extension TypeKeyLayout {
 				}
 			}
 		}
-		// In a layout whose bodies hide what they declare later (`hidesDeclarationsAboveLaterOnes`), a call of a view every
-		// read of whose label inside it reads `nil` passes the label `nil`, as the records answer it (`resolution(of:atPlace:edge:)`),
-		// though a declaration of another form sits above the call: a mocked type's own receive of the label hides the mock
-		// root's binding of it, which a sibling's call that receives the label elsewhere still reads. A call no declaration
-		// sits above passes `nil` already, and stays a read the call's body escapes with. A production call's record says
-		// itself which labels it passes `nil` (`NodeRecords.labelsAnsweredNil`), in the layout of a seam's own root too, which
-		// also hides later declarations, and so runs this, where no cycle is called by index.
-		if hidesDeclarationsAboveLaterOnes {
-			for body in bodies.indices {
-				for case let (index, .built(child)) in bodies[body].statements.enumerated() {
-					for (label, value) in escapingReads[child] where value == PathValue.none && lookUp(label, inBody: body, before: index) != PathValue.none {
-						labelsPassedNilByCall[[body, index], default: []].insert(label)
-					}
+		// A call of a view every read of whose label inside it reads `nil` passes the label `nil`, as the records answer it
+		// (`resolution(of:atPlace:edge:)`), though a declaration of another form sits above the call. In a mock's layout, the
+		// mocked type's own receive of the label hides the mock root's binding of it, which a sibling's call that receives the
+		// label elsewhere still reads. A production call's record says itself which labels it passes `nil`
+		// (`NodeRecords.labelsAnsweredNil`), but per label, not per form: where the body around the call reads the declaration in
+		// its own form, as a holder that receives the root's erased builder above a loop that receives a plain one, the facts
+		// hand the call that declaration, and only the reads inside the callee say that none of them takes it. A call no
+		// declaration sits above passes `nil` already, and stays a read the call's body escapes with.
+		for body in bodies.indices {
+			for case let (index, .built(child)) in bodies[body].statements.enumerated() {
+				for (label, value) in escapingReads[child] where value == PathValue.none && lookUp(label, inBody: body, before: index) != PathValue.none {
+					labelsPassedNilByCall[[body, index], default: []].insert(label)
 				}
 			}
 		}

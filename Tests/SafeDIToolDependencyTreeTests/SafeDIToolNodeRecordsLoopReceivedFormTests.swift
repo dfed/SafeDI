@@ -160,6 +160,334 @@ struct SafeDIToolNodeRecordsLoopReceivedFormTests: ~Copyable {
 		])
 	}
 
+	@Test(arguments: [true, false])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNil_whenHolderReadsRootsErasedBuilderAndLoopMemberOfOtherModuleReceivesPlainBuilderOnlyIfAvailable(declaresLeafFirst: Bool) async throws {
+		// `Mid` reads `Root`'s `leaf` as the erased builder it is, so `Root`'s call of `Mid` has a value for the label. `C`, in the
+		// loop beneath `Mid`, receives a plain builder, which that `leaf` is not: `Mid`'s call into the loop has none.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: [
+			ModuleFixture(name: "Library", packageName: "shop", swiftFileContent: [
+				"""
+				@Instantiable
+				public final class Leaf: Instantiable, @unchecked Sendable {
+				    public init() {
+				    }
+				}
+				""",
+				"""
+				public final class AnyLeaf: Sendable {
+				    public init(_ value: Leaf) { self.value = value }
+				    public let value: Leaf
+				}
+				""",
+				"""
+				public final class AnyA: Sendable {
+				    public init(_ value: A) { self.value = value }
+				    public let value: A
+				}
+				""",
+				"""
+				@Instantiable
+				public final class A: Instantiable, @unchecked Sendable {
+				    public init(b: B) {
+				        self.b = b
+				    }
+
+				    @Instantiated public let b: B
+				}
+				""",
+				"""
+				@Instantiable
+				public final class B: Instantiable, @unchecked Sendable {
+				    public init(c: C) {
+				        self.c = c
+				    }
+
+				    @Instantiated public let c: C
+				}
+				""",
+				"""
+				@Instantiable
+				public final class C: Instantiable, @unchecked Sendable {
+				    public init(aBuilder: SendableInstantiator<A>, leaf: Instantiator<Leaf>?) {
+				        self.aBuilder = aBuilder
+				        self.leaf = leaf
+				    }
+
+				    @Instantiated public let aBuilder: SendableInstantiator<A>
+				    @Received(onlyIfAvailable: true) public let leaf: Instantiator<Leaf>?
+				}
+				""",
+			]),
+			ModuleFixture(name: "App", packageName: "shop", swiftFileContent: [
+				declaresLeafFirst ? """
+				import Library
+
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable, @unchecked Sendable {
+				    public init(leaf: SendableErasedInstantiator<(), AnyLeaf>, mid: Mid) {
+				        self.leaf = leaf
+				        self.mid = mid
+				    }
+
+				    @Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true) public let leaf: SendableErasedInstantiator<(), AnyLeaf>
+				    @Instantiated public let mid: Mid
+				}
+				""" : """
+				import Library
+
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable, @unchecked Sendable {
+				    public init(mid: Mid, leaf: SendableErasedInstantiator<(), AnyLeaf>) {
+				        self.mid = mid
+				        self.leaf = leaf
+				    }
+
+				    @Instantiated public let mid: Mid
+				    @Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true) public let leaf: SendableErasedInstantiator<(), AnyLeaf>
+				}
+				""",
+				"""
+				import Library
+
+				@Instantiable
+				public final class Mid: Instantiable, @unchecked Sendable {
+				    public init(anyABuilder: SendableErasedInstantiator<(), AnyA>, leaf: SendableErasedInstantiator<(), AnyLeaf>?) {
+				        self.anyABuilder = anyABuilder
+				        self.leaf = leaf
+				    }
+
+				    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>
+				    @Received(onlyIfAvailable: true) public let leaf: SendableErasedInstantiator<(), AnyLeaf>?
+				}
+				""",
+			], dependencies: ["Library"]),
+		], integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		#expect(output.modules["App"]?.generatedFiles == [
+			"App.swift": generatedFileHeader + (
+				declaresLeafFirst ? """
+				#if canImport(Library)
+				import Library
+				#endif
+
+				extension Root {
+				    public convenience init() {
+				        @Sendable nonisolated func __safeDI_leaf() -> Leaf {
+				            Leaf()
+				        }
+				        let leaf = SendableErasedInstantiator<(), AnyLeaf> {
+				            AnyLeaf(__safeDI_leaf())
+				        }
+				        @Sendable nonisolated func __safeDI_anyABuilder() -> A {
+				            let b: B = __safeDI_b()
+				            return A(b: b)
+				        }
+				        @Sendable nonisolated func __safeDI_b() -> B {
+				            let c: C = __safeDI_c()
+				            return B(c: c)
+				        }
+				        @Sendable nonisolated func __safeDI_c() -> C {
+				            let aBuilder = SendableInstantiator<A>(__safeDI_anyABuilder)
+				            return C(aBuilder: aBuilder, leaf: nil)
+				        }
+				        func __safeDI_mid() -> Mid {
+				            let anyABuilder = SendableErasedInstantiator<(), AnyA> {
+				                AnyA(__safeDI_anyABuilder())
+				            }
+				            return Mid(anyABuilder: anyABuilder, leaf: leaf)
+				        }
+				        let mid: Mid = __safeDI_mid()
+				        self.init(leaf: leaf, mid: mid)
+				    }
+				}
+				""" : """
+				#if canImport(Library)
+				import Library
+				#endif
+
+				extension Root {
+				    public convenience init() {
+				        @Sendable nonisolated func __safeDI_leaf() -> Leaf {
+				            Leaf()
+				        }
+				        let leaf = SendableErasedInstantiator<(), AnyLeaf> {
+				            AnyLeaf(__safeDI_leaf())
+				        }
+				        @Sendable nonisolated func __safeDI_anyABuilder() -> A {
+				            let b: B = __safeDI_b()
+				            return A(b: b)
+				        }
+				        @Sendable nonisolated func __safeDI_b() -> B {
+				            let c: C = __safeDI_c()
+				            return B(c: c)
+				        }
+				        @Sendable nonisolated func __safeDI_c() -> C {
+				            let aBuilder = SendableInstantiator<A>(__safeDI_anyABuilder)
+				            return C(aBuilder: aBuilder, leaf: nil)
+				        }
+				        func __safeDI_mid() -> Mid {
+				            let anyABuilder = SendableErasedInstantiator<(), AnyA> {
+				                AnyA(__safeDI_anyABuilder())
+				            }
+				            return Mid(anyABuilder: anyABuilder, leaf: leaf)
+				        }
+				        let mid: Mid = __safeDI_mid()
+				        self.init(mid: mid, leaf: leaf)
+				    }
+				}
+				"""
+			),
+		])
+	}
+
+	@Test(arguments: [true, false])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNil_whenHolderRenamesRootsErasedBuilderAndLoopMemberReceivesPlainBuilderOnlyIfAvailable(declaresLeafFirst: Bool) async throws {
+		// `Mid` reads `Root`'s `leaf` under another name, as the erased builder it is. `B`, in the loop beneath `Mid`, receives a
+		// plain builder, which that `leaf` is not, so `Mid`'s call into the loop has no value for it.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable, @unchecked Sendable {
+			    public init() {
+			    }
+			}
+			""",
+			"""
+			public final class AnyLeaf: Sendable {
+			    public init(_ value: Leaf) { self.value = value }
+			    public let value: Leaf
+			}
+			""",
+			"""
+			public final class AnyA: Sendable {
+			    public init(_ value: A) { self.value = value }
+			    public let value: A
+			}
+			""",
+			"""
+			@Instantiable
+			public final class A: Instantiable, @unchecked Sendable {
+			    public init(bBuilder: SendableInstantiator<B>) {
+			        self.bBuilder = bBuilder
+			    }
+
+			    @Instantiated public let bBuilder: SendableInstantiator<B>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class B: Instantiable, @unchecked Sendable {
+			    public init(anyABuilder: ErasedInstantiator<(), AnyA>, leaf: Instantiator<Leaf>?) {
+			        self.anyABuilder = anyABuilder
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>
+			    @Received(onlyIfAvailable: true) public let leaf: Instantiator<Leaf>?
+			}
+			""",
+			declaresLeafFirst ? """
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(leaf: ErasedInstantiator<(), AnyLeaf>, midBuilder: Instantiator<Mid>) {
+			        self.leaf = leaf
+			        self.midBuilder = midBuilder
+			    }
+
+			    @Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true) public let leaf: ErasedInstantiator<(), AnyLeaf>
+			    @Instantiated public let midBuilder: Instantiator<Mid>
+			}
+			""" : """
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(midBuilder: Instantiator<Mid>, leaf: ErasedInstantiator<(), AnyLeaf>) {
+			        self.midBuilder = midBuilder
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated public let midBuilder: Instantiator<Mid>
+			    @Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true) public let leaf: ErasedInstantiator<(), AnyLeaf>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Mid: Instantiable, @unchecked Sendable {
+			    public init(a: SendableLazilyInstantiated<A>, renamed: ErasedInstantiator<(), AnyLeaf>?) {
+			        self.a = a
+			        self.renamed = renamed
+			    }
+
+			    @Instantiated public let a: SendableLazilyInstantiated<A>
+			    @Received(fulfilledByDependencyNamed: "leaf", ofType: (ErasedInstantiator<(), AnyLeaf>).self, onlyIfAvailable: true) public let renamed: ErasedInstantiator<(), AnyLeaf>?
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + (
+				declaresLeafFirst ? """
+				extension Root {
+				    public convenience init() {
+				        func __safeDI_leaf() -> Leaf {
+				            Leaf()
+				        }
+				        let leaf = ErasedInstantiator<(), AnyLeaf> {
+				            AnyLeaf(__safeDI_leaf())
+				        }
+				        @Sendable nonisolated func __safeDI_a() -> A {
+				            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
+				            return A(bBuilder: bBuilder)
+				        }
+				        @Sendable nonisolated func __safeDI_bBuilder() -> B {
+				            let anyABuilder = ErasedInstantiator<(), AnyA> {
+				                AnyA(__safeDI_a())
+				            }
+				            return B(anyABuilder: anyABuilder, leaf: nil)
+				        }
+				        func __safeDI_midBuilder() -> Mid {
+				            let a = SendableLazilyInstantiated<A>(__safeDI_a)
+				            let renamed: ErasedInstantiator<(), AnyLeaf>? = leaf // Declared as Mid.renamed
+				            return Mid(a: a, renamed: renamed)
+				        }
+				        let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
+				        self.init(leaf: leaf, midBuilder: midBuilder)
+				    }
+				}
+				""" : """
+				extension Root {
+				    public convenience init() {
+				        func __safeDI_leaf() -> Leaf {
+				            Leaf()
+				        }
+				        let leaf = ErasedInstantiator<(), AnyLeaf> {
+				            AnyLeaf(__safeDI_leaf())
+				        }
+				        @Sendable nonisolated func __safeDI_a() -> A {
+				            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
+				            return A(bBuilder: bBuilder)
+				        }
+				        @Sendable nonisolated func __safeDI_bBuilder() -> B {
+				            let anyABuilder = ErasedInstantiator<(), AnyA> {
+				                AnyA(__safeDI_a())
+				            }
+				            return B(anyABuilder: anyABuilder, leaf: nil)
+				        }
+				        func __safeDI_midBuilder() -> Mid {
+				            let a = SendableLazilyInstantiated<A>(__safeDI_a)
+				            let renamed: ErasedInstantiator<(), AnyLeaf>? = leaf // Declared as Mid.renamed
+				            return Mid(a: a, renamed: renamed)
+				        }
+				        let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
+				        self.init(midBuilder: midBuilder, leaf: leaf)
+				    }
+				}
+				"""
+			),
+		])
+	}
+
 	@Test(arguments: [
 		("String?", "String?", "String?"),
 		("() -> Int", "@escaping () -> Int", "(() -> Int)?"),
