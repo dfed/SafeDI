@@ -1,3 +1,0 @@
-02:28:04Z building
-02:28:05Z started: 39 suites
-02:29:05Z suites finished: 6 of 39
