@@ -3158,6 +3158,7 @@ struct NodeRecords: Sendable {
 						var held = implied[kind] ?? []
 						var at = above[sink + 1 + kind] ?? vertex(function)
 						while at != vertex(function) {
+							zzSteps["climb", default: 0] += 1
 							if at > sink, !zzBlockedSomewhere.contains(at - sink - 1) {
 								held.insert(at - sink - 1)
 							}
@@ -3289,6 +3290,14 @@ struct NodeRecords: Sendable {
 						}
 						let called = functions.map { ($0, functionsCalled(by: $0)) }
 						var known: [ZZFunction: [Int: Set<Int>]]?
+						// The kinds a re-entry is unneeded beside are the one nearest its use, and those that one is unneeded beside: so
+						// each is known from another's answer, unless that one has a use elsewhere.
+						var farthest = [ZZFunction: [Int: (kind: Int, count: Int)]]()
+						func steps(of kind: Int, in function: ZZFunction) -> Int {
+							guard let (last, count) = farthest[function]?[kind], count > 0 else { return 1 }
+							let rest = last == -1 ? nil : farthest[function]?[last]?.count
+							return rest == count - 1 ? 1 : count
+						}
 						for _ in 0..<2 {
 							// By kind, what is used or called beneath: from a use to the function that makes it, through the kind it is
 							// made only without.
@@ -3324,6 +3333,9 @@ struct NodeRecords: Sendable {
 											if called.isTwin, witnessesByVariant[Int(called.variant)].contains(kind) {
 												use(kind, from: sink, in: function, beside: guardKind)
 											} else if takenByFunction[called]?.contains(kind) ?? false {
+												if known != nil {
+													zzSteps["path", default: 0] += steps(of: kind, in: called)
+												}
 												guard known?[called]?[kind]?.isDisjoint(with: held) ?? true else { continue }
 												use(kind, from: id(called), in: function, beside: guardKind)
 											}
@@ -3334,6 +3346,21 @@ struct NodeRecords: Sendable {
 							var next = [ZZFunction: [Int: Set<Int>]]()
 							for kind in reentryKinds.indices where !edges[kind].isEmpty || true {
 								let above = ZZFold.dominators(root: sink, edges: edges[kind], steps: &zzSteps["U", default: 0])
+								var known = [sink: (kind: -1, count: 0)]
+								for function in functions where above[id(function)] != nil {
+									var open = [Int](), at = id(function)
+									while known[at] == nil {
+										open.append(at)
+										at = above[at] ?? sink
+									}
+									for each in open.reversed() {
+										zzSteps["path", default: 0] += 1
+										let up = known[above[each] ?? sink] ?? (-1, 0)
+										let isKind = each > sink && !blockedSomewhere.contains(each - sink - 1)
+										known[each] = isKind ? (up.isEmpty ? each - sink - 1 : up.kind, up.count + 1) : up
+									}
+									farthest[function, default: [:]][kind] = known[id(function)]
+								}
 								for function in functions where takenByFunction[function]?.contains(kind) ?? false {
 									guard var at = above[id(function)] else {
 										next[function, default: [:]][kind] = all
@@ -3352,6 +3379,25 @@ struct NodeRecords: Sendable {
 							known = next
 						}
 						unneededBeside = known ?? [:]
+						if ZZFlags.stat {
+							// What the conditions come to in the text: every name, or each path named once in a function.
+							var names = 0, arguments = 0
+							var named = 0
+							for (function, calls) in called {
+								let held = heldByFunction[function] ?? []
+								for call in calls {
+									for called in call.functions {
+										for kind in takenByFunction[called] ?? [] {
+											arguments += 1
+											guard let beside = known?[called]?[kind], beside != all, beside.isDisjoint(with: held), !beside.isEmpty else { continue }
+											names += beside.count
+											named += steps(of: kind, in: called)
+										}
+									}
+								}
+							}
+							FileHandle.standardError.write("ZZTEXT arguments=\(arguments) names=\(names) named=\(named)\n".data(using: .utf8)!)
+						}
 						continue
 					}
 					var changes = true
