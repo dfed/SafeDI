@@ -1106,7 +1106,10 @@ final class FrozenModuleDeclarations: Sendable {
 ///
 /// The map a seam's signature pass reads builds the module's seams in place, where the pass calls them
 /// (`FrozenScopeMap.overlaying`). A seam's call passes only what the seam's tree builds, so a cycle through one holds at
-/// least here what it holds there; every other cycle is the same.
+/// least here what it holds there; every other cycle is the same. A root that calls such a seam as a leaf can so keep `nil`
+/// for a label only the seam's own tree declares on the cycle, where the call passes a value.
+///
+/// It holds a component's number for each record and the forms of each cycle's declarations, for as long as its map's table.
 final class FrozenCycleDeclarations: Sendable {
 	/// No cycle: what a table frozen from no map holds, or from one whose readers ask for none.
 	init() {
@@ -1137,10 +1140,11 @@ final class FrozenCycleDeclarations: Sendable {
 		self.formsByComponent = formsByComponent
 	}
 
-	/// Whether a member of the cycle the record at `record` is on is declared as `property`, in a form that provides it: the
-	/// label and the type, since two members can be declared as one label of two types.
+	/// Whether a member of the cycle the record at `record` is on is declared as `property` or as its optional: the label
+	/// and the type, since two members can be declared as one label of two types. The optional is the form asked for, since
+	/// a declaration of either provides it: a member declared `@Instantiated(onlyIfAvailable: true)` is an optional itself.
 	func isMember(ofCycleOfRecord record: Int, declaredAs property: Property) -> Bool {
-		componentByRecord.indices.contains(record) && formsByComponent[componentByRecord[record]]?.contains(property) == true
+		componentByRecord.indices.contains(record) && formsByComponent[componentByRecord[record]]?.contains(property.asOptionalProperty) == true
 	}
 
 	/// The declarations `record` makes that build a record, each with that record's position.
