@@ -63,6 +63,9 @@ struct AnswerSource: Equatable, Sendable {
 struct VariantBinding: Equatable, Sendable {
 	let answer: Int32
 	let declaration: Int32
+	/// Whether the declaration is in no form the callee reads, so the call answers the read none. The key stays the
+	/// answer's, so no variant is told apart or shared for it.
+	var isInNoFormRead = false
 }
 
 /// The bodies of a world: one variant per (node, family, answers to the node's reads from above, as `key` projects
@@ -367,7 +370,7 @@ struct TypeFactsVariants: Sendable {
 				if let bound = binding(read) {
 					// A node that binds a read's label and answers it none hides it from above and hands no answer.
 					scratchKeys.append(key(read, bound.answer, target))
-					scratchSources.append(bound.answer < 0 ? .hidden(by: bound.declaration) : .bound(bound.declaration, answer: bound.answer))
+					scratchSources.append(bound.answer < 0 || bound.isInNoFormRead ? .hidden(by: bound.declaration) : .bound(bound.declaration, answer: bound.answer))
 					scratchOffered.append((offeredClass?(read, true) ?? .unclassed).rawValue)
 				} else if let position = reads.rank(of: read, inRow: node) {
 					let callersKey = columns.key(ofVariant: caller, at: position)

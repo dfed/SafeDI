@@ -2233,14 +2233,11 @@ struct TypeFactsGraph: Sendable {
 			if let fields = fieldsByEdge[edge], let field = fillField(at: fields, labeled: read.label) {
 				// A field that provides no form any receive of the label beneath the fill reads answers a read only if available
 				// none, as a declaration of a node's scope does (below).
-				if read.channel == .optional || read.channel == .optionalValue,
-				   let receives = onlyIfAvailableReceivesByLabel[Int(edgeTargets[edge])][read.label],
-				   !receives.contains(where: { propertyFacts.provides(field.id, aFormReadBy: $0) })
-				{
-					return VariantBinding(answer: -1, declaration: Int32(node))
-				}
+				let isInNoFormRead = isOptionalRead[Int(readID)] && onlyIfAvailableReceivesByLabel[Int(edgeTargets[edge])][read.label].map { receives in
+					!receives.contains { propertyFacts.provides(field.id, aFormReadBy: $0) }
+				} == true
 				let text = "\(read.channel.name) fill field \(formsText(of: field.property))"
-				return VariantBinding(answer: answer(text: text, beingBuilt: false, keyText: text, kind: field.property.propertyType, property: field.id), declaration: Int32(node))
+				return VariantBinding(answer: answer(text: text, beingBuilt: false, keyText: text, kind: field.property.propertyType, property: field.id), declaration: Int32(node), isInNoFormRead: isInNoFormRead)
 			}
 			let child = graph.nodes[Int(edgeTargets[edge])]
 			// A child answers its own label's read as the declaration being built, by the property it is built as; any
