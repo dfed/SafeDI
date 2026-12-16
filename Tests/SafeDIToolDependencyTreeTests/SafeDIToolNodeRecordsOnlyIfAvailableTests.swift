@@ -872,10 +872,10 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 	}
 
 	@Test
-	mutating func generate_passesNilForLabelNothingDeclares_whenCycleMemberTakesItAsParameterAndItsTypeReceivesItOnlyIfAvailable() async throws {
-		// `T5` receives `t2` only if available, and its function takes `t2`, which `T2`'s calls hand on. No declaration of
-		// `t2` answers `T5` anywhere on its path: the root declares none, and `T2` is still being built where it builds
-		// `t5Builder`. So each call passes `nil`, and `T5`'s construction writes `nil` rather than read the parameter.
+	mutating func generate_passesNil_whenCycleMemberReceivesOnlyIfAvailableLabelAnotherCycleMemberIsDeclaredAs() async throws {
+		// `T5` receives `t2` only if available. The root declares no `t2`, and the `t2` that `T0` declares is a member of
+		// `T5`'s cycle, still being built where it builds `t5Builder`. So each call of `T5`'s function passes `nil`, and
+		// `T5`'s construction writes `nil` too.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
 			"""
 			@Instantiable(isRoot: true)
