@@ -2772,6 +2772,28 @@ struct NodeRecords: Sendable {
 			let own = (0..<world.variantCount).map { kindIndexByVariant[$0] }
 			let certain = certainByVariant.map(zzKinds)
 			let blocked = blockedKindsByVariant.map(zzKinds)
+			var implied = [Set<Int>?](repeating: nil, count: reentryKinds.count)
+			for variant in 0..<Int32(world.variantCount) {
+				for call in calls[Int(variant)] {
+					guard let kind = call.kind else { continue }
+					var held = cycleVariantIndex[Int(variant)] == nil ? [] : certain[Int(variant)].union(own[Int(variant)] >= 0 ? [own[Int(variant)]] : [])
+					held.subtract(blocked[Int(call.callee)])
+					held.insert(kind)
+					implied[kind] = implied[kind]?.intersection(held) ?? held
+				}
+			}
+			for kind in reentryKinds.indices {
+				for variant in cyclic where !blocked[Int(variant)].contains(kind) {
+					implied[kind]?.subtract(blocked[Int(variant)].subtracting([kind]))
+				}
+			}
+			// A function is entered afresh by a call that tries its kind only where the caller does not hold that kind, so
+			// neither does the caller hold there any kind that is never held without it.
+			let heldOnlyBeside = reentryKinds.indices.map { kind in Set(reentryKinds.indices.filter { $0 != kind && implied[$0]?.contains(kind) ?? false }) }
+			func notHeld(whereEntering kind: Int?) -> Set<Int> {
+				guard let kind, !ZZFlags.keepsUnheld else { return [] }
+				return heldOnlyBeside[kind].union([kind])
+			}
 			var possible = [Set<Int>](repeating: [], count: world.variantCount)
 			var changed = true
 			while changed {
@@ -2783,6 +2805,7 @@ struct NodeRecords: Sendable {
 							held.insert(own[Int(variant)])
 						}
 						held.subtract(blocked[Int(call.callee)])
+						held.subtract(notHeld(whereEntering: call.kind))
 						if !held.isSubset(of: possible[Int(call.callee)]) {
 							possible[Int(call.callee)].formUnion(held)
 							changed = true
@@ -2811,21 +2834,6 @@ struct NodeRecords: Sendable {
 				for variant in cyclic where !leads[Int(variant)] && calls[Int(variant)].contains(where: { leads[Int($0.callee)] }) {
 					leads[Int(variant)] = true
 					changed = true
-				}
-			}
-			var implied = [Set<Int>?](repeating: nil, count: reentryKinds.count)
-			for variant in 0..<Int32(world.variantCount) {
-				for call in calls[Int(variant)] {
-					guard let kind = call.kind else { continue }
-					var held = cycleVariantIndex[Int(variant)] == nil ? [] : certain[Int(variant)].union(own[Int(variant)] >= 0 ? [own[Int(variant)]] : [])
-					held.subtract(blocked[Int(call.callee)])
-					held.insert(kind)
-					implied[kind] = implied[kind]?.intersection(held) ?? held
-				}
-			}
-			for kind in reentryKinds.indices {
-				for variant in cyclic where !blocked[Int(variant)].contains(kind) {
-					implied[kind]?.subtract(blocked[Int(variant)].subtracting([kind]))
 				}
 			}
 			// Where a body has two ways to need no value, the second function takes one of them: each choice found to leave a route
@@ -2922,6 +2930,7 @@ struct NodeRecords: Sendable {
 				// hold, is folded over the functions the last round's calls reach, so each round only takes calls away.
 				var reached = Set<ZZFunction>()
 				var callersOfFunction = [ZZFunction: Set<ZZFunction>]()
+				var callersTryingNoKind = [ZZFunction: Set<ZZFunction>]()
 				func functionsCalled(by function: ZZFunction) -> [(call: (callee: VariantID, kind: Int?), target: ZZCallTarget, functions: [ZZFunction])] {
 					calls[Int(function.variant)].map { call in
 						let target = target(call, from: function.variant, asTwin: function.isTwin)
@@ -2938,11 +2947,15 @@ struct NodeRecords: Sendable {
 					reached = Set((0..<Int32(world.variantCount)).filter { cycleVariantIndex[Int($0)] == nil }.map { ZZFunction(variant: $0, isTwin: false) })
 					var functionWork = reached.sorted { $0.variant < $1.variant }
 					callersOfFunction = [:]
+					callersTryingNoKind = [:]
 					var calledByFunction = [ZZFunction: [ZZFunction]]()
 					while let function = functionWork.popLast() {
 						for call in functionsCalled(by: function) {
 							for called in call.functions {
 								callersOfFunction[called, default: []].insert(function)
+								if call.call.kind == nil {
+									callersTryingNoKind[called, default: []].insert(function)
+								}
 								calledByFunction[function, default: []].append(called)
 								if reached.insert(called).inserted {
 									functionWork.append(called)
@@ -2981,7 +2994,8 @@ struct NodeRecords: Sendable {
 						for function in functions {
 							var held = possibleNow[function] ?? []
 							for caller in callersOfFunction[function, default: []] where cycleVariantIndex[Int(caller.variant)] != nil {
-								held.formUnion(withOwn((possibleNow[caller] ?? []).union(certainNow[caller] ?? []), caller).subtracting(blocked[Int(function.variant)]))
+								let kind = own[Int(function.variant)] >= 0 && !(callersTryingNoKind[function]?.contains(caller) ?? false) ? own[Int(function.variant)] : nil
+								held.formUnion(withOwn((possibleNow[caller] ?? []).union(certainNow[caller] ?? []), caller).subtracting(blocked[Int(function.variant)]).subtracting(notHeld(whereEntering: kind)))
 							}
 							// The function that takes the payload is called only where some witness is not held: where one is all there is,
 							// it is never held there.
@@ -6483,6 +6497,7 @@ struct ZZKindKey: Hashable {
 enum ZZFlags {
 	static let noGroups = ProcessInfo.processInfo.environment["ZZ_NOGROUPS"] != nil
 	static let loopKeys = ProcessInfo.processInfo.environment["ZZ_LOOPKEYS"] != nil
+	static let keepsUnheld = ProcessInfo.processInfo.environment["ZZ_KEEPUNHELD"] != nil
 	static let seams = ProcessInfo.processInfo.environment["ZZ_SEAMS"] != nil
 	static let stat = ProcessInfo.processInfo.environment["ZZ_STAT"] != nil
 	@TaskLocal static var isOff = false

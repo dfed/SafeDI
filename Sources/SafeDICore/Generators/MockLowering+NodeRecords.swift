@@ -40,6 +40,9 @@ extension ScopeGenerator {
 		if let laidOut = try zzNodeRecordsMockStatements(of: instantiable, world: world, levelNames: levelNames, rootBindings: rootBindings, sendableConfigurationTypeNames: sendableConfigurationTypeNames, outerDeclarations: declarationsAroundReceivesBoundAgain, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters, cleanWorld: cleanWorld, prelaidRows: prelaidRows, ownHome: ownHome, declaresEnteredPlacesInModule: declaresEnteredPlacesInModule, mockRootHoles: mockRootHoles, refused: { refusals.append($0) }) {
 			return laidOut
 		}
+		if ZZFlags.stat {
+			FileHandle.standardError.write("ZZFALLBACK \(instantiable.concreteInstantiable.asSource) \(refusals)\n".data(using: .utf8)!)
+		}
 		return try ZZFlags.$isOff.withValue(true) { try zzNodeRecordsMockStatements(of: instantiable, world: world, levelNames: levelNames, rootBindings: rootBindings, sendableConfigurationTypeNames: sendableConfigurationTypeNames, outerDeclarations: declarationsAroundReceivesBoundAgain, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters, cleanWorld: cleanWorld, prelaidRows: prelaidRows, ownHome: ownHome, declaresEnteredPlacesInModule: declaresEnteredPlacesInModule, mockRootHoles: mockRootHoles, refused: refused) }
 	}
 
