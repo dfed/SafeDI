@@ -2444,6 +2444,7 @@ struct NodeRecords: Sendable {
 		let usesReentries = isBuiltTwoWays && bindsHolesPayloads && (world.isMockWorld || ZZFlags.seams) && !ZZFlags.isOff
 		// A kind is what a variant's function returns, and whether it is of the `@Sendable` family: a call of any property of
 		// that type re-enters the function, as 2.4.6's nested functions close on the nearest function of the type.
+		var zzSteps = [String: Int]()
 		func reentryKindKey(of variant: VariantID) -> (key: ZZKindKey, wrapper: TypeDescription, label: String)? {
 			guard usesReentries, cycleVariantIndex[Int(variant)] != nil else { return nil }
 			let declaration = world.declaration(of: variant)
@@ -2482,6 +2483,7 @@ struct NodeRecords: Sendable {
 		var reentryKinds = [Property]()
 		var reentryKindKeys = [ZZKindKey]()
 		var zzLoop = [Int]()
+		var zzKindLoop = [Int]()
 		var kindIndexByVariant = [Int](repeating: -1, count: usesReentries ? world.variantCount : 0)
 		var reentriesTakenByVariant = [[Property]](repeating: [], count: usesReentries ? world.variantCount : 0)
 		// The kinds whose re-entry every route into a variant holds, as bits: the fold starts from every kind and only takes away.
@@ -2643,6 +2645,7 @@ struct NodeRecords: Sendable {
 				loopCount += 1
 			}
 			zzLoop = (0..<world.variantCount).map { loopOf[vertex($0)] }
+			zzKindLoop = reentryKinds.indices.map { loopOf[world.variantCount + $0] }
 			if !ZZFlags.noGroups {
 				for variant in 0..<world.variantCount where cycleVariantIndex[variant] != nil {
 					for index in reentryKinds.indices where loopOf[world.variantCount + index] != loopOf[vertex(variant)] {
@@ -2664,34 +2667,30 @@ struct NodeRecords: Sendable {
 				let product = functionsOf.keys.reduce(0) { $0 + (callsOf[$1] ?? 0) * (kindsOf[$1] ?? 0) }
 				FileHandle.standardError.write("ZZSTAT root=\(world.scope(of: world.declaration(of: world.rootVariant)).instantiable.concreteInstantiable.asSource) functions=\(functionsOf.values.reduce(0, +)) calls=\(callsOf.values.reduce(0, +)) kinds=\(reentryKinds.count) loops=\(functionsOf.count) largestKinds=\(kindsOf.values.max() ?? 0) callsTimesKinds=\(product)\n".data(using: .utf8)!)
 			}
-			certainByVariant = (0..<world.variantCount).map { cycleVariantIndex[$0] != nil ? [UInt64](repeating: ~0, count: words) : [UInt64](repeating: 0, count: words) }
-			var work = (0..<Int32(world.variantCount)).filter { cycleVariantIndex[Int($0)] != nil }.reversed().map(\.self)
-			var inWork = [Bool](repeating: false, count: world.variantCount)
-			for variant in work {
-				inWork[Int(variant)] = true
-			}
-			while let variant = work.popLast() {
-				inWork[Int(variant)] = false
-				GenerationWork.record(callersOf[Int(variant)].count * max(words, 1), by: .foldingEdgeBindingParameters)
-				var certain = [UInt64](repeating: ~0, count: words)
-				for caller in callersOf[Int(variant)] {
-					var held = certainByVariant[Int(caller)]
-					if cycleVariantIndex[Int(caller)] != nil, kindIndexByVariant[Int(caller)] >= 0 {
-						let index = kindIndexByVariant[Int(caller)]
-						held[index / 64] |= 1 << UInt64(index % 64)
-					}
-					for word in 0..<words {
-						certain[word] &= held[word]
+			do {
+				let all = Set(reentryKinds.indices)
+				let blocked = blockedKindsByVariant.map { bits in Set(all.filter { bits[$0 / 64] & (1 << UInt64($0 % 64)) != 0 }) }
+				// Over the kinds of each function's own loop: it holds no other.
+				let mine = (0..<world.variantCount).map { variant in Set(all.filter { zzKindLoop[$0] == zzLoop[variant] }) }
+				var start = zip(blocked, mine).map { $0.intersection($1) }
+				var out = [[ZZFold.Edge]](repeating: [], count: world.variantCount)
+				for caller in 0..<world.variantCount {
+					for callee in calleesOf[caller] {
+						if cycleVariantIndex[caller] == nil || zzLoop[caller] != zzLoop[Int(callee)] {
+							start[Int(callee)] = mine[Int(callee)]
+						} else {
+							out[caller].append(.init(to: Int(callee), stops: kindIndexByVariant[caller] >= 0 ? [kindIndexByVariant[caller]] : []))
+						}
 					}
 				}
-				for word in 0..<words {
-					certain[word] &= ~blockedKindsByVariant[Int(variant)][word]
-				}
-				guard certain != certainByVariant[Int(variant)] else { continue }
-				certainByVariant[Int(variant)] = certain
-				for callee in calleesOf[Int(variant)] where !inWork[Int(callee)] && cycleVariantIndex[Int(callee)] != nil {
-					inWork[Int(callee)] = true
-					work.append(callee)
+				let lacking = ZZFold.spread(start: start, gains: start.map { _ in [] }, never: start.map { _ in [] }, out: out, steps: &zzSteps["H", default: 0])
+				certainByVariant = (0..<world.variantCount).map { variant in
+					var bits = [UInt64](repeating: 0, count: words)
+					guard cycleVariantIndex[variant] != nil else { return bits }
+					for kind in mine[variant].subtracting(lacking[variant]) {
+						bits[kind / 64] |= 1 << UInt64(kind % 64)
+					}
+					return bits
 				}
 			}
 		}
@@ -2782,10 +2781,10 @@ struct NodeRecords: Sendable {
 					implied[kind] = implied[kind]?.intersection(held) ?? held
 				}
 			}
+			// A kind some function of the loop can't hold is never held because another is.
+			let heldByAll = Set(reentryKinds.indices).subtracting(cyclic.reduce(into: Set<Int>()) { result, variant in result.formUnion(blocked[Int(variant)].filter { zzLoop[Int(variant)] == zzKindLoop[$0] }) })
 			for kind in reentryKinds.indices {
-				for variant in cyclic where !blocked[Int(variant)].contains(kind) {
-					implied[kind]?.subtract(blocked[Int(variant)].subtracting([kind]))
-				}
+				implied[kind]?.formIntersection(heldByAll.filter { zzKindLoop[$0] == zzKindLoop[kind] }.union([kind]))
 			}
 			// A function is entered afresh by a call that tries its kind only where the caller does not hold that kind, so
 			// neither does the caller hold there any kind that is never held without it.
@@ -2794,46 +2793,42 @@ struct NodeRecords: Sendable {
 				guard let kind, !ZZFlags.keepsUnheld else { return [] }
 				return heldOnlyBeside[kind].union([kind])
 			}
-			var possible = [Set<Int>](repeating: [], count: world.variantCount)
-			var changed = true
-			while changed {
-				changed = false
+			var possible: [Set<Int>]
+			do {
+				var out = [[ZZFold.Edge]](repeating: [], count: world.variantCount)
 				for variant in cyclic {
-					for call in calls[Int(variant)] {
-						var held = possible[Int(variant)]
-						if own[Int(variant)] >= 0 {
-							held.insert(own[Int(variant)])
-						}
-						held.subtract(blocked[Int(call.callee)])
-						held.subtract(notHeld(whereEntering: call.kind))
-						if !held.isSubset(of: possible[Int(call.callee)]) {
-							possible[Int(call.callee)].formUnion(held)
-							changed = true
-						}
-					}
+					out[Int(variant)] = calls[Int(variant)].map { .init(to: Int($0.callee), stops: blocked[Int($0.callee)].union(notHeld(whereEntering: $0.kind))) }
 				}
+				possible = ZZFold.spread(start: out.map { _ in [] }, gains: own.indices.map { cycleVariantIndex[$0] != nil && own[$0] >= 0 ? [own[$0]] : [] }, never: out.map { _ in [] }, out: out, steps: &zzSteps["P", default: 0])
 			}
+			var changed = true
 			for variant in cyclic {
 				var visited = Set<VariantID>()
 				always[Int(variant)] = readsPayload(variant, &visited)
 			}
-			changed = true
-			while changed {
-				changed = false
-				for variant in cyclic where !always[Int(variant)] {
-					if calls[Int(variant)].contains(where: { call in always[Int(call.callee)] && (call.kind.map { !possible[Int(variant)].contains($0) && own[Int(variant)] != $0 } ?? true) }) {
-						always[Int(variant)] = true
-						changed = true
-					}
+			var callersByVariant = [[(caller: VariantID, kind: Int?)]](repeating: [], count: world.variantCount)
+			for variant in cyclic {
+				for call in calls[Int(variant)] {
+					callersByVariant[Int(call.callee)].append((variant, call.kind))
+				}
+			}
+			var bitWork = cyclic.filter { always[Int($0)] }
+			while let callee = bitWork.popLast() {
+				for (caller, kind) in callersByVariant[Int(callee)] {
+					zzSteps["N", default: 0] += 1
+					guard !always[Int(caller)], kind.map({ !possible[Int(caller)].contains($0) && own[Int(caller)] != $0 }) ?? true else { continue }
+					always[Int(caller)] = true
+					bitWork.append(caller)
 				}
 			}
 			var leads = always
-			changed = true
-			while changed {
-				changed = false
-				for variant in cyclic where !leads[Int(variant)] && calls[Int(variant)].contains(where: { leads[Int($0.callee)] }) {
-					leads[Int(variant)] = true
-					changed = true
+			bitWork = cyclic.filter { leads[Int($0)] }
+			while let callee = bitWork.popLast() {
+				for (caller, _) in callersByVariant[Int(callee)] {
+					zzSteps["N", default: 0] += 1
+					guard !leads[Int(caller)] else { continue }
+					leads[Int(caller)] = true
+					bitWork.append(caller)
 				}
 			}
 			// Where a body has two ways to need no value, the second function takes one of them: each choice found to leave a route
@@ -2848,43 +2843,42 @@ struct NodeRecords: Sendable {
 				witnessesByVariant = [Set<Int>](repeating: [], count: world.variantCount)
 				certainByFunction = [:]
 				possibleByFunction = [:]
-				var settled = false
-				for _ in 0..<60 {
-					var next = witnessesByVariant
+				// A call whose type's way to need no value takes a kind never held without the call's own takes its own: known from
+				// the first answer, and used in the second.
+				var switched = turned
+				let all = Set(reentryKinds.indices)
+				for pass in 0..<ZZFlags.witnessPasses {
+					var start = [Set<Int>](repeating: [], count: world.variantCount)
+					var out = [[ZZFold.Edge]](repeating: [], count: world.variantCount)
+					var asked = [(call: [Int], callee: Int)]()
 					for variant in cyclic where !always[Int(variant)] {
-						var witnesses = Set<Int>()
-						let ownKind = own[Int(variant)]
 						for call in calls[Int(variant)] where leads[Int(call.callee)] {
-							if let kind = call.kind {
-								guard kind != ownKind else { continue }
-								if always[Int(call.callee)] || certain[Int(variant)].contains(kind) {
-									witnesses.insert(kind)
-									continue
-								}
-							}
-							var beneath = witnessesByVariant[Int(call.callee)].subtracting([ownKind])
-							if let kind = call.kind {
-								beneath.remove(kind)
-							}
-							let rest = beneath.subtracting(certain[Int(variant)])
-							if let kind = call.kind, turned.contains([Int(variant), kind]) || rest.contains(where: { implied[$0]?.contains(kind) ?? false }) {
-								witnesses.insert(kind)
+							guard call.kind == nil || call.kind != own[Int(variant)] else { continue }
+							if let kind = call.kind, always[Int(call.callee)] || certain[Int(variant)].contains(kind) || switched.contains([Int(variant), kind]) {
+								start[Int(variant)].insert(kind)
 							} else {
-								witnesses.formUnion(beneath)
+								out[Int(call.callee)].append(.init(to: Int(variant), stops: Set([own[Int(variant)]] + (call.kind.map { [$0] } ?? []))))
+							}
+							if let kind = call.kind, !always[Int(call.callee)], !certain[Int(variant)].contains(kind) {
+								asked.append(([Int(variant), kind], Int(call.callee)))
 							}
 						}
-						next[Int(variant)] = witnesses
 					}
-					if next == witnessesByVariant {
-						if ZZFlags.stat {
-							FileHandle.standardError.write("ZZW-settled\n".data(using: .utf8)!)
+					witnessesByVariant = ZZFold.spread(start: start, gains: start.map { _ in [] }, never: always.map { $0 ? all : [] }, out: out, steps: &zzSteps["W", default: 0])
+					var next = turned
+					for (call, callee) in asked {
+						zzSteps["W", default: 0] += 1
+						let rest = witnessesByVariant[callee].subtracting([own[call[0]], call[1]]).subtracting(certain[call[0]])
+						if !rest.isDisjoint(with: heldOnlyBeside[call[1]]) {
+							next.insert(call)
 						}
-						settled = true
-						break
 					}
-					witnessesByVariant = next
+					guard next != switched else { break }
+					if ZZFlags.stat, pass + 1 == ZZFlags.witnessPasses {
+						FileHandle.standardError.write("ZZWOPEN\n".data(using: .utf8)!)
+					}
+					switched = next
 				}
-				guard settled else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 				for variant in cyclic {
 					hasTwin[Int(variant)] = !always[Int(variant)] && hasRawPayload[Int(variant)] && witnessesByVariant[Int(variant)].isDisjoint(with: blocked[Int(variant)]) && witnessesByVariant[Int(variant)].isSubset(of: possible[Int(variant)].union(certain[Int(variant)]))
 				}
@@ -2943,7 +2937,107 @@ struct NodeRecords: Sendable {
 						return (call, target, functions)
 					}
 				}
-				for round in 0..<12 {
+				if ZZFlags.once {
+					// What a function's callers hold certainly, or may hold, and the functions a call reaches, at once: from the bodies
+					// outside the loops, each function is told the kinds it may lack and the kinds it may hold, each once.
+					let none = [Set<Int>](repeating: [], count: 2 * world.variantCount)
+					func id(_ function: ZZFunction) -> Int { 2 * Int(function.variant) + (function.isTwin ? 1 : 0) }
+					func isOnLoop(_ function: ZZFunction) -> Bool { cycleVariantIndex[Int(function.variant)] != nil }
+					let mineOf = (0..<world.variantCount).map { variant in Set(reentryKinds.indices.filter { zzKindLoop[$0] == zzLoop[variant] }) }
+					var lack = none, may = none, waiting = none, newLack = none, newMay = none
+					var entered = [ZZFunction: Set<ZZEntry>]()
+					var isReached = Set<ZZFunction>()
+					var work = [ZZFunction]()
+					var isInWork = Set<ZZFunction>()
+					func push(_ function: ZZFunction) {
+						if isInWork.insert(function).inserted { work.append(function) }
+					}
+					func addLack(_ kinds: Set<Int>, to function: ZZFunction) {
+						let index = id(function)
+						let witnesses = witnessesByVariant[Int(function.variant)]
+						let new = kinds.subtracting(function.isTwin ? witnesses : []).subtracting(lack[index])
+						guard !new.isEmpty else { return }
+						lack[index].formUnion(new)
+						newLack[index].formUnion(new)
+						push(function)
+						if !function.isTwin, hasTwin[Int(function.variant)], !waiting[index].isEmpty, witnesses.intersection(lack[index]).count > 1 {
+							let released = waiting[index]
+							waiting[index] = []
+							may[index].formUnion(released)
+							newMay[index].formUnion(released)
+						}
+					}
+					func addMay(_ kinds: Set<Int>, to function: ZZFunction) {
+						let index = id(function)
+						var new = kinds.subtracting(may[index])
+						let witnesses = witnessesByVariant[Int(function.variant)]
+						if !function.isTwin, hasTwin[Int(function.variant)], witnesses.intersection(lack[index]).count < 2 {
+							let open = witnesses.intersection(lack[index])
+							waiting[index].formUnion(new.intersection(open))
+							new.subtract(open)
+						}
+						guard !new.isEmpty else { return }
+						may[index].formUnion(new)
+						newMay[index].formUnion(new)
+						push(function)
+					}
+					func reach(_ function: ZZFunction) {
+						guard isReached.insert(function).inserted else { return }
+						push(function)
+						guard isOnLoop(function) else { return }
+						let variant = Int(function.variant)
+						addLack(blocked[variant].intersection(mineOf[variant]), to: function)
+						if function.isTwin {
+							addMay(witnessesByVariant[variant], to: function)
+						}
+					}
+					for variant in (0..<Int32(world.variantCount)).reversed() where cycleVariantIndex[Int(variant)] == nil {
+						reach(ZZFunction(variant: variant, isTwin: false))
+					}
+					while !work.isEmpty {
+						let function = ZZFlags.order == 0 ? work.removeLast() : ZZFlags.order == 1 ? work.removeFirst() : work.remove(at: (work.count * 7 + ZZFlags.order * 31) % work.count)
+						isInWork.remove(function)
+						let index = id(function), variant = Int(function.variant)
+						let movedLack = newLack[index], movedMay = newMay[index]
+						newLack[index] = []
+						newMay[index] = []
+						if isOnLoop(function) {
+							certainByFunction[function] = mineOf[variant].subtracting(lack[index])
+							possibleByFunction[function] = may[index].union(certainByFunction[function] ?? [])
+						}
+						for (at, call) in functionsCalled(by: function).enumerated() {
+							zzSteps["HP", default: 0] += max(movedLack.count + movedMay.count, 1)
+							let known = entered[function] ?? []
+							for called in call.functions {
+								entered[function, default: []].insert(ZZEntry(call: at, function: called))
+							}
+							for entry in entered[function] ?? [] where entry.call == at {
+								let called = entry.function, isNew = !known.contains(entry)
+								reach(called)
+								if !isOnLoop(function) || zzLoop[variant] != zzLoop[Int(called.variant)] {
+									if isNew { addLack(mineOf[Int(called.variant)], to: called) }
+									continue
+								}
+								let ownKinds: Set<Int> = own[variant] >= 0 ? [own[variant]] : []
+								addLack((isNew ? lack[index] : movedLack).subtracting(ownKinds), to: called)
+								let kind = own[Int(called.variant)] >= 0 && call.call.kind != nil ? own[Int(called.variant)] : nil
+								addMay((isNew ? may[index].union(ownKinds) : movedMay).subtracting(blocked[Int(called.variant)]).subtracting(notHeld(whereEntering: kind)), to: called)
+							}
+						}
+					}
+					reached = Set((0..<Int32(world.variantCount)).filter { cycleVariantIndex[Int($0)] == nil }.map { ZZFunction(variant: $0, isTwin: false) })
+					var left = Array(reached)
+					while let function = left.popLast() {
+						for call in functionsCalled(by: function) {
+							zzSteps["read", default: 0] += 1
+							for called in call.functions {
+								callersOfFunction[called, default: []].insert(function)
+								if reached.insert(called).inserted { left.append(called) }
+							}
+						}
+					}
+				}
+				for round in 0..<(ZZFlags.once ? 0 : ZZFlags.rounds) {
 					reached = Set((0..<Int32(world.variantCount)).filter { cycleVariantIndex[Int($0)] == nil }.map { ZZFunction(variant: $0, isTwin: false) })
 					var functionWork = reached.sorted { $0.variant < $1.variant }
 					callersOfFunction = [:]
@@ -2967,50 +3061,53 @@ struct NodeRecords: Sendable {
 					func withOwn(_ kinds: Set<Int>, _ function: ZZFunction) -> Set<Int> {
 						own[Int(function.variant)] >= 0 ? kinds.union([own[Int(function.variant)]]) : kinds
 					}
-					var certainNow = [ZZFunction: Set<Int>](uniqueKeysWithValues: functions.map { ($0, Set(reentryKinds.indices)) })
-					var possibleNow = [ZZFunction: Set<Int>](uniqueKeysWithValues: functions.map { ($0, $0.isTwin ? witnessesByVariant[Int($0.variant)] : []) })
-					var moves = true
-					while moves {
-						moves = false
-						for function in functions {
-							var held: Set<Int>?
-							for caller in callersOfFunction[function, default: []] {
-								let callers = cycleVariantIndex[Int(caller.variant)] == nil ? [] : withOwn(certainNow[caller] ?? [], caller)
-								held = held?.intersection(callers) ?? callers
-							}
-							var next = (held ?? []).subtracting(blocked[Int(function.variant)])
-							if function.isTwin {
-								next.formUnion(witnessesByVariant[Int(function.variant)])
-							}
-							if next != certainNow[function] {
-								certainNow[function] = next
-								moves = true
+					let all = Set(reentryKinds.indices)
+					let count = 2 * world.variantCount
+					func id(_ function: ZZFunction) -> Int { 2 * Int(function.variant) + (function.isTwin ? 1 : 0) }
+					func isOwnLoop(_ function: ZZFunction) -> Bool { cycleVariantIndex[Int(function.variant)] != nil }
+					let none = [Set<Int>](repeating: [], count: count)
+					var start = none, never = none, out = [[ZZFold.Edge]](repeating: [], count: count)
+					func mine(_ function: ZZFunction) -> Set<Int> { all.filter { zzKindLoop[$0] == zzLoop[Int(function.variant)] } }
+					for function in functions {
+						start[id(function)] = blocked[Int(function.variant)].intersection(mine(function))
+						if function.isTwin {
+							never[id(function)] = witnessesByVariant[Int(function.variant)]
+						}
+						for caller in callersOfFunction[function, default: []] {
+							zzSteps["read", default: 0] += 1
+							if isOwnLoop(caller), zzLoop[Int(caller.variant)] == zzLoop[Int(function.variant)] {
+								out[id(caller)].append(.init(to: id(function), stops: own[Int(caller.variant)] >= 0 ? [own[Int(caller.variant)]] : []))
+							} else {
+								start[id(function)] = mine(function)
 							}
 						}
+						start[id(function)].subtract(never[id(function)])
 					}
-					moves = true
-					while moves {
-						moves = false
-						for function in functions {
-							var held = possibleNow[function] ?? []
-							for caller in callersOfFunction[function, default: []] where cycleVariantIndex[Int(caller.variant)] != nil {
-								let kind = own[Int(function.variant)] >= 0 && !(callersTryingNoKind[function]?.contains(caller) ?? false) ? own[Int(function.variant)] : nil
-								held.formUnion(withOwn((possibleNow[caller] ?? []).union(certainNow[caller] ?? []), caller).subtracting(blocked[Int(function.variant)]).subtracting(notHeld(whereEntering: kind)))
-							}
-							// The function that takes the payload is called only where some witness is not held: where one is all there is,
-							// it is never held there.
-							if !function.isTwin, hasTwin[Int(function.variant)] {
-								let open = witnessesByVariant[Int(function.variant)].subtracting(certainNow[function] ?? [])
-								if open.count == 1 {
-									held.subtract(open)
-								}
-							}
-							if held != possibleNow[function] {
-								possibleNow[function] = held
-								moves = true
+					let lacking = ZZFold.spread(start: start, gains: none, never: never, out: out, steps: &zzSteps["H", default: 0])
+					let certainNow = [ZZFunction: Set<Int>](uniqueKeysWithValues: functions.map { ($0, mine($0).subtracting(lacking[id($0)])) })
+					start = none
+					never = none
+					out = [[ZZFold.Edge]](repeating: [], count: count)
+					var gains = none
+					for function in functions {
+						gains[id(function)] = withOwn(certainNow[function] ?? [], function)
+						if function.isTwin {
+							start[id(function)] = witnessesByVariant[Int(function.variant)]
+						} else if hasTwin[Int(function.variant)] {
+							// The function that takes the payload is called only where some witness is not held: where one is all there
+							// is, it is never held there.
+							let open = witnessesByVariant[Int(function.variant)].subtracting(certainNow[function] ?? [])
+							if open.count == 1 {
+								never[id(function)] = open
 							}
 						}
+						for caller in callersOfFunction[function, default: []] where isOwnLoop(caller) {
+							let kind = own[Int(function.variant)] >= 0 && !(callersTryingNoKind[function]?.contains(caller) ?? false) ? own[Int(function.variant)] : nil
+							out[id(caller)].append(.init(to: id(function), stops: blocked[Int(function.variant)].union(notHeld(whereEntering: kind))))
+						}
 					}
+					let held = ZZFold.spread(start: start, gains: gains, never: never, out: out, steps: &zzSteps["P", default: 0])
+					let possibleNow = [ZZFunction: Set<Int>](uniqueKeysWithValues: functions.map { ($0, held[id($0)]) })
 					let isSettled = certainNow == certainByFunction && possibleNow == possibleByFunction
 					certainByFunction = certainNow
 					possibleByFunction = possibleNow
@@ -3018,38 +3115,60 @@ struct NodeRecords: Sendable {
 						FileHandle.standardError.write("ZZROUNDS \(round + 1)\n".data(using: .utf8)!)
 					}
 					guard !isSettled else { break }
-					guard round < 5 else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 				}
 				reachedFunctions = reached
 				// What each function holds on every route on which it holds `kind`.
 				let cyclicFunctions = reached.filter { cycleVariantIndex[Int($0.variant)] != nil }.sorted { ($0.variant, $0.isTwin ? 1 : 0) < ($1.variant, $1.isTwin ? 1 : 0) }
 				var heldWithKind = [Int: [ZZFunction: Set<Int>]]()
+				var zzTrees = [VariantID: [Int: Int]]()
+				let zzBlockedSomewhere = cyclic.reduce(into: Set<Int>()) { result, variant in result.formUnion(blocked[Int(variant)].filter { zzLoop[Int(variant)] == zzKindLoop[$0] }) }
 				func heldWherever(_ kind: Int, isHeldBy function: ZZFunction) -> Set<Int> {
+					if ZZFlags.dominators {
+						let sink = 2 * world.variantCount
+						func vertex(_ function: ZZFunction) -> Int { own[Int(function.variant)] >= 0 ? sink + 1 + own[Int(function.variant)] : 2 * Int(function.variant) + (function.isTwin ? 1 : 0) }
+						if zzTrees[function.variant] == nil {
+							var edges = [(from: Int, to: Int)]()
+							for each in cyclicFunctions {
+								for caller in callersOfFunction[each, default: []] where cycleVariantIndex[Int(caller.variant)] != nil {
+									zzSteps["K", default: 0] += 1
+									edges.append((vertex(each), vertex(caller)))
+								}
+							}
+							zzTrees[function.variant] = ZZFold.dominators(root: vertex(function), edges: edges, steps: &zzSteps["K", default: 0])
+						}
+						let above = zzTrees[function.variant] ?? [:]
+						var held = implied[kind] ?? []
+						var at = above[sink + 1 + kind] ?? vertex(function)
+						while at != vertex(function) {
+							if at > sink, !zzBlockedSomewhere.contains(at - sink - 1) {
+								held.insert(at - sink - 1)
+							}
+							at = above[at] ?? vertex(function)
+						}
+						return held
+					}
 					if let known = heldWithKind[kind] {
 						return known[function] ?? []
 					}
-					var held = [ZZFunction: Set<Int>](uniqueKeysWithValues: cyclicFunctions.map { ($0, Set(reentryKinds.indices)) })
-					var moves = true
-					while moves {
-						moves = false
-						for each in cyclicFunctions where own[Int(each.variant)] != kind {
-							var next: Set<Int>?
-							for caller in callersOfFunction[each, default: []] where cycleVariantIndex[Int(caller.variant)] != nil {
-								let callers: Set<Int>
-								if own[Int(caller.variant)] == kind {
-									callers = (certainByFunction[caller] ?? []).union([kind])
-								} else if (possibleByFunction[caller] ?? []).union(certainByFunction[caller] ?? []).contains(kind) {
-									callers = (held[caller] ?? []).union(own[Int(caller.variant)] >= 0 ? [own[Int(caller.variant)]] : [])
-								} else {
-									continue
-								}
-								next = next?.intersection(callers) ?? callers
+					let all = Set(reentryKinds.indices)
+					var start = [Set<Int>](repeating: [], count: 2 * world.variantCount)
+					var never = start, out = [[ZZFold.Edge]](repeating: [], count: 2 * world.variantCount)
+					func id(_ function: ZZFunction) -> Int { 2 * Int(function.variant) + (function.isTwin ? 1 : 0) }
+					for each in cyclicFunctions where own[Int(each.variant)] != kind {
+						never[id(each)] = certainByFunction[each] ?? []
+						for caller in callersOfFunction[each, default: []] where cycleVariantIndex[Int(caller.variant)] != nil {
+							zzSteps["K", default: 0] += 1
+							if own[Int(caller.variant)] == kind {
+								start[id(each)].formUnion(all.subtracting(certainByFunction[caller] ?? []).subtracting([kind]).union(blocked[Int(each.variant)]))
+							} else if (possibleByFunction[caller] ?? []).contains(kind) || (certainByFunction[caller] ?? []).contains(kind) {
+								start[id(each)].formUnion(blocked[Int(each.variant)])
+								out[id(caller)].append(.init(to: id(each), stops: own[Int(caller.variant)] >= 0 ? [own[Int(caller.variant)]] : []))
 							}
-							guard let found = next?.subtracting(blocked[Int(each.variant)]).union(certainByFunction[each] ?? []), found != held[each] else { continue }
-							held[each] = found
-							moves = true
 						}
+						start[id(each)].subtract(never[id(each)])
 					}
+					let lacking = ZZFold.spread(start: start, gains: start.map { _ in [] }, never: never, out: out, steps: &zzSteps["K", default: 0])
+					let held = [ZZFunction: Set<Int>](uniqueKeysWithValues: cyclicFunctions.map { ($0, all.subtracting(lacking[id($0)])) })
 					heldWithKind[kind] = held
 					return held[function] ?? []
 				}
@@ -3101,43 +3220,122 @@ struct NodeRecords: Sendable {
 				if !ambiguous.isEmpty, ZZFlags.refusesAmbiguous {
 					throw NodeRecordRefusal.cycleMemberBuiltTwoWays
 				}
-				let all = Set(reentryKinds.indices)
 				for function in reached where cycleVariantIndex[Int(function.variant)] != nil {
 					heldByFunction[function] = (certainByFunction[function] ?? []).union(own[Int(function.variant)] >= 0 ? [own[Int(function.variant)]] : []).union(function.isTwin ? witnessesByVariant[Int(function.variant)] : [])
 				}
 				var takenByFunction = [ZZFunction: Set<Int>]()
 				for passIndex in 0..<2 {
 					takenByFunction = [:]
-					var takenWork = reached.filter { cycleVariantIndex[Int($0.variant)] != nil }.sorted { ($0.variant, $0.isTwin ? 1 : 0) < ($1.variant, $1.isTwin ? 1 : 0) }
-					while let function = takenWork.popLast() {
-						let variant = Int(function.variant)
-						var taken = takenByFunction[function] ?? []
-						let mayHold = (possibleByFunction[function] ?? []).union(certainByFunction[function] ?? [])
-						for call in functionsCalled(by: function) {
-							if let kind = call.call.kind {
-								taken.insert(kind)
+					do {
+						func id(_ function: ZZFunction) -> Int { 2 * Int(function.variant) + (function.isTwin ? 1 : 0) }
+						var start = [Set<Int>](repeating: [], count: 2 * world.variantCount)
+						var never = start, gains = start, out = [[ZZFold.Edge]](repeating: [], count: 2 * world.variantCount)
+						let functions = reached.filter { cycleVariantIndex[Int($0.variant)] != nil }
+						for function in functions {
+							let variant = Int(function.variant)
+							never[id(function)] = all.subtracting((possibleByFunction[function] ?? []).union(certainByFunction[function] ?? [])).union(blocked[variant]).union([own[variant]])
+							if function.isTwin {
+								gains[id(function)] = witnessesByVariant[variant]
 							}
-							for called in call.functions {
-								let passed = (takenByFunction[called] ?? []).union(called.isTwin ? witnessesByVariant[Int(called.variant)] : []).subtracting(call.call.kind.map { [$0] } ?? []).subtracting([own[Int(called.variant)]])
-								taken.formUnion(passed.filter { (unneededBeside[called]?[$0] ?? []).isDisjoint(with: heldByFunction[function] ?? []) })
+							for call in functionsCalled(by: function) {
+								zzSteps["read", default: 0] += 1
+								if let kind = call.call.kind {
+									start[id(function)].insert(kind)
+								}
+								for called in call.functions {
+									let held = heldByFunction[function] ?? []
+									let unread = (unneededBeside[called] ?? [:]).filter { !$0.value.isDisjoint(with: held) }.keys
+									out[id(called)].append(.init(to: id(function), stops: Set(unread).union(call.call.kind.map { [$0] } ?? []).union([own[Int(called.variant)]])))
+								}
 							}
+							start[id(function)].subtract(never[id(function)])
 						}
-						taken.formIntersection(mayHold)
-						taken.remove(own[variant])
-						taken.subtract(blocked[variant])
-						if taken != takenByFunction[function] ?? [] {
-							takenByFunction[function] = taken
-							takenWork.append(contentsOf: callersOfFunction[function, default: []].filter { cycleVariantIndex[Int($0.variant)] != nil }.sorted { ($0.variant, $0.isTwin ? 1 : 0) < ($1.variant, $1.isTwin ? 1 : 0) })
+						let taken = ZZFold.spread(start: start, gains: gains, never: never, out: out, steps: &zzSteps["T", default: 0])
+						for function in functions {
+							takenByFunction[function] = taken[id(function)]
 						}
 					}
 					guard passIndex == 0, ZZFlags.unneeded else { break }
 					let functions = reached.filter { cycleVariantIndex[Int($0.variant)] != nil }.sorted { ($0.variant, $0.isTwin ? 1 : 0) < ($1.variant, $1.isTwin ? 1 : 0) }
 					for function in functions {
-						unneededBeside[function] = Dictionary(uniqueKeysWithValues: (takenByFunction[function] ?? []).map { ($0, all) })
+						unneededBeside[function] = Dictionary(uniqueKeysWithValues: (takenByFunction[function] ?? []).map { ($0, ZZFlags.besidePasses > 0 ? [] : all) })
+					}
+					if ZZFlags.dominators {
+						let blockedSomewhere = cyclic.reduce(into: Set<Int>()) { result, variant in result.formUnion(blocked[Int(variant)].filter { zzLoop[Int(variant)] == zzKindLoop[$0] }) }
+						func id(_ function: ZZFunction) -> Int { 2 * Int(function.variant) + (function.isTwin ? 1 : 0) }
+						let called = functions.map { ($0, functionsCalled(by: $0)) }
+						var known: [ZZFunction: [Int: Set<Int>]]?
+						for _ in 0..<2 {
+							// By kind, what is used or called beneath: from a use to the function that makes it, through the kind it is
+							// made only without.
+							let sink = 2 * world.variantCount
+							var edges = [[(from: Int, to: Int)]](repeating: [], count: reentryKinds.count)
+							func use(_ kind: Int, from: Int, in function: ZZFunction, beside other: Int?) {
+								zzSteps["U", default: 0] += 1
+								if let other {
+									edges[kind].append((from, sink + 1 + other))
+									edges[kind].append((sink + 1 + other, id(function)))
+								} else {
+									edges[kind].append((from, id(function)))
+								}
+							}
+							for (function, calls) in called {
+								let taken = takenByFunction[function] ?? []
+								let held = heldByFunction[function] ?? []
+								for kind in taken where held.contains(kind) {
+									use(kind, from: sink, in: function, beside: nil)
+								}
+								for call in calls {
+									let guardKind = call.call.kind.flatMap { taken.contains($0) ? $0 : nil }
+									if let guardKind {
+										use(guardKind, from: sink, in: function, beside: nil)
+									}
+									if case let .either(kinds) = call.target {
+										for kind in kinds where taken.contains(kind) {
+											use(kind, from: sink, in: function, beside: guardKind)
+										}
+									}
+									for called in call.functions {
+										for kind in taken where kind != call.call.kind && kind != own[Int(called.variant)] {
+											if called.isTwin, witnessesByVariant[Int(called.variant)].contains(kind) {
+												use(kind, from: sink, in: function, beside: guardKind)
+											} else if takenByFunction[called]?.contains(kind) ?? false {
+												guard known?[called]?[kind]?.isDisjoint(with: held) ?? true else { continue }
+												use(kind, from: id(called), in: function, beside: guardKind)
+											}
+										}
+									}
+								}
+							}
+							var next = [ZZFunction: [Int: Set<Int>]]()
+							for kind in reentryKinds.indices where !edges[kind].isEmpty || true {
+								let above = ZZFold.dominators(root: sink, edges: edges[kind], steps: &zzSteps["U", default: 0])
+								for function in functions where takenByFunction[function]?.contains(kind) ?? false {
+									guard var at = above[id(function)] else {
+										next[function, default: [:]][kind] = all
+										continue
+									}
+									var beside = Set<Int>()
+									while at != sink {
+										if at > sink, !blockedSomewhere.contains(at - sink - 1) {
+											beside.insert(at - sink - 1)
+										}
+										at = above[at] ?? sink
+									}
+									next[function, default: [:]][kind] = beside
+								}
+							}
+							known = next
+						}
+						unneededBeside = known ?? [:]
+						continue
 					}
 					var changes = true
-					while changes {
+					var besidePass = 0
+					while changes, ZZFlags.besidePasses == 0 || besidePass < ZZFlags.besidePasses {
 						changes = false
+						besidePass += 1
+						var nextBeside = unneededBeside
 						for function in functions {
 							let taken = takenByFunction[function] ?? []
 							let held = heldByFunction[function] ?? []
@@ -3155,6 +3353,7 @@ struct NodeRecords: Sendable {
 								for called in call.functions {
 									for kind in taken where kind != call.call.kind && kind != own[Int(called.variant)] {
 										let isWitness = called.isTwin && witnessesByVariant[Int(called.variant)].contains(kind)
+										zzSteps["U", default: 0] += 1
 										guard isWitness || (takenByFunction[called]?.contains(kind) ?? false) else { continue }
 										var beneath = isWitness ? [] : unneededBeside[called]?[kind] ?? []
 										guard beneath.isDisjoint(with: held) else { continue }
@@ -3164,10 +3363,11 @@ struct NodeRecords: Sendable {
 								}
 							}
 							if beside != unneededBeside[function] {
-								unneededBeside[function] = beside
+								if ZZFlags.besidePasses > 0 { nextBeside[function] = beside } else { unneededBeside[function] = beside }
 								changes = true
 							}
 						}
+						if ZZFlags.besidePasses > 0 { unneededBeside = nextBeside }
 					}
 				}
 				if ZZFlags.loopKeys {
@@ -3221,7 +3421,9 @@ struct NodeRecords: Sendable {
 					}
 				}
 				if ZZFlags.stat {
-					FileHandle.standardError.write("ZZASKED \(heldWithKind.count) of \(reentryKinds.count)\n".data(using: .utf8)!)
+					FileHandle.standardError.write("ZZSTEPS \(zzSteps.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")) total=\(zzSteps.values.reduce(0, +))\n".data(using: .utf8)!)
+					FileHandle.standardError.write("ZZOWN \((0..<world.variantCount).reduce(0) { $0 + (cycleVariantIndex[$1] == nil ? calls[$1].count : 0) })\n".data(using: .utf8)!)
+					FileHandle.standardError.write("ZZASKED \(zzTrees.count) trees of \(reentryKinds.count)\n".data(using: .utf8)!)
 					FileHandle.standardError.write("ZZBESIDE \(unneededBeside.values.flatMap { $0.values.map(\.count) }.max() ?? 0) taken=\(takenByFunction.values.reduce(0) { $0 + $1.count }) functions=\(reached.count)\n".data(using: .utf8)!)
 				}
 				for variant in cyclic {
@@ -6375,6 +6577,11 @@ extension NodeRecords {
 
 // ZZ throwaway: debug switches, read once.
 /// ZZ throwaway: one of the two functions of a variant: the second takes no payload.
+struct ZZEntry: Hashable {
+	let call: Int
+	let function: ZZFunction
+}
+
 struct ZZFunction: Hashable {
 	let variant: VariantID
 	let isTwin: Bool
@@ -6494,7 +6701,114 @@ struct ZZKindKey: Hashable {
 	let label: String
 }
 
+enum ZZFold {
+	struct Edge {
+		let to: Int
+		let stops: Set<Int>
+	}
+
+	/// The nearest vertex every path from `root` to a vertex passes, for each vertex a path reaches (Lengauer-Tarjan).
+	static func dominators(root: Int, edges: [(from: Int, to: Int)], steps: inout Int) -> [Int: Int] {
+		var out = [Int: [Int]](), into = [Int: [Int]]()
+		for edge in edges {
+			steps += 1
+			out[edge.from, default: []].append(edge.to)
+			into[edge.to, default: []].append(edge.from)
+		}
+		var number = [root: 0], order = [root], parent = [0]
+		var stack = [(root, 0)]
+		while let (at, next) = stack.last {
+			let targets = out[at] ?? []
+			guard next < targets.count else {
+				stack.removeLast()
+				continue
+			}
+			stack[stack.count - 1].1 += 1
+			let to = targets[next]
+			if number[to] == nil {
+				number[to] = order.count
+				parent.append(number[at] ?? 0)
+				order.append(to)
+				stack.append((to, 0))
+			}
+		}
+		let count = order.count
+		var semi = Array(0..<count), label = Array(0..<count), ancestor = [Int](repeating: -1, count: count)
+		var nearest = [Int](repeating: 0, count: count), bucket = [[Int]](repeating: [], count: count)
+		func evaluate(_ vertex: Int, _ steps: inout Int) -> Int {
+			var path = [Int]()
+			var at = vertex
+			while ancestor[at] >= 0 {
+				path.append(at)
+				at = ancestor[at]
+				steps += 1
+			}
+			guard path.count > 1 else { return label[vertex] }
+			let top = path[path.count - 1]
+			for index in path.indices.dropLast().reversed() {
+				let node = path[index]
+				if semi[label[path[index + 1]]] < semi[label[node]] {
+					label[node] = label[path[index + 1]]
+				}
+				ancestor[node] = ancestor[top]
+			}
+			return label[vertex]
+		}
+		for index in (0..<count).reversed() where index > 0 {
+			for from in into[order[index]] ?? [] {
+				guard let vertex = number[from] else { continue }
+				steps += 1
+				semi[index] = min(semi[index], semi[evaluate(vertex, &steps)])
+			}
+			bucket[semi[index]].append(index)
+			ancestor[index] = parent[index]
+			for vertex in bucket[parent[index]] {
+				let least = evaluate(vertex, &steps)
+				nearest[vertex] = semi[least] < semi[vertex] ? least : parent[index]
+			}
+			bucket[parent[index]] = []
+		}
+		var answer = [Int: Int]()
+		for index in 0..<count where index > 0 {
+			if nearest[index] != semi[index] {
+				nearest[index] = nearest[nearest[index]]
+			}
+			answer[order[index]] = order[nearest[index]]
+		}
+		return answer
+	}
+
+	/// Each kind a node gains goes once along each of its edges. A step is one kind going along one edge.
+	static func spread(start: [Set<Int>], gains: [Set<Int>], never: [Set<Int>], out: [[Edge]], steps: inout Int) -> [Set<Int>] {
+		var state = start
+		var pending = start.indices.map { start[$0].union(gains[$0]) }
+		var work = pending.indices.filter { !pending[$0].isEmpty }
+		while let node = work.popLast() {
+			let moving = pending[node]
+			pending[node] = []
+			for edge in out[node] where !moving.isEmpty {
+				steps += moving.count
+				let new = moving.subtracting(edge.stops).subtracting(never[edge.to]).subtracting(state[edge.to])
+				guard !new.isEmpty else { continue }
+				state[edge.to].formUnion(new)
+				let toMove = new.subtracting(gains[edge.to])
+				if pending[edge.to].isEmpty, !toMove.isEmpty {
+					work.append(edge.to)
+				}
+				pending[edge.to].formUnion(toMove)
+			}
+		}
+		return state
+	}
+}
+
 enum ZZFlags {
+	static let dominators = ProcessInfo.processInfo.environment["ZZ_NODOM"] == nil
+	static let order = ProcessInfo.processInfo.environment["ZZ_ORDER"].flatMap { Int($0) } ?? 0
+	static let once = ProcessInfo.processInfo.environment["ZZ_NOONCE"] == nil
+	static let rounds = ProcessInfo.processInfo.environment["ZZ_ROUNDS"].flatMap { Int($0) } ?? 12
+	static let witnessPasses = ProcessInfo.processInfo.environment["ZZ_WPASSES"].flatMap { Int($0) } ?? 2
+	static let besidePasses = ProcessInfo.processInfo.environment["ZZ_UPASSES"].flatMap { Int($0) } ?? 0
 	static let noGroups = ProcessInfo.processInfo.environment["ZZ_NOGROUPS"] != nil
 	static let loopKeys = ProcessInfo.processInfo.environment["ZZ_LOOPKEYS"] != nil
 	static let keepsUnheld = ProcessInfo.processInfo.environment["ZZ_KEEPUNHELD"] != nil
