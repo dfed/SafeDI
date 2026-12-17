@@ -650,15 +650,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 					if !world.isMockWorld {
 						renamedLabelsAnsweredApartByVariant[Int(callee)].formUnion(renamedLabelsAnsweredApart.filter { Self.readsFromAbove($0, callee, in: world) })
 					}
-					// A rename only if available whose label every call answers `nil` or a value is read from one optional
-					// parameter, which each call passes as its own answer spells it, `nil` where it sees the label declared as
-					// another type: such a call hands the rename no value of that type.
-					let renamedLabelsAnsweredPerCall = world.isMockWorld ? Set<String>() : renamedLabelsAnsweredApart.filter { Self.answersPerCall($0, callee, in: world) }
 					// In a production world, a rename whose label nothing the callee builds reads from above it, as where the rename's
 					// own scope declares the label it renames, reads that declaration at every call, so the calls answer it alike
 					// whatever each sees above (graph fuzzer seed 11493).
 					let labelsRenamedFromAbove = world.isMockWorld ? labelsRenamed : labelsRenamed.filter { Self.readsFromAbove($0, callee, in: world) }
-					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, readersByLabel: readersBeneathDeclaration[Int(world.declaration(of: callee))], labelsRenamed: labelsRenamedFromAbove, renameReadersByLabel: renameReadersByLabel, renamedLabelsAnsweredPerCall: renamedLabelsAnsweredPerCall, isMockWorld: world.isMockWorld)
+					let mergedContext = Self.context(merging: existingContext, with: calleeContext, readersByLabel: readersBeneathDeclaration[Int(world.declaration(of: callee))], formsReadByLabel: { world.formsReadByLabel(beneath: world.declaration(of: callee)) }, labelsRenamed: labelsRenamedFromAbove, isMockWorld: world.isMockWorld)
 					// A call that answers a label another call does not: the variant, and everything it calls, is read again.
 					guard mergedContext != existingContext || calleeIsReadAgain else { continue }
 					contextByVariant[Int(callee)] = mergedContext
@@ -991,17 +987,6 @@ struct OnlyIfAvailableAnswers: Sendable {
 		}
 	}
 
-	/// Whether the calls into `variant` answer each read only if available of `label` its function makes `nil` or a value,
-	/// so that the function takes the label as one optional parameter (`TypeFactsCallAnswers` holding `nilValue` and
-	/// another answer), which each call passes as its own answer spells it
-	/// (`NodeRecords.labelsPassedNil(byCallOf:from:atEdge:in:amongLabels:)`). A read that is not only if available has no call
-	/// answers, and reads what its nearest declaration binds. `false` where no read only if available of the label has
-	/// call answers, or one is answered `nil` alone.
-	private static func answersPerCall(_ label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & TypeFactsWorld) -> Bool {
-		let answers = world.reads(of: world.declaration(of: variant)).enumerated().filter { world.text(ofLabel: world.read($0.element).label) == label }.map { world.callAnswers(of: variant, at: $0.offset) }.filter { !$0.isEmpty }
-		return !answers.isEmpty && answers.allSatisfy { $0.contains(.nilValue) && $0 != .nilValue }
-	}
-
 	/// Whether every call into `variant` answers each read only if available of `label` its function makes `nil` alone, so
 	/// that the function reads `nil` there wherever it is written: the calls do not answer the label apart.
 	private static func answersNilAtEveryCall(_ label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & TypeFactsWorld) -> Bool {
@@ -1018,7 +1003,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// (`TypeFactsOutcome.parameter`) at each read of it that carries a value. A read that only keys the variant
 	/// (`ReadChannel.carriesValue`), such as a mock root's pin of the label, is no read of the parameter.
 	private static func takesAsParameter(_ label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts) -> Bool {
-		let outcomes = zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)).filter { read, _ in world.read(read).channel.carriesValue && world.text(ofLabel: world.read(read).label) == label }.map(\.1)
+		// A read of a form every call answers `nil` takes nothing, beside a read of another form the function takes.
+		let outcomes = zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)).filter { read, outcome in world.read(read).channel.carriesValue && world.text(ofLabel: world.read(read).label) == label && (world.read(read).form < 0 || outcome != .none) }.map(\.1)
 		return !outcomes.isEmpty && outcomes.allSatisfy { $0 == .parameter }
 	}
 
@@ -1105,16 +1091,28 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// is a parameter the other call passes `nil`. Each merge only adds a label or such a declaration, or makes a
 	/// declaration optional, and such a declaration provides no form another declaration of its label provides, so the
 	/// result does not depend on the order the calls are met in.
-	/// - Throws: `onlyIfAvailableAnsweredApart` where the two calls see declarations of one label that differ otherwise.
-	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], readersByLabel: [String: Set<Property>], labelsRenamed: Set<String>, renameReadersByLabel: [String: Set<Property>], renamedLabelsAnsweredPerCall: Set<String>, isMockWorld: Bool) throws(NodeRecordRefusal) -> [String: [Binding]] {
+	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], readersByLabel: [String: Set<Property>], formsReadByLabel: () -> [String: Set<Property>], labelsRenamed: Set<String>, isMockWorld: Bool) -> [String: [Binding]] {
 		var merged = existing
+		// Read once for the merge, where it first meets a label the readers leave out.
+		lazy var formsByLabel = formsReadByLabel()
 		for (label, bindings) in other {
 			if let existingBindings = existing[label] {
+				// Two calls of a production world that see the same declarations answer every read alike.
+				guard isMockWorld || existingBindings != bindings else { continue }
+				let readers: Set<Property>? = if isMockWorld || readersByLabel[label] != nil {
+					readersByLabel[label]
+				} else {
+					// A label the readers leave out, as one a rename reads, has the forms the variant's row of reads holds.
+					formsByLabel[label]
+				}
 				// In a production world, a call that sees only declarations no read of the label reads, such as one of another
 				// type than every receive of the label, is passed `nil` by its own call (`NodeRecords.labelsPassedNil`), as a
 				// call that sees no declaration is, so the variant sees what the other call sees.
-				let existingReadable = isMockWorld ? existingBindings : Self.readable(existingBindings, by: readersByLabel[label])
-				let readable = isMockWorld ? bindings : Self.readable(bindings, by: readersByLabel[label])
+				if !isMockWorld {
+					GenerationWork.record((existingBindings.count + bindings.count) * (readers?.count ?? 0), by: .comparingReadableForms)
+				}
+				let existingReadable = isMockWorld ? existingBindings : Self.readable(existingBindings, by: readers)
+				let readable = isMockWorld ? bindings : Self.readable(bindings, by: readers)
 				merged[label] = if existingReadable.isEmpty, !readable.isEmpty {
 					readable
 				} else if readable.isEmpty, !existingReadable.isEmpty {
@@ -1122,14 +1120,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// keeping only the readable declarations would drop one another call's merge added, and the walk would read the
 					// variant again each time the two calls are met.
 					existingBindings
-				} else if !isMockWorld, !labelsRenamed.contains(label), readersByLabel[label] == nil {
+				} else if !isMockWorld, !labelsRenamed.contains(label), readers == nil {
 					// No read of the label at or beneath the variant: no call hands it a declaration, whichever each sees.
 					existingBindings
-				} else if !isMockWorld, labelsRenamed.contains(label), Self.answersRenameApart(existingBindings, bindings, readers: renameReadersByLabel[label]) {
-					// A rename only if available that one call answers and the other binds `nil` reads the label as an optional
-					// parameter each call passes (`renamedLabelsAnsweredApartByVariant`): the variant sees the declaration that gives
-					// the rename a value, whichever call is met first.
-					try Self.bindingsGivingRenameValue(existingBindings, bindings, readers: renameReadersByLabel[label], isAnsweredPerCall: renamedLabelsAnsweredPerCall.contains(label))
+				} else if !isMockWorld, readers != nil, existingReadable.isEmpty, readable.isEmpty {
+					// Neither call's declarations provide a form a read of the label reads: every read is `nil` at both.
+					existingBindings
 				} else {
 					Self.bindings(merging: existingBindings, with: bindings)
 				}
@@ -1149,30 +1145,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 		!isHidden(bindings) && !isHidden(otherBindings) && readable(bindings, by: readers).isEmpty != readable(otherBindings, by: readers).isEmpty
 	}
 
-	/// Of two calls' declarations of a label that one gives a rename only if available a value and the other none, those that
-	/// give it one.
-	/// - Throws: `onlyIfAvailableAnsweredApart` where the other call sees a declaration of another type than the rename reads,
-	///   unless each call passes its own answer (`isAnsweredPerCall`, `answersPerCall(_:_:in:)`), which that call answers `nil`.
-	private static func bindingsGivingRenameValue(_ existingBindings: [Binding], _ bindings: [Binding], readers: Set<Property>?, isAnsweredPerCall: Bool) throws(NodeRecordRefusal) -> [Binding] {
-		let existingGivesNone = readable(existingBindings, by: readers).isEmpty
-		guard isAnsweredPerCall || !seesOtherTypeThanRenameReads(existingGivesNone ? existingBindings : bindings) else { throw .onlyIfAvailableAnsweredApart }
-		return existingGivesNone ? bindings : existingBindings
-	}
-
-	/// Whether `bindings`, which give a rename only if available of their label no value, hold an available declaration of
-	/// another type than the rename reads that is no instantiator: a call that sees it would pass the rename's parameter a value
-	/// of that other type, so the calls are refused rather than answered apart. An instantiator of the label binds the rename
-	/// `nil`, as the walk does.
-	private static func seesOtherTypeThanRenameReads(_ bindings: [Binding]) -> Bool {
-		bindings.contains { $0.state == .available && !$0.property.propertyType.isInstantiator }
-	}
-
 	/// Those of `bindings` that are available and provide a form one of `readers` reads
 	/// (`ScopeGenerator.provides(_:aFormReadBy:)`): the declarations a read of their label can be given. A declaration
 	/// being built around the call, or built after it, gives a read only if available `nil`, as the tree passes it.
 	private static func readable(_ bindings: [Binding], by readers: Set<Property>?) -> [Binding] {
-		bindings.filter { binding in
-			binding.state == .available && (readers ?? []).contains { ScopeGenerator.provides(binding.property, aFormReadBy: $0) }
+		let readers = readers ?? []
+		return bindings.filter { binding in
+			binding.state == .available && readers.contains { ScopeGenerator.provides(binding.property, aFormReadBy: $0) }
 		}
 	}
 
@@ -1468,7 +1447,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// By variant: set for a rename only if available.
 	private let renameBindingByVariant: [RenameBinding?]
 	/// In a mock's world with a cycle, the labels a scope being built around one call of a variant hides whose calls answer
-	/// each read of them only if available `nil` or a value (`answersPerCall(_:_:in:)`): the function of each variant that
+	/// each read of them only if available `nil` or a value: the function of each variant that
 	/// reads one so takes it as one optional parameter, which each call passes as its own answer spells it, `nil` at a call
 	/// a scope being built hides it from (`NodeRecords.labelsPassedNil(byCallOf:from:atEdge:in:amongLabels:)`). Empty in any other
 	/// world.

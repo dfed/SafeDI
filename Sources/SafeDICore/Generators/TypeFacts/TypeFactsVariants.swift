@@ -359,7 +359,7 @@ struct TypeFactsVariants: Sendable {
 				if let bound = binding(read) {
 					// A node that binds a read's label and answers it none hides it from above and hands no answer.
 					scratchKeys.append(key(read, bound.answer, target))
-					scratchSources.append(bound.answer < 0 ? .none : .bound(bound.declaration, answer: bound.answer))
+					scratchSources.append(bound.answer < 0 ? AnswerSource(kind: .none, payload: -1, answer: bound.answer) : .bound(bound.declaration, answer: bound.answer))
 					scratchOffered.append((offeredClass?(read, true) ?? .unclassed).rawValue)
 				} else if let position = reads.rank(of: read, inRow: node) {
 					// The caller's key, as it is: an answer its callers share, which is all a body shared by them can hand

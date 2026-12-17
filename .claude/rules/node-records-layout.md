@@ -32,6 +32,12 @@ Some roots that are not laid out report something else in place of the refusal; 
 
 `generate --tree-forcers-output` writes a line per root and per mock root with its forcers, and two count lines. It sets `RootScopeInfo.keepsRootScopes` (`GenerationRequest.namesNodeRecordRefusals`), which in a seam’s world makes the records of a root a reader forces too, to name the kind they refuse. It is for measuring, not for builds.
 
+## A label received in several forms
+
+In a production or seam world, a receive only if available is a read of its channel, its label and its form (`Read.form`, the received type without its optional), so types beneath one function can receive one label as `Leaf?` and as `LazilyInstantiated<Leaf>?`. The nearest declaration of the label answers each read whose form it provides, and `nil` answers every other; no read looks past it. A function takes one parameter per label, whose type provides every required form and every form some call answers with a value (`TypeFactsWorld`’s `parameterType`, from `TypeFactsFormsAnswered`), and a receive of another form is passed `nil` inside the function. Every place that asks what a label’s reader gets asks for the form: a place that asks by label alone gives one reader another’s answer, which is a wrong value and no error.
+
+A mock’s world still reads such a receive by label, with form `-1`: a deliberate gap, stated at `Read.form` and in `TypeFactsGraph.binding(at:of:)`.
+
 ## A seam’s own root
 
 Every run asks the records of a seam’s own root (`ownSeamRootLayout`), and a root they do not lay out is refused with the reason they give (`SeamOwnRootTreeReason`). A layout the seam’s last signature pass made is used where it made one. A seam’s signature is read from the facts of its world; a seam whose signature they do not read reports an erased instantiator’s mismatch at one of its places or holes, or else the refusal.

@@ -122,23 +122,33 @@ enum ReadChannel: UInt8, Sendable {
 }
 
 /// A read a node declares: its channel and, for a channel that asks about one, the world's ID of the label it asks
-/// about. Two 32-bit values, so a fold compares and hashes reads without touching a label's text.
+/// about, and the form a production world's receive only if available asks for it in. The channel and two 32-bit values,
+/// twelve bytes, so a fold compares and hashes reads without touching a label's text.
 struct Read: Hashable, Sendable {
 	/// A read of a channel that asks about `label`.
-	init(_ channel: ReadChannel, label: Int32) {
+	init(_ channel: ReadChannel, label: Int32, form: Int32 = -1) {
 		self.channel = channel
 		self.label = label
+		self.form = form
 	}
 
 	/// A read of a channel that asks about no label.
 	init(_ channel: ReadChannel) {
 		self.channel = channel
 		label = -1
+		form = -1
 	}
 
 	let channel: ReadChannel
 	/// The world's ID of the label, or -1 for a channel that asks about none.
 	let label: Int32
+	/// The world's ID of the unwrapped property a production world's receive only if available reads the label as, or -1
+	/// for any other read. Two such receives of one label in two forms, the value and its lazy wrapper, are two reads, each
+	/// answered on its own.
+	///
+	/// A mock world's receives only if available are read by label alone, whatever their forms: a deliberate gap between
+	/// mocks and production, stated at `TypeFactsGraph.AnswerTable.binding(at:of:)` too.
+	let form: Int32
 
 	/// The read as text: the channel's name, and the label it asks about where it asks about one, spelled from the world's
 	/// labels.

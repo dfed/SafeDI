@@ -3408,6 +3408,28 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksUpEachReceivedFormOncePerPlace_whenLoopsLabelsDouble() async throws {
+		// `M` receives each label only if available and `Root` declares them all: what `M` receives is merged into each place
+		// that builds it, less what that place declares, at one look-up per label and place, never one walk of the declared
+		// labels per label.
+		var workByLabelCount = [Int]()
+		for labelCount in [30, 60, 120] {
+			let (work, _) = try await Self.countingWork(of: .leavingOutFormsPlaceDeclares, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [LazyReceiveLoops(labelCount: labelCount).swiftFileContent],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			workByLabelCount.append(work)
+		}
+		// Four look-ups a label, less the one of `tag0` that the loop's own declaration answers: twice the labels, twice the work.
+		#expect(workByLabelCount == [119, 239, 479])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_joinsEachVariantsUnansweredLabelsOnce_whenRootHoldsGrowingNumberOfCyclesWhoseBetweenDeclarationIsOfAnotherForm() async throws {
 		// Each family is the shape of `generate_passesNilToOptionalParameter_whenNearestDeclarationOfLabelIsOfAnotherForm`:
 		// `Detail` closes the cycle on `Screen`'s place, and `Screen`'s function takes `mark`, which `Flow` declares between
