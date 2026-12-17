@@ -167,6 +167,10 @@ struct MockRootNames: Sendable {
 	/// mock's root.
 	var publicMock: PublicMockRootNames?
 
+	/// The answers for the module's loops of types built two ways, which a public mock's loops are written with re-entries by
+	/// (`LoopReentryPlan`); `nil` for every other world, and where the mock is laid out without re-entries.
+	var loopReentries: LoopReentryAnswers?
+
 	/// The builder `mock()` takes for the places of a hole type and family its calls fill (`init`'s `filledCallBuilders`).
 	var filledCallBuilders: [MockFilledCallBuilder.Family: MockFilledCallBuilder]
 

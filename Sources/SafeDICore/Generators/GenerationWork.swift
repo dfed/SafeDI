@@ -649,6 +649,13 @@ public struct GenerationWork: Sendable {
 		/// asked, each read of its declaration the fold passes over. Each variant is folded once, however many places and
 		/// calls ask for it.
 		case foldingTwoWaysParameters
+		/// Folding which re-entries each function of a public mock's loops takes and holds (`LoopReentryFold`), once per shape a
+		/// module's mock roots write and enter a loop in: each kind that goes along a call, and each edge and step of the
+		/// dominator trees, one tree per kind, twice.
+		case foldingLoopReentries
+		/// Reading a mock root's loops as the keys their re-entries are folded by (`LoopReentryPlan`): per mock root with such
+		/// loops, each call and place of its bodies.
+		case readingLoopReentries
 		/// Reading the labels a body whose `_received` functions wrap loop mates declares, to hand on the mates it does not
 		/// declare (`NodeRecords`' `wrapMatesMadeAgainThroughReceivedFunctions`): each dependency the body's type declares, once
 		/// per body that wraps mates, however many mates or calls it wraps.

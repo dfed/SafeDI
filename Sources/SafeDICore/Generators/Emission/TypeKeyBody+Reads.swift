@@ -333,6 +333,7 @@ extension TypeKeyLayout {
 					// theirs reads, is no parameter of theirs (a seam's run struct bound between the loop's places).
 					variantCallSiteReads += record.cycleArguments.filter { reads[target].contains($0.argumentLabel) }.map { (label: $0.label, readsValue: $0.source != .nil) }
 					variantCallSiteReads += record.passedArguments.flatMap(\.value.reads).map { (label: $0.label, readsValue: $0.source != .nil) }
+					variantCallSiteReads += record.reentryUse?.reads.map { (label: $0.label, readsValue: true) } ?? []
 				}
 			case let .alias(record):
 				if let fulfillingProperty = record.fulfillingProperty {
@@ -395,7 +396,8 @@ extension TypeKeyLayout {
 					note(argument.label, pathValue(of: argument, inBody: body, before: index))
 				}
 			case let .closer(record, _):
-				for argument in record.callSiteReads {
+				// A re-entry the call hands `nil` where it is unneeded is one the body may take all the same.
+				for argument in record.callSiteReads where argument.source != .nil || record.reentryUse?.labelsUnneeded.contains(argument.label) != true {
 					note(argument.label, pathValue(of: argument, inBody: body, before: index))
 				}
 			case let .alias(record):
