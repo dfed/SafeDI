@@ -3609,29 +3609,32 @@ struct NodeRecords: Sendable {
 			}
 			// The labels `variant`'s call of `callee` answers `nil` (`labelsAnsweredNil(byCallOf:from:atEdge:in:)`): outright,
 			// or by handing on what every call of `variant` answers `nil`, unless `variant`'s own function takes the label,
-			// whose parameter the call then reads.
-			func labelsAnsweredNil(byCallOf callee: VariantID, atEdge edge: Int) -> Set<String> {
+			// whose parameter the call then reads. `otherwise` are the labels it answers with a value.
+			func labelsAnsweredNil(byCallOf callee: VariantID, atEdge edge: Int) -> (passedNil: Set<String>, otherwise: Set<String>) {
 				let labels = Self.labelsAnsweredNil(byCallOf: callee, from: variant, atEdge: edge, in: world)
-				guard !labels.handedOn.isEmpty else { return labels.outright }
+				guard !labels.handedOn.isEmpty else { return (labels.outright, labels.otherwise) }
 				let taken = isBuiltTwoWays ? twoWaysParameters(of: variant) : cycleParameters(of: variant)
 				GenerationWork.record(taken.count, by: .askingWhichLabelsACallAnswersNil)
 				let handedOn = labels.handedOn.subtracting(taken.map(\.property.label))
-				return labels.outright.union(handedOn)
+				return (labels.outright.union(handedOn), labels.otherwise.union(labels.handedOn.subtracting(handedOn)))
 			}
 			// `arguments` of `variant`'s `call` of a cycle's function, each passed `nil` where the call answers its label `nil`:
-			// as the facts answer it, or, for a call they do not answer (`edgeAnsweringCall(of:)`), as its nearest declarations
-			// do, where `call` records them (`argumentPassingNilWhereNothingIsAvailable(_:at:inBodyOf:parameters:)`).
+			// as the facts answer it, or, where they give no answer, as its nearest declarations do, where `call` records them
+			// (`argumentPassingNilWhereNothingIsAvailable(_:at:inBodyOf:parameters:)`). The facts give none for a call without an
+			// edge (`edgeAnsweringCall(of:)`), and none for a label `callee` has no read of, which its function takes for a
+			// reader beneath another call: a `leaf: Leaf` whose builder makes an `A` calls `A`'s function while `leaf` is
+			// still being built, so it has none to hand on.
 			func passingNilWhereAnswered(_ arguments: [PlaceRead], byCallOf callee: VariantID, at call: CallIntoCycle?, parameters: (VariantID) -> [TypeFactsParameter]) -> [PlaceRead] {
 				guard arguments.contains(where: { $0.source != .nil && $0.property.typeDescription.isOptional }) else { return arguments }
-				guard let edge = edgeAnsweringCall(of: callee) else {
-					guard let call else { return arguments }
-					return arguments.map { argumentPassingNilWhereNothingIsAvailable($0, at: call, inBodyOf: variant, parameters: parameters) }
-				}
-				let labels = labelsAnsweredNil(byCallOf: callee, atEdge: edge)
+				let labels = edgeAnsweringCall(of: callee).map { labelsAnsweredNil(byCallOf: callee, atEdge: $0) } ?? (passedNil: [], otherwise: [])
 				return arguments.map { argument in
-					argument.property.typeDescription.isOptional && labels.contains(argument.label)
-						? PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
-						: argument
+					if argument.property.typeDescription.isOptional, labels.passedNil.contains(argument.label) {
+						PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
+					} else if let call, !labels.otherwise.contains(argument.label) {
+						argumentPassingNilWhereNothingIsAvailable(argument, at: call, inBodyOf: variant, parameters: parameters)
+					} else {
+						argument
+					}
 				}
 			}
 			func calledVariant(of entry: BodyEntry) -> VariantID {
@@ -3850,7 +3853,7 @@ struct NodeRecords: Sendable {
 				var labelsPassedNil: Set<String> = if variant == world.rootVariant, let names = mockNamesReadApart.namesPassedNilByRootCall[callee] {
 					names
 				} else if let edge = edgeAnsweringCall(of: callee) {
-					labelsAnsweredNil(byCallOf: callee, atEdge: edge)
+					labelsAnsweredNil(byCallOf: callee, atEdge: edge).passedNil
 				} else {
 					[]
 				}
@@ -5133,12 +5136,13 @@ extension NodeRecords {
 	}
 
 	/// The labels `callee` reads only if available, and in no other way, whose every read `variant`'s call answers `nil`:
-	/// `outright`, or by handing on to `callee` a read every call of `variant` answers `nil`. The answer is the facts' own
+	/// `outright`, or by handing on to `callee` a read every call of `variant` answers `nil`; and `otherwise`, the labels it
+	/// answers with a value. A label `callee` has no read of is in none of them. The answer is the facts' own
 	/// (`TypeFactsCallAnswers`), asked per read, so per label and channel, not per form: a declaration of the label answers
 	/// the read unless it provides no form any receive of the label beneath the callee reads. The label alone names the
 	/// result because it names the parameter, one per label. The label the call binds is still being built, so a read of
 	/// the built property itself is no value for it.
-	static func labelsAnsweredNil(byCallOf callee: VariantID, from variant: VariantID, atEdge edgeIndex: Int, in world: some TypeFactsWorld & NodeRecordVariantFacts) -> (outright: Set<String>, handedOn: Set<String>) {
+	static func labelsAnsweredNil(byCallOf callee: VariantID, from variant: VariantID, atEdge edgeIndex: Int, in world: some TypeFactsWorld & NodeRecordVariantFacts) -> (outright: Set<String>, handedOn: Set<String>, otherwise: Set<String>) {
 		let boundLabel = world.property(of: world.declaration(of: callee))?.label
 		let reads = world.reads(of: world.declaration(of: callee))
 		GenerationWork.record(reads.count, by: .askingWhichLabelsACallAnswersNil)
@@ -5163,7 +5167,7 @@ extension NodeRecords {
 				}
 			}
 		}
-		return (outright.subtracting(answeredOtherwise).subtracting(handedOn), handedOn.subtracting(answeredOtherwise))
+		return (outright.subtracting(answeredOtherwise).subtracting(handedOn), handedOn.subtracting(answeredOtherwise), answeredOtherwise)
 	}
 
 	/// Of `labels`, those `variant`'s call of `callee` passes `nil` in a mock's world, at a read the callee's calls answer

@@ -1364,6 +1364,139 @@ struct SafeDIToolNodeRecordsLoopReceivedFormTests: ~Copyable {
 		])
 	}
 
+	@Test(arguments: [true, false])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNil_whenLoopMemberCallsIntoLoopWhileLabelReceivedOnlyIfAvailableInAnotherFormIsBuilt(declaresLazyMemberFirst: Bool) async throws {
+		// `B`'s `leaf` makes an `A`, whose loop builds a `B` again. `A` reads no `leaf` itself, but `Reader`, beneath it, receives
+		// one only if available, in a form `B`'s `leaf` is not. The call of `A`'s function is made while `leaf` is still being
+		// built, so it has none to hand on.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(aBuilder: Instantiator<A>) {
+			        self.aBuilder = aBuilder
+			    }
+
+			    @Instantiated public let aBuilder: Instantiator<A>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(bBuilder: Instantiator<B>) {
+			        self.bBuilder = bBuilder
+			    }
+
+			    @Instantiated public let bBuilder: Instantiator<B>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(leaf: Leaf, a: A, readerBuilder: Instantiator<Reader>) {
+			        self.leaf = leaf
+			        self.a = a
+			        self.readerBuilder = readerBuilder
+			    }
+
+			    @Instantiated public let leaf: Leaf
+			    @Instantiated public let a: A
+			    @Instantiated public let readerBuilder: Instantiator<Reader>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(leaf: LazilyInstantiated<Leaf>?) {
+			        self.leaf = leaf
+			    }
+
+			    @Received(onlyIfAvailable: true) public let leaf: LazilyInstantiated<Leaf>?
+			}
+			""",
+			declaresLazyMemberFirst ? """
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(a: LazilyInstantiated<A>, otherBuilder: Instantiator<A>) {
+			        self.a = a
+			        self.otherBuilder = otherBuilder
+			    }
+
+			    @Instantiated public let a: LazilyInstantiated<A>
+			    @Instantiated public let otherBuilder: Instantiator<A>
+			}
+			""" : """
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(otherBuilder: Instantiator<A>, a: LazilyInstantiated<A>) {
+			        self.otherBuilder = otherBuilder
+			        self.a = a
+			    }
+
+			    @Instantiated public let otherBuilder: Instantiator<A>
+			    @Instantiated public let a: LazilyInstantiated<A>
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + (
+				declaresLazyMemberFirst ? """
+				extension Root {
+				    public convenience init() {
+				        func __safeDI_a() -> A {
+				            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+				            return A(bBuilder: bBuilder)
+				        }
+				        func __safeDI_bBuilder() -> B {
+				            let leaf: Leaf = __safeDI_leaf()
+				            let a: A = __safeDI_a()
+				            let readerBuilder = Instantiator<Reader>(__safeDI_readerBuilder)
+				            return B(leaf: leaf, a: a, readerBuilder: readerBuilder)
+				        }
+				        func __safeDI_leaf() -> Leaf {
+				            let aBuilder = Instantiator<A>(__safeDI_a)
+				            return Leaf(aBuilder: aBuilder)
+				        }
+				        func __safeDI_readerBuilder() -> Reader {
+				            Reader(leaf: nil)
+				        }
+				        let a = LazilyInstantiated<A>(__safeDI_a)
+				        let otherBuilder = Instantiator<A>(__safeDI_a)
+				        self.init(a: a, otherBuilder: otherBuilder)
+				    }
+				}
+				""" : """
+				extension Root {
+				    public convenience init() {
+				        func __safeDI_otherBuilder() -> A {
+				            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+				            return A(bBuilder: bBuilder)
+				        }
+				        func __safeDI_bBuilder() -> B {
+				            let leaf: Leaf = __safeDI_leaf()
+				            let a: A = __safeDI_otherBuilder()
+				            let readerBuilder = Instantiator<Reader>(__safeDI_readerBuilder)
+				            return B(leaf: leaf, a: a, readerBuilder: readerBuilder)
+				        }
+				        func __safeDI_leaf() -> Leaf {
+				            let aBuilder = Instantiator<A>(__safeDI_otherBuilder)
+				            return Leaf(aBuilder: aBuilder)
+				        }
+				        func __safeDI_readerBuilder() -> Reader {
+				            Reader(leaf: nil)
+				        }
+				        let otherBuilder = Instantiator<A>(__safeDI_otherBuilder)
+				        let a = LazilyInstantiated<A>(__safeDI_otherBuilder)
+				        self.init(otherBuilder: otherBuilder, a: a)
+				    }
+				}
+				"""
+			),
+		])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
