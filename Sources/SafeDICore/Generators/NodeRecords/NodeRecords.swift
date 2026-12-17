@@ -2670,6 +2670,9 @@ struct NodeRecords: Sendable {
 				let isHeldAsClosure = !makesFrom.contains { seamHoles?.zzIsLevelOfPlainEnum($0.level) ?? false }
 				binding.zzParentRead = isHeldAsClosure ? "()" : ".instance"
 				binding.zzParentIsMadeWhereRead = makesFrom.contains { zzUnread[Int(variant)]?.keys.contains($0.level) ?? false }
+				if binding.isRoute, let loopReentries, !(zzUnread[Int(called)]?.keys.contains(binding.zzLevel) ?? false) {
+					binding.zzIsMadeByCaller = !loopReentries.zzEntersSendableFunction(property, called, inBodyOf: variant)
+				}
 				return binding
 			}.map { binding in
 				guard let name = names[binding.boundType.asSource], name != binding.bindingName, binding.formsRunAfter == nil else { return binding }

@@ -1505,6 +1505,8 @@ struct SeamHoles: Sendable {
 		/// The struct the member is called on, by name, and the member.
 		private(set) var memberCall: (parentName: String, caseName: String)
 		private(set) var isRoute = false
+		/// ZZ: whether the calling body makes the value, once, and hands a closure of it.
+		var zzIsMadeByCaller = false
 		/// ZZ: whether the called function takes a closure that makes the value once, where it is read, since some route leaves it unread.
 		var zzIsMadeWhereRead = false
 		/// ZZ: whether the body holds the struct the member is called on as such a closure.
@@ -1619,7 +1621,9 @@ struct SeamHoles: Sendable {
 			if isRoute {
 				var called = self
 				called.isRoute = false
-				return "{ @Sendable () in \(called.expression(readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: bindingNamesPassedByName, lazilyInstantiatedBindingNames: lazilyInstantiatedBindingNames)) }"
+				called.zzIsMadeByCaller = false
+				let made = called.expression(readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: bindingNamesPassedByName, lazilyInstantiatedBindingNames: lazilyInstantiatedBindingNames)
+				return zzIsMadeByCaller ? "{ level in { @Sendable () in level } }(\(made))" : "{ @Sendable () in \(made) }"
 			}
 			if let formsRunAfter {
 				// A run's struct, made of the run before it and the run's own values.

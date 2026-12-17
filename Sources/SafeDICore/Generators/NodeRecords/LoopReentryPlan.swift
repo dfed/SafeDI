@@ -400,36 +400,43 @@ struct LoopReentryPlan {
 		!bodies[Int(variant)].calls.isEmpty
 	}
 
+	/// ZZ: whether a `Sendable` function not yet open closes on `entered`, entered where `held` are held.
+	func closesInSendableFunction(_ entered: Int, holding held: Set<Int>) -> Bool {
+		guard let enteredKind = kindByVariant[entered] else { return false }
+		var seen = Set<[Int]>([[entered, 0]])
+		var open = [[entered, 0]]
+		while let next = open.popLast() {
+			for call in bodies[next[0]].calls {
+				let callee = Int(call.callee)
+				let kind = kind(triedByCallBuilding: call.property, into: call.callee)
+				if kind == enteredKind {
+					if next[1] == 1 {
+						return true
+					}
+					continue
+				}
+				if let kind, held.contains(kind) {
+					continue
+				}
+				let state = [callee, next[1] == 1 || call.property.propertyType.isSendable ? 1 : 0]
+				if seen.insert(state).inserted {
+					open.append(state)
+				}
+			}
+		}
+		return false
+	}
+
+	/// ZZ: whether 2.4.6 makes the function that `property`'s call in `caller`'s body enters `@Sendable`.
+	func zzEntersSendableFunction(_ property: Property, _ callee: VariantID, inBodyOf caller: VariantID) -> Bool {
+		property.propertyType.isSendable || closesInSendableFunction(Int(callee), holding: zzHeld(inBodyOf: caller, takingNoValue: false).certain)
+	}
+
 	/// ZZ: the first call into a function whose wrapper is not `Sendable` that 2.4.6 would make `@Sendable` on some routes
 	/// only, or other than its one function is: `@Sendable` where a `Sendable` function not yet open closes on it.
 	func zzCallSendableOnSomeRoutes(in world: some NodeRecordWholeWorld) -> String? {
 		func isMarked(_ variant: Int) -> Bool {
 			world.wholeWorld?.sendableMarkOfOwnCalls(Int32(variant)) ?? false
-		}
-		func closesInSendableFunction(_ entered: Int, holding held: Set<Int>) -> Bool {
-			guard let enteredKind = kindByVariant[entered] else { return false }
-			var seen = Set<[Int]>([[entered, 0]])
-			var open = [[entered, 0]]
-			while let next = open.popLast() {
-				for call in bodies[next[0]].calls {
-					let callee = Int(call.callee)
-					let kind = kind(triedByCallBuilding: call.property, into: call.callee)
-					if kind == enteredKind {
-						if next[1] == 1 {
-							return true
-						}
-						continue
-					}
-					if let kind, held.contains(kind) {
-						continue
-					}
-					let state = [callee, next[1] == 1 || call.property.propertyType.isSendable ? 1 : 0]
-					if seen.insert(state).inserted {
-						open.append(state)
-					}
-				}
-			}
-			return false
 		}
 		guard !ZZSeams.isOff else { return nil }
 		for call in bodies.lazy.flatMap(\.calls) where call.zzHandsValueWithoutRoute {
