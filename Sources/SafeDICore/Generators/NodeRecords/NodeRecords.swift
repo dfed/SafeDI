@@ -2502,9 +2502,10 @@ struct NodeRecords: Sendable {
 			if zzOn, Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) != nil, ProcessInfo.processInfo.environment["ZZKEEP"] == nil {
 				zzBindings.removeAll { $0.formsRunAfter == nil && !zzNeeded[Int(zzCalled)].contains($0.zzLevel) }
 			}
-			if let unread = zzUnread[Int(zzCalled)] {
+			// A level of a `Sendable` builder is handed as the closure that makes it, which the called function calls first.
+			if zzOn, Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) != nil {
 				zzBindings = zzBindings.map { binding in
-					!binding.isRoute && binding.formsRunAfter == nil && unread.keys.contains(binding.zzLevel) && !seamHoles.zzIsLevelOfPlainEnum(binding.zzLevel) ? binding.asRoute : binding
+					!binding.isRoute && binding.formsRunAfter == nil && !seamHoles.zzIsLevelOfPlainEnum(binding.zzLevel) ? binding.asRoute : binding
 				}
 			}
 			// A place on no cycle makes its values at its own top, as before.
