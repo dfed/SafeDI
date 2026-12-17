@@ -142,7 +142,7 @@ struct EscapingTypeNames: Sendable {
 			declaredEscaping.insert(HandedValue(type: type, property: property))
 		}
 
-		/// Records that `value` is handed to its type from `source`, which is handed on to in turn where its type receives it.
+		/// Records that `value` is handed on from `source`, whose type receives it from another where `isReceivedThere`.
 		mutating func hand(_ value: HandedValue, from source: HandedValue, isReceivedThere: Bool) {
 			meet(source, isReceived: isReceivedThere)
 			sameValues[value, default: []].append(source)
