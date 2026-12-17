@@ -311,6 +311,8 @@ struct LoopReentryAnswer: Sendable {
 	/// The kinds whose re-entries the form of each function that takes no value takes, which leave its value unread, or `nil`
 	/// for a function with one form.
 	var witnesses: [LoopReentryKinds?]
+	/// ZZ: the functions whose second function takes every level but those its witnesses leave unread.
+	var zzTakesOtherLevels = Set<Int>()
 	/// By function, the form that takes the value, then the one that takes none.
 	var forms: [FormAnswer]
 	/// Whether some body holds re-entries that leave a value unread by another way than the second function's: its mock is
@@ -381,8 +383,10 @@ struct LoopReentryAnswers: Sendable {
 /// answer costs a fixed number of times the loop's calls times its kinds, whatever the number of routes into it or of
 /// kinds a function holds together; the kinds a re-entry is unneeded beside are read from dominator trees, one per kind.
 struct LoopReentryFold {
-	static func answer(for shape: LoopReentryShape) -> LoopReentryAnswer {
+	/// ZZ: `zzLevelWitnesses` are, by function, the kinds that leave a level of it unread, which its second function then doesn't take.
+	static func answer(for shape: LoopReentryShape, zzLevelWitnesses: [Int: LoopReentryKinds] = [:]) -> LoopReentryAnswer {
 		var fold = LoopReentryFold(shape: shape)
+		fold.zzLevelWitnesses = zzLevelWitnesses
 		fold.foldWhatEveryRouteHolds()
 		fold.foldWhatImpliesWhat()
 		fold.foldWhatSomeRouteHolds()
@@ -447,6 +451,7 @@ struct LoopReentryFold {
 	/// The forms that may call each form, by its index.
 	private var callersByForm = [[Int]]()
 	private var answer: LoopReentryAnswer
+	private var zzLevelWitnesses = [Int: LoopReentryKinds]()
 	private var dominators: NearestDominators
 	private var steps = 0
 
@@ -572,7 +577,9 @@ struct LoopReentryFold {
 	private mutating func makeSecondFunctions(of witnesses: [LoopReentryKinds]) {
 		for (index, function) in shape.functions.enumerated() {
 			let isPossible = !readsItsValue[index] && function.takesValue && witnesses[index].isDisjoint(with: kindsNeverHeld[index]) && witnesses[index].isSubset(of: heldBySomeRoute[index].union(heldByEveryRoute[index]))
-			answer.witnesses[index] = isPossible ? witnesses[index] : nil
+			let witnesses = isPossible ? witnesses : zzLevelWitnesses[index].map { forced in witnesses.indices.map { $0 == index ? forced : witnesses[$0] } } ?? witnesses
+			answer.witnesses[index] = isPossible || zzLevelWitnesses[index] != nil ? witnesses[index] : nil
+			answer.zzTakesOtherLevels.formUnion(!isPossible && zzLevelWitnesses[index] != nil ? [index] : [])
 			let held = heldByEveryRoute[index].union(ownKinds[index])
 			let heldWithWitnesses = held.union(witnesses[index])
 			answer.forms[2 * index] = LoopReentryAnswer.FormAnswer(held: held, mayHold: heldBySomeRoute[index].union(held))
@@ -726,7 +733,7 @@ struct LoopReentryFold {
 		var found = Set<CallPlace>()
 		for (index, function) in shape.functions.enumerated() {
 			let form = LoopReentryAnswer.Form(function: index, takesNoValue: false)
-			guard let witnesses = answer.witnesses[index], answer[form].isReached else { continue }
+			guard let witnesses = answer.witnesses[index], answer[form].isReached, !answer.zzTakesOtherLevels.contains(index) else { continue }
 			let alwaysHeld = answer[form].held.subtracting(ownKinds[index])
 			let mayHold = answer[form].mayHold.subtracting(ownKinds[index])
 			// The witnesses every way takes: those a call tries whose function reads its value whatever it holds.

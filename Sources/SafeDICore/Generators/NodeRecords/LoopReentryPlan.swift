@@ -362,10 +362,17 @@ struct LoopReentryPlan {
 
 	/// Takes each loop's answer from `answers`, the module's, and the labels each re-entry is handed. Returns whether the
 	/// loops can be written with re-entries.
-	mutating func take(_ moduleAnswers: LoopReentryAnswers, in world: some NodeRecordWholeWorld) -> Bool {
+	mutating func take(_ moduleAnswers: LoopReentryAnswers, in world: some NodeRecordWholeWorld, zzLevelWitnesses: [Int: Set<Int>] = [:]) -> Bool {
 		// Each root's shapes were folded before any root was lowered (`MockLowering.loopReentryShapes(recordFacts:)`), from
 		// the calls its records walk here. A shape the records number another way is folded here, and counted as a fold is.
-		answers = shapes.map { moduleAnswers.answer(for: $0) ?? LoopReentryFold.answer(for: $0) }
+		answers = shapes.enumerated().map { loop, shape in
+			var forced = [Int: LoopReentryKinds]()
+			for (variant, kinds) in zzLevelWitnesses {
+				guard let place = places[variant], place.loop == loop else { continue }
+				forced[place.function] = LoopReentryKinds(kinds.compactMap { number(of: $0, inLoopOf: VariantID(variant)) })
+			}
+			return forced.isEmpty ? moduleAnswers.answer(for: shape) ?? LoopReentryFold.answer(for: shape) : LoopReentryFold.answer(for: shape, zzLevelWitnesses: forced)
+		}
 		if let ZZ = ProcessInfo.processInfo.environment["ZZ"], !ZZ.isEmpty {
 			FileHandle.standardError.write(Data("ZZ take noKind=\(leavesValueOfFunctionWithoutKind) twoWays=\(answers.contains(where: \.leavesTwoWaysToNeedNoValue)) labels=\(labelsHandedByKind(in: world) == nil) shapes=\(shapes.count)\n".utf8))
 		}
@@ -394,6 +401,12 @@ struct LoopReentryPlan {
 		let own = Set([kindByVariant[Int(variant)]].compactMap(\.self))
 		let taken = kindsTaken(by: variant, takingNoValue: takingNoValue)
 		return (own.union(taken.filter { alwaysHolds($0, inBodyOf: variant, takingNoValue: takingNoValue) }), own.union(taken))
+	}
+
+	/// ZZ: whether `variant` has a second function, and whether that one takes every level but some.
+	func zzSecondFunction(of variant: VariantID) -> (exists: Bool, takesOtherLevels: Bool) {
+		guard let place = places[Int(variant)] else { return (false, false) }
+		return (answers[place.loop].witnesses[place.function] != nil, answers[place.loop].zzTakesOtherLevels.contains(place.function))
 	}
 
 	func zzLeadsToLoop(_ variant: VariantID) -> Bool {

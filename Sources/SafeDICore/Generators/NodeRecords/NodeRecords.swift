@@ -2513,7 +2513,7 @@ struct NodeRecords: Sendable {
 		}
 		// A public mock's loops are written with re-entries: each function binds a wrapper that enters it again, and hands its
 		// callees those they try (`LoopReentryPlan`).
-		func makeLoopReentryPlan() throws -> LoopReentryPlan? {
+		func makeLoopReentryPlan(zzLevelWitnesses: [Int: Set<Int>] = [:]) throws -> LoopReentryPlan? {
 			guard isBuiltTwoWays, bindsHolesPayloads, let answers = zzAnswers else { return nil }
 			var plan = LoopReentryPlan(
 				bodies: entries.enumerated().map { body, entries in
@@ -2535,7 +2535,7 @@ struct NodeRecords: Sendable {
 				},
 				in: world,
 			)
-			guard plan.take(answers, in: world) else { ZZnote(2_454); throw NodeRecordRefusal.loopNotWrittenWithReentries }
+			guard plan.take(answers, in: world, zzLevelWitnesses: zzLevelWitnesses) else { ZZnote(2_454); throw NodeRecordRefusal.loopNotWrittenWithReentries }
 			// ZZ: a type held lazily outside a loop under a label the loop holds it under as another lazy wrapper is the same
 			// function in 2.4.6, which a call in the loop then closes on.
 			func lazyInstance(of variant: VariantID) -> (label: String, type: TypeDescription)? {
@@ -2558,25 +2558,77 @@ struct NodeRecords: Sendable {
 			}
 			return plan
 		}
-		let loopReentries = try makeLoopReentryPlan()
-		if isBuiltTwoWays, bindsHolesPayloads, let loopReentries, zzOn {
-			func isRead(_ level: TypeDescription, in body: Int, holding held: Set<Int>) -> Bool {
-				var seen: Set<[String]> = [["\(body)", level.asSource]]
-				var open = [(body, level)]
-				while let (body, level) = open.popLast() {
-					if zzReads[body].contains(level) {
-						return true
-					}
-					for make in zzMakes[body] where make.level == level {
-						if let kind = loopReentries.zzKind(make.property, into: make.called), held.contains(kind) {
-							continue
-						}
-						if seen.insert(["\(make.called)", make.bound.asSource]).inserted {
-							open.append((make.called, make.bound))
+		var loopReentries = try makeLoopReentryPlan()
+		// ZZ: by function, the levels its second function doesn't take, where that one takes the others.
+		var zzDropped = [Int: Set<TypeDescription>]()
+		// ZZ: by function, the levels no route into it reads, which neither of its functions takes.
+		var zzNever = [Int: Set<TypeDescription>]()
+		// ZZ: by function, the re-entries that all held leave a level unread.
+		var zzWitnesses = [Int: [TypeDescription: Set<Int>?]]()
+		if isBuiltTwoWays, bindsHolesPayloads, zzOn, let plan = loopReentries {
+			try zzFindUnread(plan)
+			for (body, levels) in zzWitnesses {
+				let never = Set(levels.filter { $0.value.map(\.isEmpty) ?? false }.keys)
+				if !never.isEmpty {
+					zzNever[body] = never; ZZtext("never v\(body) \(never.map(\.asSource))")
+				}
+			}
+			let first = zzWitnesses.mapValues { $0.filter { !($0.value.map(\.isEmpty) ?? false) } }.filter { !$0.value.isEmpty }
+			var split = [Int: Set<Int>]()
+			for (body, levels) in first where !plan.zzSecondFunction(of: VariantID(body)).exists {
+				let sets = Set(levels.values.compactMap(\.self))
+				guard let set = sets.first, !set.isEmpty else { continue }
+				guard sets.count == 1 else { ZZtext("GUARD levels of v\(body) have two sets"); throw NodeRecordRefusal.loopNotWrittenWithReentries }
+				split[body] = set
+				zzDropped[body] = Set(levels.filter { $0.value != nil }.keys)
+			}
+			if !split.isEmpty {
+				loopReentries = try makeLoopReentryPlan(zzLevelWitnesses: split)
+			}
+			if let loopReentries {
+				// A call that holds what leaves a level unread, and enters a function whose second takes other values, would need a third.
+				for (body, levels) in first {
+					for level in levels.keys where !(zzDropped[body]?.contains(level) ?? false) {
+						for caller in 0..<world.variantCount {
+							for takingNoValue in [false, true] where loopReentries.isWritten(VariantID(caller), takingNoValue: takingNoValue) {
+								let held = loopReentries.zzHeld(inBodyOf: VariantID(caller), takingNoValue: takingNoValue)
+								for make in zzMakes[caller] where make.called == body && make.bound == level {
+									guard case .withValue = loopReentries.target(ofCallBuilding: make.property, into: VariantID(body), inBodyOf: VariantID(caller), takingNoValue: takingNoValue) else { continue }
+									let isUnread = !zzIsRead(level, in: body, holding: held.certain, loopReentries)
+									ZZtext("third v\(caller)\(takingNoValue ? " second" : "")->v\(body) unread \(isUnread)")
+									if isUnread {
+										ZZtext("GUARD third function of v\(body)")
+										throw NodeRecordRefusal.loopNotWrittenWithReentries
+									}
+								}
+							}
 						}
 					}
 				}
-				return false
+			}
+			zzUnread = [:]
+		}
+		func zzIsRead(_ level: TypeDescription, in body: Int, holding held: Set<Int>, _ loopReentries: LoopReentryPlan) -> Bool {
+			var seen: Set<[String]> = [["\(body)", level.asSource]]
+			var open = [(body, level)]
+			while let (body, level) = open.popLast() {
+				if zzReads[body].contains(level) {
+					return true
+				}
+				for make in zzMakes[body] where make.level == level {
+					if let kind = loopReentries.zzKind(make.property, into: make.called), held.contains(kind) {
+						continue
+					}
+					if seen.insert(["\(make.called)", make.bound.asSource]).inserted {
+						open.append((make.called, make.bound))
+					}
+				}
+			}
+			return false
+		}
+		func zzFindUnread(_ loopReentries: LoopReentryPlan) throws {
+			func isRead(_ level: TypeDescription, in body: Int, holding held: Set<Int>) -> Bool {
+				zzIsRead(level, in: body, holding: held, loopReentries)
 			}
 			for body in zzMakes.indices where cycleVariantIndex[body] != nil && loopReentries.isWritten(VariantID(body), takingNoValue: false) {
 				let maybe = loopReentries.zzHeld(inBodyOf: VariantID(body), takingNoValue: false)
@@ -2585,6 +2637,7 @@ struct NodeRecords: Sendable {
 					let isToldByOneSet = !isRead(level, in: body, holding: maybe.certain.union(essential))
 					ZZtext("level v\(body) \(level.asSource) read where missing \(essential.map { loopReentries.names[$0] }) \(isToldByOneSet)")
 					zzUnread[body, default: [:]][level] = .some(isToldByOneSet ? essential.map { loopReentries.names[$0] }.sorted() : nil)
+					zzWitnesses[body, default: [:]][level] = .some(isToldByOneSet ? essential : nil)
 				}
 			}
 			for (body, unread) in zzUnread where zzMakes[body].contains(where: { unread.keys.contains($0.level) && cycleVariantIndex[$0.called] == nil }) {
@@ -2650,11 +2703,16 @@ struct NodeRecords: Sendable {
 		}
 		func edgeBindings(of entry: BodyEntry, inBodyOf variant: VariantID, takingNoValue: Bool = false) -> [SeamHoles.ValuesBinding] {
 			// A call that is a re-entry, or of a function that takes no value, makes none.
+			var zzLeftOut = Set<TypeDescription>()
 			switch loopCallTarget(of: entry, inBodyOf: variant, takingNoValue: takingNoValue) {
-			case .heldReentry, .withoutValue: return []
+			case .heldReentry: return []
+			case .withoutValue:
+				guard let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex), let dropped = zzDropped[Int(cycleVariants[index])] else { return [] }
+				zzLeftOut = dropped
 			case .withoutValueWhereHeld, .withValue, nil: break
 			}
-			let bindings = nodeEdgeBindings(of: entry, inBodyOf: variant)
+			zzLeftOut.formUnion(Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex).flatMap { zzNever[Int(cycleVariants[$0])] } ?? [])
+			let bindings = nodeEdgeBindings(of: entry, inBodyOf: variant).filter { !zzLeftOut.contains($0.zzLevel) }
 			guard !payloadNameByVariant.isEmpty, let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) else { return bindings }
 			let names = payloadNameByVariant[Int(cycleVariants[index])]
 			let built: DeclarationID = switch entry {
@@ -2679,6 +2737,7 @@ struct NodeRecords: Sendable {
 				return binding.renamed(to: name)
 			}
 		}
+		var zzDroppedLabels = [Int: Set<String>]()
 		var edgeBindingParametersByVariant = [[TypeFactsParameter]](repeating: [], count: isBuiltTwoWays && bindsHolesPayloads ? world.variantCount : 0)
 		var payloadMakersByVariant = [[SeamPayloadMaker]](repeating: [], count: isBuiltTwoWays && bindsHolesPayloads ? world.variantCount : 0)
 		// Every maker, in the order the variants that make their payloads first take them: a caller that cannot make a
@@ -2713,7 +2772,8 @@ struct NodeRecords: Sendable {
 			entries.enumerated().map { body, entries in
 				loopReentries.isWritten(VariantID(body), takingNoValue: false) ? entries.filter { entry in
 					switch loopCallTarget(of: entry, inBodyOf: VariantID(body), takingNoValue: false) {
-					case .heldReentry, .withoutValue: false
+					case .heldReentry: false
+					case .withoutValue: zzDropped[Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex).map { Int(cycleVariants[$0]) } ?? -1] != nil
 					case .withoutValueWhereHeld, .withValue, nil: true
 					}
 				} : []
@@ -2863,7 +2923,48 @@ struct NodeRecords: Sendable {
 				}
 			}
 		}
-		foldEdgeBindingParameters()
+		if zzDropped.isEmpty {
+			foldEdgeBindingParameters()
+		} else if let loopReentries {
+			var calls = [(callee: Int, bindings: [SeamHoles.ValuesBinding], isOfSecond: Bool)]()
+			for body in 0..<world.variantCount {
+				for takingNoValue in [false, true] where loopReentries.isWritten(VariantID(body), takingNoValue: takingNoValue) && (!takingNoValue || zzDropped[body] != nil) {
+					for entry in entries[body] {
+						guard let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex), let target = loopCallTarget(of: entry, inBodyOf: VariantID(body), takingNoValue: takingNoValue) else { continue }
+						let callee = Int(cycleVariants[index])
+						let bindings = edgeBindings(of: entry, inBodyOf: VariantID(body), takingNoValue: takingNoValue)
+						if takingNoValue, bindings.contains(where: { binding in zzMakes[body].contains { $0.called == callee && $0.bound == binding.zzLevel && zzDropped[body]?.contains($0.level) ?? false } }) {
+							ZZtext("GUARD second function of v\(body) makes a value of a level it doesn't take")
+							throw NodeRecordRefusal.loopNotWrittenWithReentries
+						}
+						switch target {
+						case .heldReentry: continue
+						case .withoutValue where zzDropped[callee] == nil: continue
+						case .withoutValueWhereHeld where zzDropped[callee] != nil && !bindings.allSatisfy { ($0.isRoute && !$0.zzIsMadeByCaller) || (zzDropped[callee]?.contains($0.zzLevel) ?? false) }:
+							ZZtext("GUARD call of v\(callee) in v\(body) enters either function")
+							throw NodeRecordRefusal.loopNotWrittenWithReentries
+						case .withoutValue: calls.append((callee, bindings, true))
+						case .withValue, .withoutValueWhereHeld: calls.append((callee, bindings, false))
+						}
+					}
+				}
+			}
+			for call in calls {
+				for binding in call.bindings where !edgeBindingParametersByVariant[call.callee].contains(where: { $0.property.label == binding.bindingName }) {
+					edgeBindingParametersByVariant[call.callee].append(TypeFactsParameter(property: Property(label: binding.bindingName, typeDescription: binding.boundType), readsInstanceOfWrapper: false))
+					if zzDropped[call.callee]?.contains(binding.zzLevel) ?? false {
+						zzDroppedLabels[call.callee, default: []].insert(binding.bindingName)
+					}
+				}
+			}
+			for call in calls {
+				let bound = Set(call.bindings.map(\.bindingName)).union(call.isOfSecond ? zzDroppedLabels[call.callee] ?? [] : [])
+				for parameter in edgeBindingParametersByVariant[call.callee] where !bound.contains(parameter.property.label) {
+					ZZtext("GUARD call of v\(call.callee) lacks \(parameter.property.label)")
+					throw NodeRecordRefusal.loopNotWrittenWithReentries
+				}
+			}
+		}
 		if zzOn {
 			for (called, levels) in zzUnread {
 				var unread = Set<String>()
@@ -3151,8 +3252,9 @@ struct NodeRecords: Sendable {
 		func parametersOfFunction(of variant: VariantID, takingNoValue: Bool) -> [TypeFactsParameter] {
 			let parameters = twoWaysParameters(of: variant)
 			guard takingNoValue, let loopReentries else { return parameters }
+			let zzKept = zzDropped[Int(variant)] == nil ? [] : edgeBindingParametersByVariant[Int(variant)].filter { !(zzDroppedLabels[Int(variant)]?.contains($0.property.label) ?? false) }
 			let labelsOfOtherFunction = Set((edgeBindingParametersByVariant[Int(variant)] + loopReentries.parameters(of: variant, takingNoValue: false)).map(\.property.label))
-			return parameters.filter { !labelsOfOtherFunction.contains($0.property.label) } + loopReentries.parameters(of: variant, takingNoValue: true)
+			return parameters.filter { !labelsOfOtherFunction.contains($0.property.label) } + zzKept + loopReentries.parameters(of: variant, takingNoValue: true)
 		}
 		if bindsHolesPayloads, holdsCycle {
 			// A world built two ways takes each variant's parameters as its function's (`twoWaysParameters(of:)`), so a value
@@ -3912,8 +4014,9 @@ struct NodeRecords: Sendable {
 			if let ownReentry = try ownReentryPlace(of: variant, takingNoValue: takingNoValue) {
 				children.append(.indented(ownReentry, by: indentation))
 			}
-			if loopReentries != nil, !takingNoValue, cycleVariantIndex[Int(variant)] != nil {
-				for parameter in edgeBindingParametersByVariant[Int(variant)].map(\.property) where parameter.label.hasSuffix("_route") {
+			let zzLabelsLeftOut = takingNoValue ? zzDroppedLabels[Int(variant)] ?? [] : []
+			if loopReentries != nil, !takingNoValue || zzDropped[Int(variant)] != nil, cycleVariantIndex[Int(variant)] != nil {
+				for parameter in edgeBindingParametersByVariant[Int(variant)].map(\.property) where parameter.label.hasSuffix("_route") && !zzLabelsLeftOut.contains(parameter.label) {
 					guard case let .attributed(.closure(_, _, _, _, made), _, _) = parameter.typeDescription else { continue }
 					let name = String(parameter.label.dropLast("_route".count))
 					var level = made
@@ -3939,8 +4042,8 @@ struct NodeRecords: Sendable {
 					children.append(.indented(.place(PlacePlan(code: .text("\(line)\n"), record: .alias(record))), by: indentation))
 				}
 			}
-			if !takingNoValue, !loopValueBindingsByVariant.isEmpty {
-				for (name, parameter) in loopValueBindingsByVariant[Int(variant)] {
+			if !takingNoValue || zzDropped[Int(variant)] != nil, !loopValueBindingsByVariant.isEmpty {
+				for (name, parameter) in loopValueBindingsByVariant[Int(variant)] where !zzLabelsLeftOut.contains(parameter.label) && !zzLabelsLeftOut.contains(parameter.label + "_route") {
 					children.append(.indented(Self.loopValueBindingPlace(name: name, parameter: parameter), by: indentation))
 				}
 			}
@@ -4683,6 +4786,7 @@ struct NodeRecords: Sendable {
 			loopOverridesBindings[Int(variant)] = loopOverridesBinding
 			typesDeclaredEscaping[Int(variant)] = escaping
 		}
+		var zzPlacesOnPath = [VariantID: [VariantID: PlaceOnPath]]()
 		let root = if let isPlacedPerPath {
 			try Self.placesOfHolesOnSeveralPaths(
 				isPlacedPerPath: isPlacedPerPath,
@@ -4694,6 +4798,7 @@ struct NodeRecords: Sendable {
 				heldInstanceProperties: heldInstanceProperties,
 				in: world,
 				makePlace: { variant, placesOnPath, sitePath, instancePropertiesAbove in
+					zzPlacesOnPath[variant] = placesOnPath
 					let made = try place(of: variant, body: body(of: variant, placesOnPath: placesOnPath), path: (sitePath, instancePropertiesAbove))
 					// A mock's place of a node on the path is made of its record, so the payloads bound before it go beside it. A
 					// hole's place is its site's code, which writes the payloads bound before it itself (`seamHolePlace`). A member of
@@ -4791,7 +4896,7 @@ struct NodeRecords: Sendable {
 		}
 		// The records of the loops' second functions, which take no builder value, after every variant's.
 		let secondFunctionRecords = try (loopReentries?.secondFunctions ?? []).map { variant in
-			guard case let .built(built)? = try place(of: variant, body: body(of: variant, takingNoValue: true)).record, capturedParameters(of: variant) == nil, sharedAcrossFamilies == nil else { ZZnote(4_581); throw NodeRecordRefusal.loopNotWrittenWithReentries }
+			guard case let .built(built)? = try place(of: variant, body: body(of: variant, takingNoValue: true, placesOnPath: zzPlacesOnPath[variant] ?? [:])).record, capturedParameters(of: variant) == nil, sharedAcrossFamilies == nil else { ZZnote(4_581); throw NodeRecordRefusal.loopNotWrittenWithReentries }
 			return try CycleVariantRecord(record: built, isInSendableFamily: ownSendableMark(of: variant), parameters: parametersOfFunction(of: variant, takingNoValue: true).map(\.property))
 		}
 		self.cycleVariants = try cycleVariantRecords() + secondFunctionRecords
