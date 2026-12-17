@@ -208,7 +208,6 @@ extension DependencyTreeGenerator {
 					)
 				},
 				internerSpace: internerSpace,
-				escapingTypeNames: { [seamRoots] in EscapingTypeNames(declaredBy: visible.instantiables, calling: Self.calls(of: seamRoots)) },
 			)
 			errors += computation.errors
 			for (seamType, seamRoot) in computation.seamRoots where !computation.failedSeams.contains(seamType) {
@@ -227,7 +226,7 @@ extension DependencyTreeGenerator {
 	/// whose file holds no code. Computed once per run, from the signatures of the foreign seams, `foreignSeamRoots`, and
 	/// over the proof of every type's access the public mock context reads too, `ownAccessProof`.
 	/// Beside them, the layout of each seam's own root its settled pass made (`OwnSeamRootLayoutInPass`).
-	private func computeSeamRoots(validationPassed: ValidationPassed, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], escapingTypeNamesOfSeamWorld: EscapingTypeNames, ownAccessProof: OwnAccessProof, ownRootLayout: OwnSeamRootLayoutInPass?) async throws -> (seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], passLayouts: [TypeDescription: SeamOwnRootPassLayout], baseFrozenScopeMap: FrozenScopeMap?) {
+	private func computeSeamRoots(validationPassed: ValidationPassed, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], ownAccessProof: OwnAccessProof, ownRootLayout: OwnSeamRootLayoutInPass?) async throws -> (seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], passLayouts: [TypeDescription: SeamOwnRootPassLayout], baseFrozenScopeMap: FrozenScopeMap?) {
 		var seamRoots = foreignSeamRoots
 		GenerationLayerObservation.record(.seamSignatures(ofModule: seams.currentModule.moduleName, inCallersView: false), inRunOf: seams.currentModule.moduleName)
 		let ownComputation = try await Self.seamSignatures(
@@ -241,7 +240,6 @@ extension DependencyTreeGenerator {
 			checkingModule: emittingModuleToCheck,
 			proof: { ownAccessProof.proof },
 			internerSpace: internerSpace,
-			escapingTypeNames: { escapingTypeNamesOfSeamWorld },
 			builtInlineSeamComment: { [seams] in Self.builtInlineSeamComment(for: $0, seams: seams) },
 			ownRootLayout: ownRootLayout,
 		)
@@ -278,7 +276,6 @@ extension DependencyTreeGenerator {
 					)
 				},
 				internerSpace: internerSpace,
-				escapingTypeNames: { EscapingTypeNames(declaredBy: callersVisibleInstantiables, calling: Self.calls(of: foreignSeamRoots)) },
 			)
 			for seamType in generatedSeamTypes.sorted() {
 				guard let seam = typeDescriptionToFulfillingInstantiableMap[seamType],
@@ -439,19 +436,6 @@ extension DependencyTreeGenerator {
 		Dependency.DeclarationLocation.precedesInSourceOrder(leftLocation, rightLocation)
 	}
 
-	/// What the calls of the seams of `seamRoots` hand the types above them (`EscapingTypeNames.Call`), by called seam.
-	private static func calls(of seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> [TypeDescription: EscapingTypeNames.Call] {
-		seamRoots.compactMapValues { seamRoot in
-			seamRoot.map { seamRoot in
-				EscapingTypeNames.Call(
-					receivedProperties: seamRoot.signature.parameters.filter(\.isPassThrough).map(\.property),
-					typesDeclaredEscaping: seamRoot.signature.typesDeclaredEscaping,
-					filledHoles: seamRoot.signature.holes,
-				)
-			}
-		}
-	}
-
 	/// The generators of the trees this module generates, in a world where every reach of a seam calls its generated
 	/// initializer: the roots of the dependency tree, then the seams this module generates, each with its signature; and
 	/// the roots another module declares, in type order.
@@ -477,8 +461,7 @@ extension DependencyTreeGenerator {
 		let ownRootLayout = readersOfEveryTree.isEmpty && !drawsTrees
 			? OwnSeamRootLayoutInPass(unreadTypeComment: unreadTypeComment)
 			: nil
-		let escapingTypeNamesOfSeamWorld = escapingTypeNames(calling: Self.calls(of: foreignSeamRoots))
-		let computedSeamRoots = try await computeSeamRoots(validationPassed: validationPassed, foreignSeamRoots: foreignSeamRoots, escapingTypeNamesOfSeamWorld: escapingTypeNamesOfSeamWorld, ownAccessProof: ownAccessProof, ownRootLayout: ownRootLayout)
+		let computedSeamRoots = try await computeSeamRoots(validationPassed: validationPassed, foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof, ownRootLayout: ownRootLayout)
 		var (seamRoots, passLayouts) = (computedSeamRoots.seamRoots, computedSeamRoots.passLayouts)
 		// The generated code ends each construction with the comment the validated scopes would carry, the call of a
 		// seam's tier included, whose construction the leaf's initializer at the tier's level describes.
@@ -532,7 +515,7 @@ extension DependencyTreeGenerator {
 					seamWorldFrozenScopeMap = ownBaseFrozenScopeMap.overlaying(passScopeMap: seamScopeMap, rootScopes: rootScopes, fulfillingKey: fulfillingKey)
 					Self.observeOverlay(seamWorldFrozenScopeMap, of: seamScopeMap, rootScopes: rootScopes, fulfillingKey: fulfillingKey, instantiables: typeDescriptionToFulfillingInstantiableMap, internerSpace: internerSpace)
 				} else {
-					seamWorldFrozenScopeMap = FrozenScopeMap(freezing: seamScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: escapingTypeNamesOfSeamWorld)
+					seamWorldFrozenScopeMap = FrozenScopeMap(freezing: seamScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: EscapingTypeNames(of: Set(seamScopeMap.values)))
 				}
 				let made = SeamWorld(validationPassed: validationPassed, frozenScopeMap: seamWorldFrozenScopeMap)
 				madeSeamWorld = made
@@ -864,7 +847,6 @@ extension DependencyTreeGenerator {
 		checkingModule: EmittingModule?,
 		proof makeProof: () -> TypeAccessProof,
 		internerSpace: ConstructionInternerSpace,
-		escapingTypeNames makeEscapingTypeNames: () -> EscapingTypeNames,
 		builtInlineSeamComment: @escaping @Sendable (Instantiable) -> String? = { _ in nil },
 		ownRootLayout: OwnSeamRootLayoutInPass? = nil,
 		isolation _: isolated (any Actor)? = #isolation,
@@ -879,20 +861,36 @@ extension DependencyTreeGenerator {
 		// The declarations of this map are given the interner before any of its scopes is frozen, as the generator's own
 		// are: a seam module's view, or the callers', can hold declarations the generator's map does not.
 		internerSpace.internDeclarations(of: declarationsInInterningOrder(of: instantiables))
-		let escapingTypeNames = makeEscapingTypeNames()
 		// The base of every pass's table: the seam world of every declaration, in which every seam is built and none is
 		// called. A record of a type that is no seam depends on the declarations alone, so every pass reads it from here; a
 		// pass overlays the records of the seams it calls (`FrozenScopeMap.overlaying`).
-		let baseScopeMap = Self.createSeamScopeMapping(
-			in: instantiables,
-			reachableTypeDescriptions: Set(instantiables.keys),
-			seamRoots: [:],
-			ownSeamTypes: ownSeamTypes,
-			callerModule: callerModule,
-			seams: seams,
-			checkingModule: checkingModule,
-			builtInlineSeamComment: builtInlineSeamComment,
+		func scopeMap(callingSeamsOf seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> [TypeDescription: Scope] {
+			Self.createSeamScopeMapping(
+				in: instantiables,
+				reachableTypeDescriptions: Set(instantiables.keys),
+				seamRoots: seamRoots,
+				ownSeamTypes: ownSeamTypes,
+				callerModule: callerModule,
+				seams: seams,
+				checkingModule: checkingModule,
+				builtInlineSeamComment: builtInlineSeamComment,
+			)
+		}
+		let baseScopeMap = scopeMap(callingSeamsOf: [:])
+		// No scope of the base calls a seam, but the trees the passes make call those of other modules, whose declarations this
+		// module may not read beneath the seam. So where it sees such a seam, the names are those of the scopes that call each
+		// with its signature, which no pass changes; where nothing declares a name, no such scope is made.
+		let baseScopes = Set(baseScopeMap.values)
+		let calledSeamRoots = baseScopes.reduce(into: [TypeDescription: ScopeGenerator.SeamRoot?]()) { calledSeamRoots, scope in
+			if let seamRoot = fixedSignatures[scope.instantiable.concreteInstantiable] {
+				calledSeamRoots[scope.instantiable.concreteInstantiable] = seamRoot
+			}
+		}
+		let callsDecideNames = !calledSeamRoots.isEmpty && (
+			calledSeamRoots.values.contains { $0?.signature.typesDeclaredEscaping.isEmpty == false }
+				|| baseScopes.contains { !$0.instantiable.typesDeclaredEscapingByItsDeclaration.isEmpty }
 		)
+		let escapingTypeNames = EscapingTypeNames(of: callsDecideNames ? Set(scopeMap(callingSeamsOf: calledSeamRoots).values) : baseScopes)
 		let baseFrozenScopeMap = FrozenScopeMap(freezing: baseScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: escapingTypeNames)
 		func initialSeamRoot(of seam: Instantiable) -> ScopeGenerator.SeamRoot {
 			let parameters = Self.ownParameters(of: seam, proof: proof)

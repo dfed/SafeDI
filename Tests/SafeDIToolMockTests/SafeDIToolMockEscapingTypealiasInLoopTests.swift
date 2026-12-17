@@ -4868,6 +4868,2700 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		"""], "Unexpected output \(output.modules["App"]?.generatedFiles["App.swift"] ?? "")")
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_declaresParametersEscaping_whenFakeOfTypePropertyNamesTakesTypealiasOfClosure(isReversed: Bool) async throws {
+		// `LocalService`, the type each card names, takes no closure, and `FakeService`, which fulfills `LocalService` and nothing else,
+		// takes one: a mock builds the fake for a value, an erased value, an erased builder and a lazy value alike.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [Self.oneFile(declaring: [
+					"""
+					@Instantiable
+					public final class Feed: Instantiable, @unchecked Sendable {
+					    public init(onRefresh: @escaping Refresh, row: Row) {
+					        self.onRefresh = onRefresh
+					        self.row = row
+					    }
+
+					    @Forwarded public let onRefresh: Refresh
+					    @Instantiated public let row: Row
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Row: Instantiable, @unchecked Sendable {
+					    public init(valueCardBuilder: Instantiator<ValueCard>, erasedCardBuilder: Instantiator<ErasedCard>, builderCardBuilder: Instantiator<BuilderCard>, lazyCardBuilder: Instantiator<LazyCard>) {
+					        self.valueCardBuilder = valueCardBuilder
+					        self.erasedCardBuilder = erasedCardBuilder
+					        self.builderCardBuilder = builderCardBuilder
+					        self.lazyCardBuilder = lazyCardBuilder
+					    }
+
+					    @Instantiated public let valueCardBuilder: Instantiator<ValueCard>
+					    @Instantiated public let erasedCardBuilder: Instantiator<ErasedCard>
+					    @Instantiated public let builderCardBuilder: Instantiator<BuilderCard>
+					    @Instantiated public let lazyCardBuilder: Instantiator<LazyCard>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class ValueCard: Instantiable, @unchecked Sendable {
+					    public init(service: any Service) {
+					        self.service = service
+					    }
+
+					    @Instantiated(fulfilledByType: "LocalService") public let service: any Service
+					}
+					""",
+					"""
+					@Instantiable
+					public final class ErasedCard: Instantiable, @unchecked Sendable {
+					    public init(service: AnyService) {
+					        self.service = service
+					    }
+
+					    @Instantiated(fulfilledByType: "LocalService", erasedToConcreteExistential: true) public let service: AnyService
+					}
+					""",
+					"""
+					@Instantiable
+					public final class BuilderCard: Instantiable, @unchecked Sendable {
+					    public init(serviceBuilder: ErasedInstantiator<(), AnyService>) {
+					        self.serviceBuilder = serviceBuilder
+					    }
+
+					    @Instantiated(fulfilledByType: "LocalService", erasedToConcreteExistential: true) public let serviceBuilder: ErasedInstantiator<(), AnyService>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class LazyCard: Instantiable, @unchecked Sendable {
+					    public init(service: LazilyInstantiated<any Service>) {
+					        self.service = service
+					    }
+
+					    @Instantiated(fulfilledByType: "LocalService") public let service: LazilyInstantiated<any Service>
+					}
+					""",
+					"""
+					@Instantiable
+					public class LocalService: Instantiable, Service, @unchecked Sendable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public final class Home: Instantiable, @unchecked Sendable {
+					    public init(feedBuilder: Instantiator<Feed>) {
+					        self.feedBuilder = feedBuilder
+					    }
+
+					    @Instantiated public let feedBuilder: Instantiator<Feed>
+					}
+					""",
+					"""
+					@Instantiable(generateMock: .public)
+					public final class Library: Instantiable, @unchecked Sendable {
+					    public init(feedBuilder: Instantiator<Feed>) {
+					        self.feedBuilder = feedBuilder
+					    }
+
+					    @Instantiated public let feedBuilder: Instantiator<Feed>
+					}
+					""",
+					"""
+					@Instantiable(fulfillingAdditionalTypes: [LocalService.self], mockOnly: true)
+					public final class FakeService: LocalService, @unchecked Sendable {
+					    public static func mock(onRefresh: @escaping Refresh) -> FakeService { FakeService(onRefresh: onRefresh) }
+					    private init(onRefresh: @escaping Refresh) {
+					        self.onRefresh = onRefresh
+					        super.init()
+					    }
+
+					    @Received public let onRefresh: Refresh
+					}
+					""",
+				], isReversed: isReversed, after: """
+				public typealias Refresh = () -> Void
+				public protocol Service: Sendable {}
+				public struct AnyService: Service {
+				    public init(_ service: some Service) {
+				        self.service = service
+				    }
+
+				    private let service: any Service
+				}
+				""")]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Home {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            feedBuilder: Feed.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                feedBuilder: feedBuilder
+		            )
+		        }
+
+		        var feedBuilder: Feed.SafeDIMockConfiguration { __safeDI_storage.feedBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                feedBuilder: Feed.SafeDIMockConfiguration
+		            ) {
+		                self.feedBuilder = feedBuilder
+		            }
+
+		            let feedBuilder: Feed.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Home {
+		        func __safeDI_row(onRefresh: @escaping Refresh, safeDIOverrides: Row.SafeDIMockConfiguration) -> Row {
+		            let valueCardBuilder = Instantiator<ValueCard> {
+		                __safeDI_valueCardBuilder(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.valueCardBuilder)
+		            }
+		            let erasedCardBuilder = Instantiator<ErasedCard> {
+		                __safeDI_erasedCardBuilder(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.erasedCardBuilder)
+		            }
+		            let builderCardBuilder = Instantiator<BuilderCard> {
+		                __safeDI_builderCardBuilder(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.builderCardBuilder)
+		            }
+		            let lazyCardBuilder = Instantiator<LazyCard> {
+		                __safeDI_lazyCardBuilder(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.lazyCardBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(valueCardBuilder, erasedCardBuilder, builderCardBuilder, lazyCardBuilder) } else { Row(valueCardBuilder: valueCardBuilder, erasedCardBuilder: erasedCardBuilder, builderCardBuilder: builderCardBuilder, lazyCardBuilder: lazyCardBuilder) }
+		        }
+		        func __safeDI_valueCardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: ValueCard.SafeDIMockConfiguration) -> ValueCard {
+		            let service: any Service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service) } else { ValueCard(service: service) }
+		        }
+		        func __safeDI_erasedCardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: ErasedCard.SafeDIMockConfiguration) -> ErasedCard {
+		            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service) } else { ErasedCard(service: service) }
+		        }
+		        func __safeDI_builderCardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: BuilderCard.SafeDIMockConfiguration) -> BuilderCard {
+		            let serviceBuilder = ErasedInstantiator<(), AnyService> {
+		                __safeDI_serviceBuilder(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.serviceBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(serviceBuilder) } else { BuilderCard(serviceBuilder: serviceBuilder) }
+		        }
+		        func __safeDI_serviceBuilder(onRefresh: @escaping Refresh, safeDIOverrides: ((@escaping Refresh) -> AnyService)?) -> AnyService {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
+		        }
+		        func __safeDI_lazyCardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: LazyCard.SafeDIMockConfiguration) -> LazyCard {
+		            let service = LazilyInstantiated<any Service> {
+		                __safeDI_service(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.service)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service) } else { LazyCard(service: service) }
+		        }
+		        func __safeDI_service(onRefresh: @escaping Refresh, safeDIOverrides: ((@escaping Refresh) -> any Service)?) -> any Service {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
+		        }
+		        func __safeDI_feedBuilder(onRefresh: @escaping Refresh, safeDIOverrides: Feed.SafeDIMockConfiguration) -> Feed {
+		            let row: Row = __safeDI_row(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.row)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(onRefresh, row) } else { Feed(onRefresh: onRefresh, row: row) }
+		        }
+		        let feedBuilder = Instantiator<Feed> {
+		            __safeDI_feedBuilder(onRefresh: $0, safeDIOverrides: safeDIOverrides.feedBuilder)
+		        }
+		        return Home(feedBuilder: feedBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Library {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            feedBuilder: __safeDI_Feature_Feed_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                feedBuilder: feedBuilder
+		            )
+		        }
+
+		        public var feedBuilder: __safeDI_Feature_Feed_MockConfiguration { __safeDI_storage.feedBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                feedBuilder: __safeDI_Feature_Feed_MockConfiguration
+		            ) {
+		                self.feedBuilder = feedBuilder
+		            }
+
+		            let feedBuilder: __safeDI_Feature_Feed_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Library {
+		        Library.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Library {
+		        func __safeDI_row(onRefresh: @escaping Refresh, safeDIOverrides: __safeDI_Feature_Row_MockConfiguration) -> Row {
+		            let valueCardBuilder = Instantiator<ValueCard> {
+		                __safeDI_valueCardBuilder(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.valueCardBuilder)
+		            }
+		            let erasedCardBuilder = Instantiator<ErasedCard> {
+		                __safeDI_erasedCardBuilder(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.erasedCardBuilder)
+		            }
+		            let builderCardBuilder = Instantiator<BuilderCard> {
+		                __safeDI_builderCardBuilder(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.builderCardBuilder)
+		            }
+		            let lazyCardBuilder = Instantiator<LazyCard> {
+		                __safeDI_lazyCardBuilder(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.lazyCardBuilder)
+		            }
+		            return Row.__safeDI_init(valueCardBuilder: valueCardBuilder, erasedCardBuilder: erasedCardBuilder, builderCardBuilder: builderCardBuilder, lazyCardBuilder: lazyCardBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        func __safeDI_valueCardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: __safeDI_Feature_ValueCard_MockConfiguration) -> ValueCard {
+		            let service: any Service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
+		            return ValueCard.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        func __safeDI_erasedCardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: __safeDI_Feature_ErasedCard_MockConfiguration) -> ErasedCard {
+		            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
+		            return ErasedCard.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        func __safeDI_builderCardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: __safeDI_Feature_BuilderCard_MockConfiguration) -> BuilderCard {
+		            let serviceBuilder = ErasedInstantiator<(), AnyService> {
+		                __safeDI_serviceBuilder(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.serviceBuilder)
+		            }
+		            return BuilderCard.__safeDI_init(serviceBuilder: serviceBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        func __safeDI_serviceBuilder(onRefresh: @escaping Refresh, safeDIOverrides: ((@escaping Refresh) -> AnyService)?) -> AnyService {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
+		        }
+		        func __safeDI_lazyCardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: __safeDI_Feature_LazyCard_MockConfiguration) -> LazyCard {
+		            let service = LazilyInstantiated<any Service> {
+		                __safeDI_service(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.service)
+		            }
+		            return LazyCard.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        func __safeDI_service(onRefresh: @escaping Refresh, safeDIOverrides: ((@escaping Refresh) -> any Service)?) -> any Service {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
+		        }
+		        func __safeDI_feedBuilder(onRefresh: @escaping Refresh, safeDIOverrides: __safeDI_Feature_Feed_MockConfiguration) -> Feed {
+		            let row: Row = __safeDI_row(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.row)
+		            return Feed.__safeDI_init(onRefresh: onRefresh, row: row, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let feedBuilder = Instantiator<Feed> {
+		            __safeDI_feedBuilder(onRefresh: $0, safeDIOverrides: safeDIOverrides.feedBuilder)
+		        }
+		        return Library(feedBuilder: feedBuilder)
+		    }
+		}
+
+		extension Library {
+		    public enum __safeDI_Library_mock_51799E6AA5E7B634 {}
+		}
+		#endif
+
+		#if DEBUG
+		extension ValueCard {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            service: ((@escaping Refresh) -> any Service)? = nil,
+		            _ safeDIBuilder: ((any Service) -> ValueCard)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                service: service,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var service: ((@escaping Refresh) -> any Service)? { __safeDI_storage.service }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((any Service) -> ValueCard)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                service: ((@escaping Refresh) -> any Service)?,
+		                safeDIBuilder: ((any Service) -> ValueCard)?
+		            ) {
+		                self.service = service
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let service: ((@escaping Refresh) -> any Service)?
+		            let safeDIBuilder: ((any Service) -> ValueCard)?
+		        }
+		    }
+		}
+
+		extension ErasedCard {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            service: ((@escaping Refresh) -> AnyService)? = nil,
+		            _ safeDIBuilder: ((AnyService) -> ErasedCard)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                service: service,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var service: ((@escaping Refresh) -> AnyService)? { __safeDI_storage.service }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((AnyService) -> ErasedCard)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                service: ((@escaping Refresh) -> AnyService)?,
+		                safeDIBuilder: ((AnyService) -> ErasedCard)?
+		            ) {
+		                self.service = service
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let service: ((@escaping Refresh) -> AnyService)?
+		            let safeDIBuilder: ((AnyService) -> ErasedCard)?
+		        }
+		    }
+		}
+
+		extension BuilderCard {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            serviceBuilder: ((@escaping Refresh) -> AnyService)? = nil,
+		            _ safeDIBuilder: ((ErasedInstantiator<(), AnyService>) -> BuilderCard)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                serviceBuilder: serviceBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var serviceBuilder: ((@escaping Refresh) -> AnyService)? { __safeDI_storage.serviceBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((ErasedInstantiator<(), AnyService>) -> BuilderCard)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                serviceBuilder: ((@escaping Refresh) -> AnyService)?,
+		                safeDIBuilder: ((ErasedInstantiator<(), AnyService>) -> BuilderCard)?
+		            ) {
+		                self.serviceBuilder = serviceBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let serviceBuilder: ((@escaping Refresh) -> AnyService)?
+		            let safeDIBuilder: ((ErasedInstantiator<(), AnyService>) -> BuilderCard)?
+		        }
+		    }
+		}
+
+		extension LazyCard {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            service: ((@escaping Refresh) -> any Service)? = nil,
+		            _ safeDIBuilder: ((LazilyInstantiated<any Service>) -> LazyCard)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                service: service,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var service: ((@escaping Refresh) -> any Service)? { __safeDI_storage.service }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((LazilyInstantiated<any Service>) -> LazyCard)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                service: ((@escaping Refresh) -> any Service)?,
+		                safeDIBuilder: ((LazilyInstantiated<any Service>) -> LazyCard)?
+		            ) {
+		                self.service = service
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let service: ((@escaping Refresh) -> any Service)?
+		            let safeDIBuilder: ((LazilyInstantiated<any Service>) -> LazyCard)?
+		        }
+		    }
+		}
+
+		extension Row {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            valueCardBuilder: ValueCard.SafeDIMockConfiguration = .init(),
+		            erasedCardBuilder: ErasedCard.SafeDIMockConfiguration = .init(),
+		            builderCardBuilder: BuilderCard.SafeDIMockConfiguration = .init(),
+		            lazyCardBuilder: LazyCard.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Instantiator<ValueCard>, Instantiator<ErasedCard>, Instantiator<BuilderCard>, Instantiator<LazyCard>) -> Row)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                valueCardBuilder: valueCardBuilder,
+		                erasedCardBuilder: erasedCardBuilder,
+		                builderCardBuilder: builderCardBuilder,
+		                lazyCardBuilder: lazyCardBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var valueCardBuilder: ValueCard.SafeDIMockConfiguration { __safeDI_storage.valueCardBuilder }
+		        var erasedCardBuilder: ErasedCard.SafeDIMockConfiguration { __safeDI_storage.erasedCardBuilder }
+		        var builderCardBuilder: BuilderCard.SafeDIMockConfiguration { __safeDI_storage.builderCardBuilder }
+		        var lazyCardBuilder: LazyCard.SafeDIMockConfiguration { __safeDI_storage.lazyCardBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Instantiator<ValueCard>, Instantiator<ErasedCard>, Instantiator<BuilderCard>, Instantiator<LazyCard>) -> Row)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                valueCardBuilder: ValueCard.SafeDIMockConfiguration,
+		                erasedCardBuilder: ErasedCard.SafeDIMockConfiguration,
+		                builderCardBuilder: BuilderCard.SafeDIMockConfiguration,
+		                lazyCardBuilder: LazyCard.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Instantiator<ValueCard>, Instantiator<ErasedCard>, Instantiator<BuilderCard>, Instantiator<LazyCard>) -> Row)?
+		            ) {
+		                self.valueCardBuilder = valueCardBuilder
+		                self.erasedCardBuilder = erasedCardBuilder
+		                self.builderCardBuilder = builderCardBuilder
+		                self.lazyCardBuilder = lazyCardBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let valueCardBuilder: ValueCard.SafeDIMockConfiguration
+		            let erasedCardBuilder: ErasedCard.SafeDIMockConfiguration
+		            let builderCardBuilder: BuilderCard.SafeDIMockConfiguration
+		            let lazyCardBuilder: LazyCard.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Instantiator<ValueCard>, Instantiator<ErasedCard>, Instantiator<BuilderCard>, Instantiator<LazyCard>) -> Row)?
+		        }
+		    }
+		}
+
+		extension Feed {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            row: Row.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((@escaping Refresh, Row) -> Feed)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                row: row,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var row: Row.SafeDIMockConfiguration { __safeDI_storage.row }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((@escaping Refresh, Row) -> Feed)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                row: Row.SafeDIMockConfiguration,
+		                safeDIBuilder: ((@escaping Refresh, Row) -> Feed)?
+		            ) {
+		                self.row = row
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let row: Row.SafeDIMockConfiguration
+		            let safeDIBuilder: ((@escaping Refresh, Row) -> Feed)?
+		        }
+		    }
+		}
+
+		/// Configuration for how `ValueCard` is constructed within the public mock trees of module `Feature`.
+		nonisolated public struct __safeDI_Feature_ValueCard_MockConfiguration {
+		    public init(
+		        service: ((@escaping Refresh) -> any Service)? = nil,
+		        _ safeDIBuilder: ((any Service) -> ValueCard)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            service: service,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var service: ((@escaping Refresh) -> any Service)? { __safeDI_storage.service }
+		    /// Overrides how `ValueCard` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((any Service) -> ValueCard)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            service: ((@escaping Refresh) -> any Service)?,
+		            safeDIBuilder: ((any Service) -> ValueCard)?
+		        ) {
+		            self.service = service
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let service: ((@escaping Refresh) -> any Service)?
+		        let safeDIBuilder: ((any Service) -> ValueCard)?
+		    }
+		}
+
+		extension ValueCard {
+		    static func __safeDI_init(service: any Service, safeDIBuilder: ((any Service) -> ValueCard)?) -> ValueCard {
+		        if let safeDIBuilder { safeDIBuilder(service) } else { ValueCard(service: service) }
+		    }
+		}
+
+		/// Configuration for how `ErasedCard` is constructed within the public mock trees of module `Feature`.
+		nonisolated public struct __safeDI_Feature_ErasedCard_MockConfiguration {
+		    public init(
+		        service: ((@escaping Refresh) -> AnyService)? = nil,
+		        _ safeDIBuilder: ((AnyService) -> ErasedCard)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            service: service,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var service: ((@escaping Refresh) -> AnyService)? { __safeDI_storage.service }
+		    /// Overrides how `ErasedCard` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((AnyService) -> ErasedCard)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            service: ((@escaping Refresh) -> AnyService)?,
+		            safeDIBuilder: ((AnyService) -> ErasedCard)?
+		        ) {
+		            self.service = service
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let service: ((@escaping Refresh) -> AnyService)?
+		        let safeDIBuilder: ((AnyService) -> ErasedCard)?
+		    }
+		}
+
+		extension ErasedCard {
+		    static func __safeDI_init(service: AnyService, safeDIBuilder: ((AnyService) -> ErasedCard)?) -> ErasedCard {
+		        if let safeDIBuilder { safeDIBuilder(service) } else { ErasedCard(service: service) }
+		    }
+		}
+
+		/// Configuration for how `BuilderCard` is constructed within the public mock trees of module `Feature`.
+		nonisolated public struct __safeDI_Feature_BuilderCard_MockConfiguration {
+		    public init(
+		        serviceBuilder: ((@escaping Refresh) -> AnyService)? = nil,
+		        _ safeDIBuilder: ((ErasedInstantiator<(), AnyService>) -> BuilderCard)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            serviceBuilder: serviceBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var serviceBuilder: ((@escaping Refresh) -> AnyService)? { __safeDI_storage.serviceBuilder }
+		    /// Overrides how `BuilderCard` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((ErasedInstantiator<(), AnyService>) -> BuilderCard)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            serviceBuilder: ((@escaping Refresh) -> AnyService)?,
+		            safeDIBuilder: ((ErasedInstantiator<(), AnyService>) -> BuilderCard)?
+		        ) {
+		            self.serviceBuilder = serviceBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let serviceBuilder: ((@escaping Refresh) -> AnyService)?
+		        let safeDIBuilder: ((ErasedInstantiator<(), AnyService>) -> BuilderCard)?
+		    }
+		}
+
+		extension BuilderCard {
+		    static func __safeDI_init(serviceBuilder: ErasedInstantiator<(), AnyService>, safeDIBuilder: ((ErasedInstantiator<(), AnyService>) -> BuilderCard)?) -> BuilderCard {
+		        if let safeDIBuilder { safeDIBuilder(serviceBuilder) } else { BuilderCard(serviceBuilder: serviceBuilder) }
+		    }
+		}
+
+		/// Configuration for how `LazyCard` is constructed within the public mock trees of module `Feature`.
+		nonisolated public struct __safeDI_Feature_LazyCard_MockConfiguration {
+		    public init(
+		        service: ((@escaping Refresh) -> any Service)? = nil,
+		        _ safeDIBuilder: ((LazilyInstantiated<any Service>) -> LazyCard)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            service: service,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var service: ((@escaping Refresh) -> any Service)? { __safeDI_storage.service }
+		    /// Overrides how `LazyCard` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((LazilyInstantiated<any Service>) -> LazyCard)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            service: ((@escaping Refresh) -> any Service)?,
+		            safeDIBuilder: ((LazilyInstantiated<any Service>) -> LazyCard)?
+		        ) {
+		            self.service = service
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let service: ((@escaping Refresh) -> any Service)?
+		        let safeDIBuilder: ((LazilyInstantiated<any Service>) -> LazyCard)?
+		    }
+		}
+
+		extension LazyCard {
+		    static func __safeDI_init(service: LazilyInstantiated<any Service>, safeDIBuilder: ((LazilyInstantiated<any Service>) -> LazyCard)?) -> LazyCard {
+		        if let safeDIBuilder { safeDIBuilder(service) } else { LazyCard(service: service) }
+		    }
+		}
+
+		/// Configuration for how `Row` is constructed within the public mock trees of module `Feature`.
+		nonisolated public struct __safeDI_Feature_Row_MockConfiguration {
+		    public init(
+		        valueCardBuilder: __safeDI_Feature_ValueCard_MockConfiguration = .init(),
+		        erasedCardBuilder: __safeDI_Feature_ErasedCard_MockConfiguration = .init(),
+		        builderCardBuilder: __safeDI_Feature_BuilderCard_MockConfiguration = .init(),
+		        lazyCardBuilder: __safeDI_Feature_LazyCard_MockConfiguration = .init(),
+		        _ safeDIBuilder: ((Instantiator<ValueCard>, Instantiator<ErasedCard>, Instantiator<BuilderCard>, Instantiator<LazyCard>) -> Row)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            valueCardBuilder: valueCardBuilder,
+		            erasedCardBuilder: erasedCardBuilder,
+		            builderCardBuilder: builderCardBuilder,
+		            lazyCardBuilder: lazyCardBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var valueCardBuilder: __safeDI_Feature_ValueCard_MockConfiguration { __safeDI_storage.valueCardBuilder }
+		    public var erasedCardBuilder: __safeDI_Feature_ErasedCard_MockConfiguration { __safeDI_storage.erasedCardBuilder }
+		    public var builderCardBuilder: __safeDI_Feature_BuilderCard_MockConfiguration { __safeDI_storage.builderCardBuilder }
+		    public var lazyCardBuilder: __safeDI_Feature_LazyCard_MockConfiguration { __safeDI_storage.lazyCardBuilder }
+		    /// Overrides how `Row` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((Instantiator<ValueCard>, Instantiator<ErasedCard>, Instantiator<BuilderCard>, Instantiator<LazyCard>) -> Row)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            valueCardBuilder: __safeDI_Feature_ValueCard_MockConfiguration,
+		            erasedCardBuilder: __safeDI_Feature_ErasedCard_MockConfiguration,
+		            builderCardBuilder: __safeDI_Feature_BuilderCard_MockConfiguration,
+		            lazyCardBuilder: __safeDI_Feature_LazyCard_MockConfiguration,
+		            safeDIBuilder: ((Instantiator<ValueCard>, Instantiator<ErasedCard>, Instantiator<BuilderCard>, Instantiator<LazyCard>) -> Row)?
+		        ) {
+		            self.valueCardBuilder = valueCardBuilder
+		            self.erasedCardBuilder = erasedCardBuilder
+		            self.builderCardBuilder = builderCardBuilder
+		            self.lazyCardBuilder = lazyCardBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let valueCardBuilder: __safeDI_Feature_ValueCard_MockConfiguration
+		        let erasedCardBuilder: __safeDI_Feature_ErasedCard_MockConfiguration
+		        let builderCardBuilder: __safeDI_Feature_BuilderCard_MockConfiguration
+		        let lazyCardBuilder: __safeDI_Feature_LazyCard_MockConfiguration
+		        let safeDIBuilder: ((Instantiator<ValueCard>, Instantiator<ErasedCard>, Instantiator<BuilderCard>, Instantiator<LazyCard>) -> Row)?
+		    }
+		}
+
+		extension Row {
+		    static func __safeDI_init(valueCardBuilder: Instantiator<ValueCard>, erasedCardBuilder: Instantiator<ErasedCard>, builderCardBuilder: Instantiator<BuilderCard>, lazyCardBuilder: Instantiator<LazyCard>, safeDIBuilder: ((Instantiator<ValueCard>, Instantiator<ErasedCard>, Instantiator<BuilderCard>, Instantiator<LazyCard>) -> Row)?) -> Row {
+		        if let safeDIBuilder { safeDIBuilder(valueCardBuilder, erasedCardBuilder, builderCardBuilder, lazyCardBuilder) } else { Row(valueCardBuilder: valueCardBuilder, erasedCardBuilder: erasedCardBuilder, builderCardBuilder: builderCardBuilder, lazyCardBuilder: lazyCardBuilder) }
+		    }
+		}
+
+		/// Configuration for how `Feed` is constructed within the public mock trees of module `Feature`.
+		nonisolated public struct __safeDI_Feature_Feed_MockConfiguration {
+		    public init(
+		        row: __safeDI_Feature_Row_MockConfiguration = .init(),
+		        _ safeDIBuilder: ((@escaping Refresh, Row) -> Feed)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            row: row,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var row: __safeDI_Feature_Row_MockConfiguration { __safeDI_storage.row }
+		    /// Overrides how `Feed` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((@escaping Refresh, Row) -> Feed)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            row: __safeDI_Feature_Row_MockConfiguration,
+		            safeDIBuilder: ((@escaping Refresh, Row) -> Feed)?
+		        ) {
+		            self.row = row
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let row: __safeDI_Feature_Row_MockConfiguration
+		        let safeDIBuilder: ((@escaping Refresh, Row) -> Feed)?
+		    }
+		}
+
+		extension Feed {
+		    static func __safeDI_init(onRefresh: @escaping Refresh, row: Row, safeDIBuilder: ((@escaping Refresh, Row) -> Feed)?) -> Feed {
+		        if let safeDIBuilder { safeDIBuilder(onRefresh, row) } else { Feed(onRefresh: onRefresh, row: row) }
+		    }
+		}
+		#endif
+
+		"""], "Unexpected output \(output.modules["Feature"]?.generatedFiles["Feature.swift"] ?? "")")
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_declaresParametersEscaping_whenFakeOfTypePropertyNamesTakesTypealiasOfSendableClosure(isReversed: Bool) async throws {
+		// `LocalService`, the type each card names, takes no closure, and `FakeService`, which fulfills `LocalService` and nothing else,
+		// takes one: a mock builds the fake for a value, an erased value, an erased builder and a lazy value alike.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [Self.oneFile(declaring: [
+					"""
+					@Instantiable
+					public final class Feed: Instantiable, @unchecked Sendable {
+					    public init(onRefresh: @escaping Refresh, row: Row) {
+					        self.onRefresh = onRefresh
+					        self.row = row
+					    }
+
+					    @Forwarded public let onRefresh: Refresh
+					    @Instantiated public let row: Row
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Row: Instantiable, @unchecked Sendable {
+					    public init(valueCardBuilder: SendableInstantiator<ValueCard>, erasedCardBuilder: SendableInstantiator<ErasedCard>, builderCardBuilder: SendableInstantiator<BuilderCard>, lazyCardBuilder: SendableInstantiator<LazyCard>) {
+					        self.valueCardBuilder = valueCardBuilder
+					        self.erasedCardBuilder = erasedCardBuilder
+					        self.builderCardBuilder = builderCardBuilder
+					        self.lazyCardBuilder = lazyCardBuilder
+					    }
+
+					    @Instantiated public let valueCardBuilder: SendableInstantiator<ValueCard>
+					    @Instantiated public let erasedCardBuilder: SendableInstantiator<ErasedCard>
+					    @Instantiated public let builderCardBuilder: SendableInstantiator<BuilderCard>
+					    @Instantiated public let lazyCardBuilder: SendableInstantiator<LazyCard>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class ValueCard: Instantiable, @unchecked Sendable {
+					    public init(service: any Service) {
+					        self.service = service
+					    }
+
+					    @Instantiated(fulfilledByType: "LocalService") public let service: any Service
+					}
+					""",
+					"""
+					@Instantiable
+					public final class ErasedCard: Instantiable, @unchecked Sendable {
+					    public init(service: AnyService) {
+					        self.service = service
+					    }
+
+					    @Instantiated(fulfilledByType: "LocalService", erasedToConcreteExistential: true) public let service: AnyService
+					}
+					""",
+					"""
+					@Instantiable
+					public final class BuilderCard: Instantiable, @unchecked Sendable {
+					    public init(serviceBuilder: SendableErasedInstantiator<(), AnyService>) {
+					        self.serviceBuilder = serviceBuilder
+					    }
+
+					    @Instantiated(fulfilledByType: "LocalService", erasedToConcreteExistential: true) public let serviceBuilder: SendableErasedInstantiator<(), AnyService>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class LazyCard: Instantiable, @unchecked Sendable {
+					    public init(service: LazilyInstantiated<any Service>) {
+					        self.service = service
+					    }
+
+					    @Instantiated(fulfilledByType: "LocalService") public let service: LazilyInstantiated<any Service>
+					}
+					""",
+					"""
+					@Instantiable
+					public class LocalService: Instantiable, Service, @unchecked Sendable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public final class Home: Instantiable, @unchecked Sendable {
+					    public init(feedBuilder: SendableInstantiator<Feed>) {
+					        self.feedBuilder = feedBuilder
+					    }
+
+					    @Instantiated public let feedBuilder: SendableInstantiator<Feed>
+					}
+					""",
+					"""
+					@Instantiable(generateMock: .public)
+					public final class Library: Instantiable, @unchecked Sendable {
+					    public init(feedBuilder: SendableInstantiator<Feed>) {
+					        self.feedBuilder = feedBuilder
+					    }
+
+					    @Instantiated public let feedBuilder: SendableInstantiator<Feed>
+					}
+					""",
+					"""
+					@Instantiable(fulfillingAdditionalTypes: [LocalService.self], mockOnly: true)
+					public final class FakeService: LocalService, @unchecked Sendable {
+					    public static func mock(onRefresh: @escaping Refresh) -> FakeService { FakeService(onRefresh: onRefresh) }
+					    private init(onRefresh: @escaping Refresh) {
+					        self.onRefresh = onRefresh
+					        super.init()
+					    }
+
+					    @Received public let onRefresh: Refresh
+					}
+					""",
+				], isReversed: isReversed, after: """
+				public typealias Refresh = @Sendable () -> Void
+				public protocol Service: Sendable {}
+				public struct AnyService: Service {
+				    public init(_ service: some Service) {
+				        self.service = service
+				    }
+
+				    private let service: any Service
+				}
+				""")]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Home {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            feedBuilder: Feed.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                feedBuilder: feedBuilder
+		            )
+		        }
+
+		        var feedBuilder: Feed.SafeDIMockConfiguration { __safeDI_storage.feedBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                feedBuilder: Feed.SafeDIMockConfiguration
+		            ) {
+		                self.feedBuilder = feedBuilder
+		            }
+
+		            let feedBuilder: Feed.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Home {
+		        let __safeDI_feedBuilder__overrides = safeDIOverrides.feedBuilder
+		        @Sendable nonisolated func __safeDI_row(onRefresh: @escaping Refresh) -> Row {
+		            let valueCardBuilder = SendableInstantiator<ValueCard> {
+		                __safeDI_valueCardBuilder(onRefresh: onRefresh)
+		            }
+		            let erasedCardBuilder = SendableInstantiator<ErasedCard> {
+		                __safeDI_erasedCardBuilder(onRefresh: onRefresh)
+		            }
+		            let builderCardBuilder = SendableInstantiator<BuilderCard> {
+		                __safeDI_builderCardBuilder(onRefresh: onRefresh)
+		            }
+		            let lazyCardBuilder = SendableInstantiator<LazyCard> {
+		                __safeDI_lazyCardBuilder(onRefresh: onRefresh)
+		            }
+		            return if let safeDIBuilder = __safeDI_feedBuilder__overrides.row.safeDIBuilder { safeDIBuilder(valueCardBuilder, erasedCardBuilder, builderCardBuilder, lazyCardBuilder) } else { Row(valueCardBuilder: valueCardBuilder, erasedCardBuilder: erasedCardBuilder, builderCardBuilder: builderCardBuilder, lazyCardBuilder: lazyCardBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_valueCardBuilder(onRefresh: @escaping Refresh) -> ValueCard {
+		            let service: any Service = if let safeDIBuilder = __safeDI_feedBuilder__overrides.row.valueCardBuilder.service { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
+		            return if let safeDIBuilder = __safeDI_feedBuilder__overrides.row.valueCardBuilder.safeDIBuilder { safeDIBuilder(service) } else { ValueCard(service: service) }
+		        }
+		        @Sendable nonisolated func __safeDI_erasedCardBuilder(onRefresh: @escaping Refresh) -> ErasedCard {
+		            let service = if let safeDIBuilder = __safeDI_feedBuilder__overrides.row.erasedCardBuilder.service { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
+		            return if let safeDIBuilder = __safeDI_feedBuilder__overrides.row.erasedCardBuilder.safeDIBuilder { safeDIBuilder(service) } else { ErasedCard(service: service) }
+		        }
+		        @Sendable nonisolated func __safeDI_builderCardBuilder(onRefresh: @escaping Refresh) -> BuilderCard {
+		            let serviceBuilder = SendableErasedInstantiator<(), AnyService> {
+		                __safeDI_serviceBuilder(onRefresh: onRefresh)
+		            }
+		            return if let safeDIBuilder = __safeDI_feedBuilder__overrides.row.builderCardBuilder.safeDIBuilder { safeDIBuilder(serviceBuilder) } else { BuilderCard(serviceBuilder: serviceBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_serviceBuilder(onRefresh: @escaping Refresh) -> AnyService {
+		            if let safeDIBuilder = __safeDI_feedBuilder__overrides.row.builderCardBuilder.serviceBuilder { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
+		        }
+		        @Sendable nonisolated func __safeDI_lazyCardBuilder(onRefresh: @escaping Refresh) -> LazyCard {
+		            let service = LazilyInstantiated<any Service> {
+		                __safeDI_service(onRefresh: onRefresh)
+		            }
+		            return if let safeDIBuilder = __safeDI_feedBuilder__overrides.row.lazyCardBuilder.safeDIBuilder { safeDIBuilder(service) } else { LazyCard(service: service) }
+		        }
+		        @Sendable nonisolated func __safeDI_service(onRefresh: @escaping Refresh) -> any Service {
+		            if let safeDIBuilder = __safeDI_feedBuilder__overrides.row.lazyCardBuilder.service { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
+		        }
+		        @Sendable nonisolated func __safeDI_feedBuilder(onRefresh: @escaping Refresh) -> Feed {
+		            let row: Row = __safeDI_row(onRefresh: onRefresh)
+		            return if let safeDIBuilder = __safeDI_feedBuilder__overrides.safeDIBuilder { safeDIBuilder(onRefresh, row) } else { Feed(onRefresh: onRefresh, row: row) }
+		        }
+		        let feedBuilder = SendableInstantiator<Feed> {
+		            __safeDI_feedBuilder(onRefresh: $0)
+		        }
+		        return Home(feedBuilder: feedBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Library {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            feedBuilder: __safeDI_Feature_Feed_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                feedBuilder: feedBuilder
+		            )
+		        }
+
+		        public var feedBuilder: __safeDI_Feature_Feed_MockConfiguration { __safeDI_storage.feedBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                feedBuilder: __safeDI_Feature_Feed_MockConfiguration
+		            ) {
+		                self.feedBuilder = feedBuilder
+		            }
+
+		            let feedBuilder: __safeDI_Feature_Feed_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Library {
+		        Library.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Library {
+		        let __safeDI_feedBuilder__feedBuilder_row_safeDIBuilder = safeDIOverrides.feedBuilder.row.safeDIBuilder
+		        let __safeDI_feedBuilder__feedBuilder_row_valueCardBuilder_safeDIBuilder = safeDIOverrides.feedBuilder.row.valueCardBuilder.safeDIBuilder
+		        let __safeDI_feedBuilder__feedBuilder_row_valueCardBuilder_service_safeDIBuilder = safeDIOverrides.feedBuilder.row.valueCardBuilder.service
+		        let __safeDI_feedBuilder__feedBuilder_row_erasedCardBuilder_safeDIBuilder = safeDIOverrides.feedBuilder.row.erasedCardBuilder.safeDIBuilder
+		        let __safeDI_feedBuilder__feedBuilder_row_erasedCardBuilder_service_safeDIBuilder = safeDIOverrides.feedBuilder.row.erasedCardBuilder.service
+		        let __safeDI_feedBuilder__feedBuilder_row_builderCardBuilder_safeDIBuilder = safeDIOverrides.feedBuilder.row.builderCardBuilder.safeDIBuilder
+		        let __safeDI_feedBuilder__feedBuilder_row_builderCardBuilder_serviceBuilder_safeDIBuilder = safeDIOverrides.feedBuilder.row.builderCardBuilder.serviceBuilder
+		        let __safeDI_feedBuilder__feedBuilder_row_lazyCardBuilder_safeDIBuilder = safeDIOverrides.feedBuilder.row.lazyCardBuilder.safeDIBuilder
+		        let __safeDI_feedBuilder__feedBuilder_row_lazyCardBuilder_service_safeDIBuilder = safeDIOverrides.feedBuilder.row.lazyCardBuilder.service
+		        let __safeDI_feedBuilder__safeDIBuilder = safeDIOverrides.feedBuilder.safeDIBuilder
+		        @Sendable nonisolated func __safeDI_row(onRefresh: @escaping Refresh) -> Row {
+		            let valueCardBuilder = SendableInstantiator<ValueCard> {
+		                __safeDI_valueCardBuilder(onRefresh: onRefresh)
+		            }
+		            let erasedCardBuilder = SendableInstantiator<ErasedCard> {
+		                __safeDI_erasedCardBuilder(onRefresh: onRefresh)
+		            }
+		            let builderCardBuilder = SendableInstantiator<BuilderCard> {
+		                __safeDI_builderCardBuilder(onRefresh: onRefresh)
+		            }
+		            let lazyCardBuilder = SendableInstantiator<LazyCard> {
+		                __safeDI_lazyCardBuilder(onRefresh: onRefresh)
+		            }
+		            return Row.__safeDI_init(valueCardBuilder: valueCardBuilder, erasedCardBuilder: erasedCardBuilder, builderCardBuilder: builderCardBuilder, lazyCardBuilder: lazyCardBuilder, safeDIBuilder: __safeDI_feedBuilder__feedBuilder_row_safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_valueCardBuilder(onRefresh: @escaping Refresh) -> ValueCard {
+		            let service: any Service = if let safeDIBuilder = __safeDI_feedBuilder__feedBuilder_row_valueCardBuilder_service_safeDIBuilder { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
+		            return ValueCard.__safeDI_init(service: service, safeDIBuilder: __safeDI_feedBuilder__feedBuilder_row_valueCardBuilder_safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_erasedCardBuilder(onRefresh: @escaping Refresh) -> ErasedCard {
+		            let service = if let safeDIBuilder = __safeDI_feedBuilder__feedBuilder_row_erasedCardBuilder_service_safeDIBuilder { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
+		            return ErasedCard.__safeDI_init(service: service, safeDIBuilder: __safeDI_feedBuilder__feedBuilder_row_erasedCardBuilder_safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_builderCardBuilder(onRefresh: @escaping Refresh) -> BuilderCard {
+		            let serviceBuilder = SendableErasedInstantiator<(), AnyService> {
+		                __safeDI_serviceBuilder(onRefresh: onRefresh)
+		            }
+		            return BuilderCard.__safeDI_init(serviceBuilder: serviceBuilder, safeDIBuilder: __safeDI_feedBuilder__feedBuilder_row_builderCardBuilder_safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_serviceBuilder(onRefresh: @escaping Refresh) -> AnyService {
+		            if let safeDIBuilder = __safeDI_feedBuilder__feedBuilder_row_builderCardBuilder_serviceBuilder_safeDIBuilder { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
+		        }
+		        @Sendable nonisolated func __safeDI_lazyCardBuilder(onRefresh: @escaping Refresh) -> LazyCard {
+		            let service = LazilyInstantiated<any Service> {
+		                __safeDI_service(onRefresh: onRefresh)
+		            }
+		            return LazyCard.__safeDI_init(service: service, safeDIBuilder: __safeDI_feedBuilder__feedBuilder_row_lazyCardBuilder_safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_service(onRefresh: @escaping Refresh) -> any Service {
+		            if let safeDIBuilder = __safeDI_feedBuilder__feedBuilder_row_lazyCardBuilder_service_safeDIBuilder { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
+		        }
+		        @Sendable nonisolated func __safeDI_feedBuilder(onRefresh: @escaping Refresh) -> Feed {
+		            let row: Row = __safeDI_row(onRefresh: onRefresh)
+		            return Feed.__safeDI_init(onRefresh: onRefresh, row: row, safeDIBuilder: __safeDI_feedBuilder__safeDIBuilder)
+		        }
+		        let feedBuilder = SendableInstantiator<Feed> {
+		            __safeDI_feedBuilder(onRefresh: $0)
+		        }
+		        return Library(feedBuilder: feedBuilder)
+		    }
+		}
+
+		extension Library {
+		    public enum __safeDI_Library_mock_51799E6AA5E7B634 {}
+		}
+		#endif
+
+		#if DEBUG
+		extension ValueCard {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            service: (@Sendable (@escaping Refresh) -> any Service)? = nil,
+		            _ safeDIBuilder: (@Sendable (any Service) -> ValueCard)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                service: service,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var service: (@Sendable (@escaping Refresh) -> any Service)? { __safeDI_storage.service }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (any Service) -> ValueCard)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                service: (@Sendable (@escaping Refresh) -> any Service)?,
+		                safeDIBuilder: (@Sendable (any Service) -> ValueCard)?
+		            ) {
+		                self.service = service
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let service: (@Sendable (@escaping Refresh) -> any Service)?
+		            let safeDIBuilder: (@Sendable (any Service) -> ValueCard)?
+		        }
+		    }
+		}
+
+		extension ErasedCard {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            service: (@Sendable (@escaping Refresh) -> AnyService)? = nil,
+		            _ safeDIBuilder: (@Sendable (AnyService) -> ErasedCard)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                service: service,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var service: (@Sendable (@escaping Refresh) -> AnyService)? { __safeDI_storage.service }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (AnyService) -> ErasedCard)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                service: (@Sendable (@escaping Refresh) -> AnyService)?,
+		                safeDIBuilder: (@Sendable (AnyService) -> ErasedCard)?
+		            ) {
+		                self.service = service
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let service: (@Sendable (@escaping Refresh) -> AnyService)?
+		            let safeDIBuilder: (@Sendable (AnyService) -> ErasedCard)?
+		        }
+		    }
+		}
+
+		extension BuilderCard {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            serviceBuilder: (@Sendable (@escaping Refresh) -> AnyService)? = nil,
+		            _ safeDIBuilder: (@Sendable (SendableErasedInstantiator<(), AnyService>) -> BuilderCard)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                serviceBuilder: serviceBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var serviceBuilder: (@Sendable (@escaping Refresh) -> AnyService)? { __safeDI_storage.serviceBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (SendableErasedInstantiator<(), AnyService>) -> BuilderCard)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                serviceBuilder: (@Sendable (@escaping Refresh) -> AnyService)?,
+		                safeDIBuilder: (@Sendable (SendableErasedInstantiator<(), AnyService>) -> BuilderCard)?
+		            ) {
+		                self.serviceBuilder = serviceBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let serviceBuilder: (@Sendable (@escaping Refresh) -> AnyService)?
+		            let safeDIBuilder: (@Sendable (SendableErasedInstantiator<(), AnyService>) -> BuilderCard)?
+		        }
+		    }
+		}
+
+		extension LazyCard {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            service: (@Sendable (@escaping Refresh) -> any Service)? = nil,
+		            _ safeDIBuilder: (@Sendable (LazilyInstantiated<any Service>) -> LazyCard)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                service: service,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var service: (@Sendable (@escaping Refresh) -> any Service)? { __safeDI_storage.service }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (LazilyInstantiated<any Service>) -> LazyCard)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                service: (@Sendable (@escaping Refresh) -> any Service)?,
+		                safeDIBuilder: (@Sendable (LazilyInstantiated<any Service>) -> LazyCard)?
+		            ) {
+		                self.service = service
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let service: (@Sendable (@escaping Refresh) -> any Service)?
+		            let safeDIBuilder: (@Sendable (LazilyInstantiated<any Service>) -> LazyCard)?
+		        }
+		    }
+		}
+
+		extension Row {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            valueCardBuilder: ValueCard.SafeDIMockConfiguration = .init(),
+		            erasedCardBuilder: ErasedCard.SafeDIMockConfiguration = .init(),
+		            builderCardBuilder: BuilderCard.SafeDIMockConfiguration = .init(),
+		            lazyCardBuilder: LazyCard.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: (@Sendable (SendableInstantiator<ValueCard>, SendableInstantiator<ErasedCard>, SendableInstantiator<BuilderCard>, SendableInstantiator<LazyCard>) -> Row)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                valueCardBuilder: valueCardBuilder,
+		                erasedCardBuilder: erasedCardBuilder,
+		                builderCardBuilder: builderCardBuilder,
+		                lazyCardBuilder: lazyCardBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var valueCardBuilder: ValueCard.SafeDIMockConfiguration { __safeDI_storage.valueCardBuilder }
+		        var erasedCardBuilder: ErasedCard.SafeDIMockConfiguration { __safeDI_storage.erasedCardBuilder }
+		        var builderCardBuilder: BuilderCard.SafeDIMockConfiguration { __safeDI_storage.builderCardBuilder }
+		        var lazyCardBuilder: LazyCard.SafeDIMockConfiguration { __safeDI_storage.lazyCardBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (SendableInstantiator<ValueCard>, SendableInstantiator<ErasedCard>, SendableInstantiator<BuilderCard>, SendableInstantiator<LazyCard>) -> Row)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                valueCardBuilder: ValueCard.SafeDIMockConfiguration,
+		                erasedCardBuilder: ErasedCard.SafeDIMockConfiguration,
+		                builderCardBuilder: BuilderCard.SafeDIMockConfiguration,
+		                lazyCardBuilder: LazyCard.SafeDIMockConfiguration,
+		                safeDIBuilder: (@Sendable (SendableInstantiator<ValueCard>, SendableInstantiator<ErasedCard>, SendableInstantiator<BuilderCard>, SendableInstantiator<LazyCard>) -> Row)?
+		            ) {
+		                self.valueCardBuilder = valueCardBuilder
+		                self.erasedCardBuilder = erasedCardBuilder
+		                self.builderCardBuilder = builderCardBuilder
+		                self.lazyCardBuilder = lazyCardBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let valueCardBuilder: ValueCard.SafeDIMockConfiguration
+		            let erasedCardBuilder: ErasedCard.SafeDIMockConfiguration
+		            let builderCardBuilder: BuilderCard.SafeDIMockConfiguration
+		            let lazyCardBuilder: LazyCard.SafeDIMockConfiguration
+		            let safeDIBuilder: (@Sendable (SendableInstantiator<ValueCard>, SendableInstantiator<ErasedCard>, SendableInstantiator<BuilderCard>, SendableInstantiator<LazyCard>) -> Row)?
+		        }
+		    }
+		}
+
+		extension Feed {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            row: Row.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: (@Sendable (@escaping Refresh, Row) -> Feed)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                row: row,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var row: Row.SafeDIMockConfiguration { __safeDI_storage.row }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (@escaping Refresh, Row) -> Feed)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                row: Row.SafeDIMockConfiguration,
+		                safeDIBuilder: (@Sendable (@escaping Refresh, Row) -> Feed)?
+		            ) {
+		                self.row = row
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let row: Row.SafeDIMockConfiguration
+		            let safeDIBuilder: (@Sendable (@escaping Refresh, Row) -> Feed)?
+		        }
+		    }
+		}
+
+		/// Configuration for how `ValueCard` is constructed within the public mock trees of module `Feature`.
+		nonisolated public struct __safeDI_Feature_ValueCard_MockConfiguration: Sendable {
+		    public init(
+		        service: (@Sendable (@escaping Refresh) -> any Service)? = nil,
+		        _ safeDIBuilder: (@Sendable (any Service) -> ValueCard)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            service: service,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var service: (@Sendable (@escaping Refresh) -> any Service)? { __safeDI_storage.service }
+		    /// Overrides how `ValueCard` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (any Service) -> ValueCard)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            service: (@Sendable (@escaping Refresh) -> any Service)?,
+		            safeDIBuilder: (@Sendable (any Service) -> ValueCard)?
+		        ) {
+		            self.service = service
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let service: (@Sendable (@escaping Refresh) -> any Service)?
+		        let safeDIBuilder: (@Sendable (any Service) -> ValueCard)?
+		    }
+		}
+
+		extension ValueCard {
+		    static func __safeDI_init(service: any Service, safeDIBuilder: (@Sendable (any Service) -> ValueCard)?) -> ValueCard {
+		        if let safeDIBuilder { safeDIBuilder(service) } else { ValueCard(service: service) }
+		    }
+		}
+
+		/// Configuration for how `ErasedCard` is constructed within the public mock trees of module `Feature`.
+		nonisolated public struct __safeDI_Feature_ErasedCard_MockConfiguration: Sendable {
+		    public init(
+		        service: (@Sendable (@escaping Refresh) -> AnyService)? = nil,
+		        _ safeDIBuilder: (@Sendable (AnyService) -> ErasedCard)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            service: service,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var service: (@Sendable (@escaping Refresh) -> AnyService)? { __safeDI_storage.service }
+		    /// Overrides how `ErasedCard` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (AnyService) -> ErasedCard)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            service: (@Sendable (@escaping Refresh) -> AnyService)?,
+		            safeDIBuilder: (@Sendable (AnyService) -> ErasedCard)?
+		        ) {
+		            self.service = service
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let service: (@Sendable (@escaping Refresh) -> AnyService)?
+		        let safeDIBuilder: (@Sendable (AnyService) -> ErasedCard)?
+		    }
+		}
+
+		extension ErasedCard {
+		    static func __safeDI_init(service: AnyService, safeDIBuilder: (@Sendable (AnyService) -> ErasedCard)?) -> ErasedCard {
+		        if let safeDIBuilder { safeDIBuilder(service) } else { ErasedCard(service: service) }
+		    }
+		}
+
+		/// Configuration for how `BuilderCard` is constructed within the public mock trees of module `Feature`.
+		nonisolated public struct __safeDI_Feature_BuilderCard_MockConfiguration: Sendable {
+		    public init(
+		        serviceBuilder: (@Sendable (@escaping Refresh) -> AnyService)? = nil,
+		        _ safeDIBuilder: (@Sendable (SendableErasedInstantiator<(), AnyService>) -> BuilderCard)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            serviceBuilder: serviceBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var serviceBuilder: (@Sendable (@escaping Refresh) -> AnyService)? { __safeDI_storage.serviceBuilder }
+		    /// Overrides how `BuilderCard` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (SendableErasedInstantiator<(), AnyService>) -> BuilderCard)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            serviceBuilder: (@Sendable (@escaping Refresh) -> AnyService)?,
+		            safeDIBuilder: (@Sendable (SendableErasedInstantiator<(), AnyService>) -> BuilderCard)?
+		        ) {
+		            self.serviceBuilder = serviceBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let serviceBuilder: (@Sendable (@escaping Refresh) -> AnyService)?
+		        let safeDIBuilder: (@Sendable (SendableErasedInstantiator<(), AnyService>) -> BuilderCard)?
+		    }
+		}
+
+		extension BuilderCard {
+		    static func __safeDI_init(serviceBuilder: SendableErasedInstantiator<(), AnyService>, safeDIBuilder: (@Sendable (SendableErasedInstantiator<(), AnyService>) -> BuilderCard)?) -> BuilderCard {
+		        if let safeDIBuilder { safeDIBuilder(serviceBuilder) } else { BuilderCard(serviceBuilder: serviceBuilder) }
+		    }
+		}
+
+		/// Configuration for how `LazyCard` is constructed within the public mock trees of module `Feature`.
+		nonisolated public struct __safeDI_Feature_LazyCard_MockConfiguration: Sendable {
+		    public init(
+		        service: (@Sendable (@escaping Refresh) -> any Service)? = nil,
+		        _ safeDIBuilder: (@Sendable (LazilyInstantiated<any Service>) -> LazyCard)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            service: service,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var service: (@Sendable (@escaping Refresh) -> any Service)? { __safeDI_storage.service }
+		    /// Overrides how `LazyCard` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (LazilyInstantiated<any Service>) -> LazyCard)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            service: (@Sendable (@escaping Refresh) -> any Service)?,
+		            safeDIBuilder: (@Sendable (LazilyInstantiated<any Service>) -> LazyCard)?
+		        ) {
+		            self.service = service
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let service: (@Sendable (@escaping Refresh) -> any Service)?
+		        let safeDIBuilder: (@Sendable (LazilyInstantiated<any Service>) -> LazyCard)?
+		    }
+		}
+
+		extension LazyCard {
+		    static func __safeDI_init(service: LazilyInstantiated<any Service>, safeDIBuilder: (@Sendable (LazilyInstantiated<any Service>) -> LazyCard)?) -> LazyCard {
+		        if let safeDIBuilder { safeDIBuilder(service) } else { LazyCard(service: service) }
+		    }
+		}
+
+		/// Configuration for how `Row` is constructed within the public mock trees of module `Feature`.
+		nonisolated public struct __safeDI_Feature_Row_MockConfiguration: Sendable {
+		    public init(
+		        valueCardBuilder: __safeDI_Feature_ValueCard_MockConfiguration = .init(),
+		        erasedCardBuilder: __safeDI_Feature_ErasedCard_MockConfiguration = .init(),
+		        builderCardBuilder: __safeDI_Feature_BuilderCard_MockConfiguration = .init(),
+		        lazyCardBuilder: __safeDI_Feature_LazyCard_MockConfiguration = .init(),
+		        _ safeDIBuilder: (@Sendable (SendableInstantiator<ValueCard>, SendableInstantiator<ErasedCard>, SendableInstantiator<BuilderCard>, SendableInstantiator<LazyCard>) -> Row)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            valueCardBuilder: valueCardBuilder,
+		            erasedCardBuilder: erasedCardBuilder,
+		            builderCardBuilder: builderCardBuilder,
+		            lazyCardBuilder: lazyCardBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var valueCardBuilder: __safeDI_Feature_ValueCard_MockConfiguration { __safeDI_storage.valueCardBuilder }
+		    public var erasedCardBuilder: __safeDI_Feature_ErasedCard_MockConfiguration { __safeDI_storage.erasedCardBuilder }
+		    public var builderCardBuilder: __safeDI_Feature_BuilderCard_MockConfiguration { __safeDI_storage.builderCardBuilder }
+		    public var lazyCardBuilder: __safeDI_Feature_LazyCard_MockConfiguration { __safeDI_storage.lazyCardBuilder }
+		    /// Overrides how `Row` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (SendableInstantiator<ValueCard>, SendableInstantiator<ErasedCard>, SendableInstantiator<BuilderCard>, SendableInstantiator<LazyCard>) -> Row)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            valueCardBuilder: __safeDI_Feature_ValueCard_MockConfiguration,
+		            erasedCardBuilder: __safeDI_Feature_ErasedCard_MockConfiguration,
+		            builderCardBuilder: __safeDI_Feature_BuilderCard_MockConfiguration,
+		            lazyCardBuilder: __safeDI_Feature_LazyCard_MockConfiguration,
+		            safeDIBuilder: (@Sendable (SendableInstantiator<ValueCard>, SendableInstantiator<ErasedCard>, SendableInstantiator<BuilderCard>, SendableInstantiator<LazyCard>) -> Row)?
+		        ) {
+		            self.valueCardBuilder = valueCardBuilder
+		            self.erasedCardBuilder = erasedCardBuilder
+		            self.builderCardBuilder = builderCardBuilder
+		            self.lazyCardBuilder = lazyCardBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let valueCardBuilder: __safeDI_Feature_ValueCard_MockConfiguration
+		        let erasedCardBuilder: __safeDI_Feature_ErasedCard_MockConfiguration
+		        let builderCardBuilder: __safeDI_Feature_BuilderCard_MockConfiguration
+		        let lazyCardBuilder: __safeDI_Feature_LazyCard_MockConfiguration
+		        let safeDIBuilder: (@Sendable (SendableInstantiator<ValueCard>, SendableInstantiator<ErasedCard>, SendableInstantiator<BuilderCard>, SendableInstantiator<LazyCard>) -> Row)?
+		    }
+		}
+
+		extension Row {
+		    static func __safeDI_init(valueCardBuilder: SendableInstantiator<ValueCard>, erasedCardBuilder: SendableInstantiator<ErasedCard>, builderCardBuilder: SendableInstantiator<BuilderCard>, lazyCardBuilder: SendableInstantiator<LazyCard>, safeDIBuilder: (@Sendable (SendableInstantiator<ValueCard>, SendableInstantiator<ErasedCard>, SendableInstantiator<BuilderCard>, SendableInstantiator<LazyCard>) -> Row)?) -> Row {
+		        if let safeDIBuilder { safeDIBuilder(valueCardBuilder, erasedCardBuilder, builderCardBuilder, lazyCardBuilder) } else { Row(valueCardBuilder: valueCardBuilder, erasedCardBuilder: erasedCardBuilder, builderCardBuilder: builderCardBuilder, lazyCardBuilder: lazyCardBuilder) }
+		    }
+		}
+
+		/// Configuration for how `Feed` is constructed within the public mock trees of module `Feature`.
+		nonisolated public struct __safeDI_Feature_Feed_MockConfiguration: Sendable {
+		    public init(
+		        row: __safeDI_Feature_Row_MockConfiguration = .init(),
+		        _ safeDIBuilder: (@Sendable (@escaping Refresh, Row) -> Feed)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            row: row,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var row: __safeDI_Feature_Row_MockConfiguration { __safeDI_storage.row }
+		    /// Overrides how `Feed` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (@escaping Refresh, Row) -> Feed)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            row: __safeDI_Feature_Row_MockConfiguration,
+		            safeDIBuilder: (@Sendable (@escaping Refresh, Row) -> Feed)?
+		        ) {
+		            self.row = row
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let row: __safeDI_Feature_Row_MockConfiguration
+		        let safeDIBuilder: (@Sendable (@escaping Refresh, Row) -> Feed)?
+		    }
+		}
+
+		extension Feed {
+		    static func __safeDI_init(onRefresh: @escaping Refresh, row: Row, safeDIBuilder: (@Sendable (@escaping Refresh, Row) -> Feed)?) -> Feed {
+		        if let safeDIBuilder { safeDIBuilder(onRefresh, row) } else { Feed(onRefresh: onRefresh, row: row) }
+		    }
+		}
+		#endif
+
+		"""], "Unexpected output \(output.modules["Feature"]?.generatedFiles["Feature.swift"] ?? "")")
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_declaresParametersEscaping_whenPublicMockHandsFillTypealiasOfClosureOnOneOfTwoRoutes(isReversed: Bool) async throws {
+		// `Inner`’s `Model` is built inside `Page`, which is forwarded `onRefresh`, and beside it, and one case stands for both places. So
+		// `LocalGadget`, which fills the place inside `LocalService`, reads `Page`’s closure on one route and `Feed`’s on the other.
+		// `App` is not given `Core`, whose `Model` it would otherwise see.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: [Self.oneFile(declaring: [
+					"""
+					@Instantiable
+					public final class Page: Instantiable, @unchecked Sendable {
+					    public init(onRefresh: @escaping Refresh, modelBuilder: Instantiator<Model>) {
+					        self.onRefresh = onRefresh
+					        self.modelBuilder = modelBuilder
+					    }
+
+					    @Forwarded public let onRefresh: Refresh
+					    @Instantiated public let modelBuilder: Instantiator<Model>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Model: Instantiable, @unchecked Sendable {
+					    public init(service: any Service) {
+					        self.service = service
+					    }
+
+					    @Instantiated public let service: any Service
+					}
+					""",
+					"""
+					@Instantiable(generateMock: .public)
+					public final class Inner: Instantiable, @unchecked Sendable {
+					    init(pageBuilder: Instantiator<Page>, modelBuilder: Instantiator<Model>) {
+					        self.pageBuilder = pageBuilder
+					        self.modelBuilder = modelBuilder
+					    }
+
+					    @Instantiated public let pageBuilder: Instantiator<Page>
+					    @Instantiated public let modelBuilder: Instantiator<Model>
+					}
+					""",
+				], isReversed: isReversed, after: """
+				public typealias Refresh = () -> Void
+				public protocol Service: Sendable {}
+				public protocol Gadget: Sendable {}
+				""")]),
+				ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: [Self.oneFile(declaring: [
+					"""
+					@Instantiable(fulfillingAdditionalTypes: [Service.self])
+					public final class LocalService: Instantiable, Service, @unchecked Sendable {
+					    public init(gadget: any Gadget) {
+					        self.gadget = gadget
+					    }
+
+					    @Instantiated public let gadget: any Gadget
+					}
+					""",
+					"""
+					@Instantiable(generateMock: .public)
+					public final class Outer: Instantiable, @unchecked Sendable {
+					    init(inner: Inner) {
+					        self.inner = inner
+					    }
+
+					    @Instantiated public let inner: Inner
+					}
+					""",
+				], isReversed: isReversed, after: """
+				import Core
+				""")], dependencies: ["Core"]),
+				ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [Self.oneFile(declaring: [
+					"""
+					@Instantiable(fulfillingAdditionalTypes: [Gadget.self])
+					public final class LocalGadget: Instantiable, Gadget, @unchecked Sendable {
+					    public init(onRefresh: @escaping Refresh) {
+					        self.onRefresh = onRefresh
+					    }
+
+					    @Received public let onRefresh: Refresh
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Feed: Instantiable, @unchecked Sendable {
+					    public init(onRefresh: @escaping Refresh, row: Row, otherRowBuilder: Instantiator<Row>) {
+					        self.onRefresh = onRefresh
+					        self.row = row
+					        self.otherRowBuilder = otherRowBuilder
+					    }
+
+					    @Forwarded public let onRefresh: Refresh
+					    @Instantiated public let row: Row
+					    @Instantiated public let otherRowBuilder: Instantiator<Row>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Row: Instantiable, @unchecked Sendable {
+					    public init(outerBuilder: Instantiator<Outer>, rowBuilder: Instantiator<Row>) {
+					        self.outerBuilder = outerBuilder
+					        self.rowBuilder = rowBuilder
+					    }
+
+					    @Instantiated public let outerBuilder: Instantiator<Outer>
+					    @Instantiated public let rowBuilder: Instantiator<Row>
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public final class Root: Instantiable, @unchecked Sendable {
+					    public init(feedBuilder: Instantiator<Feed>) {
+					        self.feedBuilder = feedBuilder
+					    }
+
+					    @Instantiated public let feedBuilder: Instantiator<Feed>
+					}
+					""",
+				], isReversed: isReversed, after: """
+				import Core
+				import Session
+				""")], dependencies: ["Session"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Session)
+		import Session
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            feedBuilder: Feed.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                feedBuilder: feedBuilder
+		            )
+		        }
+
+		        var feedBuilder: Feed.SafeDIMockConfiguration { __safeDI_storage.feedBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                feedBuilder: Feed.SafeDIMockConfiguration
+		            ) {
+		                self.feedBuilder = feedBuilder
+		            }
+
+		            let feedBuilder: Feed.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        gadgetBuilder: (() -> any Gadget)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_row(safeDIOverrides: Feed.SafeDIMockConfiguration, onRefresh: @escaping Refresh, __safeDI_entered: __safeDI_Entered<Row.SafeDIMockConfiguration>) -> Row {
+		            func __safeDI_outerBuilder() -> Outer {
+		                func __safeDI_gadgetBuilder_Outer(onRefresh: @escaping Refresh) -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
+		                    .init(inner_serviceBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner(onRefresh: onRefresh) })
+		                }
+		                func __safeDI_gadgetBuilder_Outer_Inner(onRefresh: @escaping Refresh) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget>> {
+		                    .init(pageBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner_Page_Scope() }, modelBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner_Model_Scope(onRefresh: onRefresh) })
+		                }
+		                func __safeDI_gadgetBuilder_Outer_Inner_Page_Scope() -> Inner.SafeDIMockScope_Service.Page_Scope.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget>> {
+		                    .init(modelBuilder: { values in __safeDI_gadgetBuilder_Outer_Inner_Model_Scope(onRefresh: values.onRefresh) })
+		                }
+		                func __safeDI_gadgetBuilder_Outer_Inner_Model_Scope(onRefresh: @escaping Refresh) -> Inner.SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget>> {
+		                    .init(service: { _ in __safeDI_gadgetBuilder_Outer_LocalService_Scope(onRefresh: onRefresh) })
+		                }
+		                func __safeDI_gadgetBuilder_Outer_LocalService_Scope(onRefresh: @escaping Refresh) -> Outer.SafeDIMockScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget> {
+		                    .init(gadget: { _ in
+		                        let gadget: any Gadget = LocalGadget(onRefresh: onRefresh)
+		                        return gadget
+		                    })
+		                }
+		                _ = Outer.__safeDI_Outer_mock_C399B326331A71E0.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder_Outer(onRefresh: onRefresh), safeDIOverrides: __safeDI_entered.configuration.outerBuilder)
+		            }
+		            let outerBuilder = Instantiator<Outer>(__safeDI_outerBuilder)
+		            let rowBuilder = Instantiator<Row> { __safeDI_row(safeDIOverrides: safeDIOverrides, onRefresh: onRefresh, __safeDI_entered: __safeDI_entered.entering(0, Row.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(outerBuilder, rowBuilder) } else { Row(outerBuilder: outerBuilder, rowBuilder: rowBuilder) }
+		        }
+		        func __safeDI_feedBuilder(onRefresh: @escaping Refresh, safeDIOverrides: Feed.SafeDIMockConfiguration) -> Feed {
+		            let row: Row = __safeDI_row(safeDIOverrides: safeDIOverrides, onRefresh: onRefresh, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.row))
+		            let otherRowBuilder = Instantiator<Row> { __safeDI_row(safeDIOverrides: safeDIOverrides, onRefresh: onRefresh, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.otherRowBuilder)) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(onRefresh, row, otherRowBuilder) } else { Feed(onRefresh: onRefresh, row: row, otherRowBuilder: otherRowBuilder) }
+		        }
+		        let feedBuilder = Instantiator<Feed> {
+		            __safeDI_feedBuilder(onRefresh: $0, safeDIOverrides: safeDIOverrides.feedBuilder)
+		        }
+		        return Root(feedBuilder: feedBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Row {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            outerBuilder: Outer.SafeDIOverrides = .init(),
+		            _ safeDIBuilder: ((Instantiator<Outer>, Instantiator<Row>) -> Row)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                outerBuilder: outerBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var outerBuilder: Outer.SafeDIOverrides { __safeDI_storage.outerBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Instantiator<Outer>, Instantiator<Row>) -> Row)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                outerBuilder: Outer.SafeDIOverrides,
+		                safeDIBuilder: ((Instantiator<Outer>, Instantiator<Row>) -> Row)?
+		            ) {
+		                self.outerBuilder = outerBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let outerBuilder: Outer.SafeDIOverrides
+		            let safeDIBuilder: ((Instantiator<Outer>, Instantiator<Row>) -> Row)?
+		        }
+		    }
+		}
+
+		extension Feed {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            row: Row.SafeDIMockConfiguration = .init(),
+		            otherRowBuilder: Row.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((@escaping Refresh, Row, Instantiator<Row>) -> Feed)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                row: row,
+		                otherRowBuilder: otherRowBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var row: Row.SafeDIMockConfiguration { __safeDI_storage.row }
+		        var otherRowBuilder: Row.SafeDIMockConfiguration { __safeDI_storage.otherRowBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((@escaping Refresh, Row, Instantiator<Row>) -> Feed)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                row: Row.SafeDIMockConfiguration,
+		                otherRowBuilder: Row.SafeDIMockConfiguration,
+		                safeDIBuilder: ((@escaping Refresh, Row, Instantiator<Row>) -> Feed)?
+		            ) {
+		                self.row = row
+		                self.otherRowBuilder = otherRowBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let row: Row.SafeDIMockConfiguration
+		            let otherRowBuilder: Row.SafeDIMockConfiguration
+		            let safeDIBuilder: ((@escaping Refresh, Row, Instantiator<Row>) -> Feed)?
+		        }
+		    }
+		}
+
+		final class __safeDI_Made<Configuration> {
+		    init(_ make: @escaping () -> Configuration) {
+		        self.make = make
+		    }
+		    lazy var configuration: Configuration = make()
+		    let make: () -> Configuration
+		}
+		struct __safeDI_Configured<Configuration> {
+		    let made: __safeDI_Made<Configuration>
+		}
+		final class __safeDI_Place {
+		    let slot: Int?
+		    let isNearestOfType: Bool
+		    let configured: Any
+		    let above: __safeDI_Place?
+		    let jump: __safeDI_Place?
+		    let nearestOfTypeAbove: __safeDI_Place?
+		    let configuredType: ObjectIdentifier
+		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		    let depth: Int
+		    let entered0: UInt64
+		    init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+		        self.slot = slot
+		        self.isNearestOfType = isNearestOfType
+		        self.configured = configured
+		        self.above = above
+		        let depthAbove = above?.depth ?? 0
+		        let near = above?.jump
+		        let nearDepth = near?.depth ?? 0
+		        depth = depthAbove + 1
+		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		        nearestOfTypeAbove = nearestAbove
+		        configuredType = ObjectIdentifier(type(of: configured))
+		        if isNearestOfType, let nearestAbove {
+		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		            nearestOfEachTypeAbove = nearestOfEachType
+		        } else {
+		            nearestOfEachTypeAbove = [:]
+		        }
+		        let word = slot.map { $0 >> 6 } ?? -1
+		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		    }
+		    func has(_ slot: Int) -> Bool {
+		        let bit: UInt64 = 1 << UInt64(slot & 63)
+		        switch slot >> 6 {
+		        case 0: return entered0 & bit != 0
+		        default: return false
+		        }
+		    }
+		}
+		struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+		        self.init(made: __safeDI_Made(configuration), top: top)
+		    }
+		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+		        self.made = made
+		        self.top = top
+		    }
+		    let made: __safeDI_Made<Configuration>
+		    var configuration: Configuration { made.configuration }
+		    let top: __safeDI_Place?
+		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		        if let candidate = place, candidate.configuredType != type {
+		            place = candidate.nearestOfEachTypeAbove[type]
+		        }
+		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		        return found.made
+		    }
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		        if var place = top, place.has(slot) {
+		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                place = next
+		            }
+		            if let found = place.configured as? __safeDI_Configured<Handed> {
+		                return .init(made: found.made, top: place)
+		            }
+		        }
+		        if nearestOfType, let nearest = nearest(Handed.self) {
+		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
+		        }
+		        let made = __safeDI_Made(handed)
+		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+		    }
+		    func enteringNearest<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        let made = __safeDI_Made(handed)
+		        return .init(made: made, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(made: made), above: top))
+		    }
+		}
+		#endif
+
+		"""], "Unexpected output \(output.modules["App"]?.generatedFiles["App.swift"] ?? "")")
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_declaresParametersEscaping_whenLoopAboveCallHoldsTypealiasOfClosurePublicMockHandsFill(isReversed: Bool) async throws {
+		// `LocalGadget` reads the closure `Page` is forwarded, never `Feed`’s. The function of `Row`, which builds itself again, takes
+		// `Feed`’s all the same and captures it.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: [Self.oneFile(declaring: [
+					"""
+					@Instantiable
+					public final class Page: Instantiable, @unchecked Sendable {
+					    public init(onRefresh: @escaping Refresh, service: any Service, pageBuilder: Instantiator<Page>) {
+					        self.onRefresh = onRefresh
+					        self.service = service
+					        self.pageBuilder = pageBuilder
+					    }
+
+					    @Forwarded public let onRefresh: Refresh
+					    @Instantiated public let service: any Service
+					    @Instantiated public let pageBuilder: Instantiator<Page>
+					}
+					""",
+					"""
+					@Instantiable(generateMock: .public)
+					public final class Inner: Instantiable, @unchecked Sendable {
+					    init(pageBuilder: Instantiator<Page>) {
+					        self.pageBuilder = pageBuilder
+					    }
+
+					    @Instantiated public let pageBuilder: Instantiator<Page>
+					}
+					""",
+				], isReversed: isReversed, after: """
+				public typealias Refresh = () -> Void
+				public protocol Service: Sendable {}
+				public protocol Gadget: Sendable {}
+				""")]),
+				ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: [Self.oneFile(declaring: [
+					"""
+					@Instantiable(fulfillingAdditionalTypes: [Service.self])
+					public final class LocalService: Instantiable, Service, @unchecked Sendable {
+					    public init(gadget: any Gadget) {
+					        self.gadget = gadget
+					    }
+
+					    @Instantiated public let gadget: any Gadget
+					}
+					""",
+					"""
+					@Instantiable(generateMock: .public)
+					public final class Outer: Instantiable, @unchecked Sendable {
+					    init(inner: Inner) {
+					        self.inner = inner
+					    }
+
+					    @Instantiated public let inner: Inner
+					}
+					""",
+				], isReversed: isReversed, after: """
+				import Core
+				""")], dependencies: ["Core"]),
+				ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [Self.oneFile(declaring: [
+					"""
+					@Instantiable(fulfillingAdditionalTypes: [Gadget.self])
+					public final class LocalGadget: Instantiable, Gadget, @unchecked Sendable {
+					    public init(onRefresh: @escaping Refresh) {
+					        self.onRefresh = onRefresh
+					    }
+
+					    @Received public let onRefresh: Refresh
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Feed: Instantiable, @unchecked Sendable {
+					    public init(onRefresh: @escaping Refresh, row: Row, otherRowBuilder: Instantiator<Row>) {
+					        self.onRefresh = onRefresh
+					        self.row = row
+					        self.otherRowBuilder = otherRowBuilder
+					    }
+
+					    @Forwarded public let onRefresh: Refresh
+					    @Instantiated public let row: Row
+					    @Instantiated public let otherRowBuilder: Instantiator<Row>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Row: Instantiable, @unchecked Sendable {
+					    public init(outerBuilder: Instantiator<Outer>, rowBuilder: Instantiator<Row>) {
+					        self.outerBuilder = outerBuilder
+					        self.rowBuilder = rowBuilder
+					    }
+
+					    @Instantiated public let outerBuilder: Instantiator<Outer>
+					    @Instantiated public let rowBuilder: Instantiator<Row>
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public final class Root: Instantiable, @unchecked Sendable {
+					    public init(feedBuilder: Instantiator<Feed>) {
+					        self.feedBuilder = feedBuilder
+					    }
+
+					    @Instantiated public let feedBuilder: Instantiator<Feed>
+					}
+					""",
+				], isReversed: isReversed, after: """
+				import Core
+				import Session
+				""")], dependencies: ["Session"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Session)
+		import Session
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            feedBuilder: Feed.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                feedBuilder: feedBuilder
+		            )
+		        }
+
+		        var feedBuilder: Feed.SafeDIMockConfiguration { __safeDI_storage.feedBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                feedBuilder: Feed.SafeDIMockConfiguration
+		            ) {
+		                self.feedBuilder = feedBuilder
+		            }
+
+		            let feedBuilder: Feed.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        gadgetBuilder: (() -> any Gadget)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_row(safeDIOverrides: Feed.SafeDIMockConfiguration, onRefresh: @escaping Refresh, __safeDI_entered: __safeDI_Entered<Row.SafeDIMockConfiguration>) -> Row {
+		            func __safeDI_outerBuilder() -> Outer {
+		                func __safeDI_gadgetBuilder_Outer() -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
+		                    .init(inner_serviceBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner() })
+		                }
+		                func __safeDI_gadgetBuilder_Outer_Inner() -> Inner.SafeDIMockScope_Service.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget>> {
+		                    .init(pageBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner_Page_Scope() })
+		                }
+		                func __safeDI_gadgetBuilder_Outer_Inner_Page_Scope() -> Inner.SafeDIMockScope_Service.Page_Scope.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget>> {
+		                    .init(service: { values in __safeDI_gadgetBuilder_Outer_LocalService_Scope(onRefresh: values.onRefresh) })
+		                }
+		                func __safeDI_gadgetBuilder_Outer_LocalService_Scope(onRefresh: @escaping Refresh) -> Outer.SafeDIMockScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget> {
+		                    .init(gadget: { _ in
+		                        let gadget: any Gadget = LocalGadget(onRefresh: onRefresh)
+		                        return gadget
+		                    })
+		                }
+		                _ = Outer.__safeDI_Outer_mock_6F51083898127D85.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder_Outer(), safeDIOverrides: __safeDI_entered.configuration.outerBuilder)
+		            }
+		            let outerBuilder = Instantiator<Outer>(__safeDI_outerBuilder)
+		            let rowBuilder = Instantiator<Row> { __safeDI_row(safeDIOverrides: safeDIOverrides, onRefresh: onRefresh, __safeDI_entered: __safeDI_entered.entering(0, Row.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(outerBuilder, rowBuilder) } else { Row(outerBuilder: outerBuilder, rowBuilder: rowBuilder) }
+		        }
+		        func __safeDI_feedBuilder(onRefresh: @escaping Refresh, safeDIOverrides: Feed.SafeDIMockConfiguration) -> Feed {
+		            let row: Row = __safeDI_row(safeDIOverrides: safeDIOverrides, onRefresh: onRefresh, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.row))
+		            let otherRowBuilder = Instantiator<Row> { __safeDI_row(safeDIOverrides: safeDIOverrides, onRefresh: onRefresh, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.otherRowBuilder)) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(onRefresh, row, otherRowBuilder) } else { Feed(onRefresh: onRefresh, row: row, otherRowBuilder: otherRowBuilder) }
+		        }
+		        let feedBuilder = Instantiator<Feed> {
+		            __safeDI_feedBuilder(onRefresh: $0, safeDIOverrides: safeDIOverrides.feedBuilder)
+		        }
+		        return Root(feedBuilder: feedBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Row {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            outerBuilder: Outer.SafeDIOverrides = .init(),
+		            _ safeDIBuilder: ((Instantiator<Outer>, Instantiator<Row>) -> Row)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                outerBuilder: outerBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var outerBuilder: Outer.SafeDIOverrides { __safeDI_storage.outerBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Instantiator<Outer>, Instantiator<Row>) -> Row)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                outerBuilder: Outer.SafeDIOverrides,
+		                safeDIBuilder: ((Instantiator<Outer>, Instantiator<Row>) -> Row)?
+		            ) {
+		                self.outerBuilder = outerBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let outerBuilder: Outer.SafeDIOverrides
+		            let safeDIBuilder: ((Instantiator<Outer>, Instantiator<Row>) -> Row)?
+		        }
+		    }
+		}
+
+		extension Feed {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            row: Row.SafeDIMockConfiguration = .init(),
+		            otherRowBuilder: Row.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((@escaping Refresh, Row, Instantiator<Row>) -> Feed)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                row: row,
+		                otherRowBuilder: otherRowBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var row: Row.SafeDIMockConfiguration { __safeDI_storage.row }
+		        var otherRowBuilder: Row.SafeDIMockConfiguration { __safeDI_storage.otherRowBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((@escaping Refresh, Row, Instantiator<Row>) -> Feed)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                row: Row.SafeDIMockConfiguration,
+		                otherRowBuilder: Row.SafeDIMockConfiguration,
+		                safeDIBuilder: ((@escaping Refresh, Row, Instantiator<Row>) -> Feed)?
+		            ) {
+		                self.row = row
+		                self.otherRowBuilder = otherRowBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let row: Row.SafeDIMockConfiguration
+		            let otherRowBuilder: Row.SafeDIMockConfiguration
+		            let safeDIBuilder: ((@escaping Refresh, Row, Instantiator<Row>) -> Feed)?
+		        }
+		    }
+		}
+
+		final class __safeDI_Made<Configuration> {
+		    init(_ make: @escaping () -> Configuration) {
+		        self.make = make
+		    }
+		    lazy var configuration: Configuration = make()
+		    let make: () -> Configuration
+		}
+		struct __safeDI_Configured<Configuration> {
+		    let made: __safeDI_Made<Configuration>
+		}
+		final class __safeDI_Place {
+		    let slot: Int?
+		    let isNearestOfType: Bool
+		    let configured: Any
+		    let above: __safeDI_Place?
+		    let jump: __safeDI_Place?
+		    let nearestOfTypeAbove: __safeDI_Place?
+		    let configuredType: ObjectIdentifier
+		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		    let depth: Int
+		    let entered0: UInt64
+		    init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+		        self.slot = slot
+		        self.isNearestOfType = isNearestOfType
+		        self.configured = configured
+		        self.above = above
+		        let depthAbove = above?.depth ?? 0
+		        let near = above?.jump
+		        let nearDepth = near?.depth ?? 0
+		        depth = depthAbove + 1
+		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		        nearestOfTypeAbove = nearestAbove
+		        configuredType = ObjectIdentifier(type(of: configured))
+		        if isNearestOfType, let nearestAbove {
+		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		            nearestOfEachTypeAbove = nearestOfEachType
+		        } else {
+		            nearestOfEachTypeAbove = [:]
+		        }
+		        let word = slot.map { $0 >> 6 } ?? -1
+		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		    }
+		    func has(_ slot: Int) -> Bool {
+		        let bit: UInt64 = 1 << UInt64(slot & 63)
+		        switch slot >> 6 {
+		        case 0: return entered0 & bit != 0
+		        default: return false
+		        }
+		    }
+		}
+		struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+		        self.init(made: __safeDI_Made(configuration), top: top)
+		    }
+		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+		        self.made = made
+		        self.top = top
+		    }
+		    let made: __safeDI_Made<Configuration>
+		    var configuration: Configuration { made.configuration }
+		    let top: __safeDI_Place?
+		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		        if let candidate = place, candidate.configuredType != type {
+		            place = candidate.nearestOfEachTypeAbove[type]
+		        }
+		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		        return found.made
+		    }
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		        if var place = top, place.has(slot) {
+		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                place = next
+		            }
+		            if let found = place.configured as? __safeDI_Configured<Handed> {
+		                return .init(made: found.made, top: place)
+		            }
+		        }
+		        if nearestOfType, let nearest = nearest(Handed.self) {
+		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
+		        }
+		        let made = __safeDI_Made(handed)
+		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+		    }
+		    func enteringNearest<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        let made = __safeDI_Made(handed)
+		        return .init(made: made, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(made: made), above: top))
+		    }
+		}
+		#endif
+
+		"""], "Unexpected output \(output.modules["App"]?.generatedFiles["App.swift"] ?? "")")
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_declaresParametersEscaping_whenLoopAboveCallHoldsTypealiasOfSendableClosurePublicMockHandsFill(isReversed: Bool) async throws {
+		// `LocalGadget` reads the closure `Page` is forwarded, never `Feed`’s. The function of `Row`, which builds itself again, takes
+		// `Feed`’s all the same and captures it.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: [Self.oneFile(declaring: [
+					"""
+					@Instantiable
+					public final class Page: Instantiable, @unchecked Sendable {
+					    public init(onRefresh: @escaping Refresh, service: any Service, pageBuilder: SendableInstantiator<Page>) {
+					        self.onRefresh = onRefresh
+					        self.service = service
+					        self.pageBuilder = pageBuilder
+					    }
+
+					    @Forwarded public let onRefresh: Refresh
+					    @Instantiated public let service: any Service
+					    @Instantiated public let pageBuilder: SendableInstantiator<Page>
+					}
+					""",
+					"""
+					@Instantiable(generateMock: .public)
+					public final class Inner: Instantiable, @unchecked Sendable {
+					    init(pageBuilder: SendableInstantiator<Page>) {
+					        self.pageBuilder = pageBuilder
+					    }
+
+					    @Instantiated public let pageBuilder: SendableInstantiator<Page>
+					}
+					""",
+				], isReversed: isReversed, after: """
+				public typealias Refresh = @Sendable () -> Void
+				public protocol Service: Sendable {}
+				public protocol Gadget: Sendable {}
+				""")]),
+				ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: [Self.oneFile(declaring: [
+					"""
+					@Instantiable(fulfillingAdditionalTypes: [Service.self])
+					public final class LocalService: Instantiable, Service, @unchecked Sendable {
+					    public init(gadget: any Gadget) {
+					        self.gadget = gadget
+					    }
+
+					    @Instantiated public let gadget: any Gadget
+					}
+					""",
+					"""
+					@Instantiable(generateMock: .public)
+					public final class Outer: Instantiable, @unchecked Sendable {
+					    init(inner: Inner) {
+					        self.inner = inner
+					    }
+
+					    @Instantiated public let inner: Inner
+					}
+					""",
+				], isReversed: isReversed, after: """
+				import Core
+				""")], dependencies: ["Core"]),
+				ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [Self.oneFile(declaring: [
+					"""
+					@Instantiable(fulfillingAdditionalTypes: [Gadget.self])
+					public final class LocalGadget: Instantiable, Gadget, @unchecked Sendable {
+					    public init(onRefresh: @escaping Refresh) {
+					        self.onRefresh = onRefresh
+					    }
+
+					    @Received public let onRefresh: Refresh
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Feed: Instantiable, @unchecked Sendable {
+					    public init(onRefresh: @escaping Refresh, row: Row, otherRowBuilder: SendableInstantiator<Row>) {
+					        self.onRefresh = onRefresh
+					        self.row = row
+					        self.otherRowBuilder = otherRowBuilder
+					    }
+
+					    @Forwarded public let onRefresh: Refresh
+					    @Instantiated public let row: Row
+					    @Instantiated public let otherRowBuilder: SendableInstantiator<Row>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Row: Instantiable, @unchecked Sendable {
+					    public init(outerBuilder: SendableInstantiator<Outer>, rowBuilder: SendableInstantiator<Row>) {
+					        self.outerBuilder = outerBuilder
+					        self.rowBuilder = rowBuilder
+					    }
+
+					    @Instantiated public let outerBuilder: SendableInstantiator<Outer>
+					    @Instantiated public let rowBuilder: SendableInstantiator<Row>
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public final class Root: Instantiable, @unchecked Sendable {
+					    public init(feedBuilder: SendableInstantiator<Feed>) {
+					        self.feedBuilder = feedBuilder
+					    }
+
+					    @Instantiated public let feedBuilder: SendableInstantiator<Feed>
+					}
+					""",
+				], isReversed: isReversed, after: """
+				import Core
+				import Session
+				""")], dependencies: ["Session"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Session)
+		import Session
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            feedBuilder: Feed.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                feedBuilder: feedBuilder
+		            )
+		        }
+
+		        var feedBuilder: Feed.SafeDIMockConfiguration { __safeDI_storage.feedBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                feedBuilder: Feed.SafeDIMockConfiguration
+		            ) {
+		                self.feedBuilder = feedBuilder
+		            }
+
+		            let feedBuilder: Feed.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        gadgetSendableBuilder: (@Sendable () -> any Gadget)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		        }
+		        nonisolated final class __safeDI_Place: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: found.configuration, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		            }
+		            func enteringNearest<Handed: Sendable>(_ handed: Handed) -> __safeDI_Entered<Handed> {
+		                .init(configuration: handed, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(configuration: handed), above: top))
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        let __safeDI_feedBuilder__overrides = safeDIOverrides.feedBuilder
+		        @Sendable nonisolated func __safeDI_row(onRefresh: @escaping Refresh, __safeDI_entered: __safeDI_Entered<Row.SafeDIMockConfiguration>) -> Row {
+		            let __safeDI_outerBuilder__safeDIBuilder = __safeDI_entered.configuration.outerBuilder
+		            @Sendable nonisolated func __safeDI_outerBuilder() -> Outer {
+		                @Sendable nonisolated func __safeDI_gadgetSendableBuilder_Outer() -> Outer.SafeDISendableMockScope_Gadget.__safeDI_Builder<any Gadget> {
+		                    .init(inner_serviceSendableBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner() })
+		                }
+		                @Sendable nonisolated func __safeDI_gadgetBuilder_Outer_Inner() -> Inner.SafeDISendableMockScope_Service.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget>> {
+		                    .init(pageBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner_Page_Scope() })
+		                }
+		                @Sendable nonisolated func __safeDI_gadgetBuilder_Outer_Inner_Page_Scope() -> Inner.SafeDIMockScope_Service.Page_Scope.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget>> {
+		                    .init(service: { values in __safeDI_gadgetBuilder_Outer_LocalService_Scope(onRefresh: values.onRefresh) })
+		                }
+		                @Sendable nonisolated func __safeDI_gadgetBuilder_Outer_LocalService_Scope(onRefresh: @escaping Refresh) -> Outer.SafeDIMockScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget> {
+		                    .init(gadget: { _ in
+		                        let gadget: any Gadget = LocalGadget(onRefresh: onRefresh)
+		                        return gadget
+		                    })
+		                }
+		                _ = Outer.__safeDI_Outer_mock_4BC2A66783A0E4B6.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return Outer.__safeDI_mock(gadgetSendableBuilder: gadgetSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetSendableBuilder_Outer(), safeDIOverrides: __safeDI_outerBuilder__safeDIBuilder?() ?? .init())
+		            }
+		            let outerBuilder = SendableInstantiator<Outer>(__safeDI_outerBuilder)
+		            let rowBuilder = SendableInstantiator<Row> { __safeDI_row(onRefresh: onRefresh, __safeDI_entered: __safeDI_entered.entering(0, Row.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(outerBuilder, rowBuilder) } else { Row(outerBuilder: outerBuilder, rowBuilder: rowBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_feedBuilder(onRefresh: @escaping Refresh) -> Feed {
+		            let row: Row = __safeDI_row(onRefresh: onRefresh, __safeDI_entered: __safeDI_entered.enteringNearest(__safeDI_feedBuilder__overrides.row))
+		            let __safeDI_otherRowBuilder__overrides = __safeDI_feedBuilder__overrides.otherRowBuilder
+		            let otherRowBuilder = SendableInstantiator<Row> { __safeDI_row(onRefresh: onRefresh, __safeDI_entered: __safeDI_entered.enteringNearest(__safeDI_otherRowBuilder__overrides)) }
+		            return if let safeDIBuilder = __safeDI_feedBuilder__overrides.safeDIBuilder { safeDIBuilder(onRefresh, row, otherRowBuilder) } else { Feed(onRefresh: onRefresh, row: row, otherRowBuilder: otherRowBuilder) }
+		        }
+		        let feedBuilder = SendableInstantiator<Feed> {
+		            __safeDI_feedBuilder(onRefresh: $0)
+		        }
+		        return Root(feedBuilder: feedBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Row {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            outerBuilder: (@Sendable () -> Outer.SafeDIOverrides)? = nil,
+		            _ safeDIBuilder: (@Sendable (SendableInstantiator<Outer>, SendableInstantiator<Row>) -> Row)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                outerBuilder: outerBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var outerBuilder: (@Sendable () -> Outer.SafeDIOverrides)? { __safeDI_storage.outerBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (SendableInstantiator<Outer>, SendableInstantiator<Row>) -> Row)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                outerBuilder: (@Sendable () -> Outer.SafeDIOverrides)?,
+		                safeDIBuilder: (@Sendable (SendableInstantiator<Outer>, SendableInstantiator<Row>) -> Row)?
+		            ) {
+		                self.outerBuilder = outerBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let outerBuilder: (@Sendable () -> Outer.SafeDIOverrides)?
+		            let safeDIBuilder: (@Sendable (SendableInstantiator<Outer>, SendableInstantiator<Row>) -> Row)?
+		        }
+		    }
+		}
+
+		extension Feed {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            row: Row.SafeDIMockConfiguration = .init(),
+		            otherRowBuilder: Row.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: (@Sendable (@escaping Refresh, Row, SendableInstantiator<Row>) -> Feed)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                row: row,
+		                otherRowBuilder: otherRowBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var row: Row.SafeDIMockConfiguration { __safeDI_storage.row }
+		        var otherRowBuilder: Row.SafeDIMockConfiguration { __safeDI_storage.otherRowBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (@escaping Refresh, Row, SendableInstantiator<Row>) -> Feed)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                row: Row.SafeDIMockConfiguration,
+		                otherRowBuilder: Row.SafeDIMockConfiguration,
+		                safeDIBuilder: (@Sendable (@escaping Refresh, Row, SendableInstantiator<Row>) -> Feed)?
+		            ) {
+		                self.row = row
+		                self.otherRowBuilder = otherRowBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let row: Row.SafeDIMockConfiguration
+		            let otherRowBuilder: Row.SafeDIMockConfiguration
+		            let safeDIBuilder: (@Sendable (@escaping Refresh, Row, SendableInstantiator<Row>) -> Feed)?
+		        }
+		    }
+		}
+		#endif
+
+		"""], "Unexpected output \(output.modules["App"]?.generatedFiles["App.swift"] ?? "")")
+	}
+
 	// MARK: Private
 
 	/// The one source file of a module that declares `types` after `beginning`, in the order given or its reverse: the order of

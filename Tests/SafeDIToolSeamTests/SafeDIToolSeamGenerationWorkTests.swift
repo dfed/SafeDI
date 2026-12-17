@@ -448,6 +448,64 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		#expect(work == [25, 49, 97])
 	}
 
+	@Test(arguments: [true, false])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func generate_readsEachPlaceOfSeamOnce_whenSeamHoldsAsManyPlacesAsItReceivesTypealiasesOfClosures(declaresNamesEscaping: Bool) async throws {
+		// `Host` calls `Home`, a seam that receives N closures and holds N places, which `App` fills: one call, N values it
+		// passes, N fills, and the N values followed to `Host`, once with the seam built and once with it called. Reading the
+		// values again for each place made it grow with N².
+		var steps = [Int]()
+		for count in [4, 8, 16, 32] {
+			let alias = declaresNamesEscaping ? "() -> Void" : "Int"
+			func declaringEvents(_ type: String) -> String {
+				declaresNamesEscaping ? Self.declaringEventsEscaping(type) : type
+			}
+			let feature = (0..<count).flatMap { ["public typealias Event\($0) = \(alias)", "public protocol Held\($0): Sendable {}"] } + [
+				declaringEvents(seamFixtureType(
+					named: "Home",
+					isSeam: true,
+					declarations: (0..<count).map { "@Received let onEvent\($0): Event\($0)" } + (0..<count).map { "@Instantiated let held\($0)Builder: SendableInstantiator<any Held\($0)>" },
+				)),
+			]
+			let app = (0..<count).map { SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Fill\($0)", fulfilling: "Held\($0)", declarations: []) } + [
+				declaringEvents(seamFixtureType(named: "Host", declarations: (0..<count).map { "@Forwarded let onEvent\($0): Event\($0)" } + ["@Instantiated let home: Home"])),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let hostBuilder: Instantiator<Host>"]),
+			]
+			try await steps.append(Self.stepsFindingNames(inModules: SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app), under: .moduleInfo))
+		}
+		#expect(steps == (declaresNamesEscaping ? [17, 33, 65, 129] : [0, 0, 0, 0]))
+	}
+
+	@Test(arguments: [true, false])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func generate_readsEachSeamOfModulesBelowOnce_whenModulesGrowWithASeamEach(declaresNamesEscaping: Bool) async throws {
+		// N modules, none of which sees another, each declare a seam that receives a closure, and `App` calls every seam. The
+		// plugin stores no signatures, so `App`'s run computes each module's. Reading every seam found so far for each module
+		// made it grow with N².
+		var steps = [Int]()
+		for count in [2, 4, 8, 16] {
+			let alias = declaresNamesEscaping ? "() -> Void" : "Int"
+			func declaringEvents(_ type: String) -> String {
+				declaresNamesEscaping ? Self.declaringEventsEscaping(type) : type
+			}
+			let features = (0..<count).map { index in
+				ModuleFixture(name: "Feature\(index)", packageName: "Shop", swiftFileContent: [
+					"public typealias Event\(index) = \(alias)\npublic protocol Held\(index): Sendable {}",
+					declaringEvents(seamFixtureType(named: "Home\(index)", isSeam: true, declarations: ["@Received let onEvent\(index): Event\(index)", "@Instantiated let held\(index): any Held\(index)"])),
+				].map { "import SafeDI\n\n\($0)" })
+			}
+			let imports = "import SafeDI\n" + (0..<count).map { "import Feature\($0)\n" }.joined()
+			let app = ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: ([
+				declaringEvents(seamFixtureType(named: "Host", declarations: (0..<count).map { "@Forwarded let onEvent\($0): Event\($0)" } + (0..<count).map { "@Instantiated let home\($0): Home\($0)" })),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let hostBuilder: Instantiator<Host>"]),
+			] + (0..<count).map {
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Fill\($0)", fulfilling: "Held\($0)", declarations: [])
+			}).map { "\(imports)\n\($0)" }, dependencies: features.map(\.name))
+			try await steps.append(Self.stepsFindingNames(inModules: features + [app], under: .swiftPackagePlugin))
+		}
+		#expect(steps == (declaresNamesEscaping ? [14, 28, 56, 112] : [0, 0, 0, 0]))
+	}
+
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsRootFunctionsInWorkLinearInDepth_whenFillsNestDeep() async throws {
@@ -592,6 +650,29 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	}
 
 	// MARK: Private
+
+	/// How much work `generate`'s runs over `modules` did to find the names declared `@escaping`.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private static func stepsFindingNames(inModules modules: [ModuleFixture], under integration: MultiModuleIntegration) async throws -> Int {
+		let workTotals = GenerationWorkTotals()
+		_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
+			var filesMade = [URL]()
+			defer {
+				for file in filesMade {
+					try? FileManager.default.removeItem(at: file)
+				}
+			}
+			return try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, compileVerification: .skipped, filesToDelete: &filesMade)
+		}
+		return workTotals.recorded.filter { $0.step == .findingEscapingTypeNames }.map(\.elementCount).reduce(0, +)
+	}
+
+	/// `type` with each closure its initializer takes declared `@escaping`: `seamFixtureType` sees no typealias.
+	private static func declaringEventsEscaping(_ type: String) -> String {
+		type.split(separator: "\n", omittingEmptySubsequences: false).map { line in
+			line.contains("init(") ? line.replacingOccurrences(of: ": Event", with: ": @escaping Event") : String(line)
+		}.joined(separator: "\n")
+	}
 
 	/// `seamCount` seams that each declare `tag` beside a hole, in one module, and `rootCount` roots that each build every seam, in
 	/// another, whose one fill of the holes builds a loop that receives `tag` as a lazy wrapper only if available.

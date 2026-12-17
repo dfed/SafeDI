@@ -95,7 +95,6 @@ public actor DependencyTreeGenerator {
 		// What the declarations spell is interned first, in the order of their keys, which no arrival order decides. The
 		// order assigns the IDs, which only an `==` reads, never output: the tests intern in other orders to show it.
 		internerSpace = ConstructionInternerSpace(declarationsOf: Self.declarationsInInterningOrder(of: typeDescriptionToFulfillingInstantiableMap))
-		escapingTypeNames = EscapingTypeNames(declaredBy: typeDescriptionToFulfillingInstantiableMap)
 		self.compilesGeneratedMocks = compilesGeneratedMocks
 		self.emittingModule = emittingModule
 		self.seams = seams
@@ -594,19 +593,6 @@ public actor DependencyTreeGenerator {
 	/// construction memo compares means one value however many maps and tables the generator makes. Only the generator's
 	/// serial code reaches it.
 	let internerSpace: ConstructionInternerSpace
-	/// The names the function of each type of the module spells `@escaping`, which every map the generator freezes shares
-	/// whose trees call no seam or public mock of another module.
-	let escapingTypeNames: EscapingTypeNames
-
-	/// `escapingTypeNames` for the trees that make `calls`: its own where no call says more than the declarations do.
-	func escapingTypeNames(calling calls: [TypeDescription: EscapingTypeNames.Call]) -> EscapingTypeNames {
-		if calls.values.contains(where: { !$0.typesDeclaredEscaping.isEmpty || !$0.filledHoles.isEmpty }) {
-			EscapingTypeNames(declaredBy: typeDescriptionToFulfillingInstantiableMap, calling: calls)
-		} else {
-			escapingTypeNames
-		}
-	}
-
 	/// The declarations of `instantiables` in the order a generator interns them: the order of their keys, which no arrival
 	/// order decides, or the order the tests set (`ConstructionInternerObservation.declarationOrder`).
 	static func declarationsInInterningOrder(of instantiables: [TypeDescription: Instantiable]) -> [Instantiable] {
@@ -929,7 +915,7 @@ public actor DependencyTreeGenerator {
 			// seam world (`seamWorldRootScopeGenerators`).
 			let frozenScopeMap: FrozenScopeMap?
 			if seams.isEmpty || !foreignSeamTypesWithHoles(among: foreignSeamRoots).isEmpty {
-				frozenScopeMap = FrozenScopeMap(freezing: typeDescriptionToScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: escapingTypeNames)
+				frozenScopeMap = FrozenScopeMap(freezing: typeDescriptionToScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: EscapingTypeNames(of: Set(typeDescriptionToScopeMap.values)))
 				GenerationLayerObservation.record(.frozenScopeMap, inRunOf: seams.currentModule.moduleName)
 			} else {
 				frozenScopeMap = nil
