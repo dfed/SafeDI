@@ -169,9 +169,16 @@ struct FilledCallRoutes: Sendable {
 			if let position = positionByEntry[entry] {
 				return position
 			} else {
+				let position = entries.count
+				let leap = leaps[outer]
+				// A leap is as long as the two before it together where those are of one length, so that a climb takes steps in the
+				// logarithm of its height.
+				let leapsAreOfOneLength = heights[outer] - heights[leap] == heights[leap] - heights[leaps[leap]]
+				leaps.append(leapsAreOfOneLength ? leaps[leap] : outer)
+				heights.append(heights[outer] + 1)
 				entries.append(entry)
-				positionByEntry[entry] = entries.count - 1
-				return entries.count - 1
+				positionByEntry[entry] = position
+				return position
 			}
 		}
 
@@ -181,10 +188,13 @@ struct FilledCallRoutes: Sendable {
 			guard let position, let other else {
 				return position ?? other
 			}
+			guard !isMade(other, from: position) else {
+				return position
+			}
 			var (outer, otherOuter) = (position, other)
 			var (keys, otherKeys) = (Set<String>(), Set<String>())
 			// A set is made after the one it adds to, so the later of two is never above the other.
-			while outer != otherOuter, position != Self.none {
+			while outer != otherOuter {
 				if outer > otherOuter {
 					keys.formUnion(entries[outer].keys)
 					work += 1 + entries[outer].keys.count
@@ -205,7 +215,21 @@ struct FilledCallRoutes: Sendable {
 			}
 		}
 
+		/// How many sets each set is made from, one from the other.
+		private var heights = [0]
+		/// For each set, one it is made from that lies further up, which a climb takes to leave out those between.
+		private var leaps = [Self.none]
 		private var positionByEntry = [Entry: Position]()
+
+		/// Whether the set at `position` is the one at `outer` or that one with more keys added.
+		private mutating func isMade(_ position: Position, from outer: Position) -> Bool {
+			var climbed = position
+			while heights[climbed] > heights[outer] {
+				work += 1
+				climbed = heights[leaps[climbed]] >= heights[outer] ? leaps[climbed] : entries[climbed].outer
+			}
+			return climbed == outer
+		}
 	}
 
 	/// Tells whether a set of `KeysAbove` holds a key without climbing the sets it is made from.
