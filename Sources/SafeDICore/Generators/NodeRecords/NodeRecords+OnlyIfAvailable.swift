@@ -164,6 +164,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		}
 		// By declaration, the readers at or beneath it: those a call of one of its variants can hand a declaration to.
 		let readersBeneathDeclaration = Self.readersAtOrBeneathEachDeclaration(readersByDeclaration, in: world)
+		let readersMergedByDeclaration = world.isMockWorld ? readersBeneathDeclaration : zip(readersBeneathDeclaration, receiversBeneathDeclaration).map { $0.merging($1) { own, _ in own } }
 		var unavailablePropertiesByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		var unavailablePropertiesAnsweredByNothingByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		// By variant, the receives only if available it reads from a declaration its calls see, and those it finds no
@@ -665,7 +666,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// own scope declares the label it renames, reads that declaration at every call, so the calls answer it alike
 					// whatever each sees above (graph fuzzer seed 11493).
 					let labelsRenamedFromAbove = world.isMockWorld ? labelsRenamed : labelsRenamed.filter { Self.readsFromAbove($0, callee, in: world) }
-					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, readersByLabel: world.isMockWorld ? readersBeneathDeclaration[Int(world.declaration(of: callee))] : readersBeneathDeclaration[Int(world.declaration(of: callee))].merging(receiversBeneathDeclaration[Int(world.declaration(of: callee))]) { own, _ in own }, labelsRenamed: labelsRenamedFromAbove, renameReadersByLabel: renameReadersByLabel, renamedLabelsAnsweredPerCall: renamedLabelsAnsweredPerCall, isMockWorld: world.isMockWorld)
+					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, readersByLabel: readersMergedByDeclaration[Int(world.declaration(of: callee))], labelsRenamed: labelsRenamedFromAbove, renameReadersByLabel: renameReadersByLabel, renamedLabelsAnsweredPerCall: renamedLabelsAnsweredPerCall, isMockWorld: world.isMockWorld)
 					// A call that answers a label another call does not: the variant, and everything it calls, is read again.
 					guard mergedContext != existingContext || calleeIsReadAgain else { continue }
 					contextByVariant[Int(callee)] = mergedContext

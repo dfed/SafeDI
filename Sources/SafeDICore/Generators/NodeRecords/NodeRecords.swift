@@ -4934,14 +4934,17 @@ extension NodeRecords {
 					: NodeRecords.seamCallRecord(of: declaration, variant: variant, in: world, routes: seamCallRoutes, sitePath: sitePath, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, loopRebindings: Array(children.dropLast(builtChildren.count)), children: builtChildren))
 			}
 			func receivesOnlyIfAvailablePlace(children: [GeneratedCode]) throws(NodeRecordRefusal) -> PlaceRecord {
-				try .built(NodeRecords.receivesOnlyIfAvailableRecord(
+				// The labels the type itself receives in a form its function's parameter of the label provides.
+				let parametersByLabel = world.isMockWorld || cycleParameters.isEmpty ? [:] : Dictionary(cycleParameters.map { ($0.label, $0) }) { first, _ in first }
+				let labelsReadInTheFormOfAParameter = parametersByLabel.isEmpty ? [] : Set(world.scope(of: declaration).instantiable.dependencies.lazy.map(\.property).filter { property in
+					parametersByLabel[property.label].map { ScopeGenerator.provides($0, aFormReadBy: property) } ?? false
+				}.map(\.label))
+				return try .built(NodeRecords.receivesOnlyIfAvailableRecord(
 					of: declaration,
 					variant: variant,
 					in: world,
 					answers: onlyIfAvailableAnswers,
-					cycleParameterLabels: Set(cycleParameters.lazy.filter { parameter in
-						world.isMockWorld || world.scope(of: declaration).instantiable.dependencies.contains { $0.property.label == parameter.label && ScopeGenerator.provides(parameter, aFormReadBy: $0.property) }
-					}.map(\.label)).union(labelsReadFromParameters),
+					cycleParameterLabels: world.isMockWorld ? Set(cycleParameters.map(\.label)).union(labelsReadFromParameters) : labelsReadInTheFormOfAParameter.union(labelsReadFromParameters),
 					lazilyInstantiatedInstanceProperties: instanceProperties,
 					typesDeclaredEscaping: escaping,
 					children: children,
