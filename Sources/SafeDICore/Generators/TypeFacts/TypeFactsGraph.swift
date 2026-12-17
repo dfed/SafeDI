@@ -220,6 +220,8 @@ enum TypeFactsConstruction: UInt8, Sendable {
 /// alone, without unfolding a path. Today it is built only where a test observes it (`TypeFactsReport`), beside the tree
 /// each path builds, to be compared with it; nothing generates from it yet. It holds its columns, and a record per node,
 /// for as long as its owner keeps it; nothing of it is stored between runs or handed to another module's run.
+private let zzCounts = ProcessInfo.processInfo.environment["ZZ_COUNT"] != nil
+
 struct TypeFactsGraph: Sendable {
 	/// - Parameters:
 	///   - forMockGeneration: Whether the world is a mock root's, whose types are built with their hand-written mocks. What
@@ -3626,7 +3628,7 @@ struct TypeFactsGraph: Sendable {
 			for edge in graph.edgeIndices(from: node) where isInGraph(edge) {
 				let target = Int(cycleIDs[Int(graph.edgeTargets[edge])])
 				stepCount += 1
-				if ProcessInfo.processInfo.environment["ZZ_COUNT"] != nil {
+				if zzCounts {
 					var current = source
 					while current != target, current != root { current = dominators[current]; oldWalk += 1 }
 				}
@@ -3637,7 +3639,7 @@ struct TypeFactsGraph: Sendable {
 			}
 		}
 		let reachesHoleAlongLeftEdges = reachingHoles(from: isHole, along: leftPredecessors)
-		if ProcessInfo.processInfo.environment["ZZ_COUNT"] != nil {
+		if zzCounts {
 			FileHandle.standardError.write(Data("ZZ nodes \(nodes.count) edges \(graph.edgeCount) new \(stepCount) oldwalk \(oldWalk)\n".utf8))
 		}
 		// By the parent's type and the child's property, whether some declaration's edge holds a place.
