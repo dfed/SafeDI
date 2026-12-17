@@ -35,7 +35,7 @@ name: Graph Fuzzer
 # tests a commit and fuzzes it; the build job below is then skipped.
 #
 # With `release_acceptance`, the run instead checks that every graph of the
-# base, large base, seam and public mock corpora that the last stable release
+# base, large base, seam and public mock corpora and the loop matrix that the last stable release
 # accepts still builds the same values, from `starting_seed` (a release cut
 # names the seeds `.github/scripts/release-acceptance-inputs.sh next-seeds`
 # recorded for it, which no run judged before), by calling
@@ -78,7 +78,7 @@ on:
         required: false
         default: ''
       release_acceptance:
-        description: Instead of the fuzzing above, check that every graph of the base, large base, seam and public mock corpora that the last stable release accepts still compiles and builds the same values, from `starting_seed`, and judge the long forms of draws that every pull request leaves out (release-acceptance.yml's `long_draws`). The other inputs above are ignored.
+        description: Instead of the fuzzing above, check that every graph of the base, large base, seam and public mock corpora and of the loop matrix that the last stable release accepts still compiles and builds the same values, from `starting_seed`, and judge the long forms of draws that every pull request leaves out (release-acceptance.yml's `long_draws`). The other inputs above are ignored.
         type: boolean
         default: false
       switches:

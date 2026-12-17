@@ -1338,6 +1338,34 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_reportsTwoSamplesOfOneTypeThatChangePlaces_whenTheSamplesHaveNames() async throws {
+		let path = DifferentialValuePath(fixtureFiles: ["Fixture.swift": """
+		public final class Leaf {
+		    public init() {}
+		}
+		public final class Pair {
+		    public init(first: Leaf, second: Leaf) {
+		        self.first = first
+		        self.second = second
+		    }
+		    public let first: Leaf
+		    public let second: Leaf
+		}
+		"""])
+		func pair(_ first: String, _ second: String) -> String {
+			"Pair(first: differentialValueSample(Leaf(), named: \"\(first)\"), second: differentialValueSample(Leaf(), named: \"\(second)\"))"
+		}
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: path,
+			knownRight: path,
+			probes: [DifferentialValueProbe(name: "pair", expression: pair("b", "a"), knownRightExpression: pair("a", "b"))],
+			filesToDelete: &filesToDelete,
+		)
+		#expect(try #require(comparison).differences == [])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func describe_callsInstantiatorWithForwardedPropertiesWithAFreshSampleShownWithoutWhatItHolds_whenTheGraphRegistersASample() async throws {
 		let description = try await DifferentialValueOracle.describe(
 			DifferentialValuePath(fixtureFiles: ["Fixture.swift": Self.forwardingFixture(childSession: "$0")]),

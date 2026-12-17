@@ -1,12 +1,12 @@
 name: Release Acceptance
 
-# Checks that every graph of the base, seam and public mock corpora, and of the
-# base corpus drawn with six or seven types (base-large), that the last stable
-# release accepts still compiles and builds the same values: it builds that
-# release's tool, macros and runtime sources once, runs each corpus through the
-# release and through this commit in shards of its own
-# (SafeDIToolReleaseAcceptanceTests/longRun), and combines their reports
-# (.github/scripts/combine-release-acceptance-reports.py). See
+# Checks that every graph of the base, seam and public mock corpora, of the
+# base corpus drawn with six or seven types (base-large), and of the listed
+# loop matrix, that the last stable release accepts still compiles and builds
+# the same values: it builds that release's tool, macros and runtime sources
+# once, runs each corpus through the release and through this commit in shards
+# of its own (SafeDIToolReleaseAcceptanceTests/longRun), and combines their
+# reports (.github/scripts/combine-release-acceptance-reports.py). See
 # .claude/rules/fuzzer-release-acceptance.md.
 #
 # No release is named here. .github/last-stable-release.txt names it, and
@@ -199,8 +199,8 @@ jobs:
           retention-days: 1
 
   # Shards of each corpus: four of the base corpus's 5000 seeds, four of the
-  # large base corpus's 5000, four of the seam corpus's 2000 and two of the
-  # public mock corpus's 1000.
+  # large base corpus's 5000, four of the seam corpus's 2000, two of the
+  # public mock corpus's 1000 and one of the graphs the loop matrix lists.
   # combine-release-acceptance checks that each corpus's shards cover it once,
   # so a change to a corpus's shard count changes its argument there too.
   release-acceptance:
@@ -229,6 +229,7 @@ jobs:
           - { corpus: seam, shard: 3, shards: 4 }
           - { corpus: public-mock, shard: 0, shards: 2 }
           - { corpus: public-mock, shard: 1, shards: 2 }
+          - { corpus: loop-matrix, shard: 0, shards: 1 }
     defaults:
       run:
         shell: bash
@@ -380,4 +381,4 @@ jobs:
       - name: Combine
         # Into the log as well as the summary, so the counts can be read
         # through the API, which serves no step summary.
-        run: python3 .github/scripts/combine-release-acceptance-reports.py reports base=4 base-large=4 seam=4 public-mock=2 | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python3 .github/scripts/combine-release-acceptance-reports.py reports base=4 base-large=4 seam=4 public-mock=2 loop-matrix=1 | tee -a "$GITHUB_STEP_SUMMARY"

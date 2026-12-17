@@ -222,6 +222,10 @@ struct DifferentialValueProbe: Equatable {
 /// `differentialValueSample(_:)`, which the describer then describes as `<4> T (sample)`, without what it holds: a
 /// sample's contents are the harness's, not the generated code's, and a builder a sample holds is never called.
 struct DifferentialValueSample: Equatable {
+	/// What a graph registers to have its erased instantiators called too, those that forward nothing and those whose
+	/// forwarded properties it registers a sample of: a sample of `Void`.
+	static let callingErasedInstantiators = DifferentialValueSample(type: "Void", expression: "()")
+
 	let type: String
 	let expression: String
 }
@@ -376,10 +380,15 @@ struct DifferentialValueLimits: Equatable {
 	///     stricter: it also fails where one path shares an instantiator that the other path builds twice, and it
 	///     describes each instantiator once, which bounds a probe whose loops of builders meet one instantiator at every
 	///     lap.
-	init(probeTimeLimitInSeconds: Int = 60, traversalsPerProbe: Int = 10_000, numbersInstantiators: Bool = false) {
+	///   - traversalContextLength: When set, a wrapper is traversed only the first time a probe meets it, by its owner
+	///     type and property, beneath the same last calls, this many of them. It bounds a probe of a small graph whose
+	///     loops of builders re-enter one another, whose paths otherwise multiply with each lap, by the number of such
+	///     contexts, at the price of not judging a place that differs from an earlier one only further up.
+	init(probeTimeLimitInSeconds: Int = 60, traversalsPerProbe: Int = 10_000, numbersInstantiators: Bool = false, traversalContextLength: Int? = nil) {
 		self.probeTimeLimitInSeconds = probeTimeLimitInSeconds
 		self.traversalsPerProbe = traversalsPerProbe
 		self.numbersInstantiators = numbersInstantiators
+		self.traversalContextLength = traversalContextLength
 	}
 
 	/// The limits of a fuzzer seed whose value graphs are compared on their own
@@ -402,6 +411,17 @@ struct DifferentialValueLimits: Equatable {
 	let probeTimeLimitInSeconds: Int
 	let traversalsPerProbe: Int
 	let numbersInstantiators: Bool
+	let traversalContextLength: Int?
+
+	/// These limits with `traversalContextLength`.
+	func tellingContextsApart(byCalls traversalContextLength: Int?) -> Self {
+		Self(
+			probeTimeLimitInSeconds: probeTimeLimitInSeconds,
+			traversalsPerProbe: traversalsPerProbe,
+			numbersInstantiators: numbersInstantiators,
+			traversalContextLength: traversalContextLength,
+		)
+	}
 }
 
 // MARK: - Results
@@ -629,8 +649,9 @@ struct DifferentialValueOracleError: Error, CustomStringConvertible {
 /// compared by kind and count only, since which of several alike instances is described first would follow hash
 /// order; an instance an earlier probe held is identified by that probe alone, so two such instances agree; another
 /// leaf whose debug description holds an address or a hash-ordered collection is not canonical; an
-/// `ErasedInstantiator`, a `SendableErasedInstantiator`, or an instantiator with forwarded properties of which the
-/// graph registers no sample is not traversed, and a sample is shown without what it holds; how often an instance was built, and in what order, is not seen, so an instance built and discarded
+/// `ErasedInstantiator` or a `SendableErasedInstantiator` is traversed only in a graph that registers a sample of `Void`
+/// (`DifferentialValueSample.callingErasedInstantiators`), and an instantiator with forwarded properties of which the
+/// graph registers no sample is not, and a sample is shown without what it holds; how often an instance was built, and in what order, is not seen, so an instance built and discarded
 /// is invisible, as is a reordering; when an instance was built is judged only for a lazily built class instance
 /// itself, against the probe's value, as `DifferentialValueCreationStamp` states with what that leaves unseen; and in
 /// a fixture without creation stamps, an instance a `LazilyInstantiated` or `SendableLazilyInstantiated` closure
@@ -950,40 +971,44 @@ enum DifferentialValueOracle {
 		filesToDelete: inout [URL],
 	) async throws -> [Result<DifferentialValueComparison, DifferentialValueOracleError>] {
 		do {
-			let featureProbes: [DescribedProbe]
-			let knownRightProbes: [DescribedProbe]
+			let featureSections: [DescribedProbeSection]
+			let knownRightSections: [DescribedProbeSection]
 			if graphs.allSatisfy(\.isPaired) {
 				// One path, which describes each pair's feature expression and then its known-right expression. A failure to
 				// compile or run it is the feature path's, so that the batch falls back to each graph on its own.
 				let probeGroups = graphs.map { graph in
 					ProbeGroup(probes: zip(graph.probes, graph.knownRightProbes ?? []).flatMap { [$0, $1] }, samples: graph.samples)
 				}
-				let pairedProbes = try await describedProbes(of: merging(graphs.map(\.feature)), role: .feature, probeGroups: probeGroups, limits: limits, memo: memo, filesToDelete: &filesToDelete)
-				featureProbes = pairedProbes.enumerated().filter { $0.offset.isMultiple(of: 2) }.map(\.element)
-				knownRightProbes = pairedProbes.enumerated().filter { !$0.offset.isMultiple(of: 2) }.map(\.element)
+				let pairedSections = try await describedSections(of: merging(graphs.map(\.feature)), role: .feature, probeGroups: probeGroups, limits: limits, memo: memo, filesToDelete: &filesToDelete)
+				featureSections = pairedSections.enumerated().filter { $0.offset.isMultiple(of: 2) }.map(\.element)
+				knownRightSections = pairedSections.enumerated().filter { !$0.offset.isMultiple(of: 2) }.map(\.element)
 			} else {
 				let probeGroups = graphs.map { ProbeGroup(probes: $0.probes, samples: $0.samples, judgesRetention: $0.judgesRetention) }
 				// The two paths share no file, so they are described side by side. The feature path's error is thrown first,
 				// as when the known-right path was described only after it.
 				let featurePath = merging(graphs.map(\.feature))
 				let knownRightPath = merging(graphs.map(\.knownRight))
-				async let featureWork = collectingFilesToDelete { try await describedProbes(of: featurePath, role: .feature, probeGroups: probeGroups, limits: limits, memo: memo, filesToDelete: &$0) }
-				async let knownRightWork = collectingFilesToDelete { try await describedProbes(of: knownRightPath, role: .knownRight, probeGroups: probeGroups, limits: limits, memo: memo, filesToDelete: &$0) }
+				async let featureWork = collectingFilesToDelete { try await describedSections(of: featurePath, role: .feature, probeGroups: probeGroups, limits: limits, memo: memo, filesToDelete: &$0) }
+				async let knownRightWork = collectingFilesToDelete { try await describedSections(of: knownRightPath, role: .knownRight, probeGroups: probeGroups, limits: limits, memo: memo, filesToDelete: &$0) }
 				let (describedFeature, describedKnownRight) = await (featureWork, knownRightWork)
 				filesToDelete.append(contentsOf: describedFeature.filesToDelete + describedKnownRight.filesToDelete)
-				featureProbes = try describedFeature.result.get()
-				knownRightProbes = try describedKnownRight.result.get()
+				featureSections = try describedFeature.result.get()
+				knownRightSections = try describedKnownRight.result.get()
 			}
 			var start = 0
 			return graphs.map { graph in
 				let range = start..<(start + graph.probes.count)
 				start = range.upperBound
-				let probeComparisons = zip(featureProbes[range], knownRightProbes[range]).map { feature, knownRight in
+				// Each graph's sections are read as trees only while it is compared, since the trees of a batch of graphs with
+				// long descriptions take gigabytes.
+				let featureProbes = featureSections[range].map(DescribedProbe.init)
+				let knownRightProbes = knownRightSections[range].map(DescribedProbe.init)
+				let probeComparisons = zip(featureProbes, knownRightProbes).map { feature, knownRight in
 					var comparison = ProbeComparison(feature: feature, knownRight: knownRight, creationOrderScope: graph.creationOrderScope)
 					comparison.compare()
 					return comparison
 				}
-				let retentionJudgments = graph.judgesRetention ? zip(featureProbes[range], knownRightProbes[range]).map { feature, knownRight in
+				let retentionJudgments = graph.judgesRetention ? zip(featureProbes, knownRightProbes).map { feature, knownRight in
 					(probe: knownRight.name, judgment: DifferentialValueRetention.judgment(probe: knownRight.name, feature: feature.retentionLines, knownRight: knownRight.retentionLines))
 				} : []
 				let spentTraversals = probeComparisons.flatMap(\.spentTraversals).filter { !graph.exemptions.contains($0.difference) }
@@ -991,8 +1016,8 @@ enum DifferentialValueOracle {
 					return .failure(error(spending: firstSpentTraversal, otherSpentTraversalCount: spentTraversals.count - 1, limits: limits))
 				} else {
 					return .success(DifferentialValueComparison(
-						featureDescription: featureProbes[range].map(\.text).joined(),
-						knownRightDescription: knownRightProbes[range].map(\.text).joined(),
+						featureDescription: featureProbes.map(\.text).joined(),
+						knownRightDescription: knownRightProbes.map(\.text).joined(),
 						differences: probeComparisons.flatMap(\.differences).filter { !graph.exemptions.contains($0) },
 						retentionJudgments: retentionJudgments,
 					))
@@ -1060,16 +1085,16 @@ enum DifferentialValueOracle {
 		)
 	}
 
-	/// Describes `path` and parses its description into each probe's section, named as the probe is, failing when the
+	/// Describes `path` and splits its description into each probe's section, named as the probe is, failing when the
 	/// description does not hold one section per probe.
-	private static func describedProbes(
+	private static func describedSections(
 		of path: DifferentialValuePath,
 		role: DifferentialValuePathRole,
 		probeGroups: [ProbeGroup],
 		limits: DifferentialValueLimits,
 		memo: DifferentialValueOutputMemo?,
 		filesToDelete: inout [URL],
-	) async throws -> [DescribedProbe] {
+	) async throws -> [DescribedProbeSection] {
 		let probes = probeGroups.flatMap(\.probes)
 		let description = try await describe(path, role: role, probeGroups: probeGroups, limits: limits, memo: memo, filesToDelete: &filesToDelete)
 		let sections = DescribedProbe.sections(of: description)
@@ -1081,7 +1106,7 @@ enum DifferentialValueOracle {
 			)
 		}
 		return zip(probes, sections).map { probe, section in
-			DescribedProbe(name: probe.name, heading: section.heading, rawLines: section.lines)
+			DescribedProbeSection(name: probe.name, heading: section.heading, lines: section.lines)
 		}
 	}
 
@@ -1305,7 +1330,7 @@ enum DifferentialValueOracle {
 		import \(describerModuleName)
 		\(imports)
 
-		let describer = Describer(moduleNames: [\(moduleNameLiterals)], probeTimeLimitInSeconds: \(limits.probeTimeLimitInSeconds), traversalsPerProbe: \(limits.traversalsPerProbe), numbersInstantiators: \(limits.numbersInstantiators))
+		let describer = Describer(moduleNames: [\(moduleNameLiterals)], probeTimeLimitInSeconds: \(limits.probeTimeLimitInSeconds), traversalsPerProbe: \(limits.traversalsPerProbe), numbersInstantiators: \(limits.numbersInstantiators), traversalContextLength: \(limits.traversalContextLength.map(String.init) ?? "nil"))
 		\(probeCalls)
 
 		"""
@@ -1333,16 +1358,17 @@ enum DifferentialValueOracle {
 	import Darwin
 	#endif
 
-	/// The class instances the probes' sample values are, each kept alive so that no later object takes its identifier.
-	/// Only the probe executable's main thread reads or writes it.
-	nonisolated(unsafe) private var sampleObjects = [ObjectIdentifier: AnyObject]()
+	/// The class instances the probes' sample values are, each with its name, if it has one, and kept alive so that no
+	/// later object takes its identifier. Only the probe executable's main thread reads or writes it.
+	nonisolated(unsafe) private var sampleObjects = [ObjectIdentifier: (object: AnyObject, name: String?)]()
 
 	/// `value`, marked as a sample value when it is a class instance, so that the describer shows it without what it
-	/// holds: `<4> T (sample)`.
-	public func differentialValueSample<V>(_ value: V) -> V {
+	/// holds: `<4> T (sample)`, or `<4> T (sample name)` for a sample with a name, which tells apart two samples of one
+	/// type a probe hands to two parameters.
+	public func differentialValueSample<V>(_ value: V, named name: String? = nil) -> V {
 		if Mirror(reflecting: value).displayStyle == .class {
 			let object = value as AnyObject
-			sampleObjects[ObjectIdentifier(object)] = object
+			sampleObjects[ObjectIdentifier(object)] = (object, name)
 		}
 		return value
 	}
@@ -1387,6 +1413,20 @@ enum DifferentialValueOracle {
 		}
 	}
 
+	/// How an erased instantiator is traversed: as an instantiator in a graph that registers a sample of `Void`, and not
+	/// at all in any other.
+	private func erasedInstantiatorTraversal<ForwardedProperties>(
+		of forwardedProperties: ForwardedProperties.Type,
+		samples: SampleBuilders,
+		instantiate: @escaping (ForwardedProperties) -> Any,
+	) -> WrapperTraversal {
+		if samples[ObjectIdentifier(Void.self)] == nil {
+			.notTraversed(nil)
+		} else {
+			instantiatorTraversal(of: forwardedProperties, samples: samples, instantiate: instantiate)
+		}
+	}
+
 	extension Instantiator: DescribedWrapper {
 		func wrapperTraversal(samples: SampleBuilders) -> WrapperTraversal {
 			instantiatorTraversal(of: T.ForwardedProperties.self, samples: samples) { self.instantiate($0) }
@@ -1400,14 +1440,14 @@ enum DifferentialValueOracle {
 	}
 
 	extension ErasedInstantiator: DescribedWrapper {
-		func wrapperTraversal(samples _: SampleBuilders) -> WrapperTraversal {
-			.notTraversed(nil)
+		func wrapperTraversal(samples: SampleBuilders) -> WrapperTraversal {
+			erasedInstantiatorTraversal(of: ForwardedProperties.self, samples: samples) { self.instantiate($0) }
 		}
 	}
 
 	extension SendableErasedInstantiator: DescribedWrapper {
-		func wrapperTraversal(samples _: SampleBuilders) -> WrapperTraversal {
-			.notTraversed(nil)
+		func wrapperTraversal(samples: SampleBuilders) -> WrapperTraversal {
+			erasedInstantiatorTraversal(of: ForwardedProperties.self, samples: samples) { self.instantiate($0) }
 		}
 	}
 
@@ -1435,11 +1475,13 @@ enum DifferentialValueOracle {
 		///   - probeTimeLimitInSeconds: How long each probe may run before `SIGALRM` stops the process.
 		///   - traversalsPerProbe: How many wrappers each probe traverses at most.
 		///   - numbersInstantiators: Whether each instantiator is numbered and described once (`DifferentialValueLimits`).
-		public init(moduleNames: [String], probeTimeLimitInSeconds: UInt32, traversalsPerProbe: Int, numbersInstantiators: Bool) {
+		///   - traversalContextLength: How many calls above a wrapper tell its meetings apart (`DifferentialValueLimits`).
+		public init(moduleNames: [String], probeTimeLimitInSeconds: UInt32, traversalsPerProbe: Int, numbersInstantiators: Bool, traversalContextLength: Int?) {
 			moduleQualifiers = (["Swift", "SafeDI"] + moduleNames).map { "\($0)." }
 			self.probeTimeLimitInSeconds = probeTimeLimitInSeconds
 			self.traversalsPerProbe = traversalsPerProbe
 			self.numbersInstantiators = numbersInstantiators
+			self.traversalContextLength = traversalContextLength
 			writesToStandardOutput = true
 			Self.letTheAlarmStopTheProcess()
 		}
@@ -1462,6 +1504,7 @@ enum DifferentialValueOracle {
 			probeTimeLimitInSeconds = 0
 			traversalsPerProbe = 0
 			numbersInstantiators = describer.numbersInstantiators
+			traversalContextLength = describer.traversalContextLength
 			writesToStandardOutput = false
 		}
 
@@ -1488,6 +1531,7 @@ enum DifferentialValueOracle {
 			numbersByCreationStamp.removeAll()
 			isInstantiatedAtFirstMeetingByWrapper.removeAll()
 			traversalsLeft = traversalsPerProbe
+			traversedContexts.removeAll()
 			emit("probe \(Self.oneLine(name))")
 			let probeValue = value()
 			self.probeValue = probeValue
@@ -1674,6 +1718,9 @@ enum DifferentialValueOracle {
 		private let probeTimeLimitInSeconds: UInt32
 		private let traversalsPerProbe: Int
 		private let numbersInstantiators: Bool
+		private let traversalContextLength: Int?
+		/// Each context the current probe traversed a wrapper in: the last calls above it, then its own.
+		private var traversedContexts = Set<[String]>()
 		private let writesToStandardOutput: Bool
 		/// A rendering describer's lines.
 		private var renderedLines = [String]()
@@ -1732,16 +1779,16 @@ enum DifferentialValueOracle {
 			/// or `nil` once its line is written: a later visit, or a sample.
 			func lineStart() -> String? {
 				guard numbersInstantiators else {
-					guard Self.isSample(wrapper) else { return "\(prefix)\(typeName)" }
-					emit("\(prefix)\(typeName) (sample)")
+					guard let sampleNote = Self.sampleNote(of: wrapper) else { return "\(prefix)\(typeName)" }
+					emit("\(prefix)\(typeName) \(sampleNote)")
 					return nil
 				}
 				let (number, isFirstVisit, annotation) = identity(of: wrapper)
 				if !isFirstVisit {
 					emit("\(prefix)<\(number)> \(typeName) (seen)")
 					return nil
-				} else if Self.isSample(wrapper) {
-					emit("\(prefix)<\(number)> \(typeName)\(annotation) (sample)")
+				} else if let sampleNote = Self.sampleNote(of: wrapper) {
+					emit("\(prefix)<\(number)> \(typeName)\(annotation) \(sampleNote)")
 					return nil
 				} else {
 					return "\(prefix)<\(number)> \(typeName)\(annotation)"
@@ -1800,6 +1847,8 @@ enum DifferentialValueOracle {
 				"\(call) is being \(verb) twice on this path"
 			} else if traversalsLeft <= 0 {
 				"the probe's \(traversalsPerProbe) traversals are spent"
+			} else if let traversalContextLength, !traversedContexts.insert(callsOnPath.suffix(traversalContextLength) + [call, isInsideSecondCall ? "second call" : "first call"]).inserted {
+				"\(call) was \(verb) beneath the same \(traversalContextLength) calls"
 			} else {
 				nil
 			}
@@ -1821,8 +1870,8 @@ enum DifferentialValueOracle {
 			switch mirror.displayStyle {
 			case .class, .foreignReference:
 				let (number, isFirstVisit, annotation) = identity(of: value as AnyObject)
-				if isFirstVisit, Self.isSample(value as AnyObject) {
-					emit("\(prefix)<\(number)> \(typeName)\(annotation)\(note) (sample)")
+				if isFirstVisit, let sampleNote = Self.sampleNote(of: value as AnyObject) {
+					emit("\(prefix)<\(number)> \(typeName)\(annotation)\(note) \(sampleNote)")
 				} else if isFirstVisit {
 					emit("\(prefix)<\(number)> \(typeName)\(annotation)\(note)")
 					describe(children: storedProperties(of: mirror), owner: typeName, indent: indent + 1)
@@ -1879,9 +1928,12 @@ enum DifferentialValueOracle {
 			return mirrors
 		}
 
-		/// Whether `object` is a sample value `differentialValueSample(_:)` marked.
-		private static func isSample(_ object: AnyObject) -> Bool {
-			sampleObjects[ObjectIdentifier(object)] != nil
+		/// What the line of `object` ends with when it is a sample value `differentialValueSample(_:named:)` marked:
+		/// `(sample)`, or `(sample name)`.
+		private static func sampleNote(of object: AnyObject) -> String? {
+			sampleObjects[ObjectIdentifier(object)].map { sample in
+				sample.name.map { "(sample \($0))" } ?? "(sample)"
+			}
 		}
 
 		/// The class instance `value` is, or holds as an optional.
@@ -2227,6 +2279,15 @@ private struct DescribedLine {
 	}
 }
 
+/// A probe's section of a description, as the description printed it.
+private struct DescribedProbeSection {
+	/// The probe's name, which its heading prints on one line.
+	let name: String
+	let heading: Substring
+	/// The lines beneath the heading.
+	let lines: [Substring]
+}
+
 /// A probe's section of a description, as a tree of its lines: the probe's value, then each instance read last.
 private struct DescribedProbe {
 	/// A description split at its `probe <name>` headings.
@@ -2242,11 +2303,9 @@ private struct DescribedProbe {
 		return sections
 	}
 
-	/// - Parameters:
-	///   - name: The probe's name, which its heading prints on one line.
-	///   - heading: The section's heading as printed.
-	init(name: String, heading: Substring, rawLines allRawLines: [Substring]) {
-		self.name = name
+	init(_ section: DescribedProbeSection) {
+		let allRawLines = section.lines
+		name = section.name
 		// A retention experiment's line is read apart from the description of the probe's value.
 		retentionLines = allRawLines.filter { $0.hasPrefix(DifferentialValueRetention.linePrefix) }
 		// The order the probe's stamped objects were initialized in is read apart too, once their identities are paired.
@@ -2254,12 +2313,12 @@ private struct DescribedProbe {
 			line.dropFirst(Self.creationOrderPrefix.count).split(separator: " ").map { String($0.dropFirst().dropLast()) }
 		} ?? []
 		let rawLines = allRawLines.filter { !$0.hasPrefix(DifferentialValueRetention.linePrefix) && !$0.hasPrefix(Self.creationOrderPrefix) }
-		text = ([heading] + rawLines).map { "\($0)\n" }.joined()
+		text = ([section.heading] + rawLines).map { "\($0)\n" }.joined()
 		var lines = [DescribedLine]()
 		var children = [[Int]]()
-		var paths = [[String]]()
+		var parents = [Int?]()
 		var topLevel = [Int]()
-		var firstVisitPathByToken = [String: [String]]()
+		var firstVisitIndexByToken = [String: Int]()
 		var enclosing = [(indent: Int, index: Int)]()
 		for rawLine in rawLines {
 			let line = DescribedLine(rawLine, isProbeValue: lines.isEmpty)
@@ -2269,13 +2328,13 @@ private struct DescribedProbe {
 			}
 			if let parent = enclosing.last {
 				children[parent.index].append(index)
-				paths.append(paths[parent.index] + [line.label])
+				parents.append(parent.index)
 			} else {
 				topLevel.append(index)
-				paths.append([line.label.isEmpty ? String(line.text) : line.label])
+				parents.append(nil)
 			}
 			if let identity = line.identity, !line.isSeen {
-				firstVisitPathByToken[identity] = paths[index]
+				firstVisitIndexByToken[identity] = index
 			}
 			lines.append(line)
 			children.append([])
@@ -2283,9 +2342,9 @@ private struct DescribedProbe {
 		}
 		self.lines = lines
 		self.children = children
-		self.paths = paths
+		self.parents = parents
 		self.topLevel = topLevel
-		self.firstVisitPathByToken = firstVisitPathByToken
+		self.firstVisitIndexByToken = firstVisitIndexByToken
 	}
 
 	/// A child of a line, keyed by its label and how many earlier children have that label.
@@ -2306,12 +2365,26 @@ private struct DescribedProbe {
 	static let creationOrderPrefix = "creation order: "
 	let lines: [DescribedLine]
 	let children: [[Int]]
-	/// The labels from the probe's value to each line, the top-level line named by its text or its label.
-	let paths: [[String]]
+	/// The line each line lies beneath, or `nil` for a top-level line.
+	let parents: [Int?]
 	/// The probe's value, then each instance read last.
 	let topLevel: [Int]
-	/// The path to the first visit of each identity.
-	let firstVisitPathByToken: [String: [String]]
+	/// The line of the first visit of each identity.
+	let firstVisitIndexByToken: [String: Int]
+
+	/// The labels from the probe's value to a line, the top-level line named by its text or its label. It is read for a
+	/// difference alone, since the paths of every line of a deep description take many times the memory of its lines.
+	func path(of index: Int) -> [String] {
+		var labels = [String]()
+		var current = index
+		while let parent = parents[current] {
+			labels.append(lines[current].label)
+			current = parent
+		}
+		let topLevelLine = lines[current]
+		labels.append(topLevelLine.label.isEmpty ? String(topLevelLine.text) : topLevelLine.label)
+		return labels.reversed()
+	}
 
 	func keyedChildren(of index: Int) -> [(key: ChildKey, index: Int)] {
 		var occurrences = [String: Int]()
@@ -2355,12 +2428,6 @@ private struct DescribedProbe {
 
 	/// The instances that move with a hole's fill (`DifferentialValueHoleFills`), with what they build.
 	func tokens(movingWith holeFills: DifferentialValueHoleFills) -> Set<String> {
-		var parents = [Int?](repeating: nil, count: lines.count)
-		for (index, childIndices) in children.enumerated() {
-			for child in childIndices {
-				parents[child] = index
-			}
-		}
 		var tops = Set<Int>()
 		var ancestorTokens = Set<String>()
 		for index in lines.indices where !lines[index].isSeen {
@@ -2418,7 +2485,7 @@ private struct DescribedProbe {
 	func differenceText(of index: Int) -> String {
 		let line = lines[index]
 		guard line.isSeen, let identity = line.identity else { return String(line.text) }
-		let firstVisit = firstVisitPathByToken[identity].map { ", first at \($0.joined(separator: " > "))" } ?? ""
+		let firstVisit = firstVisitIndexByToken[identity].map { ", first at \(path(of: $0).joined(separator: " > "))" } ?? ""
 		return "\(line.text.dropLast(DescribedLine.seenSuffix.count)) (seen\(firstVisit))"
 	}
 }
@@ -2588,11 +2655,11 @@ private struct ProbeComparison {
 		let absent = "(absent)"
 		return switch pair {
 		case let .both(featureIndex, knownRightIndex):
-			DifferentialValueDifference(probe: knownRight.name, path: knownRight.paths[knownRightIndex], feature: feature.differenceText(of: featureIndex), knownRight: knownRight.differenceText(of: knownRightIndex))
+			DifferentialValueDifference(probe: knownRight.name, path: knownRight.path(of: knownRightIndex), feature: feature.differenceText(of: featureIndex), knownRight: knownRight.differenceText(of: knownRightIndex))
 		case let .featureOnly(featureIndex):
-			DifferentialValueDifference(probe: knownRight.name, path: feature.paths[featureIndex], feature: feature.differenceText(of: featureIndex), knownRight: absent)
+			DifferentialValueDifference(probe: knownRight.name, path: feature.path(of: featureIndex), feature: feature.differenceText(of: featureIndex), knownRight: absent)
 		case let .knownRightOnly(knownRightIndex):
-			DifferentialValueDifference(probe: knownRight.name, path: knownRight.paths[knownRightIndex], feature: absent, knownRight: knownRight.differenceText(of: knownRightIndex))
+			DifferentialValueDifference(probe: knownRight.name, path: knownRight.path(of: knownRightIndex), feature: absent, knownRight: knownRight.differenceText(of: knownRightIndex))
 		}
 	}
 }
