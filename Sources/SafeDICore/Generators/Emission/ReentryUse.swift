@@ -25,6 +25,7 @@ struct ReentryUse: Sendable {
 	/// A re-entry as a body reads it.
 	struct Reentry: Sendable {
 		let name: String
+		var zzRewraps = false
 		/// What the re-entry is handed, where it is a closure (`LoopReentryPlan.labelsHanded`).
 		var labelsHanded = [HandedLabel]()
 

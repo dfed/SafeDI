@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
+
 /// A model of the scoped dependencies required for an `@Instantiable` in the reachable dependency tree.
 final class Scope: Hashable {
 	// MARK: Initialization
@@ -1073,6 +1075,9 @@ struct SeamHoles: Sendable {
 		passedUpHolesBySite = [:]
 		valuesBindingsByPath = [:]
 		valuesBindingsByEdge = [:]
+		memberByLevelType = [:]
+		routesByEdge = [:]
+		levelNamesByProperty = [:]
 		memberCallsInsideFunctionByPath = [:]
 		innerScopesByCall = [:]
 		carriedStructsByCall = [:]
@@ -1300,7 +1305,46 @@ struct SeamHoles: Sendable {
 				valuesBindingsByEdge[edge] = bindings
 			}
 		}
+		// ZZ: what each level's struct type makes for a property, whichever path met it, and what each property's body holds.
+		var memberByLevelType = [TypeDescription: [Property: [ValuesBinding]]]()
+		var levelNamesByProperty = [Property: [(type: TypeDescription, name: String)]]()
+		// ZZ: the values made inside `@Sendable` functions, by edge too.
+		var routesByEdge = [[Property]: [ValuesBinding]]()
+		for path in memberCallsInsideFunctionByPath.keys.sorted(by: { $0.count != $1.count ? $0.count < $1.count : $0.lexicographicallyPrecedes($1) }) {
+			for binding in memberCallsInsideFunctionByPath[path] ?? [] where !routesByEdge[Array(path.suffix(2)), default: []].contains(where: { $0.bindingName == binding.bindingName }) {
+				routesByEdge[Array(path.suffix(2)), default: []].append(binding)
+			}
+		}
+		self.routesByEdge = routesByEdge.mapValues { $0.map(\.asRoute) }
+		let byEdge = valuesBindingsByEdge.merging(routesByEdge) { $0 + $1 }
+		let orderedEdges = byEdge.keys.sorted { $0.lexicographicallyPrecedes($1) }
+		for edge in orderedEdges {
+			guard let built = edge.last else { continue }
+			for binding in byEdge[edge] ?? [] where binding.formsRunAfter == nil {
+				if !levelNamesByProperty[built, default: []].contains(where: { $0.type == binding.boundType }) {
+					levelNamesByProperty[built, default: []].append((binding.boundType, binding.bindingName))
+				}
+			}
+		}
+		for edge in orderedEdges where edge.count == 2 {
+			for binding in byEdge[edge] ?? [] where binding.formsRunAfter == nil {
+				guard let level = levelNamesByProperty[edge[0]]?.first(where: { $0.name == binding.memberCall.parentName }) else { continue }
+				if !memberByLevelType[level.type, default: [:]][edge[1], default: []].contains(where: { $0.bindingName == binding.bindingName }) {
+					memberByLevelType[level.type, default: [:]][edge[1], default: []].append(binding)
+				}
+			}
+		}
+		self.memberByLevelType = memberByLevelType
+		self.levelNamesByProperty = levelNamesByProperty
 		self.valuesBindingsByEdge = valuesBindingsByEdge
+		if ProcessInfo.processInfo.environment["ZZE"] != nil {
+			for (edge, bindings) in valuesBindingsByEdge.sorted(by: { $0.key.map(\.asSource).joined() < $1.key.map(\.asSource).joined() }) {
+				FileHandle.standardError.write(Data("ZZ edge \(edge.map(\.label)) \(bindings.map { "\($0.bindingName)[\($0.boundType.asSource)]=\($0.memberCall.parentName).\($0.memberCall.caseName)" })\n".utf8))
+			}
+			for (path, bindings) in memberCallsInsideFunctionByPath.sorted(by: { $0.key.map(\.asSource).joined() < $1.key.map(\.asSource).joined() }) {
+				FileHandle.standardError.write(Data("ZZ inside \(path.map(\.label)) \(bindings.map { "\($0.bindingName)=\($0.memberCall.parentName).\($0.memberCall.caseName)" })\n".utf8))
+			}
+		}
 		self.namesBoundForBuilders = namesBoundForBuilders
 		namesBoundForDeferredParameters = Set(parameters.filter(\.isDeferred).map(\.internalName))
 		namesBoundBySeam = GenerationWork.Shared(namesBoundForBuilders.union(namesBoundForDeferredParameters))
@@ -1415,10 +1459,24 @@ struct SeamHoles: Sendable {
 		let type: TypeDescription
 		/// The type of the value the binding binds, as the seam's extension spells it: the payload struct, or the struct the
 		/// member returns.
-		let boundType: TypeDescription
 		let fields: [SeamSignature.Hole.Field]
 		/// The struct the member is called on, by name, and the member.
-		let memberCall: (parentName: String, caseName: String)
+		private(set) var memberCall: (parentName: String, caseName: String)
+		private(set) var isRoute = false
+		private(set) var boundType: TypeDescription
+		/// ZZ: the closure that makes the value, which a `@Sendable` function takes and calls at its top.
+		var asRoute: Self {
+			var binding = self
+			binding.isRoute = true
+			binding.bindingName = bindingName + "_route"
+			binding.boundType = .attributed(.closure(arguments: [], isAsync: false, doesThrow: false, returnType: boundType), specifiers: [], attributes: ["Sendable"])
+			return binding
+		}
+		func called(on name: String) -> Self {
+			var binding = self
+			binding.memberCall.parentName = name
+			return binding
+		}
 		/// Whether the member is called at the top of the builder function of the binding's property, not before it.
 		let isCalledInsideFunction: Bool
 		/// Whether the struct is a carrier's `let` child, which the binding reads rather than calls.
@@ -1483,6 +1541,11 @@ struct SeamHoles: Sendable {
 
 		/// The value `line(readingInstancesOf:bindingNamesPassedByName:lazilyInstantiatedBindingNames:)` binds.
 		func expression(readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>, bindingNamesPassedByName: [String: String] = [:], lazilyInstantiatedBindingNames: [String: [TypeDescription: String]] = [:]) -> String {
+			if isRoute {
+				var called = self
+				called.isRoute = false
+				return "{ @Sendable () in \(called.expression(readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: bindingNamesPassedByName, lazilyInstantiatedBindingNames: lazilyInstantiatedBindingNames)) }"
+			}
 			if let formsRunAfter {
 				// A run's struct, made of the run before it and the run's own values.
 				// The run before it is handed on with `consume`: the body forms each run once, after every member that reads the
@@ -1567,8 +1630,21 @@ struct SeamHoles: Sendable {
 	/// The payloads bound just before the builder function of `property` where `parent`'s scope builds it (the root's
 	/// where `parent` is `nil`), on whichever path reaches that edge: a binding's name is its node's and its expression
 	/// reads its parent's binding and level, so every path through the edge binds the same text.
-	func valuesBindings(onEdgeFrom parent: Property?, to property: Property) -> [ValuesBinding] {
-		valuesBindingsByEdge.isEmpty ? [] : valuesBindingsByEdge[parent.map { [$0, property] } ?? [property], default: []]
+	func valuesBindings(onEdgeFrom parent: Property?, to property: Property, byLevelType: Bool) -> [ValuesBinding] {
+		guard !valuesBindingsByEdge.isEmpty || byLevelType else { return [] }
+		var bindings = valuesBindingsByEdge[parent.map { [$0, property] } ?? [property], default: []]
+		guard byLevelType else { return bindings }
+		bindings += routesByEdge[parent.map { [$0, property] } ?? [property], default: []]
+		guard let parent else { return bindings }
+		for (type, name) in levelNamesByProperty[parent] ?? [] {
+			for member in memberByLevelType[type]?[property] ?? [] {
+				let called = member.isCalledInsideFunction ? member.called(on: name).asRoute : member.called(on: name)
+				if !bindings.contains(where: { $0.bindingName == called.bindingName }) {
+					bindings.append(called)
+				}
+			}
+		}
+		return bindings
 	}
 
 	/// Whether any builder function of the seam's tree makes a member call at its top (`memberCallsInsideFunction(at:)`).
@@ -1638,6 +1714,9 @@ struct SeamHoles: Sendable {
 	private let passedUpHolesBySite: [SeamSignature.Hole.Site: SeamSignature.Hole]
 	private let valuesBindingsByPath: [[Property]: [ValuesBinding]]
 	private let valuesBindingsByEdge: [[Property]: [ValuesBinding]]
+	private let memberByLevelType: [TypeDescription: [Property: [ValuesBinding]]]
+	private let routesByEdge: [[Property]: [ValuesBinding]]
+	private let levelNamesByProperty: [Property: [(type: TypeDescription, name: String)]]
 	private let memberCallsInsideFunctionByPath: [[Property]: [ValuesBinding]]
 	private let innerScopesByCall: [RouteCall: [SeamSignature.Hole.RouteStep.InnerScope]]
 	private let carriedStructsByCall: [RouteCall: [String: String]]

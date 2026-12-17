@@ -180,7 +180,12 @@ extension TypeKeyLayout {
 			arguments.append(read.label)
 		}
 		let wrapper = arguments.isEmpty ? reentry.name : "\(reentry.name)(\(arguments.joined(separator: ", ")))"
-		return property.propertyType.isConstant ? "\(wrapper).instantiate()" : wrapper
+		return switch property.propertyType {
+		case .erasedInstantiator, .instantiator where reentry.zzRewraps: "\(property.typeDescription.unwrapped.asSource) { \(wrapper).instantiate() }"
+		case .constant: "\(wrapper).instantiate()"
+		case .lazilyInstantiated, .sendableLazilyInstantiated: "\(property.typeDescription.unwrapped.asSource) { \(wrapper).instantiate() }"
+		case .erasedInstantiator, .instantiator, .sendableErasedInstantiator, .sendableInstantiator: wrapper
+		}
 	}
 
 	/// Whether a place of a public mock whose loops bind re-entries hands a builder a lazy wrapper in place of the value it

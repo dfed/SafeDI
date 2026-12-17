@@ -138,7 +138,7 @@ extension NodeRecords {
 		var record = AliasPlaceRecord(
 			property: property,
 			fulfillingProperty: nil,
-			text: "let \(property.label) = \(reentry.name)\(handed.isEmpty ? "" : "(\(handed.joined(separator: ", ")))")\(property.propertyType.isConstant ? ".instantiate()" : "")",
+			text: "let \(property.label) = \((property.typeDescription.lazilyInstantiatedInstanceType != nil || reentry.zzRewraps && !property.propertyType.isConstant && !property.propertyType.isSendable) ? "\(property.typeDescription.asSource) { " : "")\(reentry.name)\(handed.isEmpty ? "" : "(\(handed.joined(separator: ", ")))")\(property.propertyType.isConstant || (property.typeDescription.lazilyInstantiatedInstanceType != nil || reentry.zzRewraps && !property.propertyType.isConstant && !property.propertyType.isSendable) ? ".instantiate()" : "")\((property.typeDescription.lazilyInstantiatedInstanceType != nil || reentry.zzRewraps && !property.propertyType.isConstant && !property.propertyType.isSendable) ? " }" : "")",
 			reads: reentry.reads,
 		)
 		record.reentryHeld = reentry

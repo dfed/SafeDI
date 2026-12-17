@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
+
 /// The re-entries of a public mock's loops whose members are built two ways, in one mock root's world.
 ///
 /// A function of such a loop is handed one builder value, but which value is right depends on which functions are open
@@ -40,7 +42,7 @@ struct LoopReentryPlan {
 
 		init(_ property: Property) {
 			label = property.label
-			type = property.typeDescription
+			type = property.propertyType == .lazilyInstantiated ? property.typeDescription.lazilyInstantiatedInstanceType ?? property.typeDescription : property.typeDescription
 		}
 	}
 
@@ -69,6 +71,16 @@ struct LoopReentryPlan {
 		functionNames = Set(properties.compactMap(\.self).map { ScopeGenerator.functionName(toBuildPropertyNamed: $0.label) })
 		kindByVariant = [Int?](repeating: nil, count: world.variantCount)
 		readKinds(in: world)
+		zzRewraps = [Bool](repeating: false, count: kinds.count)
+		for kind in kinds.indices where zzIsMarked[kind] && !wrapperTypes[kind].propertyType.isSendable {
+			zzRewraps[kind] = true
+			let built = kinds[kind].type
+			wrapperTypes[kind] = switch built {
+			case let .simple(name, generics) where name == Dependency.erasedInstantiatorType: .simple(name: Dependency.sendableErasedInstantiatorType, generics: generics)
+			case let .simple(name, generics) where name == Dependency.instantiatorType: .simple(name: Dependency.sendableInstantiatorType, generics: generics)
+			default: .simple(name: Dependency.sendableErasedInstantiatorType, generics: [.void(.tuple), built])
+			}
+		}
 		readLoops(in: world)
 	}
 
@@ -94,7 +106,7 @@ struct LoopReentryPlan {
 					continue
 				}
 				guard let property = world.property(of: child) else { continue }
-				body.calls.append(Call(callee: callee, property: property, bindsValue: leadsToHole[Int(callee)] && !property.propertyType.isSendable))
+				body.calls.append(Call(callee: callee, property: property, bindsValue: leadsToHole[Int(callee)]))
 			}
 			return body
 		}
@@ -105,6 +117,9 @@ struct LoopReentryPlan {
 	/// The wrapper each kind's re-entry is of: the kind's type, or an `ErasedInstantiator` of a constant's, which need not be
 	/// `Instantiable` as what an `Instantiator` builds must be.
 	private(set) var wrapperTypes = [TypeDescription]()
+	/// ZZ: kinds whose functions are all `@Sendable`, though the property's wrapper is not: the re-entry is a `Sendable` wrapper.
+	private(set) var zzIsMarked = [Bool]()
+	private(set) var zzRewraps = [Bool]()
 	/// What each kind's re-entry is bound and taken as.
 	private(set) var names = [String]()
 	/// The kind whose re-entry each variant's function binds.
@@ -142,8 +157,10 @@ struct LoopReentryPlan {
 	/// optional constant's, which no wrapper builds.
 	private static func kind(of property: Property, isErased: Bool) -> (kind: Kind, wrapper: TypeDescription)? {
 		switch property.propertyType {
-		case .lazilyInstantiated, .sendableLazilyInstantiated:
-			nil
+		case .sendableLazilyInstantiated:
+			property.typeDescription.lazilyInstantiatedInstanceType.map { (Kind(property), .simple(name: Dependency.sendableErasedInstantiatorType, generics: [.void(.tuple), $0])) }
+		case .lazilyInstantiated:
+			(Kind(property), .simple(name: Dependency.erasedInstantiatorType, generics: [.void(.tuple), Kind(property).type]))
 		case .constant:
 			isErased || property.typeDescription.isOptional ? nil : (Kind(property), .simple(name: Dependency.erasedInstantiatorType, generics: [.void(.tuple), property.typeDescription]))
 		case .instantiator, .erasedInstantiator, .sendableInstantiator, .sendableErasedInstantiator:
@@ -161,6 +178,13 @@ struct LoopReentryPlan {
 			isEnteredAsTwoKinds[callee] = isEnteredAsTwoKinds[callee] || enteredAs[callee].map { $0 != kind } ?? false
 			enteredAs[callee] = kind
 		}
+		if ProcessInfo.processInfo.environment["ZZ"] != nil {
+			for variant in bodies.indices where isOnCycle[variant] {
+				let named = Set(bodies.flatMap(\.calls).filter { Int($0.callee) == variant }.map { "\($0.property.label):\($0.property.typeDescription.asSource)" }).sorted()
+				let hasForwarded = world.scope(of: world.declaration(of: Int32(variant))).instantiable.dependencies.contains(where: { $0.source == .forwarded })
+				FileHandle.standardError.write(Data("ZZ fn v\(variant) \(isEnteredAsTwoKinds[variant] ? "TWO" : "one") \(hasForwarded ? "FWD" : "") \(named)\n".utf8))
+			}
+		}
 		var numberByKind = [Kind: Int]()
 		for variant in bodies.indices where isOnCycle[variant] && !isEnteredAsTwoKinds[variant] {
 			let declaration = world.declaration(of: Int32(variant))
@@ -169,13 +193,16 @@ struct LoopReentryPlan {
 			      !world.scope(of: declaration).instantiable.dependencies.contains(where: { $0.source == .forwarded }),
 			      let (kind, wrapper) = Self.kind(of: property, isErased: world.isErased(declaration))
 			else { continue }
+			let isMarked = world.wholeWorld?.sendableMarkOfOwnCalls(Int32(variant)) ?? false
 			if let number = numberByKind[kind] {
 				kindByVariant[variant] = number
+				zzIsMarked[number] = zzIsMarked[number] && isMarked
 			} else {
 				numberByKind[kind] = kinds.count
 				kindByVariant[variant] = kinds.count
 				kinds.append(kind)
 				wrapperTypes.append(wrapper)
+				zzIsMarked.append(isMarked)
 			}
 		}
 	}
@@ -273,7 +300,7 @@ struct LoopReentryPlan {
 			kindCount: kindsBuilt.count,
 			// A `@Sendable` function closes on no function outside it that is not, as 2.4.6 began a `@Sendable` function's
 			// closing afresh.
-			kindsNotSendable: kindsBuilt.indices.filter { !kinds[kindsBuilt[$0]].type.propertyType.isSendable },
+			kindsNotSendable: kindsBuilt.indices.filter { !wrapperTypes[kindsBuilt[$0]].propertyType.isSendable },
 		)
 		// A re-entry no call may use is bound and then left out, as nothing reads it, and is no part of the answer, which is so
 		// as large as what the loop's functions can take.
@@ -296,7 +323,7 @@ struct LoopReentryPlan {
 			for place in body.places {
 				isHeldBy[Int(place)].append(variant)
 			}
-			readsValue[variant] = world.kind(of: world.declaration(of: Int32(variant))) == .hole || !isOnCycle[variant] && body.calls.contains(where: \.bindsValue)
+			readsValue[variant] = world.kind(of: world.declaration(of: Int32(variant))) == .hole || !world.isMockWorld && world.scope(of: world.declaration(of: Int32(variant))).seamCall != nil || !isOnCycle[variant] && body.calls.contains(where: \.bindsValue)
 		}
 		return Self.spreading(readsValue, along: isHeldBy)
 	}
@@ -333,6 +360,9 @@ struct LoopReentryPlan {
 		// Each root's shapes were folded before any root was lowered (`MockLowering.loopReentryShapes(recordFacts:)`), from
 		// the calls its records walk here. A shape the records number another way is folded here, and counted as a fold is.
 		answers = shapes.map { moduleAnswers.answer(for: $0) ?? LoopReentryFold.answer(for: $0) }
+		if let ZZ = ProcessInfo.processInfo.environment["ZZ"], !ZZ.isEmpty {
+			FileHandle.standardError.write(Data("ZZ take noKind=\(leavesValueOfFunctionWithoutKind) twoWays=\(answers.contains(where: \.leavesTwoWaysToNeedNoValue)) labels=\(labelsHandedByKind(in: world) == nil) shapes=\(shapes.count)\n".utf8))
+		}
 		guard !leavesValueOfFunctionWithoutKind, !answers.contains(where: \.leavesTwoWaysToNeedNoValue), let labels = labelsHandedByKind(in: world) else { return false }
 		labelsHanded = labels
 		nameKinds()

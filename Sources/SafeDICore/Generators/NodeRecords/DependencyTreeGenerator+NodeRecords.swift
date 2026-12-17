@@ -225,7 +225,13 @@ extension DependencyTreeGenerator {
 		// make no variant, the member is built one way, which the records lay out as a root's do.
 		func outcome() throws -> Result<NodeRecordsLayout, SeamOwnRootTreeReason> {
 			let nodeRecords: NodeRecords
-			switch try NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world(), seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames, solvedCycleFunctionParameters: solvedCycleFunctionParameters) }) {
+			func zzMade() throws -> Result<NodeRecords, NodeRecordRefusal> {
+				let first = try NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world(), seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames, solvedCycleFunctionParameters: solvedCycleFunctionParameters) })
+				guard case let .failure(why) = first else { return first }
+				ZZtext("seam records refused \(why.rawValue)")
+				return try ZZSeams.$isOff.withValue(true) { try NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world(), seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames, solvedCycleFunctionParameters: solvedCycleFunctionParameters) }) }
+			}
+			switch try zzMade() {
 			case let .success(records):
 				nodeRecords = records
 			case let .failure(refusal):

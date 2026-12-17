@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
+
 /// Why a world's records are not made from its per-type facts at this stage: the first node, in declaration order, that is
 /// of a kind a later stage adds. A refusal is of the whole world, which keeps the tree's path.
 enum NodeRecordRefusal: String, Error, CaseIterable {
@@ -988,11 +990,14 @@ struct NodeRecords: Sendable {
 		}
 		// The variants whose functions make a builder value at their top, of one a caller holds.
 		var variantsMakingMemberCalls = Set<VariantID>()
+		var zzVariantsTakingRoutes = Set<VariantID>()
 		// The member calls `makePlace` writes before a place's construction, in a function of its own, so that none of its
 		// locals is on the stack while the record is made.
 		func madeMemberCallPlaces(of variant: VariantID, declaration: DeclarationID, path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)?) throws -> [GeneratedCode] {
 			let memberCallPlaces: [GeneratedCode]
-			if let seamHoles, let enteredSlots, let readingRoutes = Self.memberCallPlacesReadingRoutes(of: declaration, handedAs: enteredSlots.routeParametersByDeclaration[declaration] ?? [], in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties) {
+			if zzVariantsTakingRoutes.contains(variant) {
+				return []
+			} else if let seamHoles, let enteredSlots, let readingRoutes = Self.memberCallPlacesReadingRoutes(of: declaration, handedAs: enteredSlots.routeParametersByDeclaration[declaration] ?? [], in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties) {
 				memberCallPlaces = readingRoutes
 			} else if let path, let seamHoles, !Self.isOneSendableFunctionOfEveryPath(declaration, in: world) {
 				memberCallPlaces = Self.memberCallPlaces(seamHoles: seamHoles, at: path.sitePath, readingInstancesOf: path.instancePropertiesAbove)
@@ -2419,6 +2424,7 @@ struct NodeRecords: Sendable {
 		// passes its own nearest binding. Two bodies can name one payload apart (a loop member called from two types
 		// that each bind it under their own property's name), so `edgeBindings` renames a call's binding to the name the
 		// called function's own bindings read it under.
+		let zzAnswers = world.rootLevelNames.loopReentries ?? (!world.isMockWorld && !ZZSeams.isOff && ProcessInfo.processInfo.environment["NOSEAM"] == nil ? LoopReentryAnswers() : nil)
 		func nodeEdgeBindings(of entry: BodyEntry, inBodyOf variant: VariantID) -> [SeamHoles.ValuesBinding] {
 			guard isBuiltTwoWays, bindsHolesPayloads, let seamHoles else { return [] }
 			let calledDeclaration: DeclarationID = switch entry {
@@ -2426,12 +2432,14 @@ struct NodeRecords: Sendable {
 			case let .closer(closingOn: _, building: declaration): declaration
 			}
 			guard let property = world.property(of: calledDeclaration) else { return [] }
-			return seamHoles.valuesBindings(onEdgeFrom: world.property(of: world.declaration(of: variant)), to: property)
+			let zzBindings = seamHoles.valuesBindings(onEdgeFrom: world.property(of: world.declaration(of: variant)), to: property, byLevelType: zzAnswers != nil)
+			// A place on no cycle makes its values at its own top, as before.
+			return Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) == nil ? zzBindings.filter { !$0.isRoute } : zzBindings
 		}
 		// A public mock's loops are written with re-entries: each function binds a wrapper that enters it again, and hands its
 		// callees those they try (`LoopReentryPlan`).
 		func makeLoopReentryPlan() throws -> LoopReentryPlan? {
-			guard isBuiltTwoWays, bindsHolesPayloads, let answers = world.rootLevelNames.loopReentries else { return nil }
+			guard isBuiltTwoWays, bindsHolesPayloads, let answers = zzAnswers else { return nil }
 			var plan = LoopReentryPlan(
 				bodies: entries.enumerated().map { body, entries in
 					var planned = LoopReentryPlan.Body()
@@ -2451,10 +2459,13 @@ struct NodeRecords: Sendable {
 				},
 				in: world,
 			)
-			guard plan.take(answers, in: world) else { throw NodeRecordRefusal.loopNotWrittenWithReentries }
+			guard plan.take(answers, in: world) else { ZZnote(2454); throw NodeRecordRefusal.loopNotWrittenWithReentries }
 			return plan
 		}
 		let loopReentries = try makeLoopReentryPlan()
+		if loopReentries != nil {
+			zzVariantsTakingRoutes = Set(cycleVariants)
+		}
 		// The names each body reads the builder values its function takes under besides the parameter's.
 		var loopValueBindingsByVariant = [[(name: String, parameter: Property)]]()
 		// The name each function of the per-type plan reads a payload of a type under: the name its own body's bindings make
@@ -2707,7 +2718,7 @@ struct NodeRecords: Sendable {
 		}
 		foldEdgeBindingParameters()
 		// A call that enters a function of a loop afresh makes the value it hands it, so one whose edge makes none has none.
-		guard !handsValueOn else { throw NodeRecordRefusal.loopNotWrittenWithReentries }
+		guard !handsValueOn else { ZZnote(2710); throw NodeRecordRefusal.loopNotWrittenWithReentries }
 		// A place outside the cycle of a world laid out by index because a cycle is opened in both families, whose type no
 		// member shares, is one function for every place of its variant, where today's tree writes one in each body that
 		// builds it. Where it makes a mate of its loop of builders again, the one function would read the mate's `_received`
@@ -3694,7 +3705,7 @@ struct NodeRecords: Sendable {
 			guard let loopReentries, let kind = loopReentries.kindByVariant[Int(variant)], let index = cycleVariantIndex[Int(variant)] else { return nil }
 			let arguments = Self.cycleArguments(of: parametersOfFunction(of: variant, takingNoValue: takingNoValue), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant))
 			guard case let .closer(call) = try Self.callPlaceRecord(callingVariant: index, of: world.declaration(of: variant), cycleArguments: arguments, from: variant, in: world, enteredSlots: enteredSlots) else { return nil }
-			let isConstant = call.property.propertyType.isConstant
+			let isConstant = call.property.propertyType.isConstant || call.property.typeDescription.lazilyInstantiatedInstanceType != nil
 			var reentry = ClosingPlaceRecord(
 				property: Property(label: call.property.label, typeDescription: loopReentries.wrapperTypes[kind]),
 				isErased: call.isErased && !isConstant,
@@ -3725,6 +3736,15 @@ struct NodeRecords: Sendable {
 			}
 			if let ownReentry = try ownReentryPlace(of: variant, takingNoValue: takingNoValue) {
 				children.append(.indented(ownReentry, by: indentation))
+			}
+			if loopReentries != nil, !takingNoValue, cycleVariantIndex[Int(variant)] != nil {
+				for parameter in edgeBindingParametersByVariant[Int(variant)].map(\.property) where parameter.label.hasSuffix("_route") {
+					guard case let .attributed(.closure(_, _, _, _, level), _, _) = parameter.typeDescription else { continue }
+					let name = String(parameter.label.dropLast("_route".count))
+					let line = "let \(name) = \(parameter.label)()"
+					let record = AliasPlaceRecord(property: Property(label: name, typeDescription: level), fulfillingProperty: nil, text: line, reads: [PlaceRead(argumentLabel: parameter.label, label: parameter.label, property: parameter, source: .binding(label: parameter.label))])
+					children.append(.indented(.place(PlacePlan(code: .text("\(line)\n"), record: .alias(record))), by: indentation))
+				}
 			}
 			if !takingNoValue, !loopValueBindingsByVariant.isEmpty {
 				for (name, parameter) in loopValueBindingsByVariant[Int(variant)] {
@@ -3807,13 +3827,13 @@ struct NodeRecords: Sendable {
 				switch target {
 				case .withoutValue:
 					// A function that makes its mates again first calls the function its callers name, which takes a value.
-					guard receivedFunctionRebindingsByBody[variant]?[builtDeclaration] == nil else { throw NodeRecordRefusal.loopNotWrittenWithReentries }
+					guard receivedFunctionRebindingsByBody[variant]?[builtDeclaration] == nil else { ZZnote(3810); throw NodeRecordRefusal.loopNotWrittenWithReentries }
 					record = try callRecord(takingNoValue: true)
 				case let .withoutValueWhereHeld(kinds):
-					guard receivedFunctionRebindingsByBody[variant]?[builtDeclaration] == nil, let loopReentries, case var .closer(known) = try callRecord(takingNoValue: true) else { throw NodeRecordRefusal.loopNotWrittenWithReentries }
+					guard receivedFunctionRebindingsByBody[variant]?[builtDeclaration] == nil, let loopReentries, case var .closer(known) = try callRecord(takingNoValue: true) else { ZZnote(3813); throw NodeRecordRefusal.loopNotWrittenWithReentries }
 					let name = loopReentries.bindWhereHeld(kinds, &known, into: callee, inBodyOf: variant, callerTakingNoValue: takingNoValue)
 					children.append(.indented(.place(PlacePlan(code: .empty, record: .closer(known))), by: indentation))
-					guard case var .closer(closer) = try callRecord(takingNoValue: false) else { throw NodeRecordRefusal.loopNotWrittenWithReentries }
+					guard case var .closer(closer) = try callRecord(takingNoValue: false) else { ZZnote(3816); throw NodeRecordRefusal.loopNotWrittenWithReentries }
 					closer.reentryUse = closer.reentryUse ?? ReentryUse()
 					closer.reentryUse?.valueOfSecondFunction = name
 					record = .closer(closer)
@@ -3836,10 +3856,10 @@ struct NodeRecords: Sendable {
 			// function.
 			func reentry(of kind: Int, usedByCall entry: BodyEntry, at entryIndex: Int, into callee: VariantID, by loopReentries: LoopReentryPlan) -> ReentryUse.Reentry {
 				let labels = loopReentries.labelsHanded[kind]
-				guard !labels.isEmpty else { return ReentryUse.Reentry(name: loopReentries.names[kind]) }
+				guard !labels.isEmpty else { return ReentryUse.Reentry(name: loopReentries.names[kind], zzRewraps: loopReentries.zzRewraps[kind]) }
 				let call = callIntoCycle(of: entry, at: entryIndex).call
 				let arguments = Self.cycleArguments(of: twoWaysParameters(of: callee), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { argumentReadingNameApart($0, inBodyOf: variant) }.map { argument in call.map { argumentPassingNilWhereNothingIsAvailable(argument, at: $0, inBodyOf: variant, parameters: twoWaysParameters(of:)) } ?? argument }
-				return ReentryUse.Reentry(name: loopReentries.names[kind], labelsHanded: labels.map { label in
+				return ReentryUse.Reentry(name: loopReentries.names[kind], zzRewraps: loopReentries.zzRewraps[kind], labelsHanded: labels.map { label in
 					ReentryUse.HandedLabel(read: arguments.first { $0.argumentLabel == label.label && $0.source != .nil }, type: label.typeDescription)
 				})
 			}
@@ -4578,7 +4598,7 @@ struct NodeRecords: Sendable {
 		}
 		// The records of the loops' second functions, which take no builder value, after every variant's.
 		let secondFunctionRecords = try (loopReentries?.secondFunctions ?? []).map { variant in
-			guard case let .built(built)? = try place(of: variant, body: body(of: variant, takingNoValue: true)).record, capturedParameters(of: variant) == nil, sharedAcrossFamilies == nil else { throw NodeRecordRefusal.loopNotWrittenWithReentries }
+			guard case let .built(built)? = try place(of: variant, body: body(of: variant, takingNoValue: true)).record, capturedParameters(of: variant) == nil, sharedAcrossFamilies == nil else { ZZnote(4581); throw NodeRecordRefusal.loopNotWrittenWithReentries }
 			return try CycleVariantRecord(record: built, isInSendableFamily: ownSendableMark(of: variant), parameters: parametersOfFunction(of: variant, takingNoValue: true).map(\.property))
 		}
 		self.cycleVariants = try cycleVariantRecords() + secondFunctionRecords
@@ -4593,7 +4613,7 @@ struct NodeRecords: Sendable {
 				}
 			}
 			for call in loopCalls where variantsMakingMemberCalls.contains(call.callee) {
-				guard !call.bindsValue, !variantsPlacedWithValue.contains(call.caller), !variantsMakingMemberCalls.contains(call.caller), edgeBindingParametersByVariant[Int(call.caller)].isEmpty else { throw NodeRecordRefusal.loopNotWrittenWithReentries }
+				guard !call.bindsValue, !variantsPlacedWithValue.contains(call.caller), !variantsMakingMemberCalls.contains(call.caller), edgeBindingParametersByVariant[Int(call.caller)].isEmpty else { ZZnote(4596); throw NodeRecordRefusal.loopNotWrittenWithReentries }
 			}
 		}
 		try refuseValuesMadeInsideFunctionsApart()
@@ -5547,4 +5567,14 @@ extension NodeRecords {
 		let callers: [VariantID]
 		var next = 0
 	}
+}
+
+enum ZZSeams { @TaskLocal static var isOff = false }
+func ZZnote(_ line: Int) {
+	guard ProcessInfo.processInfo.environment["ZZ"] != nil else { return }
+	FileHandle.standardError.write(Data("ZZ threw \(line)\n".utf8))
+}
+func ZZtext(_ text: String) {
+	guard ProcessInfo.processInfo.environment["ZZ"] != nil else { return }
+	FileHandle.standardError.write(Data("ZZ \(text)\n".utf8))
 }
