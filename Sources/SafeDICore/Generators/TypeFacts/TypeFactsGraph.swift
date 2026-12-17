@@ -2723,6 +2723,11 @@ struct TypeFactsGraph: Sendable {
 		TypeFactsNodeKinds(rows: storage.fields.edgeRows)
 	}
 
+	/// Whether a loop's member is built in another world's order (`TypeFactsWorldEdgeRows`).
+	var readsSiblingOrderOfAnotherWorld: Bool {
+		storage.fields.edgeRows.readsSiblingOrderOfAnotherWorld
+	}
+
 	/// Whether the world is a mock root's (`forMockGeneration`).
 	var isMockWorld: Bool {
 		forMockGeneration

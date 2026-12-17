@@ -167,6 +167,10 @@ struct TypeFactsWorldEdgeRows: Sendable {
 	let runs: [TypeFactsEdgeRows]
 	/// Where each node's row is, its run by its index in `runs`.
 	let addressByNode: [TypeFactsModuleEdges.Address]
+	/// Whether a mock root's world has a loop member whose row in the module, which the first world to reach its declaration
+	/// gave, builds its children in another order than this world would: what a loop's member receives, and so which of its
+	/// children needs which, depends on where a world enters the loop.
+	let readsSiblingOrderOfAnotherWorld: Bool
 
 	func header(of node: Int) -> TypeFactsEdgeRows.Header {
 		let address = addressByNode[node]
@@ -328,6 +332,7 @@ extension TypeFactsGraph {
 		var given = TypeFactsEdgeRows.Builder()
 		var givenDeclarations = [Int32]()
 		var pending = [Pending]()
+		var readsSiblingOrderOfAnotherWorld = false
 		pending.reserveCapacity(nodes.count)
 		// The row of `node` as this world folded it, its children by the module's declaration IDs.
 		func moduleRow(of node: Int) -> [TypeFactsModuleEdges.Edge] {
@@ -341,6 +346,12 @@ extension TypeFactsGraph {
 				let declaration = moduleDeclarationIDs[node]
 				if let address = ids.changeModuleEdges(forMockGeneration: forMockGeneration, { $0.address(of: declaration, holesArePlaces: holesArePlaces) }) {
 					pending.append(.module(address))
+					let edges = graph.edgeIndices(from: node)
+					if forMockGeneration, !readsSiblingOrderOfAnotherWorld, edges.count > 1, graph.isOnCycle(node) {
+						GenerationWork.record(edges.count, by: .comparingSiblingOrders)
+						let held = ids.changeModuleEdges(forMockGeneration: forMockGeneration) { $0.rows(inRun: address.run).row(at: Int(address.row)) }
+						readsSiblingOrderOfAnotherWorld = zip(held.edges, edges).contains { $0.buildPosition != edgeFacts[$1].buildPosition }
+					}
 					if let observer {
 						let held = ids.changeModuleEdges(forMockGeneration: forMockGeneration) { $0.row(of: declaration, holesArePlaces: holesArePlaces) }
 						observer(TypeFactsModuleEdgesObservation(
@@ -410,7 +421,7 @@ extension TypeFactsGraph {
 				addressByNode.append(TypeFactsModuleEdges.Address(run: run, row: address.row))
 			}
 		}
-		return TypeFactsWorldEdgeRows(runs: runs, addressByNode: addressByNode)
+		return TypeFactsWorldEdgeRows(runs: runs, addressByNode: addressByNode, readsSiblingOrderOfAnotherWorld: readsSiblingOrderOfAnotherWorld)
 	}
 
 	private static func describing(kind: TypeFactsKind, construction: TypeFactsConstruction) -> String {

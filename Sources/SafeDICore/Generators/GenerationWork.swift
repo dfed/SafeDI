@@ -642,6 +642,9 @@ public struct GenerationWork: Sendable {
 		/// Reading a mock root's loops as the keys their re-entries are folded by (`LoopReentryPlan`): per mock root with such
 		/// loops, each call and place of its bodies.
 		case readingLoopReentries
+		/// Comparing the order in which a mock root's world builds the children of a declaration on a loop with the order the
+		/// module holds (`TypeFactsGraph.servedEdgeRows`): each edge of such a declaration with two or more, until one differs.
+		case comparingSiblingOrders
 		/// Reading the labels a body whose `_received` functions wrap loop mates declares, to hand on the mates it does not
 		/// declare (`NodeRecords`' `wrapMatesMadeAgainThroughReceivedFunctions`): each dependency the body's type declares, once
 		/// per body that wraps mates, however many mates or calls it wraps.

@@ -423,6 +423,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// Once per distinct way the module's mock roots enter a loop, however many of them enter it so.
 		.foldingLoopReentries: Unit(of: .module, asserting: .flatInRoots),
 		.readingLoopReentries: Unit(of: .world, asserting: .noInteraction),
+		.comparingSiblingOrders: Unit(of: .world, asserting: .noInteraction),
 		.askingMockRootWorld: Unit(of: .world, asserting: .noInteraction),
 		.answeringFilledCalls: Unit(of: .world, asserting: .noInteraction),
 		.expandingPrelayRows: Unit(of: .record, asserting: .flatInRoots),
