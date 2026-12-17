@@ -241,6 +241,192 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 		])
 	}
 
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToReaderOfValue_whenSeamHandsLazyWrapperOfOptional(integration: MultiModuleIntegration) async throws {
+		// `Panel` is forwarded a lazy wrapper of an optional, which provides only itself (`lazily-instantiated.md`). `Cell`, beneath the
+		// fill, receives the wrapper, and `Row`, beside it, receives the value and gets `nil`.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.modules(
+				feature: [
+					seamFixtureType(named: "Leaf", declarations: []),
+					seamFixtureType(named: "Panel", declarations: ["@Forwarded let leaf: LazilyInstantiated<Leaf?>", "@Instantiated let need: any Need"]),
+					seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"]),
+				],
+				app: [
+					seamFixtureType(named: "Row", declarations: ["@Received(onlyIfAvailable: true) let leaf: Leaf?"]),
+					seamFixtureType(named: "Cell", declarations: ["@Received(onlyIfAvailable: true) let leaf: LazilyInstantiated<Leaf?>?"]),
+					Self.needType(named: "Provider", declarations: ["@Instantiated let row: Row", "@Instantiated let cell: Cell"]),
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screenBuilder: Instantiator<Screen>"]),
+				],
+			),
+			integration: integration,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles == [
+			Self.fileName(integration: integration): generatedFileHeader + """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			extension Root {
+			    public init() {
+			        func __safeDI_screenBuilder() -> Screen {
+			            _ = Screen.__safeDI_Screen_784F3EFE010CFE7E.self // If this line does not compile, \(Self.remedy(seam: "Screen", integration: integration))
+			            func __safeDI_needBuilder_Screen_Panel_Scope_need(_ scope_leaf: LazilyInstantiated<Leaf?>) -> any Need {
+			                let leaf = scope_leaf
+			                func __safeDI_need() -> Provider {
+			                    let row = Row(leaf: nil)
+			                    let cell = Cell(leaf: leaf)
+			                    return Provider(row: row, cell: cell)
+			                }
+			                let need: any Need = __safeDI_need()
+			                return need
+			            }
+			            func __safeDI_needBuilder_Screen() -> Screen.__safeDI_NeedCarrier<any Need> {
+			                .init(panelBuilder: __safeDI_needBuilder_Screen_Panel_Scope())
+			            }
+			            func __safeDI_needBuilder_Screen_Panel_Scope() -> Screen.__safeDI_NeedCarrier_Panel<any Need> {
+			                .init(need: { scope_leaf in __safeDI_needBuilder_Screen_Panel_Scope_need(scope_leaf) })
+			            }
+			            return Screen(__safeDI_needBuilder: __safeDI_needBuilder_Screen())
+			        }
+			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        self.init(screenBuilder: screenBuilder)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToReaderOfValue_whenSeamHandsLazyWrapperOfOptionalToFillThatBuildsSeamAgain(integration: MultiModuleIntegration) async throws {
+		// As above, with `Provider` building the seam again, so the fill’s function takes `leaf` from each call.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.modules(
+				feature: [
+					seamFixtureType(named: "Leaf", declarations: []),
+					seamFixtureType(named: "Panel", declarations: ["@Forwarded let leaf: LazilyInstantiated<Leaf?>", "@Instantiated let need: any Need"]),
+					seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"]),
+				],
+				app: [
+					seamFixtureType(named: "Row", declarations: ["@Received(onlyIfAvailable: true) let leaf: Leaf?"]),
+					seamFixtureType(named: "Cell", declarations: ["@Received(onlyIfAvailable: true) let leaf: LazilyInstantiated<Leaf?>?"]),
+					Self.needType(named: "Provider", declarations: ["@Instantiated let row: Row", "@Instantiated let cell: Cell", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screenBuilder: Instantiator<Screen>"]),
+				],
+			),
+			integration: integration,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles == [
+			Self.fileName(integration: integration): generatedFileHeader + """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			extension Root {
+			    public init() {
+			        func __safeDI_screenBuilder() -> Screen {
+			            _ = Screen.__safeDI_Screen_784F3EFE010CFE7E.self // If this line does not compile, \(Self.remedy(seam: "Screen", integration: integration))
+			            func __safeDI_needBuilder_Screen_Panel_Scope_need(_ scope_leaf: LazilyInstantiated<Leaf?>) -> any Need {
+			                let leaf = scope_leaf
+			                func __safeDI_need() -> Provider {
+			                    let row = Row(leaf: nil)
+			                    let cell = Cell(leaf: leaf)
+			                    func __safeDI_screenBuilder() -> Screen {
+			                        _ = Screen.__safeDI_Screen_784F3EFE010CFE7E.self // If this line does not compile, \(Self.remedy(seam: "Screen", integration: integration))
+			                        return Screen(__safeDI_needBuilder: __safeDI_needBuilder_Screen())
+			                    }
+			                    let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			                    return Provider(row: row, cell: cell, screenBuilder: screenBuilder)
+			                }
+			                let need: any Need = __safeDI_need()
+			                return need
+			            }
+			            func __safeDI_needBuilder_Screen() -> Screen.__safeDI_NeedCarrier<any Need> {
+			                .init(panelBuilder: __safeDI_needBuilder_Screen_Panel_Scope())
+			            }
+			            func __safeDI_needBuilder_Screen_Panel_Scope() -> Screen.__safeDI_NeedCarrier_Panel<any Need> {
+			                .init(need: { scope_leaf in __safeDI_needBuilder_Screen_Panel_Scope_need(scope_leaf) })
+			            }
+			            return Screen(__safeDI_needBuilder: __safeDI_needBuilder_Screen())
+			        }
+			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        self.init(screenBuilder: screenBuilder)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsInstanceOfSeamsOwnWrapper_whenFillReceivesOptionalParameterSeamDefers(integration: MultiModuleIntegration) async throws {
+		// `Screen` takes `leaf: Leaf?` deferred, which its `@autoclosure` parameter holds in a wrapper SafeDI makes, and `Outer`, a seam,
+		// hands that wrapper to the fill. `Reader` receives the value, so it reads the wrapper’s instance, never `nil`.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.modules(
+				feature: [
+					seamFixtureType(named: "Leaf", declarations: []),
+					seamFixtureType(named: "Outer", isSeam: true, declarations: ["@Instantiated let screen: Screen"]),
+					seamFixtureType(named: "Owner", declarations: ["@Received(onlyIfAvailable: true) let leaf: Leaf?"]),
+					seamFixtureType(named: "Panel", declarations: ["@Instantiated let need: any Need"]),
+					seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let owner: LazilyInstantiated<Owner>", "@Instantiated let panelBuilder: Instantiator<Panel>"]),
+				],
+				app: [
+					seamFixtureType(named: "Reader", declarations: ["@Received(onlyIfAvailable: true) let leaf: Leaf?"]),
+					Self.needType(named: "Provider", declarations: ["@Instantiated let readerBuilder: Instantiator<Reader>"]),
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let outer: Outer"]),
+				],
+			),
+			integration: integration,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles == [
+			Self.fileName(integration: integration): generatedFileHeader + """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			extension Root {
+			    public init() {
+			        func __safeDI_needBuilder_Screen_Panel_Scope_need(leaf: LazilyInstantiated<Leaf?>) -> any Need {
+			            func __safeDI_need() -> Provider {
+			                func __safeDI_readerBuilder() -> Reader {
+			                    Reader(leaf: leaf.instance)
+			                }
+			                let readerBuilder = Instantiator<Reader>(__safeDI_readerBuilder)
+			                return Provider(readerBuilder: readerBuilder)
+			            }
+			            let need: any Need = __safeDI_need()
+			            return need
+			        }
+			        func __safeDI_needBuilder_Outer() -> Outer.__safeDI_NeedCarrier<any Need> {
+			            .init(screen: __safeDI_needBuilder_Screen())
+			        }
+			        func __safeDI_needBuilder_Screen() -> Screen.__safeDI_NeedCarrier<any Need> {
+			            .init(panelBuilder: { values_leaf, values_owner in __safeDI_needBuilder_Screen_Panel_Scope(leaf: values_leaf) })
+			        }
+			        func __safeDI_needBuilder_Screen_Panel_Scope(leaf: LazilyInstantiated<Leaf?>) -> Screen.__safeDI_NeedCarrier_Panel<any Need> {
+			            .init(need: { __safeDI_needBuilder_Screen_Panel_Scope_need(leaf: leaf) })
+			        }
+			        func __safeDI_outer() -> Outer {
+			            _ = Outer.__safeDI_Outer_2582D4E16D3C990F.self // If this line does not compile, \(Self.remedy(seam: "Outer", integration: integration))
+			            return Outer(__safeDI_leaf: nil, __safeDI_needBuilder: __safeDI_needBuilder_Outer())
+			        }
+			        let outer: Outer = __safeDI_outer()
+			        self.init(outer: outer)
+			    }
+			}
+			""",
+		])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

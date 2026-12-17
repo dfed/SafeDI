@@ -519,12 +519,15 @@ struct OnlyIfAvailableAnswers: Sendable {
 				// from what its caller sees, so two fills of one node that see other declarations of it answer it each for itself.
 				if world.construction(of: world.declaration(of: callee)) == .fill, let fill = edgeFill ?? fillsOfCallee.first {
 					let capturedLabels = Set(fill.capturedCallerDeclarations.map(\.label))
+					let fieldsDeclaredAsMemos = fill.fieldsDeclaredAsMemos
+					let memoLabels = Set(fieldsDeclaredAsMemos.map(\.label))
 					for property in fill.outerDeclarations where labels.contains(property.label) && !capturedLabels.contains(property.label) {
 						// A wrapper the fill takes optionally offers a receive only if available its instance through the optional.
-						// So does a memo it binds of a value it may hold, a wrapper of an optional: its instance (`x0.instance`).
+						// So does a memo it binds of a value it may hold, a wrapper of an optional: its instance (`x0.instance`). A
+						// wrapper of an optional that a type declares offers no such form (`lazily-instantiated.md`).
 						let optionalWrappersInstance: Property? = if property.typeDescription.isOptional {
 							property.asUnwrappedProperty.asLazilyInstantiatedInstanceProperty?.asOptionalProperty
-						} else if let instanceType = property.typeDescription.lazilyInstantiatedInstanceType, instanceType.isOptional {
+						} else if memoLabels.contains(property.label), let instanceType = property.typeDescription.lazilyInstantiatedInstanceType, instanceType.isOptional {
 							Property(label: property.label, typeDescription: instanceType)
 						} else {
 							nil
@@ -533,7 +536,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					}
 					// A memo's instance is the field it holds, which gives what the field's own property gives: a receive only
 					// if available of an optional field reads `memo.instance`, which no form of `LazilyInstantiated<X?>` provides.
-					for field in fill.fieldsDeclaredAsMemos where labels.contains(field.label) {
+					for field in fieldsDeclaredAsMemos where labels.contains(field.label) {
 						calleeContext[field.label, default: []].append(Binding(property: field, state: .available))
 					}
 				}

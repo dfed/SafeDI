@@ -1889,11 +1889,11 @@ struct TypeFactsGraph: Sendable {
 			let firstFieldPositionByLabelByRunStart = inputs.firstFieldPositionByLabelByRunStart
 			let fillFieldLabelTexts = ids.labelValues
 			let fillFieldPropertyTable = ids.publishedProperties()
-			var fieldsByLabelByStart = [Int32: [Int32: (property: Property, id: Int32, position: Int32)]]()
+			var fieldsByLabelByStart = [Int32: [Int32: (property: Property, id: Int32, position: Int32, isMemo: Bool)]]()
 			for (start, count) in longestFieldCountByStart {
-				var fields = [Int32: (property: Property, id: Int32, position: Int32)]()
+				var fields = [Int32: (property: Property, id: Int32, position: Int32, isMemo: Bool)]()
 				for (offset, field) in fillFields[Int(start)..<Int(start + count)].enumerated() where fields[field.label] == nil {
-					fields[field.label] = (fillFieldPropertyTable[Int(field.property)], field.property, Int32(offset))
+					fields[field.label] = (fillFieldPropertyTable[Int(field.property)], field.property, Int32(offset), field.isMemo)
 				}
 				fieldsByLabelByStart[start] = fields
 			}
@@ -2260,8 +2260,9 @@ struct TypeFactsGraph: Sendable {
 			let node = Int(sourceByEdge[edge])
 			if let fields = fieldsByEdge[edge], let field = fillField(at: fields, labeled: read.label) {
 				if read.form >= 0, !propertyFacts.provides(propertyFacts.unwrapped[Int(field.id)], aFormReadBy: read.form),
-				   // A memo of an optional, `LazilyInstantiated<X?>`, is a fill's field alone, and is read as `memo.instance`.
-				   field.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType?.unwrapped != fillFieldPropertyTable[Int(read.form)].typeDescription
+				   // A deferred optional parameter's memo, `LazilyInstantiated<X?>`, is read as `memo.instance`. A wrapper of an
+				   // optional that a type declares provides only itself (`lazily-instantiated.md`).
+				   !field.isMemo || field.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType?.unwrapped != fillFieldPropertyTable[Int(read.form)].typeDescription
 				{
 					return VariantBinding(answer: Self.nilOfAFillField, declaration: Int32(node))
 				}
@@ -2482,7 +2483,7 @@ struct TypeFactsGraph: Sendable {
 
 		/// What the table reads and never changes, held once: a copy of the table, which the walk makes, retains it alone.
 		private final class Fixed: Sendable {
-			init(graph: OrderedGraph<TypeFactsDeclaration>, reads: TypeFactsWorldReads, readTable: TypeFactsSharedValues<Read>, nodeProperties: [Int32], propertyLabels: TypeFactsSharedValues<Int32>, bindings: [TypeFactsWorldBinding], bindingOffsets: [Int32], bindingsBefore: [Int32], forms: (table: [OnlyIfAvailableForm], rows: BitRows), onlyIfAvailableReceivesByLabel: [[Int32: [Int32]]], propertyFacts: TypeFactsPropertyFacts, madeAgain: MadeAgainEdges?, sourceByEdge: [Int32], declarationsByLabelByNode: [[Int32: [(property: Property, worldProperty: Int32, forms: String)]]], edgeTargets: [Int32], fieldsByEdge: [Int: (start: Int32, count: Int32)], fieldsByLabelByStart: [Int32: [Int32: (property: Property, id: Int32, position: Int32)]], fillFields: [TypeFactsFillField], firstFieldPositionByLabelByRunStart: [Int32: [String: Int32]], fillFieldLabelTexts: [String], fillFieldPropertyTable: TypeFactsSharedValues<Property>, reboundByLabelBySet: [[Int32: Rebound]], rootDeclarationByLabel: [Int32: (property: Property, id: Int32, forms: String)], isOptionalRead: OptionalReads, rankOffsets: [Int32], slotByRank: [Int32]) {
+			init(graph: OrderedGraph<TypeFactsDeclaration>, reads: TypeFactsWorldReads, readTable: TypeFactsSharedValues<Read>, nodeProperties: [Int32], propertyLabels: TypeFactsSharedValues<Int32>, bindings: [TypeFactsWorldBinding], bindingOffsets: [Int32], bindingsBefore: [Int32], forms: (table: [OnlyIfAvailableForm], rows: BitRows), onlyIfAvailableReceivesByLabel: [[Int32: [Int32]]], propertyFacts: TypeFactsPropertyFacts, madeAgain: MadeAgainEdges?, sourceByEdge: [Int32], declarationsByLabelByNode: [[Int32: [(property: Property, worldProperty: Int32, forms: String)]]], edgeTargets: [Int32], fieldsByEdge: [Int: (start: Int32, count: Int32)], fieldsByLabelByStart: [Int32: [Int32: (property: Property, id: Int32, position: Int32, isMemo: Bool)]], fillFields: [TypeFactsFillField], firstFieldPositionByLabelByRunStart: [Int32: [String: Int32]], fillFieldLabelTexts: [String], fillFieldPropertyTable: TypeFactsSharedValues<Property>, reboundByLabelBySet: [[Int32: Rebound]], rootDeclarationByLabel: [Int32: (property: Property, id: Int32, forms: String)], isOptionalRead: OptionalReads, rankOffsets: [Int32], slotByRank: [Int32]) {
 				self.graph = graph
 				self.reads = reads
 				self.readTable = readTable
@@ -2527,7 +2528,7 @@ struct TypeFactsGraph: Sendable {
 			let declarationsByLabelByNode: [[Int32: [(property: Property, worldProperty: Int32, forms: String)]]]
 			let edgeTargets: [Int32]
 			let fieldsByEdge: [Int: (start: Int32, count: Int32)]
-			let fieldsByLabelByStart: [Int32: [Int32: (property: Property, id: Int32, position: Int32)]]
+			let fieldsByLabelByStart: [Int32: [Int32: (property: Property, id: Int32, position: Int32, isMemo: Bool)]]
 			let fillFields: [TypeFactsFillField]
 			let firstFieldPositionByLabelByRunStart: [Int32: [String: Int32]]
 			let fillFieldLabelTexts: [String]
@@ -2618,7 +2619,7 @@ struct TypeFactsGraph: Sendable {
 		}
 
 		/// The first field of each label in each run of `fillFields`, by where the run starts, with its position in the run.
-		private var fieldsByLabelByStart: [Int32: [Int32: (property: Property, id: Int32, position: Int32)]] {
+		private var fieldsByLabelByStart: [Int32: [Int32: (property: Property, id: Int32, position: Int32, isMemo: Bool)]] {
 			fixed.fieldsByLabelByStart
 		}
 
@@ -2642,14 +2643,14 @@ struct TypeFactsGraph: Sendable {
 		}
 
 		/// The first field labeled `label` among a fill's `fields`, with its property and the world's ID of it.
-		private func fillField(at fields: (start: Int32, count: Int32), labeled label: Int32) -> (property: Property, id: Int32)? {
+		private func fillField(at fields: (start: Int32, count: Int32), labeled label: Int32) -> (property: Property, id: Int32, isMemo: Bool)? {
 			if let firstPositionByLabel = firstFieldPositionByLabelByRunStart[fields.start] {
 				guard let position = firstPositionByLabel[fillFieldLabelTexts[Int(label)]], position < fields.count else { return nil }
-				let id = fillFields[Int(fields.start + position)].property
-				return (fillFieldPropertyTable[Int(id)], id)
+				let field = fillFields[Int(fields.start + position)]
+				return (fillFieldPropertyTable[Int(field.property)], field.property, field.isMemo)
 			} else {
 				guard let field = fieldsByLabelByStart[fields.start]?[label], field.position < fields.count else { return nil }
-				return (field.property, field.id)
+				return (field.property, field.id, field.isMemo)
 			}
 		}
 
