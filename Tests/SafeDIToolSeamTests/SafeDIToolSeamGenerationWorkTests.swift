@@ -172,6 +172,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Noting the labels a root requires runs only where a seam's or mock's root folds read arrivals, around a lazy loop, which
 		// no seam shape here draws: `SafeDIToolSeamRequiredRootReadTests` counts it
 		// (`generate_seedsRootReadsInWorkLinearInSeams_whenEachSeamAndItsMockHoldsTheLoop`).
+		// Finding the names functions spell `@escaping` runs once per module, and only where an initializer takes a typealias
+		// `@escaping`, which no seam shape here declares: `SafeDIToolEscapingTypealiasInLoopTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
@@ -208,6 +210,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingCapturedOverridesLocals,
 			.findingCarrierASiblingRequires,
 			.findingDeclarationsHiddenByReenteringCalls,
+			.findingEscapingTypeNames,
 			.findingDispatchersOfAFilledCall,
 			.findingFillRouteWrappers,
 			.findingFillThatStandsForPlace,
