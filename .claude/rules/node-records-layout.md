@@ -45,7 +45,9 @@ An app’s type that fills a seam’s place can build that seam again, so a call
 - A `@Sendable` function captures no plain local function. Where a `@Sendable` function names a function of a filled call, that function is marked `@Sendable` or declared inside it.
 - A call names a plain function of a call around it where every route that passes a `@Sendable` function passes a call that declares that function’s fill (`passCallDeclaring(_:beforeSendableFunctionReaches:)`). Where one passes none, the root is refused (`fillHoldsCall`).
 - A call’s own plain functions are declared where the call is spelled wherever some route passes a `@Sendable` function inside a fill around it (`isPastSendableFunctionInFill(_:)`), since the root would keep them outside that function.
-- The sets of fills declared above a call are shared between calls, each written as the set above plus what one call adds. Copying or climbing them for each call grows with the square of the depth, or of a seam’s places.
+- The sets of fills declared above a call are trees over the fills’ numbers whose halves every set shares, and the answer for each pair of halves is kept. Copying or climbing the sets for each call grows with the square of the depth, or of a seam’s places.
+- The routes are made only where a call lies inside a fill of another and some function is `@Sendable`, and a variant is looked at again only where what its routes pass has changed.
+- A call of another module’s public mock is not answered for all routes: its loops past a `@Sendable` function stay refused (`PublicMockEnclosingCalls`).
 
 ## A seam’s own root
 

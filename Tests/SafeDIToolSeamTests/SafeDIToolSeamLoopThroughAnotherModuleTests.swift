@@ -1916,6 +1916,398 @@ struct SafeDIToolSeamLoopThroughAnotherModuleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesFunctionsOfCallAround_whenCallBeneathSeamOfAppReadsValueItsPlaceHandsIt() async throws {
+		// `Shell`, a seam of `App`, builds the loop in its own initializer: `Drawer`’s place of a `PanelService` is handed the
+		// `drawerService` beside it, which the call inside the type that fills it reads.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol DrawerService {}",
+				"public protocol PanelService {}",
+				seamFixtureType(named: "Drawer", isSeam: true, declarations: ["@Instantiated let drawerService: any DrawerService", "@Instantiated let panelService: any PanelService"]),
+				seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let panelService: any PanelService"]),
+			],
+			app: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultDrawerService", fulfilling: "DrawerService", declarations: ["@Instantiated let drawerBuilder: Instantiator<Drawer>"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultPanelService", fulfilling: "PanelService", declarations: ["@Instantiated let drawerBuilder: Instantiator<Drawer>"]),
+				seamFixtureType(named: "Shell", isSeam: true, declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let shell: Shell"]),
+			],
+		), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_shell() -> Shell {
+		            _ = Shell.__safeDI_Shell_CBF29CE484222325.self
+		            return Shell()
+		        }
+		        let shell: Shell = __safeDI_shell()
+		        self.init(shell: shell)
+		    }
+		}
+
+		extension Shell {
+		    /// Code you write and code SafeDI generates can both call this initializer.
+		    public init() {
+		        @inline(never) func __safeDI_panelServiceBuilder_Panel_panelService() -> any PanelService {
+		            @inline(never) func __safeDI_panelService() -> DefaultPanelService {
+		                @inline(never) func __safeDI_drawerBuilder() -> Drawer {
+		                    _ = Drawer.__safeDI_Drawer_7FC866C8C6066B4E.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer(), __safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Drawer())
+		                }
+		                let drawerBuilder = Instantiator<Drawer>(__safeDI_drawerBuilder)
+		                return DefaultPanelService(drawerBuilder: drawerBuilder)
+		            }
+		            let panelService: any PanelService = __safeDI_panelService()
+		            return panelService
+		        }
+		        @inline(never) func __safeDI_drawerServiceBuilder_Drawer_drawerService() -> any DrawerService {
+		            @inline(never) func __safeDI_drawerService() -> DefaultDrawerService {
+		                @inline(never) func __safeDI_drawerBuilder() -> Drawer {
+		                    _ = Drawer.__safeDI_Drawer_7FC866C8C6066B4E.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer(), __safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Drawer())
+		                }
+		                let drawerBuilder = Instantiator<Drawer>(__safeDI_drawerBuilder)
+		                return DefaultDrawerService(drawerBuilder: drawerBuilder)
+		            }
+		            let drawerService: any DrawerService = __safeDI_drawerService()
+		            return drawerService
+		        }
+		        @inline(never) func __safeDI_panelServiceBuilder_Drawer_panelService(_ scope_drawerService: any DrawerService) -> any PanelService {
+		            @inline(never) func __safeDI_panelService() -> DefaultPanelService {
+		                @inline(never) func __safeDI_drawerBuilder() -> Drawer {
+		                    _ = Drawer.__safeDI_Drawer_7FC866C8C6066B4E.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer(), __safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Drawer())
+		                }
+		                let drawerBuilder = Instantiator<Drawer>(__safeDI_drawerBuilder)
+		                return DefaultPanelService(drawerBuilder: drawerBuilder)
+		            }
+		            let panelService: any PanelService = __safeDI_panelService()
+		            return panelService
+		        }
+		        @inline(never) func __safeDI_drawerServiceBuilder_Drawer() -> Drawer.__safeDI_DrawerServiceCarrier<any DrawerService> {
+		            .init(drawerService: { __safeDI_drawerServiceBuilder_Drawer_drawerService() })
+		        }
+		        @inline(never) func __safeDI_panelServiceBuilder_Drawer() -> Drawer.__safeDI_PanelServiceCarrier<any PanelService> {
+		            .init(panelService: { scope_drawerService in __safeDI_panelServiceBuilder_Drawer_panelService(scope_drawerService) })
+		        }
+		        @inline(never) func __safeDI_panelServiceBuilder_Panel() -> Panel.__safeDI_PanelServiceCarrier<any PanelService> {
+		            .init(panelService: { __safeDI_panelServiceBuilder_Panel_panelService() })
+		        }
+		        @inline(never) func __safeDI_panelBuilder() -> Panel {
+		            _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		        }
+		        let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+		        self.init(panelBuilder: panelBuilder)
+		    }
+		}
+
+		extension Shell {
+		    public enum __safeDI_Shell_CBF29CE484222325 {}
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesFunctionsOfCallAround_whenCallBeneathSeamOfAppReadsValueItsPlaceHandsItInReverseOrder() async throws {
+		// `Shell`, a seam of `App`, builds the loop in its own initializer: `Drawer`’s place of a `PanelService` is handed the
+		// `drawerService` beside it, which the call inside the type that fills it reads. Every declaration is in reverse.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let panelService: any PanelService"]),
+				seamFixtureType(named: "Drawer", isSeam: true, declarations: ["@Instantiated let panelService: any PanelService", "@Instantiated let drawerService: any DrawerService"]),
+				"public protocol PanelService {}",
+				"public protocol DrawerService {}",
+			],
+			app: [
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let shell: Shell"]),
+				seamFixtureType(named: "Shell", isSeam: true, declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultPanelService", fulfilling: "PanelService", declarations: ["@Instantiated let drawerBuilder: Instantiator<Drawer>"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultDrawerService", fulfilling: "DrawerService", declarations: ["@Instantiated let drawerBuilder: Instantiator<Drawer>"]),
+			],
+		), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_shell() -> Shell {
+		            _ = Shell.__safeDI_Shell_CBF29CE484222325.self
+		            return Shell()
+		        }
+		        let shell: Shell = __safeDI_shell()
+		        self.init(shell: shell)
+		    }
+		}
+
+		extension Shell {
+		    /// Code you write and code SafeDI generates can both call this initializer.
+		    public init() {
+		        @inline(never) func __safeDI_panelServiceBuilder_Panel_panelService() -> any PanelService {
+		            @inline(never) func __safeDI_panelService() -> DefaultPanelService {
+		                @inline(never) func __safeDI_drawerBuilder() -> Drawer {
+		                    _ = Drawer.__safeDI_Drawer_A29DD73635BFA09A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer(), __safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Drawer())
+		                }
+		                let drawerBuilder = Instantiator<Drawer>(__safeDI_drawerBuilder)
+		                return DefaultPanelService(drawerBuilder: drawerBuilder)
+		            }
+		            let panelService: any PanelService = __safeDI_panelService()
+		            return panelService
+		        }
+		        @inline(never) func __safeDI_drawerServiceBuilder_Drawer_drawerService(_ scope_panelService: any PanelService) -> any DrawerService {
+		            @inline(never) func __safeDI_drawerService() -> DefaultDrawerService {
+		                @inline(never) func __safeDI_drawerBuilder() -> Drawer {
+		                    _ = Drawer.__safeDI_Drawer_A29DD73635BFA09A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer(), __safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Drawer())
+		                }
+		                let drawerBuilder = Instantiator<Drawer>(__safeDI_drawerBuilder)
+		                return DefaultDrawerService(drawerBuilder: drawerBuilder)
+		            }
+		            let drawerService: any DrawerService = __safeDI_drawerService()
+		            return drawerService
+		        }
+		        @inline(never) func __safeDI_panelServiceBuilder_Drawer_panelService() -> any PanelService {
+		            @inline(never) func __safeDI_panelService() -> DefaultPanelService {
+		                @inline(never) func __safeDI_drawerBuilder() -> Drawer {
+		                    _ = Drawer.__safeDI_Drawer_A29DD73635BFA09A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer(), __safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Drawer())
+		                }
+		                let drawerBuilder = Instantiator<Drawer>(__safeDI_drawerBuilder)
+		                return DefaultPanelService(drawerBuilder: drawerBuilder)
+		            }
+		            let panelService: any PanelService = __safeDI_panelService()
+		            return panelService
+		        }
+		        @inline(never) func __safeDI_drawerServiceBuilder_Drawer() -> Drawer.__safeDI_DrawerServiceCarrier<any DrawerService> {
+		            .init(drawerService: { scope_panelService in __safeDI_drawerServiceBuilder_Drawer_drawerService(scope_panelService) })
+		        }
+		        @inline(never) func __safeDI_panelServiceBuilder_Drawer() -> Drawer.__safeDI_PanelServiceCarrier<any PanelService> {
+		            .init(panelService: { __safeDI_panelServiceBuilder_Drawer_panelService() })
+		        }
+		        @inline(never) func __safeDI_panelServiceBuilder_Panel() -> Panel.__safeDI_PanelServiceCarrier<any PanelService> {
+		            .init(panelService: { __safeDI_panelServiceBuilder_Panel_panelService() })
+		        }
+		        @inline(never) func __safeDI_panelBuilder() -> Panel {
+		            _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		        }
+		        let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+		        self.init(panelBuilder: panelBuilder)
+		    }
+		}
+
+		extension Shell {
+		    public enum __safeDI_Shell_CBF29CE484222325 {}
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_marksFunctionsSendable_whenSendableCallBeneathSeamOfAppReadsValueItsPlaceHandsIt() async throws {
+		// `Shell`, a seam of `App`, builds the loop in its own initializer, past a `@Sendable` builder in the type that fills the
+		// place whose function is handed a value.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol DrawerService {}",
+				"public protocol PanelService {}",
+				seamFixtureType(named: "Drawer", isSeam: true, declarations: ["@Instantiated let drawerService: any DrawerService", "@Instantiated let panelService: any PanelService"]),
+				seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let panelService: any PanelService"]),
+			],
+			app: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultDrawerService", fulfilling: "DrawerService", declarations: ["@Instantiated let drawerBuilder: Instantiator<Drawer>"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultPanelService", fulfilling: "PanelService", declarations: ["@Instantiated let drawerBuilder: SendableInstantiator<Drawer>"]),
+				seamFixtureType(named: "Shell", isSeam: true, declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let shell: Shell"]),
+			],
+		), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_shell() -> Shell {
+		            _ = Shell.__safeDI_Shell_CBF29CE484222325.self
+		            return Shell()
+		        }
+		        let shell: Shell = __safeDI_shell()
+		        self.init(shell: shell)
+		    }
+		}
+
+		extension Shell {
+		    /// Code you write and code SafeDI generates can both call this initializer.
+		    public init() {
+		        @inline(never) func __safeDI_panelServiceBuilder_Panel_panelService() -> any PanelService {
+		            @inline(never) func __safeDI_panelService() -> DefaultPanelService {
+		                @inline(never) @Sendable nonisolated func __safeDI_drawerBuilder() -> Drawer {
+		                    _ = Drawer.__safeDI_Drawer_7FC866C8C6066B4E.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer(), __safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Drawer())
+		                }
+		                let drawerBuilder = SendableInstantiator<Drawer>(__safeDI_drawerBuilder)
+		                return DefaultPanelService(drawerBuilder: drawerBuilder)
+		            }
+		            let panelService: any PanelService = __safeDI_panelService()
+		            return panelService
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_drawerServiceBuilder_Drawer_drawerService() -> any DrawerService {
+		            @inline(never) func __safeDI_drawerService() -> DefaultDrawerService {
+		                @inline(never) func __safeDI_drawerBuilder() -> Drawer {
+		                    _ = Drawer.__safeDI_Drawer_7FC866C8C6066B4E.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer(), __safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Drawer())
+		                }
+		                let drawerBuilder = Instantiator<Drawer>(__safeDI_drawerBuilder)
+		                return DefaultDrawerService(drawerBuilder: drawerBuilder)
+		            }
+		            let drawerService: any DrawerService = __safeDI_drawerService()
+		            return drawerService
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_panelServiceBuilder_Drawer_panelService(_ scope_drawerService: any DrawerService) -> any PanelService {
+		            @inline(never) func __safeDI_panelService() -> DefaultPanelService {
+		                @inline(never) @Sendable nonisolated func __safeDI_drawerBuilder() -> Drawer {
+		                    _ = Drawer.__safeDI_Drawer_7FC866C8C6066B4E.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer(), __safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Drawer())
+		                }
+		                let drawerBuilder = SendableInstantiator<Drawer>(__safeDI_drawerBuilder)
+		                return DefaultPanelService(drawerBuilder: drawerBuilder)
+		            }
+		            let panelService: any PanelService = __safeDI_panelService()
+		            return panelService
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_drawerServiceBuilder_Drawer() -> Drawer.__safeDI_DrawerServiceCarrier<any DrawerService> {
+		            .init(drawerService: { __safeDI_drawerServiceBuilder_Drawer_drawerService() })
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_panelServiceBuilder_Drawer() -> Drawer.__safeDI_PanelServiceCarrier<any PanelService> {
+		            .init(panelService: { scope_drawerService in __safeDI_panelServiceBuilder_Drawer_panelService(scope_drawerService) })
+		        }
+		        @inline(never) func __safeDI_panelServiceBuilder_Panel() -> Panel.__safeDI_PanelServiceCarrier<any PanelService> {
+		            .init(panelService: { __safeDI_panelServiceBuilder_Panel_panelService() })
+		        }
+		        @inline(never) func __safeDI_panelBuilder() -> Panel {
+		            _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		        }
+		        let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+		        self.init(panelBuilder: panelBuilder)
+		    }
+		}
+
+		extension Shell {
+		    public enum __safeDI_Shell_CBF29CE484222325 {}
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_marksFunctionsSendable_whenSendableCallBeneathSeamOfAppReadsValueItsPlaceHandsItInReverseOrder() async throws {
+		// `Shell`, a seam of `App`, builds the loop in its own initializer, past a `@Sendable` builder in the type that fills the
+		// place whose function is handed a value. Every declaration is in reverse.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let panelService: any PanelService"]),
+				seamFixtureType(named: "Drawer", isSeam: true, declarations: ["@Instantiated let panelService: any PanelService", "@Instantiated let drawerService: any DrawerService"]),
+				"public protocol PanelService {}",
+				"public protocol DrawerService {}",
+			],
+			app: [
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let shell: Shell"]),
+				seamFixtureType(named: "Shell", isSeam: true, declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultPanelService", fulfilling: "PanelService", declarations: ["@Instantiated let drawerBuilder: SendableInstantiator<Drawer>"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultDrawerService", fulfilling: "DrawerService", declarations: ["@Instantiated let drawerBuilder: Instantiator<Drawer>"]),
+			],
+		), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_shell() -> Shell {
+		            _ = Shell.__safeDI_Shell_CBF29CE484222325.self
+		            return Shell()
+		        }
+		        let shell: Shell = __safeDI_shell()
+		        self.init(shell: shell)
+		    }
+		}
+
+		extension Shell {
+		    /// Code you write and code SafeDI generates can both call this initializer.
+		    public init() {
+		        @inline(never) func __safeDI_panelServiceBuilder_Panel_panelService() -> any PanelService {
+		            @inline(never) func __safeDI_panelService() -> DefaultPanelService {
+		                @inline(never) @Sendable nonisolated func __safeDI_drawerBuilder() -> Drawer {
+		                    _ = Drawer.__safeDI_Drawer_A29DD73635BFA09A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer(), __safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Drawer())
+		                }
+		                let drawerBuilder = SendableInstantiator<Drawer>(__safeDI_drawerBuilder)
+		                return DefaultPanelService(drawerBuilder: drawerBuilder)
+		            }
+		            let panelService: any PanelService = __safeDI_panelService()
+		            return panelService
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_drawerServiceBuilder_Drawer_drawerService(_ scope_panelService: any PanelService) -> any DrawerService {
+		            @inline(never) func __safeDI_drawerService() -> DefaultDrawerService {
+		                @inline(never) func __safeDI_drawerBuilder() -> Drawer {
+		                    _ = Drawer.__safeDI_Drawer_A29DD73635BFA09A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer(), __safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Drawer())
+		                }
+		                let drawerBuilder = Instantiator<Drawer>(__safeDI_drawerBuilder)
+		                return DefaultDrawerService(drawerBuilder: drawerBuilder)
+		            }
+		            let drawerService: any DrawerService = __safeDI_drawerService()
+		            return drawerService
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_panelServiceBuilder_Drawer_panelService() -> any PanelService {
+		            @inline(never) func __safeDI_panelService() -> DefaultPanelService {
+		                @inline(never) @Sendable nonisolated func __safeDI_drawerBuilder() -> Drawer {
+		                    _ = Drawer.__safeDI_Drawer_A29DD73635BFA09A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer(), __safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Drawer())
+		                }
+		                let drawerBuilder = SendableInstantiator<Drawer>(__safeDI_drawerBuilder)
+		                return DefaultPanelService(drawerBuilder: drawerBuilder)
+		            }
+		            let panelService: any PanelService = __safeDI_panelService()
+		            return panelService
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_drawerServiceBuilder_Drawer() -> Drawer.__safeDI_DrawerServiceCarrier<any DrawerService> {
+		            .init(drawerService: { scope_panelService in __safeDI_drawerServiceBuilder_Drawer_drawerService(scope_panelService) })
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_panelServiceBuilder_Drawer() -> Drawer.__safeDI_PanelServiceCarrier<any PanelService> {
+		            .init(panelService: { __safeDI_panelServiceBuilder_Drawer_panelService() })
+		        }
+		        @inline(never) func __safeDI_panelServiceBuilder_Panel() -> Panel.__safeDI_PanelServiceCarrier<any PanelService> {
+		            .init(panelService: { __safeDI_panelServiceBuilder_Panel_panelService() })
+		        }
+		        @inline(never) func __safeDI_panelBuilder() -> Panel {
+		            _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		        }
+		        let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+		        self.init(panelBuilder: panelBuilder)
+		    }
+		}
+
+		extension Shell {
+		    public enum __safeDI_Shell_CBF29CE484222325 {}
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_refusesCall_whenRouteThroughSendableBuilderPassesNoCallThatDeclaresFunctionItNames() async {
 		// `Drawer`’s fill builds `Drawer` again, whose call names that fill, and `Root`’s `@Sendable` builder of `Shelf` reaches
 		// the same call through a fill of its own, past no function of `Drawer`’s call.
@@ -1936,12 +2328,11 @@ struct SafeDIToolSeamLoopThroughAnotherModuleTests: ~Copyable {
 
 	@Test(arguments: LoopShape.allCases)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	fileprivate mutating func generate_findsRoutesOfFilledCallsInWorkThatGrowsNoFasterThanTheGraph_whenItsDepthRootsOrCallsDouble(shape: LoopShape) async throws {
-		// Seams `Shelf0`, `Shelf1` and on each hold a place that a type of `App` fills, which builds the next seam and builders
-		// that re-enter seams above it. Were the functions above each call searched for or copied at each, the work would grow
-		// with the square of the depth, fourfold where that doubles.
+	fileprivate mutating func generate_findsRoutesOfFilledCallsInWorkThatGrowsNoFasterThanTheGraph_whenOneDimensionDoubles(shape: LoopShape) async throws {
+		// Were the functions above each call searched for or copied at each, or every call looked at again for each that changes,
+		// the work would grow with the square of the dimension, fourfold where that doubles.
 		var work = [Int]()
-		for size in [8, 16, 32] {
+		for size in [8, 16, 32, 64] {
 			let workLog = GenerationWorkLog(of: [.findingRoutesOfFilledCalls])
 			_ = try await GenerationWork.$observer.withValue(workLog.observer) {
 				try await executeSafeDIToolMultiModuleTest(
@@ -1953,7 +2344,9 @@ struct SafeDIToolSeamLoopThroughAnotherModuleTests: ~Copyable {
 			}
 			work.append(workLog.recorded.map(\.elementCount).reduce(0, +))
 		}
-		#expect(work == shape.expectedWork)
+		// Twice where a dimension doubles, and a little for the sets of keys, whose height, the logarithm of the keys, grows by
+		// one.
+		#expect(zip(work, work.dropFirst()).allSatisfy { Double($1) <= 2.2 * Double($0) }, "\(work)")
 	}
 
 	// MARK: Private
@@ -1975,51 +2368,110 @@ struct SafeDIToolSeamLoopThroughAnotherModuleTests: ~Copyable {
 	}
 }
 
-/// What doubles in the graphs of loops whose work is counted, and which seams above it each call re-enters.
+/// What doubles in the graphs whose work is counted. In each, types of `App` fill the places of `Feature`’s seams, which
+/// build each other and seams above them again, and a `@Sendable` builder lies on a loop.
 private enum LoopShape: CaseIterable {
-	/// The depth, and every type re-enters the topmost seam.
+	/// The depth of seams, each in a fill of the one before, where every fill builds the topmost seam again.
 	case depthReenteringTopmostSeam
-	/// The depth, and every type re-enters the seam it fills.
+	/// The depth, where every fill builds the seam it fills again.
 	case depthReenteringOwnSeam
-	/// The depth, and the last type re-enters every seam.
+	/// The depth, where the last fill builds every seam again.
 	case depthReenteringEverySeamFromLast
+	/// The depth, where every fill builds a seam beside the next whose fill builds the seam before again, so that what the
+	/// last fill’s `@Sendable` builder adds climbs the depth one seam at a time.
+	case depthOfStairs
+	/// The depth of two chains of seams that share none, each of whose fills builds a seam the other’s at its depth does.
+	case depthOfTwoRoutesMeetingAtEachDepth
+	/// The depth of two such chains, whose last fills build as many seams both.
+	case depthOfTwoRoutesMeetingAtTheirEnds
+	/// The places of one seam, each of whose fills calls another.
+	case places
 	/// The roots, each above eight seams.
 	case roots
-	/// The builders each type re-enters the seam it fills with, beneath eight seams.
+	/// The seams of `App` beneath one root, each above eight seams.
+	case seamsOfOwnModule
+	/// The builders each fill holds of its seam, beneath eight seams.
 	case builders
 
-	/// The units of work at sizes 8, 16 and 32.
-	var expectedWork: [Int] {
-		switch self {
-		case .depthReenteringTopmostSeam: [125, 301, 725]
-		case .depthReenteringOwnSeam: [88, 176, 352]
-		case .depthReenteringEverySeamFromLast: [88, 176, 352]
-		case .roots: [704, 1_408, 2_816]
-		case .builders: [312, 568, 1_080]
-		}
-	}
-
 	func modules(size: Int) -> [ModuleFixture] {
-		let (depth, rootCount, builderCount) = switch self {
-		case .depthReenteringTopmostSeam, .depthReenteringOwnSeam, .depthReenteringEverySeamFromLast: (size, 1, 1)
-		case .roots: (8, size, 1)
-		case .builders: (8, 1, size)
-		}
 		var feature = [String]()
-		var app = (0..<rootCount).map { seamFixtureType(named: "Root\($0)", isRoot: true, declarations: ["@Instantiated let shelf0: Shelf0"]) }
-		for index in 0..<depth {
-			feature.append("public protocol Shelf\(index)Service {}")
-			feature.append(seamFixtureType(named: "Shelf\(index)", isSeam: true, declarations: ["@Instantiated let shelf\(index)Service: any Shelf\(index)Service"]))
-			let reentered = switch self {
-			case .depthReenteringTopmostSeam: [0]
-			case .depthReenteringOwnSeam, .roots, .builders: [index]
-			case .depthReenteringEverySeamFromLast: index + 1 < depth ? [] : Array(0..<depth)
+		var app = [String]()
+		/// Adds a seam of `name` with one place, which a type of `App` that holds `declarations` fills.
+		func addSeam(named name: String, declarations: [String]) {
+			let label = name.prefix(1).lowercased() + name.dropFirst()
+			feature.append("public protocol \(name)Service {}")
+			feature.append(seamFixtureType(named: name, isSeam: true, declarations: ["@Instantiated let \(label)Service: any \(name)Service"]))
+			app.append(SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Default\(name)Service", fulfilling: "\(name)Service", declarations: declarations))
+		}
+		/// Adds `depth` seams, `Shelf0` and on, each in a fill of the one before.
+		func addShelves(depth: Int, declarationsOfFill: (Int) -> [String]) {
+			for index in 0..<depth {
+				let next = index + 1 < depth ? ["@Instantiated let shelf\(index + 1): Shelf\(index + 1)"] : []
+				addSeam(named: "Shelf\(index)", declarations: next + declarationsOfFill(index))
 			}
-			let next = index + 1 < depth ? ["@Instantiated let shelf\(index + 1): Shelf\(index + 1)"] : []
-			let builders = reentered.flatMap { seam in
-				(0..<builderCount).map { "@Instantiated let shelf\(seam)Builder\($0): Instantiator<Shelf\(seam)>" }
+		}
+		/// A builder of the shelf at `index`, `@Sendable` in the last fill of `depth`.
+		func builder(ofShelf index: Int, inFill fill: Int, depth: Int, number: Int = 0) -> String {
+			"@Instantiated let shelf\(index)Builder\(number): \(fill + 1 == depth ? "Sendable" : "")Instantiator<Shelf\(index)>"
+		}
+		func addRoot(named name: String = "Root", isSeam: Bool = false, declarations: [String]) {
+			app.append(seamFixtureType(named: name, isSeam: isSeam, isRoot: !isSeam, declarations: declarations))
+		}
+		switch self {
+		case .depthReenteringTopmostSeam:
+			addShelves(depth: size) { [builder(ofShelf: 0, inFill: $0, depth: size)] }
+			addRoot(declarations: ["@Instantiated let shelf0: Shelf0"])
+		case .depthReenteringOwnSeam:
+			addShelves(depth: size) { [builder(ofShelf: $0, inFill: $0, depth: size)] }
+			addRoot(declarations: ["@Instantiated let shelf0: Shelf0"])
+		case .depthReenteringEverySeamFromLast:
+			addShelves(depth: size) { fill in
+				fill + 1 < size ? [] : (0..<size).map { builder(ofShelf: $0, inFill: fill, depth: size) }
 			}
-			app.append(SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultShelf\(index)Service", fulfilling: "Shelf\(index)Service", declarations: next + builders))
+			addRoot(declarations: ["@Instantiated let shelf0: Shelf0"])
+		case .depthOfStairs:
+			for index in 1..<size {
+				addSeam(named: "Stair\(index)", declarations: [builder(ofShelf: index - 1, inFill: index, depth: size)])
+			}
+			addShelves(depth: size) { $0 == 0 ? [] : ["@Instantiated let stair\($0): Stair\($0)"] }
+			addRoot(declarations: ["@Instantiated let shelf0: Shelf0"])
+		case .depthOfTwoRoutesMeetingAtEachDepth, .depthOfTwoRoutesMeetingAtTheirEnds:
+			for index in 0..<size {
+				let panels = switch self {
+				case .depthOfTwoRoutesMeetingAtEachDepth: ["@Instantiated let panel\(index): Panel\(index)"]
+				case .depthOfTwoRoutesMeetingAtTheirEnds: index + 1 < size ? [] : (0..<size).map { "@Instantiated let panel\($0): Panel\($0)" }
+				case .depthReenteringTopmostSeam, .depthReenteringOwnSeam, .depthReenteringEverySeamFromLast, .depthOfStairs, .places, .roots, .seamsOfOwnModule, .builders: [String]()
+				}
+				addSeam(named: "Panel\(index)", declarations: ["@Instantiated let panel\(index)Builder: Instantiator<Panel\(index)>"])
+				for side in ["Left", "Right"] {
+					addSeam(named: "\(side)\(index)", declarations: (index + 1 < size ? ["@Instantiated let \(side.lowercased())\(index + 1): \(side)\(index + 1)"] : []) + panels)
+				}
+			}
+			addRoot(declarations: ["@Instantiated let left0Builder: SendableInstantiator<Left0>", "@Instantiated let right0Builder: SendableInstantiator<Right0>"])
+		case .places:
+			for index in 0..<size {
+				feature.append("public protocol Book\(index) {}")
+				app.append(SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultBook\(index)", fulfilling: "Book\(index)", declarations: ["@Instantiated let panel: Panel"]))
+			}
+			addSeam(named: "Panel", declarations: ["@Instantiated let panelBuilder: SendableInstantiator<Panel>"])
+			feature.append(seamFixtureType(named: "Cabinet", isSeam: true, declarations: (0..<size).map { "@Instantiated let book\($0): any Book\($0)" }))
+			addRoot(declarations: ["@Instantiated let cabinet: Cabinet"])
+		case .roots:
+			addShelves(depth: 8) { [builder(ofShelf: $0, inFill: $0, depth: 8)] }
+			for index in 0..<size {
+				addRoot(named: "Root\(index)", declarations: ["@Instantiated let shelf0: Shelf0"])
+			}
+		case .seamsOfOwnModule:
+			addShelves(depth: 8) { [builder(ofShelf: $0, inFill: $0, depth: 8)] }
+			for index in 0..<size {
+				addRoot(named: "Case\(index)", isSeam: true, declarations: ["@Instantiated let shelf0: Shelf0"])
+			}
+			addRoot(declarations: (0..<size).map { "@Instantiated let case\($0): Case\($0)" })
+		case .builders:
+			addShelves(depth: 8) { fill in
+				(0..<size).map { builder(ofShelf: fill, inFill: fill, depth: 8, number: $0) }
+			}
+			addRoot(declarations: ["@Instantiated let shelf0: Shelf0"])
 		}
 		return SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app)
 	}
