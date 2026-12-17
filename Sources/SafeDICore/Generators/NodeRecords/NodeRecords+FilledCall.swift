@@ -339,27 +339,18 @@ struct FilledCallRecords: Sendable {
 		// attributes read it: which fills a case holds in place is decided as before. A call inside a fill checks what it names
 		// against the attributes this decides (`EnclosingFilledCalls.sendableKeys`), so where this finds less than it names,
 		// that call keeps the tree. Only a call whose fills build a place can be re-entered with the structs of its levels, or
-		// hold a call that re-enters an enclosing call by a fill it passes. Which of the call's functions a call inside names
-		// does not follow which values of a fill's case it reads, so no fill's payload labels are handed, and with no calling
-		// tree's levels read, nothing is refused.
+		// hold a call that re-enters an enclosing call by a fill it passes.
 		let referencesFromSendableFunctions: FillReferences
 		let worldHoldsReenteringCall = !reenteringCalls.isEmpty
 		if allFacts.contains(where: { callerSources.holdsPlace(beneath: $0.declaration) || worldHoldsReenteringCall && Self.holdsReenteringCall(beneath: $0.declaration, in: world) }) {
-			let references: FillReferences
-			do {
-				references = try FillReferences.of(
-					call: call,
-					fills: allFacts.map { (key: $0.key, node: $0.declaration, payloadLabels: []) },
-					dispatchers: levels.dispatchers.map(\.dispatcher),
-					enclosingKeys: Set(enclosing.functionNameByKey.keys),
-					in: world,
-					memo: &fillReferences,
-				)
-			} catch where seamTree == nil {
-				// A root's world lays the call out as before, without these references, where a call inside reads what they
-				// cannot follow: a call inside that names a function then keeps the tree (`.fillHoldsCall` below).
-				references = FillReferences()
-			}
+			let references = FillReferences.of(
+				call: call,
+				fills: allFacts.map { (key: $0.key, node: $0.declaration) },
+				dispatchers: levels.dispatchers.map(\.dispatcher),
+				enclosingKeys: Set(enclosing.functionNameByKey.keys),
+				in: world,
+				memo: &fillReferences,
+			)
 			referencesFromSendableFunctions = FillReferences(referencesByFillKey: references.referencesByFillKey, referencedFromSendableFunctions: references.referencedFromSendableFunctions)
 		} else {
 			referencesFromSendableFunctions = FillReferences()

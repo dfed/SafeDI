@@ -363,9 +363,9 @@ struct PublicMockCallFillRecords: Sendable {
 		let levels = unnamedLevels.named(by: names, enclosing: enclosing.filledCalls) ?? FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, enclosing: enclosing.filledCalls, names: names)
 		// A call inside a fill refers to the call's fills and level functions by name, which makes them `@Sendable` or keeps
 		// them out of their cases.
-		let references = try FillReferences.of(
+		let references = FillReferences.of(
 			call: call,
-			fills: allFacts.map { (key: $0.key, node: $0.declaration, payloadLabels: Set($0.hole.enumPlace?.values.map(\.property.label) ?? [])) },
+			fills: allFacts.map { (key: $0.key, node: $0.declaration) },
 			dispatchers: levels.dispatchers.map(\.dispatcher),
 			in: world,
 			memo: &fillReferences,
