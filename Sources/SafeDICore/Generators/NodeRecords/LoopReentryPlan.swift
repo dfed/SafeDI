@@ -386,7 +386,19 @@ struct LoopReentryPlan {
 		return true
 	}
 
-	func zzLeadsToLoop(_ variant: VariantID) -> Bool { !bodies[Int(variant)].calls.isEmpty }
+	func zzKind(_ property: Property, into callee: Int) -> Int? {
+		kind(triedByCallBuilding: property, into: VariantID(callee))
+	}
+
+	func zzHeld(inBodyOf variant: VariantID, takingNoValue: Bool) -> (certain: Set<Int>, all: Set<Int>) {
+		let own = Set([kindByVariant[Int(variant)]].compactMap(\.self))
+		let taken = kindsTaken(by: variant, takingNoValue: takingNoValue)
+		return (own.union(taken.filter { alwaysHolds($0, inBodyOf: variant, takingNoValue: takingNoValue) }), own.union(taken))
+	}
+
+	func zzLeadsToLoop(_ variant: VariantID) -> Bool {
+		!bodies[Int(variant)].calls.isEmpty
+	}
 
 	/// ZZ: the first call into a function whose wrapper is not `Sendable` that 2.4.6 would make `@Sendable` on some routes
 	/// only, or other than its one function is: `@Sendable` where a `Sendable` function not yet open closes on it.
