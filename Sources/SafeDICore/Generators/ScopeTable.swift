@@ -392,8 +392,8 @@ struct ScopeTable: Sendable {
 		box.contents.interner
 	}
 
-	/// The names the function of each type of the map spells `@escaping`, found once for the declarations the map was made
-	/// from and shared by every table made from it.
+	/// The names the function of each type of the map spells `@escaping`, found once for the map's scopes and shared by every
+	/// table made from it.
 	var escapingTypeNames: EscapingTypeNames {
 		box.contents.escapingTypeNames
 	}
@@ -524,7 +524,7 @@ struct FrozenScopeMap {
 	/// Freezes the map whose entries are `entries`, in whatever order they arrive.
 	/// - Parameters:
 	///   - internerSpace: The generator's ID space, in which the records' values are interned.
-	///   - escapingTypeNames: The names of the declarations the map was made from.
+	///   - escapingTypeNames: The names of the map's scopes, or of scopes that make the calls the trees made from it make.
 	init(freezing entries: some Sequence<(key: TypeDescription, scope: Scope)>, interningIn internerSpace: ConstructionInternerSpace, escapingTypeNames: EscapingTypeNames) {
 		self.internerSpace = internerSpace
 		table = ScopeTable(interner: internerSpace.snapshot(), escapingTypeNames: escapingTypeNames)

@@ -30,29 +30,28 @@
 /// reaches. Within one type a name stands for one type, as it does in the type's own source, so the function of a type that
 /// spells it `@escaping` for one value spells it so for each, and so does every function that hands it one of them.
 ///
-/// The object lives as long as the declarations it was made from, shared by every table of them, and holds one name for each
+/// The object lives as long as the map of scopes it was made from, shared by every table of it, and holds one name for each
 /// type and each such name the type takes or hands on. What finds them is let go once they are found.
 struct EscapingTypeNames: Sendable {
-	/// Finds the names once for the module `instantiables` declares, in whatever order they arrive: the order decides only
-	/// the positions values are met at, and the names found are sets. Where no initializer declares a name `@escaping`,
-	/// nothing is walked. Otherwise the work grows with the values of such types each type receives or hands on, times the
-	/// types that instantiate it: what the generated calls pass.
+	/// Finds the names of the trees `scopes` make, in whatever order they arrive: the order decides only the positions values
+	/// are met at, and the names found are sets. Where no initializer, and no seam or public mock the scopes call, declares a
+	/// name `@escaping`, nothing is walked. Otherwise the work grows with the values of such types each type receives or
+	/// hands on, times the types that instantiate it: what the generated calls pass.
 	///
-	/// `calls` are the calls the module's trees make of seams and public mocks other modules generated, by called type. The
-	/// module may read no declaration of a type beneath one, so each says what its tree receives and which places the
-	/// module fills, as the called type's own receives and properties would.
-	init(declaredBy instantiables: [TypeDescription: Instantiable], calling calls: [TypeDescription: Call] = [:]) {
+	/// Which type builds a property, and which one fills a place of a called seam or public mock, is read from the scopes,
+	/// which hold what the generator decided for the trees it makes of them: nothing is decided here. A scope that makes such
+	/// a call stands for a tree whose declarations the module may not read; the dependencies it declares are what the call
+	/// passes, and the call says which of their types its tree declares `@escaping`.
+	init(of scopes: Set<Scope>) {
 		var names = [TypeDescription: Set<TypeDescription>]()
 		var declaredNames = Set<TypeDescription>()
-		for instantiable in instantiables.values {
-			let ownNames = instantiable.typesDeclaredEscapingByItsDeclaration
+		for scope in scopes {
+			let ownNames = scope.instantiable.typesDeclaredEscapingByItsDeclaration
+				.union(scope.seamCall?.typesDeclaredEscaping ?? [])
+				.union(scope.publicMockCall?.typesDeclaredEscaping ?? [])
 			guard !ownNames.isEmpty else { continue }
-			names[instantiable.concreteInstantiable, default: []].formUnion(ownNames)
+			names[scope.instantiable.concreteInstantiable, default: []].formUnion(ownNames)
 			declaredNames.formUnion(ownNames)
-		}
-		for (calledType, call) in calls where !call.typesDeclaredEscaping.isEmpty {
-			names[calledType, default: []].formUnion(call.typesDeclaredEscaping)
-			declaredNames.formUnion(call.typesDeclaredEscaping)
 		}
 		guard !declaredNames.isEmpty else {
 			namesByConcreteType = [:]
@@ -61,36 +60,13 @@ struct EscapingTypeNames: Sendable {
 		var declaredProperties = [DeclaredLabel: Set<Property>]()
 		var aliases = [DeclaredLabel: Set<Alias>]()
 		var instantiatingTypes = [TypeDescription: Set<InstantiatingType>]()
-		var fakesByFulfilledType = [TypeDescription: Set<TypeDescription>]()
-		for instantiable in instantiables.values where instantiable.mockOnly {
-			for fulfilledType in instantiable.instantiableTypes {
-				fakesByFulfilledType[fulfilledType, default: []].insert(instantiable.concreteInstantiable)
-			}
-		}
-		// Every type a tree of the module can build `property` as, where its declaration names `instantiatedType`.
-		// Production builds the type the map holds under that name. A mock builds one of the same type, or the type that
-		// holds the property's type, which is a fake that fulfills it or, where the module sees no declaration of the named
-		// type, what fulfills it otherwise (`DependencyTreeGenerator.mockScope(instantiating:as:in:)`). A fake takes its place
-		// in the map of scopes mocks are built from, not in this one, so every fake of the type is recorded.
-		func recordInstantiation(of property: Property, as instantiatedType: TypeDescription, by instantiatingType: InstantiatingType) {
-			let propertyType = property.typeDescription.asInstantiatedType
-			if let built = instantiables[instantiatedType] ?? instantiables[propertyType] {
-				instantiatingTypes[built.concreteInstantiable, default: []].insert(instantiatingType)
-			}
-			for fake in fakesByFulfilledType[propertyType, default: []] {
-				instantiatingTypes[fake, default: []].insert(instantiatingType)
-			}
-		}
 		var values = HandedValues()
-		for instantiable in instantiables.values {
-			let type = instantiable.concreteInstantiable
-			for dependency in instantiable.dependencies {
+		for scope in scopes {
+			let type = scope.instantiable.concreteInstantiable
+			for dependency in scope.instantiable.dependencies {
 				let declaredLabel = DeclaredLabel(type: type, label: dependency.property.label)
 				switch dependency.source {
-				case .instantiated:
-					declaredProperties[declaredLabel, default: []].insert(dependency.property)
-					recordInstantiation(of: dependency.property, as: dependency.asInstantiatedType, by: InstantiatingType(type: type))
-				case .forwarded:
+				case .instantiated, .forwarded:
 					declaredProperties[declaredLabel, default: []].insert(dependency.property)
 				case .received:
 					values.receive(dependency.property.asUnwrappedProperty, in: type, ifNamedIn: declaredNames)
@@ -105,26 +81,32 @@ struct EscapingTypeNames: Sendable {
 					values.receive(fulfilling, in: type, ifNamedIn: declaredNames)
 				}
 			}
-		}
-		for (calledType, call) in calls {
-			for property in call.receivedProperties {
-				values.receive(property.asUnwrappedProperty, in: calledType, ifNamedIn: declaredNames)
+			for child in scope.builtChildren {
+				instantiatingTypes[child.instantiable.concreteInstantiable, default: []].insert(InstantiatingType(type: type))
 			}
-			for hole in call.filledHoles {
-				recordInstantiation(
-					of: hole.property,
-					as: hole.instantiatedType,
-					by: InstantiatingType(type: calledType, labelsItsTreeProvides: Set(hole.fields.map(\.property.label)).subtracting(call.receivedProperties.map(\.label))),
-				)
+			guard scope.seamCall != nil || scope.publicMockCall != nil else { continue }
+			let passedProperties = Set(scope.instantiable.dependencies.map(\.property.asUnwrappedProperty))
+			GenerationWork.record(1 + passedProperties.count, by: .findingEscapingTypeNames)
+			for fill in scope.fills(walksSeamCallFills: true) {
+				GenerationWork.record(1 + fill.fieldForms.count, by: .findingEscapingTypeNames)
+				var propertiesTreeProvides = Set<Property>()
+				for fieldForm in fill.fieldForms where declaredNames.contains(fieldForm.asUnwrappedProperty.typeDescription) && !passedProperties.contains(fieldForm.asUnwrappedProperty) {
+					propertiesTreeProvides.insert(fieldForm.asUnwrappedProperty)
+				}
+				instantiatingTypes[fill.scope.instantiable.concreteInstantiable, default: []].insert(InstantiatingType(type: type, propertiesTreeProvides: propertiesTreeProvides))
 			}
 		}
 		while let value = values.nextToHandOn() {
 			let property = values.handed[value].property
-			for instantiating in instantiatingTypes[values.handed[value].type, default: []] where !instantiating.labelsItsTreeProvides.contains(property.label) {
-				let instantiatingType = instantiating.type
+			for instantiating in instantiatingTypes[values.handed[value].type, default: []] {
 				GenerationWork.record(1, by: .findingEscapingTypeNames)
+				let instantiatingType = instantiating.type
 				let declaredLabel = DeclaredLabel(type: instantiatingType, label: property.label)
-				if let declared = declaredProperties[declaredLabel] {
+				if instantiating.propertiesTreeProvides.contains(property) {
+					// The called tree hands its own value. A function of a loop above the call can still take the value the call's
+					// caller holds under the label, which is another one: it is met as one the call receives.
+					values.receive(property, in: instantiatingType, ifNamedIn: declaredNames)
+				} else if let declared = declaredProperties[declaredLabel] {
 					// The type declares the label, so it hands its own value, where that is the one received.
 					guard declared.contains(property) else { continue }
 					values.hand(value, from: HandedValue(type: instantiatingType, property: property), isReceivedThere: false)
@@ -152,21 +134,11 @@ struct EscapingTypeNames: Sendable {
 		namesByConcreteType[concreteType, default: []]
 	}
 
-	/// What a call of a seam or public mock another module generated says of the tree beneath it.
-	struct Call {
-		/// What the called tree receives from its caller, as it receives it.
-		let receivedProperties: [Property]
-		/// The types of those the called tree declares `@escaping`.
-		let typesDeclaredEscaping: Set<TypeDescription>
-		/// The places of the called tree whose builders the caller can fill.
-		let filledHoles: [SeamSignature.Hole]
-	}
-
 	/// A type that instantiates another, itself or through a call it stands for.
 	private struct InstantiatingType: Hashable {
 		let type: TypeDescription
-		/// The labels of the values a called tree itself hands the type that fills its place, which no caller hands on.
-		var labelsItsTreeProvides = Set<String>()
+		/// The values a called tree itself hands the type that fills its place, which no caller hands on.
+		var propertiesTreeProvides = Set<Property>()
 	}
 
 	private let namesByConcreteType: [TypeDescription: Set<TypeDescription>]
