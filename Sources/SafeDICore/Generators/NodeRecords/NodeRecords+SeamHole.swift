@@ -736,18 +736,21 @@ extension NodeRecords {
 	struct SeamPayloadMaker {
 		/// The binding of the payload the function makes, as its tree binds it on the edge to the call.
 		let binding: SeamHoles.ValuesBinding
+		/// The names the function's parameters spell `@escaping`, which the closure's do too.
+		let typesDeclaredEscaping: Set<TypeDescription>
 		/// The closure the function takes.
 		let parameter: TypeFactsParameter
 
 		/// The maker of `binding`'s payload; `nil` where the binding reads a struct the function binds besides the payload
 		/// it is made from, which the closure does not take.
-		init?(binding: SeamHoles.ValuesBinding) {
+		init?(binding: SeamHoles.ValuesBinding, typesDeclaredEscaping: Set<TypeDescription>) {
 			guard binding.formsRunAfter == nil, !binding.isLetChild, binding.carrierUse?.structBindingName == nil else { return nil }
 			self.binding = binding
+			self.typesDeclaredEscaping = typesDeclaredEscaping
 			parameter = TypeFactsParameter(
 				property: Property(
 					label: ReservedName.seamPayloadMakerName(of: binding.bindingName),
-					typeDescription: .closure(arguments: binding.fields.map(\.property.typeDescription), isAsync: false, doesThrow: false, returnType: binding.boundType),
+					typeDescription: .closure(arguments: binding.fields.map { $0.property.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping) }, isAsync: false, doesThrow: false, returnType: binding.boundType),
 				),
 				readsInstanceOfWrapper: false,
 			)
@@ -775,7 +778,7 @@ extension NodeRecords {
 		/// binds where `makesFromBinding`, and otherwise handing on the payload the body holds.
 		func closurePlace(makesFromBinding: Bool) -> GeneratedCode {
 			let read = makesFromBinding ? madeFromName : binding.bindingName
-			let parameters = binding.fields.map { makesFromBinding ? $0.property.asSource : "_: \($0.property.typeDescription.asSource)" }
+			let parameters = binding.fields.map { makesFromBinding ? $0.property.functionParameterSource(amongTypesDeclaredEscaping: typesDeclaredEscaping) : "_: \($0.property.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping).asSource)" }
 			let made = makesFromBinding ? binding.expression(readingInstancesOf: []) : binding.bindingName
 			let line = "let \(name): \(parameter.property.typeDescription.asSource) = { (\(parameters.joined(separator: ", "))) in \(made) }"
 			let reads = [PlaceRead(argumentLabel: read, label: read, property: Property(label: read, typeDescription: .simple(name: read)), source: .binding(label: read))]

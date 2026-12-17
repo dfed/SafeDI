@@ -44,11 +44,9 @@ struct FrontierRowRecords: Sendable {
 		rowsWithChildren = expanded
 	}
 
-	/// The record and the types spelled `@escaping` of the row `variant` takes, its children the rows it calls as the walk
-	/// places them, or `nil` for a variant of the world's own.
-	func record(of variant: VariantID) -> (record: PlaceRecord, escaping: Set<TypeDescription>)? {
-		guard let rowID = rowByVariant[Int(variant)], let row = rowsWithChildren[rowID] else { return nil }
-		return (row.record, rows.rows[Int(rowID)].escaping)
+	/// The record of the row `variant` takes, its children the rows it calls as the walk places them, or `nil` for a variant of the world's own.
+	func record(of variant: VariantID) -> PlaceRecord? {
+		rowByVariant[Int(variant)].flatMap { rowsWithChildren[$0]?.record }
 	}
 
 	/// Each row `rowByVariant` names, and each row the world expands again beneath one, by row, with its children placed.

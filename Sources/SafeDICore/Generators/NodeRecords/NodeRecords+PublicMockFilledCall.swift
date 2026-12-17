@@ -434,7 +434,7 @@ struct PublicMockCallFillRecords: Sendable {
 			inlinedFillsBindingScope: inlinedFillsBindingScope,
 			fillsTakingPayloadFields: Set(allFacts.filter(\.takesPayloadFields).map(\.key)).union(overrideFillKeys),
 			fillMemberParameterFieldsByKey: memberParameterFieldsByKey,
-			typesDeclaredEscaping: Self.typesDeclaredEscaping(beneath: call, in: world),
+			typesDeclaredEscaping: world.scope(of: call).typesDeclaredEscaping,
 		)
 		// Each fill's argument by its key, which a world built for another root of the call's key finds by index.
 		var holeIndexByFillKey = [String: Int32]()
@@ -542,22 +542,6 @@ struct PublicMockCallFillRecords: Sendable {
 		return keys
 	}
 
-	/// The types the tree beneath `declaration` declares `@escaping`, as the tree's generator of the node unions them.
-	fileprivate static func typesDeclaredEscaping(beneath declaration: DeclarationID, in world: TypeFactsGraph) -> Set<TypeDescription> {
-		var escaping = Set<TypeDescription>()
-		var pending = [declaration]
-		var visited: Set = [declaration]
-		while let next = pending.popLast() {
-			let scope = world.scope(of: next)
-			escaping.formUnion(scope.instantiable.typesDeclaredEscapingByItsDeclaration)
-			escaping.formUnion(scope.publicMockCall?.typesDeclaredEscaping ?? [])
-			escaping.formUnion(scope.seamCall?.typesDeclaredEscaping ?? [])
-			for child in world.edges(from: next) where visited.insert(child).inserted {
-				pending.append(child)
-			}
-		}
-		return escaping
-	}
 }
 
 /// What the records of one world's calls of other modules' public mocks share: what each call that encloses others holds

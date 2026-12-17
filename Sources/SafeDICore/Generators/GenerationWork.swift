@@ -61,6 +61,11 @@ public struct GenerationWork: Sendable {
 		/// each time. A world makes each map once for all of its filled calls, so the step grows with the variants, never with
 		/// the variants times the calls.
 		case findingCallersOfVariants
+		/// Following each value whose type some initializer declares `@escaping` by name from a type that receives it to the
+		/// types that instantiate that type (`EscapingTypeNames.init(declaredBy:)`): one element per such value and
+		/// instantiating type. A module follows them once, so the step grows with what its calls pass, never with its roots, and
+		/// is 0 where no initializer declares a name `@escaping`.
+		case findingEscapingTypeNames
 		/// Listing the variants of each declaration of a world, in variant order, for why node records leave each filled seam
 		/// call to the tree (`FilledCallRecordsMemo.variants(of:in:)`): one element per variant each time. A world lists them
 		/// once for all of its filled calls, so the step grows with the variants, never with the variants times the calls.

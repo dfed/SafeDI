@@ -98,7 +98,6 @@ extension NodeRecords {
 	///     which the root declares once where two or more fills call it, as the walk does
 	///     (`MockLowering.Walk.declareFillBodies`); every other fill is written whole, as the walk writes a body one fill calls.
 	///   - childPlaces: The declaration and place of each of the node's children, in the order its body builds them.
-	///   - typesDeclaredEscapingOf: The types a node's tree declares `@escaping`.
 	///   - cycleVariantsMadeBefore: The variants of the per-type plan of the world's cycles made before the call, in the
 	///     plan's order, which a loop of builders inside a fill calls by index, as `filledSeamCallRecord`'s.
 	/// - Throws: `NodeRecordRefusal.publicMockCallFills` where the records do not make the call, and
@@ -115,7 +114,6 @@ extension NodeRecords {
 		enteredSlots: MockEnteredSlots?,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)],
-		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 		variantIsBuiltInSendableFunction: Bool,
 		ownStructRoute: PublicMockCallRoute?,
 		cycleVariantsMadeBefore: (() throws(NodeRecordRefusal) -> [CycleVariantRecord])? = nil,
@@ -225,7 +223,7 @@ extension NodeRecords {
 			if let observer = ClosedCallStatementsObservation.observer {
 				let namesInScope = Set(functionNames)
 				let spelledCall = SpelledCallKey(call: placeKey.sharedCall, namesInScope: namesInScope)
-				try observer.function(ClosedCallStatementsObservation.Reading(stored: stored.call?.statementsBeforeLeadingStatement ?? [], spelledByReader: statementsBeforeGuard(of: records, sharedBodyFillKeys: sharedBodyFillKeys, spelledCall: spelledCall, namesInScope: namesInScope, childPlaces: childPlaces, fillVariantsByCaseKey: fillVariants, typesDeclaredEscapingOf: typesDeclaredEscapingOf, variants: variants, in: world)))
+				try observer.function(ClosedCallStatementsObservation.Reading(stored: stored.call?.statementsBeforeLeadingStatement ?? [], spelledByReader: statementsBeforeGuard(of: records, sharedBodyFillKeys: sharedBodyFillKeys, spelledCall: spelledCall, namesInScope: namesInScope, childPlaces: childPlaces, fillVariantsByCaseKey: fillVariants, variants: variants, in: world)))
 			}
 			return stored.withPlanNodeOfItsOwn
 		} else {
@@ -314,11 +312,11 @@ extension NodeRecords {
 		let statements: [GeneratedCode]
 		if let closedCall, let stored = world.publicMockCallParts.closedStatements(of: closedCall) {
 			if let observer = ClosedCallStatementsObservation.observer {
-				try observer.function(ClosedCallStatementsObservation.Reading(stored: stored, spelledByReader: statementsBeforeGuard(of: records, sharedBodyFillKeys: sharedBodyFillKeys, spelledCall: spelledCall, namesInScope: namesInScope, childPlaces: childPlaces, fillVariantsByCaseKey: fillVariants, typesDeclaredEscapingOf: typesDeclaredEscapingOf, reenteredCalls: reenteredCalls, variants: variants, in: world)))
+				try observer.function(ClosedCallStatementsObservation.Reading(stored: stored, spelledByReader: statementsBeforeGuard(of: records, sharedBodyFillKeys: sharedBodyFillKeys, spelledCall: spelledCall, namesInScope: namesInScope, childPlaces: childPlaces, fillVariantsByCaseKey: fillVariants, reenteredCalls: reenteredCalls, variants: variants, in: world)))
 			}
 			statements = stored
 		} else {
-			statements = try statementsBeforeGuard(of: records, sharedBodyFillKeys: sharedBodyFillKeys, spelledCall: spelledCall, namesInScope: namesInScope, childPlaces: childPlaces, fillVariantsByCaseKey: fillVariants, typesDeclaredEscapingOf: typesDeclaredEscapingOf, reenteredCalls: reenteredCalls, variants: variants, in: world)
+			statements = try statementsBeforeGuard(of: records, sharedBodyFillKeys: sharedBodyFillKeys, spelledCall: spelledCall, namesInScope: namesInScope, childPlaces: childPlaces, fillVariantsByCaseKey: fillVariants, reenteredCalls: reenteredCalls, variants: variants, in: world)
 			if let closedCall {
 				SpelledFillRecording.continuation?.yield(.closedCall(closedCall, statements: statements))
 			}
@@ -330,7 +328,7 @@ extension NodeRecords {
 			guard reenteredCall.fills.allSatisfy({ fill in childPlaces.contains { $0.declaration == fill.facts.declaration } }) else { throw NodeRecordRefusal.publicMockCallFills }
 			// The re-entered call's fills are cases of that call, which this call's edges do not name: each is laid out at the
 			// first place of its node.
-			reenteredStatements += try statementsBeforeGuard(of: reenteredCall, sharedBodyFillKeys: [], spelledCall: nil, namesInScope: namesInScope, childPlaces: childPlaces, fillVariantsByCaseKey: [:], typesDeclaredEscapingOf: typesDeclaredEscapingOf, reenteredCalls: reenteredCalls, variants: variants, in: world)
+			reenteredStatements += try statementsBeforeGuard(of: reenteredCall, sharedBodyFillKeys: [], spelledCall: nil, namesInScope: namesInScope, childPlaces: childPlaces, fillVariantsByCaseKey: [:], reenteredCalls: reenteredCalls, variants: variants, in: world)
 		}
 		// The call names the mock's guard after its fills. A call inside a fill's tree that declares no fill of its own, whose
 		// builders re-enter the enclosing call's functions (`PublicMockEnclosingCalls`), names none, as 2.4.5 writes such a
@@ -379,7 +377,6 @@ extension NodeRecords {
 		namesInScope: Set<String>,
 		childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)],
 		fillVariantsByCaseKey: [String: VariantID],
-		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 		reenteredCalls: [String: AliasPlaceRecord] = [:],
 		variants: [CycleVariantRecord],
 		in world: some NodeRecordSources,
@@ -399,7 +396,7 @@ extension NodeRecords {
 		var declaredFillKeys = Set<String>()
 		for child in childPlaces {
 			for fill in fillsByDeclaration[child.declaration] ?? [] where (fillVariantsByCaseKey[ScopeGenerator.fillCaseKey(of: fill.facts.hole)].map { $0 == child.variant || !childVariants.contains($0) } ?? true) && declaredFillKeys.insert(fill.facts.key).inserted {
-				let typesEscaping = typesDeclaredEscapingOf(fill.facts.declaration)
+				let typesEscaping = world.scope(of: fill.facts.declaration).typesDeclaredEscaping
 				let variants = Self.variants(variants, readingOptionalWrappersOf: fill.outerDeclarations)
 				if records.inlinedFillKeys.contains(fill.facts.key),
 				   let inlinedFill = try ScopeGenerator.FillDispatcher.InlinedFill(hole: fill.facts.hole, carrierUse: fill.facts.carrierUse, builtProperty: world.property(of: fill.facts.declaration), code: fill.functionLines(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, reenteredCalls: reenteredCalls, variants: variants).map { indent + $0 }.joined(separator: "\n"), leadingMemberWhitespace: indent)

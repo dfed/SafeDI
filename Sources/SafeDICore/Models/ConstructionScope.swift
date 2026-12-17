@@ -56,6 +56,15 @@ struct ConstructionScope: Sendable {
 		record.receivesOfOwnLabel
 	}
 
+	/// The names the function that builds this scope spells `@escaping`, for every value its type takes or hands on
+	/// (`EscapingTypeNames`), and those the signature of the seam or public mock it calls declares so.
+	var typesDeclaredEscaping: Set<TypeDescription> {
+		var typesDeclaredEscaping = table.escapingTypeNames.names(inFunctionBuilding: instantiable.concreteInstantiable)
+		typesDeclaredEscaping.formUnion(seamCall?.typesDeclaredEscaping ?? [])
+		typesDeclaredEscaping.formUnion(publicMockCall?.typesDeclaredEscaping ?? [])
+		return typesDeclaredEscaping
+	}
+
 	var builtInlineSeamComment: String? {
 		record.builtInlineSeamComment
 	}
