@@ -955,8 +955,8 @@ struct FillFacts: Sendable {
 				requiredLabels.insert(world.text(ofLabel: read.label))
 			case .optional, .optionalValue, .fill:
 				readLabels.insert(world.text(ofLabel: read.label))
-				if read.form >= 0 {
-					formsReadByLabel[world.text(ofLabel: read.label), default: []].insert(world.formProperty(read.form))
+				if let form = world.formProperty(read.form) {
+					formsReadByLabel[world.text(ofLabel: read.label), default: []].insert(form)
 				}
 			case .alias, .madeAgain, .mock, .carrier, .family, .override, .inlinePlaceBuilder:
 				break

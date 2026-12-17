@@ -43,8 +43,8 @@ extension NodeRecords {
 			case .value:
 				valueKeyByLabel[world.text(ofLabel: read.label)] = key
 			case .optionalValue:
-				if read.form >= 0 {
-					optionalValueKeyByForm[world.formProperty(read.form)] = key
+				if let form = world.formProperty(read.form) {
+					optionalValueKeyByForm[form] = key
 				} else {
 					optionalValueKeyByLabel[world.text(ofLabel: read.label)] = key
 				}
@@ -97,7 +97,7 @@ extension NodeRecords {
 		// A later read of one label, channel and form answers for both, so the last read's key stands.
 		var optionalValueKey: AnswerID?
 		for (read, key) in zip(world.reads(of: declaration).lazy.map(world.read), world.keys(of: variant)) where read.channel == .optionalValue && world.text(ofLabel: read.label) == label {
-			guard read.form < 0 || receives.contains(where: { $0.property.asUnwrappedProperty == world.formProperty(read.form) }) else { continue }
+			guard world.formProperty(read.form).map({ form in receives.contains { $0.property.asUnwrappedProperty == form } }) ?? true else { continue }
 			optionalValueKey = key
 		}
 		return optionalValueKey.map(isLazyWrapperOfAValueRead) ?? false

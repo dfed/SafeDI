@@ -2373,21 +2373,10 @@ struct TypeFactsGraph: Sendable {
 			let read = readTable[Int(readID)]
 			guard read.channel != .mock, let declaration = rootDeclarationByLabel[read.label] else { return nil }
 			let kind = declaration.property.propertyType
-			if read.form >= 0, !propertyFacts.provides(declaration.id, aFormReadBy: read.form) {
-				return VariantBinding(answer: -1, declaration: 0)
-			}
 			let declarationForms = declaration.forms
-			var inReadForm = false
-			if kind.isLazilyInstantiated, read.channel == .optional || read.channel == .optionalValue {
-				inReadForm = read.form < 0 || fillFieldPropertyTable[Int(read.form)].propertyType == kind
-				if read.form < 0 {
-					forms.rows.forEachColumn(inRow: 0) { form, _ in
-						if forms.table[Int(form)].label == read.label, forms.table[Int(form)].kind != OnlyIfAvailableForm.position(of: kind) {
-							inReadForm = false
-						}
-					}
-				}
-			}
+			// Only a seam's own root is handed a label, as a parameter of its signature, which provides every form the seam's tree
+			// receives (two forms no one parameter provides are an error): a read only if available is never answered none.
+			let inReadForm = kind.isLazilyInstantiated && read.form >= 0 && fillFieldPropertyTable[Int(read.form)].propertyType == kind
 			let text = "\(read.channel.name) \(declarationForms)\(inReadForm ? " in the form read" : "")"
 			return VariantBinding(answer: answer(text: text, beingBuilt: false, keyText: text, kind: kind, property: declaration.id, inReadForm: inReadForm), declaration: 0)
 		}
@@ -3075,8 +3064,10 @@ struct TypeFactsGraph: Sendable {
 		let row = readRow(ofNode: Int(declaration))
 		GenerationWork.record(row.count, by: .readingFormsWhereCallsMerge)
 		var forms = [String: Set<Property>]()
-		for read in row.lazy.map({ readTable[Int($0)] }) where read.form >= 0 {
-			forms[text(ofLabel: read.label), default: []].insert(formProperty(read.form))
+		for read in row.lazy.map({ readTable[Int($0)] }) {
+			if let form = formProperty(read.form) {
+				forms[text(ofLabel: read.label), default: []].insert(form)
+			}
 		}
 		return forms
 	}

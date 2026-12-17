@@ -139,8 +139,8 @@ protocol NodeRecordVariantFacts {
 	func edges(from declaration: DeclarationID) -> ArraySlice<Int32>
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID>
 	func read(_ read: ReadID) -> Read
-	/// The unwrapped property a read's `form` names.
-	func formProperty(_ form: Int32) -> Property
+	/// The unwrapped property a read's `form` names, or `nil` for a read by label alone.
+	func formProperty(_ form: Int32) -> Property?
 	func declaration(of variant: VariantID) -> DeclarationID
 	/// The root's declaration, the declaration of `rootVariant`.
 	var rootDeclaration: DeclarationID { get }
@@ -431,8 +431,8 @@ extension NodeRecordSources {
 }
 
 extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWholeWorldFacts, NodeRecordCycleParameterSources {
-	func formProperty(_ form: Int32) -> Property {
-		propertyTable[Int(form)]
+	func formProperty(_ form: Int32) -> Property? {
+		form < 0 ? nil : propertyTable[Int(form)]
 	}
 
 	var wholeWorld: TypeFactsGraph? {
