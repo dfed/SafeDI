@@ -1410,6 +1410,13 @@ extension DependencyTreeGenerator {
 		let publicMockTypeDescriptionToScopeMap = generatesPublicMock
 			? createMockTypeDescriptionToScopeMapping(publicMockCalls: publicMockCalls, buildsHoles: true)
 			: nil
+		let escapingTypeNames = escapingTypeNames(calling: publicMockCalls.mapValues { publicMockCall in
+			EscapingTypeNames.Call(
+				receivedProperties: publicMockCall.passedParameters.map(\.dependency).filter { $0.source != .forwarded }.map(\.property),
+				typesDeclaredEscaping: publicMockCall.typesDeclaredEscaping,
+				filledHoles: publicMockCall.filledHoles,
+			)
+		})
 		let frozenScopeMap = FrozenScopeMap(freezing: typeDescriptionToScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: escapingTypeNames)
 		let frozenPublicMockScopeMap = publicMockTypeDescriptionToScopeMap.map { map in FrozenScopeMap(freezing: map.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: escapingTypeNames) }
 		// Promotion reads each map's facts, folded once here, before any mock root is promoted, with the cycle walks of the
