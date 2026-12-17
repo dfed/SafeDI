@@ -150,13 +150,6 @@ struct OnlyIfAvailableAnswers: Sendable {
 				}
 			}
 		}
-		let receiversBeneathDeclaration: [[String: Set<Property>]] = world.isMockWorld ? [] : (0..<world.declarationCount).map { declaration in
-			var forms = [String: Set<Property>]()
-			for read in world.reads(of: DeclarationID(declaration)).map({ world.read($0) }) where read.form >= 0 {
-				forms[world.text(ofLabel: read.label), default: []].insert(world.formProperty(read.form))
-			}
-			return forms
-		}
 		for declaration in readersByDeclaration.indices {
 			for label in labelsRenamed {
 				readersByDeclaration[declaration][label] = nil
@@ -164,7 +157,6 @@ struct OnlyIfAvailableAnswers: Sendable {
 		}
 		// By declaration, the readers at or beneath it: those a call of one of its variants can hand a declaration to.
 		let readersBeneathDeclaration = Self.readersAtOrBeneathEachDeclaration(readersByDeclaration, in: world)
-		let readersMergedByDeclaration = world.isMockWorld ? readersBeneathDeclaration : zip(readersBeneathDeclaration, receiversBeneathDeclaration).map { $0.merging($1) { own, _ in own } }
 		var unavailablePropertiesByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		var unavailablePropertiesAnsweredByNothingByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		// By variant, the receives only if available it reads from a declaration its calls see, and those it finds no
@@ -666,7 +658,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// own scope declares the label it renames, reads that declaration at every call, so the calls answer it alike
 					// whatever each sees above (graph fuzzer seed 11493).
 					let labelsRenamedFromAbove = world.isMockWorld ? labelsRenamed : labelsRenamed.filter { Self.readsFromAbove($0, callee, in: world) }
-					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, readersByLabel: readersMergedByDeclaration[Int(world.declaration(of: callee))], labelsRenamed: labelsRenamedFromAbove, renameReadersByLabel: renameReadersByLabel, renamedLabelsAnsweredPerCall: renamedLabelsAnsweredPerCall, isMockWorld: world.isMockWorld)
+					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, readersByLabel: readersBeneathDeclaration[Int(world.declaration(of: callee))], formsReadOfLabel: { world.formsRead(ofLabel: $0, beneath: world.declaration(of: callee)) }, labelsRenamed: labelsRenamedFromAbove, renameReadersByLabel: renameReadersByLabel, renamedLabelsAnsweredPerCall: renamedLabelsAnsweredPerCall, isMockWorld: world.isMockWorld)
 					// A call that answers a label another call does not: the variant, and everything it calls, is read again.
 					guard mergedContext != existingContext || calleeIsReadAgain else { continue }
 					contextByVariant[Int(callee)] = mergedContext
@@ -1115,15 +1107,21 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// declaration optional, and such a declaration provides no form another declaration of its label provides, so the
 	/// result does not depend on the order the calls are met in.
 	/// - Throws: `onlyIfAvailableAnsweredApart` where the two calls see declarations of one label that differ otherwise.
-	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], readersByLabel: [String: Set<Property>], labelsRenamed: Set<String>, renameReadersByLabel: [String: Set<Property>], renamedLabelsAnsweredPerCall: Set<String>, isMockWorld: Bool) throws(NodeRecordRefusal) -> [String: [Binding]] {
+	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], readersByLabel: [String: Set<Property>], formsReadOfLabel: (String) -> Set<Property>, labelsRenamed: Set<String>, renameReadersByLabel: [String: Set<Property>], renamedLabelsAnsweredPerCall: Set<String>, isMockWorld: Bool) throws(NodeRecordRefusal) -> [String: [Binding]] {
 		var merged = existing
 		for (label, bindings) in other {
 			if let existingBindings = existing[label] {
+				let readers: Set<Property>? = if isMockWorld || readersByLabel[label] != nil {
+					readersByLabel[label]
+				} else {
+					// A label the readers leave out, as one a rename reads, has the forms the variant's row of reads holds.
+					Optional(formsReadOfLabel(label)).flatMap { $0.isEmpty ? nil : $0 }
+				}
 				// In a production world, a call that sees only declarations no read of the label reads, such as one of another
 				// type than every receive of the label, is passed `nil` by its own call (`NodeRecords.labelsPassedNil`), as a
 				// call that sees no declaration is, so the variant sees what the other call sees.
-				let existingReadable = isMockWorld ? existingBindings : Self.readable(existingBindings, by: readersByLabel[label])
-				let readable = isMockWorld ? bindings : Self.readable(bindings, by: readersByLabel[label])
+				let existingReadable = isMockWorld ? existingBindings : Self.readable(existingBindings, by: readers)
+				let readable = isMockWorld ? bindings : Self.readable(bindings, by: readers)
 				merged[label] = if existingReadable.isEmpty, !readable.isEmpty {
 					readable
 				} else if readable.isEmpty, !existingReadable.isEmpty {
@@ -1131,17 +1129,17 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// keeping only the readable declarations would drop one another call's merge added, and the walk would read the
 					// variant again each time the two calls are met.
 					existingBindings
-				} else if !isMockWorld, !labelsRenamed.contains(label), readersByLabel[label] == nil {
+				} else if !isMockWorld, !labelsRenamed.contains(label), readers == nil {
 					// No read of the label at or beneath the variant: no call hands it a declaration, whichever each sees.
 					existingBindings
-				} else if !isMockWorld, readersByLabel[label] != nil, existingReadable.isEmpty, readable.isEmpty {
+				} else if !isMockWorld, readers != nil, existingReadable.isEmpty, readable.isEmpty {
 					// Neither call's declarations provide a form a read of the label reads: every read is `nil` at both.
 					existingBindings
-				} else if !isMockWorld, labelsRenamed.contains(label), Self.answersRenameApart(existingBindings, bindings, readers: isMockWorld ? renameReadersByLabel[label] : readersByLabel[label]) {
+				} else if !isMockWorld, labelsRenamed.contains(label), Self.answersRenameApart(existingBindings, bindings, readers: isMockWorld ? renameReadersByLabel[label] : readers) {
 					// A rename only if available that one call answers and the other binds `nil` reads the label as an optional
 					// parameter each call passes (`renamedLabelsAnsweredApartByVariant`): the variant sees the declaration that gives
 					// the rename a value, whichever call is met first.
-					try Self.bindingsGivingRenameValue(existingBindings, bindings, readers: isMockWorld ? renameReadersByLabel[label] : readersByLabel[label], isAnsweredPerCall: renamedLabelsAnsweredPerCall.contains(label))
+					try Self.bindingsGivingRenameValue(existingBindings, bindings, readers: isMockWorld ? renameReadersByLabel[label] : readers, isAnsweredPerCall: renamedLabelsAnsweredPerCall.contains(label))
 				} else {
 					Self.bindings(merging: existingBindings, with: bindings)
 				}

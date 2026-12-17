@@ -379,6 +379,11 @@ struct TypeFactsWorldIDs: Sendable {
 		tables.publishedReads()
 	}
 
+	/// The tables' reads that name a form of their label, by label: called once `publishedReads()` has published the world's.
+	var onlyIfAvailableReads: TypeFactsOnlyIfAvailableReads {
+		tables.onlyIfAvailableReads
+	}
+
 	/// The world's ID of `read`, without listing it among the reads the world gave: for the oracle that folds a served
 	/// declaration again under a test, so that the world lists the same reads whether a test watches. The module's row of
 	/// the declaration holds every read its subtree makes, so the tables give no new ID here unless that row is wrong.

@@ -321,6 +321,8 @@ protocol NodeRecordCycleParameterSources {
 	/// where a place between the function and a call that closes on it declares it (`CycleParameter`), and orders it where
 	/// its body first receives it (`ScopeGenerator.inOrderTheBodyFirstReceives`).
 	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, joining joined: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID]
+	/// The forms of `label` that the subtree of `declaration` reads only if available from above it (`Read.form`).
+	func formsRead(ofLabel label: String, beneath declaration: DeclarationID) -> Set<Property>
 	/// The ID of the label spelled `text`, or `nil` where no declaration or read of the world has it.
 	func labelID(spelled text: String) -> WorldLabelID?
 }

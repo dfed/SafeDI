@@ -363,6 +363,8 @@ struct TypeFactsGraph: Sendable {
 		var propertyFacts: TypeFactsPropertyFacts
 		var readTable: TypeFactsSharedValues<Read>
 		let readIDs: [Int32]
+		/// The module's reads that name a form of their label, by label (`TypeFactsModuleTables.onlyIfAvailableReads`).
+		let onlyIfAvailableReads: TypeFactsOnlyIfAvailableReads
 		var labelTexts: TypeFactsSharedValues<String>
 		var labelIDs: [Int32]
 		var labelIDsByText: GenerationWork.Shared<TypeFactsLabelIDsByText>
@@ -599,6 +601,7 @@ struct TypeFactsGraph: Sendable {
 			let onlyIfAvailableReceivesByLabel = labelFolds.onlyIfAvailableReceivesByLabel
 			self.readTable = readTable
 			readIDs = ids.readsGiven
+			onlyIfAvailableReads = ids.onlyIfAvailableReads
 			fillKeyTexts = fillKeys.values.trimmedToCount()
 			let readAndLabelColumns = TypeFactsGraph.readAndLabelColumns(of: graph, reads: reads, readTable: readTable)
 			readColumn = readAndLabelColumns.readColumn
@@ -3043,6 +3046,30 @@ struct TypeFactsGraph: Sendable {
 	/// Each read ID's read.
 	var readTable: TypeFactsSharedValues<Read> {
 		storage.fields.readTable
+	}
+
+	/// The forms of `label` the subtree of `declaration` reads from above it: those of the module's reads of the label that
+	/// name a form which the declaration's row of reads, in increasing ID, holds.
+	func formsRead(ofLabel label: String, beneath declaration: DeclarationID) -> Set<Property> {
+		let row = readRow(ofNode: Int(declaration))
+		var forms = Set<Property>()
+		for read in storage.fields.onlyIfAvailableReads.readsByLabel[label] ?? [] {
+			GenerationWork.record(1, by: .readingFormsWhereCallsMerge)
+			var low = row.startIndex
+			var high = row.endIndex
+			while low < high {
+				let middle = low + (high - low) / 2
+				if row[middle] < read {
+					low = middle + 1
+				} else {
+					high = middle
+				}
+			}
+			if low < row.endIndex, row[low] == read {
+				forms.insert(formProperty(readTable[Int(read)].form))
+			}
+		}
+		return forms
 	}
 
 	/// Each read the world gave an ID, in the order it first gave each: `readTable` holds those of every world of its
