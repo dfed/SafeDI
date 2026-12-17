@@ -95,10 +95,11 @@ struct TypeFactsModuleReads: Sendable {
 			guard worldReads.count > 1 else { return worldReads.map(moduleRead) }
 			return worldReads.map { read in
 				let value = world.readTable[Int(read)]
-				return (read: read, channel: value.channel.rawValue, label: value.label < 0 ? "" : world.labelTexts[Int(value.label)])
+				return (read: read, channel: value.channel.rawValue, label: value.label < 0 ? "" : world.labelTexts[Int(value.label)], form: value.form < 0 ? "" : world.propertyTable[Int(value.form)].asSource)
 			}.sorted { lhs, rhs in
 				guard lhs.channel == rhs.channel else { return lhs.channel < rhs.channel }
-				return lhs.label < rhs.label
+				guard lhs.label == rhs.label else { return lhs.label < rhs.label }
+				return lhs.form < rhs.form
 			}.map { moduleRead($0.read) }
 		}
 		func inValueOrder(properties worldProperties: some Sequence<Int32>) -> [Int32] {

@@ -2230,6 +2230,9 @@ struct TypeFactsGraph: Sendable {
 			}
 			let node = Int(sourceByEdge[edge])
 			if let fields = fieldsByEdge[edge], let field = fillField(at: fields, labeled: read.label) {
+				if read.form >= 0, !propertyFacts.provides(field.id, aFormReadBy: read.form) {
+					return VariantBinding(answer: -1, declaration: Int32(node))
+				}
 				let text = "\(read.channel.name) fill field \(formsText(of: field.property))"
 				return VariantBinding(answer: answer(text: text, beingBuilt: false, keyText: text, kind: field.property.propertyType, property: field.id), declaration: Int32(node))
 			}
@@ -2276,8 +2279,10 @@ struct TypeFactsGraph: Sendable {
 				guard !beingBuilt || declaration.property.propertyType.isAnyInstantiator else {
 					return VariantBinding(answer: -1, declaration: Int32(node))
 				}
-				if let receives = onlyIfAvailableReceivesByLabel[target][read.label],
-				   !receives.contains(where: { propertyFacts.provides(property, aFormReadBy: $0) })
+				if read.form >= 0 {
+					guard propertyFacts.provides(property, aFormReadBy: read.form) else { return VariantBinding(answer: -1, declaration: Int32(node)) }
+				} else if let receives = onlyIfAvailableReceivesByLabel[target][read.label],
+				          !receives.contains(where: { propertyFacts.provides(property, aFormReadBy: $0) })
 				{
 					return VariantBinding(answer: -1, declaration: Int32(node))
 				}
@@ -2288,12 +2293,12 @@ struct TypeFactsGraph: Sendable {
 			// through where every form the callee's subtree reads the label in, from above it, is the wrapper's.
 			var inReadForm = false
 			if kind.isLazilyInstantiated, read.channel == .optional || read.channel == .optionalValue {
-				inReadForm = true
-				forms.rows.forEachColumn(inRow: target) { form, _ in
+				inReadForm = read.form < 0 || fillFieldPropertyTable[Int(read.form)].propertyType == kind
+				if read.form < 0 { forms.rows.forEachColumn(inRow: target) { form, _ in
 					if forms.table[Int(form)].label == read.label, forms.table[Int(form)].kind != OnlyIfAvailableForm.position(of: kind) {
 						inReadForm = false
 					}
-				}
+				} }
 			}
 			let text = "\(read.channel.name) \(declarationForms)\(beingBuilt ? " being built" : "")\(inReadForm ? " in the form read" : "")"
 			// Rule 3, case 2: a value, `LazilyInstantiated` or `SendableLazilyInstantiated` being built is one cycle
@@ -4038,7 +4043,7 @@ struct TypeFactsGraph: Sendable {
 			if let fulfillingProperty = node.aliasFulfillingProperty {
 				let label = ids.labelID(of: fulfillingProperty)
 				if node.isOnlyIfAvailableAlias {
-					appendReceiveReads(of: label, onlyIfAvailable: true, forMockGeneration: forMockGeneration, to: &reads)
+					appendReceiveReads(of: label, as: forMockGeneration ? -1 : ids.id(of: fulfillingProperty.asUnwrappedProperty), onlyIfAvailable: true, forMockGeneration: forMockGeneration, to: &reads)
 					formsReadOnlyIfAvailable.append(OnlyIfAvailableForm(label: label, kind: fulfillingProperty.asUnwrappedProperty.propertyType))
 				} else {
 					reads.append(Read(.alias, label: label))
@@ -4059,14 +4064,14 @@ struct TypeFactsGraph: Sendable {
 				break
 			case let .received(onlyIfAvailable):
 				let label = ids.labelID(of: dependency.property)
-				appendReceiveReads(of: label, onlyIfAvailable: onlyIfAvailable, forMockGeneration: forMockGeneration, to: &reads)
+				appendReceiveReads(of: label, as: forMockGeneration || !onlyIfAvailable ? -1 : ids.id(of: dependency.property.asUnwrappedProperty), onlyIfAvailable: onlyIfAvailable, forMockGeneration: forMockGeneration, to: &reads)
 				if onlyIfAvailable {
 					formsReadOnlyIfAvailable.append(OnlyIfAvailableForm(label: label, kind: dependency.property.asUnwrappedProperty.propertyType))
 				}
 			case let .aliased(fulfillingProperty, _, onlyIfAvailable):
 				if !recordFacts.aliasFulfillingLabelIsCreated[index] {
 					let label = ids.labelID(of: fulfillingProperty)
-					appendReceiveReads(of: label, onlyIfAvailable: onlyIfAvailable, forMockGeneration: forMockGeneration, to: &reads)
+					appendReceiveReads(of: label, as: forMockGeneration || !onlyIfAvailable ? -1 : ids.id(of: fulfillingProperty.asUnwrappedProperty), onlyIfAvailable: onlyIfAvailable, forMockGeneration: forMockGeneration, to: &reads)
 					// A required alias that keeps its label reads it on the alias channel from its leaf, which this scope's own
 					// binding of the label hides from above; the scope reads it for the leaf, so its answer reaches it.
 					if !onlyIfAvailable, fulfillingProperty.label == dependency.property.label {
@@ -4083,8 +4088,9 @@ struct TypeFactsGraph: Sendable {
 		if !record.holeArguments.isEmpty {
 			for property in Set(record.fillReceivedProperties.values.joined()).sorted() {
 				let label = ids.id(ofLabel: property.label)
-				reads.append(Read(.optionalValue, label: label))
-				reads.append(Read(.optional, label: label))
+				let form = forMockGeneration ? -1 : ids.id(of: property.asUnwrappedProperty)
+				reads.append(Read(.optionalValue, label: label, form: form))
+				reads.append(Read(.optional, label: label, form: form))
 				formsReadOnlyIfAvailable.append(OnlyIfAvailableForm(label: label, kind: property.asUnwrappedProperty.propertyType))
 			}
 		}
@@ -4093,13 +4099,13 @@ struct TypeFactsGraph: Sendable {
 
 	/// A required receive reads the nearest declaration of its label; one only if available reads it as `optionalValue`,
 	/// and whether it is handed a value or `nil`, both of which key by rule 1.
-	private static func appendReceiveReads(of label: Int32, onlyIfAvailable: Bool, forMockGeneration: Bool, to reads: inout [Read]) {
+	private static func appendReceiveReads(of label: Int32, as form: Int32, onlyIfAvailable: Bool, forMockGeneration: Bool, to reads: inout [Read]) {
 		guard onlyIfAvailable else {
 			reads.append(Read(.value, label: label))
 			return
 		}
-		reads.append(Read(.optionalValue, label: label))
-		reads.append(Read(.optional, label: label))
+		reads.append(Read(.optionalValue, label: label, form: form))
+		reads.append(Read(.optional, label: label, form: form))
 		// A mock's receive only if available also reads what the mock root pins of the label, which no edge answers: the pin
 		// is per place (`TypeFactsMockRootPins.receivesPassedNil(alongPath:)`), never a variant's key.
 		if forMockGeneration {

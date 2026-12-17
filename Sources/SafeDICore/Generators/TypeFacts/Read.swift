@@ -125,20 +125,25 @@ enum ReadChannel: UInt8, Sendable {
 /// about. Two 32-bit values, so a fold compares and hashes reads without touching a label's text.
 struct Read: Hashable, Sendable {
 	/// A read of a channel that asks about `label`.
-	init(_ channel: ReadChannel, label: Int32) {
+	init(_ channel: ReadChannel, label: Int32, form: Int32 = -1) {
 		self.channel = channel
 		self.label = label
+		self.form = form
 	}
 
 	/// A read of a channel that asks about no label.
 	init(_ channel: ReadChannel) {
 		self.channel = channel
 		label = -1
+		form = -1
 	}
 
 	let channel: ReadChannel
 	/// The world's ID of the label, or -1 for a channel that asks about none.
 	let label: Int32
+	/// The world's ID of the unwrapped property a production world's receive only if available reads the label as, or -1
+	/// for any other read.
+	let form: Int32
 
 	/// The read as text: the channel's name, and the label it asks about where it asks about one, spelled from the world's
 	/// labels.
