@@ -716,14 +716,18 @@ extension TypeFactsGraph: TypeFactsWorld {
 		case .optionalSendableLazilyInstantiatedParameter:
 			Dependency.sendableLazilyInstantiatedType
 		}
-		// A form every call answers `nil` is none the parameter carries: the function writes `nil` for it.
-		var formsAnsweredNil = Set<Int32>()
-		for (offset, other) in reads.enumerated() where readTable[Int(other)].label == label && readTable[Int(other)].form >= 0 && everyCallAnswersNil(variant, at: offset) {
-			formsAnsweredNil.insert(readTable[Int(other)].form)
+		// The parameter carries the forms some call answers with a value. The function writes `nil` for any other form its tree
+		// receives: one every call answers `nil`, or one only a reader beneath another declaration of the label receives.
+		let readsForms = readTable[Int(read)].form >= 0
+		var formsAnswered = Set<Int32>()
+		if readsForms {
+			for (offset, other) in reads.enumerated() where readTable[Int(other)].label == label && readTable[Int(other)].form >= 0 && !everyCallAnswersNil(variant, at: offset) {
+				formsAnswered.insert(readTable[Int(other)].form)
+			}
 		}
 		var forms = Set<Property>()
 		for received in receives.received.columns(inRow: Int(declaration)) where propertyFacts.labels[Int(received)] == label {
-			guard formsAnsweredNil.isEmpty || !formsAnsweredNil.contains(propertyFacts.unwrapped[Int(received)]) || receives.required.contains(received, inRow: Int(declaration)) else { continue }
+			guard !readsForms || formsAnswered.contains(propertyFacts.unwrapped[Int(received)]) || receives.required.contains(received, inRow: Int(declaration)) else { continue }
 			forms.insert(propertyTable[Int(received)])
 		}
 		var requiredForms = Set<Property>()
