@@ -198,6 +198,10 @@ public struct GenerationWork: Sendable {
 		/// construction of each tree, a module of mock roots that each call another module's public mock with a fill for
 		/// each of its places asked about every fill's declaration once for every root.
 		case askingWhetherFileIsOwn
+		/// Asking which labels a production call answers `nil` (`NodeRecords.labelsAnsweredNil(byCallOf:from:atEdge:in:)`): each
+		/// read of the callee's type, once per place of a body and once more where the place calls a cycle's function. It grows
+		/// with the calls a world makes times the labels the called type reads from above.
+		case askingWhichLabelsACallAnswersNil
 		/// Asking whether a dependency fulfills an argument of a mock node's construction, to find the fields of its
 		/// configuration (`NodeRecords.mockConfigurationFieldArguments(of:builtBy:)`): one for each dependency of the
 		/// argument's label. Asked of every dependency of the type, each ask compared every argument with every dependency,
@@ -651,15 +655,12 @@ public struct GenerationWork: Sendable {
 		case readingParametersOfMatesTriedFirst
 		/// Reading what a member of a production cycle built two ways receives only if available, and its function's parameters of
 		/// those labels, so its construction reads the parameter (`NodeRecords`' `place(of:)`): each dependency of the member's
-		/// type, each parameter of its function read from its memoized fold, and each label so found looked up among what its own
-		/// cycle's members are declared as (`findingCycleDeclarations`) and among the labels some call of its type answers with a
-		/// value, once per such place. It grows with the places times what each place's own type declares and reads and its
-		/// function takes, never with the calls or paths that reach a place.
+		/// type, each parameter of its function read from its memoized fold, and each label so found looked up among the labels
+		/// some call of its type answers with a value, once per such place; and the fold those labels are found by
+		/// (`labelsAnsweredByVariantsBuiltAlike()`), each read of each of the world's variants, once per root whose world has
+		/// such a label to look up. It grows with the places times what each place's own type declares and reads and its
+		/// function takes, and with the world's variants times their reads, never with the calls or paths that reach a place.
 		case readingParametersReceivedOnlyIfAvailable
-		/// Finding what the members of each cycle are declared as (`FrozenCycleDeclarations`): each record of a map and each
-		/// declaration it makes, once per freeze of a map a production root is laid out from, whatever the roots and places
-		/// that read it, and only where a type receives a property only if available.
-		case findingCycleDeclarations
 		/// Folding the labels a variant's function takes for the twins a call closes on it from (`NodeRecords`'
 		/// `twinsLabelsTakenBetween(of:)`): each variant between it and the call and each twin, with each label it unions or
 		/// intersects of theirs, once per variant closed on, and, the first time a variant's facts are asked, each label they

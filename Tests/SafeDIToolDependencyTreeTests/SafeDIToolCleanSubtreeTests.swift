@@ -964,7 +964,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 			}
 		}
 		let counts = [acceptedCount, rejectedCount, skippingCount]
-		#expect(counts == [71, 129, 159])
+		#expect(counts == [72, 128, 159])
 	}
 
 	@Test
