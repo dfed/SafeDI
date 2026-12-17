@@ -594,8 +594,18 @@ public actor DependencyTreeGenerator {
 	/// construction memo compares means one value however many maps and tables the generator makes. Only the generator's
 	/// serial code reaches it.
 	let internerSpace: ConstructionInternerSpace
-	/// The names the function of each type of the module spells `@escaping`, which every map the generator freezes shares.
+	/// The names the function of each type of the module spells `@escaping`, which every map the generator freezes shares
+	/// whose trees call no seam or public mock of another module.
 	let escapingTypeNames: EscapingTypeNames
+
+	/// `escapingTypeNames` for the trees that make `calls`: its own where no call says more than the declarations do.
+	func escapingTypeNames(calling calls: [TypeDescription: EscapingTypeNames.Call]) -> EscapingTypeNames {
+		if calls.values.contains(where: { !$0.typesDeclaredEscaping.isEmpty || !$0.filledHoles.isEmpty }) {
+			EscapingTypeNames(declaredBy: typeDescriptionToFulfillingInstantiableMap, calling: calls)
+		} else {
+			escapingTypeNames
+		}
+	}
 
 	/// The declarations of `instantiables` in the order a generator interns them: the order of their keys, which no arrival
 	/// order decides, or the order the tests set (`ConstructionInternerObservation.declarationOrder`).
