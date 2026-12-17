@@ -208,6 +208,7 @@ extension DependencyTreeGenerator {
 					)
 				},
 				internerSpace: internerSpace,
+				escapingTypeNames: { EscapingTypeNames(declaredBy: visible.instantiables) },
 			)
 			errors += computation.errors
 			for (seamType, seamRoot) in computation.seamRoots where !computation.failedSeams.contains(seamType) {
@@ -240,6 +241,7 @@ extension DependencyTreeGenerator {
 			checkingModule: emittingModuleToCheck,
 			proof: { ownAccessProof.proof },
 			internerSpace: internerSpace,
+			escapingTypeNames: { [escapingTypeNames] in escapingTypeNames },
 			builtInlineSeamComment: { [seams] in Self.builtInlineSeamComment(for: $0, seams: seams) },
 			ownRootLayout: ownRootLayout,
 		)
@@ -276,6 +278,7 @@ extension DependencyTreeGenerator {
 					)
 				},
 				internerSpace: internerSpace,
+				escapingTypeNames: { EscapingTypeNames(declaredBy: callersVisibleInstantiables) },
 			)
 			for seamType in generatedSeamTypes.sorted() {
 				guard let seam = typeDescriptionToFulfillingInstantiableMap[seamType],
@@ -515,7 +518,7 @@ extension DependencyTreeGenerator {
 					seamWorldFrozenScopeMap = ownBaseFrozenScopeMap.overlaying(passScopeMap: seamScopeMap, rootScopes: rootScopes, fulfillingKey: fulfillingKey)
 					Self.observeOverlay(seamWorldFrozenScopeMap, of: seamScopeMap, rootScopes: rootScopes, fulfillingKey: fulfillingKey, instantiables: typeDescriptionToFulfillingInstantiableMap, internerSpace: internerSpace)
 				} else {
-					seamWorldFrozenScopeMap = FrozenScopeMap(freezing: seamScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace)
+					seamWorldFrozenScopeMap = FrozenScopeMap(freezing: seamScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: escapingTypeNames)
 				}
 				let made = SeamWorld(validationPassed: validationPassed, frozenScopeMap: seamWorldFrozenScopeMap)
 				madeSeamWorld = made
@@ -847,6 +850,7 @@ extension DependencyTreeGenerator {
 		checkingModule: EmittingModule?,
 		proof makeProof: () -> TypeAccessProof,
 		internerSpace: ConstructionInternerSpace,
+		escapingTypeNames makeEscapingTypeNames: () -> EscapingTypeNames,
 		builtInlineSeamComment: @escaping @Sendable (Instantiable) -> String? = { _ in nil },
 		ownRootLayout: OwnSeamRootLayoutInPass? = nil,
 		isolation _: isolated (any Actor)? = #isolation,
@@ -861,6 +865,7 @@ extension DependencyTreeGenerator {
 		// The declarations of this map are given the interner before any of its scopes is frozen, as the generator's own
 		// are: a seam module's view, or the callers', can hold declarations the generator's map does not.
 		internerSpace.internDeclarations(of: declarationsInInterningOrder(of: instantiables))
+		let escapingTypeNames = makeEscapingTypeNames()
 		// The base of every pass's table: the seam world of every declaration, in which every seam is built and none is
 		// called. A record of a type that is no seam depends on the declarations alone, so every pass reads it from here; a
 		// pass overlays the records of the seams it calls (`FrozenScopeMap.overlaying`).
@@ -874,7 +879,7 @@ extension DependencyTreeGenerator {
 			checkingModule: checkingModule,
 			builtInlineSeamComment: builtInlineSeamComment,
 		)
-		let baseFrozenScopeMap = FrozenScopeMap(freezing: baseScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace)
+		let baseFrozenScopeMap = FrozenScopeMap(freezing: baseScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: escapingTypeNames)
 		func initialSeamRoot(of seam: Instantiable) -> ScopeGenerator.SeamRoot {
 			let parameters = Self.ownParameters(of: seam, proof: proof)
 			return ScopeGenerator.SeamRoot(
@@ -1332,7 +1337,7 @@ extension DependencyTreeGenerator {
 		internerSpace: ConstructionInternerSpace,
 	) {
 		guard let overlayOracle = ScopeTableObservation.overlayOracle else { return }
-		let passTable = FrozenScopeMap(freezing: passScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace).table
+		let passTable = FrozenScopeMap(freezing: passScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: frozenScopeMap.table.escapingTypeNames).table
 		let reachedScopes = Set(FrozenScopeMap.scopesReached(from: rootScopes, passScopeMap: passScopeMap, fulfillingKey: fulfillingKey).map(ObjectIdentifier.init))
 		let passKeys = passScopeMap.compactMap { reachedScopes.contains(ObjectIdentifier($0.value)) ? $0.key : nil }
 		let expected = passTable.projectionByKey(passKeys)
