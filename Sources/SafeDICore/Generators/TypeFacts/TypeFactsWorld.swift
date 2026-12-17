@@ -695,6 +695,21 @@ extension TypeFactsGraph: TypeFactsWorld {
 	}
 
 	func parameterType(of variant: VariantID, _ read: ReadID, arrivals: TypeFactsReadArrivals) -> TypeFactsParameter? {
+		parameterType(of: variant, read, arrivals: arrivals, formsAnsweredByLabel: formsAnsweredByLabel(of: variant))
+	}
+
+	/// By label, the forms of it some call of `variant` answers with a value, in one pass over the variant's reads.
+	private func formsAnsweredByLabel(of variant: VariantID) -> [WorldLabelID: Set<Int32>] {
+		var formsAnswered = [WorldLabelID: Set<Int32>]()
+		for (offset, read) in reads(of: declaration(of: variant)).enumerated() {
+			let read = readTable[Int(read)]
+			guard read.form >= 0, !everyCallAnswersNil(variant, at: offset) else { continue }
+			formsAnswered[read.label, default: []].insert(read.form)
+		}
+		return formsAnswered
+	}
+
+	private func parameterType(of variant: VariantID, _ read: ReadID, arrivals: TypeFactsReadArrivals, formsAnsweredByLabel: [WorldLabelID: Set<Int32>]) -> TypeFactsParameter? {
 		let declaration = declaration(of: variant)
 		let reads = reads(of: declaration)
 		let label = readTable[Int(read)].label
@@ -719,12 +734,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 		// The parameter carries the forms some call answers with a value. The function writes `nil` for any other form its tree
 		// receives: one every call answers `nil`, or one only a reader beneath another declaration of the label receives.
 		let readsForms = readTable[Int(read)].form >= 0
-		var formsAnswered = Set<Int32>()
-		if readsForms {
-			for (offset, other) in reads.enumerated() where readTable[Int(other)].label == label && readTable[Int(other)].form >= 0 && !everyCallAnswersNil(variant, at: offset) {
-				formsAnswered.insert(readTable[Int(other)].form)
-			}
-		}
+		let formsAnswered = formsAnsweredByLabel[label] ?? []
 		var forms = Set<Property>()
 		for received in receives.received.columns(inRow: Int(declaration)) where propertyFacts.labels[Int(received)] == label {
 			guard !readsForms || formsAnswered.contains(propertyFacts.unwrapped[Int(received)]) || receives.required.contains(received, inRow: Int(declaration)) else { continue }
@@ -801,8 +811,9 @@ extension TypeFactsGraph: TypeFactsWorld {
 		// walks nothing.
 		let takenLabels = Set(readByLabel.keys).union(madeAgainParameterLabels(of: declaration))
 		guard !takenLabels.isEmpty else { return [] }
+		let formsAnsweredByLabel = formsAnsweredByLabel(of: variant)
 		return parameterOrder(of: declaration, among: takenLabels, in: cycleFacts).compactMap { label in
-			readByLabel[label].flatMap { parameterType(of: variant, $0.read, arrivals: arrivals) }
+			readByLabel[label].flatMap { parameterType(of: variant, $0.read, arrivals: arrivals, formsAnsweredByLabel: formsAnsweredByLabel) }
 		}
 	}
 

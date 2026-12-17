@@ -364,6 +364,7 @@ protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, N
 	func isReenteredFill(from declaration: DeclarationID, edgeIndex: Int) -> Bool
 	/// Whether some fill edge of the world is re-entered (`isReenteredFill(from:edgeIndex:)`).
 	var holdsReenteredFill: Bool { get }
+	func formProperty(_ form: Int32) -> Property
 	/// Whether the walk built a copy of a declaration beneath a fill (`TypeFactsGraph.holdsFillCopies`).
 	var holdsFillCopies: Bool { get }
 	/// Whether a call builds `variant`'s body inside a `@Sendable` function, folded over this world's own calls only, or
@@ -427,6 +428,10 @@ extension NodeRecordSources {
 }
 
 extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWholeWorldFacts, NodeRecordCycleParameterSources {
+	func formProperty(_ form: Int32) -> Property {
+		propertyTable[Int(form)]
+	}
+
 	var wholeWorld: TypeFactsGraph? {
 		self
 	}
