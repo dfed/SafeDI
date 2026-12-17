@@ -1,3 +1,5 @@
 20:50:01Z taken: waiting for the shared build of c6d22b555c310597c963b91181d126488dcab967
 20:50:01Z building
 20:50:02Z started: 41 suites
+20:51:02Z suites finished: 10 of 41
+20:52:03Z suites finished: 22 of 41
