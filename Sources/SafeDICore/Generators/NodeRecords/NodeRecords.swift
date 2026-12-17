@@ -2535,6 +2535,11 @@ struct NodeRecords: Sendable {
 				},
 				in: world,
 			)
+			// ZZ: where no call of a loop hands over a builder value, every route builds alike: the functions need no re-entries.
+			guard !zzOn || plan.zzHandsValue else {
+				ZZtext("NOVALUE")
+				return nil
+			}
 			guard plan.take(answers, in: world, zzLevelWitnesses: zzLevelWitnesses) else { ZZnote(2_454); throw NodeRecordRefusal.loopNotWrittenWithReentries }
 			// ZZ: a type held lazily outside a loop under a label the loop holds it under as another lazy wrapper is the same
 			// function in 2.4.6, which a call in the loop then closes on.

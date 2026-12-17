@@ -445,6 +445,11 @@ struct LoopReentryPlan {
 		property.propertyType.isSendable || closesInSendableFunction(Int(callee), holding: zzHeld(inBodyOf: caller, takingNoValue: false).certain)
 	}
 
+	/// ZZ: whether a call of a loop hands over a builder value.
+	var zzHandsValue: Bool {
+		bodies.contains { body in body.calls.contains(where: \.bindsValue) }
+	}
+
 	/// ZZ: the first call into a function whose wrapper is not `Sendable` that 2.4.6 would make `@Sendable` on some routes
 	/// only, or other than its one function is: `@Sendable` where a `Sendable` function not yet open closes on it.
 	func zzCallSendableOnSomeRoutes(in world: some NodeRecordWholeWorld) -> String? {
