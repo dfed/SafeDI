@@ -40,7 +40,7 @@ extension ScopeGenerator {
 		// A public mock's loops of types built two ways are written with re-entries, or where they can't be, or the records or
 		// their layout refuse the mock so, without.
 		guard world.mockRootNames.loopReentries != nil, mockRootHoles != nil, let laidOut = try laidOutMockStatements(of: instantiable, world: world, levelNames: levelNames, rootBindings: rootBindings, sendableConfigurationTypeNames: sendableConfigurationTypeNames, outerDeclarations: declarationsAroundReceivesBoundAgain, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters, cleanWorld: cleanWorld, prelaidRows: prelaidRows, ownHome: ownHome, declaresEnteredPlacesInModule: declaresEnteredPlacesInModule, mockRootHoles: mockRootHoles, reportsRefusal: false, refused: refused) else {
-			if world.mockRootNames.loopReentries != nil, mockRootHoles != nil, ProcessInfo.processInfo.environment["ZZ"] != nil {
+			if world.mockRootNames.loopReentries != nil, mockRootHoles != nil, ZZenvironment["ZZ"] != nil {
 				FileHandle.standardError.write(Data("ZZ fallback \(instantiable.concreteInstantiable.asSource)\n".utf8))
 			}
 			if world.mockRootNames.loopReentries != nil, mockRootHoles != nil, let laidOut = try ZZSeams.$isOff.withValue(true, operation: { try laidOutMockStatements(of: instantiable, world: world, levelNames: levelNames, rootBindings: rootBindings, sendableConfigurationTypeNames: sendableConfigurationTypeNames, outerDeclarations: declarationsAroundReceivesBoundAgain, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters, cleanWorld: cleanWorld, prelaidRows: prelaidRows, ownHome: ownHome, declaresEnteredPlacesInModule: declaresEnteredPlacesInModule, mockRootHoles: mockRootHoles, reportsRefusal: false, refused: refused) }) {
@@ -79,7 +79,7 @@ extension ScopeGenerator {
 		// Every refusal is listed only where the report is made: a clean world, whose refusal is not reported, is no world to
 		// list a whole world's refusals in.
 		func report(refusal: NodeRecordRefusal?, everyRefusal: () -> [NodeRecordRefusal], isLaidOut: Bool, recordCount: Int) {
-			if let refusal, ProcessInfo.processInfo.environment["ZZ"] != nil {
+			if let refusal, ZZenvironment["ZZ"] != nil {
 				FileHandle.standardError.write(Data("ZZ refusal \(instantiable.concreteInstantiable.asSource) \(refusal.rawValue) reentries=\(world.mockRootNames.loopReentries != nil)\n".utf8))
 			}
 			guard refusal == nil || reportsRefusal else { return }

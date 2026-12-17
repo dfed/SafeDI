@@ -1379,7 +1379,7 @@ struct SeamHoles: Sendable {
 		self.memberByLevelType = memberByLevelType
 		self.levelNamesByProperty = levelNamesByProperty
 		self.valuesBindingsByEdge = valuesBindingsByEdge
-		if ProcessInfo.processInfo.environment["ZZE"] != nil {
+		if ZZenvironment["ZZE"] != nil {
 			for (edge, bindings) in valuesBindingsByEdge.sorted(by: { $0.key.map(\.asSource).joined() < $1.key.map(\.asSource).joined() }) {
 				FileHandle.standardError.write(Data("ZZ edge \(edge.map(\.label)) \(bindings.map { "\($0.bindingName)[\($0.boundType.asSource)]=\($0.memberCall.parentName).\($0.memberCall.caseName)" })\n".utf8))
 			}

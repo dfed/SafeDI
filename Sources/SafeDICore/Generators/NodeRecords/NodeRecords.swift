@@ -2440,7 +2440,7 @@ struct NodeRecords: Sendable {
 		// passes its own nearest binding. Two bodies can name one payload apart (a loop member called from two types
 		// that each bind it under their own property's name), so `edgeBindings` renames a call's binding to the name the
 		// called function's own bindings read it under.
-		let zzAnswers = world.rootLevelNames.loopReentries ?? (!world.isMockWorld && !ZZSeams.isOff && ProcessInfo.processInfo.environment["NOSEAM"] == nil ? LoopReentryAnswers() : nil)
+		let zzAnswers = world.rootLevelNames.loopReentries ?? (!world.isMockWorld && !ZZSeams.isOff && ZZenvironment["NOSEAM"] == nil ? LoopReentryAnswers() : nil)
 		let zzOn = zzAnswers != nil && !ZZSeams.isOff
 		// ZZ: by body, the levels its places read, and the members its calls make.
 		var zzReads = [Set<TypeDescription>](repeating: [], count: world.variantCount)
@@ -2499,7 +2499,7 @@ struct NodeRecords: Sendable {
 					zzBindings.append(binding)
 				}
 			}
-			if zzOn, Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) != nil, ProcessInfo.processInfo.environment["ZZKEEP"] == nil {
+			if zzOn, Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) != nil, ZZenvironment["ZZKEEP"] == nil {
 				zzBindings.removeAll { $0.formsRunAfter == nil && !zzNeeded[Int(zzCalled)].contains($0.zzLevel) }
 			}
 			// A level of a `Sendable` builder is handed as the closure that makes it, which the called function calls first.
@@ -2557,7 +2557,7 @@ struct NodeRecords: Sendable {
 			}
 			if let call = plan.zzCallSendableOnSomeRoutes(in: world) {
 				ZZtext("GUARD \(call)")
-				if ProcessInfo.processInfo.environment["ZZNOGUARD"] == nil {
+				if ZZenvironment["ZZNOGUARD"] == nil {
 					throw NodeRecordRefusal.loopNotWrittenWithReentries
 				}
 			}
@@ -3006,7 +3006,7 @@ struct NodeRecords: Sendable {
 				}
 			}
 		}
-		if ProcessInfo.processInfo.environment["ZZC"] != nil, isBuiltTwoWays, bindsHolesPayloads {
+		if ZZenvironment["ZZC"] != nil, isBuiltTwoWays, bindsHolesPayloads {
 			for body in 0..<Int32(world.variantCount) {
 				ZZtext("body v\(body) \(world.property(of: world.declaration(of: body))?.asSource ?? "root") cycle=\(cycleVariantIndex[Int(body)] != nil) takes \(edgeBindingParametersByVariant[Int(body)].map(\.property.label)) written \(loopReentries.map { "\($0.isWritten(body, takingNoValue: false)) \($0.isWritten(body, takingNoValue: true))" } ?? "-") needs \(zzNeeded[Int(body)].map(\.asSource).sorted())")
 				for entry in entries[Int(body)] {
@@ -5904,14 +5904,17 @@ enum ZZSeams {
 	}
 }
 
+let ZZenvironment = ProcessInfo.processInfo.environment
+let ZZprints = ZZenvironment["ZZ"] != nil
+
 func ZZnote(_ line: Int) {
-	guard ProcessInfo.processInfo.environment["ZZ"] != nil else { return }
+	guard ZZprints else { return }
 	FileHandle.standardError.write(Data("ZZ threw \(line)\n".utf8))
 }
 
-func ZZtext(_ text: String) {
-	guard ProcessInfo.processInfo.environment["ZZ"] != nil else { return }
-	FileHandle.standardError.write(Data("ZZ \(text)\n".utf8))
+func ZZtext(_ text: @autoclosure () -> String) {
+	guard ZZprints else { return }
+	FileHandle.standardError.write(Data("ZZ \(text())\n".utf8))
 }
 
 func ZZnil<T>(_ file: String = #fileID, _ line: Int = #line) -> T? {

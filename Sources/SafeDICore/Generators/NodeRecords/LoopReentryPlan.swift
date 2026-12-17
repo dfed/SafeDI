@@ -184,7 +184,7 @@ struct LoopReentryPlan {
 			isEnteredAsTwoKinds[callee] = isEnteredAsTwoKinds[callee] || enteredAs[callee].map { $0 != kind } ?? false
 			enteredAs[callee] = kind
 		}
-		if ProcessInfo.processInfo.environment["ZZ"] != nil {
+		if ZZenvironment["ZZ"] != nil {
 			for variant in bodies.indices where isOnCycle[variant] {
 				let named = Set(bodies.flatMap(\.calls).filter { Int($0.callee) == variant }.map { "\($0.property.label):\($0.property.typeDescription.asSource)" }).sorted()
 				let hasForwarded = world.scope(of: world.declaration(of: Int32(variant))).instantiable.dependencies.contains(where: { $0.source == .forwarded })
@@ -373,7 +373,7 @@ struct LoopReentryPlan {
 			}
 			return forced.isEmpty ? moduleAnswers.answer(for: shape) ?? LoopReentryFold.answer(for: shape) : LoopReentryFold.answer(for: shape, zzLevelWitnesses: forced)
 		}
-		if let ZZ = ProcessInfo.processInfo.environment["ZZ"], !ZZ.isEmpty {
+		if let ZZ = ZZenvironment["ZZ"], !ZZ.isEmpty {
 			FileHandle.standardError.write(Data("ZZ take noKind=\(leavesValueOfFunctionWithoutKind) twoWays=\(answers.contains(where: \.leavesTwoWaysToNeedNoValue)) labels=\(labelsHandedByKind(in: world) == nil) shapes=\(shapes.count)\n".utf8))
 		}
 		guard !leavesValueOfFunctionWithoutKind, !answers.contains(where: \.leavesTwoWaysToNeedNoValue), let labels = labelsHandedByKind(in: world) else { return false }
