@@ -748,6 +748,7 @@ extension DependencyTreeGenerator {
 		switch form {
 		case .value:
 			let functionType = TypeDescription.closure(arguments: [], isAsync: false, doesThrow: false, returnType: builtType)
+			// safedi-source-rule: allow parameterWithoutEscapingNames — the type is a closure SafeDI makes, and no name.
 			return (isSendable ? functionType.asSendableFunction : functionType).asFunctionParameter
 		case let .wrapper(wrapperType):
 			return wrapperType.wrapperBuilderParameterType(isSendable: isSendable)

@@ -196,6 +196,29 @@ struct SourceRuleTests {
 	}
 
 	@Test
+	func generators_spellEveryParameterWithTheNamesDeclaredEscaping_exceptWhereWaived() throws {
+		#expect(try findings(of: [.parameterWithoutEscapingNames]) == [])
+	}
+
+	@Test(arguments: [
+		"_ = property.typeDescription.asFunctionParameter.asSource",
+		"_ = types.map(\\.typeDescription).map { $0.asFunctionParameter }",
+		"_ = property.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: []).asSource",
+		"_ = property.functionParameterSource(amongTypesDeclaredEscaping: [])",
+	])
+	func sourceRuleCheck_findsParameterWithoutEscapingNames_whenAGeneratorPassesNone(source: String) {
+		#expect(findings(in: source, at: "Sources/SafeDICore/Generators/Fixture.swift") == [
+			"Sources/SafeDICore/Generators/Fixture.swift:1: parameterWithoutEscapingNames: a generated parameter whose type is a name of a function type is spelled `@escaping`, which only `asFunctionParameter(amongTypesDeclaredEscaping:)` knows: pass it the names of the function that declares the parameter (`ConstructionScope.typesDeclaredEscaping`), or waive a site whose type an initializer’s argument spells, or that declares no parameter, with why",
+		])
+	}
+
+	@Test
+	func sourceRuleCheck_findsNoParameterWithoutEscapingNames_whenNamesArePassedOrTheFileIsNoGenerator() {
+		#expect(findings(in: "_ = type.asFunctionParameter(amongTypesDeclaredEscaping: scope.typesDeclaredEscaping).asSource", at: "Sources/SafeDICore/Generators/Fixture.swift") == [])
+		#expect(findings(in: "_ = type.asFunctionParameter.asSource", at: "Sources/SafeDICore/Models/Fixture.swift") == [])
+	}
+
+	@Test
 	func sources_buildFactsFromARoot_onlyInTheModuleSet() throws {
 		#expect(try findings(of: [.typeFactsRootedInitializer]) == [])
 	}
@@ -1070,7 +1093,7 @@ struct SourceRuleTests {
 	func sourceRuleCheck_findsSiteAndWaiver_whenAWaiverNamesNoRule() {
 		#expect(findings(in: "_ = value! // safedi-source-rule: allow forceUnwrapping — `value` is set before this line") == [
 			"Sources/SafeDICore/Models/Fixture.swift:1: forceUnwrap: a force unwrap traps on `nil`",
-			"Sources/SafeDICore/Models/Fixture.swift:1: waiver: a waiver reads `safedi-source-rule: allow <rule> — <reason>`, where the rule is one of `forceUnwrap`, `forceTry`, `forceCast`, `trap`, `uniqueKeysWithValues`, `optionalTry`, `generatedTrap`, `builderFunctionNamePrefix`, `backtick`, `apostrophe`, `testableImport`, `uncheckedConcurrency`, `taskGroupTupleElement`, `taskLocalFunction`, `syncTaskLocalScopeInAsync`, `asyncLet`, `engineFeatureName`, `typeFactsFoldModelName`, `stringScan`, `nodeRecordsRootLiteral`, `typeFactsRootedInitializer`, `environmentRead`, `outsideRead`",
+			"Sources/SafeDICore/Models/Fixture.swift:1: waiver: a waiver reads `safedi-source-rule: allow <rule> — <reason>`, where the rule is one of `forceUnwrap`, `forceTry`, `forceCast`, `trap`, `uniqueKeysWithValues`, `optionalTry`, `generatedTrap`, `builderFunctionNamePrefix`, `backtick`, `apostrophe`, `testableImport`, `uncheckedConcurrency`, `taskGroupTupleElement`, `taskLocalFunction`, `syncTaskLocalScopeInAsync`, `asyncLet`, `engineFeatureName`, `typeFactsFoldModelName`, `stringScan`, `nodeRecordsRootLiteral`, `typeFactsRootedInitializer`, `environmentRead`, `outsideRead`, `parameterWithoutEscapingNames`",
 		])
 	}
 
