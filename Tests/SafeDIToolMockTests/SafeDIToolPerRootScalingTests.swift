@@ -280,6 +280,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.gatheringFillsOfACall: Unit(of: .seam, asserting: .noInteraction),
 		.findingRootEnumOfAFamily: Unit(of: .seam, asserting: .noInteraction),
 		.findingDispatchersOfAFilledCall: Unit(of: .world, asserting: .noInteraction),
+		// The names are found once per module; each root then reads them from the records of its own world, with no walk.
 		.findingEscapingTypeNames: Unit(of: .module, asserting: .flatInRoots),
 		.findingCallersOfVariants: Unit(of: .world, asserting: .noInteraction),
 		.listingVariantsOfFilledCalls: Unit(of: .world, asserting: .noInteraction),
