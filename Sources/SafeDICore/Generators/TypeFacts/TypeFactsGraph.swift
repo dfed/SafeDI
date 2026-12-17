@@ -1980,7 +1980,7 @@ struct TypeFactsGraph: Sendable {
 						guard isOptionalRead[Int(read)], let slot = optionalSlot(of: read, in: Int(target)) else { continue }
 						if let bound = binding(at: edge, of: read) {
 							// A binding answered none passes `nil`, as a read nothing answers does.
-							edgeClasses.append((Int(target), slot, bound.answer < 0 ? 8 : bit(of: bound.answer), nil, fieldsByEdge[edge] != nil))
+							edgeClasses.append((Int(target), slot, bound.answer < 0 ? (bound.answer == Self.nilOfAFillField ? 1 : 8) : bit(of: bound.answer), nil, fieldsByEdge[edge] != nil))
 						} else if let callerSlot = optionalSlot(of: read, in: node) {
 							edgeClasses.append((Int(target), slot, 0, callerSlot, fieldsByEdge[edge] != nil))
 						} else {
@@ -2213,6 +2213,10 @@ struct TypeFactsGraph: Sendable {
 			return VariantBinding(answer: answer(text: "\(keyText) made again as node \(declaration.node)", beingBuilt: false, madeAgain: true, keyText: keyText, kind: declaration.kind, property: declaration.property), declaration: edgeTargets[edge])
 		}
 
+		/// What a fill's field answers a read of a form it does not provide: `nil`, keyed as a value of the form read, so that
+		/// the fill's own places, which take no parameter, stay apart from a place whose function takes a wrapper.
+		static let nilOfAFillField: Int32 = -2
+
 		mutating func binding(at edge: Int, of readID: Int32) -> VariantBinding? {
 			// Every read the graph interns asks about a label: `ownReads` makes only value, optional, alias and mock reads, and
 			// no edge answers a mock read.
@@ -2230,8 +2234,8 @@ struct TypeFactsGraph: Sendable {
 			}
 			let node = Int(sourceByEdge[edge])
 			if let fields = fieldsByEdge[edge], let field = fillField(at: fields, labeled: read.label) {
-				if read.form >= 0, !propertyFacts.provides(field.id, aFormReadBy: read.form) {
-					return VariantBinding(answer: -1, declaration: Int32(node))
+				if read.form >= 0, !propertyFacts.provides(propertyFacts.unwrapped[Int(field.id)], aFormReadBy: read.form) {
+					return VariantBinding(answer: Self.nilOfAFillField, declaration: Int32(node))
 				}
 				let text = "\(read.channel.name) fill field \(formsText(of: field.property))"
 				return VariantBinding(answer: answer(text: text, beingBuilt: false, keyText: text, kind: field.property.propertyType, property: field.id), declaration: Int32(node))
@@ -2420,8 +2424,10 @@ struct TypeFactsGraph: Sendable {
 				// An answer already in the form every receive of the label declares passes through the one optional
 				// parameter `nil` passes through: only a wrapper answering a read of its value keys apart. The form is the
 				// read's, never a place's, so which places a type has, and their order, decide nothing.
-				if answer >= 0, !(isBeingBuilt[Int(answer)] && isTwin(kinds[Int(answer)])),
-				   !isInReadForm[Int(answer)]
+				if answer == Self.nilOfAFillField {
+					optionalParameterKey
+				} else if answer >= 0, !(isBeingBuilt[Int(answer)] && isTwin(kinds[Int(answer)])),
+				          !isInReadForm[Int(answer)]
 				{
 					keyedWithFillingCallNil(optionalParameterKey(of: kinds[Int(answer)]), of: readID, at: target)
 				} else if answer >= 0, isInReadForm[Int(answer)] {
