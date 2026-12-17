@@ -380,6 +380,908 @@ struct SafeDIToolSeamEscapingTypealiasInLoopTests: ~Copyable {
 		"""], "Unexpected output \(output.modules["App"]?.generatedFiles["App.swift"] ?? "")")
 	}
 
+	/// A level that binds more than eight values hands them in a struct, whose initializer stores the closure beside the other eight.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresParameterOfValuesStructEscaping_whenSeamsLevelHoldsTypealiasOfClosureAmongNineValues() async throws {
+		let featureFiles = [
+			"""
+			public typealias OnTap = () -> Void
+			""",
+			"""
+			public protocol Service: Sendable {}
+			""",
+			"""
+			@Instantiable
+			public final class Extra0: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Extra1: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Extra2: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Extra3: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Extra4: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Extra5: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Extra6: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Extra7: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class Home: Instantiable, @unchecked Sendable {
+			    public init(listBuilder: Instantiator<List>) {
+			        self.listBuilder = listBuilder
+			    }
+
+			    @Instantiated public let listBuilder: Instantiator<List>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class List: Instantiable, @unchecked Sendable {
+			    public init(onTap: @escaping OnTap, extra0: Extra0, extra1: Extra1, extra2: Extra2, extra3: Extra3, extra4: Extra4, extra5: Extra5, extra6: Extra6, extra7: Extra7, row: Row) {
+			        self.onTap = onTap
+			        self.extra0 = extra0
+			        self.extra1 = extra1
+			        self.extra2 = extra2
+			        self.extra3 = extra3
+			        self.extra4 = extra4
+			        self.extra5 = extra5
+			        self.extra6 = extra6
+			        self.extra7 = extra7
+			        self.row = row
+			    }
+			    @Forwarded public let onTap: OnTap
+			    @Instantiated public let extra0: Extra0
+			    @Instantiated public let extra1: Extra1
+			    @Instantiated public let extra2: Extra2
+			    @Instantiated public let extra3: Extra3
+			    @Instantiated public let extra4: Extra4
+			    @Instantiated public let extra5: Extra5
+			    @Instantiated public let extra6: Extra6
+			    @Instantiated public let extra7: Extra7
+			    @Instantiated public let row: Row
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Row: Instantiable, @unchecked Sendable {
+			    public init(service: any Service) {
+			        self.service = service
+			    }
+			    @Instantiated public let service: any Service
+			}
+			""",
+		]
+		let appFiles = [
+			"""
+			import Feature
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Instantiable, Service, @unchecked Sendable {
+			    public init(onTap: @escaping OnTap, extra0: Extra0, extra1: Extra1, extra2: Extra2, extra3: Extra3, extra4: Extra4, extra5: Extra5, extra6: Extra6, extra7: Extra7) {
+			        self.onTap = onTap
+			        self.extra0 = extra0
+			        self.extra1 = extra1
+			        self.extra2 = extra2
+			        self.extra3 = extra3
+			        self.extra4 = extra4
+			        self.extra5 = extra5
+			        self.extra6 = extra6
+			        self.extra7 = extra7
+			    }
+			    @Received public let onTap: OnTap
+			    @Received public let extra0: Extra0
+			    @Received public let extra1: Extra1
+			    @Received public let extra2: Extra2
+			    @Received public let extra3: Extra3
+			    @Received public let extra4: Extra4
+			    @Received public let extra5: Extra5
+			    @Received public let extra6: Extra6
+			    @Received public let extra7: Extra7
+			}
+			""",
+			"""
+			import Feature
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(home: Home) {
+			        self.home = home
+			    }
+			    @Instantiated public let home: Home
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: featureFiles),
+				ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: appFiles, dependencies: ["Feature"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		extension Home {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public struct __safeDI_ListValues9 {
+		        public let onTap: OnTap
+		        public let extra0: Extra0
+		        public let extra1: Extra1
+		        public let extra2: Extra2
+		        public let extra3: Extra3
+		        public let extra4: Extra4
+		        public let extra5: Extra5
+		        public let extra6: Extra6
+		        public let extra7: Extra7
+
+		        init(onTap: @escaping OnTap, extra0: Extra0, extra1: Extra1, extra2: Extra2, extra3: Extra3, extra4: Extra4, extra5: Extra5, extra6: Extra6, extra7: Extra7) {
+		            self.onTap = onTap
+		            self.extra0 = extra0
+		            self.extra1 = extra1
+		            self.extra2 = extra2
+		            self.extra3 = extra3
+		            self.extra4 = extra4
+		            self.extra5 = extra5
+		            self.extra6 = extra6
+		            self.extra7 = extra7
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ServiceCarrier<__safeDI_Built> {
+		        public let listBuilder: __safeDI_ServiceCarrier_List<__safeDI_Built>
+
+		        public init(listBuilder: __safeDI_ServiceCarrier_List<__safeDI_Built>) {
+		            self.listBuilder = listBuilder
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ServiceCarrier_List<__safeDI_Built> {
+		        public let row: (__safeDI_ListValues9) -> __safeDI_ServiceCarrier_Row<__safeDI_Built>
+
+		        public init(row: @escaping (__safeDI_ListValues9) -> __safeDI_ServiceCarrier_Row<__safeDI_Built>) {
+		            self.row = row
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ServiceCarrier_Row<__safeDI_Built> {
+		        public let service: () -> __safeDI_Built
+
+		        public init(service: @escaping () -> __safeDI_Built) {
+		            self.service = service
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_serviceBuilder: __safeDI_ServiceCarrier<any Service>) {
+		        let __safeDI_serviceBuilder_listBuilder = __safeDI_serviceBuilder.listBuilder
+		        @inline(never) func __safeDI_row(__safeDI_serviceBuilder_row: __safeDI_ServiceCarrier_Row<any Service>) -> Row {
+		            let service: any Service = __safeDI_serviceBuilder_row.service()
+		            return Row(service: service)
+		        }
+		        @inline(never) func __safeDI_listBuilder(onTap: @escaping OnTap) -> List {
+		            let extra0 = Extra0()
+		            let extra1 = Extra1()
+		            let extra2 = Extra2()
+		            let extra3 = Extra3()
+		            let extra4 = Extra4()
+		            let extra5 = Extra5()
+		            let extra6 = Extra6()
+		            let extra7 = Extra7()
+		            let __safeDI_List_values9 = __safeDI_ListValues9(onTap: onTap, extra0: extra0, extra1: extra1, extra2: extra2, extra3: extra3, extra4: extra4, extra5: extra5, extra6: extra6, extra7: extra7)
+		            let __safeDI_serviceBuilder_row = __safeDI_serviceBuilder_listBuilder.row(__safeDI_List_values9)
+		            let row: Row = __safeDI_row(__safeDI_serviceBuilder_row: __safeDI_serviceBuilder_row)
+		            return List(onTap: onTap, extra0: extra0, extra1: extra1, extra2: extra2, extra3: extra3, extra4: extra4, extra5: extra5, extra6: extra6, extra7: extra7, row: row)
+		        }
+		        let listBuilder = Instantiator<List> {
+		            __safeDI_listBuilder(onTap: $0)
+		        }
+		        self.init(listBuilder: listBuilder)
+		    }
+		}
+
+		extension Home {
+		    public enum __safeDI_Home_09D1225AC56897B1 {}
+		}
+		"""], "Unexpected output \(output.modules["Feature"]?.generatedFiles["Feature.swift"] ?? "")")
+	}
+
+	/// The fill of an erased builder returns that builder, from a function that takes the closure by itself.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresParameterOfFillsBuilderFunctionEscaping_whenTypeFillingSeamsErasedPlaceTakesTypealiasOfClosure() async throws {
+		let featureFiles = [
+			"""
+			public typealias OnTap = () -> Void
+			""",
+			"""
+			public protocol Service: Sendable {}
+			""",
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class Home: Instantiable, @unchecked Sendable {
+			    public init(listBuilder: Instantiator<List>) {
+			        self.listBuilder = listBuilder
+			    }
+
+			    @Instantiated public let listBuilder: Instantiator<List>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class List: Instantiable, @unchecked Sendable {
+			    public init(onTap: @escaping OnTap, row: Row) {
+			        self.onTap = onTap
+			        self.row = row
+			    }
+			    @Forwarded public let onTap: OnTap
+			    @Instantiated public let row: Row
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Row: Instantiable, @unchecked Sendable {
+			    public init(serviceBuilder: ErasedInstantiator<Void, any Service>) {
+			        self.serviceBuilder = serviceBuilder
+			    }
+			    @Instantiated(fulfilledByType: "DefaultService") public let serviceBuilder: ErasedInstantiator<Void, any Service>
+			}
+			""",
+		]
+		let appFiles = [
+			"""
+			import Feature
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Instantiable, Service, @unchecked Sendable {
+			    public init(onTap: @escaping OnTap) {
+			        self.onTap = onTap
+			    }
+			    @Received public let onTap: OnTap
+			}
+			""",
+			"""
+			import Feature
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(home: Home) {
+			        self.home = home
+			    }
+			    @Instantiated public let home: Home
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: featureFiles),
+				ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: appFiles, dependencies: ["Feature"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_defaultService_ServiceBuilder_Home_Row_Scope_serviceBuilder(onTap: @escaping OnTap) -> ErasedInstantiator<Void, any Service>.Builder {
+		            func __safeDI_serviceBuilder() -> DefaultService {
+		                DefaultService(onTap: onTap)
+		            }
+		            return { _ in __safeDI_serviceBuilder() }
+		        }
+		        func __safeDI_defaultService_ServiceBuilder_Home() -> Home.__safeDI_DefaultService_ServiceCarrier<any Service> {
+		            .init(listBuilder: __safeDI_defaultService_ServiceBuilder_Home_List_Scope())
+		        }
+		        func __safeDI_defaultService_ServiceBuilder_Home_List_Scope() -> Home.__safeDI_DefaultService_ServiceCarrier_List<any Service> {
+		            .init(row: { values_onTap in __safeDI_defaultService_ServiceBuilder_Home_Row_Scope(onTap: values_onTap) })
+		        }
+		        func __safeDI_defaultService_ServiceBuilder_Home_Row_Scope(onTap: @escaping OnTap) -> Home.__safeDI_DefaultService_ServiceCarrier_Row<any Service> {
+		            .init(serviceBuilder: { __safeDI_defaultService_ServiceBuilder_Home_Row_Scope_serviceBuilder(onTap: onTap) })
+		        }
+		        func __safeDI_home() -> Home {
+		            _ = Home.__safeDI_Home_D69AC5335FD9E9BF.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Home(__safeDI_defaultService_ServiceBuilder: __safeDI_defaultService_ServiceBuilder_Home())
+		        }
+		        let home: Home = __safeDI_home()
+		        self.init(home: home)
+		    }
+		}
+		"""], "Unexpected output \(output.modules["App"]?.generatedFiles["App.swift"] ?? "")")
+	}
+
+	/// The place is built lazily, so its fill is a function of its own, which takes the value its level hands on.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresFillsValueParameterEscaping_whenFillOfLazyPlaceTakesItsLevelsTypealiasOfClosure() async throws {
+		let featureFiles = [
+			"""
+			public typealias OnTap = () -> Void
+			public protocol Service: Sendable {}
+			""",
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class Home: Instantiable, @unchecked Sendable {
+			    public init(listBuilder: Instantiator<List>) {
+			        self.listBuilder = listBuilder
+			    }
+
+			    @Instantiated public let listBuilder: Instantiator<List>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class List: Instantiable, @unchecked Sendable {
+			    public init(onTap: @escaping OnTap, service: LazilyInstantiated<any Service>) {
+			        self.onTap = onTap
+			        self.service = service
+			    }
+
+			    @Forwarded public let onTap: OnTap
+			    @Instantiated public let service: LazilyInstantiated<any Service>
+			}
+			""",
+		]
+		let appFiles = [
+			"""
+			import Feature
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Instantiable, Service, @unchecked Sendable {
+			    public init(onTap: @escaping OnTap) {
+			        self.onTap = onTap
+			    }
+
+			    @Received public let onTap: OnTap
+			}
+			""",
+			"""
+			import Feature
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(home: Home) {
+			        self.home = home
+			    }
+
+			    @Instantiated public let home: Home
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: featureFiles),
+				ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: appFiles, dependencies: ["Feature"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_serviceBuilder_Home_List_Scope_service(_ scope_onTap: @escaping OnTap) -> any Service {
+		            let onTap = scope_onTap
+		            func __safeDI_service() -> DefaultService {
+		                DefaultService(onTap: onTap)
+		            }
+		            return __safeDI_service()
+		        }
+		        func __safeDI_serviceBuilder_Home() -> Home.__safeDI_ServiceCarrier<any Service> {
+		            .init(listBuilder: __safeDI_serviceBuilder_Home_List_Scope())
+		        }
+		        func __safeDI_serviceBuilder_Home_List_Scope() -> Home.__safeDI_ServiceCarrier_List<any Service> {
+		            .init(service: { scope_onTap in __safeDI_serviceBuilder_Home_List_Scope_service(scope_onTap) })
+		        }
+		        func __safeDI_home() -> Home {
+		            _ = Home.__safeDI_Home_83348B590F567707.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Home(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Home())
+		        }
+		        let home: Home = __safeDI_home()
+		        self.init(home: home)
+		    }
+		}
+		"""], "Unexpected output \(output.modules["App"]?.generatedFiles["App.swift"] ?? "")")
+	}
+
+	/// The closure is bound one level above the place, so the fill takes it beside what its own level hands on.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresFillsOwnParameterEscaping_whenFillOfLazyPlaceTakesTypealiasOfClosureFromLevelAbove() async throws {
+		let featureFiles = [
+			"""
+			public typealias OnTap = () -> Void
+			""",
+			"""
+			public protocol Service: Sendable {}
+			""",
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class Home: Instantiable, @unchecked Sendable {
+			    public init(listBuilder: Instantiator<List>) {
+			        self.listBuilder = listBuilder
+			    }
+
+			    @Instantiated public let listBuilder: Instantiator<List>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class List: Instantiable, @unchecked Sendable {
+			    public init(onTap: @escaping OnTap, row: Row) {
+			        self.onTap = onTap
+			        self.row = row
+			    }
+			    @Forwarded public let onTap: OnTap
+			    @Instantiated public let row: Row
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Row: Instantiable, @unchecked Sendable {
+			    public init(service: LazilyInstantiated<any Service>) {
+			        self.service = service
+			    }
+			    @Instantiated public let service: LazilyInstantiated<any Service>
+			}
+			""",
+		]
+		let appFiles = [
+			"""
+			import Feature
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Instantiable, Service, @unchecked Sendable {
+			    public init(onTap: @escaping OnTap) {
+			        self.onTap = onTap
+			    }
+			    @Received public let onTap: OnTap
+			}
+			""",
+			"""
+			import Feature
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(home: Home) {
+			        self.home = home
+			    }
+			    @Instantiated public let home: Home
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: featureFiles),
+				ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: appFiles, dependencies: ["Feature"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_serviceBuilder_Home_Row_Scope_service(onTap: @escaping OnTap) -> any Service {
+		            func __safeDI_service() -> DefaultService {
+		                DefaultService(onTap: onTap)
+		            }
+		            return __safeDI_service()
+		        }
+		        func __safeDI_serviceBuilder_Home() -> Home.__safeDI_ServiceCarrier<any Service> {
+		            .init(listBuilder: __safeDI_serviceBuilder_Home_List_Scope())
+		        }
+		        func __safeDI_serviceBuilder_Home_List_Scope() -> Home.__safeDI_ServiceCarrier_List<any Service> {
+		            .init(row: { values_onTap in __safeDI_serviceBuilder_Home_Row_Scope(onTap: values_onTap) })
+		        }
+		        func __safeDI_serviceBuilder_Home_Row_Scope(onTap: @escaping OnTap) -> Home.__safeDI_ServiceCarrier_Row<any Service> {
+		            .init(service: { __safeDI_serviceBuilder_Home_Row_Scope_service(onTap: onTap) })
+		        }
+		        func __safeDI_home() -> Home {
+		            _ = Home.__safeDI_Home_2936639B549AB919.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Home(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Home())
+		        }
+		        let home: Home = __safeDI_home()
+		        self.init(home: home)
+		    }
+		}
+		"""], "Unexpected output \(output.modules["App"]?.generatedFiles["App.swift"] ?? "")")
+	}
+
+	/// `DefaultService` fills two places and builds `Home` again, so both fills call one body, which takes the closure.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresParameterOfFillsSharedBodyEscaping_whenTypeFillingTwoHolesTakesTypealiasOfClosure() async throws {
+		let featureFiles = [
+			"""
+			public protocol Service: Sendable {}
+			public final class Note: Sendable {
+			    public init() {}
+			}
+			public typealias OnTap = @Sendable () -> Note
+			""",
+			"""
+			@Instantiable
+			public final class List: Instantiable, @unchecked Sendable {
+			    init(service: any Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated public let service: any Service
+			}
+			""",
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class Home: Instantiable, @unchecked Sendable {
+			    init(onTap: @escaping OnTap, list: List, service: any Service) {
+			        self.onTap = onTap
+			        self.list = list
+			        self.service = service
+			    }
+
+			    @Forwarded public let onTap: OnTap
+			    @Instantiated public let list: List
+			    @Instantiated public let service: any Service
+			}
+			""",
+		]
+		let appFiles = [
+			"""
+			import Feature
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Instantiable, Service, @unchecked Sendable {
+			    public init(handler: @escaping OnTap, homeAgainBuilder: Instantiator<Home>) {
+			        self.handler = handler
+			        self.homeAgainBuilder = homeAgainBuilder
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "onTap", ofType: OnTap.self) public let handler: OnTap
+			    @Instantiated public let homeAgainBuilder: Instantiator<Home>
+			}
+			""",
+			"""
+			import Feature
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(homeBuilder: Instantiator<Home>) {
+			        self.homeBuilder = homeBuilder
+			    }
+
+			    @Instantiated public let homeBuilder: Instantiator<Home>
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: featureFiles),
+				ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: appFiles, dependencies: ["Feature"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_serviceBuilder_Home_service(_ scope_onTap: @escaping OnTap, _ scope_list: List) -> any Service {
+		            return __safeDI_fillBody_9CB6052547B19C13(onTap: scope_onTap)
+		        }
+		        func __safeDI_fillBody_9CB6052547B19C13(onTap: @escaping OnTap) -> any Service {
+		            func __safeDI_service() -> DefaultService {
+		                let handler: OnTap = onTap // Declared as DefaultService.handler
+		                func __safeDI_homeAgainBuilder(onTap: @escaping OnTap) -> Home {
+		                    _ = Home.__safeDI_Home_36E6A51A140A7247.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Home(__safeDI_onTap: onTap, __safeDI_serviceBuilder: __safeDI_serviceBuilder_Home())
+		                }
+		                let homeAgainBuilder = Instantiator<Home> {
+		                    __safeDI_homeAgainBuilder(onTap: $0)
+		                }
+		                return DefaultService(handler: handler, homeAgainBuilder: homeAgainBuilder)
+		            }
+		            let service: any Service = __safeDI_service()
+		            return service
+		        }
+		        func __safeDI_serviceBuilder_Home_List_Scope_service(onTap: @escaping OnTap) -> any Service {
+		            return __safeDI_fillBody_9CB6052547B19C13(onTap: onTap)
+		        }
+		        func __safeDI_serviceBuilder_Home() -> Home.__safeDI_ServiceCarrier<any Service> {
+		            .init(list: { values_onTap in __safeDI_serviceBuilder_Home_List_Scope(onTap: values_onTap) }, service: { scope_onTap, scope_list in __safeDI_serviceBuilder_Home_service(scope_onTap, scope_list) })
+		        }
+		        func __safeDI_serviceBuilder_Home_List_Scope(onTap: @escaping OnTap) -> Home.__safeDI_ServiceCarrier_List<any Service> {
+		            .init(service: { __safeDI_serviceBuilder_Home_List_Scope_service(onTap: onTap) })
+		        }
+		        func __safeDI_homeBuilder(onTap: @escaping OnTap) -> Home {
+		            _ = Home.__safeDI_Home_36E6A51A140A7247.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Home(__safeDI_onTap: onTap, __safeDI_serviceBuilder: __safeDI_serviceBuilder_Home())
+		        }
+		        let homeBuilder = Instantiator<Home> {
+		            __safeDI_homeBuilder(onTap: $0)
+		        }
+		        self.init(homeBuilder: homeBuilder)
+		    }
+		}
+		"""], "Unexpected output \(output.modules["App"]?.generatedFiles["App.swift"] ?? "")")
+	}
+
+	/// Once one level of a seam is wide enough for a struct, the calls read every level by the seam’s plan for such structs: the fill beneath `List`, whose level holds the closure alone, still takes it by itself.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresFillsValueParameterEscaping_whenSeamHoldsNarrowLevelBesideOneOfNineValues() async throws {
+		let featureFiles = [
+			"""
+			public typealias OnTap = () -> Void
+			public protocol Service: Sendable {}
+			public protocol OtherService: Sendable {}
+			""",
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class Home: Instantiable, @unchecked Sendable {
+			    public init(listBuilder: Instantiator<List>, panelBuilder: Instantiator<Panel>) {
+			        self.listBuilder = listBuilder
+			        self.panelBuilder = panelBuilder
+			    }
+
+			    @Instantiated public let panelBuilder: Instantiator<Panel>
+			    @Instantiated public let listBuilder: Instantiator<List>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class List: Instantiable, @unchecked Sendable {
+			    public init(onTap: @escaping OnTap, service: LazilyInstantiated<any Service>) {
+			        self.onTap = onTap
+			        self.service = service
+			    }
+
+			    @Forwarded public let onTap: OnTap
+			    @Instantiated public let service: LazilyInstantiated<any Service>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Panel: Instantiable, @unchecked Sendable {
+			    public init(onTap: @escaping OnTap, extra0: Extra0, extra1: Extra1, extra2: Extra2, extra3: Extra3, extra4: Extra4, extra5: Extra5, extra6: Extra6, extra7: Extra7, otherService: any OtherService) {
+			        self.onTap = onTap
+			        self.extra0 = extra0
+			        self.extra1 = extra1
+			        self.extra2 = extra2
+			        self.extra3 = extra3
+			        self.extra4 = extra4
+			        self.extra5 = extra5
+			        self.extra6 = extra6
+			        self.extra7 = extra7
+			        self.otherService = otherService
+			    }
+
+			    @Forwarded public let onTap: OnTap
+			    @Instantiated public let extra0: Extra0
+			    @Instantiated public let extra1: Extra1
+			    @Instantiated public let extra2: Extra2
+			    @Instantiated public let extra3: Extra3
+			    @Instantiated public let extra4: Extra4
+			    @Instantiated public let extra5: Extra5
+			    @Instantiated public let extra6: Extra6
+			    @Instantiated public let extra7: Extra7
+			    @Instantiated public let otherService: any OtherService
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Extra0: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Extra1: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Extra2: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Extra3: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Extra4: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Extra5: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Extra6: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Extra7: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+			""",
+		]
+		let appFiles = [
+			"""
+			import Feature
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Instantiable, Service, @unchecked Sendable {
+			    public init(onTap: @escaping OnTap) {
+			        self.onTap = onTap
+			    }
+
+			    @Received public let onTap: OnTap
+			}
+			""",
+			"""
+			import Feature
+
+			@Instantiable(fulfillingAdditionalTypes: [OtherService.self])
+			public final class DefaultOtherService: Instantiable, OtherService, @unchecked Sendable {
+			    public init(extra7: Extra7) {
+			        self.extra7 = extra7
+			    }
+
+			    @Received public let extra7: Extra7
+			}
+			""",
+			"""
+			import Feature
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(home: Home) {
+			        self.home = home
+			    }
+
+			    @Instantiated public let home: Home
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: featureFiles),
+				ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: appFiles, dependencies: ["Feature"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_serviceBuilder_Home_List_Scope_service(_ scope_onTap: @escaping OnTap) -> any Service {
+		            let onTap = scope_onTap
+		            func __safeDI_service() -> DefaultService {
+		                DefaultService(onTap: onTap)
+		            }
+		            return __safeDI_service()
+		        }
+		        func __safeDI_otherServiceBuilder_Home() -> Home.__safeDI_OtherServiceCarrier<any OtherService> {
+		            .init(panelBuilder: __safeDI_otherServiceBuilder_Home_Panel_Scope())
+		        }
+		        func __safeDI_otherServiceBuilder_Home_Panel_Scope() -> Home.__safeDI_OtherServiceCarrier_Panel<any OtherService> {
+		            .init(otherService: { scope in
+		                let extra7 = scope.extra7
+		                let otherService: any OtherService = DefaultOtherService(extra7: extra7)
+		                return otherService
+		            })
+		        }
+		        func __safeDI_serviceBuilder_Home() -> Home.__safeDI_ServiceCarrier<any Service> {
+		            .init(listBuilder: { values_panelBuilder in __safeDI_serviceBuilder_Home_List_Scope() })
+		        }
+		        func __safeDI_serviceBuilder_Home_List_Scope() -> Home.__safeDI_ServiceCarrier_List<any Service> {
+		            .init(service: { scope_onTap in __safeDI_serviceBuilder_Home_List_Scope_service(scope_onTap) })
+		        }
+		        func __safeDI_home() -> Home {
+		            _ = Home.__safeDI_Home_8A889147651C02C7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Home(__safeDI_otherServiceBuilder: __safeDI_otherServiceBuilder_Home(), __safeDI_serviceBuilder: __safeDI_serviceBuilder_Home())
+		        }
+		        let home: Home = __safeDI_home()
+		        self.init(home: home)
+		    }
+		}
+		"""], "Unexpected output \(output.modules["App"]?.generatedFiles["App.swift"] ?? "")")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
