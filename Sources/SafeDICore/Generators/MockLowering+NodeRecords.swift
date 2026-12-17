@@ -43,6 +43,10 @@ extension ScopeGenerator {
 			if world.mockRootNames.loopReentries != nil, mockRootHoles != nil, ProcessInfo.processInfo.environment["ZZ"] != nil {
 				FileHandle.standardError.write(Data("ZZ fallback \(instantiable.concreteInstantiable.asSource)\n".utf8))
 			}
+			if world.mockRootNames.loopReentries != nil, mockRootHoles != nil, let laidOut = try ZZSeams.$isOff.withValue(true, operation: { try laidOutMockStatements(of: instantiable, world: world, levelNames: levelNames, rootBindings: rootBindings, sendableConfigurationTypeNames: sendableConfigurationTypeNames, outerDeclarations: declarationsAroundReceivesBoundAgain, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters, cleanWorld: cleanWorld, prelaidRows: prelaidRows, ownHome: ownHome, declaresEnteredPlacesInModule: declaresEnteredPlacesInModule, mockRootHoles: mockRootHoles, reportsRefusal: false, refused: refused) }) {
+				ZZtext("fallback with re-entries")
+				return laidOut
+			}
 			var worldWithoutReentries = world
 			worldWithoutReentries.mockRootNames.loopReentries = nil
 			return try laidOutMockStatements(of: instantiable, world: worldWithoutReentries, levelNames: levelNames, rootBindings: rootBindings, sendableConfigurationTypeNames: sendableConfigurationTypeNames, outerDeclarations: declarationsAroundReceivesBoundAgain, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters, cleanWorld: cleanWorld, prelaidRows: prelaidRows, ownHome: ownHome, declaresEnteredPlacesInModule: declaresEnteredPlacesInModule, mockRootHoles: mockRootHoles, reportsRefusal: true, refused: refused)

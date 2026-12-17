@@ -42,7 +42,7 @@ struct LoopReentryPlan {
 
 		init(_ property: Property) {
 			label = property.label
-			type = property.propertyType == .lazilyInstantiated ? property.typeDescription.lazilyInstantiatedInstanceType ?? property.typeDescription : property.typeDescription
+			type = property.propertyType == .lazilyInstantiated && !ZZSeams.isOff ? property.typeDescription.lazilyInstantiatedInstanceType ?? property.typeDescription : property.typeDescription
 		}
 	}
 
@@ -55,6 +55,8 @@ struct LoopReentryPlan {
 		let bindsValue: Bool
 		/// ZZ: how many bindings the call makes.
 		var zzBindingCount = 0
+		/// ZZ: whether it makes a value with no closure beside it, which no re-entry that is a `Sendable` wrapper captures.
+		var zzHandsValueWithoutRoute = false
 	}
 
 	/// What a variant's body builds, as the plan reads it.
@@ -74,7 +76,7 @@ struct LoopReentryPlan {
 		kindByVariant = [Int?](repeating: nil, count: world.variantCount)
 		readKinds(in: world)
 		zzRewraps = [Bool](repeating: false, count: kinds.count)
-		for kind in kinds.indices where zzIsMarked[kind] && !wrapperTypes[kind].propertyType.isSendable {
+		for kind in kinds.indices where !ZZSeams.isOff && zzIsMarked[kind] && !wrapperTypes[kind].propertyType.isSendable {
 			zzRewraps[kind] = true
 			let built = kinds[kind].type
 			wrapperTypes[kind] = switch built {
@@ -159,6 +161,8 @@ struct LoopReentryPlan {
 	/// optional constant's, which no wrapper builds.
 	private static func kind(of property: Property, isErased: Bool) -> (kind: Kind, wrapper: TypeDescription)? {
 		switch property.propertyType {
+		case .sendableLazilyInstantiated where ZZSeams.isOff, .lazilyInstantiated where ZZSeams.isOff:
+			nil
 		case .sendableLazilyInstantiated:
 			property.typeDescription.lazilyInstantiatedInstanceType.map { (Kind(property), .simple(name: Dependency.sendableErasedInstantiatorType, generics: [.void(.tuple), $0])) }
 		case .lazilyInstantiated:
@@ -382,6 +386,8 @@ struct LoopReentryPlan {
 		return true
 	}
 
+	func zzLeadsToLoop(_ variant: VariantID) -> Bool { !bodies[Int(variant)].calls.isEmpty }
+
 	/// ZZ: the first call into a function whose wrapper is not `Sendable` that 2.4.6 would make `@Sendable` on some routes
 	/// only, or other than its one function is: `@Sendable` where a `Sendable` function not yet open closes on it.
 	func zzCallSendableOnSomeRoutes(in world: some NodeRecordWholeWorld) -> String? {
@@ -412,6 +418,12 @@ struct LoopReentryPlan {
 				}
 			}
 			return false
+		}
+		guard !ZZSeams.isOff else { return nil }
+		for call in bodies.lazy.flatMap(\.calls) where call.zzHandsValueWithoutRoute {
+			if let kind = kindByVariant[Int(call.callee)], zzRewraps[kind], isReached(call.callee, takingNoValue: false) {
+				return "value of v\(call.callee) without a closure"
+			}
 		}
 		for caller in bodies.indices {
 			for call in bodies[caller].calls where !call.property.propertyType.isSendable && call.zzBindingCount > 1 {

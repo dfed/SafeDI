@@ -225,13 +225,7 @@ extension DependencyTreeGenerator {
 		// make no variant, the member is built one way, which the records lay out as a root's do.
 		func outcome() throws -> Result<NodeRecordsLayout, SeamOwnRootTreeReason> {
 			let nodeRecords: NodeRecords
-			func zzMade() throws -> Result<NodeRecords, NodeRecordRefusal> {
-				let first = try NodeRecords.refusingWhatRecordsThrow { try NodeRecords(world: world(), seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames, solvedCycleFunctionParameters: solvedCycleFunctionParameters) }
-				guard case let .failure(why) = first else { return first }
-				ZZtext("seam records refused \(why.rawValue)")
-				return try ZZSeams.$isOff.withValue(true) { try NodeRecords.refusingWhatRecordsThrow { try NodeRecords(world: world(), seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames, solvedCycleFunctionParameters: solvedCycleFunctionParameters) } }
-			}
-			switch try zzMade() {
+			switch try NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world(), seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames, solvedCycleFunctionParameters: solvedCycleFunctionParameters) }) {
 			case let .success(records):
 				nodeRecords = records
 			case let .failure(refusal):
@@ -240,7 +234,11 @@ extension DependencyTreeGenerator {
 			guard let code = try laidOutSeamRootCode(of: seam, seamRoot: seamRoot, nodeRecords: nodeRecords) else { return .failure(.notLaidOut) }
 			return .success(NodeRecordsLayout(code: code, nodeRecords: nodeRecords))
 		}
-		return try (outcome(), unpassableCycleLabels)
+		// ZZ: where the new shape can't write the seam, the line's.
+		let first = try outcome()
+		guard case let .failure(why) = first, holdsCycle else { return (first, unpassableCycleLabels) }
+		ZZtext("seam refused \(why)")
+		return try (ZZSeams.$isOff.withValue(true) { try outcome() }, unpassableCycleLabels)
 	}
 
 	/// The layout of `instantiable`'s code from the node records of its world, the root `constructionScope` builds, where

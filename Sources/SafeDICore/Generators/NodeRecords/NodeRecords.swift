@@ -2441,9 +2441,10 @@ struct NodeRecords: Sendable {
 		// that each bind it under their own property's name), so `edgeBindings` renames a call's binding to the name the
 		// called function's own bindings read it under.
 		let zzAnswers = world.rootLevelNames.loopReentries ?? (!world.isMockWorld && !ZZSeams.isOff && ProcessInfo.processInfo.environment["NOSEAM"] == nil ? LoopReentryAnswers() : nil)
+		let zzOn = zzAnswers != nil && !ZZSeams.isOff
 		// ZZ: the levels each body needs: those its places read, and those that make what its callees need.
 		var zzNeeded = [Set<TypeDescription>](repeating: [], count: world.variantCount)
-		if isBuiltTwoWays, bindsHolesPayloads, let seamHoles, zzAnswers != nil {
+		if isBuiltTwoWays, bindsHolesPayloads, let seamHoles, zzOn {
 			func type(of declaration: DeclarationID) -> TypeDescription {
 				world.scope(of: declaration).instantiable.concreteInstantiable
 			}
@@ -2482,8 +2483,8 @@ struct NodeRecords: Sendable {
 			case let .closer(closingOn: _, building: declaration): declaration
 			}
 			guard let property = world.property(of: calledDeclaration) else { return [] }
-			var zzBindings = seamHoles.valuesBindings(onEdgeFrom: world.property(of: world.declaration(of: variant)), to: property, byLevelType: zzAnswers != nil)
-			if zzAnswers != nil {
+			var zzBindings = seamHoles.valuesBindings(onEdgeFrom: world.property(of: world.declaration(of: variant)), to: property, byLevelType: zzOn)
+			if zzOn {
 				let parent = world.property(of: world.declaration(of: variant))
 				for binding in seamHoles.zzBindings(onEdgeFrom: parent, of: world.scope(of: world.declaration(of: variant)).instantiable.concreteInstantiable, to: property, of: world.scope(of: calledDeclaration).instantiable.concreteInstantiable, needed: zzNeeded[Int(zzCalled)]) where !zzBindings.contains(where: { $0.boundType == binding.boundType }) {
 					ZZtext("enum member \(parent?.label ?? "root")->\(property.label) \(binding.bindingName) on \(binding.memberCall.parentName).\(binding.memberCall.caseName) use \(binding.carrierUse?.structBindingName ?? "-")")
@@ -2508,7 +2509,7 @@ struct NodeRecords: Sendable {
 						if let index = cycleVariantIndex[Int(callee)] {
 							guard let property = world.property(of: built) else { continue }
 							let zzBound = nodeEdgeBindings(of: entry, inBodyOf: VariantID(body))
-							planned.calls.append(LoopReentryPlan.Call(callee: cycleVariants[index], property: property, bindsValue: !zzBound.isEmpty, zzBindingCount: zzBound.count))
+							planned.calls.append(LoopReentryPlan.Call(callee: cycleVariants[index], property: property, bindsValue: !zzBound.isEmpty, zzBindingCount: zzBound.count, zzHandsValueWithoutRoute: zzBound.contains { binding in !binding.isRoute && seamHoles?.zzIsLevelOfPlainEnum(binding.boundType) ?? false && !zzBound.contains { $0.isRoute && $0.bindingName == binding.bindingName + "_route" } }))
 						} else {
 							planned.places.append(callee)
 						}
@@ -2518,6 +2519,20 @@ struct NodeRecords: Sendable {
 				in: world,
 			)
 			guard plan.take(answers, in: world) else { ZZnote(2_454); throw NodeRecordRefusal.loopNotWrittenWithReentries }
+			// ZZ: a type held lazily outside a loop under a label the loop holds it under as another lazy wrapper is the same
+			// function in 2.4.6, which a call in the loop then closes on.
+			func lazyInstance(of variant: VariantID) -> (label: String, type: TypeDescription)? {
+				world.property(of: world.declaration(of: variant)).flatMap { property in property.typeDescription.lazilyInstantiatedInstanceType.map { (property.label, $0) } }
+			}
+			if zzOn {
+				let held = cycleVariants.compactMap { variant in lazyInstance(of: variant) }
+				for variant in 0..<VariantID(world.variantCount) where cycleVariantIndex[Int(variant)] == nil && plan.zzLeadsToLoop(variant) {
+					if let outside = lazyInstance(of: variant), held.contains(where: { $0 == outside }), !cycleVariants.contains(where: { world.property(of: world.declaration(of: $0)) == world.property(of: world.declaration(of: variant)) }) {
+						ZZtext("GUARD lazy \(outside.label) outside the loop")
+						throw NodeRecordRefusal.loopNotWrittenWithReentries
+					}
+				}
+			}
 			if let call = plan.zzCallSendableOnSomeRoutes(in: world) {
 				ZZtext("GUARD \(call)")
 				if ProcessInfo.processInfo.environment["ZZNOGUARD"] == nil {
@@ -2527,7 +2542,7 @@ struct NodeRecords: Sendable {
 			return plan
 		}
 		let loopReentries = try makeLoopReentryPlan()
-		if loopReentries != nil {
+		if loopReentries != nil, !ZZSeams.isOff {
 			zzVariantsTakingRoutes = Set(cycleVariants)
 		}
 		// The names each body reads the builder values its function takes under besides the parameter's.

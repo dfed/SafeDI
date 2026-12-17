@@ -1706,6 +1706,11 @@ struct SeamHoles: Sendable {
 		}
 	}
 
+	/// ZZ: whether `type` is a level of an enum that is not a `Sendable` builder's, whose values no `@Sendable` closure captures.
+	func zzIsLevelOfPlainEnum(_ type: TypeDescription) -> Bool {
+		zzMembers.values.joined().contains { $0.binding.boundType == type && !$0.holdsSendable }
+	}
+
 	/// ZZ: what a call of `property`, built as `builtType`, in a function of `parent`, built as `parentType`, hands on.
 	func zzBindings(onEdgeFrom parent: Property?, of parentType: TypeDescription, to property: Property, of builtType: TypeDescription, needed: Set<TypeDescription>) -> [ValuesBinding] {
 		zzMembers(of: parentType, for: property, of: builtType).compactMap { member in
