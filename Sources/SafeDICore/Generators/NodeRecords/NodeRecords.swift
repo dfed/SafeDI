@@ -2541,6 +2541,11 @@ struct NodeRecords: Sendable {
 			}
 			return heldLazilyByRoot.intersection(madeAsValue).intersection(readFromAbove).min()
 		}
+		// ZZ: a function of a loop that takes the line's own closure for a level (`mockRouteParameters`), which makes it anew for each call.
+		func zzTakesLevelOfEnteredPlaces() -> Bool {
+			guard let routeParameters = enteredSlots?.routeParametersByDeclaration, !routeParameters.isEmpty else { return false }
+			return cycleVariants.contains { !(routeParameters[world.declaration(of: $0)] ?? []).isEmpty }
+		}
 		// A public mock's loops are written with re-entries: each function binds a wrapper that enters it again, and hands its
 		// callees those they try (`LoopReentryPlan`).
 		func makeLoopReentryPlan(zzLevelWitnesses: [Int: Set<Int>] = [:]) throws -> LoopReentryPlan? {
@@ -2586,6 +2591,10 @@ struct NodeRecords: Sendable {
 				}
 			}
 			// ZZ: two shapes the layout can't write with re-entries, told from the declarations in one pass over the loops' types.
+			if zzOn, zzTakesLevelOfEnteredPlaces() {
+				ZZtext("GUARD entered")
+				throw NodeRecordRefusal.loopNotWrittenWithReentries
+			}
 			if zzOn, let label = zzLabelReadInAnotherForm() {
 				ZZtext("GUARD form of \(label)")
 				throw NodeRecordRefusal.loopNotWrittenWithReentries
