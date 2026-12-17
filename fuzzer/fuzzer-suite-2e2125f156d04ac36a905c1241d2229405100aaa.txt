@@ -1,0 +1,27 @@
+fuzzer suite on 2e2125f156d04ac36a905c1241d2229405100aaa: not run (the test build failed)
+Building for production...
+[Computing dependencies]
+[Using on-disk description]
+[1 / 6]
+[3 / 21] SafeDIGeneratorPluginTests-product
+[4 / 22] SafeDICore
+[6 / 23] SafeDIGeneratorPluginTests-product
+[8 / 23] SafeDIGeneratorPluginTests-product
+[8 / 23] SafeDICore
+[14 / 34] SafeDICore
+[18 / 34] SafeDICoreTests-product
+[19 / 35] SafeDITests-product
+[19 / 35] SafeDIToolLibrary
+[23 / 40] SafeDITool-product
+[24 / 41] SafeDITool-product
+[28 / 42] SafeDITool-product
+[29 / 42] SafeDICoreTests-product
+[31 / 42] SafeDICoreTests-product
+[31 / 42] SafeDITool-product
+[33 / 44] SafeDIToolTestSupport
+[40 / 52] SafeDIToolTests-product
+[41 / 57] SafeDIToolSeamTests-product
+[42 / 58] SafeDIToolMockTests-product
+[47 / 59] SafeDIToolTests-product
+[50 / 62] SafeDIToolTests-product
+[53 / 64] SafeDIToolTests-product
