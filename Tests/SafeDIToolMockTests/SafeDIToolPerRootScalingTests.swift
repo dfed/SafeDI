@@ -284,6 +284,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.listingVariantsOfFilledCalls: Unit(of: .world, asserting: .noInteraction),
 		.indexingOwnDeclarationsByLabel: Unit(of: .world, asserting: .noInteraction),
 		.countingRoutesOfDeclarations: Unit(of: .world, asserting: .noInteraction),
+		.findingRoutesOfFilledCalls: Unit(of: .world, asserting: .noInteraction),
 		.makingRecordsOfAFilledCall: Unit(of: .world, asserting: .noInteraction),
 		.spellingFillFunction: Unit(of: .world, asserting: .noInteraction),
 		.spellingFilledCallStatements: Unit(of: .world, asserting: .noInteraction),

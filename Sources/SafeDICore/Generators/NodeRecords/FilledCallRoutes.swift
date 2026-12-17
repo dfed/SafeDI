@@ -44,7 +44,7 @@ struct FilledCallRoutes: Sendable {
 			let callees = world.calls(of: variant)
 			keysAbove.work += callees.count
 			stepsFromVariant[Int(variant)] = callees.enumerated().compactMap { edge, callee in
-				Self.step(from: variant, to: callee, edge: edge, fillKeysDeclaredByCall: fillKeysDeclaredByCall, in: world)
+				Self.step(from: variant, to: callee, edge: edge, keysDeclared: fillKeysDeclaredByCall[variant] ?? [], in: world)
 			}
 		}
 		// Callers before their callees, so one pass hands every route down; a call that closes a loop hands its routes back up,
@@ -56,7 +56,7 @@ struct FilledCallRoutes: Sendable {
 			for caller in callersFirst {
 				guard let routes = routesToVariant[Int(caller)] else { continue }
 				for step in stepsFromVariant[Int(caller)] {
-					let calleeRoutes = routes.followed(by: step, intoSendableFunction: isInSendableFunctionOfItsOwn[Int(step.callee)], keysAbove: &keysAbove)
+					let calleeRoutes = routes.followed(by: step, from: caller, intoSendableFunction: isInSendableFunctionOfItsOwn[Int(step.callee)], keysAbove: &keysAbove)
 					keysAbove.work += 1
 					if let known = routesToVariant[Int(step.callee)] {
 						let joined = known.joined(with: calleeRoutes, keysAbove: &keysAbove)
@@ -116,11 +116,11 @@ struct FilledCallRoutes: Sendable {
 		var passSendableFunctionInFill = false
 
 		/// The routes to the callee of `step` that come through these.
-		func followed(by step: Step, intoSendableFunction isInSendableFunctionOfItsOwn: Bool, keysAbove: inout KeysAbove) -> Routes {
+		func followed(by step: Step, from caller: VariantID, intoSendableFunction isInSendableFunctionOfItsOwn: Bool, keysAbove: inout KeysAbove) -> Routes {
 			var routes = self
 			if !step.keysDeclaredAroundCallee.isEmpty {
-				routes.keysAboveOnEveryPlainRoute = keysAboveOnEveryPlainRoute.map { keysAbove.position(of: step.keysDeclaredAroundCallee, beneath: $0) }
-				routes.keysAboveOnEveryRouteThroughSendableFunction = keysAboveOnEveryRouteThroughSendableFunction.map { keysAbove.position(of: step.keysDeclaredAroundCallee, beneath: $0) }
+				routes.keysAboveOnEveryPlainRoute = keysAboveOnEveryPlainRoute.map { keysAbove.adding(step.keysDeclaredAroundCallee, of: caller, to: $0) }
+				routes.keysAboveOnEveryRouteThroughSendableFunction = keysAboveOnEveryRouteThroughSendableFunction.map { keysAbove.adding(step.keysDeclaredAroundCallee, of: caller, to: $0) }
 				routes.passFill = true
 			}
 			if isInSendableFunctionOfItsOwn || step.isSendableFill {
@@ -148,7 +148,7 @@ struct FilledCallRoutes: Sendable {
 		/// The index of a set in `entries`.
 		typealias Position = Int
 
-		struct Entry: Hashable {
+		struct Entry {
 			/// The set this one adds `keys` to, made before it; its own position for the empty set.
 			let outer: Position
 			let keys: Set<String>
@@ -162,22 +162,15 @@ struct FilledCallRoutes: Sendable {
 		/// How many calls, sets and keys were looked at.
 		var work = 0
 
-		/// The set at `outer` with `keys` added.
-		mutating func position(of keys: Set<String>, beneath outer: Position) -> Position {
-			work += keys.count
-			let entry = Entry(outer: outer, keys: keys)
-			if let position = positionByEntry[entry] {
+		/// The set at `outer` with the `keys` that `call` declares added: one set for all the fills of the call, however many hold
+		/// code of their own.
+		mutating func adding(_ keys: Set<String>, of call: VariantID, to outer: Position) -> Position {
+			let addition = Addition(outer: outer, call: call)
+			if let position = positionByAddition[addition] {
 				return position
 			} else {
-				let position = entries.count
-				let leap = leaps[outer]
-				// A leap is as long as the two before it together where those are of one length, so that a climb takes steps in the
-				// logarithm of its height.
-				let leapsAreOfOneLength = heights[outer] - heights[leap] == heights[leap] - heights[leaps[leap]]
-				leaps.append(leapsAreOfOneLength ? leaps[leap] : outer)
-				heights.append(heights[outer] + 1)
-				entries.append(entry)
-				positionByEntry[entry] = position
+				let position = adding(keys, to: outer)
+				positionByAddition[addition] = position
 				return position
 			}
 		}
@@ -211,7 +204,7 @@ struct FilledCallRoutes: Sendable {
 			} else if commonKeys.isEmpty {
 				outer
 			} else {
-				self.position(of: commonKeys, beneath: outer)
+				adding(commonKeys, to: outer)
 			}
 		}
 
@@ -219,7 +212,25 @@ struct FilledCallRoutes: Sendable {
 		private var heights = [0]
 		/// For each set, one it is made from that lies further up, which a climb takes to leave out those between.
 		private var leaps = [Self.none]
-		private var positionByEntry = [Entry: Position]()
+		private var positionByAddition = [Addition: Position]()
+
+		private struct Addition: Hashable {
+			let outer: Position
+			let call: VariantID
+		}
+
+		private mutating func adding(_ keys: Set<String>, to outer: Position) -> Position {
+			work += keys.count
+			let position = entries.count
+			let leap = leaps[outer]
+			// A leap is as long as the two before it together where those are of one length, so that a climb takes steps in the
+			// logarithm of its height.
+			let leapsAreOfOneLength = heights[outer] - heights[leap] == heights[leap] - heights[leaps[leap]]
+			leaps.append(leapsAreOfOneLength ? leaps[leap] : outer)
+			heights.append(heights[outer] + 1)
+			entries.append(Entry(outer: outer, keys: keys))
+			return position
+		}
 
 		/// Whether the set at `position` is the one at `outer` or that one with more keys added.
 		private mutating func isMade(_ position: Position, from outer: Position) -> Bool {
@@ -307,14 +318,13 @@ struct FilledCallRoutes: Sendable {
 
 	/// The call from `caller` to `callee` on its edge at `edge`, or `nil` for a fill that a call above `caller` declares, which
 	/// `caller` names.
-	private static func step(from caller: VariantID, to callee: VariantID, edge: Int, fillKeysDeclaredByCall: [VariantID: Set<String>], in world: TypeFactsGraph) -> Step? {
+	private static func step(from caller: VariantID, to callee: VariantID, edge: Int, keysDeclared: Set<String>, in world: TypeFactsGraph) -> Step? {
 		let call = world.declaration(of: caller)
 		guard world.construction(of: world.declaration(of: callee)) == .fill, NodeRecords.callsSeam(call, in: world) else {
 			return Step(callee: callee, keysDeclaredAroundCallee: [], isSendableFill: false)
 		}
 		let holeArguments = world.scope(of: call).holeArguments
 		let position = world.edges(from: call).startIndex + edge
-		let keysDeclared = fillKeysDeclaredByCall[caller] ?? []
 		var declaresFill = false
 		var isSendableFill = world.isMadeSendableByClosingCall(caller)
 		for index in world.fillIndices(ofEdgesIn: position..<(position + 1)) {
