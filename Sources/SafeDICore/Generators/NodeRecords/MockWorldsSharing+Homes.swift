@@ -90,6 +90,9 @@ struct MockBuilderHome: Equatable, Sendable {
 	/// order of the row's reads (`MockWorldsRows.Row.reads`), which is every world's: the home takes each as a parameter,
 	/// before the row's own.
 	let capturedParameters: [Property]
+	/// The names the row's function spells `@escaping` (`ConstructionScope.typesDeclaredEscaping`), as the home that stands
+	/// in for it does.
+	let typesDeclaredEscaping: Set<TypeDescription>
 	/// The parameters the row's function takes, in the order it declares them (`TypeKeyBody`'s spelling of a class): what
 	/// its wrapper forwards, the labels it is passed from above, then its passed arguments, its configuration among them.
 	let ownParameters: [Property]
@@ -147,6 +150,7 @@ extension MockWorldsSharing {
 					guard !read.isPassed, let type = read.type else { return nil }
 					return Property(label: read.label, typeDescription: type)
 				},
+				typesDeclaredEscaping: shared.graph.scope(of: declaration).typesDeclaredEscaping,
 				ownParameters: record.forwardedProperties
 					+ row.reads.compactMap { read in
 						guard read.isPassed, let type = read.type else { return nil }
