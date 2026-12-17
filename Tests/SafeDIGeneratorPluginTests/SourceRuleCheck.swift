@@ -538,9 +538,10 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 		memberAccess.base?.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "utf8"
 	}
 
-	/// The members that scan every character of a string whatever their arguments.
+	/// What a parameter spelled without the names of its function is reported with.
 	private static let parameterWithoutEscapingNamesMessage = "a generated parameter whose type is a name of a function type is spelled `@escaping`, which only `asFunctionParameter(amongTypesDeclaredEscaping:)` knows: pass it the names of the function that declares the parameter (`ConstructionScope.typesDeclaredEscaping`), or waive a site whose type an initializer’s argument spells, or that declares no parameter, with why"
 
+	/// The members that scan every character of a string whatever their arguments.
 	private static let stringScanFunctionNames: Set<String> = ["split", "replacingOccurrences", "components"]
 
 	/// The types whose initializer reads a file's contents when its first argument has one of `contentsLabels`.
