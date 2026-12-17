@@ -25,8 +25,9 @@ import Testing
 struct SafeDIToolReleaseAcceptanceTests {
 	// MARK: Known breaks
 
-	/// A seed whose break from an older release is expected: a release-noted behavior change (a known break), or a
-	/// defect of the older release this tree fixed (an exemption).
+	/// A seed whose break from an older release is expected: a release-noted behavior change (a known break), a defect of
+	/// the older release this tree fixed (an exemption), or, of the loop matrix alone, a defect of this tree that isn't
+	/// fixed yet (an open defect).
 	struct ListedSeed {
 		enum Kind: String {
 			case knownBreak = "known-break"
@@ -35,6 +36,9 @@ struct SafeDIToolReleaseAcceptanceTests {
 			/// so the comparator describes none of its values beneath that node: class X, as the corpus's own known issue
 			/// lists the seed.
 			case beyondComparator = "beyond-comparator"
+			/// A defect of this tree that isn't fixed yet. The fix removes the seed from the list, and fails as stale until
+			/// it does.
+			case openDefect = "open-defect"
 		}
 
 		let corpus: GraphFuzzerReleaseAcceptanceCorpus
@@ -47,7 +51,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// The seeds whose break from each older release is expected, by the release's name, each of its corpus. A seed of
 	/// another class, or one that no longer breaks, fails the run as stale. Each is attributed, never listed to make a
 	/// run pass: a break is release-noted, or a defect of the older release this tree fixed, and lists the seed in the
-	/// change that makes it.
+	/// change that makes it. The loop matrix came after the defects it found, so it lists those too, each as an open defect.
 	static let listedSeedsByRelease: [String: [ListedSeed]] = [
 		"2.3.0": [
 			ListedSeed(corpus: .base, seed: 8, kind: .exemption, verdictClass: .valuesDiffer, reason: nearestDeclarationInNestedCycleReason),
@@ -196,8 +200,71 @@ struct SafeDIToolReleaseAcceptanceTests {
 			ListedSeed(corpus: .base, seed: 4_738, kind: .knownBreak, verdictClass: .valuesDiffer, reason: freshOrSharedInstantiatorOfOneFunctionReason),
 			ListedSeed(corpus: .seam, seed: 391, kind: .beyondComparator, verdictClass: .valuesNotCompared, reason: beyondComparatorReason),
 			ListedSeed(corpus: .seam, seed: 1_311, kind: .beyondComparator, verdictClass: .valuesNotCompared, reason: beyondComparatorReason),
-		],
+		] + loopMatrixOpenDefects,
 	]
+
+	/// The open defects the loop matrix found against 2.4.6, by class and what each graph shows. The fix that removes one
+	/// removes its seed here.
+	static let loopMatrixOpenDefects: [ListedSeed] = {
+		let defectsByReason: [[ListedSeed]] = [
+			openDefects(.currentRejects, reason: cannotGenerateYetReason, seeds: [
+				0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20, 22, 25, 32, 36, 37, 42, 45, 47, 49,
+				51, 53, 54, 55, 56, 57, 59, 60, 61, 62, 64, 65, 67, 69, 70, 71, 73, 81, 83, 84, 85, 86, 89, 90, 91, 94,
+				95, 98, 100, 103, 104, 105, 108, 110, 112, 113, 616, 618, 620, 633, 642, 649, 656, 660, 662, 666, 667,
+				668, 670, 671, 672, 673, 674, 675, 677, 678,
+			]),
+			openDefects(.currentRejects, reason: rejectsReadInSendableFunctionReason, seeds: [
+				15, 21, 44, 101, 669,
+			]),
+			openDefects(.currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
+				33, 40, 50, 58, 77, 107, 621, 648, 665,
+			]),
+			openDefects(.currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
+				63, 66, 68, 109, 136, 676,
+			]),
+			openDefects(.valuesDiffer, reason: createdAtAnotherTimeReason, seeds: [
+				76, 78, 79, 87, 88, 93, 97, 99, 106, 617,
+			]),
+			openDefects(.valuesDiffer, reason: onlyIfAvailableAnsweredOtherwiseReason, seeds: [
+				29,
+			]),
+			openDefects(.valuesDiffer, reason: overrideReachesOtherPlacesReason, seeds: [
+				35, 41,
+			]),
+			openDefects(.valuesDiffer, reason: readsAnotherDeclarationReason, seeds: [
+				80,
+			]),
+			openDefects(.valuesDiffer, reason: suppliedBuilderIsHandedOtherValuesReason, seeds: [
+				222, 300, 331, 457,
+			]),
+			openDefects(.valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
+				615, 664,
+			]),
+		]
+		return defectsByReason.flatMap(\.self).sorted { $0.seed < $1.seed }
+	}()
+
+	private static func openDefects(_ verdictClass: GraphFuzzerReleaseAcceptanceClass, reason: String, seeds: [UInt64]) -> [ListedSeed] {
+		seeds.map { ListedSeed(corpus: .loopMatrix, seed: $0, kind: .openDefect, verdictClass: verdictClass, reason: reason) }
+	}
+
+	/// The tool reports “SafeDI cannot yet generate code for” a root, seam or mock of the graph.
+	static let cannotGenerateYetReason = "this tree can’t generate the graph yet"
+	/// The tool reports a read inside a `@Sendable` function that 2.4.6 generated code for.
+	static let rejectsReadInSendableFunctionReason = "this tree rejects a read of a value that isn’t `Sendable` inside a `@Sendable` function, which 2.4.6 generated"
+	/// Seed 665 crashes the Swift 6.2 compiler, which locates no error.
+	static let generatedCodeDoesNotCompileReason = "the generated code does not compile"
+	static let generatedValueIsUnusedReason = "the generated code binds a value it never uses"
+	/// Each seed's values are equal, but some are created earlier or later than 2.4.6 creates them, lazy values above all.
+	static let createdAtAnotherTimeReason = "values equal, but created in another order than by 2.4.6"
+	static let onlyIfAvailableAnsweredOtherwiseReason = "a receive only if available gets nil where 2.4.6 passes a value"
+	/// Seed 35's mock ignores an instantiator passed to it at a place where 2.4.6's calls it, and seed 41's calls one where
+	/// 2.4.6's does not.
+	static let overrideReachesOtherPlacesReason = "an instantiator passed to a mock builds at other places than with 2.4.6"
+	static let readsAnotherDeclarationReason = "a type built in a loop is handed another declaration of the label than by 2.4.6"
+	/// The builder is a parameter of a public mock's `__safeDI_mock`, one for each place that needs the value.
+	static let suppliedBuilderIsHandedOtherValuesReason = "a builder supplied to a public mock is handed other values than by 2.4.6"
+	static let suppliedBuilderOfAnotherPlaceReason = "a public mock calls the builder supplied for another place than 2.4.6 calls"
 
 	/// #892: a mock passes `nil`, as production does, to a receive only if available of the other `LazilyInstantiated`
 	/// kind beside a required wrapper of the same instance, where 2.3.0's mock handed it a wrapper it made.
@@ -234,7 +301,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 
 	static let callersNearestDeclarationReason = "a 2.4.1 defect fixed: a seam call’s fill read the root’s declaration of a value the caller declares again"
 
-	@Test(arguments: GraphFuzzerReleaseAcceptanceCorpus.allCases)
+	@Test(arguments: GraphFuzzerReleaseAcceptanceCorpus.drawnCorpora)
 	func releaseAcceptanceFixture_drawsTheCorpusGraphWithoutShapesLastReleaseRejects_whenDrawnForComparison(corpus: GraphFuzzerReleaseAcceptanceCorpus) {
 		// Every release rejects the shapes `addingPlaceStoodForShapes` draws, and every release before the fix, 2.4.6 among
 		// them, rejects the ring `addingSeamRingShapes` draws, so a graph drawing either would be class A, compared by
@@ -302,6 +369,42 @@ struct SafeDIToolReleaseAcceptanceTests {
 		}
 	}
 
+	// MARK: Checks of the generator
+
+	/// An issue this tree's own checks of its generator record of a graph while a run generates it.
+	struct CheckIssue: Hashable {
+		/// The check, by what its issue's comment begins with.
+		enum Check: String, CaseIterable {
+			/// `TypeFactsModuleEdgesChecks`: a later world folds a declaration's row otherwise than the module holds it.
+			case moduleRow = "The module's row of "
+			/// `MockRootTreeChecks`: the fold clears a mock's `@Sendable` capture check, whose world finds a capture.
+			case sendableCaptureFold = "The fold clears the Sendable capture check of the mock of "
+		}
+
+		let seed: UInt64
+		let check: Check
+
+		init(seed: UInt64, check: Check) {
+			self.seed = seed
+			self.check = check
+		}
+
+		/// The issue `comment` describes, naming a type of the seed's graph first, `S<seed>_`.
+		init?(comment: String) {
+			guard let check = Check.allCases.first(where: { comment.hasPrefix($0.rawValue) }) else { return nil }
+			let typeName = comment.dropFirst(check.rawValue.count)
+			guard typeName.hasPrefix("S"), let seed = UInt64(typeName.dropFirst().prefix { $0.isASCII && $0.isNumber }) else { return nil }
+			self.init(seed: seed, check: check)
+		}
+	}
+
+	/// The issues of those checks on graphs of the loop matrix that this tree's generator has not yet been changed for.
+	/// None alters what a graph's verdict judges.
+	static let loopMatrixCheckIssues = Set(
+		[17, 22, 168, 300, 331, 399, 457, 664, 665, 674, 675].map { CheckIssue(seed: $0, check: .moduleRow) }
+			+ [11, 50, 82, 156, 311, 403, 429].map { CheckIssue(seed: $0, check: .sendableCaptureFold) },
+	)
+
 	// MARK: Classes
 
 	@Test
@@ -335,6 +438,13 @@ struct SafeDIToolReleaseAcceptanceTests {
 		let current = GraphFuzzerReleaseRun.compiledRun(exitCode: 1, stderr: "/scratch/Generated/S0_Root0+SafeDI.swift:9:4: error: cannot find 'tBuilder' in scope")
 		let classification = GraphFuzzerReleaseAcceptance.classify(older: .cleanRun(), current: current, probes: Self.noProbes)
 		#expect(classification == .decided(GraphFuzzerReleaseVerdict(verdictClass: .currentDoesNotCompile, details: "cannot find 'tBuilder' in scope")))
+	}
+
+	@Test
+	func classify_reportsCurrentDoesNotCompileWithTheExitCode_whenCompilerCrashesOnCurrentGeneratedCode() {
+		let current = GraphFuzzerReleaseRun.compiledRun(exitCode: 139, stderr: "Please submit a bug report (https://swift.org/contributing/#reporting-bugs) and include the crash backtrace.")
+		let classification = GraphFuzzerReleaseAcceptance.classify(older: .cleanRun(), current: current, probes: Self.noProbes)
+		#expect(classification == .decided(GraphFuzzerReleaseVerdict(verdictClass: .currentDoesNotCompile, details: "The compiler located no error and exited with 139, as when it crashes.")))
 	}
 
 	@Test
@@ -447,12 +557,12 @@ struct SafeDIToolReleaseAcceptanceTests {
 		#expect(verdicts.allSatisfy { $0.verdict.verdictClass == .valuesAgree }, "\(verdicts)")
 	}
 
-	@Test(arguments: [GraphFuzzerReleaseAcceptanceCorpus.seam, .publicMock])
+	@Test(arguments: [GraphFuzzerReleaseAcceptanceCorpus.seam, .publicMock, .loopMatrix])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func verdicts_reportNoBreak_whenCurrentTreeIsComparedWithItselfOverGraphsSplitAcrossModules(corpus: GraphFuzzerReleaseAcceptanceCorpus) async throws {
 		guard compileVerificationIsEnabled else { return }
 		let seeds = Self.splitSeeds[corpus] ?? []
-		#expect(seeds.allSatisfy { GraphFuzzerGenerator.releaseAcceptanceFixture(forSeed: $0, features: corpus.features).modules != nil })
+		#expect(try seeds.allSatisfy { try corpus.fixture(forSeed: $0).modules != nil })
 		let verdicts = try await GraphFuzzerReleaseAcceptance.verdicts(forSeeds: seeds, of: corpus, older: .currentTree)
 		#expect(verdicts.map(\.seed) == seeds)
 		#expect(verdicts.allSatisfy { $0.verdict.verdictClass == .valuesAgree }, "\(verdicts)")
@@ -503,7 +613,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 			Issue.record("\(classification)")
 			return
 		}
-		let graph = GraphFuzzerReleaseAcceptance.valueGraph(of: fixture, older: (.currentTree, older), current: (.currentTree, current), probes: probes)
+		let graph = try GraphFuzzerReleaseAcceptance.valueGraph(of: fixture, older: (.currentTree, older), current: (.currentTree, current), probes: probes)
 		var filesToDelete = [URL]()
 		defer {
 			for file in filesToDelete {
@@ -544,7 +654,20 @@ struct SafeDIToolReleaseAcceptanceTests {
 			return
 		}
 		let start = Date()
-		let verdicts = try await GraphFuzzerReleaseAcceptance.verdicts(forSeeds: Array(configuration.seeds), of: configuration.corpus, older: configuration.release)
+		// While a run generates, this tree's own checks of its generator record issues too. Those listed are known, and one
+		// listed that no check records fails the run as stale.
+		let listedCheckIssues = Set(configuration.corpus == .loopMatrix ? Self.loopMatrixCheckIssues.filter { configuration.seeds.contains($0.seed) } : [])
+		let recordedCheckIssues = RecordedCheckIssues(listed: listedCheckIssues)
+		var verdicts = [(seed: UInt64, verdict: GraphFuzzerReleaseVerdict)]()
+		try await withKnownIssue("The checks of the generator fail on listed graphs of the loop matrix", isIntermittent: true) {
+			verdicts = try await GraphFuzzerReleaseAcceptance.verdicts(forSeeds: Array(configuration.seeds), of: configuration.corpus, older: configuration.release)
+		} matching: { issue in
+			issue.comments.contains { recordedCheckIssues.record($0.rawValue) }
+		}
+		for staleCheckIssue in listedCheckIssues.subtracting(recordedCheckIssues.recorded).sorted(by: { ($0.seed, $0.check.rawValue) < ($1.seed, $1.check.rawValue) }) {
+			report.append("stale \(staleCheckIssue.seed) \(staleCheckIssue.check.rawValue)")
+			Issue.record(Comment(rawValue: "No check records “\(staleCheckIssue.check.rawValue)” of seed \(staleCheckIssue.seed), which is listed. Remove it from the list."))
+		}
 		let listedSeeds = (Self.listedSeedsByRelease[configuration.release.name] ?? []).filter { $0.corpus == configuration.corpus }
 		let listedSeedBySeed = Dictionary(grouping: listedSeeds, by: \.seed).compactMapValues(\.first)
 		var classCounts = [GraphFuzzerReleaseAcceptanceClass: Int]()
@@ -618,7 +741,31 @@ struct SafeDIToolReleaseAcceptanceTests {
 	private static let splitSeeds: [GraphFuzzerReleaseAcceptanceCorpus: [UInt64]] = [
 		.seam: [18, 24],
 		.publicMock: [0, 2],
+		.loopMatrix: [187, 452],
 	]
+
+	/// The listed issues of the generator's own checks that a run records.
+	private final class RecordedCheckIssues: Sendable {
+		init(listed: Set<CheckIssue>) {
+			self.listed = listed
+		}
+
+		var recorded: Set<CheckIssue> {
+			lock.withLock { unsafeRecorded }
+		}
+
+		/// Records the issue `comment` describes, and returns whether it is listed.
+		func record(_ comment: String) -> Bool {
+			guard let issue = CheckIssue(comment: comment), listed.contains(issue) else { return false }
+			lock.withLock { _ = unsafeRecorded.insert(issue) }
+			return true
+		}
+
+		private let listed: Set<CheckIssue>
+		// An `NSLock` rather than a `Mutex`, which needs macOS 15: this target compiles for the package’s `platforms`.
+		private let lock = NSLock()
+		nonisolated(unsafe) private var unsafeRecorded = Set<CheckIssue>()
+	}
 
 	private static func noProbes(_: [String: String]) -> [DifferentialValueProbe] {
 		[]
@@ -645,9 +792,9 @@ struct ReleaseAcceptanceLongRunConfiguration {
 	/// (the older release's built `SafeDITool`), `SAFEDI_RELEASE_ACCEPTANCE_MACROS_TOOL` (its `SafeDIMacros-tool`),
 	/// `SAFEDI_RELEASE_ACCEPTANCE_RUNTIME_SOURCES` (its `Sources/SafeDI`) and `SAFEDI_RELEASE_ACCEPTANCE_REPORT` must
 	/// each be set and exist (the report's directory, for the report); `SAFEDI_RELEASE_ACCEPTANCE_CORPUS`, when set, names
-	/// the corpus (`base`, `base-large`, `seam` or `public-mock`; `base` when unset); `SAFEDI_RELEASE_ACCEPTANCE_SHARD`,
+	/// the corpus (`base`, `base-large`, `seam`, `public-mock` or `loop-matrix`; `base` when unset); `SAFEDI_RELEASE_ACCEPTANCE_SHARD`,
 	/// when set to `<index>/<count>`, runs only that shard of the corpus's seeds; `SAFEDI_RELEASE_ACCEPTANCE_STARTING_SEED`,
-	/// when set, starts the corpus's seeds there rather than at 0, so that a release cut judges seeds no run judged
+	/// when set, starts a drawn corpus's seeds there rather than at 0, so that a release cut judges seeds no run judged
 	/// before, where a pull request judges the corpus's own.
 	static var current: Result<ReleaseAcceptanceLongRunConfiguration, Problem> {
 		let environment = ProcessInfo.processInfo.environment
@@ -685,7 +832,8 @@ struct ReleaseAcceptanceLongRunConfiguration {
 		}
 		let corpusSeedCount = seedCount(of: corpus)
 		var startingSeed = UInt64(0)
-		if let startingSeedDescription = environment["SAFEDI_RELEASE_ACCEPTANCE_STARTING_SEED"], !startingSeedDescription.isEmpty {
+		// The loop matrix lists its graphs, so a release cut judges the same ones a pull request does.
+		if let startingSeedDescription = environment["SAFEDI_RELEASE_ACCEPTANCE_STARTING_SEED"], !startingSeedDescription.isEmpty, GraphFuzzerReleaseAcceptanceCorpus.drawnCorpora.contains(corpus) {
 			if let namedStartingSeed = UInt64(startingSeedDescription), namedStartingSeed <= UInt64.max - UInt64(corpusSeedCount) {
 				startingSeed = namedStartingSeed
 			} else {
@@ -716,7 +864,7 @@ struct ReleaseAcceptanceLongRunConfiguration {
 		))
 	}
 
-	/// The number of seeds of `corpus`, as the graph fuzzer's long run judges it.
+	/// The number of seeds of `corpus`, as the graph fuzzer's long run judges it, or of graphs the loop matrix lists.
 	static func seedCount(of corpus: GraphFuzzerReleaseAcceptanceCorpus) -> Int {
 		switch corpus {
 		case .base, .baseLarge:
@@ -725,6 +873,8 @@ struct ReleaseAcceptanceLongRunConfiguration {
 			SafeDIToolGraphFuzzerTests.seamCorpusSeedCount
 		case .publicMock:
 			SafeDIToolGraphFuzzerTests.publicMockCorpusSeedCount
+		case .loopMatrix:
+			GraphFuzzerLoopMatrix.graphs.count
 		}
 	}
 }
