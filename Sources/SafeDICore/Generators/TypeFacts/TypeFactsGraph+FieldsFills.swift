@@ -109,7 +109,7 @@ extension TypeFactsGraph {
 				fieldStart = fillFieldRunStarts[key] ?? {
 					let start = Int32(fillFields.count)
 					for field in runs.internedRuns[placement.run] {
-						fillFields.append(TypeFactsFillField(label: ids.id(of: field.label), property: ids.id(of: field.property), declaringType: ids.id(of: field.declaringType)))
+						fillFields.append(TypeFactsFillField(label: ids.id(of: field.label), property: ids.id(of: field.property), declaringType: ids.id(of: field.declaringType), isMemo: false))
 					}
 					fillFieldRunStarts[key] = start
 					firstFieldPositionByLabelByRunStart[start] = runs.firstPositionByLabelByRun[placement.run]
@@ -121,7 +121,7 @@ extension TypeFactsGraph {
 				for field in hole.fields where !field.isDeferredParameter || bindsDeferredFields || handedMemoByLabel[field.property.label] != nil {
 					let bound = handedMemoByLabel[field.property.label].map { field.handedAsMemo($0) } ?? field
 					let property = bound.isDeferredParameter ? bound.bindingItsMemo.memoProperty : bound.property
-					fillFields.append(TypeFactsFillField(label: ids.id(ofLabel: field.property.label), property: ids.id(of: property), declaringType: ids.id(ofType: field.declaringType)))
+					fillFields.append(TypeFactsFillField(label: ids.id(ofLabel: field.property.label), property: ids.id(of: property), declaringType: ids.id(ofType: field.declaringType), isMemo: bound.isDeferredParameter))
 				}
 				fieldCount = Int32(fillFields.count) - fieldStart
 			}
