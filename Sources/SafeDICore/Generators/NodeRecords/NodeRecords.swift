@@ -4934,7 +4934,9 @@ extension NodeRecords {
 					variant: variant,
 					in: world,
 					answers: onlyIfAvailableAnswers,
-					cycleParameterLabels: Set(cycleParameters.map(\.label)).union(labelsReadFromParameters),
+					cycleParameterLabels: Set(cycleParameters.lazy.filter { parameter in
+						world.isMockWorld || world.scope(of: declaration).instantiable.dependencies.contains { $0.property.label == parameter.label && ScopeGenerator.provides(parameter, aFormReadBy: $0.property) }
+					}.map(\.label)).union(labelsReadFromParameters),
 					lazilyInstantiatedInstanceProperties: instanceProperties,
 					typesDeclaredEscaping: escaping,
 					children: children,
