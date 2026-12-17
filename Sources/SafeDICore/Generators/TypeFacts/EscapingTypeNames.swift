@@ -26,12 +26,17 @@
 /// forwarded it, or instantiates it, down to each type that receives it, a loop's functions included. It holds upward and
 /// downward alike, since a type that receives the value only if available takes `Handler?`, which says nothing.
 ///
-/// The fact follows a value, never a spelling: `Handler` can be another module's struct in a type the value never reaches.
-/// One type's function spells each name one way, as the type's own source does.
+/// The fact follows a value, never a spelling alone: `Handler` can be another module's struct in a type the value never
+/// reaches. Within one type a name stands for one type, as it does in the type's own source, so the function of a type that
+/// spells it `@escaping` for one value spells it so for each, and so does every function that hands it one of them.
+///
+/// The object lives as long as the declarations it was made from, shared by every table of them, and holds one name for each
+/// type and each such name the type takes or hands on. What finds them is let go once they are found.
 struct EscapingTypeNames: Sendable {
-	/// Finds the names once for the module `instantiables` declares, in whatever order they arrive: every step inserts into
-	/// a set. Where no initializer declares a name `@escaping`, nothing is walked. Otherwise the work grows with the values
-	/// of such types each type receives or hands on, times the types that instantiate it: what the generated calls pass.
+	/// Finds the names once for the module `instantiables` declares, in whatever order they arrive: the order decides only
+	/// the positions values are met at, and the names found are sets. Where no initializer declares a name `@escaping`,
+	/// nothing is walked. Otherwise the work grows with the values of such types each type receives or hands on, times the
+	/// types that instantiate it: what the generated calls pass.
 	init(declaredBy instantiables: [TypeDescription: Instantiable]) {
 		var names = [TypeDescription: Set<TypeDescription>]()
 		var declaredNames = Set<TypeDescription>()
@@ -46,38 +51,37 @@ struct EscapingTypeNames: Sendable {
 			return
 		}
 		var declaredProperties = [DeclaredLabel: Set<Property>]()
-		var aliases = [DeclaredLabel: Set<Property>]()
+		var aliases = [DeclaredLabel: Set<Alias>]()
 		var instantiatingTypes = [TypeDescription: Set<TypeDescription>]()
 		var values = HandedValues()
-		func declare(_ property: Property, labeled declaredLabel: DeclaredLabel, isDeclaredEscaping: Bool) {
-			declaredProperties[declaredLabel, default: []].insert(property)
-			if isDeclaredEscaping {
-				values.declareEscaping(property, of: declaredLabel.type)
-			}
-		}
 		for instantiable in instantiables.values {
 			let type = instantiable.concreteInstantiable
-			let propertiesDeclaredEscaping = instantiable.propertiesDeclaredEscapingByName
 			for dependency in instantiable.dependencies {
-				let isDeclaredEscaping = propertiesDeclaredEscaping.contains(dependency.property)
 				let declaredLabel = DeclaredLabel(type: type, label: dependency.property.label)
 				switch dependency.source {
 				case .instantiated:
-					declare(dependency.property, labeled: declaredLabel, isDeclaredEscaping: isDeclaredEscaping)
+					declaredProperties[declaredLabel, default: []].insert(dependency.property)
 					if let instantiated = instantiables[dependency.asInstantiatedType] {
 						instantiatingTypes[instantiated.concreteInstantiable, default: []].insert(type)
 					}
+					// A mock builds the fake that fulfills the property's type where one does, whatever type the property names
+					// (`DependencyTreeGenerator.mockScope(instantiating:as:in:)`).
+					if let fake = instantiables[dependency.property.typeDescription.asInstantiatedType], fake.mockOnly {
+						instantiatingTypes[fake.concreteInstantiable, default: []].insert(type)
+					}
 				case .forwarded:
-					declare(dependency.property, labeled: declaredLabel, isDeclaredEscaping: isDeclaredEscaping)
+					declaredProperties[declaredLabel, default: []].insert(dependency.property)
 				case .received:
-					values.receive(dependency.property.asUnwrappedProperty, in: type, isDeclaredEscaping: isDeclaredEscaping, ifNamedIn: declaredNames)
-				case .aliased(_, erasedToConcreteExistential: true, _):
-					// The alias hands the value to an initializer, which may take any type, and declares what that makes.
-					declare(dependency.property, labeled: declaredLabel, isDeclaredEscaping: isDeclaredEscaping)
+					values.receive(dependency.property.asUnwrappedProperty, in: type, ifNamedIn: declaredNames)
+				case let .aliased(fulfillingProperty, erasedToConcreteExistential: true, _):
+					// The alias hands the value it receives to an initializer, which may take any type, and declares what that
+					// makes.
+					declaredProperties[declaredLabel, default: []].insert(dependency.property)
+					values.receive(fulfillingProperty.asUnwrappedProperty, in: type, ifNamedIn: declaredNames)
 				case let .aliased(fulfillingProperty, erasedToConcreteExistential: false, _):
 					let fulfilling = fulfillingProperty.asUnwrappedProperty
-					aliases[declaredLabel, default: []].insert(fulfilling)
-					values.receive(fulfilling, in: type, isDeclaredEscaping: isDeclaredEscaping, ifNamedIn: declaredNames)
+					aliases[declaredLabel, default: []].insert(Alias(declared: dependency.property.asUnwrappedProperty, fulfilling: fulfilling))
+					values.receive(fulfilling, in: type, ifNamedIn: declaredNames)
 				}
 			}
 		}
@@ -90,17 +94,20 @@ struct EscapingTypeNames: Sendable {
 					// The type declares the label, so it hands its own value, where that is the one received.
 					guard declared.contains(property) else { continue }
 					values.hand(value, from: HandedValue(type: instantiatingType, property: property), isReceivedThere: false)
-				} else if let fulfillingProperties = aliases[declaredLabel] {
-					for fulfillingProperty in fulfillingProperties {
-						values.hand(value, from: HandedValue(type: instantiatingType, property: fulfillingProperty), isReceivedThere: true)
+				} else if let aliases = aliases[declaredLabel] {
+					// The type hands the value under the alias's name, where that is the one received: an alias of a
+					// `LazilyInstantiated` hands another value, and its instance is one the wrapper makes.
+					for alias in aliases where alias.declared == property {
+						let declaredValue = values.hand(value, from: HandedValue(type: instantiatingType, property: property), isReceivedThere: false)
+						values.hand(declaredValue, from: HandedValue(type: instantiatingType, property: alias.fulfilling), isReceivedThere: true)
 					}
 				} else {
 					values.hand(value, from: HandedValue(type: instantiatingType, property: property), isReceivedThere: true)
 				}
 			}
 		}
-		for value in values.knownEscaping() {
-			names[value.type, default: []].insert(value.property.typeDescription)
+		for spelling in values.spellingsDeclaredEscaping(where: { names[$0.type, default: []].contains($0.name) }) {
+			names[spelling.type, default: []].insert(spelling.name)
 		}
 		namesByConcreteType = names
 	}
@@ -119,11 +126,23 @@ struct EscapingTypeNames: Sendable {
 		let label: String
 	}
 
+	/// What one type declares for an alias, and what fulfills it there, each without the `?` of a receive only if available.
+	private struct Alias: Hashable {
+		let declared: Property
+		let fulfilling: Property
+	}
+
 	/// One value as one type receives it, hands it on or is forwarded it: its label and type there, without the `?` of a
 	/// receive only if available.
 	private struct HandedValue: Hashable {
 		let type: TypeDescription
 		let property: Property
+	}
+
+	/// A name of a value's type, as the function that builds `type` spells it.
+	private struct Spelling: Hashable {
+		let type: TypeDescription
+		let name: TypeDescription
 	}
 
 	/// The values met so far, each by its position in `handed`, and which of them are one value handed from one type to
@@ -133,24 +152,19 @@ struct EscapingTypeNames: Sendable {
 		private(set) var handed = [HandedValue]()
 
 		/// Meets `property`, which `type` receives, where its type is one of `names`.
-		mutating func receive(_ property: Property, in type: TypeDescription, isDeclaredEscaping: Bool, ifNamedIn names: Set<TypeDescription>) {
+		mutating func receive(_ property: Property, in type: TypeDescription, ifNamedIn names: Set<TypeDescription>) {
 			guard names.contains(property.typeDescription) else { return }
-			let value = meet(HandedValue(type: type, property: property), isReceived: true)
-			if isDeclaredEscaping {
-				declaredEscaping.append(value)
-			}
+			_ = meet(HandedValue(type: type, property: property), isReceived: true)
 		}
 
-		/// Records that `type`, which declares `property` itself, takes it `@escaping`.
-		mutating func declareEscaping(_ property: Property, of type: TypeDescription) {
-			declaredEscaping.append(meet(HandedValue(type: type, property: property), isReceived: false))
-		}
-
-		/// Records that `value` is handed on from `source`, whose type receives it from another where `isReceivedThere`.
-		mutating func hand(_ value: Int, from source: HandedValue, isReceivedThere: Bool) {
+		/// Records that `value` is handed on from `source`, whose type receives it from another where `isReceivedThere`, and
+		/// returns the position of `source`.
+		@discardableResult
+		mutating func hand(_ value: Int, from source: HandedValue, isReceivedThere: Bool) -> Int {
 			let source = meet(source, isReceived: isReceivedThere)
 			sameValues[value].append(source)
 			sameValues[source].append(value)
+			return source
 		}
 
 		/// A received value whose sources nothing has asked for yet, or `nil` once every one was given.
@@ -158,16 +172,19 @@ struct EscapingTypeNames: Sendable {
 			pending.popLast()
 		}
 
-		/// Every value some type it is handed to, or that is forwarded or makes it, takes `@escaping`.
-		func knownEscaping() -> [HandedValue] {
-			var pending = declaredEscaping
-			var isKnown = [Bool](repeating: false, count: handed.count)
-			var known = [HandedValue]()
-			while let value = pending.popLast() {
-				guard !isKnown[value] else { continue }
-				isKnown[value] = true
-				known.append(handed[value])
-				pending.append(contentsOf: sameValues[value])
+		/// Every spelling of a value's type that its function declares `@escaping`: where `isDeclared`, and where the function
+		/// hands a value to, or is handed one by, a function that does.
+		func spellingsDeclaredEscaping(where isDeclared: (Spelling) -> Bool) -> [Spelling] {
+			var pending = spellings.indices.filter { isDeclared(spellings[$0]) }
+			var isKnown = [Bool](repeating: false, count: spellings.count)
+			var known = [Spelling]()
+			while let spelling = pending.popLast() {
+				guard !isKnown[spelling] else { continue }
+				isKnown[spelling] = true
+				known.append(spellings[spelling])
+				for value in valuesBySpelling[spelling] {
+					pending.append(contentsOf: sameValues[value].lazy.map { spellingByValue[$0] })
+				}
 			}
 			return known
 		}
@@ -179,6 +196,15 @@ struct EscapingTypeNames: Sendable {
 				handed.append(value)
 				sameValues.append([])
 				isAskedForSources.append(false)
+				let spelling = Spelling(type: value.type, name: value.property.typeDescription)
+				let spellingPosition = spellingPositions[spelling, default: spellings.count]
+				if spellingPosition == spellings.count {
+					spellingPositions[spelling] = spellingPosition
+					spellings.append(spelling)
+					valuesBySpelling.append([])
+				}
+				spellingByValue.append(spellingPosition)
+				valuesBySpelling[spellingPosition].append(position)
 			}
 			if isReceived, !isAskedForSources[position] {
 				isAskedForSources[position] = true
@@ -187,20 +213,16 @@ struct EscapingTypeNames: Sendable {
 			return position
 		}
 
+		/// Whether the types that hand each value on are asked for. It is kept apart from `positions`, since a type met first as
+		/// the declarer of a value can be met again as a receiver of it, which must still ask.
 		private var isAskedForSources = [Bool]()
 		private var positions = [HandedValue: Int]()
-		private var declaredEscaping = [Int]()
 		private var pending = [Int]()
 		private var sameValues = [[Int]]()
-	}
-}
-
-extension Instantiable {
-	/// The properties whose type the initializer or the mock of this declaration takes `@escaping` by name
-	/// (`TypeDescription.nameDeclaredEscaping`), each with that name as its type.
-	fileprivate var propertiesDeclaredEscapingByName: Set<Property> {
-		Set(((initializer?.arguments ?? []) + (mockInitializer?.arguments ?? [])).compactMap { argument in
-			argument.typeDescription.nameDeclaredEscaping.map { Property(label: argument.innerLabel, typeDescription: $0) }
-		})
+		/// The spellings met, each by its position, the values of each, and the spelling of each value.
+		private var spellings = [Spelling]()
+		private var spellingPositions = [Spelling: Int]()
+		private var valuesBySpelling = [[Int]]()
+		private var spellingByValue = [Int]()
 	}
 }
