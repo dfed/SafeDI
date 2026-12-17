@@ -2209,6 +2209,9 @@ struct TypeFactsGraph: Sendable {
 			guard set != 0, read.channel != .mock, let declaration = reboundByLabelBySet[Int(set) - 1][read.label], !declaration.isMembersOwnLabel || declaration.node != edgeTargets[edge] else {
 				return nil
 			}
+			if read.form >= 0, !propertyFacts.provides(declaration.property, aFormReadBy: read.form) {
+				return VariantBinding(answer: -1, declaration: edgeTargets[edge])
+			}
 			let keyText = "\(read.channel.name) \(declaration.forms)"
 			return VariantBinding(answer: answer(text: "\(keyText) made again as node \(declaration.node)", beingBuilt: false, madeAgain: true, keyText: keyText, kind: declaration.kind, property: declaration.property), declaration: edgeTargets[edge])
 		}
@@ -2346,13 +2349,18 @@ struct TypeFactsGraph: Sendable {
 			let read = readTable[Int(readID)]
 			guard read.channel != .mock, let declaration = rootDeclarationByLabel[read.label] else { return nil }
 			let kind = declaration.property.propertyType
+			if read.form >= 0, !propertyFacts.provides(declaration.id, aFormReadBy: read.form) {
+				return VariantBinding(answer: -1, declaration: 0)
+			}
 			let declarationForms = declaration.forms
 			var inReadForm = false
 			if kind.isLazilyInstantiated, read.channel == .optional || read.channel == .optionalValue {
-				inReadForm = true
-				forms.rows.forEachColumn(inRow: 0) { form, _ in
-					if forms.table[Int(form)].label == read.label, forms.table[Int(form)].kind != OnlyIfAvailableForm.position(of: kind) {
-						inReadForm = false
+				inReadForm = read.form < 0 || fillFieldPropertyTable[Int(read.form)].propertyType == kind
+				if read.form < 0 {
+					forms.rows.forEachColumn(inRow: 0) { form, _ in
+						if forms.table[Int(form)].label == read.label, forms.table[Int(form)].kind != OnlyIfAvailableForm.position(of: kind) {
+							inReadForm = false
+						}
 					}
 				}
 			}

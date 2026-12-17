@@ -733,7 +733,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 		}
 		// The parameter carries the forms some call answers with a value. The function writes `nil` for any other form its tree
 		// receives: one every call answers `nil`, or one only a reader beneath another declaration of the label receives.
-		let readsForms = readTable[Int(read)].form >= 0
+		let readsForms = !forMockGeneration
 		let formsAnswered = formsAnsweredByLabel[label] ?? []
 		var forms = Set<Property>()
 		for received in receives.received.columns(inRow: Int(declaration)) where propertyFacts.labels[Int(received)] == label {
