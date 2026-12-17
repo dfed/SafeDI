@@ -2231,7 +2231,7 @@ struct TypeFactsGraph: Sendable {
 			guard set != 0, read.channel != .mock, let declaration = reboundByLabelBySet[Int(set) - 1][read.label], !declaration.isMembersOwnLabel || declaration.node != edgeTargets[edge] else {
 				return nil
 			}
-			if read.form >= 0, !propertyFacts.provides(declaration.property, aFormReadBy: read.form) {
+			guard read.form < 0 || propertyFacts.provides(declaration.property, aFormReadBy: read.form) else {
 				return VariantBinding(answer: -1, declaration: edgeTargets[edge])
 			}
 			let keyText = "\(read.channel.name) \(declaration.forms)"
