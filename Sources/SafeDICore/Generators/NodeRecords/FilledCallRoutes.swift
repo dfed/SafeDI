@@ -23,7 +23,7 @@
 /// functions may be declared, and whether a plain function it names of a call above it is in its reach on every route.
 ///
 /// Made once for a world, the first time a filled call asks, and handed down with each call, so a call deep in a loop
-/// searches nothing. Keyed by variant and by fill key, which names the place a fill fills (`ScopeGenerator.fillKey(of:)`),
+/// searches nothing above it. Keyed by variant and by fill key, which names the place a fill fills (`ScopeGenerator.fillKey(of:)`),
 /// never by the name of a function: two calls can declare functions of one name.
 struct FilledCallRoutes: Sendable {
 	/// - Parameter callerSources: What knows the caller of each variant on the route its records are made along
@@ -39,10 +39,10 @@ struct FilledCallRoutes: Sendable {
 		var stepsFromVariant = [[Step]](repeating: [], count: world.variantCount)
 		var routesToVariant = [Routes?](repeating: nil, count: world.variantCount)
 		routesToVariant[Int(world.rootVariant)] = Routes()
-		var work = 0
+		var keysAbove = KeysAbove()
 		for variant in 0..<VariantID(world.variantCount) {
 			let callees = world.calls(of: variant)
-			work += callees.count
+			keysAbove.work += callees.count
 			stepsFromVariant[Int(variant)] = callees.enumerated().compactMap { edge, callee in
 				Self.step(from: variant, to: callee, edge: edge, fillKeysDeclaredByCall: fillKeysDeclaredByCall, in: world)
 			}
@@ -56,12 +56,11 @@ struct FilledCallRoutes: Sendable {
 			for caller in callersFirst {
 				guard let routes = routesToVariant[Int(caller)] else { continue }
 				for step in stepsFromVariant[Int(caller)] {
-					let calleeRoutes = routes.followed(by: step, intoSendableFunction: isInSendableFunctionOfItsOwn[Int(step.callee)])
-					work += 1
+					let calleeRoutes = routes.followed(by: step, intoSendableFunction: isInSendableFunctionOfItsOwn[Int(step.callee)], keysAbove: &keysAbove)
+					keysAbove.work += 1
 					if let known = routesToVariant[Int(step.callee)] {
-						let joined = known.joined(with: calleeRoutes)
+						let joined = known.joined(with: calleeRoutes, keysAbove: &keysAbove)
 						guard joined != known else { continue }
-						work += joined.keyCount
 						routesToVariant[Int(step.callee)] = joined
 					} else {
 						routesToVariant[Int(step.callee)] = calleeRoutes
@@ -72,7 +71,8 @@ struct FilledCallRoutes: Sendable {
 		}
 		self.fillKeysDeclaredByCall = fillKeysDeclaredByCall
 		self.routesToVariant = routesToVariant
-		GenerationWork.record(work, by: .findingRoutesOfFilledCalls)
+		keysAboveIndex = KeysAboveIndex(keysAbove)
+		GenerationWork.record(keysAbove.work, by: .findingRoutesOfFilledCalls)
 	}
 
 	/// The keys of the fills each filled call declares, by the call's variant: those no call above it on the route its
@@ -81,7 +81,9 @@ struct FilledCallRoutes: Sendable {
 
 	/// Whether every route to `variant` that passes a `@Sendable` function passes a call that declares the fills of `keys`.
 	func passCallDeclaring(_ keys: Set<String>, beforeSendableFunctionReaches variant: VariantID) -> Bool {
-		routesToVariant[Int(variant)]?.keysAboveOnEveryRouteThroughSendableFunction.map(keys.isSubset) ?? true
+		routesToVariant[Int(variant)]?.keysAboveOnEveryRouteThroughSendableFunction.map { keysAbove in
+			keys.allSatisfy { keysAboveIndex.holds($0, at: keysAbove) }
+		} ?? true
 	}
 
 	/// Whether some route to `variant` passes a `@Sendable` function inside a fill of a call above it, the variant's own
@@ -107,27 +109,22 @@ struct FilledCallRoutes: Sendable {
 	/// What the routes to one variant pass, taken together.
 	private struct Routes: Equatable {
 		/// The keys a call declares on every route that passes no `@Sendable` function; `nil` where every route passes one.
-		var keysAboveOnEveryPlainRoute: Set<String>? = []
+		var keysAboveOnEveryPlainRoute: KeysAbove.Position? = KeysAbove.none
 		/// The keys a call declares on every route that passes a `@Sendable` function; `nil` where none does.
-		var keysAboveOnEveryRouteThroughSendableFunction: Set<String>?
+		var keysAboveOnEveryRouteThroughSendableFunction: KeysAbove.Position?
 		var passFill = false
 		var passSendableFunctionInFill = false
 
-		/// How many keys the sets hold.
-		var keyCount: Int {
-			(keysAboveOnEveryPlainRoute?.count ?? 0) + (keysAboveOnEveryRouteThroughSendableFunction?.count ?? 0)
-		}
-
 		/// The routes to the callee of `step` that come through these.
-		func followed(by step: Step, intoSendableFunction isInSendableFunctionOfItsOwn: Bool) -> Routes {
+		func followed(by step: Step, intoSendableFunction isInSendableFunctionOfItsOwn: Bool, keysAbove: inout KeysAbove) -> Routes {
 			var routes = self
 			if !step.keysDeclaredAroundCallee.isEmpty {
-				routes.keysAboveOnEveryPlainRoute?.formUnion(step.keysDeclaredAroundCallee)
-				routes.keysAboveOnEveryRouteThroughSendableFunction?.formUnion(step.keysDeclaredAroundCallee)
+				routes.keysAboveOnEveryPlainRoute = keysAboveOnEveryPlainRoute.map { keysAbove.position(of: step.keysDeclaredAroundCallee, beneath: $0) }
+				routes.keysAboveOnEveryRouteThroughSendableFunction = keysAboveOnEveryRouteThroughSendableFunction.map { keysAbove.position(of: step.keysDeclaredAroundCallee, beneath: $0) }
 				routes.passFill = true
 			}
 			if isInSendableFunctionOfItsOwn || step.isSendableFill {
-				routes.keysAboveOnEveryRouteThroughSendableFunction = Self.common(routes.keysAboveOnEveryRouteThroughSendableFunction, routes.keysAboveOnEveryPlainRoute)
+				routes.keysAboveOnEveryRouteThroughSendableFunction = keysAbove.common(routes.keysAboveOnEveryRouteThroughSendableFunction, routes.keysAboveOnEveryPlainRoute)
 				routes.keysAboveOnEveryPlainRoute = nil
 				routes.passSendableFunctionInFill = passSendableFunctionInFill || passFill || isInSendableFunctionOfItsOwn && routes.passFill
 			}
@@ -135,24 +132,131 @@ struct FilledCallRoutes: Sendable {
 		}
 
 		/// These routes and `others`, which reach the same variant.
-		func joined(with others: Routes) -> Routes {
+		func joined(with others: Routes, keysAbove: inout KeysAbove) -> Routes {
 			Routes(
-				keysAboveOnEveryPlainRoute: Self.common(keysAboveOnEveryPlainRoute, others.keysAboveOnEveryPlainRoute),
-				keysAboveOnEveryRouteThroughSendableFunction: Self.common(keysAboveOnEveryRouteThroughSendableFunction, others.keysAboveOnEveryRouteThroughSendableFunction),
+				keysAboveOnEveryPlainRoute: keysAbove.common(keysAboveOnEveryPlainRoute, others.keysAboveOnEveryPlainRoute),
+				keysAboveOnEveryRouteThroughSendableFunction: keysAbove.common(keysAboveOnEveryRouteThroughSendableFunction, others.keysAboveOnEveryRouteThroughSendableFunction),
 				passFill: passFill || others.passFill,
 				passSendableFunctionInFill: passSendableFunctionInFill || others.passSendableFunctionInFill,
 			)
 		}
+	}
 
-		/// The keys in both, where `nil` stands for no route and so leaves out none.
-		private static func common(_ keys: Set<String>?, _ others: Set<String>?) -> Set<String>? {
-			if let keys, let others {
-				keys.intersection(others)
+	/// The sets of keys that calls declare above some place, each written as the set above its innermost call and the keys
+	/// that call adds, so that a call hands its set down without a copy of it.
+	private struct KeysAbove {
+		/// The index of a set in `entries`.
+		typealias Position = Int
+
+		struct Entry: Hashable {
+			/// The set this one adds `keys` to, made before it; its own position for the empty set.
+			let outer: Position
+			let keys: Set<String>
+		}
+
+		/// The position of the empty set.
+		static let none: Position = 0
+
+		private(set) var entries = [Entry(outer: Self.none, keys: [])]
+
+		/// How many calls, sets and keys were looked at.
+		var work = 0
+
+		/// The set at `outer` with `keys` added.
+		mutating func position(of keys: Set<String>, beneath outer: Position) -> Position {
+			work += keys.count
+			let entry = Entry(outer: outer, keys: keys)
+			if let position = positionByEntry[entry] {
+				return position
 			} else {
-				keys ?? others
+				entries.append(entry)
+				positionByEntry[entry] = entries.count - 1
+				return entries.count - 1
 			}
 		}
+
+		/// The keys in both sets, where `nil` stands for no route and so leaves out none: `position` itself where `other` holds
+		/// all of its keys. Looks only at what each adds to the innermost set both are made from.
+		mutating func common(_ position: Position?, _ other: Position?) -> Position? {
+			guard let position, let other else {
+				return position ?? other
+			}
+			var (outer, otherOuter) = (position, other)
+			var (keys, otherKeys) = (Set<String>(), Set<String>())
+			// A set is made after the one it adds to, so the later of two is never above the other.
+			while outer != otherOuter, position != Self.none {
+				if outer > otherOuter {
+					keys.formUnion(entries[outer].keys)
+					work += 1 + entries[outer].keys.count
+					outer = entries[outer].outer
+				} else {
+					otherKeys.formUnion(entries[otherOuter].keys)
+					work += 1 + entries[otherOuter].keys.count
+					otherOuter = entries[otherOuter].outer
+				}
+			}
+			let commonKeys = keys.intersection(otherKeys)
+			return if commonKeys.count == keys.count {
+				position
+			} else if commonKeys.isEmpty {
+				outer
+			} else {
+				self.position(of: commonKeys, beneath: outer)
+			}
+		}
+
+		private var positionByEntry = [Entry: Position]()
 	}
+
+	/// Tells whether a set of `KeysAbove` holds a key without climbing the sets it is made from.
+	private struct KeysAboveIndex {
+		init(_ keysAbove: KeysAbove) {
+			// Numbers the sets so that each is followed by all those made from it. A set is made after its outer one, so one pass
+			// back counts those and one pass on hands the numbers out; the empty set, the first, is its own outer one.
+			var sizes = [Int](repeating: 1, count: keysAbove.entries.count)
+			for (position, entry) in keysAbove.entries.enumerated().dropFirst().reversed() {
+				sizes[entry.outer] += sizes[position]
+			}
+			var numbers = [Int](repeating: 0, count: keysAbove.entries.count)
+			var nextNumbers = [Int](repeating: 1, count: keysAbove.entries.count)
+			for (position, entry) in keysAbove.entries.enumerated().dropFirst() {
+				numbers[position] = nextNumbers[entry.outer]
+				nextNumbers[entry.outer] += sizes[position]
+				nextNumbers[position] = numbers[position] + 1
+			}
+			var numbersByKey = [String: [Range<Int>]]()
+			for position in keysAbove.entries.indices.sorted(by: { numbers[$0] < numbers[$1] }) {
+				let numbersBeneath = numbers[position]..<(numbers[position] + sizes[position])
+				for key in keysAbove.entries[position].keys where numbersByKey[key]?.last?.contains(numbersBeneath.lowerBound) != true {
+					numbersByKey[key, default: []].append(numbersBeneath)
+				}
+			}
+			self.numbers = numbers
+			self.numbersByKey = numbersByKey
+		}
+
+		func holds(_ key: String, at position: KeysAbove.Position) -> Bool {
+			let ranges = numbersByKey[key] ?? []
+			let number = numbers[position]
+			// The first range that ends past the number, by halves: the ranges are in order and share no number.
+			var (start, end) = (0, ranges.count)
+			while start < end {
+				let middle = (start + end) / 2
+				if ranges[middle].upperBound <= number {
+					start = middle + 1
+				} else {
+					end = middle
+				}
+			}
+			return start < ranges.count && ranges[start].contains(number)
+		}
+
+		private let numbers: [Int]
+		/// The numbers of the sets that hold each key, in order.
+		private let numbersByKey: [String: [Range<Int>]]
+	}
+
+	private let keysAboveIndex: KeysAboveIndex
 
 	/// What the routes to each variant pass; `nil` for one no code is written for, a fill that only calls naming it hold.
 	private let routesToVariant: [Routes?]
