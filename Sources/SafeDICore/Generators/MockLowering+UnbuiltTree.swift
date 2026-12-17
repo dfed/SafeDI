@@ -140,7 +140,7 @@ struct UnbuiltMockRoot: Sendable {
 	/// The hole sites of a public mock's own, with the builders `mock()` takes for them; `nil` for a root with none.
 	func ownHoles(of instantiable: Instantiable) -> SeamHoles? {
 		inputs.mockBuilders.flatMap { builders in
-			builders.holes.isEmpty ? nil : SeamHoles(seamType: instantiable.concreteInstantiable, holes: builders.holes, builders: builders.builders, callRoutes: builders.callRoutes, routeMembersBySite: builders.routeMembersBySite)
+			builders.holes.isEmpty ? nil : SeamHoles(seamType: instantiable.concreteInstantiable, holes: builders.holes, builders: builders.builders, callRoutes: builders.callRoutes, routeMembersBySite: builders.routeMembersBySite, scopeEnums: builders.scopeEnums)
 		}
 	}
 

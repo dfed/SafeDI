@@ -2425,14 +2425,52 @@ struct NodeRecords: Sendable {
 		// that each bind it under their own property's name), so `edgeBindings` renames a call's binding to the name the
 		// called function's own bindings read it under.
 		let zzAnswers = world.rootLevelNames.loopReentries ?? (!world.isMockWorld && !ZZSeams.isOff && ProcessInfo.processInfo.environment["NOSEAM"] == nil ? LoopReentryAnswers() : nil)
+		// ZZ: the levels each body needs: those its places read, and those that make what its callees need.
+		var zzNeeded = [Set<TypeDescription>](repeating: [], count: world.variantCount)
+		if isBuiltTwoWays, bindsHolesPayloads, let seamHoles, zzAnswers != nil {
+			func type(of declaration: DeclarationID) -> TypeDescription { world.scope(of: declaration).instantiable.concreteInstantiable }
+			var callers = [[(body: Int, members: [SeamHoles.ZZMember])]](repeating: [], count: world.variantCount)
+			for body in 0..<world.variantCount {
+				let owner = type(of: world.declaration(of: VariantID(body)))
+				for entry in entries[body] {
+					let (called, declaration): (VariantID, DeclarationID) = switch entry {
+					case let .place(placed): (placed, world.declaration(of: placed))
+					case let .closer(closingOn, building): (closingOn, building)
+					}
+					guard let property = world.property(of: declaration) else { continue }
+					zzNeeded[body].formUnion(seamHoles.zzLevelsRead(byPlaceOf: property, in: owner))
+					guard world.kind(of: declaration) != .hole else { continue }
+					callers[Int(called)].append((body, seamHoles.zzMembers(of: owner, for: property, of: type(of: declaration))))
+				}
+			}
+			var queue = Array(0..<world.variantCount)
+			while let called = queue.popLast() {
+				for (body, members) in callers[called] {
+					let more = members.filter { zzNeeded[called].contains($0.binding.boundType) && !zzNeeded[body].contains($0.level) }
+					guard !more.isEmpty else { continue }
+					zzNeeded[body].formUnion(more.map(\.level))
+					queue.append(body)
+				}
+			}
+		}
 		func nodeEdgeBindings(of entry: BodyEntry, inBodyOf variant: VariantID) -> [SeamHoles.ValuesBinding] {
 			guard isBuiltTwoWays, bindsHolesPayloads, let seamHoles else { return [] }
+			let zzCalled: VariantID = switch entry {
+			case let .place(placed): placed
+			case let .closer(closingOn: closingOn, building: _): closingOn
+			}
 			let calledDeclaration: DeclarationID = switch entry {
 			case let .place(placed): world.declaration(of: placed)
 			case let .closer(closingOn: _, building: declaration): declaration
 			}
 			guard let property = world.property(of: calledDeclaration) else { return [] }
-			let zzBindings = seamHoles.valuesBindings(onEdgeFrom: world.property(of: world.declaration(of: variant)), to: property, byLevelType: zzAnswers != nil)
+			var zzBindings = seamHoles.valuesBindings(onEdgeFrom: world.property(of: world.declaration(of: variant)), to: property, byLevelType: zzAnswers != nil)
+			if zzAnswers != nil, let parent = world.property(of: world.declaration(of: variant)) {
+				for binding in seamHoles.zzBindings(onEdgeFrom: parent, of: world.scope(of: world.declaration(of: variant)).instantiable.concreteInstantiable, to: property, of: world.scope(of: calledDeclaration).instantiable.concreteInstantiable, needed: zzNeeded[Int(zzCalled)]) where !zzBindings.contains(where: { $0.boundType == binding.boundType }) {
+					ZZtext("enum member \(parent.label)->\(property.label) \(binding.bindingName) on \(binding.memberCall.parentName).\(binding.memberCall.caseName) use \(binding.carrierUse?.structBindingName ?? "-")")
+					zzBindings.append(binding)
+				}
+			}
 			// A place on no cycle makes its values at its own top, as before.
 			return Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) == nil ? zzBindings.filter { !$0.isRoute } : zzBindings
 		}
@@ -2708,6 +2746,7 @@ struct NodeRecords: Sendable {
 							edgeBindingParametersByVariant[Int(caller)].append(parameter)
 							takesNewPayload = true
 							handsValueOn = loopReentries != nil
+							ZZtext("handsOn \(world.property(of: world.declaration(of: caller))?.label ?? "root") (on cycle \(cycleVariantIndex[Int(caller)] != nil), sendable \(world.property(of: world.declaration(of: caller))?.propertyType.isSendable ?? false)) -> \(world.property(of: world.declaration(of: callee))?.label ?? "") lacks \(parameter.property.label)")
 						}
 						if takesNewPayload {
 							calleesToPassOn.append(caller)

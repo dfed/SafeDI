@@ -1075,6 +1075,8 @@ struct SeamHoles: Sendable {
 		passedUpHolesBySite = [:]
 		valuesBindingsByPath = [:]
 		valuesBindingsByEdge = [:]
+		zzMembers = [:]
+		zzPlaces = [:]
 		memberByLevelType = [:]
 		routesByEdge = [:]
 		levelNamesByProperty = [:]
@@ -1334,6 +1336,38 @@ struct SeamHoles: Sendable {
 				}
 			}
 		}
+		// ZZ half B from the enums: each type's members, whichever path met them.
+		var zzMembers = [TypeDescription: [ZZMember]]()
+		var zzPlaces = [TypeDescription: [(label: String, isSendable: Bool?, level: TypeDescription)]]()
+		for scopeEnum in scopeEnums where scopeEnum.key.seamType == seamType {
+			let enumType = SeamSignature.ScopeEnum.nestedType(named: scopeEnum.typeName, in: scopeEnum.rootTypeName)
+			let described = scopeEnum.key.describedType ?? seamType
+			for enumCase in scopeEnum.cases {
+				if SeamSignature.ScopeEnum.heldKey(of: enumCase) == nil {
+					zzPlaces[described, default: []].append((enumCase.name.spelledWithoutBackticks, scopeEnum.key.isSendable, ReservedName.levelType(ofEnum: enumType, built: scopeEnum.key.holeType.builtType)))
+				} else if case .nested = enumCase.kind {} else {
+					zzPlaces[described, default: []].append((enumCase.name.spelledWithoutBackticks, nil, ReservedName.levelType(ofEnum: enumType, built: scopeEnum.key.holeType.builtType)))
+				}
+				guard case let .nested(heldKey, heldType, _) = enumCase.kind, let valuesName = enumCase.memberValuesTypeName else { continue }
+				let built = scopeEnum.key.holeType.builtType
+				let valuesType = TypeDescription.nested(name: valuesName, parentType: enumType, generics: [])
+				let member = SeamSignature.Hole.RouteStep.Member(
+					bindingName: ScopeGenerator.functionName(toBuildPropertyNamed: "\(scopeEnum.builderLabel)_\(enumCase.name)"),
+					valuesType: valuesType,
+					fields: enumCase.values?.fields ?? [],
+					levelType: ReservedName.levelType(ofEnum: heldType, built: built),
+					bindingPathLength: 0,
+					isCalledInsideFunction: false,
+				)
+				var binding = ValuesBinding(member: member, parentName: "", caseName: enumCase.name, isLetChild: isLetChild(ofCaseNamed: enumCase.name, handed: valuesType))
+				if !binding.isLetChild, !binding.isCalledInsideFunction, let level = SeamCarrierValues.level(ofEnum: enumType), !binding.fields.isEmpty {
+					binding.carrierUse = carrierValues.use(ofLevel: level, count: binding.fields.count)
+				}
+				zzMembers[described, default: []].append(ZZMember(isSendable: scopeEnum.key.isSendable, holdsSendable: heldKey.isSendable, level: ReservedName.levelType(ofEnum: enumType, built: built), held: heldKey.describedType ?? seamType, caseName: enumCase.name, binding: binding))
+			}
+		}
+		self.zzMembers = zzMembers
+		self.zzPlaces = zzPlaces
 		self.memberByLevelType = memberByLevelType
 		self.levelNamesByProperty = levelNamesByProperty
 		self.valuesBindingsByEdge = valuesBindingsByEdge
@@ -1630,6 +1664,50 @@ struct SeamHoles: Sendable {
 	/// The payloads bound just before the builder function of `property` where `parent`'s scope builds it (the root's
 	/// where `parent` is `nil`), on whichever path reaches that edge: a binding's name is its node's and its expression
 	/// reads its parent's binding and level, so every path through the edge binds the same text.
+	struct ZZMember {
+		let isSendable: Bool
+		let holdsSendable: Bool
+		let level: TypeDescription
+		let held: TypeDescription
+		let caseName: String
+		let binding: ValuesBinding
+	}
+
+	/// ZZ: the name `property`'s function holds a value of `level` under: what a path binds it under, else the member's own.
+	private func zzName(of level: TypeDescription, heldBy property: Property) -> String? {
+		(levelNamesByProperty[property] ?? []).first { $0.type == level }?.name
+	}
+
+	/// ZZ: the levels a body of `type` reads where it places `property`, a place, or a call of a seam or a mock.
+	func zzLevelsRead(byPlaceOf property: Property, in type: TypeDescription) -> [TypeDescription] {
+		let label = property.label.spelledWithoutBackticks
+		return (zzPlaces[type] ?? []).filter { place in
+			place.isSendable.map { $0 == property.propertyType.isSendable && place.label == label } ?? (place.label == label || place.label.hasPrefix("\(label)_"))
+		}.map(\.level)
+	}
+
+	/// ZZ: the members of `parentType`'s levels that make a value for `property`, built as `builtType`.
+	func zzMembers(of parentType: TypeDescription, for property: Property, of builtType: TypeDescription) -> [ZZMember] {
+		let label = property.label.spelledWithoutBackticks
+		let isInFunction = property.propertyType.isSendable
+		// A `@Sendable` function's values are made by the `Sendable` level; a plain one's plain value by the plain level.
+		return (zzMembers[parentType] ?? []).filter { member in
+			(isInFunction ? member.isSendable : member.isSendable == member.holdsSendable) && member.held == builtType && (member.caseName.spelledWithoutBackticks == label || member.caseName.hasPrefix("\(label)_Sendable"))
+		}
+	}
+
+	/// ZZ: what a call of `property`, built as `builtType`, in a function of `parent`, built as `parentType`, hands on.
+	func zzBindings(onEdgeFrom parent: Property, of parentType: TypeDescription, to property: Property, of builtType: TypeDescription, needed: Set<TypeDescription>) -> [ValuesBinding] {
+		zzMembers(of: parentType, for: property, of: builtType).compactMap { member in
+			guard needed.contains(member.binding.boundType) else { return nil }
+			let held = zzMembers.values.joined().filter { $0.binding.boundType == member.level }
+			let parentName = zzName(of: member.level, heldBy: parent) ?? held.first { $0.caseName.spelledWithoutBackticks == parent.label.spelledWithoutBackticks }?.binding.bindingName ?? held.map(\.binding.bindingName).min()
+			guard let parentName else { return nil }
+			let called = member.binding.renamed(to: zzName(of: member.binding.boundType, heldBy: property) ?? member.binding.bindingName).called(on: parentName)
+			return property.propertyType.isSendable ? called.asRoute : called
+		}
+	}
+
 	func valuesBindings(onEdgeFrom parent: Property?, to property: Property, byLevelType: Bool) -> [ValuesBinding] {
 		guard !valuesBindingsByEdge.isEmpty || byLevelType else { return [] }
 		var bindings = valuesBindingsByEdge[parent.map { [$0, property] } ?? [property], default: []]
@@ -1715,6 +1793,8 @@ struct SeamHoles: Sendable {
 	private let valuesBindingsByPath: [[Property]: [ValuesBinding]]
 	private let valuesBindingsByEdge: [[Property]: [ValuesBinding]]
 	private let memberByLevelType: [TypeDescription: [Property: [ValuesBinding]]]
+	private let zzMembers: [TypeDescription: [ZZMember]]
+	private let zzPlaces: [TypeDescription: [(label: String, isSendable: Bool?, level: TypeDescription)]]
 	private let routesByEdge: [[Property]: [ValuesBinding]]
 	private let levelNamesByProperty: [Property: [(type: TypeDescription, name: String)]]
 	private let memberCallsInsideFunctionByPath: [[Property]: [ValuesBinding]]
