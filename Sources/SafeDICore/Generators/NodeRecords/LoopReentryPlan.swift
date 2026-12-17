@@ -53,6 +53,8 @@ struct LoopReentryPlan {
 		let property: Property
 		/// Whether the call binds a builder value for the callee.
 		let bindsValue: Bool
+		/// ZZ: how many bindings the call makes.
+		var zzBindingCount = 0
 	}
 
 	/// What a variant's body builds, as the plan reads it.
@@ -378,6 +380,48 @@ struct LoopReentryPlan {
 			secondFunctions.append(Int32(variant))
 		}
 		return true
+	}
+
+	/// ZZ: the first call into a function whose wrapper is not `Sendable` that 2.4.6 would make `@Sendable` on some routes
+	/// only, or other than its one function is: `@Sendable` where a `Sendable` function not yet open closes on it.
+	func zzCallSendableOnSomeRoutes(in world: some NodeRecordWholeWorld) -> String? {
+		func isMarked(_ variant: Int) -> Bool { world.wholeWorld?.sendableMarkOfOwnCalls(Int32(variant)) ?? false }
+		func closesInSendableFunction(_ entered: Int, holding held: Set<Int>) -> Bool {
+			guard let enteredKind = kindByVariant[entered] else { return false }
+			var seen = Set<[Int]>([[entered, 0]])
+			var open = [[entered, 0]]
+			while let next = open.popLast() {
+				for call in bodies[next[0]].calls {
+					let callee = Int(call.callee)
+					let kind = kind(triedByCallBuilding: call.property, into: call.callee)
+					if kind == enteredKind {
+						if next[1] == 1 { return true }
+						continue
+					}
+					if let kind, held.contains(kind) { continue }
+					let state = [callee, next[1] == 1 || call.property.propertyType.isSendable ? 1 : 0]
+					if seen.insert(state).inserted { open.append(state) }
+				}
+			}
+			return false
+		}
+		for caller in bodies.indices {
+			for call in bodies[caller].calls where !call.property.propertyType.isSendable && call.zzBindingCount > 1 {
+				let callee = Int(call.callee)
+				for takingNoValue in [false, true] where isWritten(Int32(caller), takingNoValue: takingNoValue) {
+					if let kind = kind(triedByCallBuilding: call.property, into: call.callee), kindByVariant[caller] == kind || alwaysHolds(kind, inBodyOf: Int32(caller), takingNoValue: takingNoValue) { continue }
+					if case .withoutValue = target(ofCallBuilding: call.property, into: call.callee, inBodyOf: Int32(caller), takingNoValue: takingNoValue) { continue }
+					let own = Set([kindByVariant[caller]].compactMap(\.self))
+					let mayHold = own.union(kindsTaken(by: Int32(caller), takingNoValue: takingNoValue))
+					let holds = own.union(mayHold.filter { alwaysHolds($0, inBodyOf: Int32(caller), takingNoValue: takingNoValue) })
+					let (most, least) = (closesInSendableFunction(callee, holding: holds), closesInSendableFunction(callee, holding: mayHold))
+					if most != least || most != isMarked(callee) {
+						return "v\(caller)\(takingNoValue ? " second" : "") -> v\(callee) \(call.property.asSource) most \(most) least \(least) is \(isMarked(callee))"
+					}
+				}
+			}
+		}
+		return nil
 	}
 
 	/// The variants with a second function, which takes no value, in order.

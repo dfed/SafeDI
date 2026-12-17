@@ -41,14 +41,14 @@ extension TypeKeyBody {
 			functionsDeclaredOutside: functionsDeclaredOutside,
 			functionNamesCallsReferTo: functionNamesCallsReferTo,
 			reenteredCalls: reenteredCalls,
-		) else { return nil }
+		) else { return ZZnil() }
 		// Each statement of a root's body is indented as one (`spelledRootStatements`), and spelled once the layout put the
 		// names in its slots.
 		var unindented = [GeneratedCode]()
 		for statement in statements {
 			var lines = [String]()
 			for line in GeneratedCodeText.lines(of: statement.spelled()) {
-				guard line.isEmpty || line.hasPrefix(rootStatementIndentation) else { return nil }
+				guard line.isEmpty || line.hasPrefix(rootStatementIndentation) else { return ZZnil() }
 				lines.append(String(line.dropFirst(rootStatementIndentation.count)))
 			}
 			unindented.append(.text(lines.joined(separator: "\n")))
@@ -70,7 +70,7 @@ extension TypeKeyBody {
 		      record.arguments.isEmpty,
 		      record.sharingFields == nil,
 		      !place.holdsRootFunction
-		else { return nil }
+		else { return ZZnil() }
 		return .text(TypeKeyLayout.spelledInlineBinding(of: record, to: TypeKeyLayout.spelledInlineCall(of: record, arguments: "")))
 	}
 
@@ -92,10 +92,10 @@ extension TypeKeyBody {
 			functionsDeclaredOutside: functionsDeclaredOutside,
 			functionNamesCallsReferTo: functionNamesCallsReferTo,
 			reenteredCalls: reenteredCalls,
-		) else { return nil }
+		) else { return ZZnil() }
 		var unindented = [GeneratedCode]()
 		for statement in statements {
-			guard case let .indented(inner, indentation) = statement.node, indentation == rootStatementIndentation else { return nil }
+			guard case let .indented(inner, indentation) = statement.node, indentation == rootStatementIndentation else { return ZZnil() }
 			unindented.append(inner)
 		}
 		return (unindented, RootFunctionHoisting.outermostRootFunctions(in: body))

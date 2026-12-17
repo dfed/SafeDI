@@ -1636,6 +1636,22 @@ struct NodeRecords: Sendable {
 			}
 		}
 		try indexCycleVariants()
+		// ZZ: a call that closes a loop on a place outside it, met first, calls the loop's own function of its declaration.
+		if isBuiltTwoWays, world.rootLevelNames.loopReentries != nil || !world.isMockWorld, !ZZSeams.isOff {
+			for body in entries.indices {
+				for index in entries[body].indices {
+					let (callee, declaration): (VariantID, DeclarationID) = switch entries[body][index] {
+					case let .place(placed): (placed, world.declaration(of: placed))
+					case let .closer(closingOn, building): (closingOn, building)
+					}
+					guard cycleVariantIndex[Int(callee)] == nil, world.kind(of: declaration) != .hole,
+					      let member = cycleVariants.first(where: { world.declaration(of: $0) == declaration }) ?? cycleVariants.first(where: { world.cycle(of: world.declaration(of: $0)) == world.cycle(of: declaration) && world.property(of: world.declaration(of: $0))?.propertyType.isSendable == world.property(of: declaration)?.propertyType.isSendable })
+					else { continue }
+					ZZtext("redirected v\(body) \(world.property(of: declaration)?.label ?? "") from v\(callee) to v\(member)")
+					entries[body][index] = .closer(closingOn: member, building: declaration)
+				}
+			}
+		}
 		// Each place, made after the places its body holds.
 		// Every place a body holds is made before it (`postOrder`), so none reads `.empty`.
 		var places = [GeneratedCode](repeating: .empty, count: world.variantCount)
@@ -2465,9 +2481,10 @@ struct NodeRecords: Sendable {
 			}
 			guard let property = world.property(of: calledDeclaration) else { return [] }
 			var zzBindings = seamHoles.valuesBindings(onEdgeFrom: world.property(of: world.declaration(of: variant)), to: property, byLevelType: zzAnswers != nil)
-			if zzAnswers != nil, let parent = world.property(of: world.declaration(of: variant)) {
+			if zzAnswers != nil {
+				let parent = world.property(of: world.declaration(of: variant))
 				for binding in seamHoles.zzBindings(onEdgeFrom: parent, of: world.scope(of: world.declaration(of: variant)).instantiable.concreteInstantiable, to: property, of: world.scope(of: calledDeclaration).instantiable.concreteInstantiable, needed: zzNeeded[Int(zzCalled)]) where !zzBindings.contains(where: { $0.boundType == binding.boundType }) {
-					ZZtext("enum member \(parent.label)->\(property.label) \(binding.bindingName) on \(binding.memberCall.parentName).\(binding.memberCall.caseName) use \(binding.carrierUse?.structBindingName ?? "-")")
+					ZZtext("enum member \(parent?.label ?? "root")->\(property.label) \(binding.bindingName) on \(binding.memberCall.parentName).\(binding.memberCall.caseName) use \(binding.carrierUse?.structBindingName ?? "-")")
 					zzBindings.append(binding)
 				}
 			}
@@ -2488,7 +2505,8 @@ struct NodeRecords: Sendable {
 						}
 						if let index = cycleVariantIndex[Int(callee)] {
 							guard let property = world.property(of: built) else { continue }
-							planned.calls.append(LoopReentryPlan.Call(callee: cycleVariants[index], property: property, bindsValue: !nodeEdgeBindings(of: entry, inBodyOf: VariantID(body)).isEmpty))
+							let zzBound = nodeEdgeBindings(of: entry, inBodyOf: VariantID(body))
+							planned.calls.append(LoopReentryPlan.Call(callee: cycleVariants[index], property: property, bindsValue: !zzBound.isEmpty, zzBindingCount: zzBound.count))
 						} else {
 							planned.places.append(callee)
 						}
@@ -2498,6 +2516,10 @@ struct NodeRecords: Sendable {
 				in: world,
 			)
 			guard plan.take(answers, in: world) else { ZZnote(2454); throw NodeRecordRefusal.loopNotWrittenWithReentries }
+			if let call = plan.zzCallSendableOnSomeRoutes(in: world) {
+				ZZtext("GUARD \(call)")
+				if ProcessInfo.processInfo.environment["ZZNOGUARD"] == nil { throw NodeRecordRefusal.loopNotWrittenWithReentries }
+			}
 			return plan
 		}
 		let loopReentries = try makeLoopReentryPlan()
@@ -2756,6 +2778,19 @@ struct NodeRecords: Sendable {
 			}
 		}
 		foldEdgeBindingParameters()
+		if ProcessInfo.processInfo.environment["ZZC"] != nil, isBuiltTwoWays, bindsHolesPayloads {
+			for body in 0..<Int32(world.variantCount) {
+				ZZtext("body v\(body) \(world.property(of: world.declaration(of: body))?.asSource ?? "root") cycle=\(cycleVariantIndex[Int(body)] != nil) takes \(edgeBindingParametersByVariant[Int(body)].map(\.property.label)) written \(loopReentries.map { "\($0.isWritten(body, takingNoValue: false)) \($0.isWritten(body, takingNoValue: true))" } ?? "-") needs \(zzNeeded[Int(body)].map(\.asSource).sorted())")
+				for entry in entries[Int(body)] {
+					let built: DeclarationID = switch entry {
+					case let .place(placed): world.declaration(of: placed)
+					case let .closer(closingOn: _, building: declaration): declaration
+					}
+					guard world.kind(of: built) != .hole else { ZZtext("   v\(body) hole \(world.property(of: built)?.asSource ?? "")"); continue }
+					ZZtext("   v\(body) \(entry) \(world.property(of: built)?.asSource ?? "") target \(loopCallTarget(of: entry, inBodyOf: body, takingNoValue: false).map { "\($0)" } ?? "nil") binds \(edgeBindings(of: entry, inBodyOf: body).map { "\($0.bindingName)=\($0.memberCall.parentName).\($0.memberCall.caseName)" })")
+				}
+			}
+		}
 		// A call that enters a function of a loop afresh makes the value it hands it, so one whose edge makes none has none.
 		guard !handsValueOn else { ZZnote(2710); throw NodeRecordRefusal.loopNotWrittenWithReentries }
 		// A place outside the cycle of a world laid out by index because a cycle is opened in both families, whose type no
@@ -5608,7 +5643,10 @@ extension NodeRecords {
 	}
 }
 
-enum ZZSeams { @TaskLocal static var isOff = false }
+enum ZZSeams {
+	@TaskLocal static var isOff = false
+	static func isCloser(_ entry: NodeRecords.BodyEntry) -> Bool { if case .closer = entry { true } else { false } }
+}
 func ZZnote(_ line: Int) {
 	guard ProcessInfo.processInfo.environment["ZZ"] != nil else { return }
 	FileHandle.standardError.write(Data("ZZ threw \(line)\n".utf8))
@@ -5616,4 +5654,8 @@ func ZZnote(_ line: Int) {
 func ZZtext(_ text: String) {
 	guard ProcessInfo.processInfo.environment["ZZ"] != nil else { return }
 	FileHandle.standardError.write(Data("ZZ \(text)\n".utf8))
+}
+func ZZnil<T>(_ file: String = #fileID, _ line: Int = #line) -> T? {
+	ZZtext("nil \(file):\(line)")
+	return nil
 }

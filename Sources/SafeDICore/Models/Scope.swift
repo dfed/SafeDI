@@ -1077,6 +1077,7 @@ struct SeamHoles: Sendable {
 		valuesBindingsByEdge = [:]
 		zzMembers = [:]
 		zzPlaces = [:]
+		zzBuilderNames = [:]
 		memberByLevelType = [:]
 		routesByEdge = [:]
 		levelNamesByProperty = [:]
@@ -1368,6 +1369,13 @@ struct SeamHoles: Sendable {
 		}
 		self.zzMembers = zzMembers
 		self.zzPlaces = zzPlaces
+		var zzBuilderNames = [TypeDescription: String]()
+		for scopeEnum in scopeEnums where scopeEnum.key.seamType == seamType {
+			if let builder = builderByEnum[scopeEnum.key] {
+				zzBuilderNames[ReservedName.levelType(ofEnum: SeamSignature.ScopeEnum.nestedType(named: scopeEnum.typeName, in: scopeEnum.rootTypeName), built: scopeEnum.key.holeType.builtType)] = builder.internalName
+			}
+		}
+		self.zzBuilderNames = zzBuilderNames
 		self.memberByLevelType = memberByLevelType
 		self.levelNamesByProperty = levelNamesByProperty
 		self.valuesBindingsByEdge = valuesBindingsByEdge
@@ -1697,11 +1705,11 @@ struct SeamHoles: Sendable {
 	}
 
 	/// ZZ: what a call of `property`, built as `builtType`, in a function of `parent`, built as `parentType`, hands on.
-	func zzBindings(onEdgeFrom parent: Property, of parentType: TypeDescription, to property: Property, of builtType: TypeDescription, needed: Set<TypeDescription>) -> [ValuesBinding] {
+	func zzBindings(onEdgeFrom parent: Property?, of parentType: TypeDescription, to property: Property, of builtType: TypeDescription, needed: Set<TypeDescription>) -> [ValuesBinding] {
 		zzMembers(of: parentType, for: property, of: builtType).compactMap { member in
 			guard needed.contains(member.binding.boundType) else { return nil }
 			let held = zzMembers.values.joined().filter { $0.binding.boundType == member.level }
-			let parentName = zzName(of: member.level, heldBy: parent) ?? held.first { $0.caseName.spelledWithoutBackticks == parent.label.spelledWithoutBackticks }?.binding.bindingName ?? held.map(\.binding.bindingName).min()
+			let parentName = parent == nil ? zzBuilderNames[member.level] : parent.flatMap { zzName(of: member.level, heldBy: $0) } ?? held.first { $0.caseName.spelledWithoutBackticks == parent?.label.spelledWithoutBackticks }?.binding.bindingName ?? held.map(\.binding.bindingName).min()
 			guard let parentName else { return nil }
 			let called = member.binding.renamed(to: zzName(of: member.binding.boundType, heldBy: property) ?? member.binding.bindingName).called(on: parentName)
 			return property.propertyType.isSendable ? called.asRoute : called
@@ -1794,6 +1802,7 @@ struct SeamHoles: Sendable {
 	private let valuesBindingsByEdge: [[Property]: [ValuesBinding]]
 	private let memberByLevelType: [TypeDescription: [Property: [ValuesBinding]]]
 	private let zzMembers: [TypeDescription: [ZZMember]]
+	private let zzBuilderNames: [TypeDescription: String]
 	private let zzPlaces: [TypeDescription: [(label: String, isSendable: Bool?, level: TypeDescription)]]
 	private let routesByEdge: [[Property]: [ValuesBinding]]
 	private let levelNamesByProperty: [Property: [(type: TypeDescription, name: String)]]

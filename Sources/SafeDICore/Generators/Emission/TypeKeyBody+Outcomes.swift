@@ -61,7 +61,7 @@ extension TypeKeyLayout {
 	/// The last of `positions`, which ascend, before `index`: a binary search, since a look-up reads it for every label at
 	/// every place, so a body of many statements costs a look-up no more than a few.
 	static func lastPosition(in positions: [Int]?, before index: Int) -> Int? {
-		guard let positions else { return nil }
+		guard let positions else { return ZZnil() }
 		var low = 0
 		var high = positions.count
 		while low < high {
@@ -129,7 +129,7 @@ extension TypeKeyLayout {
 					// captures where it is declared after it, and takes otherwise, which `variantsCaptureTheRootStatementsTheyRead`
 					// refuses: no call passes it.
 					let rootPositions = Set(membersByClass[owner].map { member -> Int? in
-						guard case let .statement(body, index) = escapingReads[member][label], body == 0 else { return nil }
+						guard case let .statement(body, index) = escapingReads[member][label], body == 0 else { return ZZnil() }
 						return index
 					})
 					outcomes[owner][label] = if rootPositions == [nil] {
@@ -616,23 +616,23 @@ extension TypeKeyLayout {
 				continue
 			}
 		}
-		return nil
+		return ZZnil()
 	}
 
 	/// The parameter type that takes each of `types`, `nil` for a call that passes `nil`; `nil` where none does.
 	static func parameterType(combining types: [TypeDescription?], takesOptionalWrapper: Bool) -> TypeDescription? {
 		let values = types.compactMap(\.self)
-		guard let first = values.first else { return nil }
+		guard let first = values.first else { return ZZnil() }
 		let passesNone = values.count < types.count
 		let wrappers = values.filter { $0.unwrapped.lazilyInstantiatedInstanceType != nil }
 		if let wrapper = wrappers.first?.unwrapped {
-			guard let instanceType = wrapper.lazilyInstantiatedInstanceType else { return nil }
+			guard let instanceType = wrapper.lazilyInstantiatedInstanceType else { return ZZnil() }
 			guard wrappers.allSatisfy({ $0.unwrapped == wrapper }) else {
 				// Calls that hold both lazy wrappers of one instance, as a seam's hole bound as a `LazilyInstantiated` beside a
 				// `SendableLazilyInstantiated` a cycle member declares, hold no one wrapper the function could take: it takes
 				// the instance, as a variant's function does where calls hold two (`wrappersHeld`), and each call passes its
 				// wrapper's `instance` (`spelledArgument(_:passing:to:)`), as 2.4.5 does.
-				guard !passesNone, values.allSatisfy({ !$0.isOptional && ($0.lazilyInstantiatedInstanceType ?? $0) == instanceType }) else { return nil }
+				guard !passesNone, values.allSatisfy({ !$0.isOptional && ($0.lazilyInstantiatedInstanceType ?? $0) == instanceType }) else { return ZZnil() }
 				return instanceType
 			}
 			let instances = values.filter { $0.unwrapped.lazilyInstantiatedInstanceType == nil }
@@ -656,18 +656,18 @@ extension TypeKeyLayout {
 				// wrapper passes as its `instance`.
 				return takesOptionalWrapper ? .optional(wrapper) : .optional(instanceType)
 			}
-			guard instances.allSatisfy({ !$0.isOptional && $0 == instanceType }) else { return nil }
+			guard instances.allSatisfy({ !$0.isOptional && $0 == instanceType }) else { return ZZnil() }
 			if passesNone || wrappers.contains(where: \.isOptional) {
 				// A value beside `nil` or the optional wrapper a function above takes is passed wrapped, as a call holding an
 				// optional value is above.
-				guard instances.isEmpty || takesOptionalWrapper else { return nil }
+				guard instances.isEmpty || takesOptionalWrapper else { return ZZnil() }
 				return .optional(wrapper)
 			} else {
 				return wrapper
 			}
 		} else {
 			let base = first.unwrapped
-			guard values.allSatisfy({ $0.unwrapped == base }) else { return nil }
+			guard values.allSatisfy({ $0.unwrapped == base }) else { return ZZnil() }
 			if let optional = values.first(where: \.isOptional) {
 				return optional
 			} else if passesNone {

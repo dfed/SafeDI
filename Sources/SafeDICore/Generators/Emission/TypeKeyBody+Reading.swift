@@ -438,7 +438,7 @@ extension TypeKeyLayout {
 				next = bodies[body].parent
 			}
 		}
-		return nil
+		return ZZnil()
 	}
 
 	/// The labels the functions named `names` read outside them, which a place whose closers call them, made in `body`,
@@ -483,7 +483,7 @@ extension TypeKeyLayout {
 					resolutions.append(position)
 					continue
 				}
-				guard let domain = domain(of: record) else { return nil }
+				guard let domain = domain(of: record) else { return ZZnil() }
 				positionByStatement[[declaringBody, index]] = statements.count
 				resolutions.append(statements.count)
 				if declaringBody != next.body || domain.closesBeneathItsBody || !record.cycleParameters.isEmpty {
@@ -548,13 +548,13 @@ extension TypeKeyLayout {
 			if let read {
 				statements = read
 			} else {
-				guard let fresh = Self.readChildStatements(of: current) else { return nil }
+				guard let fresh = Self.readChildStatements(of: current) else { return ZZnil() }
 				statements = fresh
 				stack[stack.count - 1].statements = fresh
 			}
 			let children = statements.records
 			let pending = children.compactMap { child -> BuiltPlaceRecord? in
-				guard case let .built(childBuilt) = child, childBuilt.hasFunction, domainsByNode[childBuilt.node] == nil else { return nil }
+				guard case let .built(childBuilt) = child, childBuilt.hasFunction, domainsByNode[childBuilt.node] == nil else { return ZZnil() }
 				return childBuilt
 			}
 			guard pending.isEmpty else {
@@ -651,7 +651,7 @@ extension TypeKeyLayout {
 		var records = [PlaceRecord]()
 		records.reserveCapacity(codes.count)
 		for code in codes {
-			guard let record = record(of: code) else { return nil }
+			guard let record = record(of: code) else { return ZZnil() }
 			records.append(record)
 		}
 		return ChildStatements(codes: codes, records: records)

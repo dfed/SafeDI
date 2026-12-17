@@ -123,7 +123,7 @@ extension TypeKeyLayout {
 
 	/// How the statement at `index` of `owner`'s body uses the re-entries the body holds, where it is such a call.
 	func reentryUse(ofStatementAt index: Int, inClass owner: Int) -> ReentryUse? {
-		guard !variantBodies.isEmpty, case let .closer(record, _) = statements(ofClass: owner)[index] else { return nil }
+		guard !variantBodies.isEmpty, case let .closer(record, _) = statements(ofClass: owner)[index] else { return ZZnil() }
 		return record.reentryUse
 	}
 
@@ -144,7 +144,7 @@ extension TypeKeyLayout {
 	/// each re-entry or value it tries, then the call of `target`'s function, which makes what it alone hands that function.
 	func spelledCall(of target: Int, by record: ClosingPlaceRecord, using use: ReentryUse, inClass owner: Int, at index: Int) -> String? {
 		let callee = classByBody[target]
-		guard let representative = representative(of: callee), let arguments = spelledCallArguments(toCallOf: callee, inClass: owner, at: index) else { return nil }
+		guard let representative = representative(of: callee), let arguments = spelledCallArguments(toCallOf: callee, inClass: owner, at: index) else { return ZZnil() }
 		let isErased = callErases(record.isErased, theFunctionOf: target) && representative.functionReturnType == nil
 		let fresh = Self.spelledValue(of: record.property, calling: functionNames[callee], forwarding: representative.forwardedProperties, handing: arguments, isErased: isErased)
 		if let labels = use.labelsReentryTakes {
@@ -158,7 +158,7 @@ extension TypeKeyLayout {
 				value = "if let \(name) { \(name) } else { \(value) }"
 			}
 			if let tried = use.tried {
-				guard let reentry = spelledReentry(tried, building: record.property, inClass: owner, before: index) else { return nil }
+				guard let reentry = spelledReentry(tried, building: record.property, inClass: owner, before: index) else { return ZZnil() }
 				value = "if let \(tried.name) { \(reentry) } else \(use.valueOfSecondFunction == nil ? "{ \(value) }" : value)"
 			}
 			return "\(Self.bindingDeclaration(of: record.property, isErased: isErased, isExtension: record.isExtension).spelled) = \(value)"
@@ -176,7 +176,7 @@ extension TypeKeyLayout {
 				continue
 			}
 			let declared = type(of: typeLookUp(read.label, inClass: owner, before: index), label: read.label)
-			guard declared?.unwrapped.lazilyInstantiatedInstanceType == nil else { return nil }
+			guard declared?.unwrapped.lazilyInstantiatedInstanceType == nil else { return ZZnil() }
 			arguments.append(read.label)
 		}
 		let wrapper = arguments.isEmpty ? reentry.name : "\(reentry.name)(\(arguments.joined(separator: ", ")))"
@@ -200,7 +200,7 @@ extension TypeKeyLayout {
 
 	/// The place that binds the value `declaration` is, where the one call that reads it makes it.
 	func loopValueMadeByCall(reading declaration: TypeDeclaration) -> (record: AliasPlaceRecord, expression: String)? {
-		guard case let .statement(owner, index) = declaration, loopValuePlaces[CallSite(owner: owner, index: index)] == .madeByCall, case let .alias(record) = statements(ofClass: owner)[index] else { return nil }
+		guard case let .statement(owner, index) = declaration, loopValuePlaces[CallSite(owner: owner, index: index)] == .madeByCall, case let .alias(record) = statements(ofClass: owner)[index] else { return ZZnil() }
 		return record.loopFunctionValue?.expression.map { (record, $0) }
 	}
 

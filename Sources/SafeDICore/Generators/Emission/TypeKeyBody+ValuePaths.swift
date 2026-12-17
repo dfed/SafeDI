@@ -326,10 +326,10 @@ extension TypeKeyLayout {
 		case let .memberRead(names, base):
 			return spelledValuePath(base, inClass: owner, before: index).map { "\($0).\(names.joined(separator: "."))" }
 		case let .call(name, value, arguments, argumentsWrapper):
-			guard let receiver = spelledValuePath(value, inClass: owner, before: index) else { return nil }
+			guard let receiver = spelledValuePath(value, inClass: owner, before: index) else { return ZZnil() }
 			var spelledArguments = [String]()
 			for argument in arguments {
-				guard let value = spelledValue(of: argument, inClass: owner, before: index) else { return nil }
+				guard let value = spelledValue(of: argument, inClass: owner, before: index) else { return ZZnil() }
 				spelledArguments.append("\(argument.argumentLabel.spelledAsArgumentLabel): \(value)")
 			}
 			let joined = spelledArguments.joined(separator: ", ")
@@ -341,7 +341,7 @@ extension TypeKeyLayout {
 		case let .implicitMemberCall(name, arguments):
 			var spelledArguments = [String]()
 			for argument in arguments {
-				guard let value = spelledValue(of: argument, inClass: owner, before: index) else { return nil }
+				guard let value = spelledValue(of: argument, inClass: owner, before: index) else { return ZZnil() }
 				spelledArguments.append("\(argument.argumentLabel.spelledAsArgumentLabel): \(value)")
 			}
 			return ".\(name)(\(spelledArguments.joined(separator: ", ")))"
@@ -352,7 +352,7 @@ extension TypeKeyLayout {
 				case let .text(text):
 					spelled += text
 				case let .value(value):
-					guard let value = spelledValuePath(value, inClass: owner, before: index) else { return nil }
+					guard let value = spelledValuePath(value, inClass: owner, before: index) else { return ZZnil() }
 					spelled += value
 				case let .declaredFunction(name):
 					spelled += name
@@ -367,7 +367,7 @@ extension TypeKeyLayout {
 		guard read.source != .nil else { return "nil" }
 		// A read of a local no statement before it binds is not spelled `nil`, which would compile wherever the parameter is
 		// optional and pass nothing where the user passed a value: the layout fails, and the mock is refused.
-		guard let declaredType = type(of: typeLookUp(read.label, inClass: owner, before: index), label: read.label) else { return nil }
+		guard let declaredType = type(of: typeLookUp(read.label, inClass: owner, before: index), label: read.label) else { return ZZnil() }
 		return Self.spelledRead(read, declaredAs: declaredType)
 	}
 
@@ -382,11 +382,11 @@ extension TypeKeyLayout {
 	func spelledConstruction(of record: BuiltPlaceRecord, call: String, argumentValues: [String], argumentValuesAsRead: (Set<Int>) -> [String]?, erasingKeptCallTo keptCallErasure: TypeDescription?, inClass owner: Int, before index: Int) -> String? {
 		var construction = call
 		if let constructionValue = record.constructionValue {
-			guard let value = spelledValuePath(constructionValue.value, inClass: owner, before: index) else { return nil }
+			guard let value = spelledValuePath(constructionValue.value, inClass: owner, before: index) else { return ZZnil() }
 			construction = constructionValue.resultWrapper.map { "\($0.asSource)(\(value))" } ?? value
 		}
 		for alternative in record.alternatives.reversed() {
-			guard let (conditions, value) = spelledAlternative(alternative, of: record, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, erasingKeptCallTo: keptCallErasure, inClass: owner, before: index) else { return nil }
+			guard let (conditions, value) = spelledAlternative(alternative, of: record, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, erasingKeptCallTo: keptCallErasure, inClass: owner, before: index) else { return ZZnil() }
 			if conditions.isEmpty {
 				construction = value
 			} else {
@@ -409,7 +409,7 @@ extension TypeKeyLayout {
 		// An alternative with no condition, neither bound nor requiring a value absent, answers always: it is left to the
 		// construction.
 		while let alternative = record.alternatives.first, alternative.answersBeforeBody, alternative.bindingName != nil || !alternative.requiresAbsent.isEmpty {
-			guard let spelled = spelledAlternative(alternative, of: record, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, erasingKeptCallTo: keptCallErasure, inClass: owner, before: index) else { return nil }
+			guard let spelled = spelledAlternative(alternative, of: record, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, erasingKeptCallTo: keptCallErasure, inClass: owner, before: index) else { return ZZnil() }
 			statements.append("if \(spelled.conditions.joined(separator: ", ")) { return \(spelled.value) }")
 			record.alternatives.removeFirst()
 		}
@@ -421,7 +421,7 @@ extension TypeKeyLayout {
 	/// `owner`'s body, with the arguments of
 	/// `spelledConstruction(of:call:argumentValues:argumentValuesAsRead:erasingKeptCallTo:inClass:before:)`.
 	private func spelledAlternative(_ alternative: ConstructionAlternative, of record: BuiltPlaceRecord, argumentValues: [String], argumentValuesAsRead: (Set<Int>) -> [String]?, erasingKeptCallTo keptCallErasure: TypeDescription?, inClass owner: Int, before index: Int) -> (conditions: [String], value: String)? {
-		guard let closure = spelledValuePath(alternative.closure, inClass: owner, before: index) else { return nil }
+		guard let closure = spelledValuePath(alternative.closure, inClass: owner, before: index) else { return ZZnil() }
 		var conditions = [String]()
 		if let bindingName = alternative.bindingName {
 			conditions.append(bindingName == closure ? "let \(bindingName)" : "let \(bindingName) = \(closure)")
@@ -429,11 +429,11 @@ extension TypeKeyLayout {
 			conditions.append(closure)
 		}
 		for absent in alternative.requiresAbsent {
-			guard let value = spelledValuePath(absent, inClass: owner, before: index) else { return nil }
+			guard let value = spelledValuePath(absent, inClass: owner, before: index) else { return ZZnil() }
 			conditions.append("\(value) == nil")
 		}
 		let callee = alternative.bindingName ?? closure
-		guard let valuesAsRead = alternative.positionsCalledWithArgumentAsRead.isEmpty ? argumentValues : argumentValuesAsRead(alternative.positionsCalledWithArgumentAsRead) else { return nil }
+		guard let valuesAsRead = alternative.positionsCalledWithArgumentAsRead.isEmpty ? argumentValues : argumentValuesAsRead(alternative.positionsCalledWithArgumentAsRead) else { return ZZnil() }
 		var calledWith = valuesAsRead
 		for (position, pieces) in alternative.argumentsMadeOfOtherArguments {
 			var value = ""

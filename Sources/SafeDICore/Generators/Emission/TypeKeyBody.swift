@@ -102,10 +102,11 @@ enum TypeKeyBody {
 		case var (.failure(.readResolvesOtherwise), nested?):
 			nested.nestsEveryFunctionAsThePathKeyDoes = true
 			GenerationWork.record(1, by: .layingOutRootBodyNested)
-			guard case let .success(statements) = layOut(rootBody, in: &nested, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, nestsFunctionsWhereNoLoopIs: true, hoisting: hoisting, indentation: indentation) else { return nil }
+			guard case let .success(statements) = layOut(rootBody, in: &nested, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, nestsFunctionsWhereNoLoopIs: true, hoisting: hoisting, indentation: indentation) else { return ZZnil() }
 			return statements
-		case (.failure, _):
-			return nil
+		case let (.failure(why), _):
+			ZZtext("layout failure \(why)")
+			return ZZnil()
 		}
 	}
 
@@ -129,7 +130,7 @@ enum TypeKeyBody {
 	/// every other function's is. A root with a variant whose body reads a label it does not take as a cycle parameter, or a
 	/// call of a variant `variants` does not hold, keeps the path key's body.
 	static func statements(ofRootBody rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property] = [], namesInScope: Set<String> = [], hoisting: RootFunctionHoisting.Hoisting? = nil, readsInstancesThroughTakenWrappers: Bool = false) -> [GeneratedCode]? {
-		guard case let .success(statements) = layOut(rootBody, variants: variants, outerDeclarations: outerDeclarations, namesInScope: namesInScope, hoisting: hoisting, readsInstancesThroughTakenWrappers: readsInstancesThroughTakenWrappers) else { return nil }
+		guard case let .success(statements) = layOut(rootBody, variants: variants, outerDeclarations: outerDeclarations, namesInScope: namesInScope, hoisting: hoisting, readsInstancesThroughTakenWrappers: readsInstancesThroughTakenWrappers) else { return ZZnil() }
 		return statements
 	}
 

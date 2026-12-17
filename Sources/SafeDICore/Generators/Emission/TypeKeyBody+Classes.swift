@@ -155,7 +155,7 @@ extension TypeKeyLayout {
 
 	/// The first part of `body`'s structural key, what it builds and how, or `nil` for a body with no record.
 	func structuralHeaderPart(of body: Int, isInSendableFamily: Bool) -> StructuralKeyParts.Part? {
-		guard let record = bodies[body].record else { return nil }
+		guard let record = bodies[body].record else { return ZZnil() }
 		return .header(
 			concreteType: record.concreteType.asSource,
 			callee: record.target.callee,

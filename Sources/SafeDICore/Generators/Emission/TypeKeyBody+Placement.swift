@@ -314,7 +314,7 @@ extension TypeKeyLayout {
 	/// that declares it, so a `_received` function the callee names is that build's, never an outer one of the same name;
 	/// `nil` for any other call.
 	func buildingSite(of site: CallSite, memberSet: Set<Int>) -> CallSite? {
-		guard memberSet.contains(site.owner) else { return nil }
+		guard memberSet.contains(site.owner) else { return ZZnil() }
 		if case .built = statements(ofClass: site.owner)[site.index] {
 			return site
 		} else if isCallingFunctionClass(site.owner), membersByClass[site.owner].count == 1, site.index == statements(ofClass: site.owner).count - 1 {
@@ -322,7 +322,7 @@ extension TypeKeyLayout {
 			let statementSite = CallSite(owner: classByBody[bodies[function].parent], index: bodies[function].position)
 			return memberSet.contains(statementSite.owner) ? statementSite : nil
 		} else {
-			return nil
+			return ZZnil()
 		}
 	}
 
@@ -348,7 +348,7 @@ extension TypeKeyLayout {
 				builtByOwner[site.owner, default: []].append((member, site))
 			}
 		}
-		guard entries.count == 1, let entry = entries.first, isBuiltOnce else { return nil }
+		guard entries.count == 1, let entry = entries.first, isBuiltOnce else { return ZZnil() }
 		// Each member's place in a depth-first walk of the nesting from the entry, and the number of members nested in it,
 		// itself included, so a body encloses another exactly where the other's place falls in its span.
 		var nested = [(member: Int, site: CallSite)]()
@@ -387,7 +387,7 @@ extension TypeKeyLayout {
 				return declaringBody.flatMap { enclosed[$0] }?.contains(walkIndex[caller] ?? -1) ?? false
 			}
 		}
-		guard everyCloserSeesItsTarget else { return nil }
+		guard everyCloserSeesItsTarget else { return ZZnil() }
 		return (entry, nested)
 	}
 }

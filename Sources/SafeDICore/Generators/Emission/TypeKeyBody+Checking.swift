@@ -151,7 +151,7 @@ extension TypeKeyLayout {
 				case let .inline(record):
 					let key = NilReadsKey(owner: owner, statement: index)
 					let isNil = nilReadsByStatement[key] ?? readsNilAtEveryMember(owner: owner, statementAt: index, count: record.arguments.count) { statement in
-						guard case let .inline(record) = statement else { return nil }
+						guard case let .inline(record) = statement else { return ZZnil() }
 						return record.arguments
 					}
 					nilReadsByStatement[key] = isNil
@@ -161,7 +161,7 @@ extension TypeKeyLayout {
 				case let .alias(record):
 					let key = NilReadsKey(owner: owner, statement: index)
 					let isNil = nilReadsByStatement[key] ?? readsNilAtEveryMember(owner: owner, statementAt: index, count: record.listedReads.count) { statement in
-						guard case let .alias(record) = statement else { return nil }
+						guard case let .alias(record) = statement else { return ZZnil() }
 						return record.listedReads
 					}
 					nilReadsByStatement[key] = isNil
@@ -212,7 +212,7 @@ extension TypeKeyLayout {
 					// checked as every body's are.
 					let key = NilReadsKey(owner: owner, statement: index)
 					let isNil = nilReadsByStatement[key] ?? readsNilAtEveryMember(owner: owner, statementAt: index, count: record.listedReads.count) { statement in
-						guard case let .function(record, _) = statement else { return nil }
+						guard case let .function(record, _) = statement else { return ZZnil() }
 						return record.listedReads
 					}
 					nilReadsByStatement[key] = isNil
@@ -423,7 +423,7 @@ extension TypeKeyLayout {
 			      index < bodies[siblingBody].statements.count,
 			      case let .built(sibling) = bodies[siblingBody].statements[index],
 			      sibling == place
-			else { return nil }
+			else { return ZZnil() }
 			pairs.append((edge, (siblingBody, index)))
 		}
 		return pairs
