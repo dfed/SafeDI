@@ -1492,6 +1492,7 @@ struct NodeRecords: Sendable {
 						let calleesCycleVariantsBuilt = cycleVariantsBuilt.variants(builtBy: callee, isOnCycle: isOnCycle)
 						if !variantsClosedOn[Int(callee)].allSatisfy({ isOnPath[Int($0)] }) || calleesCycleVariantsBuilt.contains(where: { isOnPath[Int($0)] }) {
 							isBuiltTwoWays = true
+							ZZtext("TWOWAYS at v\(top.variant) calls v\(callee) closedOn \(variantsClosedOn[Int(callee)].sorted()) builds \(calleesCycleVariantsBuilt.sorted()) path \(stack.map(\.variant))")
 						}
 						// The shared place's closers close on places above on this path too, so what this path's places between
 						// declare is what those functions take as parameters, as a closer walked on this path registers it.
@@ -1568,6 +1569,52 @@ struct NodeRecords: Sendable {
 			}
 		}
 		try walkFromTheRoot()
+		for (body, entries) in entries.enumerated() {
+			ZZtext("WALK v\(body) \(world.property(of: world.declaration(of: VariantID(body)))?.asSource ?? "root") onCycle \(world.isOnCycle(world.declaration(of: VariantID(body)))) entries \(entries.map { entry in switch entry { case let .place(v): "v\(v)"; case let .closer(closingOn: v, building: d): "closes v\(v) as \(world.property(of: d)?.asSource ?? "?")" } }) again \(world.madeAgainProperties(of: VariantID(body)).map(\.asSource))")
+		}
+		ZZtext("WALKED two ways \(isBuiltTwoWays)")
+		// ZZ: whether some call of a loop closes on an open function on one route and enters it afresh on another: what
+		// "built two ways" means, told from the calls alone. The walk's own answer depends on which place it meets first.
+		func zzIsEnteredTwoWays() -> Bool {
+			var numbers = [Property: Int]()
+			func number(of declaration: DeclarationID) -> Int? {
+				guard world.isOnCycle(declaration), let property = world.property(of: declaration) else { return nil }
+				return numbers[property] ?? { numbers[property] = numbers.count; return numbers[property] }()
+			}
+			var calls = [Int: Set<Int>]()
+			for body in entries.indices {
+				for entry in entries[body] {
+					let built: DeclarationID = switch entry {
+					case let .place(placed): world.declaration(of: placed)
+					case let .closer(closingOn: _, building: declaration): declaration
+					}
+					let declaration = world.declaration(of: VariantID(body))
+					guard let callee = number(of: built) else { continue }
+					calls[number(of: declaration) ?? -1, default: []].insert(callee)
+				}
+			}
+			var closes = Set<[Int]>(), enters = Set<[Int]>()
+			var seen = Set<[Set<Int>]>()
+			var open: [(Int, Set<Int>)] = [(-1, [])]
+			while let (body, held) = open.popLast() {
+				for callee in calls[body] ?? [] {
+					if held.contains(callee) {
+						closes.insert([body, callee])
+					} else {
+						enters.insert([body, callee])
+						let inner = held.union([callee])
+						if seen.insert([[callee], inner]).inserted {
+							open.append((callee, inner))
+						}
+					}
+				}
+			}
+			return !closes.isDisjoint(with: enters)
+		}
+		if !isBuiltTwoWays, holdsCycle, bindsHolesPayloads, world.rootLevelNames.loopReentries != nil || !world.isMockWorld, !ZZSeams.isOff, zzIsEnteredTwoWays() {
+			ZZtext("TWOWAYS by the calls")
+			isBuiltTwoWays = true
+		}
 		// The names each body gives the functions it declares and refers to, as today's tree names them.
 		// The per-type plan names its variants' functions itself, and calls them by index rather than by name.
 		// Where a type on a cycle is opened in both families, the variant built in a `@Sendable` function is laid out as one

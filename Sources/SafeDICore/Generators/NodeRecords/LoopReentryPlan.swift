@@ -465,6 +465,7 @@ struct LoopReentryPlan {
 		for caller in bodies.indices {
 			for call in bodies[caller].calls where !call.property.propertyType.isSendable && call.zzBindingCount > 1 {
 				let callee = Int(call.callee)
+				ZZtext("COND2? v\(caller) -> v\(callee) \(call.property.asSource) marked \(isMarked(callee))")
 				for takingNoValue in [false, true] where isWritten(Int32(caller), takingNoValue: takingNoValue) {
 					if let kind = kind(triedByCallBuilding: call.property, into: call.callee), kindByVariant[caller] == kind || alwaysHolds(kind, inBodyOf: Int32(caller), takingNoValue: takingNoValue) {
 						continue
@@ -476,6 +477,7 @@ struct LoopReentryPlan {
 					let mayHold = own.union(kindsTaken(by: Int32(caller), takingNoValue: takingNoValue))
 					let holds = own.union(mayHold.filter { alwaysHolds($0, inBodyOf: Int32(caller), takingNoValue: takingNoValue) })
 					let (most, least) = (closesInSendableFunction(callee, holding: holds), closesInSendableFunction(callee, holding: mayHold))
+					ZZtext("COND2 v\(caller) -> v\(callee) \(call.property.asSource) most \(most) least \(least) is \(isMarked(callee)) bindings \(call.zzBindingCount)")
 					if most != least || most != isMarked(callee) {
 						return "v\(caller)\(takingNoValue ? " second" : "") -> v\(callee) \(call.property.asSource) most \(most) least \(least) is \(isMarked(callee))"
 					}
