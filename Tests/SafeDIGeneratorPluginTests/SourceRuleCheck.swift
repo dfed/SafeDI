@@ -143,6 +143,13 @@ enum SourceRule: String, CaseIterable {
 	/// diagnostic points or how many tasks run at once. The rule sees the primitive reads, not a new caller of a function that
 	/// wraps one, so a change that calls such a wrapper after assembly reads its waiver's reason first.
 	case outsideRead
+	/// A parameter's type spelled without the names its function declares `@escaping`, in a generator:
+	/// `asFunctionParameter` read without `(amongTypesDeclaredEscaping:)`, or given no names (`[]`). SafeDI cannot see that a
+	/// name is a typealias of a function type, so a site that forgets the names writes `onTap: OnTap` where its body hands the
+	/// value to a parameter spelled `@escaping OnTap`, which does not compile. Every generated parameter of a property is
+	/// spelled by that one function; a site is waived where the type is an initializer's argument, which spells `@escaping`
+	/// itself, a function type SafeDI makes, or no parameter of generated code.
+	case parameterWithoutEscapingNames
 
 	/// Whether the rule applies to the file at `path`, relative to the repository root. SafeDI ships its sources and
 	/// plugins, so neither traps; the Tuist plugin's build script prints SafeDI's errors too, so it spells their
@@ -179,7 +186,7 @@ enum SourceRule: String, CaseIterable {
 				"Sources/SafeDICore/Generators/TypeFacts/TypeFactsOutcomes.swift",
 				"Sources/SafeDICore/Generators/TypeFacts/TypeFactsVariants.swift",
 			].contains(path)
-		case .stringScan:
+		case .stringScan, .parameterWithoutEscapingNames:
 			path.hasPrefix("Sources/SafeDICore/Generators/")
 		case .nodeRecordsRootLiteral:
 			path.hasPrefix("Sources/SafeDICore/Generators/NodeRecords/")
@@ -428,6 +435,9 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 		if node.declName.baseName.text == "unsafelyUnwrapped" {
 			record(.forceUnwrap, at: node.declName.baseName, "`unsafelyUnwrapped` traps on `nil` in a debug build and reads an undefined value in a release build")
 		}
+		if node.declName.baseName.text == "asFunctionParameter", node.parent?.as(FunctionCallExprSyntax.self)?.calledExpression.id != node.id {
+			record(.parameterWithoutEscapingNames, at: node.declName.baseName, Self.parameterWithoutEscapingNamesMessage)
+		}
 		if node.declName.baseName.text == "now", node.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == "Date" {
 			record(.outsideRead, at: node.declName.baseName, Self.outsideReadMessage(naming: "Date.now"))
 		}
@@ -529,6 +539,8 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 	}
 
 	/// The members that scan every character of a string whatever their arguments.
+	private static let parameterWithoutEscapingNamesMessage = "a generated parameter whose type is a name of a function type is spelled `@escaping`, which only `asFunctionParameter(amongTypesDeclaredEscaping:)` knows: pass it the names of the function that declares the parameter (`ConstructionScope.typesDeclaredEscaping`), or waive a site whose type an initializer’s argument spells, or that declares no parameter, with why"
+
 	private static let stringScanFunctionNames: Set<String> = ["split", "replacingOccurrences", "components"]
 
 	/// The types whose initializer reads a file's contents when its first argument has one of `contentsLabels`.
@@ -609,6 +621,9 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 	}
 
 	override func visit(_ node: LabeledExprSyntax) -> SyntaxVisitorContinueKind {
+		if node.label?.text == "amongTypesDeclaredEscaping", node.expression.as(ArrayExprSyntax.self)?.elements.isEmpty == true {
+			record(.parameterWithoutEscapingNames, at: node.expression, Self.parameterWithoutEscapingNamesMessage)
+		}
 		if let label = node.label,
 		   let message = Self.duplicateKeyTrappingLabels[label.text],
 		   node.parent?.parent?.is(FunctionCallExprSyntax.self) == true

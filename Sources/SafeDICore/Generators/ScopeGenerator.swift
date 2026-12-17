@@ -1453,6 +1453,7 @@ actor ScopeGenerator: Sendable {
 			let typeDescription = argument.typeDescription.autoclosureTakenWithoutThrowing
 			rootDefaultParameters.append(MockRootParameters.RootDefaultParameter(
 				label: argument.label,
+				// safedi-source-rule: allow parameterWithoutEscapingNames — the initializer’s argument spells `@escaping` itself, as a name of a function type needs.
 				typeSource: typeDescription.asFunctionParameter.asSource,
 				defaultExpression: defaultExpression,
 				typeDescription: typeDescription.strippingEscaping,
@@ -1625,7 +1626,7 @@ actor ScopeGenerator: Sendable {
 
 		var uncoveredDependencies = UncoveredDependencies()
 		for uncovered in treeNames.uncoveredDependencies {
-			uncoveredDependencies.add(uncovered.dependency, isHiddenWhereReferenced: uncovered.isHiddenWhereReferenced, isInstantiatedInSendableFunction: uncovered.isInstantiatedInSendableFunction)
+			uncoveredDependencies.add(uncovered.dependency, isHiddenWhereReferenced: uncovered.isHiddenWhereReferenced, isInstantiatedInSendableFunction: uncovered.isInstantiatedInSendableFunction, typesDeclaredEscaping: typesDeclaredEscaping)
 		}
 
 		// Every name the mock root's scope generates – a binding of the tree, a parameter, or an override
@@ -1679,10 +1680,7 @@ actor ScopeGenerator: Sendable {
 			return MockRootParameters.UncoveredParameter(
 				property: property,
 				label: uncoveredDependencyNames[index],
-				// A `@Sendable` autoclosure spells the value it returns, which `@escaping` cannot apply to.
-				typeSource: !isSendableAutoclosure && typesDeclaredEscaping.contains(property.typeDescription)
-					? property.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping).asSource
-					: uncoveredDependencies.typeSources[index],
+				typeSource: uncoveredDependencies.typeSources[index],
 				instantiatedType: uncoveredDependencies.instantiatedTypes[index],
 				isSendableAutoclosure: isSendableAutoclosure,
 				creatingTypes: creatingTypesByProperty[property] ?? [],
@@ -2065,16 +2063,16 @@ actor ScopeGenerator: Sendable {
 
 		/// Adds a dependency the lowering's walk lists once, having merged every type that creates it
 		/// (`MockTreeNames.uncoveredDependencies`), so no dependency is added twice.
-		mutating func add(_ dependency: Dependency, isHiddenWhereReferenced: Bool, isInstantiatedInSendableFunction: Bool) {
+		mutating func add(_ dependency: Dependency, isHiddenWhereReferenced: Bool, isInstantiatedInSendableFunction: Bool, typesDeclaredEscaping: Set<TypeDescription>) {
 			let property = dependency.property
 			let index = properties.count
 			properties.append(property)
 			// Route through `asFunctionParameter` so closure types surface
 			// as `@escaping` — matching the `rootDefaultParameters` and
 			// flat-received emission conventions. Idempotent for non-closures.
-			typeSources.append(property.propertyType.isConstant
-				? property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asFunctionParameter.asSource
-				: property.typeDescription.asFunctionParameter.asSource)
+			// A `@Sendable` autoclosure spells the value it returns, which `@escaping` cannot apply to where the type is a name.
+			typeSources.append((property.propertyType.isConstant ? property.typeDescription.asInstantiatedTypeSpelledAsDeclared : property.typeDescription)
+				.asFunctionParameter(amongTypesDeclaredEscaping: isInstantiatedInSendableFunction ? Set() : typesDeclaredEscaping).asSource)
 			instantiatedTypes.append(dependency.asInstantiatedType)
 			dependencies.append(dependency)
 			if isHiddenWhereReferenced {
@@ -2415,6 +2413,7 @@ extension SeamSignature.Hole.Field {
 	/// declared escaping: what the root dispatcher hands a target that takes the field's memo is found by it
 	/// (`ScopeGenerator.FillCallerReads.memoArgumentByMemo`).
 	var memoProperty: Property {
+		// safedi-source-rule: allow parameterWithoutEscapingNames — the field is compared with another under this one spelling: it is no parameter’s.
 		Property(label: property.label, typeDescription: boundTypeAsFunctionParameter(amongTypesDeclaredEscaping: []))
 	}
 
