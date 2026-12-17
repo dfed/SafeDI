@@ -544,11 +544,8 @@ public struct GenerationWork: Sendable {
 		/// each world adds to it (`TypeFactsModuleTables.publishedReads()`). Each world held them for every declaration it
 		/// reaches, so roots that share declarations held them once per root.
 		case holdingReadColumns
-		/// Holding the reads of a module's tables that name a form of their label, by label, once each for the tables
-		/// (`TypeFactsOnlyIfAvailableReads`).
-		case holdingOnlyIfAvailableReads
-		/// Reading, where two calls of one variant are merged, the module's forms of a label both calls see: one element per
-		/// form of the label (`TypeFactsGraph.formsRead(ofLabel:beneath:)`).
+		/// Reading, where two calls of one variant are merged, the forms its subtree reads: one element per read of the row of
+		/// the variant's declaration, once per merge that needs them (`TypeFactsGraph.formsReadByLabel(beneath:)`).
 		case readingFormsWhereCallsMerge
 		/// Sizing the bit-set folds of a world's graph whose columns are the module's read or label IDs (`TypeFactsGraph.readColumns`,
 		/// `ReadsBeneathFills`): the columns of each such fold, and the entries of the column space that numbers the module's

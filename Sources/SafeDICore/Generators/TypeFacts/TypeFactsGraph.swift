@@ -363,8 +363,6 @@ struct TypeFactsGraph: Sendable {
 		var propertyFacts: TypeFactsPropertyFacts
 		var readTable: TypeFactsSharedValues<Read>
 		let readIDs: [Int32]
-		/// The module's reads that name a form of their label, by label (`TypeFactsModuleTables.onlyIfAvailableReads`).
-		let onlyIfAvailableReads: TypeFactsOnlyIfAvailableReads
 		var labelTexts: TypeFactsSharedValues<String>
 		var labelIDs: [Int32]
 		var labelIDsByText: GenerationWork.Shared<TypeFactsLabelIDsByText>
@@ -601,7 +599,6 @@ struct TypeFactsGraph: Sendable {
 			let onlyIfAvailableReceivesByLabel = labelFolds.onlyIfAvailableReceivesByLabel
 			self.readTable = readTable
 			readIDs = ids.readsGiven
-			onlyIfAvailableReads = ids.onlyIfAvailableReads
 			fillKeyTexts = fillKeys.values.trimmedToCount()
 			let readAndLabelColumns = TypeFactsGraph.readAndLabelColumns(of: graph, reads: reads, readTable: readTable)
 			readColumn = readAndLabelColumns.readColumn
@@ -3048,26 +3045,14 @@ struct TypeFactsGraph: Sendable {
 		storage.fields.readTable
 	}
 
-	/// The forms of `label` the subtree of `declaration` reads from above it: those of the module's reads of the label that
-	/// name a form which the declaration's row of reads, in increasing ID, holds.
-	func formsRead(ofLabel label: String, beneath declaration: DeclarationID) -> Set<Property> {
+	/// By label, the forms the subtree of `declaration` reads only if available from above it (`Read.form`): one pass over
+	/// the declaration's row of reads, which the module holds once for every world it serves.
+	func formsReadByLabel(beneath declaration: DeclarationID) -> [String: Set<Property>] {
 		let row = readRow(ofNode: Int(declaration))
-		var forms = Set<Property>()
-		for read in storage.fields.onlyIfAvailableReads.readsByLabel[label] ?? [] {
-			GenerationWork.record(1, by: .readingFormsWhereCallsMerge)
-			var low = row.startIndex
-			var high = row.endIndex
-			while low < high {
-				let middle = low + (high - low) / 2
-				if row[middle] < read {
-					low = middle + 1
-				} else {
-					high = middle
-				}
-			}
-			if low < row.endIndex, row[low] == read {
-				forms.insert(formProperty(readTable[Int(read)].form))
-			}
+		GenerationWork.record(row.count, by: .readingFormsWhereCallsMerge)
+		var forms = [String: Set<Property>]()
+		for read in row.lazy.map({ readTable[Int($0)] }) where read.form >= 0 {
+			forms[text(ofLabel: read.label), default: []].insert(formProperty(read.form))
 		}
 		return forms
 	}

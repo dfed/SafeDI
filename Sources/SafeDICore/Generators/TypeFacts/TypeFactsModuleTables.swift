@@ -65,7 +65,6 @@ struct TypeFactsModuleTables: Sendable {
 		let added = reads.values[publishedReadTable.count...]
 		GenerationWork.record(added.count, by: .holdingReadColumns)
 		publishedReadTable.append(contentsOf: added)
-		onlyIfAvailableReads.add(added, labels: labels.values)
 		return publishedReadTable
 	}
 
@@ -170,9 +169,6 @@ struct TypeFactsModuleTables: Sendable {
 	private var publishedPropertyTable = TypeFactsSharedValues<Property>()
 	private var propertyFacts = TypeFactsPropertyFacts()
 	private var publishedReadTable = TypeFactsSharedValues<Read>()
-	/// The reads of the tables that name a form of their label (`Read.form`), by label: each once for the tables, as
-	/// `publishedReads()` publishes it, whichever world reads it.
-	private(set) var onlyIfAvailableReads = TypeFactsOnlyIfAvailableReads()
 	private var publishedTypeTable = TypeFactsSharedValues<TypeDescription>()
 }
 
@@ -292,22 +288,5 @@ extension TypeFactsModuleIDs {
 
 		/// For lookup only, never iterated. Each key holds its declaration's record, so its identity names one record.
 		private var idByDeclaration = [TypeFactsDeclaration: Int32]()
-	}
-}
-
-/// The reads of a module's tables that name a form of their label, by the label's text, in the order of their IDs. A world
-/// keeps the value its build published. A world dies with the step that built it, so the next world's reads are added in
-/// place: only a world kept past its step, as a test keeps it, makes the addition copy.
-struct TypeFactsOnlyIfAvailableReads: Sendable {
-	private(set) var readsByLabel = [String: [Int32]]()
-
-	/// Adds each of `added`, reads whose IDs are their positions, that names a form.
-	mutating func add(_ added: ArraySlice<Read>, labels: [String]) {
-		var held = 0
-		for (position, read) in zip(added.indices, added) where read.form >= 0 {
-			readsByLabel[labels[Int(read.label)], default: []].append(Int32(position))
-			held += 1
-		}
-		GenerationWork.record(held, by: .holdingOnlyIfAvailableReads)
 	}
 }
