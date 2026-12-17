@@ -1514,11 +1514,13 @@ struct SeamHoles: Sendable {
 			binding.boundType = .attributed(.closure(arguments: [], isAsync: false, doesThrow: false, returnType: boundType), specifiers: [], attributes: ["Sendable"])
 			return binding
 		}
+
 		func called(on name: String) -> Self {
 			var binding = self
 			binding.memberCall.parentName = name
 			return binding
 		}
+
 		/// Whether the member is called at the top of the builder function of the binding's property, not before it.
 		let isCalledInsideFunction: Bool
 		/// Whether the struct is a carrier's `let` child, which the binding reads rather than calls.

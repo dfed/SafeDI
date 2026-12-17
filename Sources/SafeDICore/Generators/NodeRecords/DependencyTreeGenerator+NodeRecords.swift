@@ -226,10 +226,10 @@ extension DependencyTreeGenerator {
 		func outcome() throws -> Result<NodeRecordsLayout, SeamOwnRootTreeReason> {
 			let nodeRecords: NodeRecords
 			func zzMade() throws -> Result<NodeRecords, NodeRecordRefusal> {
-				let first = try NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world(), seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames, solvedCycleFunctionParameters: solvedCycleFunctionParameters) })
+				let first = try NodeRecords.refusingWhatRecordsThrow { try NodeRecords(world: world(), seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames, solvedCycleFunctionParameters: solvedCycleFunctionParameters) }
 				guard case let .failure(why) = first else { return first }
 				ZZtext("seam records refused \(why.rawValue)")
-				return try ZZSeams.$isOff.withValue(true) { try NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world(), seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames, solvedCycleFunctionParameters: solvedCycleFunctionParameters) }) }
+				return try ZZSeams.$isOff.withValue(true) { try NodeRecords.refusingWhatRecordsThrow { try NodeRecords(world: world(), seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames, solvedCycleFunctionParameters: solvedCycleFunctionParameters) } }
 			}
 			switch try zzMade() {
 			case let .success(records):

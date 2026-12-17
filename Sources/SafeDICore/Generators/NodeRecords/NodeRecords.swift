@@ -2444,7 +2444,9 @@ struct NodeRecords: Sendable {
 		// ZZ: the levels each body needs: those its places read, and those that make what its callees need.
 		var zzNeeded = [Set<TypeDescription>](repeating: [], count: world.variantCount)
 		if isBuiltTwoWays, bindsHolesPayloads, let seamHoles, zzAnswers != nil {
-			func type(of declaration: DeclarationID) -> TypeDescription { world.scope(of: declaration).instantiable.concreteInstantiable }
+			func type(of declaration: DeclarationID) -> TypeDescription {
+				world.scope(of: declaration).instantiable.concreteInstantiable
+			}
 			var callers = [[(body: Int, members: [SeamHoles.ZZMember])]](repeating: [], count: world.variantCount)
 			for body in 0..<world.variantCount {
 				let owner = type(of: world.declaration(of: VariantID(body)))
@@ -2515,10 +2517,12 @@ struct NodeRecords: Sendable {
 				},
 				in: world,
 			)
-			guard plan.take(answers, in: world) else { ZZnote(2454); throw NodeRecordRefusal.loopNotWrittenWithReentries }
+			guard plan.take(answers, in: world) else { ZZnote(2_454); throw NodeRecordRefusal.loopNotWrittenWithReentries }
 			if let call = plan.zzCallSendableOnSomeRoutes(in: world) {
 				ZZtext("GUARD \(call)")
-				if ProcessInfo.processInfo.environment["ZZNOGUARD"] == nil { throw NodeRecordRefusal.loopNotWrittenWithReentries }
+				if ProcessInfo.processInfo.environment["ZZNOGUARD"] == nil {
+					throw NodeRecordRefusal.loopNotWrittenWithReentries
+				}
 			}
 			return plan
 		}
@@ -2792,7 +2796,7 @@ struct NodeRecords: Sendable {
 			}
 		}
 		// A call that enters a function of a loop afresh makes the value it hands it, so one whose edge makes none has none.
-		guard !handsValueOn else { ZZnote(2710); throw NodeRecordRefusal.loopNotWrittenWithReentries }
+		guard !handsValueOn else { ZZnote(2_710); throw NodeRecordRefusal.loopNotWrittenWithReentries }
 		// A place outside the cycle of a world laid out by index because a cycle is opened in both families, whose type no
 		// member shares, is one function for every place of its variant, where today's tree writes one in each body that
 		// builds it. Where it makes a mate of its loop of builders again, the one function would read the mate's `_received`
@@ -3901,13 +3905,13 @@ struct NodeRecords: Sendable {
 				switch target {
 				case .withoutValue:
 					// A function that makes its mates again first calls the function its callers name, which takes a value.
-					guard receivedFunctionRebindingsByBody[variant]?[builtDeclaration] == nil else { ZZnote(3810); throw NodeRecordRefusal.loopNotWrittenWithReentries }
+					guard receivedFunctionRebindingsByBody[variant]?[builtDeclaration] == nil else { ZZnote(3_810); throw NodeRecordRefusal.loopNotWrittenWithReentries }
 					record = try callRecord(takingNoValue: true)
 				case let .withoutValueWhereHeld(kinds):
-					guard receivedFunctionRebindingsByBody[variant]?[builtDeclaration] == nil, let loopReentries, case var .closer(known) = try callRecord(takingNoValue: true) else { ZZnote(3813); throw NodeRecordRefusal.loopNotWrittenWithReentries }
+					guard receivedFunctionRebindingsByBody[variant]?[builtDeclaration] == nil, let loopReentries, case var .closer(known) = try callRecord(takingNoValue: true) else { ZZnote(3_813); throw NodeRecordRefusal.loopNotWrittenWithReentries }
 					let name = loopReentries.bindWhereHeld(kinds, &known, into: callee, inBodyOf: variant, callerTakingNoValue: takingNoValue)
 					children.append(.indented(.place(PlacePlan(code: .empty, record: .closer(known))), by: indentation))
-					guard case var .closer(closer) = try callRecord(takingNoValue: false) else { ZZnote(3816); throw NodeRecordRefusal.loopNotWrittenWithReentries }
+					guard case var .closer(closer) = try callRecord(takingNoValue: false) else { ZZnote(3_816); throw NodeRecordRefusal.loopNotWrittenWithReentries }
 					closer.reentryUse = closer.reentryUse ?? ReentryUse()
 					closer.reentryUse?.valueOfSecondFunction = name
 					record = .closer(closer)
@@ -4672,7 +4676,7 @@ struct NodeRecords: Sendable {
 		}
 		// The records of the loops' second functions, which take no builder value, after every variant's.
 		let secondFunctionRecords = try (loopReentries?.secondFunctions ?? []).map { variant in
-			guard case let .built(built)? = try place(of: variant, body: body(of: variant, takingNoValue: true)).record, capturedParameters(of: variant) == nil, sharedAcrossFamilies == nil else { ZZnote(4581); throw NodeRecordRefusal.loopNotWrittenWithReentries }
+			guard case let .built(built)? = try place(of: variant, body: body(of: variant, takingNoValue: true)).record, capturedParameters(of: variant) == nil, sharedAcrossFamilies == nil else { ZZnote(4_581); throw NodeRecordRefusal.loopNotWrittenWithReentries }
 			return try CycleVariantRecord(record: built, isInSendableFamily: ownSendableMark(of: variant), parameters: parametersOfFunction(of: variant, takingNoValue: true).map(\.property))
 		}
 		self.cycleVariants = try cycleVariantRecords() + secondFunctionRecords
@@ -4687,7 +4691,7 @@ struct NodeRecords: Sendable {
 				}
 			}
 			for call in loopCalls where variantsMakingMemberCalls.contains(call.callee) {
-				guard !call.bindsValue, !variantsPlacedWithValue.contains(call.caller), !variantsMakingMemberCalls.contains(call.caller), edgeBindingParametersByVariant[Int(call.caller)].isEmpty else { ZZnote(4596); throw NodeRecordRefusal.loopNotWrittenWithReentries }
+				guard !call.bindsValue, !variantsPlacedWithValue.contains(call.caller), !variantsMakingMemberCalls.contains(call.caller), edgeBindingParametersByVariant[Int(call.caller)].isEmpty else { ZZnote(4_596); throw NodeRecordRefusal.loopNotWrittenWithReentries }
 			}
 		}
 		try refuseValuesMadeInsideFunctionsApart()
@@ -5645,16 +5649,25 @@ extension NodeRecords {
 
 enum ZZSeams {
 	@TaskLocal static var isOff = false
-	static func isCloser(_ entry: NodeRecords.BodyEntry) -> Bool { if case .closer = entry { true } else { false } }
+	static func isCloser(_ entry: NodeRecords.BodyEntry) -> Bool {
+		if case .closer = entry {
+			true
+		} else {
+			false
+		}
+	}
 }
+
 func ZZnote(_ line: Int) {
 	guard ProcessInfo.processInfo.environment["ZZ"] != nil else { return }
 	FileHandle.standardError.write(Data("ZZ threw \(line)\n".utf8))
 }
+
 func ZZtext(_ text: String) {
 	guard ProcessInfo.processInfo.environment["ZZ"] != nil else { return }
 	FileHandle.standardError.write(Data("ZZ \(text)\n".utf8))
 }
+
 func ZZnil<T>(_ file: String = #fileID, _ line: Int = #line) -> T? {
 	ZZtext("nil \(file):\(line)")
 	return nil

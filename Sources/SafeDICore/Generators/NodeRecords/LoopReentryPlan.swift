@@ -385,7 +385,9 @@ struct LoopReentryPlan {
 	/// ZZ: the first call into a function whose wrapper is not `Sendable` that 2.4.6 would make `@Sendable` on some routes
 	/// only, or other than its one function is: `@Sendable` where a `Sendable` function not yet open closes on it.
 	func zzCallSendableOnSomeRoutes(in world: some NodeRecordWholeWorld) -> String? {
-		func isMarked(_ variant: Int) -> Bool { world.wholeWorld?.sendableMarkOfOwnCalls(Int32(variant)) ?? false }
+		func isMarked(_ variant: Int) -> Bool {
+			world.wholeWorld?.sendableMarkOfOwnCalls(Int32(variant)) ?? false
+		}
 		func closesInSendableFunction(_ entered: Int, holding held: Set<Int>) -> Bool {
 			guard let enteredKind = kindByVariant[entered] else { return false }
 			var seen = Set<[Int]>([[entered, 0]])
@@ -395,12 +397,18 @@ struct LoopReentryPlan {
 					let callee = Int(call.callee)
 					let kind = kind(triedByCallBuilding: call.property, into: call.callee)
 					if kind == enteredKind {
-						if next[1] == 1 { return true }
+						if next[1] == 1 {
+							return true
+						}
 						continue
 					}
-					if let kind, held.contains(kind) { continue }
+					if let kind, held.contains(kind) {
+						continue
+					}
 					let state = [callee, next[1] == 1 || call.property.propertyType.isSendable ? 1 : 0]
-					if seen.insert(state).inserted { open.append(state) }
+					if seen.insert(state).inserted {
+						open.append(state)
+					}
 				}
 			}
 			return false
@@ -409,8 +417,12 @@ struct LoopReentryPlan {
 			for call in bodies[caller].calls where !call.property.propertyType.isSendable && call.zzBindingCount > 1 {
 				let callee = Int(call.callee)
 				for takingNoValue in [false, true] where isWritten(Int32(caller), takingNoValue: takingNoValue) {
-					if let kind = kind(triedByCallBuilding: call.property, into: call.callee), kindByVariant[caller] == kind || alwaysHolds(kind, inBodyOf: Int32(caller), takingNoValue: takingNoValue) { continue }
-					if case .withoutValue = target(ofCallBuilding: call.property, into: call.callee, inBodyOf: Int32(caller), takingNoValue: takingNoValue) { continue }
+					if let kind = kind(triedByCallBuilding: call.property, into: call.callee), kindByVariant[caller] == kind || alwaysHolds(kind, inBodyOf: Int32(caller), takingNoValue: takingNoValue) {
+						continue
+					}
+					if case .withoutValue = target(ofCallBuilding: call.property, into: call.callee, inBodyOf: Int32(caller), takingNoValue: takingNoValue) {
+						continue
+					}
 					let own = Set([kindByVariant[caller]].compactMap(\.self))
 					let mayHold = own.union(kindsTaken(by: Int32(caller), takingNoValue: takingNoValue))
 					let holds = own.union(mayHold.filter { alwaysHolds($0, inBodyOf: Int32(caller), takingNoValue: takingNoValue) })
