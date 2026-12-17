@@ -4372,7 +4372,8 @@ struct NodeRecords: Sendable {
 			throw NodeRecordRefusal.readAnsweredTwoWays
 		}
 		rootBody = root.children
-		// A seam's root declares structs of what the types anywhere beneath it are handed, so it spells every type's names.
+		// A seam's root declares structs of what the types anywhere beneath it are handed, so it spells every type's names:
+		// one union for each declaration of this root's own world, each of a set its record already holds.
 		rootTypesDeclaredEscaping = (0..<Int32(declarationCount)).reduce(into: Set()) { typesDeclaredEscaping, declaration in
 			typesDeclaredEscaping.formUnion(world.scope(of: declaration).typesDeclaredEscaping)
 		}
