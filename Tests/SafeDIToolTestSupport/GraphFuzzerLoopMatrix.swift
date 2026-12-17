@@ -1518,10 +1518,13 @@ extension GraphFuzzerLoopMatrixSource {
 			let spelledName = String(type[..<argumentStart])
 			let name = extendedTypeName.map { "\($0).\(spelledName)" } ?? spelledName
 			let builtType = builtType ?? String(type[type.index(after: argumentStart)...].dropLast())
+			guard let functionName = functionNamesByType[name] ?? writtenFunctionName(forBuilderTypeNamed: name, builtType: builtType) else { return nil }
+			return "\(functionName)(\(place))"
+		}
+
+		/// The name of the function this writes for the builder type `name`, or `nil` when the generated code declares no such type.
+		private mutating func writtenFunctionName(forBuilderTypeNamed name: String, builtType: String) -> String? {
 			guard let builderType = builderTypes[name] else { return nil }
-			if let functionName = functionNamesByType[name] {
-				return "\(functionName)(\(place))"
-			}
 			let functionName = "builder\(functionNamesByType.count)"
 			functionNamesByType[name] = functionName
 			var arguments = [String]()
@@ -1538,7 +1541,7 @@ extension GraphFuzzerLoopMatrixSource {
 				arguments.append("\(member.label): \(built)")
 			}
 			functions.append("@Sendable func \(functionName)(_ place: String) -> \(name)<\(builtType)> { .init(\(arguments.joined(separator: ", "))) }")
-			return "\(functionName)(\(place))"
+			return functionName
 		}
 	}
 
