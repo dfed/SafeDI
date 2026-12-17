@@ -89,10 +89,7 @@ struct EscapingTypeNames: Sendable {
 			GenerationWork.record(1 + passedProperties.count, by: .findingEscapingTypeNames)
 			for fill in scope.fills(walksSeamCallFills: true) {
 				GenerationWork.record(1 + fill.fieldForms.count, by: .findingEscapingTypeNames)
-				var propertiesTreeProvides = Set<Property>()
-				for fieldForm in fill.fieldForms where declaredNames.contains(fieldForm.asUnwrappedProperty.typeDescription) && !passedProperties.contains(fieldForm.asUnwrappedProperty) {
-					propertiesTreeProvides.insert(fieldForm.asUnwrappedProperty)
-				}
+				let propertiesTreeProvides = Set(fill.fieldForms.lazy.map(\.asUnwrappedProperty).filter { declaredNames.contains($0.typeDescription) && !passedProperties.contains($0) })
 				instantiatingTypes[fill.scope.instantiable.concreteInstantiable, default: []].insert(InstantiatingType(type: type, propertiesTreeProvides: propertiesTreeProvides))
 			}
 		}
