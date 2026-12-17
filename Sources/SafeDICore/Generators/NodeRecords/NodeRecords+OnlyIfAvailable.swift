@@ -1026,7 +1026,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// (`TypeFactsOutcome.parameter`) at each read of it that carries a value. A read that only keys the variant
 	/// (`ReadChannel.carriesValue`), such as a mock root's pin of the label, is no read of the parameter.
 	private static func takesAsParameter(_ label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts) -> Bool {
-		let outcomes = zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)).filter { read, _ in world.read(read).channel.carriesValue && world.text(ofLabel: world.read(read).label) == label }.map(\.1)
+		// A read of a form every call answers `nil` takes nothing, beside a read of another form the function takes.
+		let outcomes = zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)).filter { read, outcome in world.read(read).channel.carriesValue && world.text(ofLabel: world.read(read).label) == label && (world.read(read).form < 0 || outcome != .none) }.map(\.1)
 		return !outcomes.isEmpty && outcomes.allSatisfy { $0 == .parameter }
 	}
 

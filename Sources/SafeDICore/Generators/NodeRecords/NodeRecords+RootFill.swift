@@ -1225,10 +1225,17 @@ struct FillCallerSources {
 		return facts.callerReads.map { callerRead in
 			// The read of the label's value, else its read only if available.
 			let readIndex = reads.indices.first { world.read(reads[$0]).channel == .value && world.text(ofLabel: world.read(reads[$0]).label) == callerRead.label }
-				?? reads.indices.first { world.read(reads[$0]).channel == .optionalValue && world.text(ofLabel: world.read(reads[$0]).label) == callerRead.label }
+				?? Self.optionalValueRead(ofLabel: callerRead.label, among: reads, sources: sources, in: world)
 			guard let readIndex, readIndex < sources.count else { return nil }
 			return declaration(of: callerRead.label, answering: sources[readIndex], callee: variant)
 		}
+	}
+
+	/// Among `reads`, a fill's, the one of `label` only if available that its caller reads for the fill: the first a
+	/// declaration answers in the form it reads, else the first.
+	private static func optionalValueRead(ofLabel label: String, among reads: [ReadID], sources: [AnswerSource], in world: TypeFactsGraph) -> Int? {
+		let indices = reads.indices.filter { world.read(reads[$0]).channel == .optionalValue && world.text(ofLabel: world.read(reads[$0]).label) == label }
+		return indices.first { $0 < sources.count && sources[$0].kind != .none } ?? indices.first
 	}
 
 	/// Whether each of `facts`' caller reads, in their order, where `call` is reached as `variant`, is answered by no
@@ -1243,7 +1250,7 @@ struct FillCallerSources {
 		let sources = Array(world.sources(ofCall: edge - edges.startIndex, of: variant))
 		return zip(facts.callerReads, facts.parametersTakenOfCallerReads).map { callerRead, parameter in
 			let readIndex = reads.indices.first { world.read(reads[$0]).channel == .value && world.text(ofLabel: world.read(reads[$0]).label) == callerRead.label }
-				?? reads.indices.first { world.read(reads[$0]).channel == .optionalValue && world.text(ofLabel: world.read(reads[$0]).label) == callerRead.label }
+				?? Self.optionalValueRead(ofLabel: callerRead.label, among: reads, sources: sources, in: world)
 			guard let readIndex, readIndex < sources.count else { return false }
 			return isAnsweredAboveRoot(reading: parameter, source: sources[readIndex], callee: variant)
 		}

@@ -35,13 +35,19 @@ extension NodeRecords {
 		let keys = world.keys(of: variant)
 		// A later read of one label and channel answers for both, so the last read's key stands.
 		var valueKeyByLabel = [String: AnswerID]()
+		// A production world's receive only if available is read per form of its label (`Read.form`).
 		var optionalValueKeyByLabel = [String: AnswerID]()
+		var optionalValueKeyByForm = [Property: AnswerID]()
 		for (read, key) in zip(reads.lazy.map(world.read), keys) {
 			switch read.channel {
 			case .value:
 				valueKeyByLabel[world.text(ofLabel: read.label)] = key
 			case .optionalValue:
-				optionalValueKeyByLabel[world.text(ofLabel: read.label)] = key
+				if read.form >= 0 {
+					optionalValueKeyByForm[world.formProperty(read.form)] = key
+				} else {
+					optionalValueKeyByLabel[world.text(ofLabel: read.label)] = key
+				}
 			case .optional, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override, .inlinePlaceBuilder:
 				break
 			}
@@ -51,7 +57,7 @@ extension NodeRecords {
 			switch dependency.source {
 			case .received(onlyIfAvailable: true):
 				// A receive of the wrapper itself is handed the wrapper, never its instance.
-				if let key = optionalValueKeyByLabel[dependency.property.label], isLazyWrapperOfAValueRead(key), dependency.property.asUnwrappedProperty.propertyType.isConstant {
+				if let key = optionalValueKeyByForm[dependency.property.asUnwrappedProperty] ?? optionalValueKeyByLabel[dependency.property.label], isLazyWrapperOfAValueRead(key), dependency.property.asUnwrappedProperty.propertyType.isConstant {
 					properties.insert(dependency.property.asUnwrappedProperty)
 				}
 			case .received(onlyIfAvailable: false):
@@ -84,15 +90,17 @@ extension NodeRecords {
 	/// `SendableLazilyInstantiated` above it answers that read: the type binds nothing of its own, and reads the wrapper's
 	/// instance (`lazilyInstantiatedInstanceProperties(of:variant:in:)`), so a fill beneath it reads the wrapper above.
 	static func readsLazilyInstantiatedInstanceOnlyIfAvailable(_ label: String, of declaration: DeclarationID, variant: VariantID, in world: some NodeRecordVariantFacts) -> Bool {
-		// A later read of one label and channel answers for both, so the last read's key stands.
-		var optionalValueKey: AnswerID?
-		for (read, key) in zip(world.reads(of: declaration).lazy.map(world.read), world.keys(of: variant)) where read.channel == .optionalValue && world.text(ofLabel: read.label) == label {
-			optionalValueKey = key
-		}
-		guard let optionalValueKey, isLazyWrapperOfAValueRead(optionalValueKey) else { return false }
-		return world.scope(of: declaration).instantiable.dependencies.contains { dependency in
+		let receives = world.scope(of: declaration).instantiable.dependencies.filter { dependency in
 			dependency.source == .received(onlyIfAvailable: true) && dependency.property.label == label && dependency.property.asUnwrappedProperty.propertyType.isConstant
 		}
+		guard !receives.isEmpty else { return false }
+		// A later read of one label, channel and form answers for both, so the last read's key stands.
+		var optionalValueKey: AnswerID?
+		for (read, key) in zip(world.reads(of: declaration).lazy.map(world.read), world.keys(of: variant)) where read.channel == .optionalValue && world.text(ofLabel: read.label) == label {
+			guard read.form < 0 || receives.contains(where: { $0.property.asUnwrappedProperty == world.formProperty(read.form) }) else { continue }
+			optionalValueKey = key
+		}
+		return optionalValueKey.map(isLazyWrapperOfAValueRead) ?? false
 	}
 
 	/// Whether `key`, a read's key that rule 1 projected, is a lazy wrapper answering a read of its value.

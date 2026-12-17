@@ -139,6 +139,8 @@ protocol NodeRecordVariantFacts {
 	func edges(from declaration: DeclarationID) -> ArraySlice<Int32>
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID>
 	func read(_ read: ReadID) -> Read
+	/// The unwrapped property a read's `form` names.
+	func formProperty(_ form: Int32) -> Property
 	func declaration(of variant: VariantID) -> DeclarationID
 	/// The root's declaration, the declaration of `rootVariant`.
 	var rootDeclaration: DeclarationID { get }
@@ -364,7 +366,6 @@ protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, N
 	func isReenteredFill(from declaration: DeclarationID, edgeIndex: Int) -> Bool
 	/// Whether some fill edge of the world is re-entered (`isReenteredFill(from:edgeIndex:)`).
 	var holdsReenteredFill: Bool { get }
-	func formProperty(_ form: Int32) -> Property
 	/// Whether the walk built a copy of a declaration beneath a fill (`TypeFactsGraph.holdsFillCopies`).
 	var holdsFillCopies: Bool { get }
 	/// Whether a call builds `variant`'s body inside a `@Sendable` function, folded over this world's own calls only, or
