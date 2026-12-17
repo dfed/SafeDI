@@ -277,7 +277,6 @@ struct FilledCallRecords: Sendable {
 		// A fill whose tree calls the call's seam again beneath a declaration of a label the fill reads where it is declared
 		// keeps the tree.
 		let reenteringCalls = Self.reenteringCalls(in: world, memo: &fillReferences)
-		let routes = Self.routes(of: world, callerSources: callerSources, memo: &fillReferences)
 		guard !allFacts.contains(where: { callsItsSeamAgainBeneathDeclaration(of: labelsReadFromWhereDeclared(by: $0), inTreeOf: $0.declaration, call: call, in: world, reenteringCalls: reenteringCalls) }) else { throw .fillHoldsCall }
 		// What the root dispatcher hands each parameter of the caller's scope a fill takes: the first fill that reads it bound.
 		var callerArguments = [Property: ArgumentSource]()
@@ -403,7 +402,7 @@ struct FilledCallRecords: Sendable {
 		// declares them.
 		var fillsKeptAtSpelling = Set<DeclarationID>()
 		var enclosingKeysOfDispatchersKeptAtSpelling = Set<String>()
-		if routes.isPastSendableFunctionInFill(variant) {
+		if !levels.dispatchers.isEmpty, Self.routes(of: world, callerSources: callerSources, memo: &fillReferences).isPastSendableFunctionInFill(variant) {
 			let keysOfPlainFills = FillEmissionDecisions.keysReached(from: levels.dispatchers)
 				.intersection(decisions.rootFunctionFillKeys)
 				.subtracting(decisions.sendableKeys)
@@ -539,7 +538,8 @@ struct FilledCallRecords: Sendable {
 		// passes none still reaches it where the root declares it at its top, unless a `@Sendable` function on the route calls
 		// it: the root then keeps it beside the function that calls it (`RootFunctionHoisting`), in the enclosing call's body.
 		// A dispatcher is declared with the fills it leads to, so its call is told by those.
-		for declaringCall in Set(namedEnclosingKeys.subtracting(enclosing.sendableKeys).compactMap { enclosing.declaringCallByKey[$0] }) {
+		for declaringCall in Set(namedEnclosingKeys.compactMap { enclosing.declaringCallOfPlainFunctionByKey[$0] }) {
+			let routes = Self.routes(of: world, callerSources: callerSources, memo: &fillReferences)
 			let keysDeclared = routes.fillKeysDeclaredByCall[declaringCall] ?? []
 			let keysNamed = keysDeclared.intersection(namedEnclosingKeys)
 			guard routes.passCallDeclaring(keysNamed.isEmpty ? keysDeclared : keysNamed, beforeSendableFunctionReaches: variant) else { throw .fillHoldsCall }
@@ -751,9 +751,11 @@ struct EnclosingFilledCalls: Sendable {
 
 	/// The function of each fill and dispatcher an enclosing call declares, by key, the nearest call's where two declare one.
 	private(set) var functionNameByKey = [String: String]()
-	/// The nearest enclosing call that declares each fill and dispatcher, by key, as the variant the route reaches it as:
-	/// which call it is, since two calls can declare functions of one name. Empty beneath calls of public mocks.
-	private(set) var declaringCallByKey = [String: VariantID]()
+	/// The nearest enclosing call that declares each fill and dispatcher whose function is not `@Sendable`
+	/// (`FillEmissionDecisions.sendableKeys`), which a call inside a `@Sendable` function may not name, by key, as the variant
+	/// the route reaches it as: which call it is, since two calls can declare functions of one name. Empty beneath calls of
+	/// public mocks.
+	private(set) var declaringCallOfPlainFunctionByKey = [String: VariantID]()
 	/// The function of each fill an enclosing call declares that takes no parameter and that no dispatcher's case holds in
 	/// place, and the type it returns, by the fill's node, the nearest call's where two declare one
 	/// (`FilledCallRecords.fillFunctionsTakingNoParameterByNode`).
@@ -763,9 +765,6 @@ struct EnclosingFilledCalls: Sendable {
 	/// The keys of the fills and dispatchers the nearest enclosing call that declares each declares in its body, rather than
 	/// as a root function the root declares at its top (`FillEmissionDecisions.rootFunctionFillKeys`, `rootFunctionDispatcherKeys`).
 	private(set) var keysDeclaredInPlace = Set<String>()
-	/// The keys of the fills and dispatchers the nearest enclosing call that declares each makes `@Sendable`
-	/// (`FillEmissionDecisions.sendableKeys`): a call inside a `@Sendable` function names only these of them.
-	private(set) var sendableKeys = Set<String>()
 
 	/// The names of the enclosing calls' functions, which no function of the call takes, in name order.
 	var names: [String] {
@@ -788,16 +787,11 @@ struct EnclosingFilledCalls: Sendable {
 		var enclosing = self
 		enclosing.fillFunctionsTakingNoParameterByNode.merge(fillFunctionsTakingNoParameterByNode, uniquingKeysWith: { _, nearest in nearest })
 		for key in Array(fillNameByKey.keys) + dispatchers.map(\.key) {
-			enclosing.declaringCallByKey[key] = call
+			enclosing.declaringCallOfPlainFunctionByKey[key] = sendableKeys.contains(key) ? nil : call
 			if rootFunctionKeys.contains(key) {
 				enclosing.keysDeclaredInPlace.remove(key)
 			} else {
 				enclosing.keysDeclaredInPlace.insert(key)
-			}
-			if sendableKeys.contains(key) {
-				enclosing.sendableKeys.insert(key)
-			} else {
-				enclosing.sendableKeys.remove(key)
 			}
 		}
 		enclosing.functionNameByKey.merge(fillNameByKey, uniquingKeysWith: { _, nearest in nearest })
