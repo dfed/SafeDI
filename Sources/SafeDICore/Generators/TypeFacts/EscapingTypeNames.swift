@@ -82,19 +82,20 @@ struct EscapingTypeNames: Sendable {
 			}
 		}
 		while let value = values.nextToHandOn() {
-			for instantiatingType in instantiatingTypes[value.type, default: []] {
+			let property = values.handed[value].property
+			for instantiatingType in instantiatingTypes[values.handed[value].type, default: []] {
 				GenerationWork.record(1, by: .findingEscapingTypeNames)
-				let declaredLabel = DeclaredLabel(type: instantiatingType, label: value.property.label)
+				let declaredLabel = DeclaredLabel(type: instantiatingType, label: property.label)
 				if let declared = declaredProperties[declaredLabel] {
 					// The type declares the label, so it hands its own value, where that is the one received.
-					guard declared.contains(value.property) else { continue }
-					values.hand(value, from: HandedValue(type: instantiatingType, property: value.property), isReceivedThere: false)
+					guard declared.contains(property) else { continue }
+					values.hand(value, from: HandedValue(type: instantiatingType, property: property), isReceivedThere: false)
 				} else if let fulfillingProperties = aliases[declaredLabel] {
 					for fulfillingProperty in fulfillingProperties {
 						values.hand(value, from: HandedValue(type: instantiatingType, property: fulfillingProperty), isReceivedThere: true)
 					}
 				} else {
-					values.hand(value, from: HandedValue(type: instantiatingType, property: value.property), isReceivedThere: true)
+					values.hand(value, from: HandedValue(type: instantiatingType, property: property), isReceivedThere: true)
 				}
 			}
 		}
@@ -125,56 +126,72 @@ struct EscapingTypeNames: Sendable {
 		let property: Property
 	}
 
-	/// The values met so far, and which of them are one value handed from one type to another.
+	/// The values met so far, each by its position in `handed`, and which of them are one value handed from one type to
+	/// another.
 	private struct HandedValues {
+		/// The values, in the order they were met.
+		private(set) var handed = [HandedValue]()
+
 		/// Meets `property`, which `type` receives, where its type is one of `names`.
 		mutating func receive(_ property: Property, in type: TypeDescription, isDeclaredEscaping: Bool, ifNamedIn names: Set<TypeDescription>) {
 			guard names.contains(property.typeDescription) else { return }
-			let value = HandedValue(type: type, property: property)
-			meet(value, isReceived: true)
+			let value = meet(HandedValue(type: type, property: property), isReceived: true)
 			if isDeclaredEscaping {
-				declaredEscaping.insert(value)
+				declaredEscaping.append(value)
 			}
 		}
 
 		/// Records that `type`, which declares `property` itself, takes it `@escaping`.
 		mutating func declareEscaping(_ property: Property, of type: TypeDescription) {
-			declaredEscaping.insert(HandedValue(type: type, property: property))
+			declaredEscaping.append(meet(HandedValue(type: type, property: property), isReceived: false))
 		}
 
 		/// Records that `value` is handed on from `source`, whose type receives it from another where `isReceivedThere`.
-		mutating func hand(_ value: HandedValue, from source: HandedValue, isReceivedThere: Bool) {
-			meet(source, isReceived: isReceivedThere)
-			sameValues[value, default: []].append(source)
-			sameValues[source, default: []].append(value)
+		mutating func hand(_ value: Int, from source: HandedValue, isReceivedThere: Bool) {
+			let source = meet(source, isReceived: isReceivedThere)
+			sameValues[value].append(source)
+			sameValues[source].append(value)
 		}
 
 		/// A received value whose sources nothing has asked for yet, or `nil` once every one was given.
-		mutating func nextToHandOn() -> HandedValue? {
+		mutating func nextToHandOn() -> Int? {
 			pending.popLast()
 		}
 
 		/// Every value some type it is handed to, or that is forwarded or makes it, takes `@escaping`.
-		func knownEscaping() -> Set<HandedValue> {
-			var pending = Array(declaredEscaping)
-			var known = declaredEscaping
+		func knownEscaping() -> [HandedValue] {
+			var pending = declaredEscaping
+			var isKnown = [Bool](repeating: false, count: handed.count)
+			var known = [HandedValue]()
 			while let value = pending.popLast() {
-				for sameValue in sameValues[value, default: []] where known.insert(sameValue).inserted {
-					pending.append(sameValue)
-				}
+				guard !isKnown[value] else { continue }
+				isKnown[value] = true
+				known.append(handed[value])
+				pending.append(contentsOf: sameValues[value])
 			}
 			return known
 		}
 
-		private mutating func meet(_ value: HandedValue, isReceived: Bool) {
-			guard met.insert(value).inserted, isReceived else { return }
-			pending.append(value)
+		private mutating func meet(_ value: HandedValue, isReceived: Bool) -> Int {
+			let position = positions[value, default: handed.count]
+			if position == handed.count {
+				positions[value] = position
+				handed.append(value)
+				sameValues.append([])
+				isAskedForSources.append(false)
+			}
+			if isReceived, !isAskedForSources[position] {
+				isAskedForSources[position] = true
+				pending.append(position)
+			}
+			return position
 		}
 
-		private var met = Set<HandedValue>()
-		private var declaredEscaping = Set<HandedValue>()
-		private var pending = [HandedValue]()
-		private var sameValues = [HandedValue: [HandedValue]]()
+		private var isAskedForSources = [Bool]()
+		private var positions = [HandedValue: Int]()
+		private var declaredEscaping = [Int]()
+		private var pending = [Int]()
+		private var sameValues = [[Int]]()
 	}
 }
 
