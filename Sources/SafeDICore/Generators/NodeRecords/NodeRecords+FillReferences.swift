@@ -328,6 +328,8 @@ struct FillReferencesMemo: Sendable {
 	/// found once, where a filled call first asks or before the tasks that make filled calls' records in parallel start
 	/// (`FilledCallRecords.reenteringCalls(in:memo:)`).
 	var reenteringCalls: Set<DeclarationID>?
+	/// The routes of the world's filled calls, found as `reenteringCalls` are (`FilledCallRecords.routes(of:callerSources:memo:)`).
+	var routes: FilledCallRoutes?
 
 	/// Keeps `references`, a call's own answer, the first a walk found for its key.
 	fileprivate mutating func keep(_ references: FillReferences, of key: Key) {
@@ -340,5 +342,6 @@ struct FillReferencesMemo: Sendable {
 	mutating func add(_ other: FillReferencesMemo) {
 		referencesByCall.merge(other.referencesByCall, uniquingKeysWith: { kept, _ in kept })
 		reenteringCalls = reenteringCalls ?? other.reenteringCalls
+		routes = routes ?? other.routes
 	}
 }
