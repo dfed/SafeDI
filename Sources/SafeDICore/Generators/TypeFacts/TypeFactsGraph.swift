@@ -3630,7 +3630,9 @@ struct TypeFactsGraph: Sendable {
 				stepCount += 1
 				if zzCounts {
 					var current = source
-					while current != target, current != root { current = dominators[current]; oldWalk += 1 }
+					while current != target, current != root {
+						current = dominators[current]; oldWalk += 1
+					}
 				}
 				// An edge to what dominates its source closes a cycle on every build.
 				guard intervals[source].enter < intervals[target].enter || intervals[target].leave < intervals[source].leave else { continue }
