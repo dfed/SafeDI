@@ -44,7 +44,8 @@ struct FrontierRowRecords: Sendable {
 		rowsWithChildren = expanded
 	}
 
-	/// The record of the row `variant` takes, its children the rows it calls as the walk places them, or `nil` for a variant of the world's own.
+	/// The record of the row `variant` takes, its children the rows it calls as the walk places them, or `nil` for
+	/// a variant of the world's own.
 	func record(of variant: VariantID) -> PlaceRecord? {
 		rowByVariant[Int(variant)].flatMap { rowsWithChildren[$0]?.record }
 	}

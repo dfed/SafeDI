@@ -779,7 +779,8 @@ struct NodeRecords: Sendable {
 		let seamsCalledOutsideFills = holdsCycle ? Self.seamsCalledOutsideFills(in: world) : []
 		// A world with a cycle makes a record per variant, each read of its own calls; any other world, one per variant, each
 		// read of its key.
-		// Each declaration's first variant, which a filled call reads of its fills' nodes for the parameters of a function a cycle closes on, whichever route reaches the call.
+		// Each declaration's first variant, which a filled call reads of its fills' nodes for the parameters
+		// of a function a cycle closes on, whichever route reaches the call.
 		var variantByDeclaration = [VariantID](repeating: -1, count: declarationCount)
 		for variant in 0..<Int32(world.variantCount) where variantByDeclaration[Int(world.declaration(of: variant))] < 0 {
 			variantByDeclaration[Int(world.declaration(of: variant))] = variant
@@ -5050,9 +5051,9 @@ extension NodeRecords {
 		}
 
 		/// The record of `variant`, a node of `kind`, made of `memberCallPlaces` (empty but on a route to a seam's hole) and
-		/// `children`, its children's places. `instanceProperties` are what a receive by value reads as a wrapper's instance, which every
-		/// record of a construction passes its arguments. A filled call's record reads `childPlaces`, its children's places
-		/// by declaration.
+		/// `children`, its children's places. `instanceProperties` are what a receive by value reads as a wrapper's
+		/// instance, which every record of a construction passes its arguments. A filled call's record reads `childPlaces`,
+		/// its children's places by declaration.
 		func record(
 			of variant: VariantID,
 			declaration: DeclarationID,
