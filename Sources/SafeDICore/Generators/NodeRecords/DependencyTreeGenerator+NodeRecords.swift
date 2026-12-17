@@ -235,7 +235,11 @@ extension DependencyTreeGenerator {
 			return .success(NodeRecordsLayout(code: code, nodeRecords: nodeRecords))
 		}
 		// ZZ: where the new shape can't write the seam, the line's.
-		let first = try outcome()
+		let first = try ZZSeams.$root.withValue("!seam\(seam.concreteInstantiable.asSource)") {
+			ZZtext("TRY")
+			return try outcome()
+		}
+		ZZprints ? FileHandle.standardError.write(Data("ZZ!seam\(seam.concreteInstantiable.asSource) END \((try? first.get()) != nil)\n".utf8)) : ()
 		guard case let .failure(why) = first, holdsCycle else { return (first, unpassableCycleLabels) }
 		ZZtext("seam refused \(why)")
 		return try (ZZSeams.$isOff.withValue(true) { try outcome() }, unpassableCycleLabels)

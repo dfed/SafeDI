@@ -1591,7 +1591,8 @@ struct SeamHoles: Sendable {
 				reads.append(PlaceRead(
 					argumentLabel: label,
 					label: name,
-					property: name == label ? field.property : Property(label: name, typeDescription: field.property.typeDescription),
+					// ZZ: a deferred parameter's memo is read as itself, as a hole site reads it (`HoleSiteRecord`).
+					property: field.isDeferredParameter ? Property(label: name, typeDescription: field.memoType ?? field.property.typeDescription) : name == label ? field.property : Property(label: name, typeDescription: field.property.typeDescription),
 					source: readsInstance ? .lazyInstance(label: name, throughOptional: false) : .binding(label: name),
 				))
 			}

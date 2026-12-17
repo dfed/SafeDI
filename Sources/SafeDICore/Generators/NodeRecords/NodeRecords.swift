@@ -2511,6 +2511,36 @@ struct NodeRecords: Sendable {
 			// A place on no cycle makes its values at its own top, as before.
 			return Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) == nil ? zzBindings.filter { !$0.isRoute } : zzBindings
 		}
+		// ZZ: a label a loop's type reads lazily only if available, which the world makes in another form alone, or a label a
+		// seam's root holds in a wrapper, which one type of a loop makes as a value and one reads from above.
+		func zzLabelReadInAnotherForm() -> String? {
+			var made = [String: Set<TypeDescription>]()
+			for variant in 0..<VariantID(world.variantCount) {
+				if let property = world.property(of: world.declaration(of: variant)) {
+					made[property.label, default: []].insert(property.typeDescription.unwrapped)
+				}
+			}
+			let heldLazilyByRoot = Set(rootLazilyInstantiatedInstanceProperties.map(\.label))
+			var madeAsValue = Set<String>()
+			var readFromAbove = Set<String>()
+			for variant in cycleVariants {
+				for dependency in world.scope(of: world.declaration(of: variant)).instantiable.dependencies {
+					let property = dependency.property
+					switch dependency.source {
+					case .instantiated where property.propertyType.isConstant: madeAsValue.insert(property.label)
+					case .instantiated, .forwarded: break
+					case let .aliased(fulfilling, _, _): readFromAbove.insert(fulfilling.label)
+					case let .received(onlyIfAvailable):
+						readFromAbove.insert(property.label)
+						let read = property.typeDescription.unwrapped
+						if onlyIfAvailable, read.lazilyInstantiatedInstanceType != nil, let types = made[property.label], !types.contains(read) {
+							return property.label
+						}
+					}
+				}
+			}
+			return heldLazilyByRoot.intersection(madeAsValue).intersection(readFromAbove).min()
+		}
 		// A public mock's loops are written with re-entries: each function binds a wrapper that enters it again, and hands its
 		// callees those they try (`LoopReentryPlan`).
 		func makeLoopReentryPlan(zzLevelWitnesses: [Int: Set<Int>] = [:]) throws -> LoopReentryPlan? {
@@ -2554,6 +2584,11 @@ struct NodeRecords: Sendable {
 						throw NodeRecordRefusal.loopNotWrittenWithReentries
 					}
 				}
+			}
+			// ZZ: two shapes the layout can't write with re-entries, told from the declarations in one pass over the loops' types.
+			if zzOn, let label = zzLabelReadInAnotherForm() {
+				ZZtext("GUARD form of \(label)")
+				throw NodeRecordRefusal.loopNotWrittenWithReentries
 			}
 			if let call = plan.zzCallSendableOnSomeRoutes(in: world) {
 				ZZtext("GUARD \(call)")
@@ -2671,6 +2706,7 @@ struct NodeRecords: Sendable {
 				throw NodeRecordRefusal.loopNotWrittenWithReentries
 			}
 		}
+		ZZtext("DECIDED \(zzOn ? "on" : "off") \(loopReentries != nil)")
 		if loopReentries != nil, !ZZSeams.isOff {
 			zzVariantsTakingRoutes = Set(cycleVariants)
 		}
@@ -5895,6 +5931,7 @@ extension NodeRecords {
 
 enum ZZSeams {
 	@TaskLocal static var isOff = false
+	@TaskLocal static var root = ""
 	static func isCloser(_ entry: NodeRecords.BodyEntry) -> Bool {
 		if case .closer = entry {
 			true
@@ -5909,12 +5946,12 @@ let ZZprints = ZZenvironment["ZZ"] != nil
 
 func ZZnote(_ line: Int) {
 	guard ZZprints else { return }
-	FileHandle.standardError.write(Data("ZZ threw \(line)\n".utf8))
+	FileHandle.standardError.write(Data("ZZ\(ZZSeams.root) threw \(line)\n".utf8))
 }
 
 func ZZtext(_ text: @autoclosure () -> String) {
 	guard ZZprints else { return }
-	FileHandle.standardError.write(Data("ZZ \(text())\n".utf8))
+	FileHandle.standardError.write(Data("ZZ\(ZZSeams.root) \(text())\n".utf8))
 }
 
 func ZZnil<T>(_ file: String = #fileID, _ line: Int = #line) -> T? {

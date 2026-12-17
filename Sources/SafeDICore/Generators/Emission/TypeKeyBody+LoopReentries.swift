@@ -176,7 +176,11 @@ extension TypeKeyLayout {
 				continue
 			}
 			let declared = type(of: typeLookUp(read.label, inClass: owner, before: index), label: read.label)
-			guard declared?.unwrapped.lazilyInstantiatedInstanceType == nil else { return ZZnil() }
+			// ZZ: a re-entry that takes the wrapper itself is handed it.
+			guard declared?.unwrapped.lazilyInstantiatedInstanceType == nil || declared?.unwrapped == handed.type.unwrapped else {
+				ZZtext("LATE1 \(read.label) declared \(declared?.asSource ?? "-") takes \(handed.type.asSource)")
+				return ZZnil()
+			}
 			arguments.append(read.label)
 		}
 		let wrapper = arguments.isEmpty ? reentry.name : "\(reentry.name)(\(arguments.joined(separator: ", ")))"
@@ -194,6 +198,9 @@ extension TypeKeyLayout {
 		guard bindsLoopReentries else { return false }
 		return record.listedReads.contains { read in
 			guard case .binding = read.source, let declared = type(of: typeLookUp(read.label, inClass: owner, before: index), label: read.label), let instance = declared.unwrapped.lazilyInstantiatedInstanceType else { return false }
+			if read.property.typeDescription.unwrapped == instance.unwrapped {
+				ZZtext("LATE2 \(read.label) text \(record.text) declared \(typeLookUp(read.label, inClass: owner, before: index)) owner \(owner)")
+			}
 			return read.property.typeDescription.unwrapped == instance.unwrapped
 		}
 	}

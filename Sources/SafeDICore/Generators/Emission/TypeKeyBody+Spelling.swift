@@ -1196,7 +1196,8 @@ extension TypeKeyLayout {
 	/// instance; `nil` where it reads it in neither way.
 	static func spelledRead(_ read: PlaceRead, declaredAs declaredType: TypeDescription) -> String? {
 		let receivedType = read.property.typeDescription
-		if receivedType == declaredType || (receivedType.isOptional && receivedType.unwrapped == declaredType) {
+		// ZZ: a struct read by its name alone (`SeamHoles.structType(named:along:)`) is read as it is declared.
+		if receivedType == .simple(name: read.label) || receivedType == declaredType || (receivedType.isOptional && receivedType.unwrapped == declaredType) {
 			return read.label
 		} else if let instanceType = declaredType.lazilyInstantiatedInstanceType, !declaredType.isOptional, receivedType.unwrapped == instanceType || receivedType == instanceType {
 			return "\(read.label).\(Dependency.lazilyInstantiatedInstancePropertyName)"
@@ -1206,7 +1207,7 @@ extension TypeKeyLayout {
 			// through the optional memo.
 			return "\(read.label)?.\(Dependency.lazilyInstantiatedInstancePropertyName) ?? nil"
 		} else {
-			guard let instanceType = declaredType.lazilyInstantiatedInstanceType, declaredType.isOptional, receivedType.isOptional, receivedType == instanceType else { return ZZnil() }
+			guard let instanceType = declaredType.lazilyInstantiatedInstanceType, declaredType.isOptional, receivedType.isOptional, receivedType == instanceType else { ZZtext("SPELL \(read.label): reads \(receivedType.asSource) declared \(declaredType.asSource)"); return ZZnil() }
 			return "\(read.label)?.\(Dependency.lazilyInstantiatedInstancePropertyName)"
 		}
 	}

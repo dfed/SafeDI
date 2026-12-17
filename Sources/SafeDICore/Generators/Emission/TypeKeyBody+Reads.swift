@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
+
 extension TypeKeyLayout {
 	// MARK: Reads
 
@@ -105,7 +107,28 @@ extension TypeKeyLayout {
 	/// which is on no cycle, so every call of the variant sees that one declaration. Its function captures such a statement
 	/// where it is declared after it (`variantsCaptureTheRootStatementsTheyRead`).
 	func variantsReadOnlyTheirCycleParameters() -> Bool {
-		variantBodies.allSatisfy { variant in
+		for variant in variantBodies {
+			for (label, value) in escapingReads[variant] {
+				if case .statement(0, _) = value {
+					continue
+				}
+				if value != PathValue.none, ZZprints {
+					ZZtext("READS body \(variant) \(bodies[variant].record?.property.asSource ?? "-") label \(label) value \(value) takes \(bodies[variant].cycleParameterLabels.sorted())")
+					for (index, statement) in bodies[variant].statements.enumerated() {
+						var text = "\(statement)"
+						if case let .closer(record, target) = statement {
+							ZZtext("CALL \(index) of body \(target) \(bodies[target].record?.property.asSource ?? "-") args \(record.cycleArguments.map { "\($0.argumentLabel)=\($0.label) \($0.source)" }) use \(record.reentryUse.map { "\($0)" } ?? "-") target takes \(bodies[target].cycleParameterLabels.sorted()) escaping \(escapingReads[target].keys.sorted())")
+						}
+						if text.contains(label) {
+							let hits = text.components(separatedBy: label).dropLast().map { String($0.suffix(160)) }
+							text = hits.joined(separator: " ## ")
+							ZZtext("AT \(index) \(text.replacingOccurrences(of: "\n", with: " "))")
+						}
+					}
+				}
+			}
+		}
+		return variantBodies.allSatisfy { variant in
 			escapingReads[variant].values.allSatisfy { value in
 				if case let .statement(body, _) = value {
 					body == 0
@@ -428,6 +451,9 @@ extension TypeKeyLayout {
 		// and rows serve mock worlds only, whose trees refuse a read of `nil` only below a declaration of its label.
 		for case let (index, .closer(_, target)) in statements.enumerated() {
 			for label in reads[target] where escaping[label] == PathValue.none && !bodies[target].cycleParameterLabels.contains(label) {
+				// ZZ: a re-entry is handed on only by name: a function that takes none of a label holds none, whatever is declared
+				// above the place its first call stands at.
+				guard !label.contains("_reenter") else { continue }
 				// A declaration of the body's own escapes it nowhere: a closer that builds its own body again (a type's
 				// instantiator of itself) passes the body's own declaration, which the body's reads, made while it is being
 				// built, never read.

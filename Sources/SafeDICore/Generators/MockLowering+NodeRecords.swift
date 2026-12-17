@@ -39,7 +39,12 @@ extension ScopeGenerator {
 	static func nodeRecordsMockStatements(of instantiable: Instantiable, world: TypeFactsGraph, levelNames: MockLowering.RootLevelNames, rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, sendableConfigurationTypeNames: Set<String>, outerDeclarations declarationsAroundReceivesBoundAgain: (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]), handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], cleanWorld: MockWorldsSharing.CleanWorld?, prelaidRows: PrelaidRows? = nil, ownHome: MockHomes.OneCall? = nil, declaresEnteredPlacesInModule: Bool = false, mockRootHoles: SeamHoles? = nil, refused: (NodeRecordRefusal) -> Void = { _ in }) throws -> (statements: String, surface: MockLowering.RootSurface, bindings: MockLowering.RootBindings, calledHomeRows: [Int32], homeClaims: MockHomeClaims?, callsOwnHome: Bool, moduleEnteredPlacesUse: MockEnteredPlacesUse?)? {
 		// A public mock's loops of types built two ways are written with re-entries, or where they can't be, or the records or
 		// their layout refuse the mock so, without.
-		guard world.mockRootNames.loopReentries != nil, mockRootHoles != nil, let laidOut = try laidOutMockStatements(of: instantiable, world: world, levelNames: levelNames, rootBindings: rootBindings, sendableConfigurationTypeNames: sendableConfigurationTypeNames, outerDeclarations: declarationsAroundReceivesBoundAgain, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters, cleanWorld: cleanWorld, prelaidRows: prelaidRows, ownHome: ownHome, declaresEnteredPlacesInModule: declaresEnteredPlacesInModule, mockRootHoles: mockRootHoles, reportsRefusal: false, refused: refused) else {
+		guard world.mockRootNames.loopReentries != nil, mockRootHoles != nil, let laidOut = try ZZSeams.$root.withValue("!\(instantiable.concreteInstantiable.asSource)", operation: {
+			ZZtext("TRY")
+			let laidOut = try laidOutMockStatements(of: instantiable, world: world, levelNames: levelNames, rootBindings: rootBindings, sendableConfigurationTypeNames: sendableConfigurationTypeNames, outerDeclarations: declarationsAroundReceivesBoundAgain, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters, cleanWorld: cleanWorld, prelaidRows: prelaidRows, ownHome: ownHome, declaresEnteredPlacesInModule: declaresEnteredPlacesInModule, mockRootHoles: mockRootHoles, reportsRefusal: false, refused: refused)
+			ZZtext("END \(laidOut != nil)")
+			return laidOut
+		}) else {
 			if world.mockRootNames.loopReentries != nil, mockRootHoles != nil, ZZenvironment["ZZ"] != nil {
 				FileHandle.standardError.write(Data("ZZ fallback \(instantiable.concreteInstantiable.asSource)\n".utf8))
 			}

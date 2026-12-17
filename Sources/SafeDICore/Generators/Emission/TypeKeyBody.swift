@@ -177,10 +177,10 @@ enum TypeKeyBody {
 		layout.keptRootFunctionNames = hoisting.callsWriteKeptFunctions ? [] : hoisting.rootFunctionNames.subtracting(hoisting.declaredNames)
 		layout.namesInScope.formUnion(hoisting.rootFunctionNames)
 		layout.functionNamesCallsReferTo.formUnion(hoisting.rootFunctionNames)
-		guard layout.read(rootBody) else { return .failure(.placeNotRead) }
+		guard layout.read(rootBody) else { ZZtext("FAIL .placeNotRead"); return .failure(.placeNotRead) }
 		GenerationWork.record(layout.bodies.count - 1, by: .layingOutTypeKeyViews)
-		guard layout.computeReads() else { return .failure(.readsNotResolved) }
-		guard layout.variantsReadOnlyTheirCycleParameters() else { return .failure(.variantReadsLabelItTakesNoParameterOf) }
+		guard layout.computeReads() else { ZZtext("FAIL .readsNotResolved"); return .failure(.readsNotResolved) }
+		guard layout.variantsReadOnlyTheirCycleParameters() else { ZZtext("FAIL .variantReadsLabelItTakesNoParameterOf"); return .failure(.variantReadsLabelItTakesNoParameterOf) }
 		layout.computeClasses()
 		let rowsToWalk = layout.readLeafDescendants()
 		guard rowsToWalk.isEmpty else { return .failure(.leafDescendantMeetsReadClass(rowsToWalk: rowsToWalk)) }
@@ -190,18 +190,18 @@ enum TypeKeyBody {
 		// A body with no loop lays its loops out (`laysOutLoops()`), and nests its functions only where the path key nests a
 		// fill's.
 		layout.declaresLoopMembersAsThePathKeyDoes = declaresLoopMembersAsThePathKeyDoes && (!laysOutLoops || nestsFunctionsWhereNoLoopIs && layout.loopRebindingBodies.isEmpty || layout.nestsEveryFunctionAsThePathKeyDoes)
-		guard laysOutEveryLoop || laysOutLoops else { return .failure(.loopWrittenOnce) }
-		guard layout.computePlacement() else { return .failure(.functionNotPlaced) }
+		guard laysOutEveryLoop || laysOutLoops else { ZZtext("FAIL .loopWrittenOnce"); return .failure(.loopWrittenOnce) }
+		guard layout.computePlacement() else { ZZtext("FAIL .functionNotPlaced"); return .failure(.functionNotPlaced) }
 		layout.placeLeafDescendants()
 		layout.computeOutcomes()
-		guard layout.variantsCaptureTheRootStatementsTheyRead() else { return .failure(.variantReadsLabelItTakesNoParameterOf) }
-		guard layout.keepsCapturesOfLoopMembersDeclaredAsThePathKeyDoes() else { return .failure(.loopMemberCapturesLaterBinding) }
-		guard layout.computeParameterTypes() else { return .failure(.parameterHasNoType) }
-		guard layout.checkEveryRead() else { return .failure(.readResolvesOtherwise) }
-		guard layout.checkValuePaths() else { return .failure(.valuePathResolvesOtherwise) }
+		guard layout.variantsCaptureTheRootStatementsTheyRead() else { ZZtext("FAIL .variantReadsLabelItTakesNoParameterOf"); return .failure(.variantReadsLabelItTakesNoParameterOf) }
+		guard layout.keepsCapturesOfLoopMembersDeclaredAsThePathKeyDoes() else { ZZtext("FAIL .loopMemberCapturesLaterBinding"); return .failure(.loopMemberCapturesLaterBinding) }
+		guard layout.computeParameterTypes() else { ZZtext("FAIL .parameterHasNoType"); return .failure(.parameterHasNoType) }
+		guard layout.checkEveryRead() else { ZZtext("FAIL .readResolvesOtherwise"); return .failure(.readResolvesOtherwise) }
+		guard layout.checkValuePaths() else { ZZtext("FAIL .valuePathResolvesOtherwise"); return .failure(.valuePathResolvesOtherwise) }
 		layout.computeDecoratorsAndNames()
-		guard layout.checkSendableMarks() else { return .failure(.sendableMarkDiffers) }
-		guard let statements = layout.spelledRootStatements(indentation: indentation) else { return .failure(.statementNotSpelled) }
+		guard layout.checkSendableMarks() else { ZZtext("FAIL .sendableMarkDiffers"); return .failure(.sendableMarkDiffers) }
+		guard let statements = layout.spelledRootStatements(indentation: indentation) else { ZZtext("FAIL .statementNotSpelled"); return .failure(.statementNotSpelled) }
 		return .success(rootFunctionDeclarations + statements)
 	}
 
