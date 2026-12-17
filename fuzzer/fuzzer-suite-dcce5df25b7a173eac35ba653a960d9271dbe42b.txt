@@ -1,0 +1,26 @@
+fuzzer suite on dcce5df25b7a173eac35ba653a960d9271dbe42b: not run (the test build failed)
+Building for production...
+[Computing dependencies]
+[Pre-planning 1 / 1319]
+[Planning deferred tasks]
+[1 / 6]
+[1 / 14] SafeDIToolMockTests-product
+[14 / 34] SafeDICore
+[16 / 35] SafeDICore
+[22 / 42] SafeDICore
+[26 / 42] SafeDICoreTests-product
+[27 / 43] SafeDITests-product
+[27 / 43] SafeDICoreTests-product
+[29 / 43] SafeDICoreTests-product
+[29 / 43] SafeDIToolLibrary
+[34 / 49] SafeDITool-product
+[35 / 50] SafeDITool-product
+[39 / 51] SafeDITool-product
+[40 / 51] SafeDITool-product
+[42 / 53] SafeDIToolTestSupport
+[49 / 62] SafeDIToolTests-product
+[51 / 67] SafeDIToolSeamTests-product
+[52 / 68] SafeDIToolMockTests-product
+[57 / 69] SafeDIToolTests-product
+[60 / 72] SafeDIToolTests-product
+[63 / 74] SafeDIToolTests-product
