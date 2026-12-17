@@ -449,8 +449,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	@Test(arguments: [true, false])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	func generate_readsEachPlaceOfSeamOnce_whenSeamHoldsAsManyPlacesAsItReceivesTypealiasesOfClosures(declaresNamesEscaping: Bool) async throws {
-		// `Host` calls `Home`, a seam that receives N closures and holds N places, which `App` fills: one call, N values it
-		// passes, N fills, and the N values followed to `Host`, once with the seam built and once with it called. Reading the
+		// `Host` calls `Home`, a seam whose `Reader` receives N closures and that holds N places, which `App` fills. Reading the
 		// values again for each place made it grow with N².
 		var steps = [Int]()
 		for count in [4, 8, 16, 32] {
@@ -459,11 +458,12 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 				declaresNamesEscaping ? Self.declaringEventsEscaping(type) : type
 			}
 			let feature = (0..<count).flatMap { ["public typealias Event\($0) = \(alias)", "public protocol Held\($0): Sendable {}"] } + [
-				declaringEvents(seamFixtureType(
+				declaringEvents(seamFixtureType(named: "Reader", declarations: (0..<count).map { "@Received let onEvent\($0): Event\($0)" })),
+				seamFixtureType(
 					named: "Home",
 					isSeam: true,
-					declarations: (0..<count).map { "@Received let onEvent\($0): Event\($0)" } + (0..<count).map { "@Instantiated let held\($0)Builder: SendableInstantiator<any Held\($0)>" },
-				)),
+					declarations: ["@Instantiated let reader: Reader"] + (0..<count).map { "@Instantiated let held\($0)Builder: SendableErasedInstantiator<(), any Held\($0)>" },
+				),
 			]
 			let app = (0..<count).map { SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Fill\($0)", fulfilling: "Held\($0)", declarations: []) } + [
 				declaringEvents(seamFixtureType(named: "Host", declarations: (0..<count).map { "@Forwarded let onEvent\($0): Event\($0)" } + ["@Instantiated let home: Home"])),
@@ -471,7 +471,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			]
 			try await steps.append(Self.stepsFindingNames(inModules: SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app), under: .moduleInfo))
 		}
-		#expect(steps == (declaresNamesEscaping ? [17, 33, 65, 129] : [0, 0, 0, 0]))
+		#expect(steps == (declaresNamesEscaping ? [25, 49, 97, 193] : [0, 0, 0, 0]))
 	}
 
 	@Test(arguments: [true, false])
