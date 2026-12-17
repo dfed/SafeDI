@@ -1505,6 +1505,32 @@ struct SeamHoles: Sendable {
 		/// The struct the member is called on, by name, and the member.
 		private(set) var memberCall: (parentName: String, caseName: String)
 		private(set) var isRoute = false
+		/// ZZ: whether the called function takes a closure that makes the value once, where it is read, since some route leaves it unread.
+		var zzIsMadeWhereRead = false
+		/// ZZ: whether the body holds the struct the member is called on as such a closure.
+		var zzParentIsMadeWhereRead = false
+		/// ZZ: how the body reads that struct: a lazy wrapper's instance, or a `@Sendable` closure's result.
+		var zzParentRead = ".instance"
+		static func zzLazy(_ type: TypeDescription) -> TypeDescription {
+			.simple(name: Dependency.lazilyInstantiatedType, generics: [type])
+		}
+
+		static func zzMadeOnce(_ value: String, as type: TypeDescription) -> String {
+			"LazilyInstantiated<\(type.asSource)> { \(value) }"
+		}
+
+		static func zzLevel(of type: TypeDescription) -> TypeDescription {
+			if case let .attributed(.closure(_, _, _, _, level), _, _) = type {
+				level
+			} else {
+				type
+			}
+		}
+
+		var zzLevel: TypeDescription {
+			Self.zzLevel(of: boundType)
+		}
+
 		private(set) var boundType: TypeDescription
 		/// ZZ: the closure that makes the value, which a `@Sendable` function takes and calls at its top.
 		var asRoute: Self {
@@ -1585,6 +1611,11 @@ struct SeamHoles: Sendable {
 
 		/// The value `line(readingInstancesOf:bindingNamesPassedByName:lazilyInstantiatedBindingNames:)` binds.
 		func expression(readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>, bindingNamesPassedByName: [String: String] = [:], lazilyInstantiatedBindingNames: [String: [TypeDescription: String]] = [:]) -> String {
+			if zzIsMadeWhereRead {
+				var made = self
+				made.zzIsMadeWhereRead = false
+				return Self.zzMadeOnce(made.expression(readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: bindingNamesPassedByName, lazilyInstantiatedBindingNames: lazilyInstantiatedBindingNames), as: boundType)
+			}
 			if isRoute {
 				var called = self
 				called.isRoute = false
@@ -1606,11 +1637,11 @@ struct SeamHoles: Sendable {
 			if case let .nested(_, enumType, _) = type, ReservedName.seamCarrier(ofEnum: enumType) != nil {
 				// A seam's carrier takes the level's values as its member's arguments: the struct of the run they end, then any
 				// after it, and holds a level handed none as a `let`.
-				guard !isLetChild else { return "\(memberCall.parentName).\(memberCall.caseName)" }
-				return "\(memberCall.parentName).\(memberCall.caseName)(\(SeamHoles.carrierArguments(of: fields, use: carrierUse, readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: bindingNamesPassedByName, lazilyInstantiatedBindingNames: lazilyInstantiatedBindingNames)))"
+				guard !isLetChild else { return "\(memberCall.parentName)\(zzParentIsMadeWhereRead ? zzParentRead : "").\(memberCall.caseName)" }
+				return "\(memberCall.parentName)\(zzParentIsMadeWhereRead ? zzParentRead : "").\(memberCall.caseName)(\(SeamHoles.carrierArguments(of: fields, use: carrierUse, readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: bindingNamesPassedByName, lazilyInstantiatedBindingNames: lazilyInstantiatedBindingNames)))"
 			}
 			let payload = "\(type.asSource)(\(SeamHoles.valuesArguments(of: fields, readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: bindingNamesPassedByName, lazilyInstantiatedBindingNames: lazilyInstantiatedBindingNames)))"
-			return "\(memberCall.parentName).\(memberCall.caseName)(\(payload))"
+			return "\(memberCall.parentName)\(zzParentIsMadeWhereRead ? zzParentRead : "").\(memberCall.caseName)(\(payload))"
 		}
 	}
 
@@ -1697,12 +1728,18 @@ struct SeamHoles: Sendable {
 	}
 
 	/// ZZ: the members of `parentType`'s levels that make a value for `property`, built as `builtType`.
-	func zzMembers(of parentType: TypeDescription, for property: Property, of builtType: TypeDescription) -> [ZZMember] {
+	func zzMembers(of parentType: TypeDescription, heldBy parent: Property?, for property: Property, of builtType: TypeDescription) -> [ZZMember] {
 		let label = property.label.spelledWithoutBackticks
 		let isInFunction = property.propertyType.isSendable
-		// A `@Sendable` function's values are made by the `Sendable` level; a plain one's plain value by the plain level.
-		return (zzMembers[parentType] ?? []).filter { member in
-			(isInFunction ? member.isSendable : member.isSendable == member.holdsSendable) && member.held == builtType && (member.caseName.spelledWithoutBackticks == label || member.caseName.hasPrefix("\(label)_Sendable"))
+		let all = (zzMembers[parentType] ?? []).filter { member in
+			member.held == builtType && (member.caseName.spelledWithoutBackticks == label || member.caseName.hasPrefix("\(label)_Sendable"))
+		}
+		// A `@Sendable` function's values are made by the `Sendable` level; a plain one's plain value by the plain level, or,
+		// where a `@Sendable` function calls it, by the `Sendable` level that function holds, if that makes one.
+		return all.filter { member in
+			guard !isInFunction else { return member.isSendable }
+			guard parent?.propertyType.isSendable ?? false else { return member.isSendable == member.holdsSendable }
+			return member.isSendable || !all.contains { $0.isSendable && $0.binding.boundType == member.binding.boundType }
 		}
 	}
 
@@ -1713,7 +1750,7 @@ struct SeamHoles: Sendable {
 
 	/// ZZ: what a call of `property`, built as `builtType`, in a function of `parent`, built as `parentType`, hands on.
 	func zzBindings(onEdgeFrom parent: Property?, of parentType: TypeDescription, to property: Property, of builtType: TypeDescription, needed: Set<TypeDescription>) -> [ValuesBinding] {
-		zzMembers(of: parentType, for: property, of: builtType).compactMap { member in
+		zzMembers(of: parentType, heldBy: parent, for: property, of: builtType).compactMap { member in
 			guard needed.contains(member.binding.boundType) else { return nil }
 			let held = zzMembers.values.joined().filter { $0.binding.boundType == member.level }
 			let parentName = parent == nil ? zzBuilderNames[member.level] : parent.flatMap { zzName(of: member.level, heldBy: $0) } ?? held.first { $0.caseName.spelledWithoutBackticks == parent?.label.spelledWithoutBackticks }?.binding.bindingName ?? held.map(\.binding.bindingName).min()

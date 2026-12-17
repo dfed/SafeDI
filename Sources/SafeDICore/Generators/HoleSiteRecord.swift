@@ -81,7 +81,7 @@ enum HoleSitePlaces {
 			let namesPassed = binding.bindingNamesPassedByName(reading: namesReadApart)
 			let line = binding.line(readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: namesPassed)
 			var record = AliasPlaceRecord(
-				property: Property(label: binding.bindingName, typeDescription: binding.boundType),
+				property: Property(label: binding.bindingName, typeDescription: binding.zzIsMadeWhereRead ? SeamHoles.ValuesBinding.zzLazy(binding.boundType) : binding.boundType),
 				fulfillingProperty: nil,
 				text: line,
 				reads: binding.reads(readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: namesPassed),

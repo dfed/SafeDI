@@ -2463,8 +2463,8 @@ struct NodeRecords: Sendable {
 					zzNeeded[body].formUnion(seamHoles.zzLevelsRead(byPlaceOf: property, in: owner))
 					zzReads[body].formUnion(seamHoles.zzLevelsRead(byPlaceOf: property, in: owner))
 					guard world.kind(of: declaration) != .hole else { continue }
-					zzMakes[body] += seamHoles.zzMembers(of: owner, for: property, of: type(of: declaration)).map { (Int(called), property, $0.level, $0.binding.boundType) }
-					callers[Int(called)].append((body, seamHoles.zzMembers(of: owner, for: property, of: type(of: declaration))))
+					zzMakes[body] += seamHoles.zzMembers(of: owner, heldBy: world.property(of: world.declaration(of: VariantID(body))), for: property, of: type(of: declaration)).map { (Int(called), property, $0.level, $0.binding.boundType) }
+					callers[Int(called)].append((body, seamHoles.zzMembers(of: owner, heldBy: world.property(of: world.declaration(of: VariantID(body))), for: property, of: type(of: declaration))))
 				}
 			}
 			var queue = Array(0..<world.variantCount)
@@ -2477,8 +2477,9 @@ struct NodeRecords: Sendable {
 				}
 			}
 		}
-		// ZZ: the levels no route into a function reads, though its body's calls would make them.
-		var zzUnread = [VariantID: Set<String>]()
+		// ZZ: by function, the levels of builders that some route into it leaves unread, each with the re-entries one of which is
+		// missing on every route that reads it, `nil` where no one set tells: the function takes a closure that makes the level.
+		var zzUnread = [Int: [TypeDescription: [String]?]]()
 		func nodeEdgeBindings(of entry: BodyEntry, inBodyOf variant: VariantID) -> [SeamHoles.ValuesBinding] {
 			guard isBuiltTwoWays, bindsHolesPayloads, let seamHoles else { return [] }
 			let zzCalled: VariantID = switch entry {
@@ -2498,10 +2499,12 @@ struct NodeRecords: Sendable {
 					zzBindings.append(binding)
 				}
 			}
-			if let unread = zzUnread[zzCalled] {
-				zzBindings.removeAll { binding in
-					guard binding.isRoute, case let .attributed(.closure(_, _, _, _, level), _, _) = binding.boundType else { return unread.contains(binding.boundType.asSource) }
-					return unread.contains(level.asSource)
+			if zzOn, Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) != nil, ProcessInfo.processInfo.environment["ZZKEEP"] == nil {
+				zzBindings.removeAll { $0.formsRunAfter == nil && !zzNeeded[Int(zzCalled)].contains($0.zzLevel) }
+			}
+			if let unread = zzUnread[Int(zzCalled)] {
+				zzBindings = zzBindings.map { binding in
+					!binding.isRoute && binding.formsRunAfter == nil && unread.keys.contains(binding.zzLevel) && !seamHoles.zzIsLevelOfPlainEnum(binding.zzLevel) ? binding.asRoute : binding
 				}
 			}
 			// A place on no cycle makes its values at its own top, as before.
@@ -2556,8 +2559,6 @@ struct NodeRecords: Sendable {
 		}
 		let loopReentries = try makeLoopReentryPlan()
 		if isBuiltTwoWays, bindsHolesPayloads, let loopReentries, zzOn {
-			var readInto = [Int: Set<String>]()
-			var unreadInto = [Int: Set<String>]()
 			func isRead(_ level: TypeDescription, in body: Int, holding held: Set<Int>) -> Bool {
 				var seen: Set<[String]> = [["\(body)", level.asSource]]
 				var open = [(body, level)]
@@ -2576,40 +2577,18 @@ struct NodeRecords: Sendable {
 				}
 				return false
 			}
-			var counts = [Int](repeating: 0, count: 4)
-			for body in zzMakes.indices {
-				for takingNoValue in [false, true] where loopReentries.isWritten(VariantID(body), takingNoValue: takingNoValue) {
-					let maybe = loopReentries.zzHeld(inBodyOf: VariantID(body), takingNoValue: takingNoValue)
-					for make in zzMakes[body] where cycleVariantIndex[make.called] != nil && zzNeeded[make.called].contains(make.bound) {
-						switch loopReentries.target(ofCallBuilding: make.property, into: VariantID(make.called), inBodyOf: VariantID(body), takingNoValue: takingNoValue) {
-						case .heldReentry, .withoutValue: continue
-						case .withValue, .withoutValueWhereHeld: break
-						}
-						let most = isRead(make.bound, in: make.called, holding: maybe.certain)
-						let least = isRead(make.bound, in: make.called, holding: maybe.all)
-						if most {
-							readInto[make.called, default: []].insert(make.bound.asSource)
-						} else {
-							unreadInto[make.called, default: []].insert(make.bound.asSource)
-						}
-						if !most {
-							counts[0] += 1
-						} else if least {
-							counts[1] += 1
-						} else {
-							let essential = maybe.all.filter { isRead(make.bound, in: make.called, holding: maybe.all.subtracting([$0])) }
-							counts[isRead(make.bound, in: make.called, holding: maybe.certain.union(essential)) ? 3 : 2] += 1
-						}
-					}
+			for body in zzMakes.indices where cycleVariantIndex[body] != nil && loopReentries.isWritten(VariantID(body), takingNoValue: false) {
+				let maybe = loopReentries.zzHeld(inBodyOf: VariantID(body), takingNoValue: false)
+				for level in zzNeeded[body] where !isRead(level, in: body, holding: maybe.all) {
+					let essential = maybe.all.subtracting(maybe.certain).filter { isRead(level, in: body, holding: maybe.all.subtracting([$0])) }
+					let isToldByOneSet = !isRead(level, in: body, holding: maybe.certain.union(essential))
+					ZZtext("level v\(body) \(level.asSource) read where missing \(essential.map { loopReentries.names[$0] }) \(isToldByOneSet)")
+					zzUnread[body, default: [:]][level] = .some(isToldByOneSet ? essential.map { loopReentries.names[$0] }.sorted() : nil)
 				}
 			}
-			var mixed = 0
-			for (called, levels) in unreadInto {
-				mixed += levels.intersection(readInto[called] ?? []).count
-				zzUnread[VariantID(called)] = levels.subtracting(readInto[called] ?? [])
-			}
-			if ProcessInfo.processInfo.environment["ZZL"] != nil {
-				FileHandle.standardError.write(Data("ZZL mixed \(mixed)\nZZL never \(counts[0]) always \(counts[1]) oneWay \(counts[2]) moreWays \(counts[3])\n".utf8))
+			for (body, unread) in zzUnread where zzMakes[body].contains(where: { unread.keys.contains($0.level) && cycleVariantIndex[$0.called] == nil }) {
+				ZZtext("GUARD place in v\(body) makes a value of a level it may not hold")
+				throw NodeRecordRefusal.loopNotWrittenWithReentries
 			}
 		}
 		if loopReentries != nil, !ZZSeams.isOff {
@@ -2677,7 +2656,21 @@ struct NodeRecords: Sendable {
 			let bindings = nodeEdgeBindings(of: entry, inBodyOf: variant)
 			guard !payloadNameByVariant.isEmpty, let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) else { return bindings }
 			let names = payloadNameByVariant[Int(cycleVariants[index])]
+			let built: DeclarationID = switch entry {
+			case let .place(placed): world.declaration(of: placed)
+			case let .closer(closingOn: _, building: declaration): declaration
+			}
 			return bindings.map { binding in
+				guard zzOn, let property = world.property(of: built), binding.formsRunAfter == nil else { return binding }
+				var binding = binding
+				let called = cycleVariants[index]
+				binding.zzIsMadeWhereRead = !binding.isRoute && zzUnread[Int(called)]?.keys.contains(binding.zzLevel) ?? false
+				let makesFrom = zzMakes[Int(variant)].filter { $0.called == Int(called) && $0.property == property && $0.bound == binding.zzLevel }
+				let isHeldAsClosure = !makesFrom.contains { seamHoles?.zzIsLevelOfPlainEnum($0.level) ?? false }
+				binding.zzParentRead = isHeldAsClosure ? "()" : ".instance"
+				binding.zzParentIsMadeWhereRead = makesFrom.contains { zzUnread[Int(variant)]?.keys.contains($0.level) ?? false }
+				return binding
+			}.map { binding in
 				guard let name = names[binding.boundType.asSource], name != binding.bindingName, binding.formsRunAfter == nil else { return binding }
 				return binding.renamed(to: name)
 			}
@@ -2867,6 +2860,21 @@ struct NodeRecords: Sendable {
 			}
 		}
 		foldEdgeBindingParameters()
+		if zzOn {
+			for (called, levels) in zzUnread {
+				var unread = Set<String>()
+				for (caller, entries) in entriesBindingValues.enumerated() {
+					for entry in entries where Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex).map({ Int(cycleVariants[$0]) }) == called {
+						unread.formUnion(edgeBindings(of: entry, inBodyOf: VariantID(caller)).filter(\.zzIsMadeWhereRead).map(\.bindingName))
+					}
+				}
+				guard !levels.isEmpty else { continue }
+				edgeBindingParametersByVariant[called] = edgeBindingParametersByVariant[called].map { parameter in
+					guard unread.contains(parameter.property.label) else { return parameter }
+					return TypeFactsParameter(property: Property(label: parameter.property.label, typeDescription: SeamHoles.ValuesBinding.zzLazy(parameter.property.typeDescription)), readsInstanceOfWrapper: false)
+				}
+			}
+		}
 		if ProcessInfo.processInfo.environment["ZZC"] != nil, isBuiltTwoWays, bindsHolesPayloads {
 			for body in 0..<Int32(world.variantCount) {
 				ZZtext("body v\(body) \(world.property(of: world.declaration(of: body))?.asSource ?? "root") cycle=\(cycleVariantIndex[Int(body)] != nil) takes \(edgeBindingParametersByVariant[Int(body)].map(\.property.label)) written \(loopReentries.map { "\($0.isWritten(body, takingNoValue: false)) \($0.isWritten(body, takingNoValue: true))" } ?? "-") needs \(zzNeeded[Int(body)].map(\.asSource).sorted())")
@@ -3902,10 +3910,28 @@ struct NodeRecords: Sendable {
 			}
 			if loopReentries != nil, !takingNoValue, cycleVariantIndex[Int(variant)] != nil {
 				for parameter in edgeBindingParametersByVariant[Int(variant)].map(\.property) where parameter.label.hasSuffix("_route") {
-					guard case let .attributed(.closure(_, _, _, _, level), _, _) = parameter.typeDescription else { continue }
+					guard case let .attributed(.closure(_, _, _, _, made), _, _) = parameter.typeDescription else { continue }
 					let name = String(parameter.label.dropLast("_route".count))
-					let line = "let \(name) = \(parameter.label)()"
-					let record = AliasPlaceRecord(property: Property(label: name, typeDescription: level), fulfillingProperty: nil, text: line, reads: [PlaceRead(argumentLabel: parameter.label, label: parameter.label, property: parameter, source: .binding(label: parameter.label))])
+					var level = made
+					var value = "\(parameter.label)()"
+					var reads = [PlaceRead(argumentLabel: parameter.label, label: parameter.label, property: parameter, source: .binding(label: parameter.label))]
+					if let missing = zzUnread[Int(variant)]?[made] {
+						if seamHoles?.zzIsLevelOfPlainEnum(made) ?? false {
+							level = SeamHoles.ValuesBinding.zzLazy(made)
+							value = SeamHoles.ValuesBinding.zzMadeOnce(value, as: made)
+						} else {
+							level = parameter.typeDescription
+							// Made here where this route reads it, once for all who do.
+							value = if let missing, !missing.isEmpty {
+								"\(missing.map { "\($0) == nil" }.joined(separator: " || ")) ? { level in { @Sendable () in level } }(\(value)) : \(parameter.label)"
+							} else {
+								parameter.label
+							}
+							reads += (missing ?? []).map { PlaceRead(argumentLabel: $0, label: $0, property: Property(label: $0, typeDescription: .simple(name: $0)), source: .binding(label: $0)) }
+						}
+					}
+					let line = "let \(name) = \(value)"
+					let record = AliasPlaceRecord(property: Property(label: name, typeDescription: level), fulfillingProperty: nil, text: line, reads: reads)
 					children.append(.indented(.place(PlacePlan(code: .text("\(line)\n"), record: .alias(record))), by: indentation))
 				}
 			}
