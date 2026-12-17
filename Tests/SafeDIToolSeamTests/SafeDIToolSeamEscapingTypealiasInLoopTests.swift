@@ -1552,6 +1552,538 @@ struct SafeDIToolSeamEscapingTypealiasInLoopTests: ~Copyable {
 		"""], "Unexpected output \(output.modules["App"]?.generatedFiles["App.swift"] ?? "")")
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresParametersEscaping_whenSeamHandsFillTypealiasOfClosureOnOneOfTwoRoutes(isReversed: Bool) async throws {
+		// `Inner`’s `Model` is built inside `Page`, which is forwarded `onRefresh`, and beside it, and one case stands for both places. So
+		// `LocalGadget`, which fills the place inside `LocalService`, reads `Page`’s closure on one route and `Feed`’s on the other.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: [Self.oneFile(declaring: [
+					"""
+					@Instantiable
+					public final class Page: Instantiable, @unchecked Sendable {
+					    public init(onRefresh: @escaping Refresh, modelBuilder: Instantiator<Model>) {
+					        self.onRefresh = onRefresh
+					        self.modelBuilder = modelBuilder
+					    }
+
+					    @Forwarded public let onRefresh: Refresh
+					    @Instantiated public let modelBuilder: Instantiator<Model>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Model: Instantiable, @unchecked Sendable {
+					    public init(service: any Service) {
+					        self.service = service
+					    }
+
+					    @Instantiated public let service: any Service
+					}
+					""",
+					"""
+					@Instantiable(generateDependencyTree: true)
+					public final class Inner: Instantiable, @unchecked Sendable {
+					    public init(pageBuilder: Instantiator<Page>, modelBuilder: Instantiator<Model>) {
+					        self.pageBuilder = pageBuilder
+					        self.modelBuilder = modelBuilder
+					    }
+
+					    @Instantiated public let pageBuilder: Instantiator<Page>
+					    @Instantiated public let modelBuilder: Instantiator<Model>
+					}
+					""",
+				], isReversed: isReversed, after: """
+				public typealias Refresh = () -> Void
+				public protocol Service: Sendable {}
+				public protocol Gadget: Sendable {}
+				""")]),
+				ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: [Self.oneFile(declaring: [
+					"""
+					@Instantiable(fulfillingAdditionalTypes: [Service.self])
+					public final class LocalService: Instantiable, Service, @unchecked Sendable {
+					    public init(gadget: any Gadget) {
+					        self.gadget = gadget
+					    }
+
+					    @Instantiated public let gadget: any Gadget
+					}
+					""",
+					"""
+					@Instantiable(generateDependencyTree: true)
+					public final class Outer: Instantiable, @unchecked Sendable {
+					    public init(inner: Inner) {
+					        self.inner = inner
+					    }
+
+					    @Instantiated public let inner: Inner
+					}
+					""",
+				], isReversed: isReversed, after: """
+				import Core
+				""")], dependencies: ["Core"]),
+				ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [Self.oneFile(declaring: [
+					"""
+					@Instantiable(fulfillingAdditionalTypes: [Gadget.self])
+					public final class LocalGadget: Instantiable, Gadget, @unchecked Sendable {
+					    public init(onRefresh: @escaping Refresh) {
+					        self.onRefresh = onRefresh
+					    }
+
+					    @Received public let onRefresh: Refresh
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Feed: Instantiable, @unchecked Sendable {
+					    public init(onRefresh: @escaping Refresh, row: Row, otherRowBuilder: Instantiator<Row>) {
+					        self.onRefresh = onRefresh
+					        self.row = row
+					        self.otherRowBuilder = otherRowBuilder
+					    }
+
+					    @Forwarded public let onRefresh: Refresh
+					    @Instantiated public let row: Row
+					    @Instantiated public let otherRowBuilder: Instantiator<Row>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Row: Instantiable, @unchecked Sendable {
+					    public init(outerBuilder: Instantiator<Outer>, rowBuilder: Instantiator<Row>) {
+					        self.outerBuilder = outerBuilder
+					        self.rowBuilder = rowBuilder
+					    }
+
+					    @Instantiated public let outerBuilder: Instantiator<Outer>
+					    @Instantiated public let rowBuilder: Instantiator<Row>
+					}
+					""",
+					"""
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable, @unchecked Sendable {
+					    public init(feedBuilder: Instantiator<Feed>) {
+					        self.feedBuilder = feedBuilder
+					    }
+
+					    @Instantiated public let feedBuilder: Instantiator<Feed>
+					}
+					""",
+				], isReversed: isReversed, after: """
+				import Core
+				import Session
+				""")], dependencies: ["Core", "Session"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Session)
+		import Session
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_gadgetBuilder_Outer_LocalService_Scope(onRefresh: @escaping Refresh) -> Outer.SafeDIScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget> {
+		            .init(gadget: { _ in
+		                let gadget: any Gadget = LocalGadget(onRefresh: onRefresh)
+		                return gadget
+		            })
+		        }
+		        func __safeDI_gadgetBuilder_Outer_Inner(onRefresh: @escaping Refresh) -> Inner.__safeDI_ServiceCarrier<Outer.SafeDIScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget>> {
+		            .init(pageBuilder: __safeDI_gadgetBuilder_Outer_Inner_Page_Scope(), modelBuilder: { values_pageBuilder in __safeDI_gadgetBuilder_Outer_Inner_Model_Scope(onRefresh: onRefresh) })
+		        }
+		        func __safeDI_gadgetBuilder_Outer_Inner_Page_Scope() -> Inner.__safeDI_ServiceCarrier_Page<Outer.SafeDIScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget>> {
+		            .init(modelBuilder: { values_onRefresh in __safeDI_gadgetBuilder_Outer_Inner_Model_Scope(onRefresh: values_onRefresh) })
+		        }
+		        func __safeDI_gadgetBuilder_Outer_Inner_Model_Scope(onRefresh: @escaping Refresh) -> Inner.__safeDI_ServiceCarrier_Model<Outer.SafeDIScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget>> {
+		            .init(service: { __safeDI_gadgetBuilder_Outer_LocalService_Scope(onRefresh: onRefresh) })
+		        }
+		        func __safeDI_row(onRefresh: @escaping Refresh) -> Row {
+		            func __safeDI_outerBuilder() -> Outer {
+		                _ = Outer.__safeDI_Outer_F28FD9AB5F20D4D1.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                func __safeDI_gadgetBuilder_Outer() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
+		                    .init(inner_serviceBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner(onRefresh: onRefresh) })
+		                }
+		                return Outer(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder_Outer())
+		            }
+		            let outerBuilder = Instantiator<Outer>(__safeDI_outerBuilder)
+		            let rowBuilder = Instantiator<Row> {
+		                __safeDI_row(onRefresh: onRefresh)
+		            }
+		            return Row(outerBuilder: outerBuilder, rowBuilder: rowBuilder)
+		        }
+		        func __safeDI_feedBuilder(onRefresh: @escaping Refresh) -> Feed {
+		            let row: Row = __safeDI_row(onRefresh: onRefresh)
+		            let otherRowBuilder = Instantiator<Row> {
+		                __safeDI_row(onRefresh: onRefresh)
+		            }
+		            return Feed(onRefresh: onRefresh, row: row, otherRowBuilder: otherRowBuilder)
+		        }
+		        let feedBuilder = Instantiator<Feed> {
+		            __safeDI_feedBuilder(onRefresh: $0)
+		        }
+		        self.init(feedBuilder: feedBuilder)
+		    }
+		}
+		"""], "Unexpected output \(output.modules["App"]?.generatedFiles["App.swift"] ?? "")")
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresParametersEscaping_whenLoopAboveCallHoldsTypealiasOfClosureSeamHandsFill(isReversed: Bool) async throws {
+		// `LocalGadget` reads the closure `Page` is forwarded, never `Feed`’s. The function of `Row`, which builds itself again, takes
+		// `Feed`’s all the same and captures it.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: [Self.oneFile(declaring: [
+					"""
+					@Instantiable
+					public final class Page: Instantiable, @unchecked Sendable {
+					    public init(onRefresh: @escaping Refresh, service: any Service, pageBuilder: Instantiator<Page>) {
+					        self.onRefresh = onRefresh
+					        self.service = service
+					        self.pageBuilder = pageBuilder
+					    }
+
+					    @Forwarded public let onRefresh: Refresh
+					    @Instantiated public let service: any Service
+					    @Instantiated public let pageBuilder: Instantiator<Page>
+					}
+					""",
+					"""
+					@Instantiable(generateDependencyTree: true)
+					public final class Inner: Instantiable, @unchecked Sendable {
+					    public init(pageBuilder: Instantiator<Page>) {
+					        self.pageBuilder = pageBuilder
+					    }
+
+					    @Instantiated public let pageBuilder: Instantiator<Page>
+					}
+					""",
+				], isReversed: isReversed, after: """
+				public typealias Refresh = () -> Void
+				public protocol Service: Sendable {}
+				public protocol Gadget: Sendable {}
+				""")]),
+				ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: [Self.oneFile(declaring: [
+					"""
+					@Instantiable(fulfillingAdditionalTypes: [Service.self])
+					public final class LocalService: Instantiable, Service, @unchecked Sendable {
+					    public init(gadget: any Gadget) {
+					        self.gadget = gadget
+					    }
+
+					    @Instantiated public let gadget: any Gadget
+					}
+					""",
+					"""
+					@Instantiable(generateDependencyTree: true)
+					public final class Outer: Instantiable, @unchecked Sendable {
+					    public init(inner: Inner) {
+					        self.inner = inner
+					    }
+
+					    @Instantiated public let inner: Inner
+					}
+					""",
+				], isReversed: isReversed, after: """
+				import Core
+				""")], dependencies: ["Core"]),
+				ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [Self.oneFile(declaring: [
+					"""
+					@Instantiable(fulfillingAdditionalTypes: [Gadget.self])
+					public final class LocalGadget: Instantiable, Gadget, @unchecked Sendable {
+					    public init(onRefresh: @escaping Refresh) {
+					        self.onRefresh = onRefresh
+					    }
+
+					    @Received public let onRefresh: Refresh
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Feed: Instantiable, @unchecked Sendable {
+					    public init(onRefresh: @escaping Refresh, row: Row, otherRowBuilder: Instantiator<Row>) {
+					        self.onRefresh = onRefresh
+					        self.row = row
+					        self.otherRowBuilder = otherRowBuilder
+					    }
+
+					    @Forwarded public let onRefresh: Refresh
+					    @Instantiated public let row: Row
+					    @Instantiated public let otherRowBuilder: Instantiator<Row>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Row: Instantiable, @unchecked Sendable {
+					    public init(outerBuilder: Instantiator<Outer>, rowBuilder: Instantiator<Row>) {
+					        self.outerBuilder = outerBuilder
+					        self.rowBuilder = rowBuilder
+					    }
+
+					    @Instantiated public let outerBuilder: Instantiator<Outer>
+					    @Instantiated public let rowBuilder: Instantiator<Row>
+					}
+					""",
+					"""
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable, @unchecked Sendable {
+					    public init(feedBuilder: Instantiator<Feed>) {
+					        self.feedBuilder = feedBuilder
+					    }
+
+					    @Instantiated public let feedBuilder: Instantiator<Feed>
+					}
+					""",
+				], isReversed: isReversed, after: """
+				import Core
+				import Session
+				""")], dependencies: ["Core", "Session"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Session)
+		import Session
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_gadgetBuilder_Outer() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
+		            .init(inner_serviceBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner() })
+		        }
+		        func __safeDI_gadgetBuilder_Outer_LocalService_Scope(onRefresh: @escaping Refresh) -> Outer.SafeDIScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget> {
+		            .init(gadget: { _ in
+		                let gadget: any Gadget = LocalGadget(onRefresh: onRefresh)
+		                return gadget
+		            })
+		        }
+		        func __safeDI_gadgetBuilder_Outer_Inner() -> Inner.__safeDI_ServiceCarrier<Outer.SafeDIScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget>> {
+		            .init(pageBuilder: __safeDI_gadgetBuilder_Outer_Inner_Page_Scope())
+		        }
+		        func __safeDI_gadgetBuilder_Outer_Inner_Page_Scope() -> Inner.__safeDI_ServiceCarrier_Page<Outer.SafeDIScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget>> {
+		            .init(service: { values_onRefresh, values_pageBuilder in __safeDI_gadgetBuilder_Outer_LocalService_Scope(onRefresh: values_onRefresh) })
+		        }
+		        func __safeDI_row(onRefresh: @escaping Refresh) -> Row {
+		            func __safeDI_outerBuilder() -> Outer {
+		                _ = Outer.__safeDI_Outer_E57251CCFE3D25DC.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return Outer(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder_Outer())
+		            }
+		            let outerBuilder = Instantiator<Outer>(__safeDI_outerBuilder)
+		            let rowBuilder = Instantiator<Row> {
+		                __safeDI_row(onRefresh: onRefresh)
+		            }
+		            return Row(outerBuilder: outerBuilder, rowBuilder: rowBuilder)
+		        }
+		        func __safeDI_feedBuilder(onRefresh: @escaping Refresh) -> Feed {
+		            let row: Row = __safeDI_row(onRefresh: onRefresh)
+		            let otherRowBuilder = Instantiator<Row> {
+		                __safeDI_row(onRefresh: onRefresh)
+		            }
+		            return Feed(onRefresh: onRefresh, row: row, otherRowBuilder: otherRowBuilder)
+		        }
+		        let feedBuilder = Instantiator<Feed> {
+		            __safeDI_feedBuilder(onRefresh: $0)
+		        }
+		        self.init(feedBuilder: feedBuilder)
+		    }
+		}
+		"""], "Unexpected output \(output.modules["App"]?.generatedFiles["App.swift"] ?? "")")
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresParametersEscaping_whenLoopAboveCallHoldsTypealiasOfSendableClosureSeamHandsFill(isReversed: Bool) async throws {
+		// `LocalGadget` reads the closure `Page` is forwarded, never `Feed`’s. The function of `Row`, which builds itself again, takes
+		// `Feed`’s all the same and captures it.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: [Self.oneFile(declaring: [
+					"""
+					@Instantiable
+					public final class Page: Instantiable, @unchecked Sendable {
+					    public init(onRefresh: @escaping Refresh, service: any Service, pageBuilder: SendableInstantiator<Page>) {
+					        self.onRefresh = onRefresh
+					        self.service = service
+					        self.pageBuilder = pageBuilder
+					    }
+
+					    @Forwarded public let onRefresh: Refresh
+					    @Instantiated public let service: any Service
+					    @Instantiated public let pageBuilder: SendableInstantiator<Page>
+					}
+					""",
+					"""
+					@Instantiable(generateDependencyTree: true)
+					public final class Inner: Instantiable, @unchecked Sendable {
+					    public init(pageBuilder: SendableInstantiator<Page>) {
+					        self.pageBuilder = pageBuilder
+					    }
+
+					    @Instantiated public let pageBuilder: SendableInstantiator<Page>
+					}
+					""",
+				], isReversed: isReversed, after: """
+				public typealias Refresh = @Sendable () -> Void
+				public protocol Service: Sendable {}
+				public protocol Gadget: Sendable {}
+				""")]),
+				ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: [Self.oneFile(declaring: [
+					"""
+					@Instantiable(fulfillingAdditionalTypes: [Service.self])
+					public final class LocalService: Instantiable, Service, @unchecked Sendable {
+					    public init(gadget: any Gadget) {
+					        self.gadget = gadget
+					    }
+
+					    @Instantiated public let gadget: any Gadget
+					}
+					""",
+					"""
+					@Instantiable(generateDependencyTree: true)
+					public final class Outer: Instantiable, @unchecked Sendable {
+					    public init(inner: Inner) {
+					        self.inner = inner
+					    }
+
+					    @Instantiated public let inner: Inner
+					}
+					""",
+				], isReversed: isReversed, after: """
+				import Core
+				""")], dependencies: ["Core"]),
+				ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [Self.oneFile(declaring: [
+					"""
+					@Instantiable(fulfillingAdditionalTypes: [Gadget.self])
+					public final class LocalGadget: Instantiable, Gadget, @unchecked Sendable {
+					    public init(onRefresh: @escaping Refresh) {
+					        self.onRefresh = onRefresh
+					    }
+
+					    @Received public let onRefresh: Refresh
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Feed: Instantiable, @unchecked Sendable {
+					    public init(onRefresh: @escaping Refresh, row: Row, otherRowBuilder: SendableInstantiator<Row>) {
+					        self.onRefresh = onRefresh
+					        self.row = row
+					        self.otherRowBuilder = otherRowBuilder
+					    }
+
+					    @Forwarded public let onRefresh: Refresh
+					    @Instantiated public let row: Row
+					    @Instantiated public let otherRowBuilder: SendableInstantiator<Row>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Row: Instantiable, @unchecked Sendable {
+					    public init(outerBuilder: SendableInstantiator<Outer>, rowBuilder: SendableInstantiator<Row>) {
+					        self.outerBuilder = outerBuilder
+					        self.rowBuilder = rowBuilder
+					    }
+
+					    @Instantiated public let outerBuilder: SendableInstantiator<Outer>
+					    @Instantiated public let rowBuilder: SendableInstantiator<Row>
+					}
+					""",
+					"""
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable, @unchecked Sendable {
+					    public init(feedBuilder: SendableInstantiator<Feed>) {
+					        self.feedBuilder = feedBuilder
+					    }
+
+					    @Instantiated public let feedBuilder: SendableInstantiator<Feed>
+					}
+					""",
+				], isReversed: isReversed, after: """
+				import Core
+				import Session
+				""")], dependencies: ["Core", "Session"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Session)
+		import Session
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_gadgetSendableBuilder_Outer() -> Outer.SafeDISendableScope_Gadget.__safeDI_Builder<any Gadget> {
+		            .init(inner_serviceSendableBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner() })
+		        }
+		        @Sendable nonisolated func __safeDI_gadgetBuilder_Outer_LocalService_Scope(onRefresh: @escaping Refresh) -> Outer.SafeDIScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget> {
+		            .init(gadget: { _ in
+		                let gadget: any Gadget = LocalGadget(onRefresh: onRefresh)
+		                return gadget
+		            })
+		        }
+		        @Sendable nonisolated func __safeDI_gadgetBuilder_Outer_Inner() -> Inner.__safeDI_ServiceSendableCarrier<Outer.SafeDIScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget>> {
+		            .init(pageBuilder: { __safeDI_gadgetBuilder_Outer_Inner_Page_Scope() })
+		        }
+		        @Sendable nonisolated func __safeDI_gadgetBuilder_Outer_Inner_Page_Scope() -> Inner.__safeDI_ServiceCarrier_Page<Outer.SafeDIScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget>> {
+		            .init(service: { values_onRefresh, values_pageBuilder in __safeDI_gadgetBuilder_Outer_LocalService_Scope(onRefresh: values_onRefresh) })
+		        }
+		        @Sendable nonisolated func __safeDI_row(onRefresh: @escaping Refresh) -> Row {
+		            @Sendable nonisolated func __safeDI_outerBuilder() -> Outer {
+		                _ = Outer.__safeDI_Outer_C8F2724D8E4E0937.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return Outer(__safeDI_gadgetSendableBuilder: __safeDI_gadgetSendableBuilder_Outer())
+		            }
+		            let outerBuilder = SendableInstantiator<Outer>(__safeDI_outerBuilder)
+		            let rowBuilder = SendableInstantiator<Row> {
+		                __safeDI_row(onRefresh: onRefresh)
+		            }
+		            return Row(outerBuilder: outerBuilder, rowBuilder: rowBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_feedBuilder(onRefresh: @escaping Refresh) -> Feed {
+		            let row: Row = __safeDI_row(onRefresh: onRefresh)
+		            let otherRowBuilder = SendableInstantiator<Row> {
+		                __safeDI_row(onRefresh: onRefresh)
+		            }
+		            return Feed(onRefresh: onRefresh, row: row, otherRowBuilder: otherRowBuilder)
+		        }
+		        let feedBuilder = SendableInstantiator<Feed> {
+		            __safeDI_feedBuilder(onRefresh: $0)
+		        }
+		        self.init(feedBuilder: feedBuilder)
+		    }
+		}
+		"""], "Unexpected output \(output.modules["App"]?.generatedFiles["App.swift"] ?? "")")
+	}
+
 	// MARK: Private
 
 	/// The one source file of a module that declares `types` after `beginning`, in the order given or its reverse: the order of
