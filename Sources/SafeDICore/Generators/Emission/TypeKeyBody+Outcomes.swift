@@ -476,7 +476,7 @@ extension TypeKeyLayout {
 							? wrapperPassed(label, inClass: owner, ofValue: parameter.typeDescription) ?? parameter.typeDescription
 							: parameter.typeDescription
 						// A call of another variant built alike, which the one function serves too, passes `nil` where it answers the
-						// read `nil` (`NodeRecords.labelsPassedNil(byCallOf:from:in:labelsAnsweredByVariantsBuiltAlike:)`): the
+						// read `nil` (`NodeRecords.labelsAnsweredNil(byCallOf:from:atEdge:in:)`): the
 						// function then takes the value optionally, as 2.4.5 types it.
 						if !taken.isOptional, callSitesByClass[owner].contains(where: { everyMemberPassesNil(label, inClass: $0.owner, at: $0.index) }) {
 							taken = .optional(taken)

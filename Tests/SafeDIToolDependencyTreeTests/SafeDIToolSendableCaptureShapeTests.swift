@@ -1756,75 +1756,104 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func run_refusesTheRoot_whenAParameterTakenAsTheInstanceForASendableCaptureWouldBeHandedOnInASendableLazyWrapper() async throws {
+	mutating func run_passesNilBeneathLazyWrapper_whenSendableBuilderOfItsOwnTypeReceivesSendableLazyWrapperOnlyIfAvailable() async throws {
 		// `Card` builds itself through a `SendableInstantiator` and receives `pin` only if available as a
 		// `SendableLazilyInstantiated`. Beneath `Panel`, the only `pin` above `Card` is `Root`'s `LazilyInstantiated`, which
-		// does not answer that read: release 2.4.5 hands every `Card` there `nil`. The function of `Panel`'s `cardBuilder`
-		// takes the instance, since the `@Sendable` closure of `Card`'s own builder would capture it; wrapping that
-		// instance in a `SendableLazilyInstantiated` for the next `Card` would hand it `Root`'s `Pin`. The root is refused,
-		// as the line before this change refuses it.
-		var messages = [String]()
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		do {
-			_ = try await executeSafeDIToolTest(
-				swiftFileContent: [
-					"""
-					@Instantiable(isRoot: true)
-					public final class Root: Instantiable {
-					    public init(shelf: Shelf, pin: LazilyInstantiated<Pin>, panelBuilder: Instantiator<Panel>) { self.shelf = shelf; self.pin = pin; self.panelBuilder = panelBuilder }
-					    @Instantiated let shelf: Shelf
-					    @Instantiated let pin: LazilyInstantiated<Pin>
-					    @Instantiated let panelBuilder: Instantiator<Panel>
-					}
-					""",
-					"""
-					@Instantiable
-					public final class Panel: Instantiable {
-					    public init(cardBuilder: ErasedInstantiator<Void, Card>) { self.cardBuilder = cardBuilder }
-					    @Instantiated(fulfilledByType: "Card") let cardBuilder: ErasedInstantiator<Void, Card>
-					}
-					""",
-					"""
-					@Instantiable
-					public final class Shelf: Instantiable {
-					    public init(drawer: Instantiator<Drawer>, panelBuilder: ErasedInstantiator<Void, Panel>) { self.drawer = drawer; self.panelBuilder = panelBuilder }
-					    @Instantiated let drawer: Instantiator<Drawer>
-					    @Instantiated(fulfilledByType: "Panel") let panelBuilder: ErasedInstantiator<Void, Panel>
-					}
-					""",
-					"""
-					@Instantiable
-					public final class Drawer: Instantiable {
-					    public init(card: SendableLazilyInstantiated<Card>, pin: SendableLazilyInstantiated<Pin>) { self.card = card; self.pin = pin }
-					    @Instantiated let card: SendableLazilyInstantiated<Card>
-					    @Instantiated let pin: SendableLazilyInstantiated<Pin>
-					}
-					""",
-					"""
-					@Instantiable
-					public final class Card: Instantiable, @unchecked Sendable {
-					    public init(cardBuilder: SendableInstantiator<Card>, pin: SendableLazilyInstantiated<Pin>?) { self.cardBuilder = cardBuilder; self.pin = pin }
-					    @Instantiated let cardBuilder: SendableInstantiator<Card>
-					    @Received(onlyIfAvailable: true) let pin: SendableLazilyInstantiated<Pin>?
-					}
-					""",
-					"""
-					@Instantiable
-					public final class Pin: Instantiable, Sendable {
-					    public init() {}
-					}
-					""",
-				],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesMade,
-			)
-		} catch {
-			messages = "\(error)".split(separator: "\n").map { line in
-				line.components(separatedBy: "/").last ?? String(line)
+		// does not answer that read, so every `Card` there is passed `nil`: a `SendableLazilyInstantiated` of that `pin`'s
+		// instance would hand it `Root`'s `Pin`. Beneath `Drawer`, whose own `pin` answers the read, each `Card` hands it on.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(shelf: Shelf, pin: LazilyInstantiated<Pin>, panelBuilder: Instantiator<Panel>) { self.shelf = shelf; self.pin = pin; self.panelBuilder = panelBuilder }
+			    @Instantiated let shelf: Shelf
+			    @Instantiated let pin: LazilyInstantiated<Pin>
+			    @Instantiated let panelBuilder: Instantiator<Panel>
 			}
+			""",
+			"""
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(cardBuilder: ErasedInstantiator<Void, Card>) { self.cardBuilder = cardBuilder }
+			    @Instantiated(fulfilledByType: "Card") let cardBuilder: ErasedInstantiator<Void, Card>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Shelf: Instantiable {
+			    public init(drawer: Instantiator<Drawer>, panelBuilder: ErasedInstantiator<Void, Panel>) { self.drawer = drawer; self.panelBuilder = panelBuilder }
+			    @Instantiated let drawer: Instantiator<Drawer>
+			    @Instantiated(fulfilledByType: "Panel") let panelBuilder: ErasedInstantiator<Void, Panel>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Drawer: Instantiable {
+			    public init(card: SendableLazilyInstantiated<Card>, pin: SendableLazilyInstantiated<Pin>) { self.card = card; self.pin = pin }
+			    @Instantiated let card: SendableLazilyInstantiated<Card>
+			    @Instantiated let pin: SendableLazilyInstantiated<Pin>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Card: Instantiable, @unchecked Sendable {
+			    public init(cardBuilder: SendableInstantiator<Card>, pin: SendableLazilyInstantiated<Pin>?) { self.cardBuilder = cardBuilder; self.pin = pin }
+			    @Instantiated let cardBuilder: SendableInstantiator<Card>
+			    @Received(onlyIfAvailable: true) let pin: SendableLazilyInstantiated<Pin>?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Pin: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+
+		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_drawer() -> Drawer {
+		            let pin = SendableLazilyInstantiated<Pin>(__safeDI_pin)
+		            let card = SendableLazilyInstantiated<Card> {
+		                __safeDI_card(pin: pin)
+		            }
+		            return Drawer(card: card, pin: pin)
+		        }
+		        @Sendable nonisolated func __safeDI_pin() -> Pin {
+		            Pin()
+		        }
+		        @Sendable nonisolated func __safeDI_card(pin: SendableLazilyInstantiated<Pin>?) -> Card {
+		            let cardBuilder = SendableInstantiator<Card> {
+		                __safeDI_card(pin: pin)
+		            }
+		            return Card(cardBuilder: cardBuilder, pin: pin)
+		        }
+		        func __safeDI_panelBuilder() -> Panel {
+		            let cardBuilder = ErasedInstantiator<Void, Card>(__safeDI_cardBuilder)
+		            return Panel(cardBuilder: cardBuilder)
+		        }
+		        func __safeDI_cardBuilder() -> Card {
+		            let cardBuilder = SendableInstantiator<Card> {
+		                __safeDI_card(pin: nil)
+		            }
+		            return Card(cardBuilder: cardBuilder, pin: nil)
+		        }
+		        func __safeDI_shelf() -> Shelf {
+		            let drawer = Instantiator<Drawer>(__safeDI_drawer)
+		            let panelBuilder = ErasedInstantiator<Void, Panel>(__safeDI_panelBuilder)
+		            return Shelf(drawer: drawer, panelBuilder: panelBuilder)
+		        }
+		        let shelf: Shelf = __safeDI_shelf()
+		        func __safeDI_pin_() -> Pin {
+		            Pin()
+		        }
+		        let pin = LazilyInstantiated<Pin>(__safeDI_pin_)
+		        let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+		        self.init(shelf: shelf, pin: pin, panelBuilder: panelBuilder)
+		    }
 		}
-		#expect(messages == ["Root.swift:1:1: error: SafeDI cannot yet generate code for `Root`: production root tree (kind notLaidOut). Please file an issue with this graph."])
+		"""])
 	}
 
 	@Test

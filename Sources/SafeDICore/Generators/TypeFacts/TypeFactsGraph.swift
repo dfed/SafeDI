@@ -1688,6 +1688,8 @@ struct TypeFactsGraph: Sendable {
 				let channel = readTable[Int(reads[reads.startIndex + position])].channel
 				return channel == .optional || channel == .optionalValue
 			},
+			// Only a production world's calls ask whether every call answers a read `nil` (`everyCallAnswersNil(_:at:)`).
+			isFill: !answersCalls || rootTakesMockValues ? nil : { graph.nodes[Int(variants.node(of: $0))].key.isFill },
 		))
 	}
 

@@ -69,9 +69,9 @@ import Foundation
 ///   of the cycle function too, but the fix changes only labels received only if available.
 /// - What the root holds of `t3`: the instance or a `LazilyInstantiated` (`SendableLazilyInstantiated` in `Sendable`
 ///   graphs) is drawn (`labelDeclaredLazily`), and each `T1` reads the instance. A receive of the wrapper itself is not
-///   drawn. The fix reads it where the function's parameter is that wrapper, and where every call passes `nil` the tool
-///   refuses the root, as
-///   `generate_refusesRoot_whenCycleMemberBuiltInTwoSpellingsReceivesAWrapperOnlyIfAvailableWhoseLabelIsDeclaredInAnotherForm`
+///   drawn. The fix reads it where the function's parameter is that wrapper, and where every call answers `nil` each
+///   passes `nil`, as
+///   `generate_passesNil_whenCycleMemberBuiltInTwoSpellingsReceivesAWrapperOnlyIfAvailableWhoseLabelIsDeclaredInAnotherForm`
 ///   pins.
 /// - The wrappers of the cycle: plain or `Sendable` instantiators, with the erased instantiator of `T3`, are drawn
 ///   (`isSendable`). A lazy wrapper on a cycle that an instantiator also closes is accepted, and is not drawn here

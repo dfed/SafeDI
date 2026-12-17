@@ -562,7 +562,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// In a mock's world, a call that sees a declaration of a label only hidden by a child its caller builds after
 					// it, or by the one it builds, sees none, which it is passed as `nil` (`context(merging:with:…)`).
 					// In a production world, a call that sees a declaration only hidden by a scope being built around it, or built
-					// after it, is passed `nil` by its own call (`NodeRecords.labelsPassedNil(byCallOf:from:atEdge:in:)`), the other call
+					// after it, is passed `nil` by its own call (`NodeRecords.labelsAnsweredNil(byCallOf:from:atEdge:in:)`), the other call
 					// the declaration: a label each call answers apart, judged as one call answers and another does not.
 					if !world.isMockWorld {
 						// A call that sees a label only hidden by its caller's children answers it `nil`, as a call that sees no

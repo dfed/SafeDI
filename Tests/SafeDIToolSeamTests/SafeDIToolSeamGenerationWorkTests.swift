@@ -172,8 +172,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Noting the labels a root requires runs only where a seam's or mock's root folds read arrivals, around a lazy loop, which
 		// no seam shape here draws: `SafeDIToolSeamRequiredRootReadTests` counts it
 		// (`generate_seedsRootReadsInWorkLinearInSeams_whenEachSeamAndItsMockHoldsTheLoop`).
-		// Finding what the members of each cycle are declared as runs only where a type receives a property only if available,
-		// which none does here: `SafeDIToolNodeRecordsCycleTests` counts it once for a module with a growing number of roots.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
@@ -208,7 +206,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingCallersOfVariants,
 			.findingCapturedOverridesLocals,
 			.findingCarrierASiblingRequires,
-			.findingCycleDeclarations,
 			.findingDeclarationsHiddenByReenteringCalls,
 			.findingDispatchersOfAFilledCall,
 			.findingFillRouteWrappers,
@@ -554,7 +551,108 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		#expect(countsBySeams == [[4, 4], [4, 4, 4, 4], [4, 4, 4, 4, 4, 4, 4, 4]])
 	}
 
+	@Test(arguments: [
+		(growing: "seams", counts: [1, 2, 4, 8].map { (seams: $0, roots: 1) }, expectedWork: [11, 14, 20, 32]),
+		(growing: "roots", counts: [1, 2, 4, 8].map { (seams: 1, roots: $0) }, expectedWork: [11, 21, 41, 81]),
+	])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_asksWhichLabelsEachCallAnswersNilOnce_whenSeamsOrRootsDouble(growth: (growing: String, counts: [(seams: Int, roots: Int)], expectedWork: [Int])) async throws {
+		// Each seam declares `tag` as a value and a hole, whose fill, one type for every seam, builds a loop that receives `tag` as a
+		// lazy wrapper only if available. Each root builds every seam.
+		var workByCount = [Int]()
+		for counts in growth.counts {
+			let workLog = GenerationWorkLog(of: [.askingWhichLabelsACallAnswersNil])
+			_ = try await GenerationWork.$observer.withValue(workLog.observer) {
+				try await executeSafeDIToolMultiModuleTest(
+					modules: Self.seamsWhoseFillBuildsLoop(seamCount: counts.seams, rootCount: counts.roots),
+					integration: .moduleInfo,
+					compileVerification: .skipped,
+					filesToDelete: &filesToDelete,
+				)
+			}
+			var work = 0
+			for counted in workLog.recorded where counted.step == .askingWhichLabelsACallAnswersNil {
+				work += counted.elementCount
+			}
+			workByCount.append(work)
+		}
+		// Linear in the seams and in the roots: the fill's own calls are asked about once a root, and each seam adds its two calls, one
+		// in its own module.
+		#expect(workByCount == growth.expectedWork)
+	}
+
 	// MARK: Private
+
+	/// `seamCount` seams that each declare `tag` beside a hole, in one module, and `rootCount` roots that each build every seam, in
+	/// another, whose one fill of the holes builds a loop that receives `tag` as a lazy wrapper only if available.
+	private static func seamsWhoseFillBuildsLoop(seamCount: Int, rootCount: Int) -> [ModuleFixture] {
+		let seams = (0..<seamCount).map { seam in
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class Seam\(seam): Instantiable {
+			    public init(tag: Tag, api: any Api) { self.tag = tag; self.api = api }
+			    @Instantiated let tag: Tag
+			    @Instantiated let api: any Api
+			}
+			"""
+		}
+		let roots = (0..<rootCount).map { root in
+			let labels = (0..<seamCount).map { "seam\($0)" }
+			return """
+			import Feature
+
+			@Instantiable(isRoot: true)
+			public final class Root\(root): Instantiable {
+			    public init(\(labels.map { "\($0): \($0.capitalized)" }.joined(separator: ", "))) { \(labels.map { "self.\($0) = \($0)" }.joined(separator: "; ")) }
+			\(labels.map { "    @Instantiated let \($0): \($0.capitalized)" }.joined(separator: "\n"))
+			}
+			"""
+		}
+		return [
+			ModuleFixture(name: "Feature", packageName: "shop", swiftFileContent: [
+				"""
+				public protocol Api {}
+				""",
+				"""
+				@Instantiable
+				public struct Tag: Instantiable, Sendable {
+				    public init() {}
+				}
+				""",
+			] + seams),
+			ModuleFixture(name: "App", packageName: "shop", swiftFileContent: [
+				"""
+				import Feature
+
+				@Instantiable(fulfillingAdditionalTypes: [Api.self])
+				public final class Live: Instantiable, Api {
+				    public init(model: Model) { self.model = model }
+				    @Instantiated let model: Model
+				}
+				""",
+				"""
+				import Feature
+
+				@Instantiable
+				public final class Model: Instantiable {
+				    public init(tag: LazilyInstantiated<Tag>?, yBuilder: Instantiator<Y>) { self.tag = tag; self.yBuilder = yBuilder }
+				    @Received(onlyIfAvailable: true) let tag: LazilyInstantiated<Tag>?
+				    @Instantiated let yBuilder: Instantiator<Y>
+				}
+				""",
+				"""
+				import Feature
+
+				@Instantiable
+				public final class Y: Instantiable {
+				    public init(tag: LazilyInstantiated<Tag>, model: Model) { self.tag = tag; self.model = model }
+				    @Instantiated let tag: LazilyInstantiated<Tag>
+				    @Instantiated let model: Model
+				}
+				""",
+			] + roots, dependencies: ["Feature"]),
+		]
+	}
 
 	/// A seam whose module fulfills no `Network`, so `Home`'s `network` is a hole whose fill reads the lazy cycle label
 	/// `badge`, each type’s name starting with `S` and `index`.
