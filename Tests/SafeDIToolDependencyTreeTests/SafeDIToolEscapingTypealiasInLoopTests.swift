@@ -1034,6 +1034,7 @@ struct SafeDIToolEscapingTypealiasInLoopTests: ~Copyable {
 	}
 
 	/// How many values handed to a type `generate` followed over `types` to find the names declared `@escaping`.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private static func stepsFindingNames(in types: [String]) async throws -> Int {
 		let workTotals = GenerationWorkTotals()
 		_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
