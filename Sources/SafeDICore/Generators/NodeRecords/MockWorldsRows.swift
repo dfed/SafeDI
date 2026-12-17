@@ -79,9 +79,6 @@ struct MockWorldsRows: Sendable {
 		let sharedVariant: VariantID
 		/// The row's record, or why it has none.
 		let content: Result<PlaceRecord, NoRowError>
-		/// The types the variant's function spells `@escaping`, its callees' included, which a row that calls it reads
-		/// whether or not it is a row.
-		let escaping: Set<TypeDescription>
 		/// The rows the variant calls, by row ID, in the order its body builds them.
 		let callees: [Int32]
 		/// Each question the record's making asked of the world's names, with the answer it read, in the order it asked.
@@ -298,17 +295,15 @@ struct MockWorldsRows: Sendable {
 						let calleeRows = top.callees.compactMap { rowOfVariant.row(of: $0) }
 						let log = MockRootNamesLog()
 						let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log), publicMockCallParts: graph.publicMockCallParts, parents: parents, reachedInsideSendableFunctionAnswers: reachedInside.sendableFunction, reachedBeneathActorArgumentOrCycleAnswers: reachedInside.actorArgumentOrCycle)
-						let childrensEscaping = Set(calleeRows.flatMap { rows[Int($0)].escaping })
-						let escaping = NodeRecords.typesDeclaredEscaping(by: graph.declaration(of: top.variant), in: graph, besideChildrens: childrensEscaping)
 						let calleesReads: [[RowRead]]? = calleeRows.count == top.callees.count ? calleeRows.map { rows[Int($0)].reads } : nil
-						let (content, reads) = MockWorldsRows.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, calleesReads: calleesReads, childrensEscaping: childrensEscaping, mockLoopLevels: mockLoopLevels, noNamesReadApart: noNamesReadApart, arrivals: arrivals, isBuiltBeneathFill: isBuiltBeneathFill)
+						let (content, reads) = MockWorldsRows.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, calleesReads: calleesReads, mockLoopLevels: mockLoopLevels, noNamesReadApart: noNamesReadApart, arrivals: arrivals, isBuiltBeneathFill: isBuiltBeneathFill)
 						let calleesLeftOut: [Bool]? = if case .success = content {
 							MockWorldsRows.calleesLeftOut(of: top.variant, callees: top.callees, in: rowWorld)
 						} else {
 							nil
 						}
 						let id = Int32(rows.count)
-						rows.append(Row(sharedVariant: top.variant, content: content, escaping: escaping, callees: calleeRows, namesLog: log.entries, calleesLeftOut: calleesLeftOut, isInSendableFamily: graph.family(of: top.variant) == .sendable, reads: reads))
+						rows.append(Row(sharedVariant: top.variant, content: content, callees: calleeRows, namesLog: log.entries, calleesLeftOut: calleesLeftOut, isInSendableFamily: graph.family(of: top.variant) == .sendable, reads: reads))
 						rowsByVariant[Int(top.variant)].append(id)
 						rowOfVariant.setRow(id, of: top.variant)
 					}
@@ -351,7 +346,7 @@ struct MockWorldsRows: Sendable {
 			let renumbered = rows.indices.map { Int32(newID[$0] ?? Int32($0)) }
 			var ordered = rows
 			for (index, row) in rows.enumerated() {
-				ordered[Int(renumbered[index])] = Row(sharedVariant: row.sharedVariant, content: row.content, escaping: row.escaping, callees: row.callees.map { renumbered[Int($0)] }, namesLog: row.namesLog, calleesLeftOut: row.calleesLeftOut, isInSendableFamily: row.isInSendableFamily, reads: row.reads)
+				ordered[Int(renumbered[index])] = Row(sharedVariant: row.sharedVariant, content: row.content, callees: row.callees.map { renumbered[Int($0)] }, namesLog: row.namesLog, calleesLeftOut: row.calleesLeftOut, isInSendableFamily: row.isInSendableFamily, reads: row.reads)
 			}
 			return MockWorldsRows(
 				rows: ordered,
@@ -446,7 +441,7 @@ struct MockWorldsRows: Sendable {
 
 	/// The record of `variant` in `world`, the shared graph read with one world's names, or why it has none, and what the
 	/// variant's function reads from above where it has one (`reads(of:in:arrivals:answers:rootBindings:)`).
-	private static func content(of variant: VariantID, in world: MockWorldsRowWorld, calleeCount: Int, calleesReads: [[RowRead]]?, childrensEscaping: Set<TypeDescription>, mockLoopLevels: NodeRecords.MockLoopLevels, noNamesReadApart: NodeRecords.MockNamesReadApart, arrivals: TypeFactsReadArrivals, isBuiltBeneathFill: [Bool]) -> (Result<PlaceRecord, NoRowError>, [RowRead]) {
+	private static func content(of variant: VariantID, in world: MockWorldsRowWorld, calleeCount: Int, calleesReads: [[RowRead]]?, mockLoopLevels: NodeRecords.MockLoopLevels, noNamesReadApart: NodeRecords.MockNamesReadApart, arrivals: TypeFactsReadArrivals, isBuiltBeneathFill: [Bool]) -> (Result<PlaceRecord, NoRowError>, [RowRead]) {
 		let declaration = world.declaration(of: variant)
 		let instantiable = world.scope(of: declaration).instantiable
 		guard labelsReadApart(by: instantiable, in: world).isEmpty else { return (.failure(NoRowError(reason: .readsNameMockRootBindsApart)), []) }
@@ -474,7 +469,7 @@ struct MockWorldsRows: Sendable {
 				// A row of the shared graph has no root, so no node in it starts an extraction (`startsSendableAutoclosureExtraction`).
 				sendableAutoclosureExtractionStartByDeclaration: nil,
 			)
-			let made = try maker.record(
+			let record = try maker.record(
 				of: variant,
 				declaration: declaration,
 				kind: kind,
@@ -482,7 +477,6 @@ struct MockWorldsRows: Sendable {
 				memberCallPlaces: [],
 				// A placeholder per call: the record reads only whether its body builds anything.
 				children: [GeneratedCode](repeating: .empty, count: calleeCount),
-				childrensEscaping: childrensEscaping,
 				// No function is named apart nor made `@Sendable` for a cycle, which the table shares none of.
 				functionName: nil,
 				isMadeSendable: false,
@@ -491,9 +485,8 @@ struct MockWorldsRows: Sendable {
 				callCycleArguments: [],
 				// No row is on a cycle, so no function's parameter hides its type's own reads.
 				instanceProperties: NodeRecords.lazilyInstantiatedInstanceProperties(of: declaration, variant: variant, in: world),
-				// Only a filled call's record reads its children's places and their escaping types, and no row holds one.
+				// Only a filled call's record reads its children's places, and no row holds one.
 				childPlaces: [],
-				typesDeclaredEscapingOf: { _ in [] },
 				functionsClosedOnOutsideOf: { _ in [] },
 				functionsAroundCallClosedOnBy: { _ in [] },
 				filledCallsClosedOnBy: { _ in [] },
@@ -501,7 +494,7 @@ struct MockWorldsRows: Sendable {
 				sitePath: nil,
 				filledCalls: &filledCalls,
 			)
-			return (.success(made.record), reads(of: variant, in: world.graph, arrivals: arrivals, answers: onlyIfAvailableAnswers, calleesReads: calleesReads, rootBindings: world.rootBindings(ofLabel:)))
+			return (.success(record), reads(of: variant, in: world.graph, arrivals: arrivals, answers: onlyIfAvailableAnswers, calleesReads: calleesReads, rootBindings: world.rootBindings(ofLabel:)))
 		} catch {
 			return (.failure(NoRowError(reason: .refused(error))), [])
 		}

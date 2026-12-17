@@ -102,8 +102,6 @@ extension NodeRecords {
 	///   - answers: Which of the parameters the call's leaf receives only if available the call is passed `nil` for, as
 	///     `seamCallRecord` reads them.
 	///   - childPlaces: The declaration and place of each of the node's children, in the order its body builds them.
-	///   - typesDeclaredEscapingOf: The types a node's tree declares `@escaping`, as the tree's generator of the node unions
-	///     them over its children.
 	///   - cycleVariantsMadeBefore: The variants of the per-type plan of the world's cycles made before the call, in the
 	///     plan's order, which a loop of builders inside a fill calls by index (`NodeRecords.cycleVariants`).
 	///   - functionsAroundCallClosedOnBy: The functions of the places around the call, beneath the root's places, that the
@@ -124,7 +122,6 @@ extension NodeRecords {
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)],
-		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 		functionsClosedOnOutsideOf: (VariantID) -> Set<String>,
 		functionsAroundCallClosedOnBy: (VariantID) -> Set<String>,
 		cycleVariantsMadeBefore: (() throws(NodeRecordRefusal) -> [CycleVariantRecord])? = nil,
@@ -189,7 +186,7 @@ extension NodeRecords {
 				if declaredFillKeys.insert(fill.facts.key).inserted {
 					// A function of nothing but the name it calls, which the root declares once at its top only where it declares the
 					// function it calls there (`RootFunctionRecord.calls`), and holds in place otherwise.
-					let code = fill.functionCode(calling: closedOnFunction, typesDeclaredEscaping: typesDeclaredEscapingOf(fill.facts.declaration))
+					let code = fill.functionCode(calling: closedOnFunction, typesDeclaredEscaping: world.scope(of: fill.facts.declaration).typesDeclaredEscaping)
 					statements.append(.rootFunction(RootFunctionRecord.sharedFill(code: code, name: fill.functionName, calledSeam: fill.facts.hole.scopeSeamType, level: fill.facts.key, isSendable: false, calls: [closedOnFunction], inPlaceIndentation: indent)))
 				}
 			}
@@ -197,7 +194,7 @@ extension NodeRecords {
 			   let place = placeByVariantByDeclaration[fill.facts.declaration]?[variant],
 			   declaredFillKeys.insert(fill.facts.key).inserted
 			{
-				let typesEscaping = typesDeclaredEscapingOf(fill.facts.declaration)
+				let typesEscaping = world.scope(of: fill.facts.declaration).typesDeclaredEscaping
 				let outside = functionsClosedOnOutsideOf(variant)
 				// A fill declared where its call is also reaches the functions of the places around the call its tree closes on.
 				let outsideInReach = outside.union(functionsAroundCallClosedOnBy(variant))
