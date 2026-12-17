@@ -120,12 +120,10 @@ struct FillInnerScopes: Sendable {
 		let scope = world.scope(of: call)
 		// A call inside a fill that re-enters an enclosing call's levels is handed that call's fills and dispatchers, which
 		// `enclosing` holds. A call on a cycle is laid out where each route builds it, where a fill closing its cycle calls it
-		// by name: with no enclosing call's fills it declares its own; handed them, it is laid out where every route reaches it
-		// through a fill, or where it re-enters itself alone, whose route through no fill is laid out outside every fill and
-		// declares its own fills there; another call a route reaches through no fill would be built outside the fill that
-		// declares the functions it names. A call of a public mock, whose caller declares level functions, is
+		// by name, so one with no enclosing call's fills declares its own. Whether a function the call names is in its reach on
+		// every route is `FilledCallRoutes`'s question, asked of the call that declares it. A call of a public mock, whose caller declares level functions, is
 		// `ofPublicMockCall(_:in:mockRootHoles:)`'s.
-		guard scope.publicMockCall == nil, !Self.reentersEnclosingCall(call, in: world) || (enclosing.names.isEmpty ? world.isOnCycle(call) : !world.isOnCycle(call) || !Self.isReachedThroughNoFill(call, in: world) || Self.reentersOnlyItself(call, in: world)) else { throw .fill }
+		guard scope.publicMockCall == nil, !Self.reentersEnclosingCall(call, in: world) || !enclosing.names.isEmpty || world.isOnCycle(call) else { throw .fill }
 		guard let seamTree, !seamTree.signature.holes.isEmpty else {
 			return Self.levelsTakingNoStruct(of: scope, enclosing: enclosing)
 		}
@@ -209,13 +207,6 @@ struct FillInnerScopes: Sendable {
 			}
 		}
 		return false
-	}
-
-	/// Whether no call above `call`, along every path from the root, but `call` itself reaches a level of a seam `call`
-	/// reaches: its cycle re-enters its own levels alone, though the fill of another call it builds may hold it, which
-	/// names none of that call's functions.
-	static func reentersOnlyItself(_ call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Bool {
-		!reentersEnclosingCall(call, ancestors: ancestors(of: call, in: world).lazy.filter { $0 != call }, in: world)
 	}
 
 	/// The nodes above `declaration` along every path from the root, read from the world's parents
