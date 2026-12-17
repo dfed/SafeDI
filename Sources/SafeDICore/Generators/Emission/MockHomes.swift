@@ -36,6 +36,8 @@ struct MockHomes: Sendable {
 		/// The labels the row's function captures, which the home takes first and each call hands as `label: label`.
 		let capturedLabels: [String]
 		let capturedTypes: [TypeDescription]
+		/// See `MockBuilderHome.typesDeclaredEscaping`.
+		let typesDeclaredEscaping: Set<TypeDescription>
 		/// Whether the row's function takes its configuration and nothing else of its own (`MockBuilderHome.ownParameters`), so
 		/// a `mock()` of the type can be one call of the home (`ownHomeCall(of:fields:indent:)`).
 		let takesOnlyItsConfiguration: Bool
@@ -90,6 +92,7 @@ struct MockHomes: Sendable {
 				mockAttributes: home.mockAttributes,
 				capturedLabels: capturedParameters.map(\.label),
 				capturedTypes: capturedParameters.map(\.typeDescription),
+				typesDeclaredEscaping: home.typesDeclaredEscaping,
 				takesOnlyItsConfiguration: home.ownParameters.map(\.label) == [ReservedName.mockOverridesParameterName],
 				key: key,
 			)
@@ -361,7 +364,7 @@ struct MockHomes: Sendable {
 		      let ownName = functionNames[skeleton.passClass],
 		      let (parameters, _, body) = splitFunction(ownFunction, named: ownName, indentation: indentation)
 		else { return nil }
-		var homeParameters = zip(home.capturedLabels, home.capturedTypes).map { "\($0): \($1.asSource)" }
+		var homeParameters = zip(home.capturedLabels, home.capturedTypes).map { "\($0): \($1.asFunctionParameter(amongTypesDeclaredEscaping: home.typesDeclaredEscaping).asSource)" }
 		if !parameters.isEmpty {
 			homeParameters.append(parameters)
 		}
