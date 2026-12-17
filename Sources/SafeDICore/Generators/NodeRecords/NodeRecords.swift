@@ -1296,7 +1296,9 @@ struct NodeRecords: Sendable {
 		func merge(receivedBy child: VariantID, into frame: inout PlaceFrame) {
 			let declared = followedFormsDeclared(by: world.declaration(of: frame.variant))
 			for (label, forms) in followedLabelsReceived[Int(child)] {
-				let undeclaredForms = forms.subtracting(declared)
+				// Each form is looked up in what the place declares: `subtracting(_:)` would walk all of that for each label.
+				let undeclaredForms = forms.filter { !declared.contains($0) }
+				GenerationWork.record(forms.count, by: .leavingOutFormsPlaceDeclares)
 				if !undeclaredForms.isEmpty {
 					frame.followedLabelsReceived[label, default: []].formUnion(undeclaredForms)
 				}

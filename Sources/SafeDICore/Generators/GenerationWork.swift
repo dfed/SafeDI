@@ -678,6 +678,10 @@ public struct GenerationWork: Sendable {
 		/// call answers (`NodeRecords`' `joiningLabelsNoCallAnswers(to:of:in:)`): once per variant, through the per-variant
 		/// cache of `cycleParameters(of:)`, each label received only if available that the variant's tree reads from above it.
 		case joiningCycleLabelsNoCallAnswers
+		/// Merging into a place of a world that holds a cycle what each child it builds receives only if available from above
+		/// it, less what the place itself declares (`NodeRecords`' `merge(receivedBy:into:)`): each form of each such label,
+		/// looked up once per child, however many labels the place declares.
+		case leavingOutFormsPlaceDeclares
 		/// Finding the aliases of a scope record that receive a label under that same label (`ScopeRecord.receivesOfOwnLabel`):
 		/// one element per property the record generates, plus one, once per record of the module, when it is made.
 		case findingReceivesOfOwnLabel

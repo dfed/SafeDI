@@ -266,6 +266,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.indexingOwnDeclarationsByLabel,
 			.joiningCapturesOfCalledFunctions,
 			.joiningCycleLabelsNoCallAnswers,
+			.leavingOutFormsPlaceDeclares,
 			.judgingPublicMockTierOmissionsFromPlaces,
 			.judgingSeamTierOmissionsFromPlaces,
 			.layingOutMockRootSendableNamesPerPath,
