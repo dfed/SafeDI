@@ -248,6 +248,7 @@ struct FillSignature: Sendable {
 			bodyParameters = taken.map { "\($0.property.label.spelledAsArgumentLabel): \($0.boundTypeAsFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping).asSource)" }
 			arguments = parts.reads.map(\.read) + parameters.map(\.property.label)
 			argumentLabels = taken.map(\.property.label)
+			// safedi-source-rule: allow parameterWithoutEscapingNames — the type of the value a fill’s body reads, stripped of `@escaping`: this is no parameter’s.
 			outerDeclarations = taken.map { Property(label: $0.property.label, typeDescription: $0.boundTypeAsFunctionParameter(amongTypesDeclaredEscaping: []).strippingEscaping) }
 		}
 		let treeStatements: [GeneratedCode] = [.indented(.lines(tree), by: indent)] + rootFunctions

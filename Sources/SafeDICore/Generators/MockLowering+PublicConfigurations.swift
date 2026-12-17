@@ -332,6 +332,7 @@ extension MockLowering.PublicConstructionRecord {
 				}
 				values.append(defaultField.isAutoclosure ? "\(name)()" : name)
 			} else {
+				// safedi-source-rule: allow parameterWithoutEscapingNames — the initializer’s argument spells `@escaping` itself, as a name of a function type needs.
 				parameters.append("\(name.spelledAsArgumentLabel): \(sending(argument.typeDescription.asFunctionParameter.asSource))")
 				values.append(name)
 			}

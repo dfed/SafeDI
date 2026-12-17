@@ -412,6 +412,7 @@ extension ScopeGenerator {
 			rootDefaultParameters.append(MockLowering.RootSignature.Parameter(
 				property: Property(label: argument.label, typeDescription: argument.typeDescription),
 				defaultExpression: defaultExpression,
+				// safedi-source-rule: allow parameterWithoutEscapingNames — the initializer’s argument spells `@escaping` itself, as a name of a function type needs.
 				typeSource: argument.typeDescription.autoclosureTakenWithoutThrowing.asFunctionParameter.asSource,
 			))
 		}
