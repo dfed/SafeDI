@@ -88,6 +88,10 @@ struct GraphFuzzerLoopMatrixGraph: Hashable {
 		case b
 		case propertyHoldingA
 		case propertyHoldingB
+		/// As `leaf`, declared a struct.
+		case structLeaf
+		/// As `leaf`, one specialization of a generic type, which an extension makes `@Instantiable`.
+		case genericLeaf
 	}
 
 	/// The form the label is declared in.
@@ -111,10 +115,37 @@ struct GraphFuzzerLoopMatrixGraph: Hashable {
 		case lazyAnyProtocol
 		case forwardedClosure
 		case forwardedOptional
+		/// A closure each type that holds it calls, spelled, spelled `@Sendable`, optional, or by a type alias of each.
+		case forwardedCalledClosure
+		case forwardedCalledSendableClosure
+		case forwardedCalledOptionalClosure
+		case forwardedClosureAlias
+		case forwardedSendableClosureAlias
+		case forwardedOptionalClosureAlias
+
+		/// The type of a closure each type that holds it calls, and the other spelling a reader may read it as.
+		var calledClosureType: (type: String, otherType: String)? {
+			switch self {
+			case .forwardedCalledClosure:
+				("() -> Mark", "Handler")
+			case .forwardedCalledSendableClosure:
+				("@Sendable () -> Mark", "() -> Mark")
+			case .forwardedCalledOptionalClosure:
+				("(() -> Mark)?", "() -> Mark")
+			case .forwardedClosureAlias:
+				("Handler", "() -> Mark")
+			case .forwardedSendableClosureAlias:
+				("SendableHandler", "Handler")
+			case .forwardedOptionalClosureAlias:
+				("Handler?", "Handler")
+			case .value, .anyProtocol, .protocolWithoutAny, .typeAlias, .lazy, .sendableLazy, .instantiator, .sendableInstantiator, .erased, .sendableErased, .forwarded, .onlyIfAvailable, .onlyIfAvailableAbsent, .notInstantiable, .lazyAnyProtocol, .forwardedClosure, .forwardedOptional:
+				nil
+			}
+		}
 
 		var isForwarded: Bool {
 			switch self {
-			case .forwarded, .forwardedClosure, .forwardedOptional:
+			case .forwarded, .forwardedClosure, .forwardedOptional, .forwardedCalledClosure, .forwardedCalledSendableClosure, .forwardedCalledOptionalClosure, .forwardedClosureAlias, .forwardedSendableClosureAlias, .forwardedOptionalClosureAlias:
 				true
 			case .value, .anyProtocol, .protocolWithoutAny, .typeAlias, .lazy, .sendableLazy, .instantiator, .sendableInstantiator, .erased, .sendableErased, .onlyIfAvailable, .onlyIfAvailableAbsent, .notInstantiable, .lazyAnyProtocol:
 				false
@@ -209,6 +240,8 @@ struct GraphFuzzerLoopMatrixGraph: Hashable {
 		case none
 		case above
 		case a
+		/// `A` receives the label under its own name, as a protocol its type fulfills.
+		case aKeepingName
 	}
 
 	/// The type that declares a second label of the same type, which `B` reads.
@@ -384,6 +417,23 @@ struct GraphFuzzerLoopMatrixGraph: Hashable {
 		case everyType
 	}
 
+	/// How the loop's types are declared.
+	enum LoopTypeKind: String, CaseIterable {
+		case finalClass
+		case structure
+		case actor
+	}
+
+	/// What the name of a forwarded closure's type alias names beside it, in a second loop that forwards a struct under the
+	/// same label: nothing else, a struct nested in the type that forwards it where the alias is nested or not, or one a
+	/// second module nests.
+	enum AliasNameReuse: String, CaseIterable {
+		case none
+		case bothNested
+		case structNested
+		case structNestedInSecondModule
+	}
+
 	/// The order of each type's properties and of its initializer's parameters: as the graph is written, or reversed.
 	enum PropertyOrder: String, CaseIterable {
 		case written
@@ -414,6 +464,8 @@ struct GraphFuzzerLoopMatrixGraph: Hashable {
 	var supplied = SuppliedBuilder.none
 	var output = Output.production
 	var defaults = DefaultedParameters.none
+	var loopTypes = LoopTypeKind.finalClass
+	var aliasNameReuse = AliasNameReuse.none
 	var order = PropertyOrder.written
 }
 
@@ -461,6 +513,8 @@ extension GraphFuzzerLoopMatrixGraph {
 			Axis("supplied", \.supplied),
 			Axis("output", \.output),
 			Axis("defaults", \.defaults),
+			Axis("loopTypes", \.loopTypes),
+			Axis("aliasNameReuse", \.aliasNameReuse),
 			Axis("order", \.order),
 		]
 	}
@@ -494,16 +548,30 @@ struct GraphFuzzerLoopMatrixSource {
 		let attribute: String
 		let label: String
 		let type: String
+		/// Whether the property is a closure that its type calls, which returns a `Mark`.
+		var isCalledClosure = false
+	}
+
+	/// How a type `@Instantiable` decorates is declared.
+	enum TypeKind {
+		case finalClass
+		case structure
+		case actor
+		/// A generic class, one specialization of which an extension makes `@Instantiable`.
+		case genericClass
 	}
 
 	/// A type `@Instantiable` decorates.
 	struct InstantiableType {
 		let name: String
+		var kind = TypeKind.finalClass
 		let module: GraphFuzzerModule
 		let attributeArguments: [String]
 		let protocolNames: [String]
 		var properties: [Property]
 		let hasHandWrittenMock: Bool
+		/// A declaration nested in the type, which the type's forwarded property names.
+		var nestedDeclaration: String?
 	}
 
 	/// A declaration SafeDI doesn't read as `@Instantiable`: a protocol, a type alias, or a plain class.
@@ -569,8 +637,10 @@ private struct GraphFuzzerLoopMatrixBuilder {
 			"A"
 		case .b:
 			"B"
-		case .leaf, .leafBuildingA, .propertyHoldingA, .propertyHoldingB:
+		case .leaf, .leafBuildingA, .propertyHoldingA, .propertyHoldingB, .structLeaf:
 			"Leaf"
+		case .genericLeaf:
+			"Box<Int>"
 		}
 	}
 
@@ -594,10 +664,20 @@ private struct GraphFuzzerLoopMatrixBuilder {
 		[graph.reader] + (graph.secondReader.reader.map { [$0] } ?? [])
 	}
 
+	/// Each type that reads the label, with the form it receives it in.
+	private var reads: [(reader: Graph.Reader, read: Graph.ReadForm)] {
+		var reads = [(reader: graph.reader, read: graph.read)]
+		if let secondReader = graph.secondReader.reader {
+			reads.append((reader: secondReader, read: graph.secondRead))
+		}
+		return reads
+	}
+
 	/// Whether the graph's properties can stand together. A property that says nothing beside the others must have its
 	/// default value, so that no two graphs have one text.
 	private var propertiesAgree: Bool {
 		laterFormAndSecondReadSaySomething && shapeHasWhatOthersName && labelCanBeDeclared && forwardedLabelIsForwarded && readersReadWhatCanBe && renameHasALabel && fillIsASeamCall
+			&& calledClosureIsReadAsOne && valueLabelIsSpelledAsAValue && loopTypesCanBeValues && reusedAliasNameStandsAlone
 	}
 
 	private var laterFormAndSecondReadSaySomething: Bool {
@@ -662,8 +742,7 @@ private struct GraphFuzzerLoopMatrixBuilder {
 	/// Whether each read names a type there can be, and no type renames the label it renames already: the macros reject
 	/// both.
 	private var readersReadWhatCanBe: Bool {
-		let reads = [(graph.reader, graph.read)] + (graph.secondReader.reader.map { [($0, graph.secondRead)] } ?? [])
-		return reads.allSatisfy { reader, read in
+		reads.allSatisfy { reader, read in
 			let isRenamed = read == .renamed || read == .onlyIfAvailableRenamed
 			let renamesAlready = (graph.rename == .above && reader == .above) || (graph.rename == .a && reader == .a)
 			return !(isRenamed && renamesAlready) && !(graph.form == .notInstantiable && read == .onlyIfAvailableInstantiator)
@@ -674,7 +753,7 @@ private struct GraphFuzzerLoopMatrixBuilder {
 		let canRename = switch graph.form {
 		case .value, .anyProtocol, .protocolWithoutAny, .typeAlias, .lazy, .sendableLazy, .onlyIfAvailable, .notInstantiable, .lazyAnyProtocol:
 			true
-		case .instantiator, .sendableInstantiator, .erased, .sendableErased, .forwarded, .onlyIfAvailableAbsent, .forwardedClosure, .forwardedOptional:
+		case .instantiator, .sendableInstantiator, .erased, .sendableErased, .forwarded, .onlyIfAvailableAbsent, .forwardedClosure, .forwardedOptional, .forwardedCalledClosure, .forwardedCalledSendableClosure, .forwardedCalledOptionalClosure, .forwardedClosureAlias, .forwardedSendableClosureAlias, .forwardedOptionalClosureAlias:
 			false
 		}
 		return switch graph.rename {
@@ -684,7 +763,72 @@ private struct GraphFuzzerLoopMatrixBuilder {
 			canRename && (graph.declared == .above || graph.declared == .root || graph.declared == .aboveAndB)
 		case .a:
 			canRename && !declarers.contains("A") && (declarers.count < 2 || graph.declared == .aboveAndB)
+		case .aKeepingName:
+			labelCanKeepItsName
 		}
+	}
+
+	/// Whether `A` can receive the label under its own name: only a type beneath `A` reads it as the protocol.
+	private var labelCanKeepItsName: Bool {
+		guard graph.form == .value, graph.named == .leaf, graph.twin == .none, graph.declared == .above || graph.declared == .root else { return false }
+		return reads.allSatisfy { reader, read in
+			(reader == .belowA || reader == .builderBelowA) && (read == .same || read == .renamed || read == .onlyIfAvailable || read == .onlyIfAvailableRenamed)
+		}
+	}
+
+	/// Whether a closure the types that hold it call is the only thing the label names.
+	private var calledClosureIsReadAsOne: Bool {
+		guard graph.form.calledClosureType != nil else { return true }
+		return graph.named == .leaf && graph.twin == .none && graph.leafReads == .none
+			&& [graph.read, graph.secondRead].allSatisfy {
+				switch $0 {
+				case .same, .other, .renamed, .onlyIfAvailable, .onlyIfAvailableOther, .onlyIfAvailableRenamed:
+					true
+				case .value, .lazy, .second, .onlyIfAvailableValue, .onlyIfAvailableLazy, .onlyIfAvailableSendableLazy, .onlyIfAvailableInstantiator, .onlyIfAvailableLazyAnyProtocol, .onlyIfAvailableAbsent, .onlyIfAvailableSecond:
+					false
+				}
+			}
+	}
+
+	/// Whether a label that names a struct or a specialization is of no protocol, since the graph's protocols are of
+	/// classes, and not erased.
+	private var valueLabelIsSpelledAsAValue: Bool {
+		guard graph.named == .structLeaf || graph.named == .genericLeaf else { return true }
+		let isSpelled = switch graph.form {
+		case .value, .lazy, .sendableLazy, .instantiator, .sendableInstantiator:
+			true
+		case .anyProtocol, .protocolWithoutAny, .typeAlias, .erased, .sendableErased, .forwarded, .onlyIfAvailable, .onlyIfAvailableAbsent, .notInstantiable, .lazyAnyProtocol, .forwardedClosure, .forwardedOptional, .forwardedCalledClosure, .forwardedCalledSendableClosure, .forwardedCalledOptionalClosure, .forwardedClosureAlias, .forwardedSendableClosureAlias, .forwardedOptionalClosureAlias:
+			false
+		}
+		return isSpelled && graph.laterForm != .lazyAnyProtocol && !(graph.named == .genericLeaf && graph.leafReads != .none)
+	}
+
+	/// Whether the loop's types can be structs or actors: the graph's protocols are of classes.
+	private var loopTypesCanBeValues: Bool {
+		graph.loopTypes == .finalClass || (!graph.output.fillsSeam && !namesLoopType)
+	}
+
+	/// Whether a graph with two meanings of one name has only the properties its two loops are built from.
+	private var reusedAliasNameStandsAlone: Bool {
+		guard graph.aliasNameReuse != .none else { return true }
+		var plain = Graph()
+		plain.shape = .two
+		plain.enter = .instantiator
+		plain.declared = .a
+		plain.reader = .belowA
+		plain.form = graph.form
+		plain.read = graph.read
+		plain.output = graph.output
+		plain.order = graph.order
+		plain.aliasNameReuse = graph.aliasNameReuse
+		let isGenerated = switch graph.output {
+		case .production, .mock, .publicMock, .seam:
+			true
+		case .mockOfA, .publicMockOfA, .publicMockOfAll, .seamInLoop, .library, .librarySeam, .libraryPublicMock, .handWrittenMockOfA, .fill, .fillMock:
+			false
+		}
+		return graph == plain && isGenerated && (graph.read == .same || graph.read == .renamed)
+			&& (graph.form == .forwardedClosureAlias || graph.form == .forwardedSendableClosureAlias)
 	}
 
 	/// Whether `Mid` can be a seam whose hole the second module fills with the loop.
@@ -707,6 +851,7 @@ private struct GraphFuzzerLoopMatrixBuilder {
 	private var isSendable: Bool {
 		[graph.close, graph.along, graph.enter].contains(where: \.isSendable)
 			|| graph.form == .sendableLazy || graph.form == .sendableInstantiator || graph.form == .sendableErased || graph.laterForm == .sendableLazy
+			|| graph.form == .forwardedCalledSendableClosure || graph.form == .forwardedSendableClosureAlias
 			|| graph.read == .onlyIfAvailableSendableLazy || graph.secondRead == .onlyIfAvailableSendableLazy
 	}
 
@@ -740,6 +885,8 @@ private struct GraphFuzzerLoopMatrixBuilder {
 			"@Sendable () -> Void"
 		case .forwardedOptional:
 			"\(target)?"
+		case .forwardedCalledClosure, .forwardedCalledSendableClosure, .forwardedCalledOptionalClosure, .forwardedClosureAlias, .forwardedSendableClosureAlias, .forwardedOptionalClosureAlias:
+			graph.form.calledClosureType?.type ?? target
 		case .value, .anyProtocol, .protocolWithoutAny, .typeAlias, .lazy, .sendableLazy, .instantiator, .sendableInstantiator, .erased, .sendableErased, .forwarded, .onlyIfAvailable, .onlyIfAvailableAbsent, .notInstantiable, .lazyAnyProtocol:
 			target
 		}
@@ -790,6 +937,8 @@ private struct GraphFuzzerLoopMatrixBuilder {
 			return ("@Forwarded", "@Sendable () -> Void", "() -> Void")
 		case .forwardedOptional:
 			return ("@Forwarded", "\(target)?", target)
+		case .forwardedCalledClosure, .forwardedCalledSendableClosure, .forwardedCalledOptionalClosure, .forwardedClosureAlias, .forwardedSendableClosureAlias, .forwardedOptionalClosureAlias:
+			return ("@Forwarded", form.calledClosureType?.type ?? target, form.calledClosureType?.otherType ?? target)
 		case .anyProtocol:
 			return ("@Instantiated", "any LeafProtocol", "LeafProtocol")
 		case .protocolWithoutAny:
@@ -845,6 +994,7 @@ private struct GraphFuzzerLoopMatrixBuilder {
 	// MARK: Building
 
 	private mutating func build() -> GraphFuzzerLoopMatrixSource? {
+		guard graph.aliasNameReuse == .none else { return sourceReusingAliasName() }
 		declareLoop()
 		let declaration = spelled(graph.form)
 		let renamedType = switch graph.form {
@@ -852,7 +1002,7 @@ private struct GraphFuzzerLoopMatrixBuilder {
 			target
 		case .lazyAnyProtocol:
 			"any LeafProtocol"
-		case .value, .anyProtocol, .protocolWithoutAny, .typeAlias, .instantiator, .sendableInstantiator, .erased, .sendableErased, .forwarded, .onlyIfAvailable, .onlyIfAvailableAbsent, .notInstantiable, .forwardedClosure, .forwardedOptional:
+		case .value, .anyProtocol, .protocolWithoutAny, .typeAlias, .instantiator, .sendableInstantiator, .erased, .sendableErased, .forwarded, .onlyIfAvailable, .onlyIfAvailableAbsent, .notInstantiable, .forwardedClosure, .forwardedOptional, .forwardedCalledClosure, .forwardedCalledSendableClosure, .forwardedCalledOptionalClosure, .forwardedClosureAlias, .forwardedSendableClosureAlias, .forwardedOptionalClosureAlias:
 			declaration.type
 		}
 		var label = Label(type: declaration.type, otherType: declaration.otherType, renamedType: renamedType)
@@ -861,7 +1011,14 @@ private struct GraphFuzzerLoopMatrixBuilder {
 			label = loopLabel
 		}
 		guard declareLabel(declaration: (declaration.attribute, declaration.type)) else { return nil }
-		if graph.rename != .none {
+		if graph.rename == .aKeepingName {
+			add(
+				Property(attribute: #"@Received(fulfilledByDependencyNamed: "leaf", ofType: \#(Self.metatype(of: target)))"#, label: "leaf", type: "any LeafRole"),
+				to: "A",
+				first: graph.position == .first,
+			)
+			label = Label(type: "any LeafRole", otherType: "LeafRole", renamedType: "any LeafRole")
+		} else if graph.rename != .none {
 			add(
 				Property(attribute: #"@Received(fulfilledByDependencyNamed: "leaf0", ofType: \#(Self.metatype(of: label.renamedType)))"#, label: "leaf", type: label.renamedType),
 				to: graph.rename == .above ? above : "A",
@@ -956,7 +1113,7 @@ private struct GraphFuzzerLoopMatrixBuilder {
 		for (index, declarer) in declarers.enumerated() {
 			let property: Property
 			if index == 0 {
-				property = Property(attribute: declaration.attribute, label: graph.rename == .none ? "leaf" : "leaf0", type: declaration.type)
+				property = Property(attribute: declaration.attribute, label: graph.rename == .none || graph.rename == .aKeepingName ? "leaf" : "leaf0", type: declaration.type, isCalledClosure: graph.form.calledClosureType != nil)
 			} else {
 				let later = spelled(graph.laterForm.form(first: graph.form))
 				property = Property(attribute: later.attribute, label: "leaf", type: later.type)
@@ -1032,6 +1189,7 @@ private struct GraphFuzzerLoopMatrixBuilder {
 			attribute: arguments.isEmpty ? "@Received" : "@Received(\(arguments.joined(separator: ", ")))",
 			label: isRenamed ? "renamed" : label.name,
 			type: isOnlyIfAvailable ? Self.optional(type) : type,
+			isCalledClosure: graph.form.calledClosureType != nil,
 		)
 		func addReader(beneath owner: String, as holding: Graph.Holding) -> Bool {
 			add(property, to: readerName)
@@ -1146,6 +1304,20 @@ private struct GraphFuzzerLoopMatrixBuilder {
 			support("LeafAlias", "public typealias LeafAlias = any LeafProtocol")
 			fulfillingTypeNames["LeafAlias"] = target
 		}
+		if spells("LeafRole") {
+			// Only the class names it, as a conformance: SafeDI knows of no type that fulfills it.
+			support("LeafRole", "public protocol LeafRole: AnyObject\(sendableConformance) {}")
+			fulfillingTypeNames["LeafRole"] = target
+		}
+		if graph.form.calledClosureType != nil {
+			supportClass("Mark", conformances: ": @unchecked Sendable")
+			if spells("Handler") {
+				support("Handler", "public typealias Handler = () -> Mark")
+			}
+			if spells("SendableHandler") {
+				support("SendableHandler", "public typealias SendableHandler = @Sendable () -> Mark")
+			}
+		}
 		if spells("AbsentProtocol") {
 			support("AbsentProtocol", "public protocol AbsentProtocol: AnyObject\(sendableConformance) {}")
 			// What a probe passes where generated code takes the value as a parameter. SafeDI reads no type of it.
@@ -1156,7 +1328,7 @@ private struct GraphFuzzerLoopMatrixBuilder {
 		var types = [GraphFuzzerLoopMatrixSource.InstantiableType]()
 		let namesLeaf = target == "Leaf"
 		let declaresLeaf = spells("Leaf") || spells("AnyLeaf") || (namesLeaf && declaresProtocol)
-		let leafConformances = declaresProtocol ? ["LeafProtocol"] : []
+		let leafConformances = (declaresProtocol ? ["LeafProtocol"] : []) + (spells("LeafRole") ? ["LeafRole"] : [])
 		let leafFulfills = declaresProtocol ? ["fulfillingAdditionalTypes: [\((["LeafProtocol.self"] + (spellsAlias ? ["LeafAlias.self"] : [])).joined(separator: ", "))]"] : []
 		if declaresLeaf, graph.form == .notInstantiable {
 			supportBuiltClass("Leaf", conformances: ": \((leafConformances + ["@unchecked Sendable"]).joined(separator: ", "))")
@@ -1173,7 +1345,10 @@ private struct GraphFuzzerLoopMatrixBuilder {
 			case .onlyIfAvailable:
 				leafProperties.append(Property(attribute: "@Received(onlyIfAvailable: true)", label: "token", type: "Token?"))
 			}
-			types.append(GraphFuzzerLoopMatrixSource.InstantiableType(name: "Leaf", module: libraryModule, attributeArguments: leafFulfills, protocolNames: leafConformances, properties: leafProperties, hasHandWrittenMock: false))
+			types.append(GraphFuzzerLoopMatrixSource.InstantiableType(name: "Leaf", kind: graph.named == .structLeaf ? .structure : .finalClass, module: libraryModule, attributeArguments: leafFulfills, protocolNames: leafConformances, properties: leafProperties, hasHandWrittenMock: false))
+		}
+		if spells("Box") {
+			types.append(GraphFuzzerLoopMatrixSource.InstantiableType(name: "Box", kind: .genericClass, module: libraryModule, attributeArguments: [], protocolNames: [], properties: [], hasHandWrittenMock: false))
 		}
 		if graph.leafReads != .none {
 			types.append(GraphFuzzerLoopMatrixSource.InstantiableType(name: "Token", module: libraryModule, attributeArguments: [], protocolNames: [], properties: [], hasHandWrittenMock: false))
@@ -1217,6 +1392,7 @@ private struct GraphFuzzerLoopMatrixBuilder {
 			let argument = output.argument(ofTypeNamed: typeName).map { [$0] } ?? []
 			types.append(GraphFuzzerLoopMatrixSource.InstantiableType(
 				name: typeName,
+				kind: loop.contains(typeName) ? graph.loopTypes.typeKind : .finalClass,
 				module: module(ofTypeNamed: typeName),
 				// `generateMock` follows the types a declaration fulfills, as the macro's parameters do.
 				attributeArguments: argument.first?.hasPrefix("generateMock") == true ? fulfills + argument : argument + fulfills,
@@ -1225,22 +1401,100 @@ private struct GraphFuzzerLoopMatrixBuilder {
 				hasHandWrittenMock: output == .handWrittenMockOfA && typeName == "A",
 			))
 		}
-		switch graph.order {
-		case .written:
-			break
-		case .reversed:
-			for index in types.indices {
-				types[index].properties.reverse()
-			}
-		}
 		return GraphFuzzerLoopMatrixSource(
 			namesModules: namesModules,
 			isSendable: isSendable,
 			takesDefaultedParameter: graph.defaults == .everyType,
-			types: types,
+			types: inPropertyOrder(types),
 			supportingDeclarations: supportingDeclarations,
 			fulfillingTypeNames: fulfillingTypeNames,
 		)
+	}
+
+	private func inPropertyOrder(_ types: [GraphFuzzerLoopMatrixSource.InstantiableType]) -> [GraphFuzzerLoopMatrixSource.InstantiableType] {
+		switch graph.order {
+		case .written:
+			return types
+		case .reversed:
+			var types = types
+			for index in types.indices {
+				types[index].properties.reverse()
+			}
+			return types
+		}
+	}
+
+	/// The source of a graph whose root holds two loops: one beneath `List`, which forwards a closure by the alias
+	/// `Handler`, and one beneath `Grid`, which forwards a struct it nests under the same name.
+	private func sourceReusingAliasName() -> GraphFuzzerLoopMatrixSource {
+		let sendsClosure = graph.form == .forwardedSendableClosureAlias
+		let builder = sendsClosure ? "SendableInstantiator" : "Instantiator"
+		let aliasDeclaration = "public typealias Handler = \(sendsClosure ? "@Sendable " : "")() -> Mark"
+		let structDeclaration = "public struct Handler\(sendsClosure ? ": Sendable" : "") {\n\tpublic init() {}\n}"
+		let nestsAlias = graph.aliasNameReuse == .bothNested
+		let listModule = graph.aliasNameReuse == .structNestedInSecondModule ? GraphFuzzerModule.seamModule : .samePackageCaller
+
+		func support(_ name: String, _ text: String) -> GraphFuzzerLoopMatrixSource.SupportingDeclaration {
+			GraphFuzzerLoopMatrixSource.SupportingDeclaration(name: name, module: listModule, text: text)
+		}
+		func type(_ name: String, in module: GraphFuzzerModule, _ properties: [Property], nesting nestedDeclaration: String? = nil) -> GraphFuzzerLoopMatrixSource.InstantiableType {
+			GraphFuzzerLoopMatrixSource.InstantiableType(name: name, module: module, attributeArguments: graph.output.argument(ofTypeNamed: name).map { [$0] } ?? [], protocolNames: [], properties: properties, hasHandWrittenMock: false, nestedDeclaration: nestedDeclaration)
+		}
+		/// `holder`, which forwards the label, and the loop of `first` and `second` beneath it, where `first` holds the reader.
+		func loop(beneath holder: String, _ first: String, _ second: String, in module: GraphFuzzerModule, readType: String, isCalledClosure: Bool, nesting nestedDeclaration: String?) -> [GraphFuzzerLoopMatrixSource.InstantiableType] {
+			let read = graph.read == .renamed
+				? Property(attribute: #"@Received(fulfilledByDependencyNamed: "leaf", ofType: \#(readType).self)"#, label: "renamed", type: readType, isCalledClosure: isCalledClosure)
+				: Property(attribute: "@Received", label: "leaf", type: readType, isCalledClosure: isCalledClosure)
+			return [
+				type(holder, in: module, [
+					Property(attribute: "@Forwarded", label: "leaf", type: "Handler", isCalledClosure: isCalledClosure),
+					Property(attribute: "@Instantiated", label: "\(first.lowercased())Builder", type: "\(builder)<\(first)>"),
+					Property(attribute: "@Instantiated", label: "otherBuilder", type: "Instantiator<\(first)>"),
+				], nesting: nestedDeclaration),
+				type(first, in: module, [
+					Property(attribute: "@Instantiated", label: "\(second.lowercased())Builder", type: "\(builder)<\(second)>"),
+					Property(attribute: "@Instantiated", label: "reader", type: "\(holder)Reader"),
+				]),
+				type(second, in: module, [Property(attribute: "@Instantiated", label: first.lowercased(), type: first)]),
+				type("\(holder)Reader", in: module, [read]),
+			]
+		}
+		let root = type("Root", in: .samePackageCaller, [
+			Property(attribute: "@Instantiated", label: "listBuilder", type: "Instantiator<List>"),
+			Property(attribute: "@Instantiated", label: "gridBuilder", type: "Instantiator<Grid>"),
+		])
+		return GraphFuzzerLoopMatrixSource(
+			namesModules: graph.output == .seam || listModule == .seamModule,
+			isSendable: sendsClosure,
+			takesDefaultedParameter: false,
+			types: inPropertyOrder(
+				loop(beneath: "List", "A", "B", in: listModule, readType: nestsAlias ? "List.Handler" : "Handler", isCalledClosure: true, nesting: nestsAlias ? aliasDeclaration : nil)
+					+ loop(beneath: "Grid", "C", "D", in: .samePackageCaller, readType: "Grid.Handler", isCalledClosure: false, nesting: structDeclaration)
+					+ [root],
+			),
+			supportingDeclarations: [
+				support("Mark", """
+				public final class Mark: Sendable {
+					public init() {}
+				}
+				"""),
+				support(GraphFuzzerLoopMatrixSource.creationCounterName, DifferentialValueCreationStamp.counterDeclaration(named: GraphFuzzerLoopMatrixSource.creationCounterName)),
+			] + (nestsAlias ? [] : [support("Handler", aliasDeclaration)]),
+			fulfillingTypeNames: [:],
+		)
+	}
+}
+
+extension GraphFuzzerLoopMatrixGraph.LoopTypeKind {
+	fileprivate var typeKind: GraphFuzzerLoopMatrixSource.TypeKind {
+		switch self {
+		case .finalClass:
+			.finalClass
+		case .structure:
+			.structure
+		case .actor:
+			.actor
+		}
 	}
 }
 
@@ -1291,16 +1545,49 @@ extension GraphFuzzerLoopMatrixSource {
 	/// `text` with the prefix of `seed`'s type names before the name of each type of the graph.
 	private func prefixingTypeNames(in text: String, seed: UInt64) -> String {
 		let names = types.map(\.name) + supportingDeclarations.map(\.name)
-		return text.replacingOccurrences(of: #"(?<![.\w])(\#(names.joined(separator: "|")))(?!\w)"#, with: "\(GraphFuzzerFixture.typeNamePrefix(forSeed: seed))$1", options: .regularExpression)
+		return text.replacingOccurrences(of: #"(?<!\w)(\#(names.joined(separator: "|")))(?!\w)"#, with: "\(GraphFuzzerFixture.typeNamePrefix(forSeed: seed))$1", options: .regularExpression)
 	}
 
 	private func text(of type: InstantiableType) -> String {
 		let attribute = type.attributeArguments.isEmpty ? "@Instantiable" : "@Instantiable(\(type.attributeArguments.joined(separator: ", ")))"
-		let conformances = type.protocolNames + ["Instantiable"] + (isSendable ? ["@unchecked Sendable"] : [])
-		let parameters = type.properties.map { "\($0.label): \($0.type.hasSuffix(") -> Void") ? "@escaping " : "")\($0.type)" }
-		var lines = [attribute, "public final class \(type.name): \(conformances.joined(separator: ", ")) {"]
+		let keyword: String
+		switch type.kind {
+		case .finalClass:
+			keyword = "final class"
+		case .structure:
+			keyword = "struct"
+		case .actor:
+			keyword = "actor"
+		case .genericClass:
+			return """
+			public final class \(type.name)<Element>: @unchecked Sendable {
+				public init() {}
+
+				\(Self.creationStamp)
+			}
+
+			\(attribute)
+			extension \(type.name): Instantiable {
+				public static func instantiate() -> \(type.name)<Int> {
+					\(type.name)<Int>()
+				}
+			}
+			"""
+		}
+		// An actor is `Sendable` already.
+		let conformances = type.protocolNames + ["Instantiable"] + (isSendable && type.kind != .actor ? ["@unchecked Sendable"] : [])
+		let parameters = type.properties.map { property in
+			let isEscaping = property.type.hasSuffix(") -> Void") || (property.isCalledClosure && !property.type.hasSuffix("?"))
+			return "\(property.label): \(isEscaping ? "@escaping " : "")\(property.type)"
+		}
+		let calledProperties = type.properties.filter(\.isCalledClosure).map { (label: $0.label, optionalMark: $0.type.hasSuffix("?") ? "?" : "") }
+		var lines = [attribute, "public \(keyword) \(type.name): \(conformances.joined(separator: ", ")) {"]
+		if let nestedDeclaration = type.nestedDeclaration {
+			lines += nestedDeclaration.split(separator: "\n").map { "\t\($0)" } + [""]
+		}
 		lines.append("\tpublic init(\((parameters + (takesDefaultedParameter ? ["stamp: Stamp = Stamp()"] : [])).joined(separator: ", "))) {")
 		lines += (type.properties.map(\.label) + (takesDefaultedParameter ? ["stamp"] : [])).map { "\t\tself.\($0) = \($0)" }
+		lines += calledProperties.map { "\t\t\($0.label)Returned = \($0.label)\($0.optionalMark)()" }
 		lines.append("\t}")
 		if type.hasHandWrittenMock {
 			lines += [
@@ -1314,6 +1601,7 @@ extension GraphFuzzerLoopMatrixSource {
 			lines.append("")
 			lines += type.properties.map { "\t\($0.attribute) public let \($0.label): \($0.type)" }
 		}
+		lines += calledProperties.map { "\tpublic let \($0.label)Returned: Mark\($0.optionalMark)" }
 		if takesDefaultedParameter {
 			lines += ["", "\tpublic let stamp: Stamp"]
 		}
@@ -1386,7 +1674,7 @@ extension GraphFuzzerLoopMatrixSource {
 		let samples = Samples(source: self, typeNamePrefix: GraphFuzzerFixture.typeNamePrefix(forSeed: seed))
 		return [.callingErasedInstantiators] + types.compactMap { type in
 			guard let property = type.properties.first(where: { $0.attribute == "@Forwarded" }),
-			      let expression = samples.expression(of: samples.type(property.type), named: property.label)
+			      let expression = samples.expression(ofForwarded: property, in: type)
 			else { return nil }
 			return DifferentialValueSample(type: "\(samples.typeNamePrefix)\(type.name).ForwardedProperties", expression: expression)
 		}
@@ -1518,10 +1806,13 @@ extension GraphFuzzerLoopMatrixSource {
 			let spelledName = String(type[..<argumentStart])
 			let name = extendedTypeName.map { "\($0).\(spelledName)" } ?? spelledName
 			let builtType = builtType ?? String(type[type.index(after: argumentStart)...].dropLast())
+			guard let functionName = functionNamesByType[name] ?? writtenFunctionName(forBuilderTypeNamed: name, builtType: builtType) else { return nil }
+			return "\(functionName)(\(place))"
+		}
+
+		/// The name of the function this writes for the builder type `name`, or `nil` when the generated code declares no such type.
+		private mutating func writtenFunctionName(forBuilderTypeNamed name: String, builtType: String) -> String? {
 			guard let builderType = builderTypes[name] else { return nil }
-			if let functionName = functionNamesByType[name] {
-				return "\(functionName)(\(place))"
-			}
 			let functionName = "builder\(functionNamesByType.count)"
 			functionNamesByType[name] = functionName
 			var arguments = [String]()
@@ -1538,7 +1829,7 @@ extension GraphFuzzerLoopMatrixSource {
 				arguments.append("\(member.label): \(built)")
 			}
 			functions.append("@Sendable func \(functionName)(_ place: String) -> \(name)<\(builtType)> { .init(\(arguments.joined(separator: ", "))) }")
-			return "\(functionName)(\(place))"
+			return functionName
 		}
 	}
 
@@ -1557,6 +1848,17 @@ extension GraphFuzzerLoopMatrixSource {
 		/// An optional gets a value too.
 		func expression(of type: TypeSyntax, named name: String) -> String? {
 			expression(of: type, naming: { "differentialValueSample(\($0), named: \"\(name)\")" }, visiting: [])
+		}
+
+		/// A value of the property a type forwards, which may name a declaration the type nests.
+		func expression(ofForwarded property: Property, in type: InstantiableType) -> String? {
+			if property.isCalledClosure {
+				expression(of: self.type("() -> Mark"), named: property.label)
+			} else if type.nestedDeclaration != nil {
+				"\(typeNamePrefix)\(type.name).\(supportingTypeNames.contains(property.type) ? typeNamePrefix : "")\(property.type)()"
+			} else {
+				expression(of: self.type(property.type), named: property.label)
+			}
 		}
 
 		/// A closure that takes `parameterCount` arguments it doesn't read and returns `value`.
@@ -1612,7 +1914,10 @@ extension GraphFuzzerLoopMatrixSource {
 		}
 
 		private func expression(ofTypeNamed prefixedName: String, genericArguments: GenericArgumentClauseSyntax?, naming: ((String) -> String)?, visiting: Set<String>) -> String? {
-			if let genericArguments {
+			if bareName(of: prefixedName) == "Box", propertiesByTypeName["Box"] != nil {
+				let built = "\(typeNamePrefix)Box<Int>()"
+				return naming.map { $0(built) } ?? built
+			} else if let genericArguments {
 				return wrapperExpression(named: prefixedName, genericArguments: genericArguments.arguments.compactMap { argument in
 					switch argument.argument {
 					case let .type(type):
@@ -1626,6 +1931,8 @@ extension GraphFuzzerLoopMatrixSource {
 			let built: String
 			if let fulfillingTypeName = fulfillingTypeNames[name] {
 				return expression(ofTypeNamed: typeNamePrefix + fulfillingTypeName, genericArguments: nil, naming: naming, visiting: visiting)
+			} else if name == "Handler" || name == "SendableHandler", supportingTypeNames.contains(name) {
+				return expression(of: type("() -> Mark"), naming: naming, visiting: visiting)
 			} else if let properties = propertiesByTypeName[name] {
 				guard !visiting.contains(name) else { return nil }
 				var arguments = [String]()
