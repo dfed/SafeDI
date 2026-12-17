@@ -336,8 +336,8 @@ final class ScopeRecord: Sendable {
 /// contents as long as some table refers to it: the tables of a map and its roots' tables, for as long as a tree, a
 /// construction memo or the mock worlds' graph keeps a scope of them; a box a freeze replaced is freed with its last table.
 struct ScopeTable: Sendable {
-	fileprivate init(interner: ConstructionInterner) {
-		box = Box(Contents(interner: interner))
+	fileprivate init(interner: ConstructionInterner, escapingTypeNames: EscapingTypeNames) {
+		box = Box(Contents(interner: interner, escapingTypeNames: escapingTypeNames))
 	}
 
 	private init(_ contents: Contents) {
@@ -349,6 +349,8 @@ struct ScopeTable: Sendable {
 		/// The IDs the records hold, and what each projects: the snapshot published once the table was made, which holds every
 		/// ID its records hold.
 		var interner: ConstructionInterner
+		/// See `ScopeTable.escapingTypeNames`.
+		let escapingTypeNames: EscapingTypeNames
 		/// See `ScopeTable.storage`.
 		var storage = Storage(records: [], idByKey: [:])
 		/// See `ScopeTable.overlaidRecords`.
@@ -381,6 +383,12 @@ struct ScopeTable: Sendable {
 	/// ID its records hold.
 	var interner: ConstructionInterner {
 		box.contents.interner
+	}
+
+	/// The names the function of each type of the map spells `@escaping`, found once for the declarations the map was made
+	/// from and shared by every table made from it.
+	var escapingTypeNames: EscapingTypeNames {
+		box.contents.escapingTypeNames
 	}
 
 	/// The record at `id`, which this table gave.
@@ -507,10 +515,12 @@ struct ScopeTable: Sendable {
 ///    own entries, so this adds none; the rule makes the order total either way.
 struct FrozenScopeMap {
 	/// Freezes the map whose entries are `entries`, in whatever order they arrive.
-	/// - Parameter internerSpace: The generator's ID space, in which the records' values are interned.
-	init(freezing entries: some Sequence<(key: TypeDescription, scope: Scope)>, interningIn internerSpace: ConstructionInternerSpace) {
+	/// - Parameters:
+	///   - internerSpace: The generator's ID space, in which the records' values are interned.
+	///   - escapingTypeNames: The names of the declarations the map was made from.
+	init(freezing entries: some Sequence<(key: TypeDescription, scope: Scope)>, interningIn internerSpace: ConstructionInternerSpace, escapingTypeNames: EscapingTypeNames) {
 		self.internerSpace = internerSpace
-		table = ScopeTable(interner: internerSpace.snapshot())
+		table = ScopeTable(interner: internerSpace.snapshot(), escapingTypeNames: escapingTypeNames)
 		var entries = Array(entries)
 		if let entryOrder = ScopeTableObservation.entryOrder {
 			entries = entryOrder(entries.count).map { entries[$0] }
