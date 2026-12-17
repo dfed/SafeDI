@@ -1637,7 +1637,7 @@ struct NodeRecords: Sendable {
 		}
 		try indexCycleVariants()
 		// ZZ: a call that closes a loop on a place outside it, met first, calls the loop's own function of its declaration.
-		if isBuiltTwoWays, world.rootLevelNames.loopReentries != nil || !world.isMockWorld, !ZZSeams.isOff {
+		if isBuiltTwoWays, bindsHolesPayloads, world.rootLevelNames.loopReentries != nil || !world.isMockWorld, !ZZSeams.isOff {
 			for body in entries.indices {
 				for index in entries[body].indices {
 					let (callee, declaration): (VariantID, DeclarationID) = switch entries[body][index] {

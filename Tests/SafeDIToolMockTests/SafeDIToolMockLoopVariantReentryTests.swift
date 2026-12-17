@@ -3532,7 +3532,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_foldsLoopReentriesLinearly_whenRingEnteredAtTwoTypesGrows() async throws {
 		// A ring of n types entered at two has n + 2 calls and n kinds, but no call can use the re-entry of a type other than
 		// those two: the folds grow with the calls alone.
@@ -3544,7 +3544,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 	}
 
 	@Test(arguments: [GenerationWork.Step.foldingLoopReentries, .readingLoopReentries])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsLoopsReentriesNoFasterThanMockNamesThem_whenRingEnteredAtEveryTypeGrows(step: GenerationWork.Step) async throws {
 		// Each function of a ring entered at each of its n types takes the re-entries of the n - 1 others, so the mock
 		// names about n times n of them: the steps grow no faster than those names.
@@ -3557,7 +3557,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 	}
 
 	@Test(arguments: [GenerationWork.Step.foldingLoopReentries, .readingLoopReentries])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsLoopsReentriesNoFasterThanMockNamesThem_whenHubGrows(step: GenerationWork.Step) async throws {
 		// A hub that builds n types, each of which builds it, hands each of them the re-entries of the others.
 		let small = try await steps(of: step, generating: [Self.hub(of: 10)])
@@ -3570,7 +3570,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsDeclarationsOfHandedLabelOnce_whenLoopTypesThatDeclareItGrow() async throws {
 		// Each type of a ring entered at two declares the `mark` that each reads through a child: the labels the re-entries
 		// take are read from the declarations once, not once per re-entry.
@@ -3581,7 +3581,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_foldsEachLoopOnce_whenMocksEnterItAtTheSameTypes() async throws {
 		// Each `Root` enters the ring at the same two types, so the module folds the ring once.
 		let single = try await steps(of: .foldingLoopReentries, generating: [Self.ring(of: 6)])
@@ -3590,7 +3590,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsEachMocksOwnLoopOnce_whenMocksEnterItAtTheSameTypes() async throws {
 		// Each `Root` writes the ring's functions, so it reads the ring's calls once, whatever other mocks the module holds.
 		let single = try await steps(of: .readingLoopReentries, generating: [Self.ring(of: 6)])
@@ -3600,7 +3600,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsLoopsCallsLinearly_whenRingGrows() async throws {
 		// A ring of n types entered at two: what a mock reads of its loop grows with the ring's calls, not with their square.
 		let small = try await steps(of: .readingLoopReentries, generating: [Self.ring(of: 10)])
@@ -3610,7 +3610,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_addsEachLoopsStepsOnce_whenModuleHoldsSeparateLoops() async throws {
 		// Rings of four, five and six types that share no type are folded apart, each in its own steps.
 		var single = 0
@@ -4398,6 +4398,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 	}
 
 	/// The steps `generate` counts under `step` over `sources`.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func steps(of step: GenerationWork.Step, generating sources: [String]) async throws -> Int {
 		let workTotals = GenerationWorkTotals()
 		var files = ["Engine.swift": Self.engine]

@@ -94,7 +94,7 @@ extension NodeRecords {
 		var isEntered = [Bool](repeating: false, count: placesByVariant.count)
 		isEntered[Int(world.rootVariant)] = true
 		var path = [Property]()
-		var open: [(body: VariantID, next: Int, pathLength: Int)] = [(world.rootVariant, 0, 0)]
+		var open = [(body: world.rootVariant, next: 0, pathLength: 0)]
 		while let (body, next, pathLength) = open.last {
 			path.removeLast(path.count - pathLength)
 			guard next < placesByVariant[Int(body)].count else {
