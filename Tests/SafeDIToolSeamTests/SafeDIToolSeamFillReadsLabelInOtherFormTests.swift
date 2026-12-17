@@ -427,6 +427,36 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 		])
 	}
 
+	@Test(arguments: MultiModuleIntegration.allCases, ["true", ".public"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_reportsHiddenReceive_whenPublicMockHandsLazyWrapperOfOptionalToReaderOfValue(integration: MultiModuleIntegration, generateMock: String) async {
+		// The mock of `Root` calls the public mock of `Screen`, whose `Panel` `App` cannot build itself. A mock binds every receive
+		// beneath it, so `Row`’s `leaf: Leaf?` would be given a value `Panel`’s wrapper hides, which is an error rather than the `nil`
+		// the production code above passes.
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { Self.hiddenReceiveDiagnostics(fixtures: $0, integration: integration) }) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: Self.modulesCallingPublicMock(generateMock: generateMock, providerDeclarations: ["@Instantiated let row: Row", "@Instantiated let cell: Cell"]),
+				integration: integration,
+				compileVerification: .skipped,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases, ["true", ".public"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_reportsHiddenReceive_whenFillOfPublicMockThatHandsLazyWrapperOfOptionalBuildsItAgain(integration: MultiModuleIntegration, generateMock: String) async {
+		// As above, with `Provider` building `Screen` again.
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { Self.hiddenReceiveDiagnostics(fixtures: $0, integration: integration) }) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: Self.modulesCallingPublicMock(generateMock: generateMock, providerDeclarations: ["@Instantiated let row: Row", "@Instantiated let cell: Cell", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
+				integration: integration,
+				compileVerification: .skipped,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -442,6 +472,40 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: ["public protocol Need {}"] + feature),
 			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: app.map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
 		]
+	}
+
+	/// `App`’s `Root`, whose mock calls the public mock of `Screen`: `Panel`’s initializer is internal to `Feature`.
+	private static func modulesCallingPublicMock(generateMock: String, providerDeclarations: [String]) -> [ModuleFixture] {
+		modules(
+			feature: [
+				seamFixtureType(named: "Leaf", declarations: []),
+				seamFixtureType(named: "Panel", declarations: ["@Forwarded let leaf: LazilyInstantiated<Leaf?>", "@Instantiated let need: any Need"])
+					.replacingOccurrences(of: "public init(", with: "init("),
+				seamFixtureType(named: "Screen", declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"])
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n"),
+			],
+			app: [
+				seamFixtureType(named: "Row", declarations: ["@Received(onlyIfAvailable: true) let leaf: Leaf?"]),
+				seamFixtureType(named: "Cell", declarations: ["@Received(onlyIfAvailable: true) let leaf: LazilyInstantiated<Leaf?>?"]),
+				needType(named: "Provider", declarations: providerDeclarations),
+				seamFixtureType(named: "Root", declarations: ["@Instantiated let screenBuilder: Instantiator<Screen>"])
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: \(generateMock))\n"),
+			],
+		)
+	}
+
+	/// The error for `Row`’s receive, at the paths `integration` prints.
+	private static func hiddenReceiveDiagnostics(fixtures: [String: FixturePaths], integration: MultiModuleIntegration) -> String {
+		let path = { (module: String, file: String) in
+			switch integration {
+			case .moduleInfo: fixtures[module]![file]
+			case .swiftPackagePlugin: NormalizedFilePath(fixtures[module]!.compilerPath(of: file)).path
+			}
+		}
+		return """
+		\(path("App", "Row.swift")):9:5: error: @Received property `leaf: Leaf?` is hidden in chain: Root -> Instantiator<Screen> -> Instantiator<Panel> -> any Need -> Row. `Panel` declares `leaf: LazilyInstantiated<Leaf?>` with the same label, so the types below `Panel` receive `leaf: LazilyInstantiated<Leaf?>` instead. Give `leaf: LazilyInstantiated<Leaf?>` on `Panel` a different label to fix.
+		\(path("Feature", "Panel.swift")):8:5: note: `leaf: LazilyInstantiated<Leaf?>` is declared here
+		"""
 	}
 
 	/// What the generated comment tells an app to do whose build lacks the code of `seam`’s module.
