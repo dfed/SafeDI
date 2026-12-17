@@ -121,8 +121,8 @@ struct FillInnerScopes: Sendable {
 		// A call inside a fill that re-enters an enclosing call's levels is handed that call's fills and dispatchers, which
 		// `enclosing` holds. A call on a cycle is laid out where each route builds it, where a fill closing its cycle calls it
 		// by name, so one with no enclosing call's fills declares its own. Whether a function the call names is in its reach on
-		// every route is `FilledCallRoutes`'s question, asked of the call that declares it. A call of a public mock, whose caller declares level functions, is
-		// `ofPublicMockCall(_:in:mockRootHoles:)`'s.
+		// every route is `FilledCallRoutes`'s question, asked of the call that declares it. A call of a public mock, whose caller
+		// declares level functions, is `ofPublicMockCall(_:in:mockRootHoles:)`'s.
 		guard scope.publicMockCall == nil, !Self.reentersEnclosingCall(call, in: world) || !enclosing.names.isEmpty || world.isOnCycle(call) else { throw .fill }
 		guard let seamTree, !seamTree.signature.holes.isEmpty else {
 			return Self.levelsTakingNoStruct(of: scope, enclosing: enclosing)
