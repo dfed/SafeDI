@@ -75,15 +75,13 @@ extension TypeFactsGraph {
 
 	/// What `edgeColumns(of:…)` finds of a world’s edges and parents.
 	struct EdgeColumns {
-		let cycleIDs: [CycleID]
-		let twins: [Int32]
 		let edgeFacts: [TypeFactsEdge]
 		let buildsInsideSendableFunction: [Bool]
 		let parentOffsets: [Int32]
 		let parents: [TypeFactsParent]
 	}
 
-	/// The cycle identity of each node of a world, the facts of its edges, the nodes some route builds inside a
+	/// The facts of its edges, the nodes some route builds inside a
 	/// `@Sendable` function, and the parents of each node.
 	static func edgeColumns(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
@@ -97,8 +95,6 @@ extension TypeFactsGraph {
 		sendableFunctions: SendableFunctionColumns,
 	) -> EdgeColumns {
 		let nodes = graph.nodes
-
-		let (cycleIDs, twins) = TypeFactsGraph.cycleIdentitiesAndTwins(count: nodes.count) { nodes[$0] }
 
 		// The edges' facts.
 		var edgeFacts = [TypeFactsEdge]()
@@ -139,7 +135,7 @@ extension TypeFactsGraph {
 				parentSlots[target] += 1
 			}
 		}
-		return EdgeColumns(cycleIDs: cycleIDs, twins: twins, edgeFacts: edgeFacts, buildsInsideSendableFunction: buildsInsideSendableFunction, parentOffsets: parentOffsets, parents: parents)
+		return EdgeColumns(edgeFacts: edgeFacts, buildsInsideSendableFunction: buildsInsideSendableFunction, parentOffsets: parentOffsets, parents: parents)
 	}
 }
 

@@ -444,7 +444,9 @@ struct TypeFactsGraph: Sendable {
 			let frontierTypesBeneath = receiveColumns.frontierTypesBeneath
 			aliasHiddenColumnCount = receiveColumns.aliasHiddenColumnCount
 
-			let buildOrder = TypeFactsGraph.buildOrder(of: graph, edgeIsFill: edgeIsFill, forMockGeneration: forMockGeneration, seeds: seeds, nodeProperties: nodeProperties, builtTypes: builtTypes, childProperties: receiveColumns.childProperties, siblingOrderReceives: receiveColumns.siblingOrderReceives, rootLevelSiblingOrderReceives: receiveColumns.rootLevelSiblingOrderReceives, propertyFactsOfNodes: propertyFactsOfNodes, ids: &ids)
+			// Each node's identity in a cycle, which the carriers and the edges' facts both read.
+			let (cycleIDs, twins) = TypeFactsGraph.cycleIdentitiesAndTwins(count: nodes.count) { nodes[$0] }
+			let buildOrder = TypeFactsGraph.buildOrder(of: graph, edgeIsFill: edgeIsFill, cycleIDs: cycleIDs, forMockGeneration: forMockGeneration, seeds: seeds, nodeProperties: nodeProperties, builtTypes: builtTypes, childProperties: receiveColumns.childProperties, siblingOrderReceives: receiveColumns.siblingOrderReceives, rootLevelSiblingOrderReceives: receiveColumns.rootLevelSiblingOrderReceives, propertyFactsOfNodes: propertyFactsOfNodes, ids: &ids)
 			let holesArePlaces = buildOrder.holesArePlaces
 			let casesBeneath = buildOrder.casesBeneath
 			let rootLoopMembersReadOutsideTheirLoop = buildOrder.rootLoopMembersReadOutsideTheirLoop
@@ -455,8 +457,6 @@ struct TypeFactsGraph: Sendable {
 			let bindingsBefore = worldBindings.bindingsBefore
 
 			let edgeColumns = TypeFactsGraph.edgeColumns(of: graph, edgeIsFill: edgeIsFill, positions: buildOrder.positions, inlinePositions: buildOrder.inlinePositions, loops: buildOrder.loops, carrierEdges: buildOrder.carrierEdges, bindingOffsets: bindingOffsets, bindingsBefore: bindingsBefore, sendableFunctions: sendableFunctions)
-			let cycleIDs = edgeColumns.cycleIDs
-			let twins = edgeColumns.twins
 			let edgeFacts = edgeColumns.edgeFacts
 			let buildsInsideSendableFunction = edgeColumns.buildsInsideSendableFunction
 			let parentOffsets = edgeColumns.parentOffsets
@@ -3572,20 +3572,19 @@ struct TypeFactsGraph: Sendable {
 	/// holds a place where the edge for its property
 	/// out of any declaration of its parent's type is left and reaches a hole along what is left. A fact of the parent's
 	/// type, so every declaration of it starts its children in one order.
-	static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32]) -> Set<Int> {
+	static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], cycleIDs: [CycleID], builtTypes: [Int32], nodeProperties: [Int32]) -> Set<Int> {
 		let nodes = graph.nodes
 		// A fill a call above every route to it takes beneath one of its fills, marked once by the graph.
 		let isReentered = graph.isReentered
-		// The nodes that reach a hole along every edge but a re-entered fill: a fill whose tree reaches none is left out, as
-		// the generator's graph skips a fill whose tree holds no site.
-		var predecessors = [[Int]](repeating: [], count: nodes.count)
-		for source in nodes.indices {
-			for edge in graph.edgeIndices(from: source) where !isReentered(edge) {
-				predecessors[Int(graph.edgeTargets[edge])].append(source)
-			}
+		// Declarations are taken by their identity in a cycle: a value and a lazy wrapper of it close on each other, so an edge
+		// to either is an edge to both, as `SeamDeclarationGraph.Declaration` merges them. A leaf's identity is its own.
+		let declarationCount = Int(cycleIDs.max() ?? -1) + 1
+		var isHole = [Bool](repeating: false, count: declarationCount)
+		for node in nodes.indices where nodes[node].key.leaf == .hole {
+			isHole[Int(cycleIDs[node])] = true
 		}
-		func reachingHoles(along predecessors: [[Int]]) -> [Bool] {
-			var reaches = nodes.map { $0.key.leaf == .hole }
+		func reachingHoles(from isHole: [Bool], along predecessors: [[Int]]) -> [Bool] {
+			var reaches = isHole
 			var nodesToVisit = reaches.indices.filter { reaches[$0] }
 			while let node = nodesToVisit.popLast() {
 				for predecessor in predecessors[node] where !reaches[predecessor] {
@@ -3595,51 +3594,52 @@ struct TypeFactsGraph: Sendable {
 			}
 			return reaches
 		}
-		let reachesHole = reachingHoles(along: predecessors)
+		// The nodes that reach a hole along every edge but a re-entered fill: a fill whose tree reaches none is left out, as
+		// the generator's graph skips a fill whose tree holds no site.
+		var predecessors = [[Int]](repeating: [], count: nodes.count)
+		for source in nodes.indices {
+			for edge in graph.edgeIndices(from: source) where !isReentered(edge) {
+				predecessors[Int(graph.edgeTargets[edge])].append(source)
+			}
+		}
+		let reachesHole = reachingHoles(from: nodes.map { $0.key.leaf == .hole }, along: predecessors)
 		func isInGraph(_ edge: Int) -> Bool {
 			!edgeIsFill[edge] || (reachesHole[Int(graph.edgeTargets[edge])] && !isReentered(edge))
 		}
-		// One declaration by its property as cycle validation sees it and the type it builds: a value and a lazy wrapper of it
-		// close on each other, so an edge to either is an edge to both (`SeamDeclarationGraph.Declaration`).
-		let usesClass = ProcessInfo.processInfo.environment["ZZ_CLASS"] != nil
-		let merges = ProcessInfo.processInfo.environment["ZZ_NOMERGE"] == nil
-		var declarationByIdentity = [CycleIdentity: Int]()
-		let declarationByNode = nodes.indices.map { node -> Int in
-			guard merges, let identity = usesClass ? CycleIdentity(classOf: nodes[node]) : CycleIdentity(of: nodes[node]) else { return node }
-			if let declaration = declarationByIdentity[identity] {
-				return declaration
-			} else {
-				declarationByIdentity[identity] = node
-				return node
-			}
-		}
-		var successors = [[Int]](repeating: [], count: nodes.count)
+		var successors = [[Int]](repeating: [], count: declarationCount)
+		var stepCount = 0
 		for source in nodes.indices {
 			for edge in graph.edgeIndices(from: source) where isInGraph(edge) {
-				successors[declarationByNode[source]].append(declarationByNode[Int(graph.edgeTargets[edge])])
+				successors[Int(cycleIDs[source])].append(Int(cycleIDs[Int(graph.edgeTargets[edge])]))
+				stepCount += 1
 			}
 		}
-		let dominators = immediateDominators(successors: successors)
-		func dominates(_ dominator: Int, _ node: Int) -> Bool {
-			var current = node
-			while current != dominator {
-				let next = dominators[current]
-				guard next >= 0, next != current else { return false }
-				current = next
-			}
-			return true
-		}
-		var leftPredecessors = [[Int]](repeating: [], count: nodes.count)
+		let root = Int(cycleIDs[0])
+		let dominators = MockTreeNamesFromWorld.immediateDominators(count: declarationCount, root: root, successors: successors)
+		let intervals = MockTreeNamesFromWorld.treeIntervals(dominators: dominators, root: root)
+		stepCount += declarationCount
+		var oldWalk = 0
+		var leftPredecessors = [[Int]](repeating: [], count: declarationCount)
 		var isLeft = [Bool](repeating: false, count: graph.edgeCount)
-		for source in nodes.indices where dominators[declarationByNode[source]] >= 0 {
-			for edge in graph.edgeIndices(from: source) where isInGraph(edge) {
-				let target = declarationByNode[Int(graph.edgeTargets[edge])]
-				guard !dominates(target, declarationByNode[source]) else { continue }
+		for node in nodes.indices where dominators[Int(cycleIDs[node])] >= 0 {
+			let source = Int(cycleIDs[node])
+			for edge in graph.edgeIndices(from: node) where isInGraph(edge) {
+				let target = Int(cycleIDs[Int(graph.edgeTargets[edge])])
+				stepCount += 1
+				if ProcessInfo.processInfo.environment["ZZ_COUNT"] != nil {
+					var current = source
+					while current != target, current != root { current = dominators[current]; oldWalk += 1 }
+				}
+				// An edge to what dominates its source closes a cycle on every build.
+				guard intervals[source].enter < intervals[target].enter || intervals[target].leave < intervals[source].leave else { continue }
 				isLeft[edge] = true
-				leftPredecessors[target].append(declarationByNode[source])
+				leftPredecessors[target].append(source)
 			}
 		}
-		let reachesHoleAlongLeftEdges = reachingHoles(along: leftPredecessors)
+		let reachesHoleAlongLeftEdges = reachingHoles(from: isHole, along: leftPredecessors)
+		if ProcessInfo.processInfo.environment["ZZ_COUNT"] != nil {
+			FileHandle.standardError.write(Data("ZZ nodes \(nodes.count) edges \(graph.edgeCount) new \(stepCount) oldwalk \(oldWalk)\n".utf8))
+		}
 		// By the parent's type and the child's property, whether some declaration's edge holds a place.
 		struct TypeProperty: Hashable {
 			let type: Int32
@@ -3647,7 +3647,7 @@ struct TypeFactsGraph: Sendable {
 		}
 		var holdsPlace = Set<TypeProperty>()
 		for source in nodes.indices {
-			for edge in graph.edgeIndices(from: source) where isLeft[edge] && reachesHoleAlongLeftEdges[declarationByNode[Int(graph.edgeTargets[edge])]] {
+			for edge in graph.edgeIndices(from: source) where isLeft[edge] && reachesHoleAlongLeftEdges[Int(cycleIDs[Int(graph.edgeTargets[edge])])] {
 				holdsPlace.insert(TypeProperty(type: builtTypes[source], property: nodeProperties[Int(graph.edgeTargets[edge])]))
 			}
 		}
@@ -3658,64 +3658,6 @@ struct TypeFactsGraph: Sendable {
 			}
 		}
 		return carrierEdges
-	}
-
-	/// The same over each node's targets.
-	static func immediateDominators(successors: [[Int]]) -> [Int] {
-		let count = successors.count
-		// Postorder by an explicit stack, each node's edges in order.
-		var postorderNumber = [Int](repeating: -1, count: count)
-		var postorder = [Int]()
-		var isVisited = [Bool](repeating: false, count: count)
-		var frames = [(node: 0, edges: successors[0], next: 0)]
-		isVisited[0] = true
-		var predecessors = [[Int]](repeating: [], count: count)
-		while var frame = frames.popLast() {
-			if frame.next < frame.edges.count {
-				let edge = frame.edges[frame.next]
-				frame.next += 1
-				frames.append(frame)
-				let target = edge
-				predecessors[target].append(frame.node)
-				if !isVisited[target] {
-					isVisited[target] = true
-					frames.append((target, successors[target], 0))
-				}
-			} else {
-				postorderNumber[frame.node] = postorder.count
-				postorder.append(frame.node)
-			}
-		}
-		var dominators = [Int](repeating: -1, count: count)
-		dominators[0] = 0
-		func intersect(_ first: Int, _ second: Int) -> Int {
-			var first = first
-			var second = second
-			while first != second {
-				while postorderNumber[first] < postorderNumber[second] {
-					first = dominators[first]
-				}
-				while postorderNumber[second] < postorderNumber[first] {
-					second = dominators[second]
-				}
-			}
-			return first
-		}
-		var changed = true
-		while changed {
-			changed = false
-			for node in postorder.reversed() where node != 0 {
-				var newDominator = -1
-				for predecessor in predecessors[node] where dominators[predecessor] >= 0 {
-					newDominator = newDominator < 0 ? predecessor : intersect(predecessor, newDominator)
-				}
-				if newDominator != dominators[node] {
-					dominators[node] = newDominator
-					changed = true
-				}
-			}
-		}
-		return dominators
 	}
 
 	/// Each node's immediate dominator from the root, node 0, along the edges `followsEdge` keeps (Cooper, Harvey and
