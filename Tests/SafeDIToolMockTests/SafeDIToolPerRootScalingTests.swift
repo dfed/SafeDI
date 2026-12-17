@@ -306,6 +306,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.joiningCapturesOfCalledFunctions: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.findingBodyDeclaringCalledReceivedFunctions: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.collectingTypesOfATree: Unit(of: .tree, asserting: .listedDebt),
+		.comparingReadableForms: Unit(of: .world, asserting: .noInteraction),
 		.findingReceivedValueSupplies: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.collectingDeclarationsOfACycle: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.collectingCycleReentriesFromFacts: Unit(of: .seam, asserting: .zeroWithoutSeams),
@@ -366,6 +367,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.resolvingWhatAPublicMocksModuleSees: Unit(of: .module, asserting: .flatInRoots),
 		.findingOwedFacts: Unit(of: .world, asserting: .noInteraction),
 		.readingFormsWhereAvailable: Unit(of: .tree, asserting: .listedDebt),
+		.readingFormsWhereCallsMerge: Unit(of: .world, asserting: .noInteraction),
 		.orderingCycleParameters: Unit(of: .world, asserting: .noInteraction),
 		.foldingMockRootPinColumns: Unit(of: .module, asserting: .flatInRoots),
 		.foldingMockWorldColumns: Unit(of: .module, asserting: .flatInRoots),
@@ -414,6 +416,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.layingOutMockWorldsSendableNamesPerPath: Unit(of: .module, asserting: .flatInRoots),
 		.layingOutMockRootSendableNamesPerPath: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
 		.holdingWorldFacts: Unit(of: .world, asserting: .noInteraction),
+		.indexingFormsAnswered: Unit(of: .world, asserting: .noInteraction),
 		// Provisional, until the growth fuzzer confirms it: a fold's columns and its space are the IDs one world touches.
 		.sizingWorldFoldColumns: Unit(of: .world, asserting: .noInteraction),
 		.hashingWorldValues: Unit(of: .world, asserting: .noInteraction),
@@ -448,6 +451,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingMockWorldsRowArrivals: Unit(of: .record, asserting: .flatInRoots),
 		.walkingMockWorldsRows: Unit(of: .world, asserting: .noInteraction),
 		.matchingMockWorldsRows: Unit(of: .world, asserting: .noInteraction),
+		.matchingReceivesWithParameters: Unit(of: .world, asserting: .noInteraction),
 		.askingMockWorldsRowQuestions: Unit(of: .world, asserting: .noInteraction),
 		.makingRecordFacts: Unit(of: .record, asserting: .flatInRoots),
 		// Confirmed by the growth fuzzer (12-01 22:12Z): the module holds each declaration's rows

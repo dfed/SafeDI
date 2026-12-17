@@ -193,6 +193,9 @@ public struct GenerationWork: Sendable {
 		/// places that share them; entered at every place, a tree of n layers of screens that each build every screen of the
 		/// next layer was visited once per path.
 		case collectingTypesOfATree
+		/// Asking, where two calls of one variant of a production world see different declarations of a label, which of them
+		/// provide a form the variant's subtree reads: each declaration seen times each form of the label, once per merge.
+		case comparingReadableForms
 		/// Asking whether a declaration's file is one of the module's own files (`ProjectFileSet.answeringOnceEach(of:)`):
 		/// one ask for each distinct file the run's declarations record, made once for the run. Asked for each
 		/// construction of each tree, a module of mock roots that each call another module's public mock with a fill for
@@ -405,6 +408,9 @@ public struct GenerationWork: Sendable {
 		/// for each generator, from its children's: each child, each form a child's set holds, and each child asked whether
 		/// it receives one of the generator's optional forms.
 		case readingFormsWhereAvailable
+		/// Reading, where two calls of one variant are merged, the forms its subtree reads: one element per read of the row of
+		/// the variant's declaration, once per merge that needs them (`TypeFactsGraph.formsReadByLabel(beneath:)`).
+		case readingFormsWhereCallsMerge
 		/// Ordering the parameters of each builder function a lazy cycle closes on (`TypeFactsGraph.parameterOrder(of:among:in:)`):
 		/// each declaration a function's walk visits. The map from a label's text to its ID is the graph's, built with it and
 		/// taken as shared: built again for each function, it made a chain inside a lazy cycle's function quadratic.
@@ -538,6 +544,10 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsGraph.columnElementCount`). A column of what each subtree builds held, on a chain or a cycle, as many
 		/// elements as the declarations squared, which no generation read.
 		case holdingWorldFacts
+		/// Indexing, for each variant of a production world that holds a cycle, the forms of its reads only if available that
+		/// some call answers with a value (`TypeFactsFormsAnswered`): each of the variant's reads, once per variant, however
+		/// many of its parameters are typed and however often they are asked for.
+		case indexingFormsAnswered
 		/// Holding what the declarations of a module's worlds of per-type facts read and receive from above: the 32-bit
 		/// elements of each world's read and label columns with their offsets and its rows of what each subtree reads and
 		/// receives (`TypeFactsGraph.readColumnsElementCount`), and of the reads table once for the module's tables, as
@@ -726,6 +736,10 @@ public struct GenerationWork: Sendable {
 		/// frontier calls reach, not with its own level: a row carrying a digest of its whole subtree's answers would make it
 		/// level-sized.
 		case matchingMockWorldsRows
+		/// Finding which of the labels a place's type receives its function's parameter provides in the form received
+		/// (`NodeRecords`' `receivesOnlyIfAvailablePlace(children:)`): each parameter and each dependency of the type, once
+		/// per such place of a production world.
+		case matchingReceivesWithParameters
 		/// Each question of a row's own log that a world answers while its rows are matched (`matchingMockWorldsRows`).
 		case askingMockWorldsRowQuestions
 		/// Making a record's facts (`TypeFactsRecordFacts.ByRecord`): once per record for each store, so once per record

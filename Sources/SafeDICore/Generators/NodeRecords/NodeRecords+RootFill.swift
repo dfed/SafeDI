@@ -924,6 +924,8 @@ struct FillFacts: Sendable {
 		// What the fill's tree reads from above it, by label: required where a read asks for the label's value.
 		var readLabels = Set<String>()
 		var requiredLabels = Set<String>()
+		// By label the tree reads only if available, the forms it reads it in (`Read.form`), which only a production world knows.
+		var formsReadByLabel = [String: Set<Property>]()
 		// The fill's node is the declaration of the property it fills, built as the fill builds it.
 		let filledProperty = world.property(of: node)
 		let labelsBuiltBeneath = labelsBuiltByFills(beneath: node, in: world)
@@ -953,6 +955,9 @@ struct FillFacts: Sendable {
 				requiredLabels.insert(world.text(ofLabel: read.label))
 			case .optional, .optionalValue, .fill:
 				readLabels.insert(world.text(ofLabel: read.label))
+				if read.form >= 0 {
+					formsReadByLabel[world.text(ofLabel: read.label), default: []].insert(world.formProperty(read.form))
+				}
 			case .alias, .madeAgain, .mock, .carrier, .family, .override, .inlinePlaceBuilder:
 				break
 			}
@@ -979,8 +984,15 @@ struct FillFacts: Sendable {
 		// The tree reads such a label in the caller's form, which the fill takes from the caller where a route to its case holds
 		// no level of the label (`ScopeGeneratorUnderConstruction.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`).
 		let labelsReadInCallersForm = Set(memoFieldsNotRead.map(\.label))
+		// A field whose label the tree reads only if available, in none of the forms the field gives, is read by nothing: each
+		// such read is `nil`, and a variable the fill bound for it would be one Swift warns is never used.
+		let labelsOfFieldsReadInNoForm = Set(boundFill.fields.map(\.property).filter { field in
+			guard !requiredLabels.contains(field.label), let forms = formsReadByLabel[field.label] else { return false }
+			return !FillTreeReadFacts.reads(field, among: forms)
+				&& field.asLazilyInstantiatedInstanceProperty.map { forms.contains($0.asUnwrappedProperty) } != true
+		}.map(\.label))
 		let received = Set(boundFill.fields.map(\.property).filter { field in
-			readLabels.contains(field.label) && (labelsReadByPublicMockCalls.contains(field.label) || formsRead.map { FillTreeReadFacts.reads(field, among: $0) } != false) && !memoFieldsNotRead.contains(field)
+			readLabels.contains(field.label) && !labelsOfFieldsReadInNoForm.contains(field.label) && (labelsReadByPublicMockCalls.contains(field.label) || formsRead.map { FillTreeReadFacts.reads(field, among: $0) } != false) && !memoFieldsNotRead.contains(field)
 		}).union(formsReceived.filter { labelsReadInCallersForm.contains($0.label) })
 		// A field the fill declares of a label its tree reads only if available, in none of the field's forms, hides the
 		// caller's declaration there, as the fill's generator declares every field it binds, so the read sees the field, in no
@@ -991,7 +1003,7 @@ struct FillFacts: Sendable {
 		let labelsHiddenByFieldsOfOtherForms = Set(boundFill.fields.filter { field in
 			formsRead != nil && readLabels.contains(field.property.label) && !requiredLabels.contains(field.property.label) && !field.isBoundByPublicMockRoot
 				&& !labelsReadByPublicMockCalls.contains(field.property.label) && !received.contains { $0.label == field.property.label }
-		}.map(\.property.label))
+		}.map(\.property.label)).union(labelsOfFieldsReadInNoForm)
 		let treeReads = FillTreeReadFacts(
 			received: received,
 			required: received.filter { requiredLabels.contains($0.label) },
@@ -1225,10 +1237,19 @@ struct FillCallerSources {
 		return facts.callerReads.map { callerRead in
 			// The read of the label's value, else its read only if available.
 			let readIndex = reads.indices.first { world.read(reads[$0]).channel == .value && world.text(ofLabel: world.read(reads[$0]).label) == callerRead.label }
-				?? reads.indices.first { world.read(reads[$0]).channel == .optionalValue && world.text(ofLabel: world.read(reads[$0]).label) == callerRead.label }
+				?? Self.optionalValueRead(ofLabel: callerRead.label, among: reads, sources: sources, in: world)
 			guard let readIndex, readIndex < sources.count else { return nil }
 			return declaration(of: callerRead.label, answering: sources[readIndex], callee: variant)
 		}
+	}
+
+	/// Among `reads`, a fill's, the one of `label` only if available that its caller reads for the fill. A production world
+	/// reads the label once per form (`Read.form`), and the call's nearest declaration of it answers each form it provides and
+	/// no other, so every read answered is answered by that one declaration: the first names it, else the first read, which
+	/// none answers.
+	private static func optionalValueRead(ofLabel label: String, among reads: [ReadID], sources: [AnswerSource], in world: TypeFactsGraph) -> Int? {
+		let indices = reads.indices.filter { world.read(reads[$0]).channel == .optionalValue && world.text(ofLabel: world.read(reads[$0]).label) == label }
+		return indices.first { $0 < sources.count && sources[$0].kind != .none } ?? indices.first
 	}
 
 	/// Whether each of `facts`' caller reads, in their order, where `call` is reached as `variant`, is answered by no
@@ -1243,7 +1264,7 @@ struct FillCallerSources {
 		let sources = Array(world.sources(ofCall: edge - edges.startIndex, of: variant))
 		return zip(facts.callerReads, facts.parametersTakenOfCallerReads).map { callerRead, parameter in
 			let readIndex = reads.indices.first { world.read(reads[$0]).channel == .value && world.text(ofLabel: world.read(reads[$0]).label) == callerRead.label }
-				?? reads.indices.first { world.read(reads[$0]).channel == .optionalValue && world.text(ofLabel: world.read(reads[$0]).label) == callerRead.label }
+				?? Self.optionalValueRead(ofLabel: callerRead.label, among: reads, sources: sources, in: world)
 			guard let readIndex, readIndex < sources.count else { return false }
 			return isAnsweredAboveRoot(reading: parameter, source: sources[readIndex], callee: variant)
 		}

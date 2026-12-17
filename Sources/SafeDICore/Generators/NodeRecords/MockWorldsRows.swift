@@ -881,6 +881,10 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.read(read)
 	}
 
+	func formProperty(_ form: Int32) -> Property {
+		graph.formProperty(form)
+	}
+
 	func declaration(of variant: VariantID) -> DeclarationID {
 		graph.declaration(of: variant)
 	}

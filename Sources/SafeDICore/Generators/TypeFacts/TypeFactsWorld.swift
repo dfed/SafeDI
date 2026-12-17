@@ -695,11 +695,40 @@ extension TypeFactsGraph: TypeFactsWorld {
 	}
 
 	func parameterType(of variant: VariantID, _ read: ReadID, arrivals: TypeFactsReadArrivals) -> TypeFactsParameter? {
-		let declaration = declaration(of: variant)
-		let reads = reads(of: declaration)
-		let label = readTable[Int(read)].label
+		let reads = reads(of: declaration(of: variant))
 		guard let position = reads.firstIndex(of: read) else { return nil }
-		switch readTable[Int(read)].channel {
+		return parameterType(of: variant, readAt: position - reads.startIndex, arrivals: arrivals, received: receivedForms(of: variant))
+	}
+
+	/// What the subtree of a variant's declaration receives from above it, by label, as the variant's function types its
+	/// parameters by it: in one pass over the declaration's receives, however many parameters the function takes.
+	private struct ReceivedForms {
+		/// The forms the parameter carries: in a production world, those required and those some call answers with a value.
+		/// The function writes `nil` for any other form its tree receives: one every call answers `nil`, or one only a reader
+		/// beneath another declaration of the label receives.
+		var carried = [WorldLabelID: Set<Property>]()
+		var required = [WorldLabelID: Set<Property>]()
+	}
+
+	private func receivedForms(of variant: VariantID) -> ReceivedForms {
+		let declaration = Int(declaration(of: variant))
+		let formsAnswered = formsAnswered?.forms(of: variant)
+		var forms = ReceivedForms()
+		for received in receives.received.columns(inRow: declaration) {
+			guard formsAnswered.map({ $0.contains(propertyFacts.unwrapped[Int(received)]) || receives.required.contains(received, inRow: declaration) }) ?? true else { continue }
+			forms.carried[propertyFacts.labels[Int(received)], default: []].insert(propertyTable[Int(received)])
+		}
+		for required in receives.required.columns(inRow: declaration) {
+			forms.required[propertyFacts.labels[Int(required)], default: []].insert(propertyTable[Int(required)])
+		}
+		return forms
+	}
+
+	/// The parameter `variant`'s function takes for its read at `position` (`parameterType(of:_:arrivals:)`).
+	private func parameterType(of variant: VariantID, readAt position: Int, arrivals: TypeFactsReadArrivals, received: ReceivedForms) -> TypeFactsParameter? {
+		let reads = reads(of: declaration(of: variant))
+		let read = readTable[Int(reads[reads.startIndex + position])]
+		switch read.channel {
 		case .value, .optional, .optionalValue:
 			break
 		case .alias, .madeAgain, .mock, .carrier, .fill, .family, .override, .inlinePlaceBuilder:
@@ -707,7 +736,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 		}
 		let keys = keys(of: variant)
 		// The wrapper that answers the read's unwrapped value, where the variant is keyed by one.
-		let wrapperName: String? = switch answer(keys[keys.startIndex + (position - reads.startIndex)]).form {
+		let wrapperName: String? = switch answer(keys[keys.startIndex + position]).form {
 		case .none, .beingBuilt, .madeAgain, .declared, .optionalParameter:
 			// No wrapper answers the read: the parameter takes the forms the declaration receives, whatever binding keys it.
 			nil
@@ -716,14 +745,8 @@ extension TypeFactsGraph: TypeFactsWorld {
 		case .optionalSendableLazilyInstantiatedParameter:
 			Dependency.sendableLazilyInstantiatedType
 		}
-		var forms = Set<Property>()
-		for received in receives.received.columns(inRow: Int(declaration)) where propertyFacts.labels[Int(received)] == label {
-			forms.insert(propertyTable[Int(received)])
-		}
-		var requiredForms = Set<Property>()
-		for required in receives.required.columns(inRow: Int(declaration)) where propertyFacts.labels[Int(required)] == label {
-			requiredForms.insert(propertyTable[Int(required)])
-		}
+		let forms = received.carried[read.label] ?? []
+		let requiredForms = received.required[read.label] ?? []
 		if let wrapperName {
 			// The wrapper the calls pass: the form of it the body itself receives, where it receives one, else the
 			// wrapper of the value's type. Every form of a label keyed with a wrapper is that wrapper or its value.
@@ -735,7 +758,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 			guard let wrapper = unwrappedForms.first(where: { $0.asLazilyInstantiatedInstanceProperty != nil })
 				?? unwrappedForms.first.map({ Property(label: $0.label, typeDescription: .simple(name: wrapperName, generics: [$0.typeDescription])) })
 			else { return nil }
-			let parameter = arrivals.nilArrives(at: position - reads.startIndex, of: variant) ? wrapper.asOptionalProperty : wrapper
+			let parameter = arrivals.nilArrives(at: position, of: variant) ? wrapper.asOptionalProperty : wrapper
 			// Today's production tree takes the form its body receives, as below (`generatorProperty`).
 			let generatorProperty = forMockGeneration ? nil : CycleParameter.property(passing: forms, requiredForms: requiredForms.intersection(forms))?.property
 			return TypeFactsParameter(
@@ -747,7 +770,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 		// A production function takes the wrapper a lazily instantiated declaration answers a read of its value with, and
 		// its body reads the wrapper’s instance, so the instance is created at first read. A mock’s takes the value, which
 		// each call reads from its wrapper (“Eager instances at a lazy cycle’s calls” in `.claude/rules/cycle-generation.md`).
-		let key = keys[keys.startIndex + (position - reads.startIndex)]
+		let key = keys[keys.startIndex + position]
 		if !forMockGeneration, key >= 0, answerProperties[Int(key)] >= 0 {
 			let declared = propertyTable[Int(answerProperties[Int(key)])]
 			if let instance = declared.asLazilyInstantiatedInstancePropertyOfDeclaredBinding, forms.contains(instance) || forms.contains(instance.asOptionalProperty) {
@@ -772,7 +795,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 		// first of those a wrapper answers, since a function takes one parameter per label and the wrapper serves every
 		// read of it. A read of another channel types no parameter (`parameterType(of:_:arrivals:)`), so choosing one
 		// would drop the label's parameter wherever the graph's walk meets that read first.
-		var readByLabel = [WorldLabelID: (read: ReadID, isAnsweredByWrapper: Bool)]()
+		var readByLabel = [WorldLabelID: (position: Int, isAnsweredByWrapper: Bool)]()
 		for offset in 0..<reads.count where outcomes[outcomes.startIndex + offset] == .parameter && readTable[Int(reads[reads.startIndex + offset])].channel.readsValueOfLabel {
 			let read = reads[reads.startIndex + offset]
 			let isAnsweredByWrapper = switch answer(keys[keys.startIndex + offset]).form {
@@ -783,7 +806,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 			}
 			let label = readTable[Int(read)].label
 			guard readByLabel[label].map({ isAnsweredByWrapper && !$0.isAnsweredByWrapper }) ?? true else { continue }
-			readByLabel[label] = (read, isAnsweredByWrapper)
+			readByLabel[label] = (offset, isAnsweredByWrapper)
 		}
 		// A loop mate the function takes (`madeAgainParameterLabels(of:)`) is a label its body reads, and the declaration
 		// between that declares it makes that read come to a parameter, so `readByLabel` holds it and types it.
@@ -791,8 +814,9 @@ extension TypeFactsGraph: TypeFactsWorld {
 		// walks nothing.
 		let takenLabels = Set(readByLabel.keys).union(madeAgainParameterLabels(of: declaration))
 		guard !takenLabels.isEmpty else { return [] }
+		let received = receivedForms(of: variant)
 		return parameterOrder(of: declaration, among: takenLabels, in: cycleFacts).compactMap { label in
-			readByLabel[label].flatMap { parameterType(of: variant, $0.read, arrivals: arrivals) }
+			readByLabel[label].flatMap { parameterType(of: variant, readAt: $0.position, arrivals: arrivals, received: received) }
 		}
 	}
 

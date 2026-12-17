@@ -139,6 +139,8 @@ protocol NodeRecordVariantFacts {
 	func edges(from declaration: DeclarationID) -> ArraySlice<Int32>
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID>
 	func read(_ read: ReadID) -> Read
+	/// The unwrapped property a read's `form` names.
+	func formProperty(_ form: Int32) -> Property
 	func declaration(of variant: VariantID) -> DeclarationID
 	/// The root's declaration, the declaration of `rootVariant`.
 	var rootDeclaration: DeclarationID { get }
@@ -319,6 +321,8 @@ protocol NodeRecordCycleParameterSources {
 	/// where a place between the function and a call that closes on it declares it (`CycleParameter`), and orders it where
 	/// its body first receives it (`ScopeGenerator.inOrderTheBodyFirstReceives`).
 	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, joining joined: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID]
+	/// By label, the forms the subtree of `declaration` reads only if available from above it (`Read.form`).
+	func formsReadByLabel(beneath declaration: DeclarationID) -> [String: Set<Property>]
 	/// The ID of the label spelled `text`, or `nil` where no declaration or read of the world has it.
 	func labelID(spelled text: String) -> WorldLabelID?
 }
@@ -427,6 +431,10 @@ extension NodeRecordSources {
 }
 
 extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWholeWorldFacts, NodeRecordCycleParameterSources {
+	func formProperty(_ form: Int32) -> Property {
+		propertyTable[Int(form)]
+	}
+
 	var wholeWorld: TypeFactsGraph? {
 		self
 	}
@@ -4930,13 +4938,25 @@ extension NodeRecords {
 					? NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledSeamCallRecords(), answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, functionsClosedOnOutsideOf: functionsClosedOnOutsideOf, functionsAroundCallClosedOnBy: functionsAroundCallClosedOnBy, cycleVariantsMadeBefore: cycleVariantsMadeBefore, reenteredCallsClosedOnBy: reenteredCallsClosedOnBy, closesOnCall: { fillVariant in filledCallsClosedOnBy(fillVariant).contains { $0.declaration == declaration } }, loopRebindings: Array(children.dropLast(builtChildren.count)), labelsReadByNameWhereCallsCloseOn: labelsReadByNameWhereCallsCloseOn[variant] ?? [])
 					: NodeRecords.seamCallRecord(of: declaration, variant: variant, in: world, routes: seamCallRoutes, sitePath: sitePath, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, loopRebindings: Array(children.dropLast(builtChildren.count)), children: builtChildren))
 			}
+			// The labels the type reads from its function's parameters: in a production world, those it receives in a form the
+			// parameter of the label provides. A receive in another form, which no call answers, is passed `nil`.
+			func labelsReceivedFromParameters() -> Set<String> {
+				guard !world.isMockWorld else { return Set(cycleParameters.map(\.label)) }
+				guard !cycleParameters.isEmpty else { return [] }
+				let dependencies = world.scope(of: declaration).instantiable.dependencies
+				GenerationWork.record(cycleParameters.count + dependencies.count, by: .matchingReceivesWithParameters)
+				let parametersByLabel = Dictionary(cycleParameters.map { ($0.label, $0) }) { first, _ in first }
+				return Set(dependencies.lazy.map(\.property).filter { property in
+					parametersByLabel[property.label].map { ScopeGenerator.provides($0, aFormReadBy: property) } ?? false
+				}.map(\.label))
+			}
 			func receivesOnlyIfAvailablePlace(children: [GeneratedCode]) throws(NodeRecordRefusal) -> PlaceRecord {
 				try .built(NodeRecords.receivesOnlyIfAvailableRecord(
 					of: declaration,
 					variant: variant,
 					in: world,
 					answers: onlyIfAvailableAnswers,
-					cycleParameterLabels: Set(cycleParameters.map(\.label)).union(labelsReadFromParameters),
+					cycleParameterLabels: labelsReceivedFromParameters().union(labelsReadFromParameters),
 					lazilyInstantiatedInstanceProperties: instanceProperties,
 					typesDeclaredEscaping: escaping,
 					children: children,
