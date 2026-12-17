@@ -1,0 +1,34 @@
+fuzzer suite on 883fb5f84929524cea8334d487ade03906b35617: not run (the test build failed)
+Building for production...
+[Computing dependencies]
+[Using on-disk description]
+[1 / 10]
+[2 / 7] SafeDIMacros
+[3 / 8] SafeDIMacros
+[7 / 19] SafeDIMacros
+[8 / 20] SafeDICore
+[10 / 21] SafeDIMacros
+[13 / 21] SafeDICore
+[19 / 32] SafeDICore
+[23 / 32] SafeDICoreTests-product
+[24 / 33] SafeDITests-product
+[24 / 33] SafeDIToolLibrary
+[28 / 39] SafeDITool-product
+[30 / 41] SafeDITool-product
+[33 / 41] SafeDICoreTests-product
+[36 / 41] SafeDICoreTests-product
+[36 / 41] SafeDITool-product
+[38 / 43] SafeDIToolTestSupport
+[45 / 57] SafeDIToolTests-product
+[46 / 62] SafeDIToolSeamTests-product
+[47 / 64]
+[52 / 64] SafeDIToolTests-product
+[55 / 64] SafeDIToolTests-product
+[58 / 66] SafeDIToolTests-product
+[59 / 68] SafeDIToolFuzzerTests-product
+[61 / 68] SafeDIToolFuzzerTests-product
+[61 / 68] SafeDIToolDependencyTreeTests-product
+[63 / 68] SafeDIToolDependencyTreeTests-product
+[63 / 68] SafeDIToolSeamTests-product
+[66 / 75] SafeDIToolSeamTests-product
+[68 / 75] SafeDIToolSeamTests-product
