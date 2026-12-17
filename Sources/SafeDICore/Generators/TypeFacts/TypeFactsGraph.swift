@@ -2294,11 +2294,13 @@ struct TypeFactsGraph: Sendable {
 			var inReadForm = false
 			if kind.isLazilyInstantiated, read.channel == .optional || read.channel == .optionalValue {
 				inReadForm = read.form < 0 || fillFieldPropertyTable[Int(read.form)].propertyType == kind
-				if read.form < 0 { forms.rows.forEachColumn(inRow: target) { form, _ in
-					if forms.table[Int(form)].label == read.label, forms.table[Int(form)].kind != OnlyIfAvailableForm.position(of: kind) {
-						inReadForm = false
+				if read.form < 0 {
+					forms.rows.forEachColumn(inRow: target) { form, _ in
+						if forms.table[Int(form)].label == read.label, forms.table[Int(form)].kind != OnlyIfAvailableForm.position(of: kind) {
+							inReadForm = false
+						}
 					}
-				} }
+				}
 			}
 			let text = "\(read.channel.name) \(declarationForms)\(beingBuilt ? " being built" : "")\(inReadForm ? " in the form read" : "")"
 			// Rule 3, case 2: a value, `LazilyInstantiated` or `SendableLazilyInstantiated` being built is one cycle
