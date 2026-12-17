@@ -2234,7 +2234,10 @@ struct TypeFactsGraph: Sendable {
 			}
 			let node = Int(sourceByEdge[edge])
 			if let fields = fieldsByEdge[edge], let field = fillField(at: fields, labeled: read.label) {
-				if read.form >= 0, !propertyFacts.provides(propertyFacts.unwrapped[Int(field.id)], aFormReadBy: read.form) {
+				if read.form >= 0, !propertyFacts.provides(propertyFacts.unwrapped[Int(field.id)], aFormReadBy: read.form),
+				   // A memo of an optional, `LazilyInstantiated<X?>`, is a fill's field alone, and is read as `memo.instance`.
+				   field.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType?.unwrapped != fillFieldPropertyTable[Int(read.form)].typeDescription
+				{
 					return VariantBinding(answer: Self.nilOfAFillField, declaration: Int32(node))
 				}
 				let text = "\(read.channel.name) fill field \(formsText(of: field.property))"
