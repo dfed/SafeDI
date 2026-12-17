@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
+
 /// What one node of a world's graph stands for: a scope's record built as one property, erased or not, or as the fill of
 /// a hole, or a world's root, built as no property; or a leaf its scope declares, an alias or a hole, which builds no
 /// scope. Never a path: every place of one declaration builds the same children, so a world has as many nodes as its
@@ -512,7 +514,7 @@ struct TypeFactsGraph: Sendable {
 				ids: &ids,
 			)
 			self.edgeEntries = edgeEntries
-			edgeFlags = edgeFacts.map { TypeFactsEdgeFlags(loop: $0.loop, isFill: $0.isFill, bindingsBefore: $0.bindingsBefore, isCallEdge: $0.isCallEdge, isCarrier: $0.isCarrier, inlinePosition: $0.inlinePosition) }
+			edgeFlags = edgeFacts.map { TypeFactsEdgeFlags(loop: $0.loop, isFill: $0.isFill, bindingsBefore: $0.bindingsBefore, isCallEdge: $0.isCallEdge, isCarrier: $0.isCarrier, buildPosition: $0.buildPosition) }
 			// A world that reads its places' builders from above folds every node's reads itself: the module's rows of a clean
 			// node hold no such read.
 			let served = inlinePlaceBuilderReads == nil ? TypeFactsGraph.servedReadRows(of: graph, isCleanNode: isCleanNode, moduleDeclarationIDs: moduleDeclarationIDs, hasLoop: buildOrder.hasLoop, forMockGeneration: forMockGeneration, ids: ids) : nil
@@ -3597,7 +3599,27 @@ struct TypeFactsGraph: Sendable {
 		func isInGraph(_ edge: Int) -> Bool {
 			!edgeIsFill[edge] || (reachesHole[Int(graph.edgeTargets[edge])] && !isReentered(edge))
 		}
-		let dominators = immediateDominators(of: graph, followsEdge: isInGraph)
+		// One declaration by its property as cycle validation sees it and the type it builds: a value and a lazy wrapper of it
+		// close on each other, so an edge to either is an edge to both (`SeamDeclarationGraph.Declaration`).
+		let usesClass = ProcessInfo.processInfo.environment["ZZ_CLASS"] != nil
+		let merges = ProcessInfo.processInfo.environment["ZZ_NOMERGE"] == nil
+		var declarationByIdentity = [CycleIdentity: Int]()
+		let declarationByNode = nodes.indices.map { node -> Int in
+			guard merges, let identity = usesClass ? CycleIdentity(classOf: nodes[node]) : CycleIdentity(of: nodes[node]) else { return node }
+			if let declaration = declarationByIdentity[identity] {
+				return declaration
+			} else {
+				declarationByIdentity[identity] = node
+				return node
+			}
+		}
+		var successors = [[Int]](repeating: [], count: nodes.count)
+		for source in nodes.indices {
+			for edge in graph.edgeIndices(from: source) where isInGraph(edge) {
+				successors[declarationByNode[source]].append(declarationByNode[Int(graph.edgeTargets[edge])])
+			}
+		}
+		let dominators = immediateDominators(successors: successors)
 		func dominates(_ dominator: Int, _ node: Int) -> Bool {
 			var current = node
 			while current != dominator {
@@ -3609,12 +3631,12 @@ struct TypeFactsGraph: Sendable {
 		}
 		var leftPredecessors = [[Int]](repeating: [], count: nodes.count)
 		var isLeft = [Bool](repeating: false, count: graph.edgeCount)
-		for source in nodes.indices where dominators[source] >= 0 {
+		for source in nodes.indices where dominators[declarationByNode[source]] >= 0 {
 			for edge in graph.edgeIndices(from: source) where isInGraph(edge) {
-				let target = Int(graph.edgeTargets[edge])
-				guard !dominates(target, source) else { continue }
+				let target = declarationByNode[Int(graph.edgeTargets[edge])]
+				guard !dominates(target, declarationByNode[source]) else { continue }
 				isLeft[edge] = true
-				leftPredecessors[target].append(source)
+				leftPredecessors[target].append(declarationByNode[source])
 			}
 		}
 		let reachesHoleAlongLeftEdges = reachingHoles(along: leftPredecessors)
@@ -3625,7 +3647,7 @@ struct TypeFactsGraph: Sendable {
 		}
 		var holdsPlace = Set<TypeProperty>()
 		for source in nodes.indices {
-			for edge in graph.edgeIndices(from: source) where isLeft[edge] && reachesHoleAlongLeftEdges[Int(graph.edgeTargets[edge])] {
+			for edge in graph.edgeIndices(from: source) where isLeft[edge] && reachesHoleAlongLeftEdges[declarationByNode[Int(graph.edgeTargets[edge])]] {
 				holdsPlace.insert(TypeProperty(type: builtTypes[source], property: nodeProperties[Int(graph.edgeTargets[edge])]))
 			}
 		}
@@ -3636,6 +3658,64 @@ struct TypeFactsGraph: Sendable {
 			}
 		}
 		return carrierEdges
+	}
+
+	/// The same over each node's targets.
+	static func immediateDominators(successors: [[Int]]) -> [Int] {
+		let count = successors.count
+		// Postorder by an explicit stack, each node's edges in order.
+		var postorderNumber = [Int](repeating: -1, count: count)
+		var postorder = [Int]()
+		var isVisited = [Bool](repeating: false, count: count)
+		var frames = [(node: 0, edges: successors[0], next: 0)]
+		isVisited[0] = true
+		var predecessors = [[Int]](repeating: [], count: count)
+		while var frame = frames.popLast() {
+			if frame.next < frame.edges.count {
+				let edge = frame.edges[frame.next]
+				frame.next += 1
+				frames.append(frame)
+				let target = edge
+				predecessors[target].append(frame.node)
+				if !isVisited[target] {
+					isVisited[target] = true
+					frames.append((target, successors[target], 0))
+				}
+			} else {
+				postorderNumber[frame.node] = postorder.count
+				postorder.append(frame.node)
+			}
+		}
+		var dominators = [Int](repeating: -1, count: count)
+		dominators[0] = 0
+		func intersect(_ first: Int, _ second: Int) -> Int {
+			var first = first
+			var second = second
+			while first != second {
+				while postorderNumber[first] < postorderNumber[second] {
+					first = dominators[first]
+				}
+				while postorderNumber[second] < postorderNumber[first] {
+					second = dominators[second]
+				}
+			}
+			return first
+		}
+		var changed = true
+		while changed {
+			changed = false
+			for node in postorder.reversed() where node != 0 {
+				var newDominator = -1
+				for predecessor in predecessors[node] where dominators[predecessor] >= 0 {
+					newDominator = newDominator < 0 ? predecessor : intersect(predecessor, newDominator)
+				}
+				if newDominator != dominators[node] {
+					dominators[node] = newDominator
+					changed = true
+				}
+			}
+		}
+		return dominators
 	}
 
 	/// Each node's immediate dominator from the root, node 0, along the edges `followsEdge` keeps (Cooper, Harvey and

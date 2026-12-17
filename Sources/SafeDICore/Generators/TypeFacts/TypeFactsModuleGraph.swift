@@ -134,8 +134,9 @@ struct TypeFactsModuleEdges: Sendable {
 	struct Edge: Equatable, Sendable {
 		/// The child's module declaration ID; in a world's own run (`TypeFactsWorldEdgeRows`), the child's node.
 		let child: Int32
-		/// The child's position in the order its parent builds its children.
-		let buildPosition: Int32
+		/// The child's position in the order its parent builds its children where none of them starts last for a place it
+		/// holds. Which of them do is the world's (`TypeFactsEdgeFlags.buildPosition`).
+		let inlinePosition: Int32
 		let opens: TypeFactsFunctionOpened
 	}
 

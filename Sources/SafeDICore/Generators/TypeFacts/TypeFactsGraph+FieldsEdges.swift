@@ -152,7 +152,9 @@ struct TypeFactsEdgeFlags: Sendable {
 	let bindingsBefore: Int32
 	let isCallEdge: Bool
 	let isCarrier: Bool
-	let inlinePosition: Int32
+	/// The child's position in the order its parent builds its children, which starts a child that holds a place last: in a
+	/// loop, which edges lead to a place follows from where the world enters it, so this is the world's.
+	let buildPosition: Int32
 
 	/// The 32-bit elements one holds.
 	static let elementCount = 6
@@ -243,8 +245,8 @@ struct TypeFactsEdgeColumn: RandomAccessCollection, Sendable {
 		let served = rows.edge(edge - graph.edgeOffset(of: node), of: node)
 		return TypeFactsEdge(
 			child: graph.edgeTargets[edge],
-			buildPosition: served.buildPosition,
-			inlinePosition: flags.inlinePosition,
+			buildPosition: flags.buildPosition,
+			inlinePosition: served.inlinePosition,
 			loop: flags.loop,
 			opens: served.opens,
 			isFill: flags.isFill,
@@ -333,7 +335,7 @@ extension TypeFactsGraph {
 		func moduleRow(of node: Int) -> [TypeFactsModuleEdges.Edge] {
 			graph.edgeIndices(from: node).map { edge in
 				// A marked seam (`TypeFactsModuleEdges`): the position is this world's sibling order.
-				TypeFactsModuleEdges.Edge(child: moduleDeclarationIDs[Int(graph.edgeTargets[edge])], buildPosition: edgeFacts[edge].buildPosition, opens: edgeFacts[edge].opens)
+				TypeFactsModuleEdges.Edge(child: moduleDeclarationIDs[Int(graph.edgeTargets[edge])], inlinePosition: edgeFacts[edge].inlinePosition, opens: edgeFacts[edge].opens)
 			}
 		}
 		for node in nodes.indices {
@@ -365,14 +367,14 @@ extension TypeFactsGraph {
 					}
 					if let heldObserver {
 						let held = [describing(kind: kinds[node], construction: constructions[node])] + graph.edgeIndices(from: node).map { edge in
-							"\(description(of: nodes[Int(graph.edgeTargets[edge])])) at \(edgeFacts[edge].buildPosition) opens \(edgeFacts[edge].opens)"
+							"\(description(of: nodes[Int(graph.edgeTargets[edge])])) at \(edgeFacts[edge].inlinePosition) opens \(edgeFacts[edge].opens)"
 						}
 						heldObserver(TypeFactsModuleEdgesObservation(declaration: description(of: nodes[node]), comparison: .firstReacher, held: held, folded: held))
 					}
 				}
 			} else {
 				pending.append(.own(own.append(kind: kinds[node], construction: constructions[node], edges: graph.edgeIndices(from: node).map { edge in
-					TypeFactsModuleEdges.Edge(child: graph.edgeTargets[edge], buildPosition: edgeFacts[edge].buildPosition, opens: edgeFacts[edge].opens)
+					TypeFactsModuleEdges.Edge(child: graph.edgeTargets[edge], inlinePosition: edgeFacts[edge].inlinePosition, opens: edgeFacts[edge].opens)
 				})))
 			}
 		}
@@ -418,7 +420,7 @@ extension TypeFactsGraph {
 	}
 
 	private static func describing(kind: TypeFactsKind, construction: TypeFactsConstruction, edges: [TypeFactsModuleEdges.Edge]) -> [String] {
-		[describing(kind: kind, construction: construction)] + edges.map { "\($0.child) at \($0.buildPosition) opens \($0.opens)" }
+		[describing(kind: kind, construction: construction)] + edges.map { "\($0.child) at \($0.inlinePosition) opens \($0.opens)" }
 	}
 
 	/// Whether nothing world-bound is beneath `node`, by a walk of its subtree: for a test's check of the rows the module
