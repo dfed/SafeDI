@@ -309,6 +309,8 @@ struct TypeFactsGraph: Sendable {
 		var variantIsMadeSendableByClosingCall: [Bool]
 		var dropsClosingOfVariantMetAgain: Bool
 		var outcomes: TypeFactsOutcomes
+		/// `nil` for a mock world, whose reads name no form, and for a world that holds no cycle, whose functions take no parameter.
+		var formsAnswered: TypeFactsFormsAnswered?
 		var answerIsBeingBuilt: [Bool]
 		var answerIsMadeAgain: [Bool]
 		let madeAgain: MadeAgainEdges?
@@ -674,6 +676,7 @@ struct TypeFactsGraph: Sendable {
 			loopMembersSharedApart = seedAnswers.joined.loopMembersSharedApart
 			loopMembersSharedApartMadeAgain = seedAnswers.joined.loopMembersSharedApartMadeAgain
 			outcomes = seedAnswers.outcomes
+			formsAnswered = seedAnswers.formsAnswered
 			GenerationWork.record(valuesHashed, by: .hashingWorldValues)
 			GenerationWork.record(worldIDsGiven, by: .givingWorldIDs)
 			// The labels and types go back to the store with what this world added, and the world keeps them as published.
@@ -960,6 +963,11 @@ struct TypeFactsGraph: Sendable {
 	/// What each read of each variant comes to in its body.
 	var outcomes: TypeFactsOutcomes {
 		storage.fields.outcomes
+	}
+
+	/// By variant, the forms some call answers with a value (`TypeFactsFormsAnswered`).
+	var formsAnswered: TypeFactsFormsAnswered? {
+		storage.fields.formsAnswered
 	}
 
 	/// Whether each answer ID's declaration is still being built where it answers.
@@ -1462,6 +1470,7 @@ struct TypeFactsGraph: Sendable {
 			fields.madeAgainSetByNode = seedAnswers.joined.madeAgainSetByNode
 			fields.loopMembersSharedApart = seedAnswers.joined.loopMembersSharedApart
 			fields.outcomes = seedAnswers.outcomes
+			fields.formsAnswered = seedAnswers.formsAnswered
 		}
 		return world
 	}
@@ -1507,6 +1516,7 @@ struct TypeFactsGraph: Sendable {
 		compare("madeAgainSetByNode", mine.madeAgainSetByNode, theirs.madeAgainSetByNode)
 		compare("loopMembersSharedApart", mine.loopMembersSharedApart, theirs.loopMembersSharedApart)
 		compare("outcomes", mine.outcomes, theirs.outcomes)
+		compare("formsAnswered", mine.formsAnswered, theirs.formsAnswered)
 		return differences
 	}
 
@@ -1534,6 +1544,7 @@ struct TypeFactsGraph: Sendable {
 		let isInReadForm: [Bool]
 		let joined: JoinedFacts
 		let outcomes: TypeFactsOutcomes
+		let formsAnswered: TypeFactsFormsAnswered?
 	}
 
 	private static func seedAnswers(
@@ -1598,6 +1609,16 @@ struct TypeFactsGraph: Sendable {
 		let outcomes = Self.outcomes(of: variants, seeds: seeds, isBeingBuilt: answers.isBeingBuilt, graph: graph, readTable: readTable, readRows: readRows, answersCalls: mockRootPins != nil || (!forMockGeneration && seeds == nil), rootTakesMockValues: forMockGeneration, sourcePin: mockRootPins.flatMap { pins in
 			Self.sourcePin(by: pins, variants: variants, graph: graph, edgeIsFill: edgeFacts.map(\.isFill), readTable: readTable, labels: inputs.ids.labelValues, properties: inputs.ids.propertyValues, onlyIfAvailableReceivesByLabel: inputs.onlyIfAvailableReceivesByLabel, readRows: readRows)
 		})
+		let formsAnswered: TypeFactsFormsAnswered? = if !forMockGeneration, TypeFactsCycleFacts.hasCycleFacts(graph: graph, twins: twins) {
+			TypeFactsFormsAnswered(
+				variantCount: variants.count,
+				readsOf: { readRows.readRow(ofNode: Int(variants.node(of: Int($0)))) },
+				formOf: { readTable[Int($0)].form },
+				outcomes: outcomes,
+			)
+		} else {
+			nil
+		}
 		return SeedAnswers(
 			inputs: inputs,
 			variants: variants,
@@ -1610,6 +1631,7 @@ struct TypeFactsGraph: Sendable {
 			isInReadForm: answers.isInReadForm,
 			joined: joined,
 			outcomes: outcomes,
+			formsAnswered: formsAnswered,
 		)
 	}
 
@@ -1980,7 +2002,7 @@ struct TypeFactsGraph: Sendable {
 						guard isOptionalRead[Int(read)], let slot = optionalSlot(of: read, in: Int(target)) else { continue }
 						if let bound = binding(at: edge, of: read) {
 							// A binding answered none passes `nil`, as a read nothing answers does.
-							edgeClasses.append((Int(target), slot, bound.answer < 0 ? 8 : bit(of: bound.answer), nil, fieldsByEdge[edge] != nil))
+							edgeClasses.append((Int(target), slot, bound.answer < 0 ? (bound.answer == Self.nilOfAFillField ? 1 : 8) : bit(of: bound.answer), nil, fieldsByEdge[edge] != nil))
 						} else if let callerSlot = optionalSlot(of: read, in: node) {
 							edgeClasses.append((Int(target), slot, 0, callerSlot, fieldsByEdge[edge] != nil))
 						} else {
@@ -2209,9 +2231,16 @@ struct TypeFactsGraph: Sendable {
 			guard set != 0, read.channel != .mock, let declaration = reboundByLabelBySet[Int(set) - 1][read.label], !declaration.isMembersOwnLabel || declaration.node != edgeTargets[edge] else {
 				return nil
 			}
+			if read.form >= 0, !propertyFacts.provides(declaration.property, aFormReadBy: read.form) {
+				return VariantBinding(answer: -1, declaration: edgeTargets[edge])
+			}
 			let keyText = "\(read.channel.name) \(declaration.forms)"
 			return VariantBinding(answer: answer(text: "\(keyText) made again as node \(declaration.node)", beingBuilt: false, madeAgain: true, keyText: keyText, kind: declaration.kind, property: declaration.property), declaration: edgeTargets[edge])
 		}
+
+		/// What a fill's field answers a read of a form it does not provide: `nil`, keyed as a value of the form read, so that
+		/// the fill's own places, which take no parameter, stay apart from a place whose function takes a wrapper.
+		static let nilOfAFillField: Int32 = -2
 
 		mutating func binding(at edge: Int, of readID: Int32) -> VariantBinding? {
 			// Every read the graph interns asks about a label: `ownReads` makes only value, optional, alias and mock reads, and
@@ -2230,6 +2259,12 @@ struct TypeFactsGraph: Sendable {
 			}
 			let node = Int(sourceByEdge[edge])
 			if let fields = fieldsByEdge[edge], let field = fillField(at: fields, labeled: read.label) {
+				if read.form >= 0, !propertyFacts.provides(propertyFacts.unwrapped[Int(field.id)], aFormReadBy: read.form),
+				   // A memo of an optional, `LazilyInstantiated<X?>`, is a fill's field alone, and is read as `memo.instance`.
+				   field.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType?.unwrapped != fillFieldPropertyTable[Int(read.form)].typeDescription
+				{
+					return VariantBinding(answer: Self.nilOfAFillField, declaration: Int32(node))
+				}
 				let text = "\(read.channel.name) fill field \(formsText(of: field.property))"
 				return VariantBinding(answer: answer(text: text, beingBuilt: false, keyText: text, kind: field.property.propertyType, property: field.id), declaration: Int32(node))
 			}
@@ -2276,8 +2311,12 @@ struct TypeFactsGraph: Sendable {
 				guard !beingBuilt || declaration.property.propertyType.isAnyInstantiator else {
 					return VariantBinding(answer: -1, declaration: Int32(node))
 				}
-				if let receives = onlyIfAvailableReceivesByLabel[target][read.label],
-				   !receives.contains(where: { propertyFacts.provides(property, aFormReadBy: $0) })
+				// A production world's read names its one form; a mock world's asks for the label in any form beneath, a
+				// deliberate gap (`Read.form`).
+				if read.form >= 0 {
+					guard propertyFacts.provides(property, aFormReadBy: read.form) else { return VariantBinding(answer: -1, declaration: Int32(node)) }
+				} else if let receives = onlyIfAvailableReceivesByLabel[target][read.label],
+				          !receives.contains(where: { propertyFacts.provides(property, aFormReadBy: $0) })
 				{
 					return VariantBinding(answer: -1, declaration: Int32(node))
 				}
@@ -2288,10 +2327,12 @@ struct TypeFactsGraph: Sendable {
 			// through where every form the callee's subtree reads the label in, from above it, is the wrapper's.
 			var inReadForm = false
 			if kind.isLazilyInstantiated, read.channel == .optional || read.channel == .optionalValue {
-				inReadForm = true
-				forms.rows.forEachColumn(inRow: target) { form, _ in
-					if forms.table[Int(form)].label == read.label, forms.table[Int(form)].kind != OnlyIfAvailableForm.position(of: kind) {
-						inReadForm = false
+				inReadForm = read.form < 0 || fillFieldPropertyTable[Int(read.form)].propertyType == kind
+				if read.form < 0 {
+					forms.rows.forEachColumn(inRow: target) { form, _ in
+						if forms.table[Int(form)].label == read.label, forms.table[Int(form)].kind != OnlyIfAvailableForm.position(of: kind) {
+							inReadForm = false
+						}
 					}
 				}
 			}
@@ -2333,15 +2374,9 @@ struct TypeFactsGraph: Sendable {
 			guard read.channel != .mock, let declaration = rootDeclarationByLabel[read.label] else { return nil }
 			let kind = declaration.property.propertyType
 			let declarationForms = declaration.forms
-			var inReadForm = false
-			if kind.isLazilyInstantiated, read.channel == .optional || read.channel == .optionalValue {
-				inReadForm = true
-				forms.rows.forEachColumn(inRow: 0) { form, _ in
-					if forms.table[Int(form)].label == read.label, forms.table[Int(form)].kind != OnlyIfAvailableForm.position(of: kind) {
-						inReadForm = false
-					}
-				}
-			}
+			// Only a seam's own root is handed a label, as a parameter of its signature, which provides every form the seam's tree
+			// receives (two forms no one parameter provides are an error): a read only if available is never answered none.
+			let inReadForm = kind.isLazilyInstantiated && read.form >= 0 && fillFieldPropertyTable[Int(read.form)].propertyType == kind
 			let text = "\(read.channel.name) \(declarationForms)\(inReadForm ? " in the form read" : "")"
 			return VariantBinding(answer: answer(text: text, beingBuilt: false, keyText: text, kind: kind, property: declaration.id, inReadForm: inReadForm), declaration: 0)
 		}
@@ -2413,8 +2448,10 @@ struct TypeFactsGraph: Sendable {
 				// An answer already in the form every receive of the label declares passes through the one optional
 				// parameter `nil` passes through: only a wrapper answering a read of its value keys apart. The form is the
 				// read's, never a place's, so which places a type has, and their order, decide nothing.
-				if answer >= 0, !(isBeingBuilt[Int(answer)] && isTwin(kinds[Int(answer)])),
-				   !isInReadForm[Int(answer)]
+				if answer == Self.nilOfAFillField {
+					optionalParameterKey
+				} else if answer >= 0, !(isBeingBuilt[Int(answer)] && isTwin(kinds[Int(answer)])),
+				          !isInReadForm[Int(answer)]
 				{
 					keyedWithFillingCallNil(optionalParameterKey(of: kinds[Int(answer)]), of: readID, at: target)
 				} else if answer >= 0, isInReadForm[Int(answer)] {
@@ -3019,6 +3056,20 @@ struct TypeFactsGraph: Sendable {
 	/// Each read ID's read.
 	var readTable: TypeFactsSharedValues<Read> {
 		storage.fields.readTable
+	}
+
+	/// By label, the forms the subtree of `declaration` reads only if available from above it (`Read.form`): one pass over
+	/// the declaration's row of reads, which the module holds once for every world it serves.
+	func formsReadByLabel(beneath declaration: DeclarationID) -> [String: Set<Property>] {
+		let row = readRow(ofNode: Int(declaration))
+		GenerationWork.record(row.count, by: .readingFormsWhereCallsMerge)
+		var forms = [String: Set<Property>]()
+		for read in row.lazy.map({ readTable[Int($0)] }) {
+			if let form = formProperty(read.form) {
+				forms[text(ofLabel: read.label), default: []].insert(form)
+			}
+		}
+		return forms
 	}
 
 	/// Each read the world gave an ID, in the order it first gave each: `readTable` holds those of every world of its
@@ -4038,7 +4089,7 @@ struct TypeFactsGraph: Sendable {
 			if let fulfillingProperty = node.aliasFulfillingProperty {
 				let label = ids.labelID(of: fulfillingProperty)
 				if node.isOnlyIfAvailableAlias {
-					appendReceiveReads(of: label, onlyIfAvailable: true, forMockGeneration: forMockGeneration, to: &reads)
+					appendReceiveReads(of: label, as: forMockGeneration ? -1 : ids.id(of: fulfillingProperty.asUnwrappedProperty), onlyIfAvailable: true, forMockGeneration: forMockGeneration, to: &reads)
 					formsReadOnlyIfAvailable.append(OnlyIfAvailableForm(label: label, kind: fulfillingProperty.asUnwrappedProperty.propertyType))
 				} else {
 					reads.append(Read(.alias, label: label))
@@ -4059,14 +4110,14 @@ struct TypeFactsGraph: Sendable {
 				break
 			case let .received(onlyIfAvailable):
 				let label = ids.labelID(of: dependency.property)
-				appendReceiveReads(of: label, onlyIfAvailable: onlyIfAvailable, forMockGeneration: forMockGeneration, to: &reads)
+				appendReceiveReads(of: label, as: forMockGeneration || !onlyIfAvailable ? -1 : ids.id(of: dependency.property.asUnwrappedProperty), onlyIfAvailable: onlyIfAvailable, forMockGeneration: forMockGeneration, to: &reads)
 				if onlyIfAvailable {
 					formsReadOnlyIfAvailable.append(OnlyIfAvailableForm(label: label, kind: dependency.property.asUnwrappedProperty.propertyType))
 				}
 			case let .aliased(fulfillingProperty, _, onlyIfAvailable):
 				if !recordFacts.aliasFulfillingLabelIsCreated[index] {
 					let label = ids.labelID(of: fulfillingProperty)
-					appendReceiveReads(of: label, onlyIfAvailable: onlyIfAvailable, forMockGeneration: forMockGeneration, to: &reads)
+					appendReceiveReads(of: label, as: forMockGeneration || !onlyIfAvailable ? -1 : ids.id(of: fulfillingProperty.asUnwrappedProperty), onlyIfAvailable: onlyIfAvailable, forMockGeneration: forMockGeneration, to: &reads)
 					// A required alias that keeps its label reads it on the alias channel from its leaf, which this scope's own
 					// binding of the label hides from above; the scope reads it for the leaf, so its answer reaches it.
 					if !onlyIfAvailable, fulfillingProperty.label == dependency.property.label {
@@ -4083,8 +4134,9 @@ struct TypeFactsGraph: Sendable {
 		if !record.holeArguments.isEmpty {
 			for property in Set(record.fillReceivedProperties.values.joined()).sorted() {
 				let label = ids.id(ofLabel: property.label)
-				reads.append(Read(.optionalValue, label: label))
-				reads.append(Read(.optional, label: label))
+				let form = forMockGeneration ? -1 : ids.id(of: property.asUnwrappedProperty)
+				reads.append(Read(.optionalValue, label: label, form: form))
+				reads.append(Read(.optional, label: label, form: form))
 				formsReadOnlyIfAvailable.append(OnlyIfAvailableForm(label: label, kind: property.asUnwrappedProperty.propertyType))
 			}
 		}
@@ -4093,13 +4145,13 @@ struct TypeFactsGraph: Sendable {
 
 	/// A required receive reads the nearest declaration of its label; one only if available reads it as `optionalValue`,
 	/// and whether it is handed a value or `nil`, both of which key by rule 1.
-	private static func appendReceiveReads(of label: Int32, onlyIfAvailable: Bool, forMockGeneration: Bool, to reads: inout [Read]) {
+	private static func appendReceiveReads(of label: Int32, as form: Int32, onlyIfAvailable: Bool, forMockGeneration: Bool, to reads: inout [Read]) {
 		guard onlyIfAvailable else {
 			reads.append(Read(.value, label: label))
 			return
 		}
-		reads.append(Read(.optionalValue, label: label))
-		reads.append(Read(.optional, label: label))
+		reads.append(Read(.optionalValue, label: label, form: form))
+		reads.append(Read(.optional, label: label, form: form))
 		// A mock's receive only if available also reads what the mock root pins of the label, which no edge answers: the pin
 		// is per place (`TypeFactsMockRootPins.receivesPassedNil(alongPath:)`), never a variant's key.
 		if forMockGeneration {
@@ -4288,8 +4340,13 @@ struct TypeFactsCycleFacts: Sendable {
 	let cycleGroups: [Int32]
 
 	/// The facts of a world over `graph`, or `nil` where no node is on a cycle and none has a twin.
+	/// Whether a world of `graph` has the facts of a cycle: some declaration is on one, or has a twin.
+	fileprivate static func hasCycleFacts(graph: OrderedGraph<TypeFactsDeclaration>, twins: [Int32]) -> Bool {
+		(0..<graph.nodes.count).contains(where: graph.isOnCycle) || twins.contains { $0 >= 0 }
+	}
+
 	fileprivate init?(graph: OrderedGraph<TypeFactsDeclaration>, twins: [Int32]) {
-		guard (0..<graph.nodes.count).contains(where: graph.isOnCycle) || twins.contains(where: { $0 >= 0 }) else { return nil }
+		guard Self.hasCycleFacts(graph: graph, twins: twins) else { return nil }
 		orderWalkTargets = TypeFactsGraph.orderWalkTargets(of: graph)
 		var groupOfComponent = [Int32: Int32]()
 		func group(ofComponent component: Int32) -> Int32 {
