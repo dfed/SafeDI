@@ -453,7 +453,7 @@ extension TypeKeyLayout {
 			for label in reads[target] where escaping[label] == PathValue.none && !bodies[target].cycleParameterLabels.contains(label) {
 				// ZZ: a re-entry is handed on only by name: a function that takes none of a label holds none, whatever is declared
 				// above the place its first call stands at.
-				guard !label.contains("_reenter") else { continue }
+				guard ZZSeams.isOff || !label.contains("_reenter") else { continue }
 				// A declaration of the body's own escapes it nowhere: a closer that builds its own body again (a type's
 				// instantiator of itself) passes the body's own declaration, which the body's reads, made while it is being
 				// built, never read.

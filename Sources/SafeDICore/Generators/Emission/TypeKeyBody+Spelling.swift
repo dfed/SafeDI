@@ -1197,7 +1197,7 @@ extension TypeKeyLayout {
 	static func spelledRead(_ read: PlaceRead, declaredAs declaredType: TypeDescription) -> String? {
 		let receivedType = read.property.typeDescription
 		// ZZ: a struct read by its name alone (`SeamHoles.structType(named:along:)`) is read as it is declared.
-		if receivedType == .simple(name: read.label) || receivedType == declaredType || (receivedType.isOptional && receivedType.unwrapped == declaredType) {
+		if (!ZZSeams.isOff && receivedType == .simple(name: read.label)) || receivedType == declaredType || (receivedType.isOptional && receivedType.unwrapped == declaredType) {
 			return read.label
 		} else if let instanceType = declaredType.lazilyInstantiatedInstanceType, !declaredType.isOptional, receivedType.unwrapped == instanceType || receivedType == instanceType {
 			return "\(read.label).\(Dependency.lazilyInstantiatedInstancePropertyName)"
