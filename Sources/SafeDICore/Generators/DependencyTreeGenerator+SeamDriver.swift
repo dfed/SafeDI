@@ -861,9 +861,6 @@ extension DependencyTreeGenerator {
 		// The declarations of this map are given the interner before any of its scopes is frozen, as the generator's own
 		// are: a seam module's view, or the callers', can hold declarations the generator's map does not.
 		internerSpace.internDeclarations(of: declarationsInInterningOrder(of: instantiables))
-		// The base of every pass's table: the seam world of every declaration, in which every seam is built and none is
-		// called. A record of a type that is no seam depends on the declarations alone, so every pass reads it from here; a
-		// pass overlays the records of the seams it calls (`FrozenScopeMap.overlaying`).
 		func scopeMap(callingSeamsOf seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> [TypeDescription: Scope] {
 			Self.createSeamScopeMapping(
 				in: instantiables,
@@ -876,6 +873,9 @@ extension DependencyTreeGenerator {
 				builtInlineSeamComment: builtInlineSeamComment,
 			)
 		}
+		// The base of every pass's table: the seam world of every declaration, in which every seam is built and none is
+		// called. A record of a type that is no seam depends on the declarations alone, so every pass reads it from here; a
+		// pass overlays the records of the seams it calls (`FrozenScopeMap.overlaying`).
 		let baseScopeMap = scopeMap(callingSeamsOf: [:])
 		// No scope of the base calls a seam, but the trees the passes make call those of other modules, whose declarations this
 		// module may not read beneath the seam. So where it sees such a seam, the names are those of the scopes that call each
