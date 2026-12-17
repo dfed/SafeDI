@@ -2586,6 +2586,27 @@ struct NodeRecords: Sendable {
 				loopReentries = try makeLoopReentryPlan(zzLevelWitnesses: split)
 			}
 			if let loopReentries {
+				// A call that enters a function which needs a level its caller has no member for is on no route: the body can't write it.
+				for caller in 0..<world.variantCount {
+					for entry in entries[caller] {
+						guard let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex), case let callee = Int(cycleVariants[index]) else { continue }
+						let built: DeclarationID = switch entry {
+						case let .place(placed): world.declaration(of: placed)
+						case let .closer(closingOn: _, building: declaration): declaration
+						}
+						guard let property = world.property(of: built) else { continue }
+						for takingNoValue in [false, true] where loopReentries.isWritten(VariantID(caller), takingNoValue: takingNoValue) {
+							switch loopReentries.target(ofCallBuilding: property, into: VariantID(callee), inBodyOf: VariantID(caller), takingNoValue: takingNoValue) {
+							case .heldReentry, .withoutValue: continue
+							case .withValue, .withoutValueWhereHeld: break
+							}
+							for level in zzNeeded[callee] where !(zzNever[callee]?.contains(level) ?? false) && !zzMakes[caller].contains(where: { $0.called == callee && $0.property == property && $0.bound == level }) {
+								ZZtext("GUARD v\(caller) has no member that makes \(level.asSource) for v\(callee)")
+								throw NodeRecordRefusal.loopNotWrittenWithReentries
+							}
+						}
+					}
+				}
 				// A call that holds what leaves a level unread, and enters a function whose second takes other values, would need a third.
 				for (body, levels) in first {
 					for level in levels.keys where !(zzDropped[body]?.contains(level) ?? false) {
