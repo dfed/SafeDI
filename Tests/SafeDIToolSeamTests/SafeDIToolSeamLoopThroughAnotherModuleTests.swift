@@ -1,0 +1,1451 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// An app whose dependency loop runs through seams of another module: `App`'s types fill the places of `Feature`'s seams
+/// and build those seams again, so a call inside a fill names the functions of the calls around it. Each function a
+/// `@Sendable` one names is `@Sendable` or declared inside it, whichever route reaches the call, and in either order of
+/// the declarations.
+struct SafeDIToolSeamLoopThroughAnotherModuleTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_marksFunctionsOfCallSendable_whenSendableBuilderInAnotherCallsFillLoopsOnItsOwnSeam() async throws {
+		// `Root` builds `Drawer`, whose place `App` fills with a type that holds a `@Sendable` builder of `Panel`, whose own place
+		// loops back on `Panel`.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol DrawerService {}",
+				"public protocol PanelService {}",
+				seamFixtureType(named: "Drawer", isSeam: true, declarations: ["@Instantiated let drawerService: any DrawerService"]),
+				seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let panelService: any PanelService"]),
+			],
+			app: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultDrawerService", fulfilling: "DrawerService", declarations: ["@Instantiated let panelBuilder: SendableInstantiator<Panel>"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultPanelService", fulfilling: "PanelService", declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let drawer: Drawer"]),
+			],
+		), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_drawerServiceBuilder_Drawer_drawerService() -> any DrawerService {
+		            func __safeDI_drawerService() -> DefaultDrawerService {
+		                @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
+		                    _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    func __safeDI_panelServiceBuilder_Panel_panelService() -> any PanelService {
+		                        func __safeDI_panelService() -> DefaultPanelService {
+		                            func __safeDI_panelBuilder() -> Panel {
+		                                _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                                return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		                            }
+		                            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+		                            return DefaultPanelService(panelBuilder: panelBuilder)
+		                        }
+		                        let panelService: any PanelService = __safeDI_panelService()
+		                        return panelService
+		                    }
+		                    func __safeDI_panelServiceBuilder_Panel() -> Panel.__safeDI_PanelServiceCarrier<any PanelService> {
+		                        .init(panelService: { __safeDI_panelServiceBuilder_Panel_panelService() })
+		                    }
+		                    return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		                }
+		                let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder)
+		                return DefaultDrawerService(panelBuilder: panelBuilder)
+		            }
+		            let drawerService: any DrawerService = __safeDI_drawerService()
+		            return drawerService
+		        }
+		        func __safeDI_drawerServiceBuilder_Drawer() -> Drawer.__safeDI_DrawerServiceCarrier<any DrawerService> {
+		            .init(drawerService: { __safeDI_drawerServiceBuilder_Drawer_drawerService() })
+		        }
+		        func __safeDI_drawer() -> Drawer {
+		            _ = Drawer.__safeDI_Drawer_341A67947A9EB162.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer())
+		        }
+		        let drawer: Drawer = __safeDI_drawer()
+		        self.init(drawer: drawer)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_marksFunctionsOfCallSendable_whenSendableBuilderInAnotherCallsFillLoopsOnItsOwnSeamInReverseOrder() async throws {
+		// `Root` builds `Drawer`, whose place `App` fills with a type that holds a `@Sendable` builder of `Panel`, whose own place
+		// loops back on `Panel`. Every declaration is in reverse.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let panelService: any PanelService"]),
+				seamFixtureType(named: "Drawer", isSeam: true, declarations: ["@Instantiated let drawerService: any DrawerService"]),
+				"public protocol PanelService {}",
+				"public protocol DrawerService {}",
+			],
+			app: [
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let drawer: Drawer"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultPanelService", fulfilling: "PanelService", declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultDrawerService", fulfilling: "DrawerService", declarations: ["@Instantiated let panelBuilder: SendableInstantiator<Panel>"]),
+			],
+		), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_drawerServiceBuilder_Drawer_drawerService() -> any DrawerService {
+		            func __safeDI_drawerService() -> DefaultDrawerService {
+		                @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
+		                    _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    func __safeDI_panelServiceBuilder_Panel_panelService() -> any PanelService {
+		                        func __safeDI_panelService() -> DefaultPanelService {
+		                            func __safeDI_panelBuilder() -> Panel {
+		                                _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                                return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		                            }
+		                            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+		                            return DefaultPanelService(panelBuilder: panelBuilder)
+		                        }
+		                        let panelService: any PanelService = __safeDI_panelService()
+		                        return panelService
+		                    }
+		                    func __safeDI_panelServiceBuilder_Panel() -> Panel.__safeDI_PanelServiceCarrier<any PanelService> {
+		                        .init(panelService: { __safeDI_panelServiceBuilder_Panel_panelService() })
+		                    }
+		                    return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		                }
+		                let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder)
+		                return DefaultDrawerService(panelBuilder: panelBuilder)
+		            }
+		            let drawerService: any DrawerService = __safeDI_drawerService()
+		            return drawerService
+		        }
+		        func __safeDI_drawerServiceBuilder_Drawer() -> Drawer.__safeDI_DrawerServiceCarrier<any DrawerService> {
+		            .init(drawerService: { __safeDI_drawerServiceBuilder_Drawer_drawerService() })
+		        }
+		        func __safeDI_drawer() -> Drawer {
+		            _ = Drawer.__safeDI_Drawer_341A67947A9EB162.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer())
+		        }
+		        let drawer: Drawer = __safeDI_drawer()
+		        self.init(drawer: drawer)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresCallsFunctionsWhereEachRouteReachesIt_whenLoopOfSeamPassesCallOfAnotherSeamThatClosesIt() async throws {
+		// `Root` builds `Panel`, whose place holds a builder of `Panel` again beside one of `Drawer`, whose own place builds `Panel`
+		// once more: one call on the loop of another.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol DrawerService {}",
+				"public protocol PanelService {}",
+				seamFixtureType(named: "Drawer", isSeam: true, declarations: ["@Instantiated let drawerService: any DrawerService"]),
+				seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let panelService: any PanelService"]),
+			],
+			app: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultDrawerService", fulfilling: "DrawerService", declarations: ["@Instantiated let panel: Panel"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultPanelService", fulfilling: "PanelService", declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>", "@Instantiated let drawerBuilder: Instantiator<Drawer>"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let panel: Panel"]),
+			],
+		), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_panelServiceBuilder_Panel_panelService() -> any PanelService {
+		            func __safeDI_panelService() -> DefaultPanelService {
+		                func __safeDI_panelBuilder() -> Panel {
+		                    _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		                }
+		                let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+		                func __safeDI_drawerBuilder() -> Drawer {
+		                    _ = Drawer.__safeDI_Drawer_341A67947A9EB162.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer())
+		                }
+		                let drawerBuilder = Instantiator<Drawer>(__safeDI_drawerBuilder)
+		                return DefaultPanelService(panelBuilder: panelBuilder, drawerBuilder: drawerBuilder)
+		            }
+		            let panelService: any PanelService = __safeDI_panelService()
+		            return panelService
+		        }
+		        func __safeDI_drawerServiceBuilder_Drawer_drawerService() -> any DrawerService {
+		            func __safeDI_drawerService() -> DefaultDrawerService {
+		                func __safeDI_panel() -> Panel {
+		                    _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		                }
+		                let panel: Panel = __safeDI_panel()
+		                return DefaultDrawerService(panel: panel)
+		            }
+		            let drawerService: any DrawerService = __safeDI_drawerService()
+		            return drawerService
+		        }
+		        func __safeDI_drawerServiceBuilder_Drawer() -> Drawer.__safeDI_DrawerServiceCarrier<any DrawerService> {
+		            .init(drawerService: { __safeDI_drawerServiceBuilder_Drawer_drawerService() })
+		        }
+		        func __safeDI_panelServiceBuilder_Panel() -> Panel.__safeDI_PanelServiceCarrier<any PanelService> {
+		            .init(panelService: { __safeDI_panelServiceBuilder_Panel_panelService() })
+		        }
+		        func __safeDI_panel() -> Panel {
+		            _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		        }
+		        let panel: Panel = __safeDI_panel()
+		        self.init(panel: panel)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresCallsFunctionsWhereEachRouteReachesIt_whenLoopOfSeamPassesCallOfAnotherSeamThatClosesItInReverseOrder() async throws {
+		// `Root` builds `Panel`, whose place holds a builder of `Panel` again beside one of `Drawer`, whose own place builds `Panel`
+		// once more: one call on the loop of another. Every declaration is in reverse.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let panelService: any PanelService"]),
+				seamFixtureType(named: "Drawer", isSeam: true, declarations: ["@Instantiated let drawerService: any DrawerService"]),
+				"public protocol PanelService {}",
+				"public protocol DrawerService {}",
+			],
+			app: [
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let panel: Panel"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultPanelService", fulfilling: "PanelService", declarations: ["@Instantiated let drawerBuilder: Instantiator<Drawer>", "@Instantiated let panelBuilder: Instantiator<Panel>"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultDrawerService", fulfilling: "DrawerService", declarations: ["@Instantiated let panel: Panel"]),
+			],
+		), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_panelServiceBuilder_Panel_panelService() -> any PanelService {
+		            func __safeDI_panelService() -> DefaultPanelService {
+		                func __safeDI_drawerBuilder() -> Drawer {
+		                    _ = Drawer.__safeDI_Drawer_341A67947A9EB162.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer())
+		                }
+		                let drawerBuilder = Instantiator<Drawer>(__safeDI_drawerBuilder)
+		                func __safeDI_panelBuilder() -> Panel {
+		                    _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		                }
+		                let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+		                return DefaultPanelService(drawerBuilder: drawerBuilder, panelBuilder: panelBuilder)
+		            }
+		            let panelService: any PanelService = __safeDI_panelService()
+		            return panelService
+		        }
+		        func __safeDI_drawerServiceBuilder_Drawer_drawerService() -> any DrawerService {
+		            func __safeDI_drawerService() -> DefaultDrawerService {
+		                func __safeDI_panel() -> Panel {
+		                    _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		                }
+		                let panel: Panel = __safeDI_panel()
+		                return DefaultDrawerService(panel: panel)
+		            }
+		            let drawerService: any DrawerService = __safeDI_drawerService()
+		            return drawerService
+		        }
+		        func __safeDI_drawerServiceBuilder_Drawer() -> Drawer.__safeDI_DrawerServiceCarrier<any DrawerService> {
+		            .init(drawerService: { __safeDI_drawerServiceBuilder_Drawer_drawerService() })
+		        }
+		        func __safeDI_panelServiceBuilder_Panel() -> Panel.__safeDI_PanelServiceCarrier<any PanelService> {
+		            .init(panelService: { __safeDI_panelServiceBuilder_Panel_panelService() })
+		        }
+		        func __safeDI_panel() -> Panel {
+		            _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		        }
+		        let panel: Panel = __safeDI_panel()
+		        self.init(panel: panel)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsPlainFillInsideSendableBuilder_whenTwoSeamsLoopOnEachOtherThroughOne() async throws {
+		// `Drawer` and `Panel` build each other through the types that fill their places, `Panel` in a `@Sendable` builder, and
+		// `Root` enters the loop at both.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol ShelfService {}",
+				"public protocol DrawerService {}",
+				seamFixtureType(named: "Shelf", isSeam: true, declarations: ["@Instantiated let shelfService: any ShelfService"]),
+				seamFixtureType(named: "Drawer", isSeam: true, declarations: ["@Instantiated let drawerService: any DrawerService"]),
+			],
+			app: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultShelfService", fulfilling: "ShelfService", declarations: ["@Instantiated let drawerBuilder: SendableInstantiator<Drawer>"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultDrawerService", fulfilling: "DrawerService", declarations: ["@Instantiated let shelf: Shelf"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let drawer: Drawer", "@Instantiated let shelf: Shelf"]),
+			],
+		), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        @Sendable nonisolated func __safeDI_drawerServiceBuilder_Drawer_drawerService() -> any DrawerService {
+		            @Sendable nonisolated func __safeDI_drawerService() -> DefaultDrawerService {
+		                func __safeDI_shelf() -> Shelf {
+		                    _ = Shelf.__safeDI_Shelf_1A0F9EE69BD83BA7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    func __safeDI_shelfServiceBuilder_Shelf_shelfService() -> any ShelfService {
+		                        func __safeDI_shelfService() -> DefaultShelfService {
+		                            @Sendable nonisolated func __safeDI_drawerBuilder() -> Drawer {
+		                                _ = Drawer.__safeDI_Drawer_341A67947A9EB162.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                                return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer())
+		                            }
+		                            let drawerBuilder = SendableInstantiator<Drawer>(__safeDI_drawerBuilder)
+		                            return DefaultShelfService(drawerBuilder: drawerBuilder)
+		                        }
+		                        let shelfService: any ShelfService = __safeDI_shelfService()
+		                        return shelfService
+		                    }
+		                    func __safeDI_shelfServiceBuilder_Shelf() -> Shelf.__safeDI_ShelfServiceCarrier<any ShelfService> {
+		                        .init(shelfService: { __safeDI_shelfServiceBuilder_Shelf_shelfService() })
+		                    }
+		                    return Shelf(__safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Shelf())
+		                }
+		                let shelf: Shelf = __safeDI_shelf()
+		                return DefaultDrawerService(shelf: shelf)
+		            }
+		            let drawerService: any DrawerService = __safeDI_drawerService()
+		            return drawerService
+		        }
+		        @Sendable nonisolated func __safeDI_drawerServiceBuilder_Drawer() -> Drawer.__safeDI_DrawerServiceCarrier<any DrawerService> {
+		            .init(drawerService: { __safeDI_drawerServiceBuilder_Drawer_drawerService() })
+		        }
+		        @Sendable nonisolated func __safeDI_shelfServiceBuilder_Shelf_shelfService() -> any ShelfService {
+		            func __safeDI_shelfService() -> DefaultShelfService {
+		                @Sendable nonisolated func __safeDI_drawerBuilder() -> Drawer {
+		                    _ = Drawer.__safeDI_Drawer_341A67947A9EB162.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    func __safeDI_drawerServiceBuilder_Drawer_drawerService() -> any DrawerService {
+		                        func __safeDI_drawerService() -> DefaultDrawerService {
+		                            func __safeDI_shelf() -> Shelf {
+		                                _ = Shelf.__safeDI_Shelf_1A0F9EE69BD83BA7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                                return Shelf(__safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Shelf())
+		                            }
+		                            let shelf: Shelf = __safeDI_shelf()
+		                            return DefaultDrawerService(shelf: shelf)
+		                        }
+		                        let drawerService: any DrawerService = __safeDI_drawerService()
+		                        return drawerService
+		                    }
+		                    func __safeDI_drawerServiceBuilder_Drawer() -> Drawer.__safeDI_DrawerServiceCarrier<any DrawerService> {
+		                        .init(drawerService: { __safeDI_drawerServiceBuilder_Drawer_drawerService() })
+		                    }
+		                    return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer())
+		                }
+		                let drawerBuilder = SendableInstantiator<Drawer>(__safeDI_drawerBuilder)
+		                return DefaultShelfService(drawerBuilder: drawerBuilder)
+		            }
+		            let shelfService: any ShelfService = __safeDI_shelfService()
+		            return shelfService
+		        }
+		        @Sendable nonisolated func __safeDI_shelfServiceBuilder_Shelf() -> Shelf.__safeDI_ShelfServiceCarrier<any ShelfService> {
+		            .init(shelfService: { __safeDI_shelfServiceBuilder_Shelf_shelfService() })
+		        }
+		        func __safeDI_drawer() -> Drawer {
+		            _ = Drawer.__safeDI_Drawer_341A67947A9EB162.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer())
+		        }
+		        let drawer: Drawer = __safeDI_drawer()
+		        func __safeDI_shelf() -> Shelf {
+		            _ = Shelf.__safeDI_Shelf_1A0F9EE69BD83BA7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Shelf(__safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Shelf())
+		        }
+		        let shelf: Shelf = __safeDI_shelf()
+		        self.init(drawer: drawer, shelf: shelf)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsPlainFillInsideSendableBuilder_whenTwoSeamsLoopOnEachOtherThroughOneInReverseOrder() async throws {
+		// `Drawer` and `Panel` build each other through the types that fill their places, `Panel` in a `@Sendable` builder, and
+		// `Root` enters the loop at both. Every declaration is in reverse.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				seamFixtureType(named: "Drawer", isSeam: true, declarations: ["@Instantiated let drawerService: any DrawerService"]),
+				seamFixtureType(named: "Shelf", isSeam: true, declarations: ["@Instantiated let shelfService: any ShelfService"]),
+				"public protocol DrawerService {}",
+				"public protocol ShelfService {}",
+			],
+			app: [
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let shelf: Shelf", "@Instantiated let drawer: Drawer"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultDrawerService", fulfilling: "DrawerService", declarations: ["@Instantiated let shelf: Shelf"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultShelfService", fulfilling: "ShelfService", declarations: ["@Instantiated let drawerBuilder: SendableInstantiator<Drawer>"]),
+			],
+		), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        @Sendable nonisolated func __safeDI_shelfServiceBuilder_Shelf_shelfService() -> any ShelfService {
+		            func __safeDI_shelfService() -> DefaultShelfService {
+		                @Sendable nonisolated func __safeDI_drawerBuilder() -> Drawer {
+		                    _ = Drawer.__safeDI_Drawer_341A67947A9EB162.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    func __safeDI_drawerServiceBuilder_Drawer_drawerService() -> any DrawerService {
+		                        func __safeDI_drawerService() -> DefaultDrawerService {
+		                            func __safeDI_shelf() -> Shelf {
+		                                _ = Shelf.__safeDI_Shelf_1A0F9EE69BD83BA7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                                return Shelf(__safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Shelf())
+		                            }
+		                            let shelf: Shelf = __safeDI_shelf()
+		                            return DefaultDrawerService(shelf: shelf)
+		                        }
+		                        let drawerService: any DrawerService = __safeDI_drawerService()
+		                        return drawerService
+		                    }
+		                    func __safeDI_drawerServiceBuilder_Drawer() -> Drawer.__safeDI_DrawerServiceCarrier<any DrawerService> {
+		                        .init(drawerService: { __safeDI_drawerServiceBuilder_Drawer_drawerService() })
+		                    }
+		                    return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer())
+		                }
+		                let drawerBuilder = SendableInstantiator<Drawer>(__safeDI_drawerBuilder)
+		                return DefaultShelfService(drawerBuilder: drawerBuilder)
+		            }
+		            let shelfService: any ShelfService = __safeDI_shelfService()
+		            return shelfService
+		        }
+		        @Sendable nonisolated func __safeDI_shelfServiceBuilder_Shelf() -> Shelf.__safeDI_ShelfServiceCarrier<any ShelfService> {
+		            .init(shelfService: { __safeDI_shelfServiceBuilder_Shelf_shelfService() })
+		        }
+		        @Sendable nonisolated func __safeDI_drawerServiceBuilder_Drawer_drawerService() -> any DrawerService {
+		            @Sendable nonisolated func __safeDI_drawerService() -> DefaultDrawerService {
+		                func __safeDI_shelf() -> Shelf {
+		                    _ = Shelf.__safeDI_Shelf_1A0F9EE69BD83BA7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    func __safeDI_shelfServiceBuilder_Shelf_shelfService() -> any ShelfService {
+		                        func __safeDI_shelfService() -> DefaultShelfService {
+		                            @Sendable nonisolated func __safeDI_drawerBuilder() -> Drawer {
+		                                _ = Drawer.__safeDI_Drawer_341A67947A9EB162.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                                return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer())
+		                            }
+		                            let drawerBuilder = SendableInstantiator<Drawer>(__safeDI_drawerBuilder)
+		                            return DefaultShelfService(drawerBuilder: drawerBuilder)
+		                        }
+		                        let shelfService: any ShelfService = __safeDI_shelfService()
+		                        return shelfService
+		                    }
+		                    func __safeDI_shelfServiceBuilder_Shelf() -> Shelf.__safeDI_ShelfServiceCarrier<any ShelfService> {
+		                        .init(shelfService: { __safeDI_shelfServiceBuilder_Shelf_shelfService() })
+		                    }
+		                    return Shelf(__safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Shelf())
+		                }
+		                let shelf: Shelf = __safeDI_shelf()
+		                return DefaultDrawerService(shelf: shelf)
+		            }
+		            let drawerService: any DrawerService = __safeDI_drawerService()
+		            return drawerService
+		        }
+		        @Sendable nonisolated func __safeDI_drawerServiceBuilder_Drawer() -> Drawer.__safeDI_DrawerServiceCarrier<any DrawerService> {
+		            .init(drawerService: { __safeDI_drawerServiceBuilder_Drawer_drawerService() })
+		        }
+		        func __safeDI_shelf() -> Shelf {
+		            _ = Shelf.__safeDI_Shelf_1A0F9EE69BD83BA7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Shelf(__safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Shelf())
+		        }
+		        let shelf: Shelf = __safeDI_shelf()
+		        func __safeDI_drawer() -> Drawer {
+		            _ = Drawer.__safeDI_Drawer_341A67947A9EB162.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer())
+		        }
+		        let drawer: Drawer = __safeDI_drawer()
+		        self.init(shelf: shelf, drawer: drawer)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsPlainFunctionsInsideSendableBuilder_whenLoopOfThreeSeamsPassesOneAndRootEntersItTwice() async throws {
+		// Three seams loop on each other through types of `App` that hold their calls, one in a `@Sendable` builder, and `Root`
+		// enters the loop at two of them.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol ShelfService {}",
+				"public protocol DrawerService {}",
+				"public protocol PanelService {}",
+				seamFixtureType(named: "Shelf", isSeam: true, declarations: ["@Instantiated let shelfService: any ShelfService"]),
+				seamFixtureType(named: "Drawer", isSeam: true, declarations: ["@Instantiated let drawerService: any DrawerService"]),
+				seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let panelService: any PanelService"]),
+			],
+			app: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultShelfService", fulfilling: "ShelfService", declarations: ["@Instantiated let drawer: Drawer"]),
+				seamFixtureType(named: "DrawerContent", declarations: ["@Instantiated let panel: Panel"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultDrawerService", fulfilling: "DrawerService", declarations: ["@Instantiated let content: DrawerContent"]),
+				seamFixtureType(named: "PanelContent", declarations: ["@Instantiated let shelfBuilder: SendableInstantiator<Shelf>"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultPanelService", fulfilling: "PanelService", declarations: ["@Instantiated let content: PanelContent"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let panel: Panel", "@Instantiated let drawer: Drawer"]),
+			],
+		), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        @Sendable nonisolated func __safeDI_drawerServiceBuilder_Drawer_drawerService() -> any DrawerService {
+		            func __safeDI_drawerService() -> DefaultDrawerService {
+		                func __safeDI_content() -> DrawerContent {
+		                    func __safeDI_panel() -> Panel {
+		                        _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		                    }
+		                    let panel: Panel = __safeDI_panel()
+		                    return DrawerContent(panel: panel)
+		                }
+		                let content: DrawerContent = __safeDI_content()
+		                return DefaultDrawerService(content: content)
+		            }
+		            let drawerService: any DrawerService = __safeDI_drawerService()
+		            func __safeDI_panelServiceBuilder_Panel_panelService() -> any PanelService {
+		                func __safeDI_panelService() -> DefaultPanelService {
+		                    func __safeDI_content() -> PanelContent {
+		                        @Sendable nonisolated func __safeDI_shelfBuilder() -> Shelf {
+		                            _ = Shelf.__safeDI_Shelf_1A0F9EE69BD83BA7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                            func __safeDI_shelfServiceBuilder_Shelf_shelfService() -> any ShelfService {
+		                                func __safeDI_shelfService() -> DefaultShelfService {
+		                                    func __safeDI_drawer() -> Drawer {
+		                                        _ = Drawer.__safeDI_Drawer_341A67947A9EB162.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                                        return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer())
+		                                    }
+		                                    let drawer: Drawer = __safeDI_drawer()
+		                                    return DefaultShelfService(drawer: drawer)
+		                                }
+		                                let shelfService: any ShelfService = __safeDI_shelfService()
+		                                return shelfService
+		                            }
+		                            func __safeDI_shelfServiceBuilder_Shelf() -> Shelf.__safeDI_ShelfServiceCarrier<any ShelfService> {
+		                                .init(shelfService: { __safeDI_shelfServiceBuilder_Shelf_shelfService() })
+		                            }
+		                            return Shelf(__safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Shelf())
+		                        }
+		                        let shelfBuilder = SendableInstantiator<Shelf>(__safeDI_shelfBuilder)
+		                        return PanelContent(shelfBuilder: shelfBuilder)
+		                    }
+		                    let content: PanelContent = __safeDI_content()
+		                    return DefaultPanelService(content: content)
+		                }
+		                let panelService: any PanelService = __safeDI_panelService()
+		                return panelService
+		            }
+		            func __safeDI_panelServiceBuilder_Panel() -> Panel.__safeDI_PanelServiceCarrier<any PanelService> {
+		                .init(panelService: { __safeDI_panelServiceBuilder_Panel_panelService() })
+		            }
+		            return drawerService
+		        }
+		        @Sendable nonisolated func __safeDI_drawerServiceBuilder_Drawer() -> Drawer.__safeDI_DrawerServiceCarrier<any DrawerService> {
+		            .init(drawerService: { __safeDI_drawerServiceBuilder_Drawer_drawerService() })
+		        }
+		        func __safeDI_panel() -> Panel {
+		            _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            @Sendable nonisolated func __safeDI_panelServiceBuilder_Panel_panelService() -> any PanelService {
+		                func __safeDI_panelService() -> DefaultPanelService {
+		                    func __safeDI_content() -> PanelContent {
+		                        @Sendable nonisolated func __safeDI_shelfBuilder() -> Shelf {
+		                            _ = Shelf.__safeDI_Shelf_1A0F9EE69BD83BA7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                            func __safeDI_shelfServiceBuilder_Shelf_shelfService() -> any ShelfService {
+		                                func __safeDI_shelfService() -> DefaultShelfService {
+		                                    func __safeDI_drawer() -> Drawer {
+		                                        _ = Drawer.__safeDI_Drawer_341A67947A9EB162.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                                        func __safeDI_drawerServiceBuilder_Drawer_drawerService() -> any DrawerService {
+		                                            func __safeDI_drawerService() -> DefaultDrawerService {
+		                                                func __safeDI_content() -> DrawerContent {
+		                                                    func __safeDI_panel() -> Panel {
+		                                                        _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                                                        return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		                                                    }
+		                                                    let panel: Panel = __safeDI_panel()
+		                                                    return DrawerContent(panel: panel)
+		                                                }
+		                                                let content: DrawerContent = __safeDI_content()
+		                                                return DefaultDrawerService(content: content)
+		                                            }
+		                                            let drawerService: any DrawerService = __safeDI_drawerService()
+		                                            return drawerService
+		                                        }
+		                                        func __safeDI_drawerServiceBuilder_Drawer() -> Drawer.__safeDI_DrawerServiceCarrier<any DrawerService> {
+		                                            .init(drawerService: { __safeDI_drawerServiceBuilder_Drawer_drawerService() })
+		                                        }
+		                                        return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer())
+		                                    }
+		                                    let drawer: Drawer = __safeDI_drawer()
+		                                    return DefaultShelfService(drawer: drawer)
+		                                }
+		                                let shelfService: any ShelfService = __safeDI_shelfService()
+		                                return shelfService
+		                            }
+		                            func __safeDI_shelfServiceBuilder_Shelf() -> Shelf.__safeDI_ShelfServiceCarrier<any ShelfService> {
+		                                .init(shelfService: { __safeDI_shelfServiceBuilder_Shelf_shelfService() })
+		                            }
+		                            return Shelf(__safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Shelf())
+		                        }
+		                        let shelfBuilder = SendableInstantiator<Shelf>(__safeDI_shelfBuilder)
+		                        return PanelContent(shelfBuilder: shelfBuilder)
+		                    }
+		                    let content: PanelContent = __safeDI_content()
+		                    return DefaultPanelService(content: content)
+		                }
+		                let panelService: any PanelService = __safeDI_panelService()
+		                return panelService
+		            }
+		            @Sendable nonisolated func __safeDI_panelServiceBuilder_Panel() -> Panel.__safeDI_PanelServiceCarrier<any PanelService> {
+		                .init(panelService: { __safeDI_panelServiceBuilder_Panel_panelService() })
+		            }
+		            return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		        }
+		        let panel: Panel = __safeDI_panel()
+		        func __safeDI_drawer() -> Drawer {
+		            _ = Drawer.__safeDI_Drawer_341A67947A9EB162.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer())
+		        }
+		        let drawer: Drawer = __safeDI_drawer()
+		        self.init(panel: panel, drawer: drawer)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsPlainFunctionsInsideSendableBuilder_whenLoopOfThreeSeamsPassesOneAndRootEntersItTwiceInReverseOrder() async throws {
+		// Three seams loop on each other through types of `App` that hold their calls, one in a `@Sendable` builder, and `Root`
+		// enters the loop at two of them. Every declaration is in reverse.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let panelService: any PanelService"]),
+				seamFixtureType(named: "Drawer", isSeam: true, declarations: ["@Instantiated let drawerService: any DrawerService"]),
+				seamFixtureType(named: "Shelf", isSeam: true, declarations: ["@Instantiated let shelfService: any ShelfService"]),
+				"public protocol PanelService {}",
+				"public protocol DrawerService {}",
+				"public protocol ShelfService {}",
+			],
+			app: [
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let drawer: Drawer", "@Instantiated let panel: Panel"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultPanelService", fulfilling: "PanelService", declarations: ["@Instantiated let content: PanelContent"]),
+				seamFixtureType(named: "PanelContent", declarations: ["@Instantiated let shelfBuilder: SendableInstantiator<Shelf>"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultDrawerService", fulfilling: "DrawerService", declarations: ["@Instantiated let content: DrawerContent"]),
+				seamFixtureType(named: "DrawerContent", declarations: ["@Instantiated let panel: Panel"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultShelfService", fulfilling: "ShelfService", declarations: ["@Instantiated let drawer: Drawer"]),
+			],
+		), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        @Sendable nonisolated func __safeDI_drawerServiceBuilder_Drawer_drawerService() -> any DrawerService {
+		            func __safeDI_drawerService() -> DefaultDrawerService {
+		                func __safeDI_content() -> DrawerContent {
+		                    func __safeDI_panel() -> Panel {
+		                        _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		                    }
+		                    let panel: Panel = __safeDI_panel()
+		                    return DrawerContent(panel: panel)
+		                }
+		                let content: DrawerContent = __safeDI_content()
+		                return DefaultDrawerService(content: content)
+		            }
+		            let drawerService: any DrawerService = __safeDI_drawerService()
+		            func __safeDI_panelServiceBuilder_Panel_panelService() -> any PanelService {
+		                func __safeDI_panelService() -> DefaultPanelService {
+		                    func __safeDI_content() -> PanelContent {
+		                        @Sendable nonisolated func __safeDI_shelfBuilder() -> Shelf {
+		                            _ = Shelf.__safeDI_Shelf_1A0F9EE69BD83BA7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                            func __safeDI_shelfServiceBuilder_Shelf_shelfService() -> any ShelfService {
+		                                func __safeDI_shelfService() -> DefaultShelfService {
+		                                    func __safeDI_drawer() -> Drawer {
+		                                        _ = Drawer.__safeDI_Drawer_341A67947A9EB162.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                                        return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer())
+		                                    }
+		                                    let drawer: Drawer = __safeDI_drawer()
+		                                    return DefaultShelfService(drawer: drawer)
+		                                }
+		                                let shelfService: any ShelfService = __safeDI_shelfService()
+		                                return shelfService
+		                            }
+		                            func __safeDI_shelfServiceBuilder_Shelf() -> Shelf.__safeDI_ShelfServiceCarrier<any ShelfService> {
+		                                .init(shelfService: { __safeDI_shelfServiceBuilder_Shelf_shelfService() })
+		                            }
+		                            return Shelf(__safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Shelf())
+		                        }
+		                        let shelfBuilder = SendableInstantiator<Shelf>(__safeDI_shelfBuilder)
+		                        return PanelContent(shelfBuilder: shelfBuilder)
+		                    }
+		                    let content: PanelContent = __safeDI_content()
+		                    return DefaultPanelService(content: content)
+		                }
+		                let panelService: any PanelService = __safeDI_panelService()
+		                return panelService
+		            }
+		            func __safeDI_panelServiceBuilder_Panel() -> Panel.__safeDI_PanelServiceCarrier<any PanelService> {
+		                .init(panelService: { __safeDI_panelServiceBuilder_Panel_panelService() })
+		            }
+		            return drawerService
+		        }
+		        @Sendable nonisolated func __safeDI_drawerServiceBuilder_Drawer() -> Drawer.__safeDI_DrawerServiceCarrier<any DrawerService> {
+		            .init(drawerService: { __safeDI_drawerServiceBuilder_Drawer_drawerService() })
+		        }
+		        func __safeDI_drawer() -> Drawer {
+		            _ = Drawer.__safeDI_Drawer_341A67947A9EB162.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer())
+		        }
+		        let drawer: Drawer = __safeDI_drawer()
+		        func __safeDI_panel() -> Panel {
+		            _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            @Sendable nonisolated func __safeDI_panelServiceBuilder_Panel_panelService() -> any PanelService {
+		                func __safeDI_panelService() -> DefaultPanelService {
+		                    func __safeDI_content() -> PanelContent {
+		                        @Sendable nonisolated func __safeDI_shelfBuilder() -> Shelf {
+		                            _ = Shelf.__safeDI_Shelf_1A0F9EE69BD83BA7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                            func __safeDI_shelfServiceBuilder_Shelf_shelfService() -> any ShelfService {
+		                                func __safeDI_shelfService() -> DefaultShelfService {
+		                                    func __safeDI_drawer() -> Drawer {
+		                                        _ = Drawer.__safeDI_Drawer_341A67947A9EB162.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                                        func __safeDI_drawerServiceBuilder_Drawer_drawerService() -> any DrawerService {
+		                                            func __safeDI_drawerService() -> DefaultDrawerService {
+		                                                func __safeDI_content() -> DrawerContent {
+		                                                    func __safeDI_panel() -> Panel {
+		                                                        _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                                                        return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		                                                    }
+		                                                    let panel: Panel = __safeDI_panel()
+		                                                    return DrawerContent(panel: panel)
+		                                                }
+		                                                let content: DrawerContent = __safeDI_content()
+		                                                return DefaultDrawerService(content: content)
+		                                            }
+		                                            let drawerService: any DrawerService = __safeDI_drawerService()
+		                                            return drawerService
+		                                        }
+		                                        func __safeDI_drawerServiceBuilder_Drawer() -> Drawer.__safeDI_DrawerServiceCarrier<any DrawerService> {
+		                                            .init(drawerService: { __safeDI_drawerServiceBuilder_Drawer_drawerService() })
+		                                        }
+		                                        return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer())
+		                                    }
+		                                    let drawer: Drawer = __safeDI_drawer()
+		                                    return DefaultShelfService(drawer: drawer)
+		                                }
+		                                let shelfService: any ShelfService = __safeDI_shelfService()
+		                                return shelfService
+		                            }
+		                            func __safeDI_shelfServiceBuilder_Shelf() -> Shelf.__safeDI_ShelfServiceCarrier<any ShelfService> {
+		                                .init(shelfService: { __safeDI_shelfServiceBuilder_Shelf_shelfService() })
+		                            }
+		                            return Shelf(__safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Shelf())
+		                        }
+		                        let shelfBuilder = SendableInstantiator<Shelf>(__safeDI_shelfBuilder)
+		                        return PanelContent(shelfBuilder: shelfBuilder)
+		                    }
+		                    let content: PanelContent = __safeDI_content()
+		                    return DefaultPanelService(content: content)
+		                }
+		                let panelService: any PanelService = __safeDI_panelService()
+		                return panelService
+		            }
+		            @Sendable nonisolated func __safeDI_panelServiceBuilder_Panel() -> Panel.__safeDI_PanelServiceCarrier<any PanelService> {
+		                .init(panelService: { __safeDI_panelServiceBuilder_Panel_panelService() })
+		            }
+		            return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		        }
+		        let panel: Panel = __safeDI_panel()
+		        self.init(drawer: drawer, panel: panel)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsPlainFunctionsInsideSendableBuilder_whenItLiesOutsideTheNearestCallsFill() async throws {
+		// `Shelf`’s place holds a `@Sendable` builder of `Panel`, whose place builds `Panel` again: the plain functions of the
+		// second call lie inside a `@Sendable` function outside the fill that holds it.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol ShelfService {}",
+				"public protocol PanelService {}",
+				seamFixtureType(named: "Shelf", isSeam: true, declarations: ["@Instantiated let shelfService: any ShelfService"]),
+				seamFixtureType(named: "Drawer", isSeam: true, declarations: ["@Instantiated let shelf: Shelf"]),
+				seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let panelService: any PanelService"]),
+			],
+			app: [
+				seamFixtureType(named: "ShelfContent", declarations: ["@Instantiated let panelBuilder: SendableInstantiator<Panel>"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultShelfService", fulfilling: "ShelfService", declarations: ["@Instantiated let content: ShelfContent"]),
+				seamFixtureType(named: "PanelContent", declarations: ["@Instantiated let panel: Panel"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultPanelService", fulfilling: "PanelService", declarations: ["@Instantiated let contentBuilder: Instantiator<PanelContent>"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let drawer: Drawer"]),
+			],
+		), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_shelfServiceBuilder_Shelf_shelfService() -> any ShelfService {
+		            func __safeDI_shelfService() -> DefaultShelfService {
+		                func __safeDI_content() -> ShelfContent {
+		                    @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
+		                        _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        func __safeDI_panelServiceBuilder_Panel_panelService() -> any PanelService {
+		                            func __safeDI_panelService() -> DefaultPanelService {
+		                                func __safeDI_contentBuilder() -> PanelContent {
+		                                    func __safeDI_panel() -> Panel {
+		                                        _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                                        return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		                                    }
+		                                    let panel: Panel = __safeDI_panel()
+		                                    return PanelContent(panel: panel)
+		                                }
+		                                let contentBuilder = Instantiator<PanelContent>(__safeDI_contentBuilder)
+		                                return DefaultPanelService(contentBuilder: contentBuilder)
+		                            }
+		                            let panelService: any PanelService = __safeDI_panelService()
+		                            return panelService
+		                        }
+		                        func __safeDI_panelServiceBuilder_Panel() -> Panel.__safeDI_PanelServiceCarrier<any PanelService> {
+		                            .init(panelService: { __safeDI_panelServiceBuilder_Panel_panelService() })
+		                        }
+		                        return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		                    }
+		                    let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder)
+		                    return ShelfContent(panelBuilder: panelBuilder)
+		                }
+		                let content: ShelfContent = __safeDI_content()
+		                return DefaultShelfService(content: content)
+		            }
+		            let shelfService: any ShelfService = __safeDI_shelfService()
+		            return shelfService
+		        }
+		        func __safeDI_shelfServiceBuilder_Drawer() -> Drawer.__safeDI_ShelfServiceCarrier<any ShelfService> {
+		            .init(shelf: __safeDI_shelfServiceBuilder_Shelf())
+		        }
+		        func __safeDI_shelfServiceBuilder_Shelf() -> Shelf.__safeDI_ShelfServiceCarrier<any ShelfService> {
+		            .init(shelfService: { __safeDI_shelfServiceBuilder_Shelf_shelfService() })
+		        }
+		        func __safeDI_drawer() -> Drawer {
+		            _ = Drawer.__safeDI_Drawer_E17E40D4125EBFA2.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Drawer(__safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Drawer())
+		        }
+		        let drawer: Drawer = __safeDI_drawer()
+		        self.init(drawer: drawer)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsPlainFunctionsInsideSendableBuilder_whenItLiesOutsideTheNearestCallsFillInReverseOrder() async throws {
+		// `Shelf`’s place holds a `@Sendable` builder of `Panel`, whose place builds `Panel` again: the plain functions of the
+		// second call lie inside a `@Sendable` function outside the fill that holds it. Every declaration is in reverse.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let panelService: any PanelService"]),
+				seamFixtureType(named: "Drawer", isSeam: true, declarations: ["@Instantiated let shelf: Shelf"]),
+				seamFixtureType(named: "Shelf", isSeam: true, declarations: ["@Instantiated let shelfService: any ShelfService"]),
+				"public protocol PanelService {}",
+				"public protocol ShelfService {}",
+			],
+			app: [
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let drawer: Drawer"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultPanelService", fulfilling: "PanelService", declarations: ["@Instantiated let contentBuilder: Instantiator<PanelContent>"]),
+				seamFixtureType(named: "PanelContent", declarations: ["@Instantiated let panel: Panel"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultShelfService", fulfilling: "ShelfService", declarations: ["@Instantiated let content: ShelfContent"]),
+				seamFixtureType(named: "ShelfContent", declarations: ["@Instantiated let panelBuilder: SendableInstantiator<Panel>"]),
+			],
+		), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_shelfServiceBuilder_Shelf_shelfService() -> any ShelfService {
+		            func __safeDI_shelfService() -> DefaultShelfService {
+		                func __safeDI_content() -> ShelfContent {
+		                    @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
+		                        _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        func __safeDI_panelServiceBuilder_Panel_panelService() -> any PanelService {
+		                            func __safeDI_panelService() -> DefaultPanelService {
+		                                func __safeDI_contentBuilder() -> PanelContent {
+		                                    func __safeDI_panel() -> Panel {
+		                                        _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                                        return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		                                    }
+		                                    let panel: Panel = __safeDI_panel()
+		                                    return PanelContent(panel: panel)
+		                                }
+		                                let contentBuilder = Instantiator<PanelContent>(__safeDI_contentBuilder)
+		                                return DefaultPanelService(contentBuilder: contentBuilder)
+		                            }
+		                            let panelService: any PanelService = __safeDI_panelService()
+		                            return panelService
+		                        }
+		                        func __safeDI_panelServiceBuilder_Panel() -> Panel.__safeDI_PanelServiceCarrier<any PanelService> {
+		                            .init(panelService: { __safeDI_panelServiceBuilder_Panel_panelService() })
+		                        }
+		                        return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		                    }
+		                    let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder)
+		                    return ShelfContent(panelBuilder: panelBuilder)
+		                }
+		                let content: ShelfContent = __safeDI_content()
+		                return DefaultShelfService(content: content)
+		            }
+		            let shelfService: any ShelfService = __safeDI_shelfService()
+		            return shelfService
+		        }
+		        func __safeDI_shelfServiceBuilder_Drawer() -> Drawer.__safeDI_ShelfServiceCarrier<any ShelfService> {
+		            .init(shelf: __safeDI_shelfServiceBuilder_Shelf())
+		        }
+		        func __safeDI_shelfServiceBuilder_Shelf() -> Shelf.__safeDI_ShelfServiceCarrier<any ShelfService> {
+		            .init(shelfService: { __safeDI_shelfServiceBuilder_Shelf_shelfService() })
+		        }
+		        func __safeDI_drawer() -> Drawer {
+		            _ = Drawer.__safeDI_Drawer_E17E40D4125EBFA2.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Drawer(__safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Drawer())
+		        }
+		        let drawer: Drawer = __safeDI_drawer()
+		        self.init(drawer: drawer)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_marksFunctionsSendable_whenCallInsideFillReadsValueItsPlaceHandsIt() async throws {
+		// `Panel`’s place is handed the `shelfService` beside it, which a call inside the type that fills it reads, and the loop
+		// passes a `@Sendable` builder of `Shelf`.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol ShelfService {}",
+				"public protocol PanelService {}",
+				seamFixtureType(named: "Shelf", isSeam: true, declarations: ["@Instantiated let shelfService: any ShelfService"]),
+				seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let shelfService: any ShelfService", "@Instantiated let panelService: any PanelService"]),
+			],
+			app: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultPanelService", fulfilling: "PanelService", declarations: ["@Instantiated let shelfBuilder: SendableInstantiator<Shelf>"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultShelfService", fulfilling: "ShelfService", declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let shelf: Shelf"]),
+			],
+		), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        @Sendable nonisolated func __safeDI_shelfServiceBuilder_Shelf_shelfService() -> any ShelfService {
+		            func __safeDI_shelfService() -> DefaultShelfService {
+		                func __safeDI_panelBuilder() -> Panel {
+		                    _ = Panel.__safeDI_Panel_057855DC5659A1EE.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    func __safeDI_panelServiceBuilder_Panel_panelService(_ scope_shelfService: any ShelfService) -> any PanelService {
+		                        func __safeDI_panelService() -> DefaultPanelService {
+		                            @Sendable nonisolated func __safeDI_shelfBuilder() -> Shelf {
+		                                _ = Shelf.__safeDI_Shelf_1A0F9EE69BD83BA7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                                return Shelf(__safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Shelf())
+		                            }
+		                            let shelfBuilder = SendableInstantiator<Shelf>(__safeDI_shelfBuilder)
+		                            return DefaultPanelService(shelfBuilder: shelfBuilder)
+		                        }
+		                        let panelService: any PanelService = __safeDI_panelService()
+		                        return panelService
+		                    }
+		                    func __safeDI_shelfServiceBuilder_Panel_shelfService() -> any ShelfService {
+		                        func __safeDI_shelfService() -> DefaultShelfService {
+		                            func __safeDI_panelBuilder() -> Panel {
+		                                _ = Panel.__safeDI_Panel_057855DC5659A1EE.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                                return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel(), __safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Panel())
+		                            }
+		                            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+		                            return DefaultShelfService(panelBuilder: panelBuilder)
+		                        }
+		                        let shelfService: any ShelfService = __safeDI_shelfService()
+		                        return shelfService
+		                    }
+		                    func __safeDI_panelServiceBuilder_Panel() -> Panel.__safeDI_PanelServiceCarrier<any PanelService> {
+		                        .init(panelService: { scope_shelfService in __safeDI_panelServiceBuilder_Panel_panelService(scope_shelfService) })
+		                    }
+		                    func __safeDI_shelfServiceBuilder_Panel() -> Panel.__safeDI_ShelfServiceCarrier<any ShelfService> {
+		                        .init(shelfService: { __safeDI_shelfServiceBuilder_Panel_shelfService() })
+		                    }
+		                    return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel(), __safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Panel())
+		                }
+		                let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+		                return DefaultShelfService(panelBuilder: panelBuilder)
+		            }
+		            let shelfService: any ShelfService = __safeDI_shelfService()
+		            return shelfService
+		        }
+		        @Sendable nonisolated func __safeDI_shelfServiceBuilder_Shelf() -> Shelf.__safeDI_ShelfServiceCarrier<any ShelfService> {
+		            .init(shelfService: { __safeDI_shelfServiceBuilder_Shelf_shelfService() })
+		        }
+		        func __safeDI_shelf() -> Shelf {
+		            _ = Shelf.__safeDI_Shelf_1A0F9EE69BD83BA7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Shelf(__safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Shelf())
+		        }
+		        let shelf: Shelf = __safeDI_shelf()
+		        self.init(shelf: shelf)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_marksFunctionsSendable_whenCallInsideFillReadsValueItsPlaceHandsItInReverseOrder() async throws {
+		// `Panel`’s place is handed the `shelfService` beside it, which a call inside the type that fills it reads, and the loop
+		// passes a `@Sendable` builder of `Shelf`. Every declaration is in reverse.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let panelService: any PanelService", "@Instantiated let shelfService: any ShelfService"]),
+				seamFixtureType(named: "Shelf", isSeam: true, declarations: ["@Instantiated let shelfService: any ShelfService"]),
+				"public protocol PanelService {}",
+				"public protocol ShelfService {}",
+			],
+			app: [
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let shelf: Shelf"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultShelfService", fulfilling: "ShelfService", declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultPanelService", fulfilling: "PanelService", declarations: ["@Instantiated let shelfBuilder: SendableInstantiator<Shelf>"]),
+			],
+		), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        @Sendable nonisolated func __safeDI_shelfServiceBuilder_Shelf_shelfService() -> any ShelfService {
+		            func __safeDI_shelfService() -> DefaultShelfService {
+		                func __safeDI_panelBuilder() -> Panel {
+		                    _ = Panel.__safeDI_Panel_1AF87C8FA14C39D2.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    func __safeDI_panelServiceBuilder_Panel_panelService() -> any PanelService {
+		                        func __safeDI_panelService() -> DefaultPanelService {
+		                            @Sendable nonisolated func __safeDI_shelfBuilder() -> Shelf {
+		                                _ = Shelf.__safeDI_Shelf_1A0F9EE69BD83BA7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                                return Shelf(__safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Shelf())
+		                            }
+		                            let shelfBuilder = SendableInstantiator<Shelf>(__safeDI_shelfBuilder)
+		                            return DefaultPanelService(shelfBuilder: shelfBuilder)
+		                        }
+		                        let panelService: any PanelService = __safeDI_panelService()
+		                        return panelService
+		                    }
+		                    func __safeDI_shelfServiceBuilder_Panel_shelfService(_ scope_panelService: any PanelService) -> any ShelfService {
+		                        func __safeDI_shelfService() -> DefaultShelfService {
+		                            func __safeDI_panelBuilder() -> Panel {
+		                                _ = Panel.__safeDI_Panel_1AF87C8FA14C39D2.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                                return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel(), __safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Panel())
+		                            }
+		                            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+		                            return DefaultShelfService(panelBuilder: panelBuilder)
+		                        }
+		                        let shelfService: any ShelfService = __safeDI_shelfService()
+		                        return shelfService
+		                    }
+		                    func __safeDI_panelServiceBuilder_Panel() -> Panel.__safeDI_PanelServiceCarrier<any PanelService> {
+		                        .init(panelService: { __safeDI_panelServiceBuilder_Panel_panelService() })
+		                    }
+		                    func __safeDI_shelfServiceBuilder_Panel() -> Panel.__safeDI_ShelfServiceCarrier<any ShelfService> {
+		                        .init(shelfService: { scope_panelService in __safeDI_shelfServiceBuilder_Panel_shelfService(scope_panelService) })
+		                    }
+		                    return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel(), __safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Panel())
+		                }
+		                let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+		                return DefaultShelfService(panelBuilder: panelBuilder)
+		            }
+		            let shelfService: any ShelfService = __safeDI_shelfService()
+		            return shelfService
+		        }
+		        @Sendable nonisolated func __safeDI_shelfServiceBuilder_Shelf() -> Shelf.__safeDI_ShelfServiceCarrier<any ShelfService> {
+		            .init(shelfService: { __safeDI_shelfServiceBuilder_Shelf_shelfService() })
+		        }
+		        func __safeDI_shelf() -> Shelf {
+		            _ = Shelf.__safeDI_Shelf_1A0F9EE69BD83BA7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Shelf(__safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Shelf())
+		        }
+		        let shelf: Shelf = __safeDI_shelf()
+		        self.init(shelf: shelf)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_marksFunctionsSendable_whenNestedPlacesAreHandedValuesBesideThem() async throws {
+		// `Drawer`’s and `Shelf`’s places lie beneath types of their own, `DrawerRow`’s beside a second place, and the loop
+		// passes a `@Sendable` builder of `Drawer`.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol ShelfService {}",
+				"public protocol DrawerService {}",
+				seamFixtureType(named: "ShelfRow", declarations: ["@Instantiated let shelfService: any ShelfService"]),
+				seamFixtureType(named: "Shelf", isSeam: true, declarations: ["@Instantiated let row: ShelfRow"]),
+				seamFixtureType(named: "DrawerRow", declarations: ["@Instantiated let shelfService: any ShelfService", "@Instantiated let drawerService: any DrawerService"]),
+				seamFixtureType(named: "Drawer", isSeam: true, declarations: ["@Instantiated let row: DrawerRow"]),
+			],
+			app: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultShelfService", fulfilling: "ShelfService", declarations: ["@Instantiated let drawerBuilder: SendableInstantiator<Drawer>"]),
+				seamFixtureType(named: "DrawerContent", declarations: ["@Instantiated let shelf: Shelf"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultDrawerService", fulfilling: "DrawerService", declarations: ["@Instantiated let content: DrawerContent"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let shelf: Shelf"]),
+			],
+		), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        @Sendable nonisolated func __safeDI_shelfServiceBuilder_Shelf_ShelfRow_Scope_shelfService() -> any ShelfService {
+		            func __safeDI_shelfService() -> DefaultShelfService {
+		                @Sendable nonisolated func __safeDI_drawerBuilder() -> Drawer {
+		                    _ = Drawer.__safeDI_Drawer_58C72A54B5F00DE4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer(), __safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Drawer())
+		                }
+		                let drawerBuilder = SendableInstantiator<Drawer>(__safeDI_drawerBuilder)
+		                return DefaultShelfService(drawerBuilder: drawerBuilder)
+		            }
+		            let shelfService: any ShelfService = __safeDI_shelfService()
+		            return shelfService
+		        }
+		        @Sendable nonisolated func __safeDI_drawerServiceBuilder_Drawer_DrawerRow_Scope_drawerService(_ scope_shelfService: any ShelfService) -> any DrawerService {
+		            func __safeDI_drawerService() -> DefaultDrawerService {
+		                func __safeDI_content() -> DrawerContent {
+		                    func __safeDI_shelf() -> Shelf {
+		                        _ = Shelf.__safeDI_Shelf_238026BDB81D4053.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        return Shelf(__safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Shelf())
+		                    }
+		                    let shelf: Shelf = __safeDI_shelf()
+		                    return DrawerContent(shelf: shelf)
+		                }
+		                let content: DrawerContent = __safeDI_content()
+		                return DefaultDrawerService(content: content)
+		            }
+		            let drawerService: any DrawerService = __safeDI_drawerService()
+		            return drawerService
+		        }
+		        @Sendable nonisolated func __safeDI_shelfServiceBuilder_Drawer_DrawerRow_Scope_shelfService() -> any ShelfService {
+		            func __safeDI_shelfService() -> DefaultShelfService {
+		                @Sendable nonisolated func __safeDI_drawerBuilder() -> Drawer {
+		                    _ = Drawer.__safeDI_Drawer_58C72A54B5F00DE4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer(), __safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Drawer())
+		                }
+		                let drawerBuilder = SendableInstantiator<Drawer>(__safeDI_drawerBuilder)
+		                return DefaultShelfService(drawerBuilder: drawerBuilder)
+		            }
+		            let shelfService: any ShelfService = __safeDI_shelfService()
+		            return shelfService
+		        }
+		        @Sendable nonisolated func __safeDI_drawerServiceBuilder_Drawer() -> Drawer.__safeDI_DrawerServiceCarrier<any DrawerService> {
+		            .init(row: __safeDI_drawerServiceBuilder_Drawer_DrawerRow_Scope())
+		        }
+		        @Sendable nonisolated func __safeDI_drawerServiceBuilder_Drawer_DrawerRow_Scope() -> Drawer.__safeDI_DrawerServiceCarrier_DrawerRow<any DrawerService> {
+		            .init(drawerService: { scope_shelfService in __safeDI_drawerServiceBuilder_Drawer_DrawerRow_Scope_drawerService(scope_shelfService) })
+		        }
+		        @Sendable nonisolated func __safeDI_shelfServiceBuilder_Drawer() -> Drawer.__safeDI_ShelfServiceCarrier<any ShelfService> {
+		            .init(row: __safeDI_shelfServiceBuilder_Drawer_DrawerRow_Scope())
+		        }
+		        @Sendable nonisolated func __safeDI_shelfServiceBuilder_Drawer_DrawerRow_Scope() -> Drawer.__safeDI_ShelfServiceCarrier_DrawerRow<any ShelfService> {
+		            .init(shelfService: { __safeDI_shelfServiceBuilder_Drawer_DrawerRow_Scope_shelfService() })
+		        }
+		        @Sendable nonisolated func __safeDI_shelfServiceBuilder_Shelf() -> Shelf.__safeDI_ShelfServiceCarrier<any ShelfService> {
+		            .init(row: __safeDI_shelfServiceBuilder_Shelf_ShelfRow_Scope())
+		        }
+		        @Sendable nonisolated func __safeDI_shelfServiceBuilder_Shelf_ShelfRow_Scope() -> Shelf.__safeDI_ShelfServiceCarrier_ShelfRow<any ShelfService> {
+		            .init(shelfService: { __safeDI_shelfServiceBuilder_Shelf_ShelfRow_Scope_shelfService() })
+		        }
+		        func __safeDI_shelf() -> Shelf {
+		            _ = Shelf.__safeDI_Shelf_238026BDB81D4053.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Shelf(__safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Shelf())
+		        }
+		        let shelf: Shelf = __safeDI_shelf()
+		        self.init(shelf: shelf)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_marksFunctionsSendable_whenNestedPlacesAreHandedValuesBesideThemInReverseOrder() async throws {
+		// `Drawer`’s and `Shelf`’s places lie beneath types of their own, `DrawerRow`’s beside a second place, and the loop
+		// passes a `@Sendable` builder of `Drawer`. Every declaration is in reverse.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				seamFixtureType(named: "Drawer", isSeam: true, declarations: ["@Instantiated let row: DrawerRow"]),
+				seamFixtureType(named: "DrawerRow", declarations: ["@Instantiated let drawerService: any DrawerService", "@Instantiated let shelfService: any ShelfService"]),
+				seamFixtureType(named: "Shelf", isSeam: true, declarations: ["@Instantiated let row: ShelfRow"]),
+				seamFixtureType(named: "ShelfRow", declarations: ["@Instantiated let shelfService: any ShelfService"]),
+				"public protocol DrawerService {}",
+				"public protocol ShelfService {}",
+			],
+			app: [
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let shelf: Shelf"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultDrawerService", fulfilling: "DrawerService", declarations: ["@Instantiated let content: DrawerContent"]),
+				seamFixtureType(named: "DrawerContent", declarations: ["@Instantiated let shelf: Shelf"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultShelfService", fulfilling: "ShelfService", declarations: ["@Instantiated let drawerBuilder: SendableInstantiator<Drawer>"]),
+			],
+		), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        @Sendable nonisolated func __safeDI_shelfServiceBuilder_Shelf_ShelfRow_Scope_shelfService() -> any ShelfService {
+		            func __safeDI_shelfService() -> DefaultShelfService {
+		                @Sendable nonisolated func __safeDI_drawerBuilder() -> Drawer {
+		                    _ = Drawer.__safeDI_Drawer_118C60ADB56EDE62.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer(), __safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Drawer())
+		                }
+		                let drawerBuilder = SendableInstantiator<Drawer>(__safeDI_drawerBuilder)
+		                return DefaultShelfService(drawerBuilder: drawerBuilder)
+		            }
+		            let shelfService: any ShelfService = __safeDI_shelfService()
+		            return shelfService
+		        }
+		        @Sendable nonisolated func __safeDI_drawerServiceBuilder_Drawer_DrawerRow_Scope_drawerService() -> any DrawerService {
+		            func __safeDI_drawerService() -> DefaultDrawerService {
+		                func __safeDI_content() -> DrawerContent {
+		                    func __safeDI_shelf() -> Shelf {
+		                        _ = Shelf.__safeDI_Shelf_238026BDB81D4053.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        return Shelf(__safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Shelf())
+		                    }
+		                    let shelf: Shelf = __safeDI_shelf()
+		                    return DrawerContent(shelf: shelf)
+		                }
+		                let content: DrawerContent = __safeDI_content()
+		                return DefaultDrawerService(content: content)
+		            }
+		            let drawerService: any DrawerService = __safeDI_drawerService()
+		            return drawerService
+		        }
+		        @Sendable nonisolated func __safeDI_shelfServiceBuilder_Drawer_DrawerRow_Scope_shelfService(_ scope_drawerService: any DrawerService) -> any ShelfService {
+		            func __safeDI_shelfService() -> DefaultShelfService {
+		                @Sendable nonisolated func __safeDI_drawerBuilder() -> Drawer {
+		                    _ = Drawer.__safeDI_Drawer_118C60ADB56EDE62.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer(), __safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Drawer())
+		                }
+		                let drawerBuilder = SendableInstantiator<Drawer>(__safeDI_drawerBuilder)
+		                return DefaultShelfService(drawerBuilder: drawerBuilder)
+		            }
+		            let shelfService: any ShelfService = __safeDI_shelfService()
+		            return shelfService
+		        }
+		        @Sendable nonisolated func __safeDI_drawerServiceBuilder_Drawer() -> Drawer.__safeDI_DrawerServiceCarrier<any DrawerService> {
+		            .init(row: __safeDI_drawerServiceBuilder_Drawer_DrawerRow_Scope())
+		        }
+		        @Sendable nonisolated func __safeDI_drawerServiceBuilder_Drawer_DrawerRow_Scope() -> Drawer.__safeDI_DrawerServiceCarrier_DrawerRow<any DrawerService> {
+		            .init(drawerService: { __safeDI_drawerServiceBuilder_Drawer_DrawerRow_Scope_drawerService() })
+		        }
+		        @Sendable nonisolated func __safeDI_shelfServiceBuilder_Drawer() -> Drawer.__safeDI_ShelfServiceCarrier<any ShelfService> {
+		            .init(row: __safeDI_shelfServiceBuilder_Drawer_DrawerRow_Scope())
+		        }
+		        @Sendable nonisolated func __safeDI_shelfServiceBuilder_Drawer_DrawerRow_Scope() -> Drawer.__safeDI_ShelfServiceCarrier_DrawerRow<any ShelfService> {
+		            .init(shelfService: { scope_drawerService in __safeDI_shelfServiceBuilder_Drawer_DrawerRow_Scope_shelfService(scope_drawerService) })
+		        }
+		        @Sendable nonisolated func __safeDI_shelfServiceBuilder_Shelf() -> Shelf.__safeDI_ShelfServiceCarrier<any ShelfService> {
+		            .init(row: __safeDI_shelfServiceBuilder_Shelf_ShelfRow_Scope())
+		        }
+		        @Sendable nonisolated func __safeDI_shelfServiceBuilder_Shelf_ShelfRow_Scope() -> Shelf.__safeDI_ShelfServiceCarrier_ShelfRow<any ShelfService> {
+		            .init(shelfService: { __safeDI_shelfServiceBuilder_Shelf_ShelfRow_Scope_shelfService() })
+		        }
+		        func __safeDI_shelf() -> Shelf {
+		            _ = Shelf.__safeDI_Shelf_238026BDB81D4053.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Shelf(__safeDI_shelfServiceBuilder: __safeDI_shelfServiceBuilder_Shelf())
+		        }
+		        let shelf: Shelf = __safeDI_shelf()
+		        self.init(shelf: shelf)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesCall_whenRouteThroughSendableBuilderPassesNoCallThatDeclaresFunctionItNames() async {
+		// `Drawer`’s fill builds `Drawer` again, whose call names that fill, and `Root`’s `@Sendable` builder of `Shelf` reaches
+		// the same call through a fill of its own, past no function of `Drawer`’s call.
+		let messages = await errorMessages(of: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol ShelfService {}",
+				seamFixtureType(named: "ShelfRow", declarations: ["@Instantiated let shelfService: any ShelfService"]),
+				seamFixtureType(named: "Shelf", isSeam: true, declarations: ["@Instantiated let row: ShelfRow"]),
+				seamFixtureType(named: "Drawer", isSeam: true, declarations: ["@Instantiated let shelfService: any ShelfService"]),
+			],
+			app: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultShelfService", fulfilling: "ShelfService", declarations: ["@Instantiated let drawerBuilder: Instantiator<Drawer>"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let drawer: Drawer", "@Instantiated let shelfBuilder: SendableInstantiator<Shelf>"]),
+			],
+		))
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: seam-world root tree (kind fillHoldsCall). Please file an issue with this graph."])
+	}
+
+	@Test(arguments: LoopShape.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	fileprivate mutating func generate_findsRoutesOfFilledCallsInWorkThatGrowsNoFasterThanTheGraph_whenItsDepthRootsOrCallsDouble(shape: LoopShape) async throws {
+		// Seams `Shelf0`, `Shelf1` and on each hold a place that a type of `App` fills, which builds the next seam and builders
+		// that re-enter seams above it. Were the functions above each call searched for or copied at each, the work would grow
+		// with the square of the depth, fourfold where that doubles.
+		var work = [Int]()
+		for size in [8, 16, 32] {
+			let workLog = GenerationWorkLog(of: [.findingRoutesOfFilledCalls])
+			_ = try await GenerationWork.$observer.withValue(workLog.observer) {
+				try await executeSafeDIToolMultiModuleTest(
+					modules: shape.modules(size: size),
+					integration: .moduleInfo,
+					compileVerification: size == 8 ? .recordingIssues : .skipped,
+					filesToDelete: &filesToDelete,
+				)
+			}
+			work.append(workLog.recorded.map(\.elementCount).reduce(0, +))
+		}
+		#expect(work == shape.expectedWork)
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// The messages of the errors `generate` reports for `App`, without the files and lines they name.
+	private mutating func errorMessages(of modules: [ModuleFixture]) async -> [String] {
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+			return []
+		} catch {
+			return "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+	}
+}
+
+/// What doubles in the graphs of loops whose work is counted, and which seams above it each call re-enters.
+private enum LoopShape: CaseIterable {
+	/// The depth, and every type re-enters the topmost seam.
+	case depthReenteringTopmostSeam
+	/// The depth, and every type re-enters the seam it fills.
+	case depthReenteringOwnSeam
+	/// The depth, and the last type re-enters every seam.
+	case depthReenteringEverySeamFromLast
+	/// The roots, each above eight seams.
+	case roots
+	/// The builders each type re-enters the seam it fills with, beneath eight seams.
+	case builders
+
+	/// The units of work at sizes 8, 16 and 32.
+	var expectedWork: [Int] {
+		switch self {
+		case .depthReenteringTopmostSeam: [125, 301, 725]
+		case .depthReenteringOwnSeam: [88, 176, 352]
+		case .depthReenteringEverySeamFromLast: [88, 176, 352]
+		case .roots: [768, 1_536, 3_072]
+		case .builders: [320, 576, 1_088]
+		}
+	}
+
+	func modules(size: Int) -> [ModuleFixture] {
+		let (depth, rootCount, builderCount) = switch self {
+		case .depthReenteringTopmostSeam, .depthReenteringOwnSeam, .depthReenteringEverySeamFromLast: (size, 1, 1)
+		case .roots: (8, size, 1)
+		case .builders: (8, 1, size)
+		}
+		var feature = [String]()
+		var app = (0..<rootCount).map { seamFixtureType(named: "Root\($0)", isRoot: true, declarations: ["@Instantiated let shelf0: Shelf0"]) }
+		for index in 0..<depth {
+			feature.append("public protocol Shelf\(index)Service {}")
+			feature.append(seamFixtureType(named: "Shelf\(index)", isSeam: true, declarations: ["@Instantiated let shelf\(index)Service: any Shelf\(index)Service"]))
+			let reentered = switch self {
+			case .depthReenteringTopmostSeam: [0]
+			case .depthReenteringOwnSeam, .roots, .builders: [index]
+			case .depthReenteringEverySeamFromLast: index + 1 < depth ? [] : Array(0..<depth)
+			}
+			let next = index + 1 < depth ? ["@Instantiated let shelf\(index + 1): Shelf\(index + 1)"] : []
+			let builders = reentered.flatMap { seam in
+				(0..<builderCount).map { "@Instantiated let shelf\(seam)Builder\($0): Instantiator<Shelf\(seam)>" }
+			}
+			app.append(SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultShelf\(index)Service", fulfilling: "Shelf\(index)Service", declarations: next + builders))
+		}
+		return SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app)
+	}
+}
