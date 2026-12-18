@@ -40,21 +40,19 @@ struct FillReferences: Sendable {
 	/// outermost call, rather than once from each call down to its end.
 	/// - Parameters:
 	///   - call: The call whose fills and dispatchers these are.
-	///   - fills: The call's fills that emit code, each with its node and the labels of its case's payload.
+	///   - fills: The call's fills that emit code, each with its node.
 	///   - dispatchers: The call's dispatchers.
 	///   - enclosingKeys: The keys of the fills and dispatchers the calls enclosing `call` declare (`EnclosingFilledCalls`),
 	///     which a call inside its fills that re-enters one of those calls names rather than walks again.
 	///   - memo: What earlier walks found for the calls inside their fills, to which this walk adds its own.
-	/// - Throws: Why node records leave a call inside a fill to the tree: it reads a value of the fill's case
-	///   (`NodeRecordRefusal.fillCallReadsCasePayload`).
 	static func of(
 		call: DeclarationID,
-		fills: [(key: String, node: DeclarationID, payloadLabels: Set<String>)],
+		fills: [(key: String, node: DeclarationID)],
 		dispatchers: [ScopeGenerator.FillDispatcher],
 		enclosingKeys: Set<String> = [],
 		in world: some NodeRecordSources & NodeRecordWholeWorldFacts,
 		memo: inout FillReferencesMemo,
-	) throws(NodeRecordRefusal) -> FillReferences {
+	) -> FillReferences {
 		let ownKeys = fills.map(\.key) + dispatchers.map(\.key)
 		let memoKey = FillReferencesMemo.Key(call: call, ownKeys: Set(ownKeys))
 		if let found = memo.referencesByCall[memoKey] {
@@ -68,7 +66,7 @@ struct FillReferences: Sendable {
 			let ownKeySet = Set(ownKeys)
 			var references = FillReferences()
 			for fill in fills {
-				let calls = try referencesOfCalls(inTreeOf: fill.node, payloadLabels: fill.payloadLabels, frames: &frames, in: world, memo: &memo)
+				let calls = referencesOfCalls(inTreeOf: fill.node, frames: &frames, in: world, memo: &memo)
 				references.referencedFromSendableFunctions.formUnion(calls.referencedFromSendableFunctions.intersection(ownKeySet))
 				references.namedKeys.formUnion(calls.named.intersection(ownKeySet))
 				let referencedOwnKeys = calls.referenced.intersection(ownKeySet)
@@ -122,18 +120,17 @@ struct FillReferences: Sendable {
 		}
 	}
 
-	/// What the calls in the tree of the fill whose node is `fillNode`, whose case's payload holds `payloadLabels`, refer to
+	/// What the calls in the tree of the fill whose node is `fillNode` refer to
 	/// of the fills and dispatchers of `enclosing`: each call's, and, from a `@Sendable` function between the fill and the
 	/// call, or the call's own, all the call refers to.
 	/// - Parameter frames: The fills and dispatchers the calls enclosing the fill declare (`Frames`).
 	/// - Returns: Also the depth of the shallowest enclosing call any call in the tree read a key of (`Int.max` for none).
 	private static func referencesOfCalls(
 		inTreeOf fillNode: DeclarationID,
-		payloadLabels: Set<String>,
 		frames: inout Frames,
 		in world: some NodeRecordSources & NodeRecordWholeWorldFacts,
 		memo: inout FillReferencesMemo,
-	) throws(NodeRecordRefusal) -> (referenced: Set<String>, referencedFromSendableFunctions: Set<String>, named: Set<String>, shallowestRead: Int) {
+	) -> (referenced: Set<String>, referencedFromSendableFunctions: Set<String>, named: Set<String>, shallowestRead: Int) {
 		var referenced = Set<String>()
 		var referencedFromSendableFunctions = Set<String>()
 		var named = Set<String>()
@@ -149,7 +146,7 @@ struct FillReferences: Sendable {
 			visits += 1
 			let scope = world.scope(of: node)
 			if isFirstVisit, scope.seamCall != nil || scope.publicMockCall != nil {
-				let call = try referencesOfCall(node, insideFillWithPayloadLabels: payloadLabels, frames: &frames, in: world, memo: &memo)
+				let call = referencesOfCall(node, frames: &frames, in: world, memo: &memo)
 				shallowestRead = min(shallowestRead, call.shallowestRead)
 				referenced.formUnion(call.referenced)
 				referencedFromSendableFunctions.formUnion(insideSendableFunction ? call.referenced : call.referencedFromSendableFunctions)
@@ -163,30 +160,24 @@ struct FillReferences: Sendable {
 		return (referenced, referencedFromSendableFunctions, named, shallowestRead)
 	}
 
-	/// What `call`, a call inside a fill whose case's payload holds `payloadLabels` of the calls whose fills and dispatchers
+	/// What `call`, a call inside a fill of the calls whose fills and dispatchers
 	/// are `frames`, refers to of them. What its own fills refer to of its own fills and dispatchers is kept in `memo` for
 	/// its own records, where nothing beneath it read a key of a call above it: its records' walk starts from its own
 	/// fills and dispatchers alone, and so reads the same answers only then.
 	private static func referencesOfCall(
 		_ call: DeclarationID,
-		insideFillWithPayloadLabels payloadLabels: Set<String>,
 		frames: inout Frames,
 		in world: some NodeRecordSources & NodeRecordWholeWorldFacts,
 		memo: inout FillReferencesMemo,
-	) throws(NodeRecordRefusal) -> (referenced: Set<String>, referencedFromSendableFunctions: Set<String>, named: Set<String>, shallowestRead: Int) {
+	) -> (referenced: Set<String>, referencedFromSendableFunctions: Set<String>, named: Set<String>, shallowestRead: Int) {
 		let scope = world.scope(of: call)
 		let isPublicMockCall = scope.publicMockCall != nil
-		// A seam's call decides whether a dispatcher returns its builder struct from the levels of the tree that makes it. A
-		// value of the fill's case a seam's call reads, which the fill then takes by itself, its facts do not hold yet; a public
-		// mock's call's reads they hold (`FillFacts.labelsReadByPublicMockCalls(beneath:in:)`).
-		let readsPayloadValue = world.reads(of: call).contains { payloadLabels.contains(world.text(ofLabel: world.read($0).label)) }
-		guard !readsPayloadValue || isPublicMockCall else { throw .fillCallReadsCasePayload }
 		var referenced = Set<String>()
 		var referencedFromSendableFunctions = Set<String>()
 		var named = Set<String>()
 		var shallowestRead = Int.max
 		var ownFills = [String]()
-		var ownFillNodes = [(key: String, node: DeclarationID, payloadLabels: Set<String>)]()
+		var ownFillNodes = [(key: String, node: DeclarationID)]()
 		var ownSendableKeys = Set<String>()
 		var filledSites = Set<SeamSignature.Hole.Site>()
 		// The fill nodes the call passes, one per fill argument, in their order: `TypeFactsGraph`'s graph adds a scope's fill
@@ -208,7 +199,7 @@ struct FillReferences: Sendable {
 				referenced.insert(key)
 			} else {
 				ownFills.append(key)
-				ownFillNodes.append((key, fillNode, Set(hole.enumPlace?.values.map(\.property.label) ?? [])))
+				ownFillNodes.append((key, fillNode))
 				if hole.isSendable {
 					ownSendableKeys.insert(key)
 				}
@@ -273,7 +264,7 @@ struct FillReferences: Sendable {
 		let addedKeys = frames.add(ownKeys)
 		defer { frames.remove(addedKeys) }
 		for ownFill in ownFillNodes {
-			let nested = try referencesOfCalls(inTreeOf: ownFill.node, payloadLabels: ownFill.payloadLabels, frames: &frames, in: world, memo: &memo)
+			let nested = referencesOfCalls(inTreeOf: ownFill.node, frames: &frames, in: world, memo: &memo)
 			shallowestRead = min(shallowestRead, nested.shallowestRead)
 			let referencedOwnKeys = nested.referenced.intersection(ownKeys)
 			referenced.formUnion(nested.referenced.subtracting(ownKeys))
@@ -328,6 +319,8 @@ struct FillReferencesMemo: Sendable {
 	/// found once, where a filled call first asks or before the tasks that make filled calls' records in parallel start
 	/// (`FilledCallRecords.reenteringCalls(in:memo:)`).
 	var reenteringCalls: Set<DeclarationID>?
+	/// The routes of the world's filled calls, found as `reenteringCalls` are (`FilledCallRecords.routes(of:callerSources:memo:)`).
+	var routes: FilledCallRoutes?
 
 	/// Keeps `references`, a call's own answer, the first a walk found for its key.
 	fileprivate mutating func keep(_ references: FillReferences, of key: Key) {
@@ -340,5 +333,6 @@ struct FillReferencesMemo: Sendable {
 	mutating func add(_ other: FillReferencesMemo) {
 		referencesByCall.merge(other.referencesByCall, uniquingKeysWith: { kept, _ in kept })
 		reenteringCalls = reenteringCalls ?? other.reenteringCalls
+		routes = routes ?? other.routes
 	}
 }

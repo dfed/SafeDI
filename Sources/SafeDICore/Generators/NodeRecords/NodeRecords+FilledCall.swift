@@ -133,6 +133,17 @@ struct FilledCallRecords: Sendable {
 		}
 	}
 
+	/// The routes of `world`'s filled calls (`FilledCallRoutes`), made once for the world.
+	static func routes(of world: TypeFactsGraph, callerSources: FillCallerSources, memo: inout FillReferencesMemo) -> FilledCallRoutes {
+		if let routes = memo.routes {
+			return routes
+		} else {
+			let routes = FilledCallRoutes(world: world, callerSources: callerSources)
+			memo.routes = routes
+			return routes
+		}
+	}
+
 	/// Whether the tree beneath `fillNode`, a fill's node, holds a seam call that re-enters an enclosing call's levels
 	/// (`FillInnerScopes.reentersEnclosingCall(_:in:)`), which may name the functions the enclosing calls declare. Read only
 	/// for a fill the root would declare at its top beneath a call that declares a function in place.
@@ -327,27 +338,18 @@ struct FilledCallRecords: Sendable {
 		// attributes read it: which fills a case holds in place is decided as before. A call inside a fill checks what it names
 		// against the attributes this decides (`EnclosingFilledCalls.sendableKeys`), so where this finds less than it names,
 		// that call keeps the tree. Only a call whose fills build a place can be re-entered with the structs of its levels, or
-		// hold a call that re-enters an enclosing call by a fill it passes. Which of the call's functions a call inside names
-		// does not follow which values of a fill's case it reads, so no fill's payload labels are handed, and with no calling
-		// tree's levels read, nothing is refused.
+		// hold a call that re-enters an enclosing call by a fill it passes.
 		let referencesFromSendableFunctions: FillReferences
 		let worldHoldsReenteringCall = !reenteringCalls.isEmpty
 		if allFacts.contains(where: { callerSources.holdsPlace(beneath: $0.declaration) || worldHoldsReenteringCall && Self.holdsReenteringCall(beneath: $0.declaration, in: world) }) {
-			let references: FillReferences
-			do {
-				references = try FillReferences.of(
-					call: call,
-					fills: allFacts.map { (key: $0.key, node: $0.declaration, payloadLabels: []) },
-					dispatchers: levels.dispatchers.map(\.dispatcher),
-					enclosingKeys: Set(enclosing.functionNameByKey.keys),
-					in: world,
-					memo: &fillReferences,
-				)
-			} catch where seamTree == nil {
-				// A root's world lays the call out as before, without these references, where a call inside reads what they
-				// cannot follow: a call inside that names a function then keeps the tree (`.fillHoldsCall` below).
-				references = FillReferences()
-			}
+			let references = FillReferences.of(
+				call: call,
+				fills: allFacts.map { (key: $0.key, node: $0.declaration) },
+				dispatchers: levels.dispatchers.map(\.dispatcher),
+				enclosingKeys: Set(enclosing.functionNameByKey.keys),
+				in: world,
+				memo: &fillReferences,
+			)
 			referencesFromSendableFunctions = FillReferences(referencesByFillKey: references.referencesByFillKey, referencedFromSendableFunctions: references.referencedFromSendableFunctions)
 		} else {
 			referencesFromSendableFunctions = FillReferences()
@@ -356,7 +358,7 @@ struct FilledCallRecords: Sendable {
 		// A fill whose tree closes a cycle on a place of a fill enclosing the call is declared where its call is, in reach of
 		// that place's function (`fillsClosingOnPlacesOfEnclosingFills(of:variant:pathToCall:in:)`), whatever else is kept.
 		let fillsClosingOnPlacesOfEnclosingFills = enclosing.functionNameByKey.isEmpty ? [] : Self.fillsClosingOnPlacesOfEnclosingFills(of: call, variant: variant, pathToCall: Self.pathOfFirstWalk(to: variant, in: world), in: world)
-		func madeDecisions(keepingInPlace keptInPlace: Set<DeclarationID>) -> FillEmissionDecisions {
+		func madeDecisions(keepingInPlace keptInPlace: Set<DeclarationID>, withDispatchersLeadingTo enclosingKeysOfDispatchersKeptInPlace: Set<String> = []) -> FillEmissionDecisions {
 			FillEmissionDecisions.of(
 				fills: allFacts.map { facts in
 					var fill = FillEmissionDecisions.Fill(
@@ -380,7 +382,7 @@ struct FilledCallRecords: Sendable {
 				callerArguments: callerArguments,
 				callerMemoArguments: callerMemoArguments,
 				references: referencesFromSendableFunctions,
-				enclosingKeysDeclaredInPlace: enclosing.keysDeclaredInPlace,
+				enclosingKeysDeclaredInPlace: enclosing.keysDeclaredInPlace.union(enclosingKeysOfDispatchersKeptInPlace),
 				labelsHiddenByReenteringCalls: labelsHiddenByReenteringCalls,
 			)
 		}
@@ -392,20 +394,24 @@ struct FilledCallRecords: Sendable {
 		let ownKeys = Set(allFacts.map(\.key) + levels.dispatchers.map(\.key))
 		let declaresInPlace = !enclosing.keysDeclaredInPlace.isEmpty || !ownKeys.subtracting(decisions.rootFunctionFillKeys).subtracting(decisions.rootFunctionDispatcherKeys).isEmpty
 		let hoistedFillsHoldingReenteringCalls = declaresInPlace ? Set(allFacts.filter { (decisions.rootFunctionFillKeys.contains($0.key) || decisions.inlinedFillKeys.contains($0.key)) && Self.holdsReenteringCall(beneath: $0.declaration, in: world) }.map(\.declaration)) : []
-		// A fill the root would declare once that a dispatcher of the call leads to, and that is not `@Sendable`, is kept in
-		// place by the root with each function that calls it, where a `@Sendable` function calls one (`RootFunctionHoisting`):
-		// for a call inside a fill, that place is after the body of the fill holding the call, outside a `@Sendable` function
-		// between the two, which would then capture it. So where the call is spelled inside such a function, the fill is
-		// declared where the call is spelled, inside that function, with each dispatcher leading to it, as 2.4.5 declares
-		// them. The keys are those the call's dispatchers reach; the call's route is read only where one is such a fill.
-		let plainFillKeysOfDispatchers = FillEmissionDecisions.keysReached(from: levels.dispatchers)
-			.intersection(decisions.rootFunctionFillKeys)
-			.subtracting(decisions.sendableKeys)
-		let fillsKeptAtSpellingInsideSendableFunction = !plainFillKeysOfDispatchers.isEmpty && Self.isSpelledInSendableFunctionBeneathEnclosingFill(call, in: world)
-			? Set(allFacts.filter { plainFillKeysOfDispatchers.contains($0.key) }.map(\.declaration))
-			: []
-		if !hoistedFillsHoldingReenteringCalls.isEmpty || !fillsKeptAtSpellingInsideSendableFunction.isEmpty {
-			decisions = madeDecisions(keepingInPlace: hoistedFillsHoldingReenteringCalls.union(fillsKeptAtSpellingInsideSendableFunction))
+		// A plain fill the root would declare once that a dispatcher of the call leads to, and a plain dispatcher that leads to
+		// a function of an enclosing call, is kept in place by the root with each function that calls it, where a `@Sendable`
+		// function calls one (`RootFunctionHoisting`): for a call inside a fill, that place is after the body of a fill around
+		// the call, the nearest or one further out, outside a `@Sendable` function between the two, which would then capture
+		// it. So where some route spells the call inside such a function, each is declared where the call is spelled, as 2.4.6
+		// declares them.
+		var fillsKeptAtSpelling = Set<DeclarationID>()
+		var enclosingKeysOfDispatchersKeptAtSpelling = Set<String>()
+		if !levels.dispatchers.isEmpty, Self.routes(of: world, callerSources: callerSources, memo: &fillReferences).isPastSendableFunctionInFill(variant) {
+			let keysOfPlainFills = FillEmissionDecisions.keysReached(from: levels.dispatchers)
+				.intersection(decisions.rootFunctionFillKeys)
+				.subtracting(decisions.sendableKeys)
+			fillsKeptAtSpelling = Set(allFacts.filter { keysOfPlainFills.contains($0.key) }.map(\.declaration))
+			enclosingKeysOfDispatchersKeptAtSpelling = FillEmissionDecisions.keysReached(from: levels.dispatchers.filter { !decisions.sendableKeys.contains($0.key) })
+				.subtracting(ownKeys)
+		}
+		if !hoistedFillsHoldingReenteringCalls.isEmpty || !fillsKeptAtSpelling.isEmpty || !enclosingKeysOfDispatchersKeptAtSpelling.isEmpty {
+			decisions = madeDecisions(keepingInPlace: hoistedFillsHoldingReenteringCalls.union(fillsKeptAtSpelling), withDispatchersLeadingTo: enclosingKeysOfDispatchersKeptAtSpelling)
 		}
 		// Where neither does, the root may still keep the call's dispatchers where the call is, where another call of the seam
 		// declares functions of the same names apart, which only the root sees: such a fill's shared body names them, so it
@@ -515,7 +521,6 @@ struct FilledCallRecords: Sendable {
 			}
 		}
 		let keysNamedOfEnclosing = reentersEnclosingCall ? Set(enclosing.functionNameByKey.keys) : Set(keysNamed).filter(enclosing.declares)
-		let callIsSendable = world.isBuiltInsideSendableFunction(call) || dispatchers.contains(where: \.isSendable) || fills.contains(where: \.signature.isSendable)
 		let passesUpAPlace = world.scope(of: call).holeArguments.contains { argument in
 			switch argument {
 			case .passUp:
@@ -529,35 +534,16 @@ struct FilledCallRecords: Sendable {
 		for case let .fill(hole, _, _) in world.scope(of: call).holeArguments where enclosing.declares(ScopeGenerator.fillKey(of: hole)) {
 			namedEnclosingKeys.insert(ScopeGenerator.fillKey(of: hole))
 		}
-		// Where the call is spelled outside every `@Sendable` function, only its own `@Sendable` functions capture what they
-		// name: the enclosing keys its `@Sendable` dispatchers and fills reach along the dispatchers' cases, and each fill it
-		// passes a `@Sendable` builder by name. A plain function of its names a plain enclosing function (graph fuzzer seed 794).
-		let isSpelledInsideSendableFunction = world.isBuiltInsideSendableFunction(call) || isBeneathFunctionACycleMakesSendable(call, in: world)
-		var keysReachedFromSendableFunctions = Set(dispatchers.filter(\.isSendable).map(\.key) + fills.filter(\.signature.isSendable).map(\.facts.key))
-		if !isSpelledInsideSendableFunction {
-			let targetKeysByKey = Dictionary(levels.dispatchers.map { ($0.key, $0.dispatcher.cases.compactMap(\.target?.key)) }, uniquingKeysWith: { first, _ in first })
-			var pendingKeys = Array(keysReachedFromSendableFunctions)
-			while let key = pendingKeys.popLast() {
-				for target in targetKeysByKey[key] ?? [] where keysReachedFromSendableFunctions.insert(target).inserted {
-					pendingKeys.append(target)
-				}
-			}
-			for case let .fill(hole, _, _) in world.scope(of: call).holeArguments where hole.isSendable {
-				keysReachedFromSendableFunctions.insert(ScopeGenerator.fillKey(of: hole))
-			}
+		// A plain function an enclosing call declares is in reach of every route to this call that passes that call. A route that
+		// passes none still reaches it where the root declares it at its top, unless a `@Sendable` function on the route calls
+		// it: the root then keeps it beside the function that calls it (`RootFunctionHoisting`), in the enclosing call's body.
+		// A dispatcher is declared with the fills it leads to, so its call is told by those.
+		for declaringCall in Set(namedEnclosingKeys.compactMap { enclosing.declaringCallOfPlainFunctionByKey[$0] }) {
+			let routes = Self.routes(of: world, callerSources: callerSources, memo: &fillReferences)
+			let keysDeclared = routes.fillKeysDeclaredByCall[declaringCall] ?? []
+			let keysNamed = keysDeclared.intersection(namedEnclosingKeys)
+			guard routes.passCallDeclaring(keysNamed.isEmpty ? keysDeclared : keysNamed, beforeSendableFunctionReaches: variant) else { throw .fillHoldsCall }
 		}
-		let keysNamedFromSendableFunctions = isSpelledInsideSendableFunction ? namedEnclosingKeys : namedEnclosingKeys.intersection(keysReachedFromSendableFunctions)
-		// A plain function an enclosing call declares is named from the `@Sendable` function the call is spelled in where that
-		// function encloses the enclosing calls too: where the enclosing call declares it in its body, or where the outermost
-		// enclosing call is itself built inside a `@Sendable` function, whose body holds every function the calls declare. No
-		// `@Sendable` function lies between them, so none captures it, as 2.4.6 names it there. The routes are read only where
-		// the call names a plain enclosing function.
-		guard keysNamedFromSendableFunctions.isSubset(of: enclosing.sendableKeys) || !callIsSendable && !isSpelledInsideSendableFunction
-			|| isSpelledInsideSendableFunction
-			&& (keysNamedFromSendableFunctions.subtracting(enclosing.sendableKeys).isSubset(of: enclosing.keysDeclaredInPlace) || EnclosingFilledCalls.calls(enclosing: call, in: world).first.map(world.isBuiltInsideSendableFunction) == true)
-			&& !Self.holdsSendableFunctionBetweenEnclosingCalls(and: call, in: world, sendableKeys: enclosing.sendableKeys)
-			|| isSpelledInsideSendableFunction && !Self.holdsSendableFunctionBelowEnclosingCallOnSomeRoute(to: call, in: world, sendableKeys: enclosing.sendableKeys)
-		else { throw .fillHoldsCall }
 		let dispatcherByKey = Dictionary(dispatchers.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var closureArguments = [ClosureArgumentEntry]()
 		var builtClosures = [BuiltClosure]()
@@ -624,123 +610,6 @@ struct FilledCallRecords: Sendable {
 			}
 		}
 		return records
-	}
-
-	/// Whether `call` is spelled inside a `@Sendable` function of a node between the nearest seam call whose fill holds it, along
-	/// its first route, and itself: the call itself, built in a `Sendable` wrapper's function, or a node beneath the fill's node
-	/// built in one. The fill's own function, `@Sendable` or not, holds what the root keeps after the fill's body. Reads the
-	/// route once, so it grows with the route's length.
-	private static func isSpelledInSendableFunctionBeneathEnclosingFill(_ call: DeclarationID, in world: TypeFactsGraph) -> Bool {
-		let route = world.firstRoute(to: call)
-		guard let enclosingCall = route.indices.dropLast().last(where: { NodeRecords.callsSeam(route[$0], in: world) && world.construction(of: route[$0 + 1]) == .fill }) else { return false }
-		return route[(enclosingCall + 2)...].contains { NodeRecords.isBuiltInSendableFunction($0, in: world) }
-	}
-
-	/// Whether a `@Sendable` function may lie between the outermost seam call whose fills enclose `call`, along its first
-	/// route, and `call` itself: a node of the route built in one, a node on a cycle, which a closing call may make
-	/// `@Sendable`, a fill of the route among `sendableKeys`, which its call makes `@Sendable`, or a node that another route
-	/// reaches, whose functions that route may make `@Sendable`. A parent inside the route is a call re-entering it.
-	private static func holdsSendableFunctionBetweenEnclosingCalls(and call: DeclarationID, in world: TypeFactsGraph, sendableKeys: Set<String>) -> Bool {
-		let route = world.firstRoute(to: call)
-		guard let outermost = route.indices.dropLast().first(where: { NodeRecords.callsSeam(route[$0], in: world) && world.construction(of: route[$0 + 1]) == .fill }) else { return true }
-		let segment = Set(route[outermost...])
-		for (caller, child) in zip(route[outermost...], route[outermost...].dropFirst()) {
-			// A node reached from outside the route, or from its caller through two fills, is reached on another route too, which
-			// this walk does not read (graph fuzzer seed 4686: one fill node beneath a plain place and a `@Sendable` one).
-			let parents = world.parents(of: child)
-			guard parents.allSatisfy({ segment.contains($0.parent) }), parents.count(where: { $0.parent == caller }) == 1, !world.isOnCycle(child), !NodeRecords.isBuiltInSendableFunction(child, in: world) else { return true }
-			guard world.construction(of: child) == .fill else { continue }
-			let holeArguments = world.scope(of: caller).holeArguments
-			let edges = world.edges(from: caller)
-			for index in world.fillIndices(ofEdgesIn: edges.indices) where edges[Int(world.fill(index).edge)] == child {
-				// The world makes a fill of each `.fill` among the call's `holeArguments`, recording its index there as
-				// `holeIndex` (`TypeFactsGraph`), so the subscript cannot trap.
-				guard case let .fill(hole, _, _) = holeArguments[Int(world.fill(index).holeIndex)], !hole.isSendable, !sendableKeys.contains(ScopeGenerator.fillKey(of: hole)) else { return true }
-			}
-		}
-		return false
-	}
-
-	/// Whether a `@Sendable` function may lie, on some route to `call`, between `call` and the seam call whose fill holds it
-	/// there. Each route is climbed from `call` to its one enclosing call: a node on a cycle, a node built in a `@Sendable`
-	/// function of its own, a fill of the call that is `@Sendable` or among `sendableKeys`, a route that meets no such call or
-	/// a fill above it, and an enclosing call that fills other places than the one its first route meets (whose functions
-	/// `call` names) each may. Where none does on any route, `call` is spelled on each route in the function its enclosing
-	/// call is spelled in, so it names that call's plain functions as the call itself does, `@Sendable` or not: a seam built
-	/// plainly and again in a `Sendable` wrapper's function, whose fill builds the seam again (graph fuzzer seed 9617026).
-	/// Each node above `call` and beneath its enclosing calls is visited once.
-	private static func holdsSendableFunctionBelowEnclosingCallOnSomeRoute(to call: DeclarationID, in world: TypeFactsGraph, sendableKeys: Set<String>) -> Bool {
-		func filledKeys(of enclosingCall: DeclarationID) -> Set<String> {
-			var keys = Set<String>()
-			for case let .fill(hole, _, _) in world.scope(of: enclosingCall).holeArguments {
-				keys.insert(ScopeGenerator.fillKey(of: hole))
-			}
-			return keys
-		}
-		func isBeneathFill(_ enclosingCall: DeclarationID) -> Bool {
-			var pending = [enclosingCall]
-			var visited: Set = [enclosingCall]
-			while let declaration = pending.popLast() {
-				guard world.construction(of: declaration) != .fill else { return true }
-				for parent in world.parents(of: declaration) where visited.insert(parent.parent).inserted {
-					pending.append(parent.parent)
-				}
-			}
-			return false
-		}
-		guard let firstEnclosingCall = EnclosingFilledCalls.calls(enclosing: call, in: world).last else { return true }
-		let namedKeys = filledKeys(of: firstEnclosingCall)
-		var pending = [call]
-		var visited: Set = [call]
-		while let declaration = pending.popLast() {
-			let parents = world.parents(of: declaration)
-			guard !parents.isEmpty, !world.isOnCycle(declaration), !NodeRecords.isBuiltInSendableFunction(declaration, in: world) else { return true }
-			// A parent already visited is beneath the declaration, a call inside a fill that re-enters it by name.
-			for parent in parents.map(\.parent) where !visited.contains(parent) {
-				guard world.construction(of: declaration) == .fill, NodeRecords.callsSeam(parent, in: world) else {
-					visited.insert(parent)
-					pending.append(parent)
-					continue
-				}
-				guard filledKeys(of: parent) == namedKeys, !isBeneathFill(parent) else { return true }
-				let holeArguments = world.scope(of: parent).holeArguments
-				let edges = world.edges(from: parent)
-				for index in world.fillIndices(ofEdgesIn: edges.indices) where edges[Int(world.fill(index).edge)] == declaration {
-					// The world makes a fill of each `.fill` among the call's `holeArguments`, recording its index there as
-					// `holeIndex` (`TypeFactsGraph`), so the subscript cannot trap.
-					guard case let .fill(hole, _, _) = holeArguments[Int(world.fill(index).holeIndex)], !hole.isSendable, !sendableKeys.contains(ScopeGenerator.fillKey(of: hole)) else { return true }
-				}
-			}
-		}
-		return false
-	}
-
-	/// Whether `call` is built beneath a builder function a cycle makes `@Sendable`: a member of a cycle that a member of a
-	/// `Sendable` wrapper's kind closes, whose function the tree declares `@Sendable` for that member to capture. Such a call
-	/// names only functions its enclosing calls made `@Sendable`, as a call built inside a `@Sendable` wrapper's function
-	/// does. Read only where the call names a plain function of an enclosing call, so each declaration above it, and each
-	/// member of a cycle above it, is read once for such a call.
-	private static func isBeneathFunctionACycleMakesSendable(_ call: DeclarationID, in world: TypeFactsGraph) -> Bool {
-		var pending = [call]
-		var visited: Set = [call]
-		var cycleMembers = [DeclarationID]()
-		while let declaration = pending.popLast() {
-			if world.isOnCycle(declaration) {
-				cycleMembers.append(declaration)
-			}
-			for parent in world.parents(of: declaration) where visited.insert(parent.parent).inserted {
-				pending.append(parent.parent)
-			}
-		}
-		// The members of the cycles above the call, and each member they reach along members.
-		var reached = Set(cycleMembers)
-		while let member = cycleMembers.popLast() {
-			guard !NodeRecords.isBuiltInSendableFunction(member, in: world) else { return true }
-			for target in world.edges(from: member) where world.isOnCycle(target) && reached.insert(target).inserted {
-				cycleMembers.append(target)
-			}
-		}
-		return false
 	}
 
 	/// The labels `facts`' fill reads from above it that nothing it is handed answers: no field it binds, no parameter it
@@ -882,6 +751,11 @@ struct EnclosingFilledCalls: Sendable {
 
 	/// The function of each fill and dispatcher an enclosing call declares, by key, the nearest call's where two declare one.
 	private(set) var functionNameByKey = [String: String]()
+	/// The nearest enclosing call that declares each fill and dispatcher whose function is not `@Sendable`
+	/// (`FillEmissionDecisions.sendableKeys`), which a call inside a `@Sendable` function may not name, by key, as the variant
+	/// the route reaches it as: which call it is, since two calls can declare functions of one name. Empty beneath calls of
+	/// public mocks.
+	private(set) var declaringCallOfPlainFunctionByKey = [String: VariantID]()
 	/// The function of each fill an enclosing call declares that takes no parameter and that no dispatcher's case holds in
 	/// place, and the type it returns, by the fill's node, the nearest call's where two declare one
 	/// (`FilledCallRecords.fillFunctionsTakingNoParameterByNode`).
@@ -891,9 +765,6 @@ struct EnclosingFilledCalls: Sendable {
 	/// The keys of the fills and dispatchers the nearest enclosing call that declares each declares in its body, rather than
 	/// as a root function the root declares at its top (`FillEmissionDecisions.rootFunctionFillKeys`, `rootFunctionDispatcherKeys`).
 	private(set) var keysDeclaredInPlace = Set<String>()
-	/// The keys of the fills and dispatchers the nearest enclosing call that declares each makes `@Sendable`
-	/// (`FillEmissionDecisions.sendableKeys`): a call inside a `@Sendable` function names only these of them.
-	private(set) var sendableKeys = Set<String>()
 
 	/// The names of the enclosing calls' functions, which no function of the call takes, in name order.
 	var names: [String] {
@@ -908,22 +779,19 @@ struct EnclosingFilledCalls: Sendable {
 	/// These, beneath a call that declares the fills of `fillNameByKey` and `dispatchers`, which hide an outer call's of
 	/// the same key, as the tree's `enclosingFillsOfThisCall` does.
 	/// - Parameters:
+	///   - call: The call, as the variant the route reaches it as; `nil` for a call of a public mock.
 	///   - rootFunctionKeys: The keys of the fills and dispatchers the call declares as root functions.
 	///   - sendableKeys: The keys of the fills and dispatchers the call makes `@Sendable`.
 	///   - fillFunctionsTakingNoParameterByNode: The functions of the call's fills that take no parameter, by the fill's node.
-	func enclosing(fillNameByKey: [String: String], dispatchers: [ScopeGenerator.FillDispatcher], rootFunctionKeys: Set<String>, sendableKeys: Set<String> = [], fillFunctionsTakingNoParameterByNode: [DeclarationID: (name: String, returnType: TypeDescription)] = [:]) -> EnclosingFilledCalls {
+	func enclosing(declaredBy call: VariantID? = nil, fillNameByKey: [String: String], dispatchers: [ScopeGenerator.FillDispatcher], rootFunctionKeys: Set<String>, sendableKeys: Set<String> = [], fillFunctionsTakingNoParameterByNode: [DeclarationID: (name: String, returnType: TypeDescription)] = [:]) -> EnclosingFilledCalls {
 		var enclosing = self
 		enclosing.fillFunctionsTakingNoParameterByNode.merge(fillFunctionsTakingNoParameterByNode, uniquingKeysWith: { _, nearest in nearest })
 		for key in Array(fillNameByKey.keys) + dispatchers.map(\.key) {
+			enclosing.declaringCallOfPlainFunctionByKey[key] = sendableKeys.contains(key) ? nil : call
 			if rootFunctionKeys.contains(key) {
 				enclosing.keysDeclaredInPlace.remove(key)
 			} else {
 				enclosing.keysDeclaredInPlace.insert(key)
-			}
-			if sendableKeys.contains(key) {
-				enclosing.sendableKeys.insert(key)
-			} else {
-				enclosing.sendableKeys.remove(key)
 			}
 		}
 		enclosing.functionNameByKey.merge(fillNameByKey, uniquingKeysWith: { _, nearest in nearest })
@@ -1000,6 +868,7 @@ struct FilledCallRecordsMemo {
 				records(of: world.declaration(of: enclosingCall), variant: enclosingCall, in: world).flatMap { enclosingRecords in
 					self.enclosing(of: enclosingCall, in: world).map { aroundEnclosingCall in
 						aroundEnclosingCall.enclosing(
+							declaredBy: enclosingCall,
 							fillNameByKey: enclosingRecords.fillNameByKey,
 							dispatchers: enclosingRecords.dispatchers.map(\.dispatcher),
 							rootFunctionKeys: enclosingRecords.decisions.rootFunctionFillKeys.union(enclosingRecords.decisions.rootFunctionDispatcherKeys),
@@ -1122,6 +991,7 @@ struct FilledCallRecordsMemo {
 		// The calls that re-enter an enclosing call are found here, once for every task: a task that found them itself would
 		// walk every call's ancestors again, at the same time as every other task, over the objects they all share.
 		let reenteringCalls = FilledCallRecords.reenteringCalls(in: world, memo: &memo.fillReferences)
+		let routes = FilledCallRecords.routes(of: world, callerSources: callerSources, memo: &memo.fillReferences)
 		// safedi-source-rule: allow outsideRead — the processor count decides only how many calls' records are made at once; each is read by its route, in no completion order.
 		let width = NodeRecordsObservation.observer == nil ? NodeRecordsObservation.filledCallRecordsWidth ?? ProcessInfo.processInfo.activeProcessorCount : 1
 		// Calls are made in runs of neighbors, about four runs per processor, so a world of many small calls starts few
@@ -1137,6 +1007,7 @@ struct FilledCallRecordsMemo {
 			// What the walks of the run's calls find for the calls inside their fills, whose records the walk makes after.
 			var taskFillReferences = FillReferencesMemo()
 			taskFillReferences.reenteringCalls = reenteringCalls
+			taskFillReferences.routes = routes
 			var recordsOfRun = [Result<FilledCallRecords, NodeRecordRefusal>]()
 			for deferredCall in run {
 				let records = world.filledCallRecords(of: deferredCall.call, variant: deferredCall.variant, seamTree: seamTree, enclosing: EnclosingFilledCalls(), callerSources: &taskCallerSources, seamCallRoutes: &taskSeamCallRoutes, findingRoutes: &taskFindingRoutes, fillReferences: &taskFillReferences)

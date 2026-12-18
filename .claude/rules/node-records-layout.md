@@ -38,6 +38,17 @@ In a production or seam world, a receive only if available is a read of its chan
 
 A mock’s world still reads such a receive by label, with form `-1`: a deliberate gap, stated at `Read.form` and in `TypeFactsGraph.binding(at:of:)`.
 
+## A dependency loop through another module’s seam
+
+An app’s type that fills a seam’s place can build that seam again, so a call inside a fill names functions that a call around it declares. The world has several routes to such a call, and `FilledCallRoutes`, made once per world, answers for all of them together; a question asked of one route alone, or of a function’s name instead of the call that declares it, is wrong for some loop.
+
+- A `@Sendable` function captures no plain local function. Where a `@Sendable` function names a function of a filled call, that function is marked `@Sendable` or declared inside it.
+- A call names a plain function of a call around it where every route that passes a `@Sendable` function passes a call that declares that function’s fill (`passCallDeclaring(_:beforeSendableFunctionReaches:)`). Where one passes none, the root is refused (`fillHoldsCall`).
+- A call’s own plain functions are declared where the call is spelled wherever some route passes a `@Sendable` function inside a fill around it (`isPastSendableFunctionInFill(_:)`), since the root would keep them outside that function.
+- The sets of fills declared above a call are trees over the fills’ numbers whose halves every set shares, and the answer for each pair of halves is kept. Copying or climbing the sets for each call grows with the square of the depth, or of a seam’s places.
+- The routes are made only where a call lies inside a fill of another and some function is `@Sendable`, and a variant is looked at again only where what its routes pass has changed.
+- A call of another module’s public mock is not answered for all routes: its loops past a `@Sendable` function stay refused (`PublicMockEnclosingCalls`).
+
 ## A seam’s own root
 
 Every run asks the records of a seam’s own root (`ownSeamRootLayout`), and a root they do not lay out is refused with the reason they give (`SeamOwnRootTreeReason`). A layout the seam’s last signature pass made is used where it made one. A seam’s signature is read from the facts of its world; a seam whose signature they do not read reports an erased instantiator’s mismatch at one of its places or holes, or else the refusal.

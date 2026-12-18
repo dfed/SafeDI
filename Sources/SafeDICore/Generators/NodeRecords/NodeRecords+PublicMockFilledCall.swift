@@ -182,6 +182,11 @@ struct PublicMockCallerFillRecords: Sendable {
 /// What the calls whose fills enclose a call of another module's public mock declare: the fills and dispatchers, by key,
 /// and each level function a case of the call re-enters, by its dispatcher's key
 /// (`ScopeGeneratorUnderConstruction.enclosingLevelCalls`).
+///
+/// Read of the call's first route alone, where a seam's call is answered for all of its routes (`FilledCallRoutes`): a loop
+/// through another module's public mock that some other route enters past a `@Sendable` function stays refused. A public
+/// mock's functions take what they read of the caller's scope as parameters, so which function a call may name follows
+/// other rules than a seam's, which `FilledCallRoutes` does not hold.
 struct PublicMockEnclosingCalls: Sendable {
 	let filledCalls: EnclosingFilledCalls
 	/// The values each enclosing level function takes of the caller's scope, by its dispatcher's key, where it takes any
@@ -363,9 +368,9 @@ struct PublicMockCallFillRecords: Sendable {
 		let levels = unnamedLevels.named(by: names, enclosing: enclosing.filledCalls) ?? FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, enclosing: enclosing.filledCalls, names: names)
 		// A call inside a fill refers to the call's fills and level functions by name, which makes them `@Sendable` or keeps
 		// them out of their cases.
-		let references = try FillReferences.of(
+		let references = FillReferences.of(
 			call: call,
-			fills: allFacts.map { (key: $0.key, node: $0.declaration, payloadLabels: Set($0.hole.enumPlace?.values.map(\.property.label) ?? [])) },
+			fills: allFacts.map { (key: $0.key, node: $0.declaration) },
 			dispatchers: levels.dispatchers.map(\.dispatcher),
 			in: world,
 			memo: &fillReferences,
