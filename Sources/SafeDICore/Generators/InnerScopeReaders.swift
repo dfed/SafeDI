@@ -25,98 +25,92 @@
 /// inner enum's levels, and a fill the caller generates for the place reads a value those levels hold, as inline the
 /// place's tree reads the nearest declaration on the path through the inner tree.
 struct InnerScopeReaders: Sendable {
-	init(enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]) {
-		self.enumsByKey = enumsByKey
-	}
-
-	/// The labels of `fields`, a place's, that a level of an inner seam's enum the place's route carries holds on some route
-	/// of that enum and on none of its others, where no level of the place's own seam on the route holds them either: on
-	/// such a route inline reads the declaration enclosing the call, so a fill reads it from the caller's scope there.
-	///
-	/// The labels the inner levels hold on some route are found first, and the labels the place's own levels hold only where
-	/// there are some: a route that carries no inner enum, as most do, then reads none of its levels' fields.
-	func labelsSomeInnerRouteLacks(of place: SeamSignature.Hole) -> Set<String> {
-		guard let enumPlace = place.enumPlace else { return [] }
-		var heldByInnerLevels = Set<String>()
-		var heldOnEveryInnerRoute = Set<String>()
-		for step in enumPlace.route {
-			if let innerKey = step.innerScope?.innerKey {
-				heldByInnerLevels.formUnion(labelsHeld(from: innerKey))
-				heldOnEveryInnerRoute.formUnion(labelsEveryRouteHolds(from: innerKey))
+	/// Finds once, for the seam or public mock whose enums `enumsByKey` holds, what the levels of its inner seams hold of the
+	/// labels `places`, its own, read: every place then looks its route's inner enums up. The work grows with the inner
+	/// enums' cases and fields, and with the pairs of such an enum and such a label, never with the places times either.
+	init(enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum], places: [SeamSignature.Hole]) {
+		var keysToVisit = [SeamSignature.ScopeEnum.Key]()
+		var labelsPlacesRead = Set<String>()
+		for place in places {
+			let innerKeys = place.enumPlace?.route.compactMap { $0.innerScope?.innerKey } ?? []
+			guard !innerKeys.isEmpty else { continue }
+			keysToVisit += innerKeys
+			labelsPlacesRead.formUnion(Self.labels(of: place.fields))
+		}
+		// Each inner enum's cases once: the labels a case's own payload holds, and the enums it holds or carries.
+		var cases = [(key: SeamSignature.ScopeEnum.Key, labels: Set<String>, leadsTo: [SeamSignature.ScopeEnum.Key])]()
+		var visitedKeys = Set<SeamSignature.ScopeEnum.Key>()
+		var casesLeadingTo = [SeamSignature.ScopeEnum.Key: [Int]]()
+		while let key = keysToVisit.popLast() {
+			guard visitedKeys.insert(key).inserted, let scopeEnum = enumsByKey[key] else { continue }
+			for enumCase in scopeEnum.cases {
+				let leadsTo = [SeamSignature.ScopeEnum.carriedInnerKey(of: enumCase), SeamSignature.ScopeEnum.heldKey(of: enumCase)].compactMap(\.self)
+				GenerationWork.record(1 + (enumCase.values?.fields.count ?? 0), by: .readingInnerRoutes)
+				for innerKey in leadsTo {
+					casesLeadingTo[innerKey, default: []].append(cases.count)
+				}
+				cases.append((key, Self.labels(of: enumCase.values?.fields ?? []).intersection(labelsPlacesRead), leadsTo))
+				keysToVisit += leadsTo
 			}
 		}
-		let heldOnSomeInnerRoute = heldByInnerLevels.subtracting(heldOnEveryInnerRoute)
-		guard !heldOnSomeInnerRoute.isEmpty else { return [] }
-		var heldByOwnLevels = Set(enumPlace.values.filter { !$0.isDeferredParameter }.map(\.property.label))
-		for step in enumPlace.route {
-			heldByOwnLevels.formUnion((step.values?.fields ?? []).filter { !$0.isDeferredParameter }.map(\.property.label))
+		// Hands each pair of an enum and a label up to the enums whose cases lead there, each once: the enums can recurse.
+		func handUp(_ pairs: [LabelOfEnum], where isHandedUp: (_ enumCase: Int, _ label: String, _ found: Set<LabelOfEnum>) -> Bool) -> Set<LabelOfEnum> {
+			var found = Set<LabelOfEnum>()
+			var pending = pairs
+			while let pair = pending.popLast() {
+				guard found.insert(pair).inserted else { continue }
+				let callers = casesLeadingTo[pair.key, default: []]
+				GenerationWork.record(1 + callers.count, by: .readingInnerRoutes)
+				for enumCase in callers where isHandedUp(enumCase, pair.label, found) {
+					pending.append(LabelOfEnum(key: cases[enumCase].key, label: pair.label))
+				}
+			}
+			return found
 		}
-		let placeLabels = Set(place.fields.filter { !$0.isDeferredParameter }.map(\.property.label))
-		return heldOnSomeInnerRoute.subtracting(heldByOwnLevels).intersection(placeLabels)
+		labelsSomeRouteHolds = handUp(cases.flatMap { enumCase in enumCase.labels.map { LabelOfEnum(key: enumCase.key, label: $0) } }) { _, _, _ in true }
+		// A route ends at a case that leads to no enum, so one that does not hold a label there lacks it, and a case that leads
+		// on lacks it where neither its payload nor an enum it leads to holds it on every route.
+		let labelsHeld = cases.reduce(into: Set<String>()) { $0.formUnion($1.labels) }
+		labelsSomeRouteLacks = handUp(cases.flatMap { enumCase in
+			enumCase.leadsTo.contains { enumsByKey[$0] != nil } ? [] : labelsHeld.subtracting(enumCase.labels).map { LabelOfEnum(key: enumCase.key, label: $0) }
+		}) { enumCase, label, found in
+			!cases[enumCase].labels.contains(label) && cases[enumCase].leadsTo.allSatisfy { enumsByKey[$0] == nil || found.contains(LabelOfEnum(key: $0, label: label)) }
+		}
 	}
 
-	/// The labels a reader finds a value of on every route of the enum of `key`.
-	func labelsEveryRouteHolds(from key: SeamSignature.ScopeEnum.Key) -> Set<String> {
-		labelsHeld(from: key).filter { totalEnums(of: $0, from: key).contains(key) }
+	/// The labels of the fields of `place`, one of the places the readers were made for, that a level of an inner seam's enum
+	/// the place's route carries holds on some route of that enum and on none of its others, where no level of the place's
+	/// own seam on the route holds them either: on such a route inline reads the declaration enclosing the call, so a fill
+	/// reads it from the caller's scope there.
+	func labelsSomeInnerRouteLacks(of place: SeamSignature.Hole) -> Set<String> {
+		guard !labelsSomeRouteLacks.isEmpty, let enumPlace = place.enumPlace else { return [] }
+		let innerKeys = enumPlace.route.compactMap { $0.innerScope?.innerKey }
+		GenerationWork.record(innerKeys.count * place.fields.count, by: .readingInnerRoutes)
+		let labels = Self.labels(of: place.fields).filter { label in
+			let holders = innerKeys.map { LabelOfEnum(key: $0, label: label) }.filter(labelsSomeRouteHolds.contains)
+			return !holders.isEmpty && holders.allSatisfy(labelsSomeRouteLacks.contains)
+		}
+		guard !labels.isEmpty else { return [] }
+		return enumPlace.route.reduce(into: labels.subtracting(Self.labels(of: enumPlace.values))) { labels, step in
+			labels.subtract(Self.labels(of: step.values?.fields ?? []))
+		}
 	}
 
 	// MARK: Private
 
-	private let enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]
-
-	/// The labels a level the enum of `key` leads to holds, every field but one bound from a deferred parameter, whose memo
-	/// inline never reads where the caller's own declaration is in scope.
-	private func labelsHeld(from key: SeamSignature.ScopeEnum.Key) -> Set<String> {
-		Set(fieldsHeld(from: key).map(\.property.label))
+	private struct LabelOfEnum: Hashable {
+		let key: SeamSignature.ScopeEnum.Key
+		let label: String
 	}
 
-	/// The fields of the levels the enum of `key` leads to, the enums its cases hold or carry included, found with an
-	/// explicit stack: the enums can recurse.
-	private func fieldsHeld(from key: SeamSignature.ScopeEnum.Key) -> [SeamSignature.Hole.Field] {
-		var fields = [SeamSignature.Hole.Field]()
-		var visited = Set<SeamSignature.ScopeEnum.Key>()
-		var keysToVisit = [key]
-		while let visitedKey = keysToVisit.popLast() {
-			guard visited.insert(visitedKey).inserted, let scopeEnum = enumsByKey[visitedKey] else { continue }
-			for enumCase in scopeEnum.cases {
-				fields += (enumCase.values?.fields ?? []).filter { !$0.isDeferredParameter }
-				keysToVisit += [SeamSignature.ScopeEnum.carriedInnerKey(of: enumCase), SeamSignature.ScopeEnum.heldKey(of: enumCase)].compactMap(\.self)
-			}
-		}
-		return fields
-	}
+	/// The labels, of those the places read, that a level an inner enum leads to holds, by enum.
+	private let labelsSomeRouteHolds: Set<LabelOfEnum>
+	/// The labels, of those an inner level holds, that no level holds on some route of an inner enum, by enum.
+	private let labelsSomeRouteLacks: Set<LabelOfEnum>
 
-	/// The enums, among those the enum of `key` leads to, on every route of which a level holds `label`: the greatest set in
-	/// which every case of each enum holds the label in its payload or holds or carries an enum of the set, since a value of a
-	/// recursive enum ends at a case that holds none.
-	private func totalEnums(of label: String, from key: SeamSignature.ScopeEnum.Key) -> Set<SeamSignature.ScopeEnum.Key> {
-		var total = Set<SeamSignature.ScopeEnum.Key>()
-		var keysToVisit = [key]
-		while let visitedKey = keysToVisit.popLast() {
-			guard !total.contains(visitedKey), let scopeEnum = enumsByKey[visitedKey] else { continue }
-			total.insert(visitedKey)
-			for enumCase in scopeEnum.cases {
-				keysToVisit += [SeamSignature.ScopeEnum.carriedInnerKey(of: enumCase), SeamSignature.ScopeEnum.heldKey(of: enumCase)].compactMap(\.self)
-			}
-		}
-		var changed = true
-		while changed {
-			changed = false
-			for enumKey in total {
-				let coversEveryCase = enumsByKey[enumKey]?.cases.allSatisfy { enumCase in
-					Self.holds(label, in: enumCase) || [SeamSignature.ScopeEnum.carriedInnerKey(of: enumCase), SeamSignature.ScopeEnum.heldKey(of: enumCase)].contains { $0.map(total.contains) ?? false }
-				} ?? false
-				if !coversEveryCase {
-					total.remove(enumKey)
-					changed = true
-				}
-			}
-		}
-		return total
-	}
-
-	/// Whether `enumCase`'s own payload holds `label`, in a field not bound from a deferred parameter.
-	private static func holds(_ label: String, in enumCase: SeamSignature.ScopeEnum.Case) -> Bool {
-		(enumCase.values?.fields ?? []).contains { !$0.isDeferredParameter && $0.property.label == label }
+	/// The labels of `fields`, but of one bound from a deferred parameter, whose memo inline never reads where the caller's
+	/// own declaration is in scope.
+	private static func labels(of fields: [SeamSignature.Hole.Field]) -> Set<String> {
+		Set(fields.lazy.filter { !$0.isDeferredParameter }.map(\.property.label))
 	}
 }

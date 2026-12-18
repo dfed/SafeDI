@@ -2664,6 +2664,7 @@ struct CalledBuilders: Sendable {
 		self.holeBySite = holeBySite
 		let enumsByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		self.enumsByKey = enumsByKey
+		innerScopeReaders = InnerScopeReaders(enumsByKey: enumsByKey, places: holes)
 		carrierValuesBySeam = SeamCarrierValues.bySeam(of: scopeEnums)
 		let reach = SiteReach(holes: holes, scopeEnums: scopeEnums, holeBySite: holeBySite)
 		self.reach = reach
@@ -2694,6 +2695,8 @@ struct CalledBuilders: Sendable {
 
 	/// Each enum by its key.
 	let enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]
+	/// What the levels of the inner seams among the enums hold for each place, read alike by every scope that makes the call.
+	let innerScopeReaders: InnerScopeReaders
 	/// How each seam's carriers among the enums hand a level's values (`SeamCarrierValues`), by seam; a seam none of whose
 	/// levels is cut into runs has no entry.
 	let carrierValuesBySeam: [TypeDescription: SeamCarrierValues]

@@ -464,16 +464,31 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 				seamFixtureType(
 					named: "Home",
 					isSeam: true,
-					declarations: ["@Instantiated let reader: Reader"] + (0..<count).map { "@Instantiated let held\($0)Builder: SendableErasedInstantiator<(), any Held\($0)>" },
+					declarations: ["@Instantiated let reader: Reader"] + (0..<count).map { "@Instantiated(fulfilledByType: \"Fill\($0)\") let held\($0)Builder: SendableErasedInstantiator<(), any Held\($0)>" },
 				),
 			]
 			let app = (0..<count).map { SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Fill\($0)", fulfilling: "Held\($0)", declarations: []) } + [
 				declaringEvents(seamFixtureType(named: "Host", declarations: (0..<count).map { "@Forwarded let onEvent\($0): Event\($0)" } + ["@Instantiated let home: Home"])),
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let hostBuilder: Instantiator<Host>"]),
 			]
-			try await steps.append(Self.stepsFindingNames(inModules: SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app), under: .moduleInfo))
+			try await steps.append(Self.work(ofModules: SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app), under: .moduleInfo))
 		}
 		#expect(steps == (declaresNamesEscaping ? [25, 49, 97, 193] : [0, 0, 0, 0]))
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func generate_readsLevelsOfInnerSeamOnce_whenItsLevelsAndPlacesReadingThemGrow() async throws {
+		// `Outer` calls `Inner`, whose `Model` stands beneath N pages and beside them: only the first route holds `onRefresh`.
+		// `Outer`'s fill of `Model`'s place has N places, each filled by a type that reads `onRefresh`. Reading `Inner`'s levels
+		// again for each place made it grow with N².
+		var steps = [Int]()
+		for count in [4, 8, 16, 32] {
+			// Each place's case holds the places its type builds before it: fields of the signature itself, read once each.
+			let earlierPlacesHeld = count * (count - 1) / 2
+			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: Self.placesReadingInnerRoutes(count: count), under: .moduleInfo) - earlierPlacesHeld)
+		}
+		#expect(steps == [70, 110, 190, 350])
 	}
 
 	@Test(arguments: [true, false])
@@ -501,7 +516,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			] + (0..<count).map {
 				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Fill\($0)", fulfilling: "Held\($0)", declarations: [])
 			}).map { "\(imports)\n\($0)" }, dependencies: features.map(\.name))
-			try await steps.append(Self.stepsFindingNames(inModules: features + [app], under: .swiftPackagePlugin))
+			try await steps.append(Self.work(ofModules: features + [app], under: .swiftPackagePlugin))
 		}
 		#expect(steps == (declaresNamesEscaping ? [14, 28, 56, 112] : [0, 0, 0, 0]))
 	}
@@ -651,9 +666,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 
 	// MARK: Private
 
-	/// How much work `generate`'s runs over `modules` did to find the names declared `@escaping`.
+	/// How much work `generate`'s runs over `modules` did in `step`.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private static func stepsFindingNames(inModules modules: [ModuleFixture], under integration: MultiModuleIntegration) async throws -> Int {
+	private static func work(in step: GenerationWork.Step = .findingEscapingTypeNames, ofModules modules: [ModuleFixture], under integration: MultiModuleIntegration) async throws -> Int {
 		let workTotals = GenerationWorkTotals()
 		_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
 			var filesMade = [URL]()
@@ -664,7 +679,36 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			}
 			return try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, compileVerification: .skipped, filesToDelete: &filesMade)
 		}
-		return workTotals.recorded.filter { $0.step == .findingEscapingTypeNames }.map(\.elementCount).reduce(0, +)
+		return workTotals.recorded.filter { $0.step == step }.map(\.elementCount).reduce(0, +)
+	}
+
+	/// A seam `Outer` whose fill of a place of the seam it calls, `Inner`, holds `count` places that `App` fills, each with a type
+	/// that reads `onRefresh`, which `count` pages hold above one route to `Inner`'s place and none above the other.
+	private static func placesReadingInnerRoutes(count: Int) -> [ModuleFixture] {
+		let pages = (0..<count).map { page in
+			let next = page == count - 1 ? "modelBuilder: Instantiator<Model>" : "page\(page + 1)Builder: Instantiator<Page\(page + 1)>"
+			let held = page == 0 ? ["@Forwarded public let onRefresh: Refresh"] : []
+			return seamFixtureType(named: "Page\(page)", declarations: held + ["@Instantiated public let \(next)"])
+		}
+		let gadgets = (0..<count).map { "public protocol Gadget\($0) {}" }
+		let core = ["public final class Refresh: Sendable {}", "public protocol Service {}"] + gadgets + pages + [
+			seamFixtureType(named: "Model", declarations: ["@Instantiated public let service: any Service"]),
+			seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated public let page0Builder: Instantiator<Page0>", "@Instantiated public let modelBuilder: Instantiator<Model>"]),
+		]
+		let session = [
+			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalService", fulfilling: "Service", declarations: (0..<count).map { "@Instantiated public let gadget\($0): any Gadget\($0)" }),
+			seamFixtureType(named: "Outer", isSeam: true, declarations: ["@Instantiated public let inner: Inner"]),
+		]
+		let localGadgets = (0..<count).map { SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalGadget\($0)", fulfilling: "Gadget\($0)", declarations: ["@Received public let onRefresh: Refresh"]) }
+		let app = localGadgets + [
+			seamFixtureType(named: "Feed", declarations: ["@Forwarded public let onRefresh: Refresh", "@Instantiated public let outer: Outer"]),
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let feedBuilder: Instantiator<Feed>"]),
+		]
+		return [
+			ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: core.map { "import SafeDI\n\n\($0)" }),
+			ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: session.map { "import Core\nimport SafeDI\n\n\($0)" }, dependencies: ["Core"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: app.map { "import Core\nimport SafeDI\nimport Session\n\n\($0)" }, dependencies: ["Core", "Session"]),
+		]
 	}
 
 	/// `type` with each closure its initializer takes declared `@escaping`: `seamFixtureType` sees no typealias.
