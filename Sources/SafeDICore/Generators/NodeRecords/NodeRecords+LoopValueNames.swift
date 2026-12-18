@@ -109,6 +109,10 @@ extension NodeRecords {
 			let isHole = world.kind(of: declaration) == .hole
 			guard isHole || !isEntered[Int(placed)] else { continue }
 			path += sitePathSegment(to: declaration, building: property, from: world.declaration(of: body), in: world, isEdge: { _ in true })
+			if isHole {
+				// A hole's member is looked up by its whole path.
+				GenerationWork.record(path.count, by: .readingLoopReentries)
+			}
 			if isHole, let member = seamHoles.routeMembers(at: path).last ?? nil {
 				valuesRead[Int(body)].append(member)
 			} else if !isHole {

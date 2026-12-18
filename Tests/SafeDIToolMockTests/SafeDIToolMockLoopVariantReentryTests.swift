@@ -3973,6 +3973,17 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_foldsLoopReentriesNoFasterThanNamesWritten_whenManyFunctionsReadTheWaysBack() async throws {
+		// Each link adds five types and as many functions, a constant count of arguments each, so the names written double
+		// with the links.
+		let small = try await steps(of: .foldingLoopReentries, generating: [Self.linkedLoops(of: 4)])
+		let large = try await steps(of: .foldingLoopReentries, generating: [Self.linkedLoops(of: 16)])
+		#expect(small > 0)
+		#expect(large <= 5 * small, "\(small) \(large)")
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsDeclarationsOfHandedLabelOnce_whenLoopTypesThatDeclareItGrow() async throws {
 		// Each type of a ring entered at two declares the `mark` that each reads through a child: the labels the re-entries
 		// take are read from the declarations once, not once per re-entry.
@@ -5037,6 +5048,27 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 			+ (0..<count).map { seamFixtureType(named: "T\($0)", declarations: ["@Instantiated public let hub: Instantiator<Hub>", "@Instantiated public let engine: Engine"]) }
 			+ [seamFixtureType(named: "Root", declarations: ["@Instantiated public let hub: Instantiator<Hub>"] + (0..<count).map { "@Instantiated public let t\($0): Instantiator<T\($0)>" })
 				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n")])
+			.joined(separator: "\n\n")
+	}
+
+	/// `count` links of one loop, entered at each link's `A` and `C`: `A` builds `B`, `B` builds `C`, `C` builds `D`, `D`
+	/// builds `B` again and `E`, and `E` builds the next link's `A`. Only `A` and `C` build an `Engine`, so many functions read
+	/// the ways back to a type.
+	private static func linkedLoops(of count: Int) -> String {
+		func builder(_ name: String, _ index: Int) -> String {
+			"@Instantiated public let \(name.lowercased())\(index): Instantiator<\(name)\(index)>"
+		}
+		let engine = "@Instantiated public let engine: Engine"
+		return ((0..<count).flatMap { index in
+			[
+				seamFixtureType(named: "A\(index)", declarations: [builder("B", index), engine]),
+				seamFixtureType(named: "B\(index)", declarations: [builder("C", index)]),
+				seamFixtureType(named: "C\(index)", declarations: [builder("D", index), engine]),
+				seamFixtureType(named: "D\(index)", declarations: [builder("B", index), builder("E", index)]),
+				seamFixtureType(named: "E\(index)", declarations: [builder("A", (index + 1) % count)]),
+			]
+		} + [seamFixtureType(named: "Root", declarations: (0..<count).flatMap { [builder("A", $0), builder("C", $0)] })
+			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n")])
 			.joined(separator: "\n\n")
 	}
 
