@@ -1,0 +1,6 @@
+mini-part-run: tests run in the clone /Users/dfed/Library/Caches/SafeDIMini/part-clone-51747 of /Users/dfed/Library/Caches/SafeDIMini/gate-1
+2026-12-18T23:58:09Z
+user gate-1.48999 age 43 s
+user gate-1.51747 age 5 s
+49038       00:42 /Applications/Xcode-27.2.0.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-test --skip-build -c r
+49126       00:29 /Applications/Xcode-27.2.0.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/libexec/swift/pm/swiftpm-testing
