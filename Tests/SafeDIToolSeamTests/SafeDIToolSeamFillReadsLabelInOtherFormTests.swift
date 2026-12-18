@@ -427,34 +427,125 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 		])
 	}
 
-	@Test(arguments: MultiModuleIntegration.allCases, ["true", ".public"])
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_reportsHiddenReceive_whenPublicMockHandsLazyWrapperOfOptionalToReaderOfValue(integration: MultiModuleIntegration, generateMock: String) async {
-		// The mock of `Root` calls the public mock of `Screen`, whose `Panel` `App` cannot build itself. A mock binds every receive
-		// beneath it, so `Row`’s `leaf: Leaf?` would be given a value `Panel`’s wrapper hides, which is an error rather than the `nil`
-		// the production code above passes.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { Self.hiddenReceiveDiagnostics(fixtures: $0, integration: integration) }) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.modulesCallingPublicMock(generateMock: generateMock, providerDeclarations: ["@Instantiated let row: Row", "@Instantiated let cell: Cell"]),
-				integration: integration,
-				compileVerification: .skipped,
-				filesToDelete: &filesToDelete,
-			)
-		}
-	}
+	mutating func mock_passesNilToReaderOfValue_whenPublicMockHandsLazyWrapperOfOptionalFromModuleItsCallerDoesNotRead() async throws {
+		// `Root`’s mock calls the public mock of `Screen`, whose `Panel` is in `Base`, a module `App`’s run is not told of. The fill
+		// the mock hands reads `leaf` as production’s does: `Cell` gets the wrapper, and `Row` gets `nil`. The
+		// mock also binds an override of `leaf` that nothing reads, as 2.4.6’s does, which draws the one warning checked below.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: [
+					"public protocol Need {}",
+					seamFixtureType(named: "Leaf", declarations: []),
+					seamFixtureType(named: "Panel", declarations: ["@Forwarded let leaf: LazilyInstantiated<Leaf?>", "@Instantiated let need: any Need"]),
+				]),
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+					"import Base\n\n" + seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"])
+						.replacingOccurrences(of: "generateDependencyTree: true", with: "generateDependencyTree: true, generateMock: .public")
+						.replacingOccurrences(of: "public init(", with: "init("),
+				], dependencies: ["Base"]),
+				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+					seamFixtureType(named: "Row", declarations: ["@Received(onlyIfAvailable: true) let leaf: Leaf?"]),
+					seamFixtureType(named: "Cell", declarations: ["@Received(onlyIfAvailable: true) let leaf: LazilyInstantiated<Leaf?>?"]),
+					Self.needType(named: "Provider", declarations: ["@Instantiated let row: Row", "@Instantiated let cell: Cell"]),
+					seamFixtureType(named: "Root", declarations: ["@Instantiated let screenBuilder: Instantiator<Screen>"])
+						.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
+				].map { "import Base\nimport Feature\n\n" + $0 }, dependencies: ["Feature"]),
+			],
+			integration: .moduleInfo,
+			compileVerification: .returningOutcomeOnly,
+			filesToDelete: &filesToDelete,
+		)
 
-	@Test(arguments: MultiModuleIntegration.allCases, ["true", ".public"])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_reportsHiddenReceive_whenFillOfPublicMockThatHandsLazyWrapperOfOptionalBuildsItAgain(integration: MultiModuleIntegration, generateMock: String) async {
-		// As above, with `Provider` building `Screen` again.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { Self.hiddenReceiveDiagnostics(fixtures: $0, integration: integration) }) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.modulesCallingPublicMock(generateMock: generateMock, providerDeclarations: ["@Instantiated let row: Row", "@Instantiated let cell: Cell", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
-				integration: integration,
-				compileVerification: .skipped,
-				filesToDelete: &filesToDelete,
-			)
+		if compileVerificationIsEnabled {
+			let compilation = try #require(output.compilation)
+			#expect(compilation.failure == nil, "\(compilation.failure.map { "\($0)" } ?? "")")
+			// The diagnostic group that ends the message is spelled `[#no-usage]` by Swift 6.2 and `[#NoUsage]` by later
+			// compilers, so the comparison drops it.
+			#expect(compilation.modules.map { module in
+				module.generatedCodeWarnings.map { warning in
+					let message = warning.split(separator: "warning: ", maxSplits: 1).last.map(String.init) ?? warning
+					return message.range(of: " [#", options: .backwards).map { String(message[..<$0.lowerBound]) } ?? message
+				}
+			} == [
+				[],
+				[],
+				["immutable value 'leaf' was never used; consider replacing with '_' or removing it"],
+			])
 		}
+
+		#expect(output.modules["App"]?.generatedFiles == [
+			"App.swift": generatedFileHeader + """
+			#if canImport(Base)
+			import Base
+			#endif
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			#if DEBUG
+			extension Root {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            screenBuilder: Screen.SafeDIOverrides = .init(),
+			            leaf: Leaf? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                screenBuilder: screenBuilder
+			            )
+			            self.leaf = leaf
+			        }
+
+			        var screenBuilder: Screen.SafeDIOverrides { __safeDI_storage.screenBuilder }
+			        let leaf: Leaf?
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                screenBuilder: Screen.SafeDIOverrides
+			            ) {
+			                self.screenBuilder = screenBuilder
+			            }
+
+			            let screenBuilder: Screen.SafeDIOverrides
+			        }
+			    }
+
+			    static func mock(
+			        needBuilder: (() -> any Need)? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Root {
+			        let leaf: Leaf? = safeDIOverrides.leaf
+			        func __safeDI_screenBuilder() -> Screen {
+			            func __safeDI_needBuilder_Screen_Panel_Scope_need(_ scope: Screen.SafeDIMockScope_Need.Panel_Scope.need_Values) -> any Need {
+			                let leaf = scope.leaf
+			                func __safeDI_need() -> Provider {
+			                    let row = Row(leaf: nil)
+			                    let cell = Cell(leaf: leaf)
+			                    return Provider(row: row, cell: cell)
+			                }
+			                let need: any Need = __safeDI_need()
+			                return need
+			            }
+			            func __safeDI_needBuilder_Screen() -> Screen.SafeDIMockScope_Need.__safeDI_Builder<any Need> {
+			                .init(panelBuilder: { _ in __safeDI_needBuilder_Screen_Panel_Scope() })
+			            }
+			            func __safeDI_needBuilder_Screen_Panel_Scope() -> Screen.SafeDIMockScope_Need.Panel_Scope.__safeDI_Builder<any Need> {
+			                .init(need: { scope in __safeDI_needBuilder_Screen_Panel_Scope_need(scope) })
+			            }
+			            _ = Screen.__safeDI_Screen_mock_3E6F653DEC7DFAC5.self // If this line does not compile, \(Self.remedy(seam: "Screen", integration: .moduleInfo))
+			            return Screen.__safeDI_mock(needBuilder: needBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_needBuilder_Screen(), safeDIOverrides: safeDIOverrides.screenBuilder)
+			        }
+			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        return Root(screenBuilder: screenBuilder)
+			    }
+			}
+			#endif
+			""",
+		])
 	}
 
 	// MARK: Private
@@ -472,40 +563,6 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: ["public protocol Need {}"] + feature),
 			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: app.map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
 		]
-	}
-
-	/// `App`’s `Root`, whose mock calls the public mock of `Screen`: `Panel`’s initializer is internal to `Feature`.
-	private static func modulesCallingPublicMock(generateMock: String, providerDeclarations: [String]) -> [ModuleFixture] {
-		modules(
-			feature: [
-				seamFixtureType(named: "Leaf", declarations: []),
-				seamFixtureType(named: "Panel", declarations: ["@Forwarded let leaf: LazilyInstantiated<Leaf?>", "@Instantiated let need: any Need"])
-					.replacingOccurrences(of: "public init(", with: "init("),
-				seamFixtureType(named: "Screen", declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"])
-					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n"),
-			],
-			app: [
-				seamFixtureType(named: "Row", declarations: ["@Received(onlyIfAvailable: true) let leaf: Leaf?"]),
-				seamFixtureType(named: "Cell", declarations: ["@Received(onlyIfAvailable: true) let leaf: LazilyInstantiated<Leaf?>?"]),
-				needType(named: "Provider", declarations: providerDeclarations),
-				seamFixtureType(named: "Root", declarations: ["@Instantiated let screenBuilder: Instantiator<Screen>"])
-					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: \(generateMock))\n"),
-			],
-		)
-	}
-
-	/// The error for `Row`’s receive, at the paths `integration` prints.
-	private static func hiddenReceiveDiagnostics(fixtures: [String: FixturePaths], integration: MultiModuleIntegration) -> String {
-		let path = { (module: String, file: String) in
-			switch integration {
-			case .moduleInfo: fixtures[module]![file]
-			case .swiftPackagePlugin: NormalizedFilePath(fixtures[module]!.compilerPath(of: file)).path
-			}
-		}
-		return """
-		\(path("App", "Row.swift")):9:5: error: @Received property `leaf: Leaf?` is hidden in chain: Root -> Instantiator<Screen> -> Instantiator<Panel> -> any Need -> Row. `Panel` declares `leaf: LazilyInstantiated<Leaf?>` with the same label, so the types below `Panel` receive `leaf: LazilyInstantiated<Leaf?>` instead. Give `leaf: LazilyInstantiated<Leaf?>` on `Panel` a different label to fix.
-		\(path("Feature", "Panel.swift")):8:5: note: `leaf: LazilyInstantiated<Leaf?>` is declared here
-		"""
 	}
 
 	/// What the generated comment tells an app to do whose build lacks the code of `seam`’s module.
