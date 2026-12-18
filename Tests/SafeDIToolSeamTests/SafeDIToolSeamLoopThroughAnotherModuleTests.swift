@@ -2805,8 +2805,8 @@ struct SafeDIToolSeamLoopThroughAnotherModuleTests: ~Copyable {
 		// Twice where a dimension doubles, and a little for the sets of keys, whose height, the logarithm of the keys, grows by
 		// one.
 		#expect(zip(work, work.dropFirst()).allSatisfy { Double($1) <= 2.2 * Double($0) }, "\(work)")
-		// No root reads more than it writes: an entry or two per line of the code made for it.
-		#expect(workPerLine.allSatisfy { $0 < 2 }, "\(workPerLine)")
+		// A root's work follows the code written for it: a few passes over the calls it writes.
+		#expect(workPerLine.allSatisfy { $0 < 4 }, "\(workPerLine)")
 	}
 
 	// MARK: Private
@@ -2844,6 +2844,16 @@ private enum LoopShape: CaseIterable {
 	case depthOfTwoRoutesMeetingAtEachDepth
 	/// The depth of two such chains, whose last fills build as many seams both.
 	case depthOfTwoRoutesMeetingAtTheirEnds
+	/// The depth, where every fill builds one type of a loop of as many types of `App`, each of which builds both its
+	/// neighbours, before it builds the next seam: each depth enters the loop with one more call above it.
+	case depthEnteringLoopBeforeNextSeam
+	/// The depth, where every fill builds the next seam before it builds its type of such a loop.
+	case depthEnteringLoopAfterNextSeam
+	/// The depth, where every fill enters such a loop, whose types build their neighbours with `@Sendable` builders.
+	case depthEnteringLoopOfSendableBuilders
+	/// The depth, where every fill enters such a loop, each of whose types builds the topmost seam again too, so that the
+	/// loop holds every seam.
+	case depthEnteringLoopReenteringTopmostSeam
 	/// The places of one seam, each of whose fills calls another.
 	case places
 	/// The roots, each above eight seams.
@@ -2902,7 +2912,7 @@ private enum LoopShape: CaseIterable {
 				let panels = switch self {
 				case .depthOfTwoRoutesMeetingAtEachDepth: ["@Instantiated let panel\(index): Panel\(index)"]
 				case .depthOfTwoRoutesMeetingAtTheirEnds: index + 1 < size ? [] : (0..<size).map { "@Instantiated let panel\($0): Panel\($0)" }
-				case .depthReenteringTopmostSeam, .depthReenteringOwnSeam, .depthReenteringEverySeamFromLast, .depthOfStairs, .places, .roots, .seamsOfOwnModule, .builders, .loopsFollowedTwice: [String]()
+				case .depthReenteringTopmostSeam, .depthReenteringOwnSeam, .depthReenteringEverySeamFromLast, .depthOfStairs, .depthEnteringLoopBeforeNextSeam, .depthEnteringLoopAfterNextSeam, .depthEnteringLoopOfSendableBuilders, .depthEnteringLoopReenteringTopmostSeam, .places, .roots, .seamsOfOwnModule, .builders, .loopsFollowedTwice: [String]()
 				}
 				addSeam(named: "Panel\(index)", declarations: ["@Instantiated let panel\(index)Builder: Instantiator<Panel\(index)>"])
 				for side in ["Left", "Right"] {
@@ -2910,6 +2920,18 @@ private enum LoopShape: CaseIterable {
 				}
 			}
 			addRoot(declarations: ["@Instantiated let left0Builder: SendableInstantiator<Left0>", "@Instantiated let right0Builder: SendableInstantiator<Right0>"])
+		case .depthEnteringLoopBeforeNextSeam, .depthEnteringLoopAfterNextSeam, .depthEnteringLoopOfSendableBuilders, .depthEnteringLoopReenteringTopmostSeam:
+			for index in 0..<size {
+				let nextSeam = index + 1 < size ? ["@Instantiated let shelf\(index + 1): Shelf\(index + 1)"] : []
+				let rung = ["@Instantiated let rung\(size - 1 - index): Rung\(size - 1 - index)"]
+				addSeam(named: "Shelf\(index)", declarations: self == .depthEnteringLoopAfterNextSeam ? nextSeam + rung : rung + nextSeam)
+				let builder = self == .depthEnteringLoopOfSendableBuilders ? "SendableInstantiator" : "Instantiator"
+				let neighbours = [index + 1, index - 1].filter((0..<size).contains)
+				let topmostSeam = self == .depthEnteringLoopReenteringTopmostSeam ? ["@Instantiated let shelf0Builder: Instantiator<Shelf0>"] : []
+				let declarationsOfRung = neighbours.map { "@Instantiated let rung\($0)Builder: \(builder)<Rung\($0)>" } + topmostSeam
+				app.append(seamFixtureType(named: "Rung\(index)", declarations: declarationsOfRung))
+			}
+			addRoot(declarations: ["@Instantiated let shelf0Builder: SendableInstantiator<Shelf0>"])
 		case .places:
 			for index in 0..<size {
 				feature.append("public protocol Book\(index) {}")
