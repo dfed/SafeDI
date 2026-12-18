@@ -4135,7 +4135,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_keepsOutputWithoutReentries_whenTwoTypesOfLoopForwardTypealiasOfClosureAnotherReceives() async throws {
-		// `B` and `C` both forward the `tap` that `A` receives, so the loop declares it twice, each time with an initializer that
+		// `C` and `D` both forward the `tap` that `A` receives, so the loop declares it twice, each time with an initializer that
 		// spells it `@escaping`: `A`’s re-entry can't take it, and no function takes a re-entry.
 		let source = """
 		public typealias Handler = () -> Void
@@ -4154,18 +4154,28 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 
 		@Instantiable
 		public final class B: Instantiable {
-		    public init(tap: @escaping Handler, c: Instantiator<C>, engine: Engine) {
-		        self.tap = tap
+		    public init(c: Instantiator<C>, d: Instantiator<D>) {
 		        self.c = c
-		        self.engine = engine
+		        self.d = d
 		    }
-		    @Forwarded public let tap: Handler
 		    @Instantiated public let c: Instantiator<C>
-		    @Instantiated public let engine: Engine
+		    @Instantiated public let d: Instantiator<D>
 		}
 
 		@Instantiable
 		public final class C: Instantiable {
+		    public init(tap: @escaping Handler, a: Instantiator<A>, engine: Engine) {
+		        self.tap = tap
+		        self.a = a
+		        self.engine = engine
+		    }
+		    @Forwarded public let tap: Handler
+		    @Instantiated public let a: Instantiator<A>
+		    @Instantiated public let engine: Engine
+		}
+
+		@Instantiable
+		public final class D: Instantiable {
 		    public init(tap: @escaping Handler, a: Instantiator<A>, engine: Engine) {
 		        self.tap = tap
 		        self.a = a
@@ -4196,15 +4206,16 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		let __safeDI_engineBuilder_a = __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values(tap: tap))
 		func __safeDI_a(tap: @escaping Handler, __safeDI_engineBuilder_a: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
 		    let __safeDI_engineBuilder_b = __safeDI_engineBuilder_a.b(SafeDIMockScope_Engine.A_Scope.b_Values(tap: tap))
-		    let b = Instantiator<B> { __safeDI_b(tap: $0, __safeDI_engineBuilder_b: __safeDI_engineBuilder_b, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b, nearestOfType: true)) }
+		    let b = Instantiator<B> { __safeDI_b(__safeDI_engineBuilder_b: __safeDI_engineBuilder_b, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b)) }
 		    let engine: Engine = __safeDI_engineBuilder_a.engine(SafeDIMockScope_Engine.A_Scope.engine_Values(tap: tap, b: b))
 		    return A.__safeDI_init(tap: tap, b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		func __safeDI_b(tap: @escaping Handler, __safeDI_engineBuilder_b: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
-		    let __safeDI_engineBuilder_c = __safeDI_engineBuilder_b.c(SafeDIMockScope_Engine.B_Scope.c_Values(tap: tap))
+		func __safeDI_b(__safeDI_engineBuilder_b: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
+		    let __safeDI_engineBuilder_c = __safeDI_engineBuilder_b.c(SafeDIMockScope_Engine.B_Scope.c_Values())
 		    let c = Instantiator<C> { __safeDI_c(tap: $0, __safeDI_engineBuilder_c: __safeDI_engineBuilder_c, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.c, nearestOfType: true)) }
-		    let engine: Engine = __safeDI_engineBuilder_b.engine(SafeDIMockScope_Engine.B_Scope.engine_Values(tap: tap, c: c))
-		    return B.__safeDI_init(tap: tap, c: c, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		    let __safeDI_engineBuilder_d = __safeDI_engineBuilder_b.d(SafeDIMockScope_Engine.B_Scope.d_Values(c: c))
+		    let d = Instantiator<D> { __safeDI_d(tap: $0, __safeDI_engineBuilder_d: __safeDI_engineBuilder_d, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.d, nearestOfType: true)) }
+		    return B.__safeDI_init(c: c, d: d, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_c(tap: @escaping Handler, __safeDI_engineBuilder_c: SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_C_MockConfiguration>) -> C {
 		    let __safeDI_engineBuilder_a = __safeDI_engineBuilder_c.a(SafeDIMockScope_Engine.C_Scope.a_Values(tap: tap))
@@ -4212,22 +4223,30 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    let engine: Engine = __safeDI_engineBuilder_c.engine(SafeDIMockScope_Engine.C_Scope.engine_Values(tap: tap, a: a))
 		    return C.__safeDI_init(tap: tap, a: a, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
+		func __safeDI_d(tap: @escaping Handler, __safeDI_engineBuilder_d: SafeDIMockScope_Engine.D_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_D_MockConfiguration>) -> D {
+		    let __safeDI_engineBuilder_a = __safeDI_engineBuilder_d.a(SafeDIMockScope_Engine.D_Scope.a_Values(tap: tap))
+		    let a = Instantiator<A> { __safeDI_a(tap: tap, __safeDI_engineBuilder_a: __safeDI_engineBuilder_a, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration(), nearestOfType: true)) }
+		    let engine: Engine = __safeDI_engineBuilder_d.engine(SafeDIMockScope_Engine.D_Scope.engine_Values(tap: tap, a: a))
+		    return D.__safeDI_init(tap: tap, a: a, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		}
 		let a = Instantiator<A> { __safeDI_a(tap: tap, __safeDI_engineBuilder_a: __safeDI_engineBuilder_a, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a, nearestOfType: true)) }
 		let __safeDI_engineBuilder_b = __safeDI_engineBuilder.b(SafeDIMockScope_Engine.b_Values(tap: tap, a: a))
-		let b = Instantiator<B> { __safeDI_b(tap: $0, __safeDI_engineBuilder_b: __safeDI_engineBuilder_b, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.b, nearestOfType: true)) }
+		let b = Instantiator<B> { __safeDI_b(__safeDI_engineBuilder_b: __safeDI_engineBuilder_b, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.b)) }
 		let engine: Engine = __safeDI_engineBuilder.engine(SafeDIMockScope_Engine.engine_Values(tap: tap, a: a, b: b))
 		return Root(tap: tap, a: a, b: b, engine: engine)
 		""")
 		let routes = try await printed(source: source, mockFiles: mockFiles, running: """
 		let root = Root.mock(tap: { print("root") }, engineBuilder: { Engine(route: "engine") })
 		root.a.instantiate().tap()
-		let b = root.a.instantiate().b.instantiate({ print("first") })
-		b.tap()
-		b.c.instantiate({ print("second") }).a.instantiate().tap()
+		let b = root.b.instantiate()
+		b.c.instantiate({ print("first") }).a.instantiate().tap()
+		b.d.instantiate({ print("second") }).a.instantiate().b.instantiate().c.instantiate({ print("third") }).a.instantiate().tap()
+		b.d.instantiate({ print("second") }).a.instantiate().tap()
 		""")
 		#expect(routes == nil || routes == """
 		root
 		first
+		third
 		second
 
 		""")
