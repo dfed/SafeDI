@@ -445,6 +445,7 @@ struct LoopReentryPlan {
 					// A wrapper whose instance is made where it is read can't be handed as the value, nor one label as two types, nor
 					// an optional, or a closure a wrapper keeps, as a value that is there. The name of a closure shows only where
 					// an initializer declares it `@escaping`: the function of labels that a re-entry is would take it without.
+					// safedi-source-rule: allow parameterWithoutEscapingNames — the type is compared with itself, to see whether it is a closure’s: this is no parameter of generated code.
 					guard !Self.isLazy(property), !(requiredLabels[kind].contains(label) && (property.typeDescription.isOptional || isEscaping || type.asFunctionParameter != type)), handed[kind][label].map({ $0 == type }) ?? true else { return nil }
 					handed[kind][label] = type
 				}
