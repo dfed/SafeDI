@@ -3686,7 +3686,9 @@ struct NodeRecords: Sendable {
 			return (labels, argumentsRead)
 		}
 		// The places each call of a loop's function adds to the body of the variant that makes it, which no route to the body
-		// changes: made once for every route a body is placed on.
+		// changes: made once for every route a body is placed on. This is a memo a walk consults, which "Share work by
+		// construction" otherwise bans, and dies with this layout: the places can be made only where a route first reaches the
+		// call, and no route's own values are in them, so which one came first changes nothing.
 		var placesByLoopCall = [BodyCall: [GeneratedCode]]()
 		// The calls of loops' functions, each with whether its edge makes a builder value.
 		var loopCalls = [(caller: VariantID, callee: VariantID, bindsValue: Bool)]()

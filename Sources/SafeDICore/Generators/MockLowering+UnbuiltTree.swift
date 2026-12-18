@@ -146,6 +146,8 @@ struct UnbuiltMockRoot: Sendable {
 
 	/// The loops of a public mock's world, as the keys of the answers its functions' re-entries are written by
 	/// (`LoopReentryAnswers`); none where the mock holds no hole site of its own, or its world no cycle.
+	///
+	/// A public mock is never named from its top graph, so its world is the one it was named from, and none is built here.
 	func loopReentryShapes(recordFacts: inout TypeFactsRecordFacts.ByRecord) -> [LoopReentryShape] {
 		guard inputs.mockBuilders.map({ !$0.holes.isEmpty }) ?? false else { return [] }
 		let world = worldBuiltWhole(recordFacts: &recordFacts)
