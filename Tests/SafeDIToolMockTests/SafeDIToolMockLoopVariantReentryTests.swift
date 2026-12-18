@@ -3580,15 +3580,15 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(large <= 4 * small, "\(small) \(large)")
 	}
 
-	@Test(arguments: [(types: 40, closures: 4), (types: 10, closures: 16)])
+	@Test(arguments: [(types: 48, closures: 4, factor: 4), (types: 12, closures: 64, factor: 16)])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_readsClosuresOfLoopTypesOnce_whenTypesOrTheClosuresEachDeclaresGrow(types: Int, closures: Int) async throws {
+	mutating func generate_readsClosuresOfLoopTypesOnce_whenTypesOrTheClosuresEachDeclaresGrow(types: Int, closures: Int, factor: Int) async throws {
 		// Each type of a ring forwards closures that the type it builds receives: whether an initializer declares one
 		// `@escaping` is read from the initializer once, not once per dependency or per re-entry.
-		let small = try await steps(of: .readingLoopReentries, generating: [Self.ringForwardingClosures(of: 10, closureCount: 4)])
+		let small = try await steps(of: .readingLoopReentries, generating: [Self.ringForwardingClosures(of: 12, closureCount: 4)])
 		let large = try await steps(of: .readingLoopReentries, generating: [Self.ringForwardingClosures(of: types, closureCount: closures)])
 		#expect(small > 0)
-		#expect(large <= 4 * small, "\(small) \(large)")
+		#expect(large <= factor * small, "\(small) \(large)")
 	}
 
 	@Test
@@ -4597,16 +4597,18 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n")
 	}
 
-	/// A ring of `count` types entered at its first two, where every other type forwards `closureCount` closures, named by a
-	/// typealias, that the next receives.
+	/// A ring of `count` types, a multiple of three, entered at its first two: of each three, the last forwards `closureCount`
+	/// closures, named by a typealias, that the next type receives, and the middle one builds no `Engine`, so that the plan
+	/// has re-entries to hand down and asks which labels they take.
 	private static func ringForwardingClosures(of count: Int, closureCount: Int) -> String {
 		"public typealias Handler = () -> Void\n\n" + ((0..<count).map { index in
 			let next = (index + 1) % count
-			let source = index.isMultiple(of: 2) ? "@Forwarded" : "@Received"
-			return seamFixtureType(named: "T\(index)", declarations: (0..<closureCount).map { "\(source) public let tap\($0): Handler" } + ["@Instantiated public let t\(next): Instantiator<T\(next)>", "@Instantiated public let engine: Engine"])
+			let builder = "@Instantiated public let t\(next): Instantiator<T\(next)>"
+			guard index % 3 != 1 else { return seamFixtureType(named: "T\(index)", declarations: [builder]) }
+			let source = index % 3 == 2 ? "@Forwarded" : "@Received"
+			return seamFixtureType(named: "T\(index)", declarations: (0..<closureCount).map { "\(source) public let tap\($0): Handler" } + [builder, "@Instantiated public let engine: Engine"])
 		}
-			+ [seamFixtureType(named: "S", declarations: (0..<closureCount).map { "@Forwarded public let tap\($0): Handler" } + ["@Instantiated public let t1: Instantiator<T1>"])]
-			+ [seamFixtureType(named: "Root", declarations: ["@Instantiated public let t0: Instantiator<T0>", "@Instantiated public let s: Instantiator<S>"])
+			+ [seamFixtureType(named: "Root", declarations: (0..<closureCount).map { "@Forwarded public let tap\($0): Handler" } + ["@Instantiated public let t0: Instantiator<T0>", "@Instantiated public let t1: Instantiator<T1>", "@Instantiated public let engine: Engine"])
 				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n")])
 			.joined(separator: "\n\n")
 			.replacingOccurrences(of: ": Handler,", with: ": @escaping Handler,")
