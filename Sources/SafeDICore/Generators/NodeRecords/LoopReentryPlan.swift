@@ -410,22 +410,28 @@ struct LoopReentryPlan {
 			}
 		}
 		// By label, the ways the loops' functions declare it, each with the kind whose functions declare it so, or `nil` where
-		// those of more than one kind do, or one of none.
-		var declarationsByLabel = [String: [(property: Property, onlyKind: Int?)]]()
+		// those of more than one kind do, or one of none, and whether an initializer that takes it so declares it `@escaping`.
+		var declarationsByLabel = [String: [(property: Property, onlyKind: Int?, isEscaping: Bool)]]()
 		var positionByDeclaration = [Property: Int]()
 		for variant in bodies.indices where isOnCycle[variant] {
-			for dependency in world.scope(of: world.declaration(of: Int32(variant))).instantiable.dependencies {
-				GenerationWork.record(1, by: .readingLoopReentries)
+			let instantiable = world.scope(of: world.declaration(of: Int32(variant))).instantiable
+			let typesDeclaredEscaping = instantiable.typesDeclaredEscapingByItsDeclaration
+			GenerationWork.record(instantiable.dependencies.count + (instantiable.initializer?.arguments.count ?? 0) + (instantiable.mockInitializer?.arguments.count ?? 0), by: .readingLoopReentries)
+			for dependency in instantiable.dependencies {
 				let property = dependency.property
+				let isEscaping = typesDeclaredEscaping.contains(property.typeDescription)
 				if case .received = dependency.source {
 					continue
 				} else if let position = positionByDeclaration[property] {
 					if declarationsByLabel[property.label]?[position].onlyKind != kindByVariant[variant] {
 						declarationsByLabel[property.label]?[position].onlyKind = nil
 					}
+					if isEscaping {
+						declarationsByLabel[property.label]?[position].isEscaping = true
+					}
 				} else {
 					positionByDeclaration[property] = declarationsByLabel[property.label, default: []].count
-					declarationsByLabel[property.label, default: []].append((property, kindByVariant[variant]))
+					declarationsByLabel[property.label, default: []].append((property, kindByVariant[variant], isEscaping))
 				}
 			}
 		}
@@ -433,12 +439,13 @@ struct LoopReentryPlan {
 		for kind in kinds.indices {
 			for label in readLabels[kind] where !ownLabels[kind].contains(label) {
 				// Two types beside the kind's own can't both be handed, so this stops at the second.
-				for (property, onlyKind) in declarationsByLabel[label, default: []] where onlyKind == nil || onlyKind != kind {
+				for (property, onlyKind, isEscaping) in declarationsByLabel[label, default: []] where onlyKind == nil || onlyKind != kind {
 					GenerationWork.record(1, by: .readingLoopReentries)
 					let type = property.typeDescription.unwrapped
 					// A wrapper whose instance is made where it is read can't be handed as the value, nor one label as two types, nor
-					// an optional, or a closure a wrapper keeps, as a value that is there.
-					guard !Self.isLazy(property), !(requiredLabels[kind].contains(label) && (property.typeDescription.isOptional || type.asFunctionParameter != type)), handed[kind][label].map({ $0 == type }) ?? true else { return nil }
+					// an optional, or a closure a wrapper keeps, as a value that is there. The name of a closure shows only where
+					// an initializer declares it `@escaping`: the function of labels that a re-entry is would take it without.
+					guard !Self.isLazy(property), !(requiredLabels[kind].contains(label) && (property.typeDescription.isOptional || isEscaping || type.asFunctionParameter != type)), handed[kind][label].map({ $0 == type }) ?? true else { return nil }
 					handed[kind][label] = type
 				}
 			}
