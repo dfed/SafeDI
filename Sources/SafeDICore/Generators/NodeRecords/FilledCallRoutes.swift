@@ -31,8 +31,8 @@
 /// (`PublicMockEnclosingCalls`), and its loops past a `@Sendable` function stay refused.
 ///
 /// A loop is answered once as a whole (`keysHandedDown(from:along:keySets:work:)`), so a call is looked at after all its callers.
-/// Where the loop itself adds keys, a variant in it can need another turn, whose number no constant bounds: counted, it stays
-/// at one for each on every shape of loop measured (`SafeDIToolSeamLoopThroughAnotherModuleTests`).
+/// Where the loop itself adds keys, each variant in it still takes one turn, and a loop that would need more is answered
+/// with the keys above all of it, which refuses a call that names a function of another (`handKeysDown(inside:…)`).
 ///
 /// It holds one entry per variant, the keys each call declares, and a few nodes per key and call for the sets of keys
 /// (`KeySets`), for as long as the world's filled calls' records are made (`FillReferencesMemo`).
@@ -333,15 +333,21 @@ struct FilledCallRoutes: Sendable {
 		return keysAbove
 	}
 
-	/// Hands the keys above the variants of a loop round it until none of them loses one. The variant with the fewest keys goes
-	/// first, since what it hands on leaves out the most: a variant takes another turn only where a set comes to it later that
-	/// holds as many keys or more and yet lacks one of its own.
+	/// Answers the variants of a loop whose own calls add keys, each once: the keys of the route that passes the fewest calls,
+	/// which are those above the variant on every route wherever some route passes no other call than every route does.
+	///
+	/// The variant with the fewest keys is answered first. A step only adds keys, so none answered later hands it fewer, and
+	/// it takes no second turn. One look at every step then tells whether each answer is right: no route comes to a variant
+	/// without a key its answer holds. If one does, each of the routes to some variant passes a call another leaves out, and
+	/// the keys above every variant of the loop are the answer for all of them, so a call that names a function of any
+	/// other is refused. Which of the two holds doesn't depend on the order of the variants: where the keys of every
+	/// route are those of one route, no other route has as few.
 	/// - Parameter keysAboveEach: Keys that are above every variant of the loop.
 	private static func handKeysDown(inside variants: [Int], keysAboveEach: KeySets.ID, along descents: [[Descent]], isInside: (Int) -> Bool, keysAbove: inout [KeySets.ID?], keySets: inout KeySets, work: inout Int) {
 		// Counted without the keys above every variant, so that no loop goes through the counts of a deep one's callers.
 		let leastKeyCount = keySets.counts[keysAboveEach]
+		let keysHandedIn = variants.map { keysAbove[$0] }
 		var variantsByKeyCount = [[Int]]()
-		var fewestKeys = 0
 		/// Gives `variant` its turn among those with as many keys.
 		func wait(_ variant: Int, keys: KeySets.ID) {
 			let keyCount = keySets.counts[keys] - leastKeyCount
@@ -349,29 +355,44 @@ struct FilledCallRoutes: Sendable {
 				variantsByKeyCount.append([])
 			}
 			variantsByKeyCount[keyCount].append(variant)
-			fewestKeys = min(fewestKeys, keyCount)
 		}
 		for variant in variants {
 			if let keys = keysAbove[variant] {
 				wait(variant, keys: keys)
 			}
 		}
+		var answered = Set<Int>()
+		var fewestKeys = 0
 		while fewestKeys < variantsByKeyCount.count {
 			work += 1
 			guard let variant = variantsByKeyCount[fewestKeys].popLast() else {
 				fewestKeys += 1
 				continue
 			}
-			// One that has lost keys since waits again among those with fewer.
-			guard let keys = keysAbove[variant], keySets.counts[keys] - leastKeyCount == fewestKeys else { continue }
+			// One that was handed fewer keys while it waited had its turn with those.
+			guard answered.insert(variant).inserted, let keys = keysAbove[variant] else { continue }
 			for descent in descents[variant] where isInside(descent.callee) {
 				work += 1
 				let keysOfCallee = keySets.union(keys, descent.keysAdded)
-				let keysLeft = keysAbove[descent.callee].map { keySets.intersection($0, keysOfCallee) } ?? keysOfCallee
-				guard keysLeft != keysAbove[descent.callee] else { continue }
-				keysAbove[descent.callee] = keysLeft
-				wait(descent.callee, keys: keysLeft)
+				let isFewest = keysAbove[descent.callee].map { keySets.counts[keysOfCallee] < keySets.counts[$0] } ?? true
+				if isFewest {
+					keysAbove[descent.callee] = keysOfCallee
+					wait(descent.callee, keys: keysOfCallee)
+				}
 			}
+		}
+		var isAboveOnEveryRoute = zip(variants, keysHandedIn).allSatisfy { variant, keys in
+			keySets.common(keysAbove[variant], keys) == keysAbove[variant]
+		}
+		for variant in variants {
+			for descent in descents[variant] where isInside(descent.callee) {
+				work += 1
+				let keysOfCallee = keysAbove[variant].map { keySets.union($0, descent.keysAdded) }
+				isAboveOnEveryRoute = isAboveOnEveryRoute && keySets.common(keysAbove[descent.callee], keysOfCallee) == keysAbove[descent.callee]
+			}
+		}
+		for variant in variants {
+			keysAbove[variant] = isAboveOnEveryRoute ? keysAbove[variant] : keysAboveEach
 		}
 	}
 
