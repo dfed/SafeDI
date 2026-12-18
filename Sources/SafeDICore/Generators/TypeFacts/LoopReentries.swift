@@ -786,6 +786,7 @@ struct LoopReentryFold {
 				edges.append((from: vertexOnWays(index), to: vertexOnWays(caller)))
 			}
 		}
+		print("WAYSBACK \(edges.count)")
 		dominators.read(from: vertexOnWays(LoopReentryAnswer.index(of: form)), along: edges)
 	}
 

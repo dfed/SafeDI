@@ -3935,6 +3935,65 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func zz_measure() async throws {
+		func chain(_ n: Int) -> [String] {
+			[Self.ring(of: 10)] + (0..<n).map { i in
+				seamFixtureType(named: "M\(i)", declarations: i == n - 1 ? ["@Instantiated public let t0: Instantiator<T0>", "@Instantiated public let t1: Instantiator<T1>"] : ["@Instantiated public let m\(i + 1): M\(i + 1)"]).replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n")
+			}
+		}
+		func dense(_ n: Int) -> [String] {
+			[(0..<n).map { i in seamFixtureType(named: "T\(i)", declarations: (0..<n).filter { $0 != i }.map { "@Instantiated public let t\($0): Instantiator<T\($0)>" } + ["@Instantiated public let engine: Engine"]) }.joined(separator: "\n\n") + "\n\n" + seamFixtureType(named: "Root", declarations: ["@Instantiated public let t0: Instantiator<T0>"]).replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n")]
+		}
+		func privateMocks(_ n: Int) -> [String] {
+			[Self.ring(of: 10).replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n")] + (n > 1 ? Self.rootsEnteringRing(count: n - 1) : [])
+		}
+		var shapes = [(String, [String])]()
+		func inst(_ label: String, _ type: String) -> String {
+			"@Instantiated public let \(label): Instantiator<\(type)>"
+		}
+		let engine = "@Instantiated public let engine: Engine"
+		func gadgets(_ n: Int, all: Bool) -> String {
+			((0..<n).flatMap { i in [
+				seamFixtureType(named: "A\(i)", declarations: [inst("b\(i)", "B\(i)"), engine]),
+				seamFixtureType(named: "B\(i)", declarations: [inst("c\(i)", "C\(i)")]),
+				seamFixtureType(named: "C\(i)", declarations: [inst("d\(i)", "D\(i)"), engine]),
+				seamFixtureType(named: "D\(i)", declarations: [inst("b\(i)", "B\(i)"), inst("e\(i)", "E\(i)")]),
+				seamFixtureType(named: "E\(i)", declarations: [inst("a\((i + 1) % n)", "A\((i + 1) % n)")]),
+			] } + [seamFixtureType(named: "Root", declarations: (all ? Array(0..<n) : [0]).flatMap { [inst("a\($0)", "A\($0)"), inst("c\($0)", "C\($0)")] }).replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n")]).joined(separator: "\n\n")
+		}
+		func shared(_ n: Int) -> String {
+			([seamFixtureType(named: "A", declarations: (0..<n).map { inst("b\($0)", "B\($0)") } + [engine])] + (0..<n).flatMap { i in [
+				seamFixtureType(named: "B\(i)", declarations: [inst("c\(i)", "C\(i)")]),
+				seamFixtureType(named: "C\(i)", declarations: [inst("d\(i)", "D\(i)"), engine]),
+				seamFixtureType(named: "D\(i)", declarations: [inst("b\(i)", "B\(i)"), inst("e\(i)", "E\(i)")]),
+				seamFixtureType(named: "E\(i)", declarations: [inst("a", "A")]),
+			] } + [seamFixtureType(named: "Root", declarations: [inst("a", "A")] + (0..<n).map { inst("c\($0)", "C\($0)") }).replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n")]).joined(separator: "\n\n")
+		}
+		for n in [1, 2, 4, 8, 16] {
+			shapes.append(("gadget first \(n)", [gadgets(n, all: false)]))
+		}
+		for n in [1, 2, 4, 8, 16] {
+			shapes.append(("gadget all \(n)", [gadgets(n, all: true)]))
+		}
+		for n in [1, 2, 4, 8, 16] {
+			shapes.append(("gadget shared \(n)", [shared(n)]))
+		}
+		for (name, sources) in shapes {
+			print("SHAPE \(name)")
+			let reading = try await steps(of: .readingLoopReentries, generating: sources)
+			let folding = try await steps(of: .foldingLoopReentries, generating: sources)
+			var files = ["Engine.swift": Self.engine]
+			for (index, source) in sources.enumerated() {
+				files["Types\(index).swift"] = source
+			}
+			let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			let texts = try #require(output.generatedFiles).values
+			print("ZZ\t\(name)\t\(reading)\t\(folding)\t\(texts.reduce(0) { $0 + $1.split(separator: "\n").count })\t\(texts.reduce(0) { $0 + $1.utf8.count })\t\(texts.reduce(0) { $0 + $1.components(separatedBy: "_reenter").count - 1 })\t\(texts.reduce(0) { $0 + $1.matches(of: /[A-Za-z_][A-Za-z0-9_]*:/).count })\t\(texts.reduce(0) { $0 + $1.matches(of: /_reenter[A-Za-z0-9_]*[^:A-Za-z0-9_]/).count })")
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_foldsLoopReentriesLinearly_whenRingEnteredAtTwoTypesGrows() async throws {
 		// A ring of n types entered at two has n + 2 calls and n kinds, but no call can use the re-entry of a type other than
 		// those two: the folds grow with the calls alone.

@@ -112,6 +112,7 @@ extension NodeRecords {
 			if isHole {
 				// A hole's member is looked up by its whole path.
 				GenerationWork.record(path.count, by: .readingLoopReentries)
+				print("PATH \(path.count)")
 			}
 			if isHole, let member = seamHoles.routeMembers(at: path).last ?? nil {
 				valuesRead[Int(body)].append(member)
