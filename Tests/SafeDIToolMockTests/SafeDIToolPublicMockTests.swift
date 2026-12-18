@@ -4446,29 +4446,33 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		        }
 		        let mark = LazilyInstantiated<Mark>(__safeDI_mark)
 		        let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder.tBuilder(SafeDIMockScope_Api.tBuilder_Values(mark: mark))
-		        func __safeDI_tBuilder(mark: LazilyInstantiated<Mark>, __safeDI_apiBuilder_tBuilder: SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_T_MockConfiguration>) -> T {
+		        func __safeDI_tBuilder(mark: LazilyInstantiated<Mark>, __safeDI_apiBuilder_tBuilder: SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api>, __safeDI_cBuilder_reenter: Instantiator<C>?, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_T_MockConfiguration>) -> T {
+		            let __safeDI_tBuilder_reenter: (Mark) -> Instantiator<T> = { (mark: Mark) in Instantiator<T> { __safeDI_tBuilder(mark: LazilyInstantiated<Mark> { mark }, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder, __safeDI_cBuilder_reenter: __safeDI_cBuilder_reenter, __safeDI_entered: __safeDI_entered) } }
 		            let reader = if let safeDIBuilder = __safeDI_entered.configuration.reader { safeDIBuilder(mark.instance) } else { MarkReader(mark: mark.instance) }
-		            let __safeDI_apiBuilder_tBuilder_make: (Mark) -> SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api> = { (_: Mark) in __safeDI_apiBuilder_tBuilder }
-		            let cBuilder = Instantiator<C> { __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_Feature_C_MockConfiguration())) }
+		            let cBuilder = if let __safeDI_cBuilder_reenter { __safeDI_cBuilder_reenter } else { Instantiator<C> { __safeDI_cBuilder(__safeDI_tBuilder_reenter: __safeDI_tBuilder_reenter, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_Feature_C_MockConfiguration())) } }
 		            let api: any Api = __safeDI_apiBuilder_tBuilder.api(SafeDIMockScope_Api.T_Scope.api_Values(mark: mark.instance, reader: reader, cBuilder: cBuilder))
 		            return T.__safeDI_init(reader: reader, cBuilder: cBuilder, api: api, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        func __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: @escaping (Mark) -> SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_C_MockConfiguration>) -> C {
+		        func __safeDI_cBuilder(__safeDI_tBuilder_reenter: @escaping (Mark) -> Instantiator<T>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_C_MockConfiguration>) -> C {
 		            let mark = if let safeDIBuilder = __safeDI_entered.configuration.mark { safeDIBuilder() } else { Mark() }
-		            let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_tBuilder_make(mark)
-		            let tBuilder = Instantiator<T> { __safeDI_tBuilder(mark: LazilyInstantiated<Mark> { mark }, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.tBuilder, nearestOfType: true)) }
+		            let tBuilder = __safeDI_tBuilder_reenter(mark)
 		            return C.__safeDI_init(mark: mark, tBuilder: tBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        let tBuilder = Instantiator<T> { __safeDI_tBuilder(mark: mark, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.tBuilder, nearestOfType: true)) }
+		        let tBuilder = Instantiator<T> { __safeDI_tBuilder(mark: mark, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder, __safeDI_cBuilder_reenter: nil, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.tBuilder, nearestOfType: true)) }
 		        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(SafeDIMockScope_Api.cBuilder_Values(mark: mark, tBuilder: tBuilder))
-		        let __safeDI_apiBuilder_tBuilder_make: (Mark) -> SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api> = { (mark: Mark) in __safeDI_apiBuilder_cBuilder.tBuilder(SafeDIMockScope_Api.C_Scope.tBuilder_Values(mark: mark)) }
-		        let cBuilder = Instantiator<C> { __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.cBuilder)) }
+		        func __safeDI_cBuilder_(__safeDI_apiBuilder_cBuilder: SafeDIMockScope_Api.C_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_C_MockConfiguration>) -> C {
+		            let __safeDI_cBuilder_reenter: Instantiator<C> = Instantiator<C> { __safeDI_cBuilder_(__safeDI_apiBuilder_cBuilder: __safeDI_apiBuilder_cBuilder, __safeDI_entered: __safeDI_entered) }
+		            let mark = if let safeDIBuilder = __safeDI_entered.configuration.mark { safeDIBuilder() } else { Mark() }
+		            let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_cBuilder.tBuilder(SafeDIMockScope_Api.C_Scope.tBuilder_Values(mark: mark))
+		            let tBuilder = Instantiator<T> { __safeDI_tBuilder(mark: LazilyInstantiated<Mark> { mark }, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder, __safeDI_cBuilder_reenter: __safeDI_cBuilder_reenter, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.tBuilder, nearestOfType: true)) }
+		            return C.__safeDI_init(mark: mark, tBuilder: tBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        let cBuilder = Instantiator<C> { __safeDI_cBuilder_(__safeDI_apiBuilder_cBuilder: __safeDI_apiBuilder_cBuilder, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.cBuilder)) }
 		        let __safeDI_apiBuilder_t = __safeDI_apiBuilder.t(SafeDIMockScope_Api.t_Values(mark: mark, tBuilder: tBuilder, cBuilder: cBuilder))
 		        func __safeDI_t(__safeDI_entered: __safeDI_Entered<__safeDI_Feature_T_MockConfiguration>) -> T {
 		            let reader = if let safeDIBuilder = __safeDI_entered.configuration.reader { safeDIBuilder(mark.instance) } else { MarkReader(mark: mark.instance) }
 		            let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder_t.cBuilder(SafeDIMockScope_Api.T_Scope.cBuilder_Values(mark: mark.instance, reader: reader))
-		            let __safeDI_apiBuilder_tBuilder_make: (Mark) -> SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api> = { (mark: Mark) in __safeDI_apiBuilder_cBuilder.tBuilder(SafeDIMockScope_Api.C_Scope.tBuilder_Values(mark: mark)) }
-		            let cBuilder = Instantiator<C> { __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_Feature_C_MockConfiguration())) }
+		            let cBuilder = Instantiator<C> { __safeDI_cBuilder_(__safeDI_apiBuilder_cBuilder: __safeDI_apiBuilder_cBuilder, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_Feature_C_MockConfiguration())) }
 		            let api: any Api = __safeDI_apiBuilder_t.api(SafeDIMockScope_Api.T_Scope.api_Values(mark: mark.instance, reader: reader, cBuilder: cBuilder))
 		            return T.__safeDI_init(reader: reader, cBuilder: cBuilder, api: api, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
