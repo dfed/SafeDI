@@ -2783,11 +2783,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// A mock world's candidacy (`MockWorldsCandidacy.swift`) reads whether its root's type takes default-valued `mock()`
 		// parameters (`defaultValuedMockParameterArguments`), a fact of that type alone. A filled call's records spell what it
 		// hands an optional builder that reaches no filled place as the tree does (`LevelsWithoutScope.passingNil`), from the
-		// called seam's signature alone.
+		// called seam's signature alone. The routes to a filled call (`FilledCallRoutes.swift`) are followed one loop of calls
+		// at a time, found by an algorithm over indices that knows no tree (`stronglyConnectedComponents`).
 		let directory = URL(fileURLWithPath: #filePath)
 			.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 			.appendingPathComponent("Sources/SafeDICore/Generators/NodeRecords")
-		let staticHelpers: Set = ["functionName", "standardIndent", "provides", "referencingDeclaration", "aliasDeclaration", "isBuilder", "DefaultParameter", "mockConfigurationStructName", "fillKey", "fillCaseKey", "FillDispatcher", "FillFieldSelection", "identifierSafeNames", "CycleEdge", "MockConstruction", "irreconcilableFields", "FlatParameterMockDefault", "fieldForms", "propertiesBeingBuilt", "BuiltDeclaration", "defaultValuedMockParameterArguments", "LevelsWithoutScope"]
+		let staticHelpers: Set = ["functionName", "stronglyConnectedComponents", "standardIndent", "provides", "referencingDeclaration", "aliasDeclaration", "isBuilder", "DefaultParameter", "mockConfigurationStructName", "fillKey", "fillCaseKey", "FillDispatcher", "FillFieldSelection", "identifierSafeNames", "CycleEdge", "MockConstruction", "irreconcilableFields", "FlatParameterMockDefault", "fieldForms", "propertiesBeingBuilt", "BuiltDeclaration", "defaultValuedMockParameterArguments", "LevelsWithoutScope"]
 		let files = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasSuffix(".swift") && $0 != "DependencyTreeGenerator+NodeRecords.swift" }.sorted()
 		#expect(files.count >= 4)
 		for file in files {
