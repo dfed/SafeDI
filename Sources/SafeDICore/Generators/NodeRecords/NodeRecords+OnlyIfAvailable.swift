@@ -521,14 +521,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					let capturedLabels = Set(fill.capturedCallerDeclarations.map(\.label))
 					for property in fill.outerDeclarations where labels.contains(property.label) && !capturedLabels.contains(property.label) {
 						// A wrapper the fill takes optionally offers a receive only if available its instance through the optional.
-						// So does a memo it binds of a value it may hold, a wrapper of an optional: its instance (`x0.instance`).
-						let optionalWrappersInstance: Property? = if property.typeDescription.isOptional {
-							property.asUnwrappedProperty.asLazilyInstantiatedInstanceProperty?.asOptionalProperty
-						} else if let instanceType = property.typeDescription.lazilyInstantiatedInstanceType, instanceType.isOptional {
-							Property(label: property.label, typeDescription: instanceType)
-						} else {
-							nil
-						}
+						let optionalWrappersInstance = property.typeDescription.isOptional ? property.asUnwrappedProperty.asLazilyInstantiatedInstanceProperty?.asOptionalProperty : nil
 						calleeContext[property.label] = [Binding(property: property, state: .available, optionalWrappersInstance: optionalWrappersInstance)]
 					}
 					// A memo's instance is the field it holds, which gives what the field's own property gives: a receive only
@@ -697,10 +690,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 						unavailablePropertiesByVariant[Int(variant)].insert(dependency.property)
 						receivesFoundNoDeclarationByVariant[Int(variant)].insert(dependency.property)
 						// No declaration of the label on the variant's path that answers it (`unavailablePropertiesAnsweredByNothing(of:)`):
-						// none at all, or only declarations built after the call. The world's sibling order, as the tree's, builds what a
-						// call's fills read before the call wherever it can, so one still built after it is one the tree builds after it
-						// too, and passes the read `nil` there (`FillCallerReads`).
-						if (context[dependency.property.label] ?? []).allSatisfy({ $0.state == .builtLater }), !labelsDeclaredOutOfReachAboveByVariant[Int(variant)].contains(dependency.property.label) {
+						// none at all, only declarations built after the call, or one that is built and provides no form the receive
+						// reads, which the look-up above passed over: the order of a caller's properties decides nothing. The world's
+						// sibling order, as the tree's, builds what a call's fills read before the call wherever it can, so one still
+						// built after it is one the tree builds after it too, and passes the read `nil` there (`FillCallerReads`).
+						if (context[dependency.property.label] ?? []).allSatisfy({ $0.state == .builtLater || $0.state == .available }), !labelsDeclaredOutOfReachAboveByVariant[Int(variant)].contains(dependency.property.label) {
 							unavailablePropertiesAnsweredByNothingByVariant[Int(variant)].insert(dependency.property)
 						}
 					}
@@ -1321,9 +1315,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 		}
 	}
 
-	/// The receives only if available `variant`'s construction is passed `nil` for that no declaration answers in any form
-	/// anywhere on its path: none the variant sees, and none the seam tree of a fill on its path declares where the place's
-	/// path cannot carry it. A fill, or a node a fill's tree builds, passes `nil` for these alone; any other receive the world
+	/// The receives only if available `variant`'s construction is passed `nil` for that no declaration on its path answers:
+	/// none the variant sees, or one it sees in no form the receive reads, and none the seam tree of a fill on its path
+	/// declares where the place's path cannot carry it. A fill, or a node a fill's tree builds, passes `nil` for these alone; any other receive the world
 	/// finds unavailable keeps the tree (`NodeRecords.fillOnlyIfAvailableDischarges`).
 	func unavailablePropertiesAnsweredByNothing(of variant: VariantID) -> Set<Property> {
 		unavailablePropertiesAnsweredByNothingByVariant.indices.contains(Int(variant)) ? unavailablePropertiesAnsweredByNothingByVariant[Int(variant)] : []
