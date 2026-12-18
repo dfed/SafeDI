@@ -2780,6 +2780,60 @@ struct SafeDIToolSeamLoopThroughAnotherModuleTests: ~Copyable {
 		#expect(messages == ["SafeDI cannot yet generate code for `Root`: seam-world root tree (kind fillHoldsCall). Please file an issue with this graph."])
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesLoop_whenEachRouteToCallPassesCallAnotherRouteLeavesOut(isReversed: Bool) async {
+		// Both fills build a seam that takes the other’s service, so each call of the loop is reached past different calls, in
+		// whichever order the types declare what they build.
+		func inOrder(_ declarations: [String]) -> [String] {
+			isReversed ? declarations.reversed() : declarations
+		}
+		let messages = await errorMessages(of: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol BookService {}",
+				"public protocol LampService {}",
+				seamFixtureType(named: "Cabinet", isSeam: true, declarations: inOrder(["@Instantiated let bookService: any BookService", "@Instantiated let lampService: any LampService"])),
+				seamFixtureType(named: "Shelf", isSeam: true, declarations: inOrder(["@Instantiated let bookService: any BookService", "@Instantiated let lampService: any LampService"])),
+				seamFixtureType(named: "BookStand", isSeam: true, declarations: ["@Instantiated let bookService: any BookService"]),
+				seamFixtureType(named: "LampStand", isSeam: true, declarations: ["@Instantiated let lampService: any LampService"]),
+			],
+			app: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultBookService", fulfilling: "BookService", declarations: inOrder(["@Instantiated let bookStandBuilder: Instantiator<BookStand>", "@Instantiated let lampStandBuilder: Instantiator<LampStand>"])),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultLampService", fulfilling: "LampService", declarations: inOrder(["@Instantiated let lampStandBuilder: Instantiator<LampStand>", "@Instantiated let shelfBuilder: Instantiator<Shelf>"])),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let cabinetBuilder: SendableInstantiator<Cabinet>"]),
+			],
+		))
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: seam-world root tree (kind fillHoldsCall). Please file an issue with this graph."])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsRoutesOfFilledCallsInWorkThatGrowsNoFasterThanTheLoop_whenLoopWhoseCallsDeclareItsFillsDoubles() async {
+		// Two seams take each service, and each service’s type builds both seams of the next, the last those of the first: one loop
+		// of every call, each of which declares a fill. The generator refuses it after it has found the routes.
+		var work = [Int]()
+		for size in [3, 6] {
+			let services = 0..<size
+			let modules = SafeDIToolSeamBuilderParameterTests.modules(
+				feature: services.map { "public protocol Service\($0) {}" } + services.flatMap { service in
+					["Shelf", "Panel"].map { seamFixtureType(named: "\($0)\(service)", isSeam: true, declarations: ["@Instantiated let service\(service): any Service\(service)"]) }
+				},
+				app: services.map { service in
+					let next = (service + 1) % size
+					return SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultService\(service)", fulfilling: "Service\(service)", declarations: ["@Instantiated let shelf\(next)Builder: Instantiator<Shelf\(next)>", "@Instantiated let panel\(next)Builder: Instantiator<Panel\(next)>"])
+				} + [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let panel0Builder: SendableInstantiator<Panel0>"])],
+			)
+			let workLog = GenerationWorkLog(of: [.findingRoutesOfFilledCalls])
+			let messages = await GenerationWork.$observer.withValue(workLog.observer) {
+				await errorMessages(of: modules)
+			}
+			#expect(messages == ["SafeDI cannot yet generate code for `Root`: seam-world root tree (kind fillHoldsCall). Please file an issue with this graph."])
+			work.append(workLog.recorded.map(\.elementCount).reduce(0, +))
+		}
+		#expect(work.allSatisfy { $0 > 0 }, "\(work)")
+		#expect(zip(work, work.dropFirst()).allSatisfy { Double($1) <= 2.2 * Double($0) }, "\(work)")
+	}
+
 	@Test(arguments: LoopShape.allCases)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	fileprivate mutating func generate_findsRoutesOfFilledCallsInWorkThatGrowsNoFasterThanTheGraph_whenOneDimensionDoubles(shape: LoopShape) async throws {
