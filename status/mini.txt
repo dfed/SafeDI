@@ -1,1 +1,1 @@
-running 0: 0 parts, 0 macbuilds, 0 values; idle
+running 1: 1 parts, 0 macbuilds, 0 values; fuzzer suite be3cf3a41a4e; shared build be3cf3a41a4eeabfff1d959e5b3083f891d6d964-release; load 7/4/4 on 18 cores
