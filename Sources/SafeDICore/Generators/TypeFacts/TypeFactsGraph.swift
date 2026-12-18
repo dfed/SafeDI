@@ -2260,8 +2260,9 @@ struct TypeFactsGraph: Sendable {
 			let node = Int(sourceByEdge[edge])
 			if let fields = fieldsByEdge[edge], let field = fillField(at: fields, labeled: read.label) {
 				if read.form >= 0, !propertyFacts.provides(propertyFacts.unwrapped[Int(field.id)], aFormReadBy: read.form),
-				   // A memo of an optional, `LazilyInstantiated<X?>`, is a fill's field alone, and is read as `memo.instance`.
-				   field.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType?.unwrapped != fillFieldPropertyTable[Int(read.form)].typeDescription
+				   // A deferred optional parameter's memo, `LazilyInstantiated<X?>`, is read as `memo.instance`. A wrapper of an
+				   // optional that a type declares provides only itself (`lazily-instantiated.md`).
+				   !field.isMemo || field.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType?.unwrapped != fillFieldPropertyTable[Int(read.form)].typeDescription
 				{
 					return VariantBinding(answer: Self.nilOfAFillField, declaration: Int32(node))
 				}
@@ -2642,14 +2643,14 @@ struct TypeFactsGraph: Sendable {
 		}
 
 		/// The first field labeled `label` among a fill's `fields`, with its property and the world's ID of it.
-		private func fillField(at fields: (start: Int32, count: Int32), labeled label: Int32) -> (property: Property, id: Int32)? {
+		private func fillField(at fields: (start: Int32, count: Int32), labeled label: Int32) -> (property: Property, id: Int32, isMemo: Bool)? {
 			if let firstPositionByLabel = firstFieldPositionByLabelByRunStart[fields.start] {
 				guard let position = firstPositionByLabel[fillFieldLabelTexts[Int(label)]], position < fields.count else { return nil }
-				let id = fillFields[Int(fields.start + position)].property
-				return (fillFieldPropertyTable[Int(id)], id)
+				let field = fillFields[Int(fields.start + position)]
+				return (fillFieldPropertyTable[Int(field.property)], field.property, field.isMemo)
 			} else {
 				guard let field = fieldsByLabelByStart[fields.start]?[label], field.position < fields.count else { return nil }
-				return (field.property, field.id)
+				return (field.property, field.id, fillFields[Int(fields.start + field.position)].isMemo)
 			}
 		}
 

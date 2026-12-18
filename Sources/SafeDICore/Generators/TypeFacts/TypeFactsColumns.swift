@@ -91,6 +91,9 @@ struct TypeFactsFillField: Hashable, Sendable {
 	let label: Int32
 	let property: Int32
 	let declaringType: Int32
+	/// Whether the fill declares the field as a deferred parameter's memo, a wrapper SafeDI makes, whose instance is read
+	/// where the field is (`SeamSignature.Hole.Field.isDeferredParameter`).
+	let isMemo: Bool
 }
 
 /// The memo a fill takes of one label some route hands it a memo of (`ScopeGenerator.FillDispatcher.HandedMemo`): the
