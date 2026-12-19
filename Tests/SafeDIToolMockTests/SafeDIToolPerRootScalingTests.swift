@@ -284,6 +284,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingEscapingTypeNames: Unit(of: .module, asserting: .flatInRoots),
 		.readingInnerRoutes: Unit(of: .seam, asserting: .noInteraction),
 		.findingCallersOfVariants: Unit(of: .world, asserting: .noInteraction),
+		.walkingRoutesOfLabelsAnsweredApart: Unit(of: .world, asserting: .noInteraction),
 		.listingVariantsOfFilledCalls: Unit(of: .world, asserting: .noInteraction),
 		.indexingOwnDeclarationsByLabel: Unit(of: .world, asserting: .noInteraction),
 		.countingRoutesOfDeclarations: Unit(of: .world, asserting: .noInteraction),

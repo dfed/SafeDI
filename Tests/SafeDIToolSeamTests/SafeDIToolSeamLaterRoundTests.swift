@@ -1412,6 +1412,31 @@ struct SafeDIToolSeamLaterRoundTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_walksRoutesOfLabelsAnsweredApartInWorkLinearInLoops_whenEachLoopReadsLabelOfItsOwn() async throws {
+		// Four, eight and sixteen copies of the loop beside a seam above, each with a label of its own: a label’s walk reads only
+		// the calls of its own loop, so the work grows with the loops and not with the loops times the labels.
+		var work = [Int]()
+		for loops in [4, 8, 16] {
+			try await work.append(routesWalked(app: (0..<loops).map { Self.loopBesideSeam(suffix: "\($0)", notes: 1) }.joined(separator: "\n\n") + "\n\n" + Self.root(loops: loops), loops: loops))
+		}
+		#expect(work[0] > 0)
+		#expect(work == [work[0], 2 * work[0], 4 * work[0]])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_walksRoutesOfLabelsAnsweredApartInWorkLinearInLabels_whenOneLoopReadsMoreLabels() async throws {
+		// One loop whose `Courier` receives four, eight and sixteen labels only if available: each is walked once.
+		var work = [Int]()
+		for notes in [4, 8, 16] {
+			try await work.append(routesWalked(app: Self.loopBesideSeam(suffix: "0", notes: notes) + "\n\n" + Self.root(loops: 1), loops: 1))
+		}
+		#expect(work[0] > 0)
+		#expect(work == [work[0], 2 * work[0], 4 * work[0]])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -1433,5 +1458,84 @@ struct SafeDIToolSeamLaterRoundTests: ~Copyable {
 			filesToDelete: &filesToDelete,
 			sourceLocation: sourceLocation,
 		)
+	}
+
+	/// The elements the walks of labels answered apart read (`GenerationWork.Step.walkingRoutesOfLabelsAnsweredApart`) in a run
+	/// of `app`, a module that calls `loops` seams.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func routesWalked(app: String, loops: Int) async throws -> Int {
+		let seams = (0..<loops).map { """
+		@Instantiable(generateDependencyTree: true)
+		public final class Screen\($0): Instantiable {
+		    public init(panelBuilder: ErasedInstantiator<(), any Panel>) { self.panelBuilder = panelBuilder }
+		    @Instantiated(fulfilledByType: "Widget\($0)") public let panelBuilder: ErasedInstantiator<(), any Panel>
+		}
+		""" }
+		let workTotals = GenerationWorkTotals()
+		try await GenerationWork.$observer.withValue(workTotals.observer) {
+			_ = try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: ["import SafeDI\n\npublic protocol Panel: Sendable {}\n\n" + seams.joined(separator: "\n\n")]),
+					ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: ["import Kit\nimport SafeDI\n\n" + app], dependencies: ["Kit"]),
+				],
+				integration: .moduleInfo,
+				compileVerification: .skipped,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		return workTotals.recorded.filter { $0.step == .walkingRoutesOfLabelsAnsweredApart }.map(\.elementCount).reduce(0, +)
+	}
+
+	/// The types of a loop beside the seam `Screen<suffix>`, whose `Courier<suffix>` receives `notes` values only if available:
+	/// they are there beneath `Holder<suffix>`, and not beneath the root.
+	private static func loopBesideSeam(suffix: String, notes: Int) -> String {
+		let names = (0..<notes).map { "\(suffix)x\($0)" }
+		return names.map { """
+		@Instantiable
+		public final class Note\($0): Instantiable {
+		    public init() {}
+		}
+
+		""" }.joined(separator: "\n") + """
+
+		@Instantiable
+		public final class Widget\(suffix): Instantiable, Panel, @unchecked Sendable {
+		    public init(screenBuilder\(suffix): Instantiator<Screen\(suffix)>, courier\(suffix): Courier\(suffix)) { self.screenBuilder\(suffix) = screenBuilder\(suffix); self.courier\(suffix) = courier\(suffix) }
+		    @Instantiated public let screenBuilder\(suffix): Instantiator<Screen\(suffix)>
+		    @Instantiated public let courier\(suffix): Courier\(suffix)
+		}
+
+		@Instantiable
+		public final class Courier\(suffix): Instantiable {
+		    public init(gatewayBuilder\(suffix): Instantiator<Gateway\(suffix)>, \(names.map { "note\($0): Note\($0)?" }.joined(separator: ", "))) { self.gatewayBuilder\(suffix) = gatewayBuilder\(suffix); \(names.map { "self.note\($0) = note\($0)" }.joined(separator: "; ")) }
+		    @Instantiated public let gatewayBuilder\(suffix): Instantiator<Gateway\(suffix)>
+		    \(names.map { "@Received(onlyIfAvailable: true) public let note\($0): Note\($0)?" }.joined(separator: "\n    "))
+		}
+
+		@Instantiable
+		public final class Gateway\(suffix): Instantiable {
+		    public init(innerWidgetBuilder\(suffix): Instantiator<Widget\(suffix)>) { self.innerWidgetBuilder\(suffix) = innerWidgetBuilder\(suffix) }
+		    @Instantiated public let innerWidgetBuilder\(suffix): Instantiator<Widget\(suffix)>
+		}
+
+		@Instantiable
+		public final class Holder\(suffix): Instantiable {
+		    public init(\(names.map { "note\($0): Note\($0)" }.joined(separator: ", ")), holderWidgetBuilder\(suffix): Instantiator<Widget\(suffix)>) { \(names.map { "self.note\($0) = note\($0)" }.joined(separator: "; ")); self.holderWidgetBuilder\(suffix) = holderWidgetBuilder\(suffix) }
+		    \(names.map { "@Instantiated public let note\($0): Note\($0)" }.joined(separator: "\n    "))
+		    @Instantiated public let holderWidgetBuilder\(suffix): Instantiator<Widget\(suffix)>
+		}
+		"""
+	}
+
+	/// A root that opens each of `loops` loops of `loopBesideSeam(suffix:notes:)` once through its holder and once by itself.
+	private static func root(loops: Int) -> String {
+		let properties = (0..<loops).flatMap { [(name: "holder\($0)", type: "Holder\($0)"), (name: "plainWidgetBuilder\($0)", type: "Instantiator<Widget\($0)>")] }
+		return """
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+		    public init(\(properties.map { "\($0.name): \($0.type)" }.joined(separator: ", "))) { \(properties.map { "self.\($0.name) = \($0.name)" }.joined(separator: "; ")) }
+		    \(properties.map { "@Instantiated public let \($0.name): \($0.type)" }.joined(separator: "\n    "))
+		}
+		"""
 	}
 }

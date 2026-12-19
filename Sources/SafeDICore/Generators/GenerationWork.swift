@@ -61,6 +61,11 @@ public struct GenerationWork: Sendable {
 		/// each time. A world makes each map once for all of its filled calls, so the step grows with the variants, never with
 		/// the variants times the calls.
 		case findingCallersOfVariants
+		/// Walking, for each label that some calls of a call that fills a place answer with a declaration and others with
+		/// `nil`, up from such calls to what declares it (`FillCallerSources.declarationsOnRoutes(of:to:callersByVariant:)`):
+		/// one element per call between. A label's calls are walked together, each once, so the step grows with the calls that
+		/// read such a label from above, never with the labels times the world.
+		case walkingRoutesOfLabelsAnsweredApart
 		/// Following each value whose type some initializer declares `@escaping` by name from a type that receives it to the
 		/// types that instantiate that type (`EscapingTypeNames.init(of:)`): one element per such value and instantiating type,
 		/// one per call of a seam or public mock and per value the call passes, and one per fill of such a call and per value
