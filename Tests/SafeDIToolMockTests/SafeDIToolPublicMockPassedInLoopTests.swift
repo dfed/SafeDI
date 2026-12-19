@@ -296,6 +296,146 @@ struct SafeDIToolPublicMockPassedInLoopTests: ~Copyable {
 		), reversed: reversed)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsStoresOwnRow_whenStoreReceivesOneBuilderOfLoop(reversed: Bool) async throws {
+		// `Store` builds `rowBuilder` and `cellBuilder` itself and receives `tileBuilder`, so its loop has functions of its own,
+		// which the mocked type’s body never enters and which never hold the passed row. The `Tile` it receives does.
+		try await expect("panel’s true, store’s false, store’s tile’s true", from: """
+		public func probe() -> String {
+			let passed = Row(cellBuilder: Instantiator { fatalError() }, tileBuilder: Instantiator { fatalError() })
+			let panel = Panel.mock(rowBuilder: Instantiator { passed })
+			let storesCell = panel.store.cellBuilder.instantiate()
+			return "panel’s \\(panel.cellBuilder.instantiate().rowBuilder.instantiate() === passed), store’s \\(storesCell.rowBuilder.instantiate() === passed), store’s tile’s \\(storesCell.tileBuilder.instantiate().rowBuilder.instantiate() === passed)"
+		}
+		""", types: [
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Panel: Instantiable {
+				public init(rowBuilder: Instantiator<Row>, cellBuilder: Instantiator<Cell>, tileBuilder: Instantiator<Tile>, store: Store) {
+					self.rowBuilder = rowBuilder
+					self.cellBuilder = cellBuilder
+					self.tileBuilder = tileBuilder
+					self.store = store
+				}
+
+				@Received let rowBuilder: Instantiator<Row>
+				@Instantiated let cellBuilder: Instantiator<Cell>
+				@Instantiated let tileBuilder: Instantiator<Tile>
+				@Instantiated let store: Store
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Store: Instantiable {
+				public init(rowBuilder: Instantiator<Row>, cellBuilder: Instantiator<Cell>, tileBuilder: Instantiator<Tile>) {
+					self.rowBuilder = rowBuilder
+					self.cellBuilder = cellBuilder
+					self.tileBuilder = tileBuilder
+				}
+
+				@Instantiated let rowBuilder: Instantiator<Row>
+				@Instantiated let cellBuilder: Instantiator<Cell>
+				@Received let tileBuilder: Instantiator<Tile>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Row: Instantiable {
+				public init(cellBuilder: Instantiator<Cell>, tileBuilder: Instantiator<Tile>) {
+					self.cellBuilder = cellBuilder
+					self.tileBuilder = tileBuilder
+				}
+
+				@Received let cellBuilder: Instantiator<Cell>
+				@Received let tileBuilder: Instantiator<Tile>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Cell: Instantiable {
+				public init(tileBuilder: Instantiator<Tile>, rowBuilder: Instantiator<Row>) {
+					self.tileBuilder = tileBuilder
+					self.rowBuilder = rowBuilder
+				}
+
+				@Received let tileBuilder: Instantiator<Tile>
+				@Received let rowBuilder: Instantiator<Row>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Tile: Instantiable {
+				public init(rowBuilder: Instantiator<Row>) {
+					self.rowBuilder = rowBuilder
+				}
+
+				@Received let rowBuilder: Instantiator<Row>
+			}
+			""",
+		], reversed: reversed)
+	}
+
+	// MARK: Tests – another module’s types
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsPassedBuilderToAnotherModulesType_whenItsLoopClosesOnMockedType(reversed: Bool) async throws {
+		// `Engine`, a type of another module, receives a builder that nothing above it builds and builds the mocked `Screen`
+		// again behind a protocol.
+		let library = [
+			"public protocol Page: Sendable {}",
+			"""
+			@Instantiable
+			public final class Loader: Instantiable, Sendable {
+				public init(engine: Engine) {
+					self.engine = engine
+				}
+
+				@Instantiated public let engine: Engine
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Engine: Instantiable, Sendable {
+				public init(screenBuilder: SendableErasedInstantiator<(), any Page>, otherLoaderBuilder: SendableInstantiator<Loader>) {
+					self.screenBuilder = screenBuilder
+					self.otherLoaderBuilder = otherLoaderBuilder
+				}
+
+				@Instantiated(fulfilledByType: "Screen") public let screenBuilder: SendableErasedInstantiator<(), any Page>
+				@Received public let otherLoaderBuilder: SendableInstantiator<Loader>
+			}
+			""",
+		]
+		try await expect("passed true, on the next lap true, not passed false", modules: [
+			ModuleFixture(name: "Library", packageName: "Library", swiftFileContent: (reversed ? library.reversed() : library).map { "import SafeDI\n\n" + $0 }),
+			ModuleFixture(name: "Feature", packageName: "Feature", swiftFileContent: [
+				"""
+				@Instantiable(fulfillingAdditionalTypes: [(any Page).self], generateMock: .public)
+				public final class Screen: Instantiable, Page, Sendable {
+					public init(loaderBuilder: SendableInstantiator<Loader>) {
+						self.loaderBuilder = loaderBuilder
+					}
+
+					@Instantiated let loaderBuilder: SendableInstantiator<Loader>
+				}
+				""",
+				"""
+				public func probe() -> String {
+					let passed = Loader(engine: Engine(screenBuilder: SendableErasedInstantiator { fatalError() }, otherLoaderBuilder: SendableInstantiator { fatalError() }))
+					func holdsPassed(_ screen: Screen) -> Bool {
+						screen.loaderBuilder.instantiate().engine.otherLoaderBuilder.instantiate() === passed
+					}
+					let screen = Screen.mock(otherLoaderBuilder: SendableInstantiator { passed })
+					let nextScreen = screen.loaderBuilder.instantiate().engine.screenBuilder.instantiate() as! Screen
+					return "passed \\(holdsPassed(screen)), on the next lap \\(holdsPassed(nextScreen)), not passed \\(holdsPassed(.mock()))"
+				}
+				""",
+			].map { "import Library\nimport SafeDI\n\n" + $0 }, dependencies: ["Library"]),
+		])
+	}
+
 	// MARK: Tests – growth
 
 	/// What the generator reads to say whether a loop holds the builders `mock()` was passed grows with the builders of the
@@ -418,7 +558,12 @@ struct SafeDIToolPublicMockPassedInLoopTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func expect(_ expected: String, from source: String, types: [String], reversed: Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		let files = (reversed ? types.reversed() : types) + [source]
-		let modules = [ModuleFixture(name: "Feature", packageName: "Feature", swiftFileContent: files.map { "import SafeDI\n\n" + $0 })]
+		try await expect(expected, modules: [ModuleFixture(name: "Feature", packageName: "Feature", swiftFileContent: files.map { "import SafeDI\n\n" + $0 })], sourceLocation: sourceLocation)
+	}
+
+	/// Generates code for `modules`, runs the last one’s `probe()` with it, and expects the string it returns.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expect(_ expected: String, modules: [ModuleFixture], sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		let description = try await DifferentialValueOracle.describe(DifferentialValuePath(output: output, modules: modules), probes: [DifferentialValueProbe("probe()")], filesToDelete: &filesToDelete)
 		if compileVerificationIsEnabled {
