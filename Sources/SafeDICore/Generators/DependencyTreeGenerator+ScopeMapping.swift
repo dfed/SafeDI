@@ -126,7 +126,7 @@ extension DependencyTreeGenerator {
 	/// declaration fulfills, no scope builds it, and generated code passes `nil` for it.
 	func instantiates(_ dependency: Dependency) -> Bool {
 		!dependency.isInstantiatedOnlyIfAvailable
-			|| typeDescriptionToFulfillingInstantiableMap[dependency.asInstantiatedType]?.mockOnly == false
+			|| Self.productionInstantiable(fulfilling: dependency.asInstantiatedType, in: typeDescriptionToFulfillingInstantiableMap) != nil
 	}
 
 	/// What a scope generates for `dependency`, an `@Instantiated(onlyIfAvailable: true)` one no production declaration
@@ -176,11 +176,19 @@ extension DependencyTreeGenerator {
 		)
 	}
 
+	/// The declaration that builds `type` in production code, or `nil` when none of `instantiables` does: no declaration
+	/// fulfills it, or only a `mockOnly` one, which is used only to generate mocks. Every map of the scopes production code
+	/// is generated from, and every fill of a hole, finds a type's declaration here. A `mockOnly` declaration given a scope
+	/// would take the place of the production declaration of a type both fulfill, by whichever name is met first.
+	static func productionInstantiable(fulfilling type: TypeDescription, in instantiables: [TypeDescription: Instantiable]) -> Instantiable? {
+		instantiables[type].flatMap { $0.mockOnly ? nil : $0 }
+	}
+
 	func createTypeDescriptionToScopeMapping() throws -> [TypeDescription: Scope] {
 		// Create the mapping.
 		let typeDescriptionToScopeMap: [TypeDescription: Scope] = reachableTypeDescriptions
 			.reduce(into: [TypeDescription: Scope]()) { partialResult, typeDescription in
-				if let instantiable = typeDescriptionToFulfillingInstantiableMap[typeDescription],
+				if let instantiable = Self.productionInstantiable(fulfilling: typeDescription, in: typeDescriptionToFulfillingInstantiableMap),
 				   partialResult[instantiable.concreteInstantiable] == nil
 				{
 					let scope = Scope(instantiable: instantiable, builtInlineSeamComment: builtInlineSeamComment(for: instantiable))
@@ -199,7 +207,7 @@ extension DependencyTreeGenerator {
 				switch dependency.source {
 				case let .instantiated(_, erasedToConcreteExistential):
 					let instantiatedType = dependency.asInstantiatedType
-					if let instantiable = typeDescriptionToFulfillingInstantiableMap[instantiatedType],
+					if let instantiable = Self.productionInstantiable(fulfilling: instantiatedType, in: typeDescriptionToFulfillingInstantiableMap),
 					   let instantiatedScope = typeDescriptionToScopeMap[instantiatedType]
 					{
 						if let error = Self.forwardedPropertyError(
