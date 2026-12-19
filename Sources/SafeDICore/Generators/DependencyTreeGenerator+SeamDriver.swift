@@ -1703,7 +1703,7 @@ extension DependencyTreeGenerator {
 		var scopes = [Scope]()
 		// Visited in type order: a type the map holds under several keys gets one scope whichever key is met first.
 		for typeDescription in reachableTypeDescriptions.sortedBySpelling() {
-			guard let instantiable = instantiables[typeDescription], typeDescriptionToScopeMap[instantiable.concreteInstantiable] == nil else { continue }
+			guard let instantiable = productionInstantiable(fulfilling: typeDescription, in: instantiables), typeDescriptionToScopeMap[instantiable.concreteInstantiable] == nil else { continue }
 			let scope: Scope
 			if instantiable.generatesDependencyTree, let seamRoot = seamRoots[instantiable.concreteInstantiable] ?? nil {
 				let signature = seamRoot.signature
@@ -1816,7 +1816,7 @@ extension DependencyTreeGenerator {
 			switch dependency.source {
 			case let .instantiated(_, erasedToConcreteExistential):
 				let instantiatedType = dependency.asInstantiatedType
-				if let instantiable = instantiables[instantiatedType], !instantiable.mockOnly, let instantiatedScope = typeDescriptionToScopeMap[instantiatedType] {
+				if productionInstantiable(fulfilling: instantiatedType, in: instantiables) != nil, let instantiatedScope = typeDescriptionToScopeMap[instantiatedType] {
 					scope.propertiesToGenerate.append(.instantiated(
 						dependency.property,
 						instantiatedScope,

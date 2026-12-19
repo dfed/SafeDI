@@ -112,9 +112,9 @@ extension DependencyTreeGenerator {
 	}
 
 	/// The type that fulfills `hole` in `instantiables`, the declarations a module calling the seam sees, or `nil`
-	/// when none does: no declaration, or only a `mockOnly` one, which is used only to generate mocks.
+	/// when none does (`productionInstantiable(fulfilling:in:)`).
 	static func fulfillingInstantiable(of hole: SeamSignature.Hole, in instantiables: [TypeDescription: Instantiable]) -> Instantiable? {
-		instantiables[hole.instantiatedType].flatMap { $0.mockOnly ? nil : $0 }
+		productionInstantiable(fulfilling: hole.instantiatedType, in: instantiables)
 	}
 
 	/// Whether `dependency`, an `@Instantiated` one, is a hole in a seam's tree when no production declaration fulfills
