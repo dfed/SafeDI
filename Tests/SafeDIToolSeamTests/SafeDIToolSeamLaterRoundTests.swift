@@ -1354,7 +1354,7 @@ struct SafeDIToolSeamLaterRoundTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsErrorAtSeam_whenRoutesHandOneCallStructsOfDifferentRounds() async throws {
+	mutating func generate_throwsErrorAtSeam_whenRoutesHandOneCallStructsOfDifferentRounds() async {
 		// `Feature` opens `ScreenPanel` through `Screen` and by a plain builder, while the place in `Screen` takes `Sendable` code: the
 		// one body of the call the fill makes again would have to read the struct of `Feature` on one route and the struct of the
 		// fill’s own level on the other. SafeDI says so rather than hand one route `nil`, or the builder of another round.
