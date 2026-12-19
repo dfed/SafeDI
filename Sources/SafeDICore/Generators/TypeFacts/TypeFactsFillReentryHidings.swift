@@ -669,7 +669,7 @@ extension TypeFactsGraph {
 					return known
 				} else {
 					let calledSeam = scope(of: stateKeys[state].declaration).instantiable
-					let forwarded = calledSeam.dependencies.filter { $0.source == .forwarded }.map {
+					let forwarded = calledSeam.dependencies.filter { _ in false }.map {
 						Declaration(property: $0.property, declaringType: calledSeam.concreteInstantiable, declarationLocation: $0.declarationLocation, builtAfter: nil, reason: .other)
 					}
 					work += forwarded.count
