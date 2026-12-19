@@ -144,7 +144,10 @@ extension NodeRecords {
 		// A loop of plain members whose value of the home level's type would make such a default again is handed a struct of
 		// the members' fields instead (`mockLoopHandsMembersStruct(component:levelsByMember:home:in:)`), as a loop of
 		// `@Sendable` members is, whose field for a member a level leaves out is `nil` there
-		// (`SendableLoopStruct.Field.isNilWhereLeftOut`), so no member left out makes one either.
+		// (`SendableLoopStruct.Field.isNilWhereLeftOut`), so no member left out makes one either. A loop handed a struct only so
+		// that it can say where it was entered (`mockLoopMembersReadFromMock(component:levelsByMember:home:in:)`) is judged here as
+		// if it were handed the home level's value, the stricter answer: a mock that refuses it stays refused, with no value
+		// changed. Asking `MockLoopLevels.plainStructByLevel` here instead would end the difference.
 		let handsStruct = mockLoopHandsMembersStruct(component: component, levelsByMember: levelsByMember, home: home, in: world)
 		var reachedAvoidingPlacesByMember = [DeclarationID: Set<DeclarationID>]()
 		let leavesMemberOut = !handsStruct && component.contains { member in
@@ -181,12 +184,13 @@ extension NodeRecords {
 		var lackedByLevel = [DeclarationID: Set<String>]()
 		for (member, home) in levels.homeLevelByMember where levels.takingLevel.contains(member) {
 			guard let plainStruct = levels.plainStructByLevel[home] else { continue }
-			for level in levels.loopLevelsByMember[member] ?? [] where level != world.rootDeclaration && mockLoopLevelValue(of: member, placedBy: level, in: world, levels: levels) == nil {
+			for level in levels.loopLevelsByMember[member] ?? [] where level != world.rootDeclaration && !mockLoopLevel(level, leavesOutMemberOf: levels.componentByMember[member] ?? [], heldByHome: home, in: world) {
 				let configuredLabels = Set(world.edges(from: level).filter { !mockConfigurationLeavesOut($0, builtBy: level, in: world) }.compactMap { world.property(of: $0)?.label })
 				// A field of its own loop that the level builds no member under, where every function reads that field of `mock()`'s
 				// own overrides, is handed those (`mockLoopMemberIsReadOfRootOverrides(_:component:in:)`), not left `nil`.
 				let component = Set(levels.componentByMember[member] ?? [])
-				let lacked = plainStruct.fields.filter { field in
+				let fields = plainStruct.holdsOnlyItsLoop ? component.compactMap { plainStruct.fieldIndexByMember[$0] }.map { plainStruct.fields[$0] } : plainStruct.fields
+				let lacked = fields.filter { field in
 					let label = world.property(of: field.member)?.label ?? field.label
 					return !configuredLabels.contains(label)
 						&& !(component.contains(field.member) && !mockLoopLevel(level, buildsMemberLabeled: label, in: world) && mockLoopMemberIsReadOfRootOverrides(field.member, component: component, in: world))
@@ -365,6 +369,17 @@ extension NodeRecords {
 		var componentByMember = [DeclarationID: [DeclarationID]]()
 		/// The levels that build each member as a member of its loop (`mockLoopLevelsByMember(ofComponent:in:)`).
 		var loopLevelsByMember = [DeclarationID: Set<DeclarationID>]()
+		/// The members the mock root promotes whose label another level of their loop builds too
+		/// (`mockLoopMembersReadFromMock(component:levelsByMember:home:in:)`), each with the member of its level's struct that
+		/// says which of the two a mate makes again (`SendableLoopStruct.entriesFromMock`): one name for each loop.
+		var entryFromMockByMember = [DeclarationID: String]()
+		/// The parents of the members in `entryFromMockByMember`, by their loop's name there: each builds a label of the loop
+		/// the root promotes, so a loop it enters makes its own again.
+		var parentsByEntryFromMock = [String: Set<DeclarationID>]()
+		/// The variants of loop members that a loop entered from the mock root's body reaches
+		/// (`mockLoopVariantsEnteredFromMock(members:in:)`), found where `entryFromMockByMember` holds a member: a variant that only
+		/// other levels enter makes each such member again as its level's own.
+		var variantsEnteredFromMock = Set<VariantID>()
 		/// The name each home level's argument is passed under, `__safeDI_<LevelType>_loopConfiguration`, claimed apart
 		/// from every builder function name of the world and from the names of the levels claimed before it.
 		var parameterNameByLevel = [DeclarationID: String]()
@@ -416,6 +431,21 @@ extension NodeRecords {
 		/// Whether the struct is `Sendable`, for a loop of `@Sendable` members. A loop of plain members that a level of
 		/// another type than its home builds is handed one that is not (`MockLoopLevels.plainStructByLevel`).
 		var isSendable = true
+		/// The name of a `Bool` for each loop of the home level, the mock root, in which another level builds a label the root
+		/// promotes. A member made again under one is the wrapper `mock()` was passed where the loop was entered from the
+		/// root's body, and the level's own where a level that builds the label entered it. One is enough for a loop: a
+		/// member's function that a level enters makes again only members whose labels that level builds, and reads the others
+		/// from above. A loop that no such level enters has none. Each is named after a parameter of `mock()` its own loop
+		/// has, and no member is in two loops, so no two are named alike, nor like a field, whose label SafeDI's prefix cannot
+		/// start. Which of a loop's parameters it is named after follows the order its members are declared in; nothing else does.
+		var entriesFromMock = [String]()
+		/// Whether a value of the struct holds only the fields and the `entriesFromMock` of the loop whose member it is handed
+		/// to, every other taking its default: nothing beneath a member of one loop reads what is another's
+		/// (`mockLoopPlainStructValue(_:placedBy:component:in:levels:)`). Otherwise each call would write every loop of the
+		/// home, and the code would grow with the square of their number.
+		var holdsOnlyItsLoop = false
+		/// The place in `fields` of each member's field, for a loop of plain members.
+		var fieldIndexByMember = [DeclarationID: Int]()
 
 		/// A member's override: the member's label and the type of its override.
 		struct Field: Sendable {
@@ -430,6 +460,8 @@ extension NodeRecords {
 			/// Whether the field is optional, `nil` where a level of another loop of the same home, a home other than the mock
 			/// root, hands the struct and builds no member under the field's label: nothing beneath that level reads the field,
 			/// and no binding of the home's configuration is in scope there (`mockLoopPlainStructValue(_:placedBy:component:in:levels:)`).
+			/// Also set where the struct's values hold only their loop's fields (`SendableLoopStruct.holdsOnlyItsLoop`), whose
+			/// home is the mock root: a value of another loop leaves the field out.
 			var isNilAtLevelsOfOtherLoops = false
 
 			/// Whether the field is optional.
@@ -446,7 +478,8 @@ extension NodeRecords {
 		/// The struct's declaration, its lines unindented.
 		var declaration: [String] {
 			["nonisolated struct \(typeName)\(isSendable ? ": Sendable" : "") {"]
-				+ fields.map { "\(ScopeGenerator.standardIndent)let \($0.label.spelledAsMemberDeclarationName): \(($0.isOptional ? .optional($0.type) : $0.type).asSource)" }
+				+ fields.map { "\(ScopeGenerator.standardIndent)\(holdsOnlyItsLoop ? "var" : "let") \($0.label.spelledAsMemberDeclarationName): \(($0.isOptional ? .optional($0.type) : $0.type).asSource)\(holdsOnlyItsLoop ? " = nil" : "")" }
+				+ entriesFromMock.map { "\(ScopeGenerator.standardIndent)\(holdsOnlyItsLoop ? "var" : "let") \($0): Bool\(holdsOnlyItsLoop ? " = false" : "")" }
 				+ ["}"]
 		}
 	}
@@ -492,10 +525,22 @@ extension NodeRecords {
 					levels.componentByMember[componentMember] = component
 					levels.loopLevelsByMember[componentMember] = loopLevels[componentMember] ?? []
 				}
-				if mockLoopHandsMembersStruct(component: Set(component), levelsByMember: loopLevels, home: home, in: world) {
+				let membersReadFromMock = mockLoopMembersReadFromMock(component: component, levelsByMember: loopLevels, home: home, in: world)
+				if let first = membersReadFromMock.first {
+					let entryName = ReservedName.loopEntryFromMockMemberName(ofParameterNamed: first.parameterName)
+					for memberReadFromMock in membersReadFromMock {
+						levels.entryFromMockByMember[memberReadFromMock.member] = entryName
+						levels.parentsByEntryFromMock[entryName, default: []].formUnion(world.parents(of: memberReadFromMock.member).map(\.parent))
+					}
+				}
+				// A value of the home level's type cannot say where the loop was entered, so a loop of plain members that must say
+				// so is handed a struct. `mockLoopRefusesNothing` asks `mockLoopHandsMembersStruct` alone and so judges such a loop
+				// more strictly, as if it were handed that value.
+				let isLoopOfPlainMembers = !component.contains { world.property(of: $0)?.propertyType.isSendable == true }
+				if isLoopOfPlainMembers, !membersReadFromMock.isEmpty || mockLoopHandsMembersStruct(component: Set(component), levelsByMember: loopLevels, home: home, in: world) {
 					plainStructHomes.insert(home)
 				}
-				if home == world.rootDeclaration, !component.contains(where: { world.property(of: $0)?.propertyType.isSendable == true }) {
+				if home == world.rootDeclaration, isLoopOfPlainMembers {
 					let allLevels = loopLevels.values.reduce(into: Set<DeclarationID>()) { $0.formUnion($1) }
 					for field in world.edges(from: home) where component.contains(field) {
 						let leavingOut = allLevels.filter { mockConfigurationLeavesOut(field, builtBy: $0, in: world) }
@@ -522,6 +567,19 @@ extension NodeRecords {
 				plainHomes.insert(level)
 			}
 		}
+		if !levels.entryFromMockByMember.isEmpty {
+			levels.variantsEnteredFromMock = mockLoopVariantsEnteredFromMock(members: Set(levels.componentByMember.keys), in: world)
+		}
+		func entriesFromMock(ofLoopsAt home: DeclarationID, areSendable: Bool) -> [String] {
+			var entries = [String]()
+			var visited = Set<String>()
+			for member in world.edges(from: home) {
+				if let name = levels.entryFromMockByMember[member], world.property(of: member)?.propertyType.isSendable == areSendable, visited.insert(name).inserted {
+					entries.append(name)
+				}
+			}
+			return entries
+		}
 		// Each home level of `@Sendable` members, once every loop's home is known, in declaration order. A level that also
 		// hands its configuration to plain members hands the struct under a name claimed apart from it.
 		for (level, parameterName) in sendableHomes.sorted(by: { $0.key < $1.key }) {
@@ -536,6 +594,7 @@ extension NodeRecords {
 				typeName: names.claim(ReservedName.sendableLoopOverridesTypeName(ofTypeIdentifier: typeIdentifier)),
 				parameterName: plainHomes.contains(level) ? names.claim(ReservedName.loopLevelConfigurationParameterName(ofTypeIdentifier: typeIdentifier)) : parameterName,
 				fields: fields,
+				entriesFromMock: entriesFromMock(ofLoopsAt: level, areSendable: true),
 			)
 		}
 		// Each home level of plain members that hands them a struct, in declaration order, named after the `@Sendable` ones.
@@ -572,18 +631,96 @@ extension NodeRecords {
 				typeName: names.claim(ReservedName.sendableLoopOverridesTypeName(ofTypeIdentifier: typeIdentifier)),
 				parameterName: levels.parameterNameByLevel[level] ?? ReservedName.loopLevelConfigurationParameterName(ofTypeIdentifier: typeIdentifier),
 				fields: fields,
+				entriesFromMock: entriesFromMock(ofLoopsAt: level, areSendable: false),
 			)
 			plainStruct.isSendable = false
+			if !plainStruct.entriesFromMock.isEmpty, Set(fields.compactMap { levels.componentByMember[$0.member]?.first }).count > 1 {
+				plainStruct.holdsOnlyItsLoop = true
+				// Optional, so that a value of another loop leaves it out.
+				for index in fields.indices where isConfigured(fields[index].member, in: world) {
+					plainStruct.fields[index].isNilAtLevelsOfOtherLoops = true
+				}
+			}
+			plainStruct.fieldIndexByMember = fields.enumerated().reduce(into: [:]) { $0[$1.element.member] = $1.offset }
 			levels.plainStructByLevel[level] = plainStruct
 		}
 		return levels
+	}
+
+	/// The members of a loop, `component`, whose home level is `home`, that a public mock's root promotes and whose label
+	/// another level of the loop builds too, which is the label's nearest declaration in the loop that level enters, with
+	/// the name `mock()` takes each by, in the loop's order; none where no mate makes one of them again, since no function
+	/// then chooses between the two.
+	static func mockLoopMembersReadFromMock(component: some Collection<DeclarationID>, levelsByMember: [DeclarationID: Set<DeclarationID>], home: DeclarationID, in world: some NodeRecordMockLoopFacts) -> [(member: DeclarationID, parameterName: String)] {
+		guard home == world.rootDeclaration, world.mockRootNames.publicMock != nil else { return [] }
+		GenerationWork.record(component.count, by: .findingMockLoopMembersReadFromMock)
+		// A member some other level of the loop builds, whether or not it is that member's level: a level whose place of a
+		// member closes a cycle on it is no level of that member, and builds its label all the same. Asked of each member's
+		// parents, so a level many loops share is read once for each member it builds, not once for each loop.
+		let otherLevels = component.reduce(into: Set<DeclarationID>()) { $0.formUnion(levelsByMember[$1] ?? []) }.subtracting([home])
+		let labelsBuiltAtOtherLevels = Set(component.filter { member in
+			let parents = world.parents(of: member)
+			GenerationWork.record(parents.count, by: .findingMockLoopMembersReadFromMock)
+			return parents.contains { otherLevels.contains($0.parent) }
+		}.compactMap { world.property(of: $0)?.label })
+		let promoted = component.compactMap { member in
+			world.property(of: member).flatMap { labelsBuiltAtOtherLevels.contains($0.label) ? promotedValueTriedFirst(for: $0, in: world) : nil }.map { (member: member, parameterName: $0.name) }
+		}
+		let promotedMembers = Set(promoted.map(\.member))
+		let isMadeAgain = !promoted.isEmpty && component.contains { mate in
+			let madeAgain = world.madeAgainByAnyVariant(from: mate)
+			GenerationWork.record(madeAgain.count, by: .findingMockLoopMembersReadFromMock)
+			return madeAgain.contains { $0 != mate && promotedMembers.contains($0) }
+		}
+		return isMadeAgain ? promoted : []
+	}
+
+	/// The variants of `members`, members of loops of builders, that the mock root calls or such a variant calls in turn. A
+	/// mate made again adds none: a loop entered from the root makes again only what the root's body binds, by the variant
+	/// the root calls.
+	private static func mockLoopVariantsEnteredFromMock(members: Set<DeclarationID>, in world: some NodeRecordMockLoopFacts) -> Set<VariantID> {
+		var entered = Set<VariantID>()
+		var stack = Array(world.calls(of: world.rootVariant))
+		while let next = stack.popLast() {
+			GenerationWork.record(1, by: .findingMockLoopVariantsEnteredFromMock)
+			guard members.contains(world.declaration(of: next)), entered.insert(next).inserted else { continue }
+			stack.append(contentsOf: world.calls(of: next))
+		}
+		return entered
+	}
+
+	/// What `level` hands the members of its loops in the members of `loopStruct` that say whether a loop was entered from
+	/// the mock root's body (`SendableLoopStruct.entriesFromMock`): `false` at a level that builds a label of the loop's
+	/// itself, what `level`'s own function was handed where it is a member of the loop that builds none, and `true`
+	/// elsewhere, as at the mock root, whose value is the one that serves where `level` is `nil`. A struct whose values hold
+	/// only their loop's fields is handed the one member of the loop `component` is.
+	private static func mockLoopEntryFromMockSegments(_ loopStruct: SendableLoopStruct, placedBy level: DeclarationID?, component: Set<DeclarationID>? = nil, isFirst: Bool, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> [ValueSegment] {
+		let entries = if loopStruct.holdsOnlyItsLoop, let component {
+			component.lazy.compactMap { levels.entryFromMockByMember[$0] }.first.map { [$0] } ?? []
+		} else {
+			loopStruct.entriesFromMock
+		}
+		guard !entries.isEmpty else { return [] }
+		let levelBeneathRoot = level.flatMap { $0 == world.rootDeclaration ? nil : $0 }
+		let handsOn = levelBeneathRoot.map { takesLevel(named: loopStruct.parameterName, $0, in: world, levels: levels) } ?? false
+		return entries.enumerated().flatMap { index, entry -> [ValueSegment] in
+			let value: ValueSegment = if let levelBeneathRoot, levels.parentsByEntryFromMock[entry]?.contains(levelBeneathRoot) == true {
+				.text("false")
+			} else if handsOn {
+				.value(.member(entry, of: .passedArgument(loopStruct.parameterName)))
+			} else {
+				.text("true")
+			}
+			return [.text("\(isFirst && index == 0 ? "" : ", ")\(entry): "), value]
+		}
 	}
 
 	/// Whether the plain members of a loop, `component`, whose home level is `home`, are handed a struct of their fields
 	/// (`MockLoopLevels.plainStructByLevel`) rather than a value of the home level's type: where a level of another type
 	/// than the home builds a member that takes its level, so that every level hands a value made of its own fields, and
 	/// that value of the home's type would make again a configuration whose default the walk evaluates once
-	/// (`declarationsConfiguredAgain(byValueOfHome:component:in:)`). Every other loop keeps the value of the home's type.
+	/// (`declarationsConfiguredAgain(byValueOfHome:component:in:)`). Every other loop keeps the value of the home's type,
+	/// but one whose functions must be told where the loop was entered (`mockLoopMembersReadFromMock(component:levelsByMember:home:in:)`).
 	static func mockLoopHandsMembersStruct(component: Set<DeclarationID>, levelsByMember: [DeclarationID: Set<DeclarationID>], home: DeclarationID, in world: some NodeRecordMockLoopFacts) -> Bool {
 		guard !component.contains(where: { world.property(of: $0)?.propertyType.isSendable == true }) else { return false }
 		let homeType = mockLoopLevelType(of: home, in: world)
@@ -747,10 +884,16 @@ extension NodeRecords {
 	/// at `level` hands its function, made of the overrides that body hands its children: `<Struct>(<label>: overrides.<field>, …)`,
 	/// a field `level` leaves out taking the value the walk reads beneath the edge (`mockLoopLeftOutFieldValue(of:level:in:levels:)`),
 	/// or its override's default, `.init()` or `nil`, which makes the member again with no override. `level` is `nil` where
-	/// the value serves every level, none of which leaves a field out.
+	/// the value serves every level, none of which leaves a field out. Of the loop `component` alone where the struct's values
+	/// hold only their loop's fields (`SendableLoopStruct.holdsOnlyItsLoop`).
 	private static func mockLoopPlainStructValue(_ plainStruct: SendableLoopStruct, placedBy level: DeclarationID?, component: Set<DeclarationID>? = nil, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> ValuePath {
 		var segments: [ValueSegment] = [.text("\(plainStruct.typeName)(")]
-		for (index, field) in plainStruct.fields.enumerated() {
+		let fields = if plainStruct.holdsOnlyItsLoop, let component {
+			component.compactMap { plainStruct.fieldIndexByMember[$0] }.sorted().map { plainStruct.fields[$0] }
+		} else {
+			plainStruct.fields
+		}
+		for (index, field) in fields.enumerated() {
 			segments.append(.text("\(index == 0 ? "" : ", ")\(field.label.spelledAsArgumentLabel): "))
 			let label = world.property(of: field.member)?.label ?? field.label
 			if let level, levels.plainStructFieldsLackedByLevel[level]?.contains(label) == true {
@@ -813,6 +956,7 @@ extension NodeRecords {
 				segments.append(.value(.member(label.spelledAsMemberDeclarationName, of: .handedToChildrenByPlacingBody)))
 			}
 		}
+		segments += mockLoopEntryFromMockSegments(plainStruct, placedBy: level, component: component, isFirst: fields.isEmpty, in: world, levels: levels)
 		segments.append(.text(")"))
 		return .spliced(segments)
 	}
@@ -833,6 +977,12 @@ extension NodeRecords {
 		world.edges(from: level).contains { world.property(of: $0)?.label == label && mockConfigurationLeavesOut($0, builtBy: level, in: world) }
 	}
 
+	/// Whether `level` leaves out of its configuration a member of a loop, `component`, that the loop's home level, `home`,
+	/// holds.
+	private static func mockLoopLevel(_ level: DeclarationID, leavesOutMemberOf component: [DeclarationID], heldByHome home: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		component.contains { mockConfigurationLeavesOut($0, builtBy: level, in: world) && !mockConfigurationLeavesOut($0, builtBy: home, in: world) }
+	}
+
 	/// The value of the home level's type `level` hands the function of `member`, a member of a loop of builders in a mock
 	/// root's world, where `level` leaves out a member of the loop its home level holds: that field is the one the walk
 	/// reads beneath the edge, or its default (`mockLoopLeftOutFieldValue(of:level:in:levels:)`). `nil` where `level` hands the
@@ -846,7 +996,23 @@ extension NodeRecords {
 		if levels.plainStructFieldsLackedByLevel[level] != nil, let plainStruct = levels.plainStructByLevel[home] {
 			return mockLoopPlainStructValue(plainStruct, placedBy: level, component: Set(component), in: world, levels: levels)
 		}
-		guard component.contains(where: { mockConfigurationLeavesOut($0, builtBy: level, in: world) && !mockConfigurationLeavesOut($0, builtBy: home, in: world) })
+		// So does a level other than the mock root where the struct says which level made it.
+		if let value = mockLoopLevelValueSayingWhichMadeIt(of: member, placedBy: level, in: world, levels: levels) {
+			return value
+		}
+		guard mockLoopLevel(level, leavesOutMemberOf: component, heldByHome: home, in: world) else { return nil }
+		return mockLoopLevelValue(ofHome: home, component: Set(component), placedBy: level, in: world, levels: levels)
+	}
+
+	/// The struct `level`, a level other than the home, hands the function of `member`, a member of a loop of plain
+	/// builders whose struct says whether a member made again is the wrapper `mock()` was passed
+	/// (`SendableLoopStruct.entriesFromMock`); `nil` where the struct says nothing of the kind.
+	static func mockLoopLevelValueSayingWhichMadeIt(of member: DeclarationID, placedBy level: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> ValuePath? {
+		guard let home = levels.homeLevelByMember[member],
+		      let component = levels.componentByMember[member],
+		      level != home,
+		      levels.plainStructByLevel[home]?.entriesFromMock.isEmpty == false,
+		      levels.loopLevelsByMember[member]?.contains(level) == true
 		else { return nil }
 		return mockLoopLevelValue(ofHome: home, component: Set(component), placedBy: level, in: world, levels: levels)
 	}
@@ -888,6 +1054,7 @@ extension NodeRecords {
 				segments.append(.value(.member(field.label.spelledAsMemberDeclarationName, of: .handedToChildrenByPlacingBody)))
 			}
 		}
+		segments += mockLoopEntryFromMockSegments(sendableStruct, placedBy: level, isFirst: sendableStruct.fields.isEmpty, in: world, levels: levels)
 		segments.append(.text(")"))
 		return .spliced(segments)
 	}
@@ -1058,6 +1225,7 @@ extension NodeRecords {
 					segments.append(.value(.read(enteredConfiguration ?? mockOverridesLocal(of: field.member, labeled: field.label, typed: field.type, isConfigured: isConfigured(field.member, in: world), in: world))))
 				}
 			}
+			segments += mockLoopEntryFromMockSegments(sendableStruct, placedBy: level, isFirst: sendableStruct.fields.isEmpty, in: world, levels: levels)
 			segments.append(.text(")"))
 			let local = sendableStructLocal(named: sendableStruct.parameterName, typed: sendableStruct.type)
 			var binding = BuiltPlaceRecord(
@@ -1174,7 +1342,7 @@ extension NodeRecords {
 				false
 			}
 			let optionalHome = levelIsOptional && (levels.homeLevelByMember[member].map { levels.optionalHomes.contains($0) } ?? false)
-			if !leavesOut, let home = levels.homeLevelByMember[member], optionalHome || levels.plainStructByLevel[home]?.fields.contains(where: { $0.member == member && $0.isOptional }) == true {
+			if !leavesOut, let home = levels.homeLevelByMember[member], optionalHome || levels.plainStructByLevel[home].flatMap({ plainStruct in plainStruct.fieldIndexByMember[member].map { plainStruct.fields[$0].isOptional } }) == true {
 				// The struct's field is `nil` where the level that made it leaves the member out
 				// (`SendableLoopStruct.Field.isNilWhereLeftOut`): the member is then entered left out, as a call along the edge left
 				// out enters it (`mockArgumentsHanded(to:labeled:by:in:slots:)`), its empty configuration made only if read.
@@ -1211,7 +1379,7 @@ extension NodeRecords {
 			// (`mockLoopPlainStructValue(_:placedBy:component:in:levels:)`). That `nil` is a deliberate difference from 2.4.5,
 			// which hands the home's existing configuration there; the values are the same, since nothing reads it.
 			let fieldValue: ValuePath = .member(levelFieldLabel(of: member, property: property, in: world, levels: levels), of: levelRead)
-			let fieldIsNilOnlyAtLevelsOfOtherLoops = levels.homeLevelByMember[member].flatMap { levels.plainStructByLevel[$0] }?.fields.contains { $0.member == member && $0.isNilAtLevelsOfOtherLoops && !$0.isNilWhereLeftOut } == true
+			let fieldIsNilOnlyAtLevelsOfOtherLoops = levels.homeLevelByMember[member].flatMap { levels.plainStructByLevel[$0] }.flatMap { plainStruct in plainStruct.fieldIndexByMember[member].map { plainStruct.fields[$0].isNilAtLevelsOfOtherLoops && !plainStruct.fields[$0].isNilWhereLeftOut } } == true
 			let overrides: ValuePath = fieldIsNilOnlyAtLevelsOfOtherLoops ? .spliced([.value(fieldValue), .text(" ?? .init()")]) : fieldValue
 			arguments.append(PassedArgument(
 				parameterName: ReservedName.mockOverridesParameterName,
@@ -1345,9 +1513,17 @@ extension NodeRecords {
 			// is rebound under that name, which the receives and renames in the function read, as the walk rebinds it.
 			closer.rebindsRenameAs = rebound.label == property.label || nameApart != nil ? nil : namesApartSeen[rebound.label]?[rebound.typeDescription].map { Property(label: $0, typeDescription: rebound.typeDescription) } ?? rebound
 			// A member a public mock's root promotes reads first the wrapper `mock()` takes, wherever it is made again, as the
-			// root's own binding of it does (`BuiltPlaceRecord.wrapperValueTriedFirst`).
-			if let publicMock = world.mockRootNames.publicMock, publicMock.promotedProperties.contains(declaredProperty), world.edges(from: world.rootDeclaration).contains(member) {
-				closer.wrapperValueTriedFirst = publicMock.promotedParameterNames[declaredProperty] ?? property.label
+			// root's own binding of it does (`BuiltPlaceRecord.wrapperValueTriedFirst`). Where another level of the loop builds the
+			// member's label too, only a loop entered from the root's body does (`SendableLoopStruct.entriesFromMock`), and the
+			// member's own function never does: `mock()` calls it only where it was passed no such wrapper.
+			// Nor does a variant that only other levels enter, where the member made again is the level's own.
+			let entryFromMock = mockLoopLevels.entryFromMockByMember[member]
+			let readsFromMock = (member != declaration || world.isBuiltByRootAlone(member)) && (entryFromMock == nil || mockLoopLevels.variantsEnteredFromMock.contains(variant))
+			if readsFromMock, var value = promotedValueTriedFirst(for: declaredProperty, in: world), world.edges(from: world.rootDeclaration).contains(member) {
+				if let level, let entryFromMock {
+					value.condition = ValueTriedFirst.Condition(parameterName: level.parameterName, memberName: entryFromMock)
+				}
+				closer.wrapperValueTriedFirst = value
 			}
 			if let level {
 				// A call of a `_received` function hands it, after these, what it hands its rebinding of the variant
@@ -1423,6 +1599,7 @@ extension NodeRecords {
 		rebindings: [ClosingPlaceRecord],
 		isSendable: Bool,
 		typesDeclaredEscaping: Set<TypeDescription>,
+		wrapperValueTriedFirst: ValueTriedFirst?,
 		in world: some NodeRecordSources,
 	) -> GeneratedCode {
 		let instantiable = world.scope(of: declaration).instantiable
@@ -1446,6 +1623,7 @@ extension NodeRecords {
 			isSendable: isSendable,
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			returnsPropertyType: returnsPropertyType,
+			wrapperValueTriedFirst: wrapperValueTriedFirst,
 			in: world,
 		)
 	}
@@ -1463,12 +1641,15 @@ extension NodeRecords {
 		typesDeclaredEscaping: Set<TypeDescription>,
 		bindsNothing: Bool = false,
 		returnsPropertyType: Bool = false,
+		wrapperValueTriedFirst: ValueTriedFirst? = nil,
 		in world: some NodeRecordSources,
 	) -> GeneratedCode {
 		// What a mock's call hands its function beside the forwarded values (the places entered, a level's overrides), the
 		// function takes as parameters of its own and hands the call, and its binding hands it what the call would read
-		// (`CallingFunction.bindingArguments`).
+		// (`CallingFunction.bindingArguments`). The value `mock()` takes for the member is the binding's to read, never the
+		// call's: two bodies whose bindings differ in nothing else declare one function.
 		var call = call
+		call.wrapperValueTriedFirst = nil
 		var bindingArguments = call.passedArguments
 		call.passedArguments = bindingArguments.map { argument in
 			PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .passedArgument(argument.parameterName), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
@@ -1536,6 +1717,7 @@ extension NodeRecords {
 			returnedCall: call,
 			bindingIsErased: world.isErased(declaration) && !returnsPropertyType,
 			bindingArguments: bindingArguments,
+			wrapperValueTriedFirst: wrapperValueTriedFirst,
 		)
 		return .place(PlacePlan(code: .text(""), record: .alias(record)))
 	}
@@ -1580,6 +1762,9 @@ extension NodeRecords {
 			returnedCall: function.returnedCall,
 			bindingIsErased: function.bindingIsErased,
 			bindingArguments: bindingArguments,
+			// Only the mock root's body reads the value `mock()` takes for its child: another parent's child of the same
+			// declaration is its own.
+			wrapperValueTriedFirst: isWrittenByRootBody ? function.wrapperValueTriedFirst : nil,
 		)
 		return .place(PlacePlan(code: plan.code, record: .alias(record)))
 	}
@@ -1829,7 +2014,7 @@ extension NodeRecords {
 						pending.append(plan.code)
 						guard !built.passedArguments.contains(where: { path($0.value) }),
 						      !built.callCycleArguments.contains(where: read),
-						      built.wrapperValueTriedFirst != name
+						      built.wrapperValueTriedFirst?.reads(name) != true
 						else { return true }
 						// A constant built in line writes its construction and its children in this body, and a function the body
 						// declares captures what its body reads.
@@ -1842,7 +2027,7 @@ extension NodeRecords {
 						pending.append(plan.code)
 						guard !closer.passedArguments.contains(where: { path($0.value) }),
 						      !closer.cycleArguments.contains(where: read),
-						      closer.wrapperValueTriedFirst != name
+						      closer.wrapperValueTriedFirst?.reads(name) != true
 						else { return true }
 					case let .alias(alias):
 						guard !alias.text.contains(name),
