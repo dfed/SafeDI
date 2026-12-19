@@ -101,9 +101,9 @@ extension NodeRecords {
 		for builder in scope.holeArguments.isEmpty ? [] : scope.seamCall?.calledBuilders.builders ?? [] {
 			let label = builder.generatedOnlyArgumentLabel
 			guard let passedUp = routes.read(passedUpBy: declaration, at: sitePath, to: builder) else {
-				// A builder each parent binds the member of before the call's place is read by that name.
+				// A builder whose member each parent binds a closure over before the call's place is what that closure returns.
 				if let readsByParent = routes.readsByParent(passedUpBy: declaration, to: builder), let property = world.property(of: declaration), let firstRead = readsByParent.min(by: { $0.key < $1.key })?.value {
-					argumentValues[arguments.count] = .spliced([.text(firstRead.spelledArgument(named: SeamCallRoutes.passedUpName(of: builder, byCallBuiltAs: property)))])
+					argumentValues[arguments.count] = .spliced([.text("\(SeamCallRoutes.passedUpName(of: builder, byCallBuiltAs: property))()")])
 					arguments.append(PlaceRead(argumentLabel: label, label: label, property: Property(label: label, typeDescription: .void(.tuple)), source: .spelledArgument(label), staysOutsideSendableFunctions: !firstRead.isSendable))
 					closureArguments.append(ClosureArgumentEntry(label: label, value: .passedOn(firstRead.read)))
 					continue
@@ -160,7 +160,7 @@ extension NodeRecords {
 
 	/// The bindings the body of `parent` writes before the place of the call `declaration` where the call reads a builder's
 	/// member from the struct each parent binds (`SeamCallRoutes.readsByParent(passedUpBy:to:)`): for each such builder, the
-	/// member of the struct this parent's edge hands it, under the one name the call reads.
+	/// closure that returns the member of the struct this parent's edge hands it, under the one name the call reads.
 	static func passedUpPlacesOnEdge(to declaration: DeclarationID, from parent: DeclarationID, in world: some NodeRecordVariantFacts, routes: SeamCallRoutes) -> [GeneratedCode] {
 		let scope = world.scope(of: declaration)
 		guard let property = world.property(of: declaration) else { return [] }
@@ -168,8 +168,10 @@ extension NodeRecords {
 		for builder in scope.holeArguments.isEmpty ? [] : scope.seamCall?.calledBuilders.builders ?? [] {
 			guard let read = routes.readsByParent(passedUpBy: declaration, to: builder)?[parent] else { continue }
 			let name = SeamCallRoutes.passedUpName(of: builder, byCallBuiltAs: property)
-			let line = "let \(name) = \(read.isSendable ? read.structName : read.read.member.spelled(on: read.structName, caseName: read.read.caseName))"
-			let record = AliasPlaceRecord(property: Property(label: name, typeDescription: read.isSendable ? read.read.structType : builder.parameterType), fulfillingProperty: nil, text: line, reads: [read.structRead(argumentLabel: read.structName)])
+			// A closure, since each parent's level names its own case and values, and only the call reads the member.
+			let line = "let \(name) = { \(read.isSendable ? "@Sendable in " : "")\(read.read.member.spelled(on: read.structName, caseName: read.read.caseName)) }"
+			let closureType = TypeDescription.closure(arguments: [], isAsync: false, doesThrow: false, returnType: builder.parameterType)
+			let record = AliasPlaceRecord(property: Property(label: name, typeDescription: read.isSendable ? closureType.asSendableFunction : closureType), fulfillingProperty: nil, text: line, reads: [read.structRead(argumentLabel: read.structName)])
 			places.append(.place(PlacePlan(code: .text("\(line)\n"), record: .alias(record))))
 		}
 		return places
@@ -420,7 +422,7 @@ struct SeamCallRoutes: Sendable {
 		!readsByParentByCall.isEmpty && readsByParentByCall.keys.contains { $0.declaration == declaration }
 	}
 
-	/// The name each parent of the call `declaration` binds the member it passes `builder` under, before the call's place.
+	/// The name each parent of the call binds the closure over the member it passes `builder` under, before the call's place.
 	static func passedUpName(of builder: SeamSignature.Builder, byCallBuiltAs property: Property) -> String {
 		"\(builder.generatedOnlyArgumentLabel)_\(property.label)_passedUp"
 	}
@@ -438,13 +440,6 @@ struct SeamCallRoutes: Sendable {
 		/// (`SeamSignature.ScopeEnum.Key.isSendable`), as a hole site's struct is where its place is built by a `Sendable`
 		/// builder (`HoleSiteReads`).
 		let isSendable: Bool
-
-		/// The argument a call passes where each parent binds `name` before the call's place (`passedUpPlacesOnEdge(to:from:in:routes:)`):
-		/// the member itself, or, of a `Sendable` struct, the member of the struct bound so, since a call built in a
-		/// `@Sendable` function captures the struct and not the member.
-		func spelledArgument(named name: String) -> String {
-			isSendable ? read.member.spelled(on: name, caseName: read.caseName) : name
-		}
 
 		/// The read of the struct, passed as `argumentLabel`: one a `@Sendable` function may capture only where the struct
 		/// is `Sendable`.
