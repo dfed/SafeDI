@@ -245,7 +245,9 @@ struct EscapingTypeNames: Sendable {
 			return number
 		}
 
-		/// The spelling that stands for every one joined with `spelling`; each look-up shortens the way to it for the next.
+		/// The spelling that stands for every one joined with `spelling`; each look-up shortens the way to it for the next. A
+		/// value handed on makes a fixed number of look-ups, each of at most a logarithm of the spellings joined on average,
+		/// so they grow as the hand-ons do, which are counted.
 		private mutating func representative(ofSpelling spelling: Int) -> Int {
 			var spelling = spelling
 			while representatives[spelling] != spelling {

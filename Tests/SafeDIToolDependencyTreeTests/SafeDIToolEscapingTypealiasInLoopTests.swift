@@ -26,7 +26,8 @@ import Testing
 
 /// A typealias of a function type that a type hands on without declaring it: every function the value passes through spells it
 /// `@escaping`, around a loop too, and no function that is handed another type of that spelling does (`EscapingTypeNames`).
-/// Each test compiles the fixture with the code generated from it.
+/// Each test compiles the fixture with the code generated from it, but the ones that compare the output of declarations in
+/// another order, or count work, over graphs like those the others compile.
 struct SafeDIToolEscapingTypealiasInLoopTests: ~Copyable {
 	// MARK: Initialization
 
