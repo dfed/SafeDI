@@ -242,10 +242,10 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				            return Fourth(tracker: tracker, service: service, thirdBuilder: thirdBuilder)
 				        }
 				        @inline(never) func __safeDI_lastBuilder(__safeDI_trackerBuilder_lastBuilder: __safeDI_TrackerCarrier_Last<any Tracker>) -> Last {
-				            let __safeDI_trackerBuilder_leafBuilder_passedUp = __safeDI_trackerBuilder_lastBuilder.leafBuilder
+				            let __safeDI_trackerBuilder_leafBuilder_passedUp = { __safeDI_trackerBuilder_lastBuilder.leafBuilder }
 				            @inline(never) func __safeDI_leafBuilder() -> Leaf {
 				                _ = Leaf.__safeDI_Leaf_09D44E4EF52E1EBF.self
-				                return Leaf(__safeDI_service: service, __safeDI_trackerBuilder: __safeDI_trackerBuilder_leafBuilder_passedUp)
+				                return Leaf(__safeDI_service: service, __safeDI_trackerBuilder: __safeDI_trackerBuilder_leafBuilder_passedUp())
 				            }
 				            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
 				            let tracker: any Tracker = __safeDI_trackerBuilder_lastBuilder.tracker(leafBuilder)

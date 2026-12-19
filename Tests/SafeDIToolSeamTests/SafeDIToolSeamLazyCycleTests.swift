@@ -4120,10 +4120,11 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_compilesSeamCallInsideLoop_whenSendableBuilderBuildsSeamWhoseHoleFillReceivesLazyLabel() async throws {
+	mutating func generate_throwsErrorNamingLazyDeclaration_whenSendableBuilderInLoopBuildsSeamWhoseHoleFillReceivesLazyLabel() async {
 		// `Reader`, built through `SendableInstantiator<Reader>` in the loop of `Hub`, `Reader` and `Opener`, whose `Opener` holds
 		// `leaf` lazily, builds `Service` through a `SendableInstantiator`, whose hole `App` fills with `Router`, which receives `leaf`
-		// only if available: the fill's `@Sendable` code captures no `LazilyInstantiated`.
+		// only if available: on the round that `Opener` begins the value is there, and the fill's `@Sendable` code cannot
+		// capture its `LazilyInstantiated`. Handing `Router` `nil` there would lose the value without a word.
 		let modules = [
 			ModuleFixture(name: "Core", packageName: "core", swiftFileContentByFilePath: ["Core.swift": """
 			import SafeDI
@@ -4198,61 +4199,14 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			}
 			"""], dependencies: ["Core"]),
 		]
-		// One integration: the two differ in how a module's facts arrive, which this layout does not depend on.
-		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		let appOutput = try #require(output.modules["App"])
-		#expect(appOutput.generatedFiles == ["App.swift": generatedFileHeader + """
-		#if canImport(Core)
-		import Core
-		#endif
-		#if canImport(SafeDI)
-		import SafeDI
-		#endif
-
-		extension Root {
-		    public convenience init() {
-		        @Sendable nonisolated func __safeDI_hub() -> Hub {
-		            let readerBuilder = SendableInstantiator<Reader>(__safeDI_readerBuilder)
-		            let providerBuilder = Instantiator<Provider>(__safeDI_providerBuilder)
-		            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
-		        }
-		        @Sendable nonisolated func __safeDI_readerBuilder() -> Reader {
-		            let openerBuilder = Instantiator<Opener>(__safeDI_openerBuilder)
-		            @Sendable nonisolated func __safeDI_serviceBuilder() -> Service {
-		                _ = Service.__safeDI_Service_174A522880642CA5.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                func __safeDI_router_AnyRoutingBuilder_Service_routerBuilder() -> ErasedInstantiator<(), AnyRouting>.Builder {
-		                    func __safeDI_routerBuilder() -> Router {
-		                        Router(leaf: nil)
-		                    }
-		                    return { _ in AnyRouting(__safeDI_routerBuilder()) }
-		                }
-		                func __safeDI_router_AnyRoutingBuilder_Service() -> Service.__safeDI_Router_AnyRoutingCarrier<AnyRouting> {
-		                    .init(routerBuilder: { __safeDI_router_AnyRoutingBuilder_Service_routerBuilder() })
-		                }
-		                return Service(__safeDI_router_AnyRoutingBuilder: __safeDI_router_AnyRoutingBuilder_Service())
-		            }
-		            let serviceBuilder = SendableInstantiator<Service>(__safeDI_serviceBuilder)
-		            return Reader(openerBuilder: openerBuilder, serviceBuilder: serviceBuilder)
-		        }
-		        @Sendable nonisolated func __safeDI_openerBuilder() -> Opener {
-		            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
-		            let hub: Hub = __safeDI_hub()
-		            return Opener(hub: hub, leaf: leaf)
-		        }
-		        @Sendable nonisolated func __safeDI_providerBuilder() -> Provider {
-		            let leaf = Leaf()
-		            let readerBuilder = SendableInstantiator<Reader>(__safeDI_readerBuilder)
-		            return Provider(readerBuilder: readerBuilder, leaf: leaf)
-		        }
-		        @Sendable nonisolated func __safeDI_leaf() -> Leaf {
-		            Leaf()
-		        }
-		        let hub: Hub = __safeDI_hub()
-		        let hubBuilder = Instantiator<Hub>(__safeDI_hub)
-		        self.init(hub: hub, hubBuilder: hubBuilder)
-		    }
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):53:5: error: @Received property `leaf: Leaf?` cannot be received inside a `@Sendable` function in chain: Root -> Hub -> Reader -> Opener -> Hub -> Reader -> Router. SafeDI builds `readerBuilder: SendableInstantiator<Reader>` on `Hub` in a `@Sendable` function, which cannot capture `leaf: LazilyInstantiated<Leaf>` on `Opener`, because `LazilyInstantiated<Leaf>` is not `Sendable`. Declare `leaf` on `Opener` as `SendableLazilyInstantiated<Leaf>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Leaf`, to be `Sendable`.
+			\(fixtures["App"]!["App.swift"]):29:5: note: `leaf: LazilyInstantiated<Leaf>` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
-		"""], "Unexpected output \(appOutput.generatedFiles["App.swift"] ?? "")")
 	}
 
 	@Test
