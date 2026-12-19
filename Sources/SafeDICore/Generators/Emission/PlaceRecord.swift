@@ -813,7 +813,7 @@ struct ValueTriedFirst: Hashable, Sendable {
 
 	/// A member of what the function around the binding is handed that says whether its loop was entered from the mock
 	/// root's body, where the value is the label's nearest declaration, or from a type that declares the label again, whose
-	/// own is (`NodeRecords.SendableLoopStruct.membersReadFromMock`).
+	/// own is (`NodeRecords.SendableLoopStruct.entriesFromMock`).
 	struct Condition: Hashable, Sendable {
 		/// The parameter of the function that the member is of.
 		let parameterName: String

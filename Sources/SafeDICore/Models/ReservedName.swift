@@ -171,10 +171,11 @@ public enum ReservedName: Hashable, Sendable {
 		"\(builderFunctionNamePrefix)\(typeIdentifier)_LoopOverrides".spelledAsJoinedIdentifier
 	}
 
-	/// The name of the member of the struct a mock's loop hands its members that says whether a member made again is the
-	/// wrapper `mock()` was passed as `parameterName` (`NodeRecords.SendableLoopStruct.membersReadFromMock`).
-	static func loopReadsMockParameterMemberName(ofParameterNamed parameterName: String) -> String {
-		"\(builderFunctionNamePrefix)reads_\(parameterName)".spelledAsJoinedIdentifier
+	/// The name of the member of the struct a mock's loop hands its members that says whether the loop was entered from
+	/// `mock()`'s body, so that a member made again is the wrapper `mock()` was passed (`NodeRecords.SendableLoopStruct.entriesFromMock`),
+	/// after the first of the loop's parameters of `mock()`, `parameterName`.
+	static func loopEntryFromMockMemberName(ofParameterNamed parameterName: String) -> String {
+		"\(builderFunctionNamePrefix)entersFromMock_\(parameterName)".spelledAsJoinedIdentifier
 	}
 
 	/// The name a function of a public mock's loop binds the wrapper that enters it again under, its re-entry, and the one

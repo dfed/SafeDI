@@ -275,7 +275,7 @@ struct NodeRecordParentChainAnswers: Sendable {
 
 /// What the members of a mock's loops of builders are found by (`NodeRecords.isMockLoopMember(_:in:)`): only a whole world
 /// answers it, since a row of the mock worlds' shared graph holds no part of a loop of builders (`MockWorldsRows`).
-protocol NodeRecordMockLoopFacts: NodeRecordVariantFacts, NodeRecordWorldCounts, NodeRecordParentFacts, NodeRecordLoopFacts {
+protocol NodeRecordMockLoopFacts: NodeRecordCallSources, NodeRecordLoopFacts, NodeRecordParentFacts, NodeRecordRootBody, NodeRecordVariantFacts, NodeRecordWorldCounts {
 	/// The members any variant of `declaration` makes again (`TypeFactsWorld.madeAgainByAnyVariant(from:)`).
 	func madeAgainByAnyVariant(from declaration: DeclarationID) -> ArraySlice<Int32>
 	/// The strongly connected component of `declaration` over the world's edges (`TypeFactsWorld.component(of:)`): a
@@ -3455,7 +3455,7 @@ struct NodeRecords: Sendable {
 							if let levelArgument = Self.mockLoopLevelArgument(of: member, variant: callsByDeclaration[member]?.placed, in: world, loopsOfBuilders: world.loopsOfBuilders, levels: mockLoopLevels) {
 								// The mate's function takes its own overrides too where it takes them of its level's (`mockLoopRebindingArguments`),
 								// read of the level its place in the body is handed, which also says whether the member made again is
-								// the wrapper `mock()` was passed (`SendableLoopStruct.membersReadFromMock`).
+								// the wrapper `mock()` was passed (`SendableLoopStruct.entriesFromMock`).
 								let levelValue = Self.mockLoopLevelValueSayingWhichMadeIt(of: member, placedBy: parentDeclaration, in: world, levels: mockLoopLevels) ?? levelArgument.value
 								rebindings[index].passedArguments = Self.mockLoopRebindingArguments(of: member, level: levelArgument, readingLevelAs: levelValue, reboundIn: declaration, in: world, levels: mockLoopLevels, slots: enteredSlots)
 							}
