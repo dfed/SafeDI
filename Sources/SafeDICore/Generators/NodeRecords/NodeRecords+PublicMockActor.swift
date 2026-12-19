@@ -356,7 +356,7 @@ extension NodeRecords {
 		var namesTaken = Set<String>()
 		for start in starts where keepsExtraction[Int(start)] && outerStartByStart[start] == nil {
 			for local in publicMockActorExtractionLocals(startedBy: start, in: world, slots: slots) {
-				guard namesTaken.insert(local.local.label).inserted else { throw .mockDefaultValuedParameter }
+				guard namesTaken.insert(local.local.label).inserted else { throw traced(NodeRecordRefusal.mockDefaultValuedParameter) }
 			}
 		}
 		return startByDeclaration
@@ -605,7 +605,7 @@ extension NodeRecords {
 					if readsConfigurationOfEnteredPlaces(parent.parent, slots: slots) {
 						pending.append(parent.parent)
 					} else if !(readsEachEntrysRoute ?? readsNoStructOfARoute(node, in: world, slots: slots, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)) {
-						guard !hasEntry else { throw .sendable }
+						guard !hasEntry else { throw traced(NodeRecordRefusal.sendable) }
 						hasEntry = true
 					}
 				}
@@ -657,7 +657,7 @@ extension NodeRecords {
 			while let node = beneath.popLast() {
 				guard node != start else { continue }
 				let nodeReadsPlaces = readsConfigurationOfEnteredPlaces(node, inExtractionStartedBy: start, in: world, slots: slots)
-				guard nodeReadsPlaces || !startReadsPlaces else { throw .sendable }
+				guard nodeReadsPlaces || !startReadsPlaces else { throw traced(NodeRecordRefusal.sendable) }
 				// A node that reads its configuration of the places beneath a start that does not is handed the local of it
 				// the extraction binds (`publicMockEnteredConfigurationLocal(of:handedBy:in:slots:)`), and so is each node
 				// beneath it by its parent: neither reads the extraction's locals, so the walk goes no deeper.
@@ -667,7 +667,7 @@ extension NodeRecords {
 				// placed once for each path (`holesPlacedOnSeveralPaths(entries:postOrder:kinds:seamCallsPlacedPerPath:in:)`),
 				// reading the struct of the level its parent's body binds there.
 				if let memberOf = startByMember[node] {
-					guard memberOf == start || world.isOnCycle(node) || world.kind(of: node) == .hole || isBuiltAlongEachParentsPath(node, in: world) || isBuiltInExtractionOfEachParent(node, in: world) else { throw .sendable }
+					guard memberOf == start || world.isOnCycle(node) || world.kind(of: node) == .hole || isBuiltAlongEachParentsPath(node, in: world) || isBuiltInExtractionOfEachParent(node, in: world) else { throw traced(NodeRecordRefusal.sendable) }
 					continue
 				}
 				GenerationWork.record(1, by: .findingPublicMockActorExtractionLocals)
@@ -682,7 +682,7 @@ extension NodeRecords {
 			for node in members where !startReadsPlaces && !world.isOnCycle(node) && world.kind(of: node) != .hole && !isBuiltAlongEachParentsPath(node, in: world) && !isBuiltInExtractionOfEachParent(node, in: world) && !isBuiltByEachParentInExtraction(node, startedBy: start, in: world, slots: slots) {
 				var hasParentInside = false
 				for parent in world.parents(of: node) where parent.parent == start || startByMember[parent.parent] == start {
-					guard !hasParentInside else { throw .sendable }
+					guard !hasParentInside else { throw traced(NodeRecordRefusal.sendable) }
 					hasParentInside = true
 				}
 			}

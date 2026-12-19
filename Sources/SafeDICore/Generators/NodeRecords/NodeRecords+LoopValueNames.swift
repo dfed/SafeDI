@@ -78,7 +78,7 @@ extension NodeRecords {
 				let name = ReservedName.loopValueName(ofLabel: property.label, typeIdentifier: property.typeDescription.asIdentifier)
 				// The name is taken where a label of the world spells it, or where the function takes values of two types so: the
 				// mock is then laid out without re-entries.
-				guard typesByName[name] == nil, !functionNames.contains(name), !names.nameByType[callee].values.contains(name) else { throw NodeRecordRefusal.loopNotWrittenWithReentries }
+				guard typesByName[name] == nil, !functionNames.contains(name), !names.nameByType[callee].values.contains(name) else { throw traced(NodeRecordRefusal.loopNotWrittenWithReentries) }
 				names.nameByType[callee][type] = name
 				names.bindings[callee] += read.sorted().map { ($0, Property(label: name, typeDescription: valueType)) }
 			}

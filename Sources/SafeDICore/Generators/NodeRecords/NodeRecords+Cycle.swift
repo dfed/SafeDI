@@ -211,11 +211,11 @@ extension NodeRecords {
 	/// which a production closer reads nothing of; a mock's closer, which passes what its caller binds, takes this site.
 	static func closingRecord(closingOn declaration: DeclarationID, building builtDeclaration: DeclarationID? = nil, from caller: VariantID, functionName: String? = nil, cycleArguments: [PlaceRead] = [], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts & NodeRecordCycleFacts, enteredSlots: MockEnteredSlots? = nil) throws(NodeRecordRefusal) -> PlaceRecord {
 		// Every node a call reaches is built as a property: the root is called by none.
-		guard let property = world.property(of: declaration) else { throw .noInitializer }
+		guard let property = world.property(of: declaration) else { throw traced(NodeRecordRefusal.noInitializer) }
 		// The call builds its own declaration, which is the closed-on one's twin of the same label and type where they
 		// differ: its wrapper around the twin's function.
 		let builtDeclaration = builtDeclaration ?? declaration
-		guard let builtProperty = world.property(of: builtDeclaration) else { throw .noInitializer }
+		guard let builtProperty = world.property(of: builtDeclaration) else { throw traced(NodeRecordRefusal.noInitializer) }
 		let instantiable = world.scope(of: declaration).instantiable
 		var closer = ClosingPlaceRecord(
 			property: builtProperty,
@@ -305,12 +305,12 @@ extension NodeRecords {
 		///   builds the same values as the tree's closing.
 		mutating func enter(_ declaration: DeclarationID) throws(NodeRecordRefusal) {
 			guard holdsCycle else { return }
-			guard !refusesEnteringAgain(declaration) else { throw .cycleVariantsPartitionApart }
+			guard !refusesEnteringAgain(declaration) else { throw traced(NodeRecordRefusal.cycleVariantsPartitionApart) }
 			placesOnPath[Int(declaration), default: 0] += 1
 			placesOnPathByCycleIdentity[world.cycle(of: declaration), default: 0] += 1
 			guard let twin = twinKey(of: declaration) else { return }
 			var counts = countsOnPath[twin.key, default: [0, 0, 0]]
-			guard counts.indices.allSatisfy({ $0 == twin.form || counts[$0] == 0 }) || !world.isMockWorld else { throw .cycleVariantsPartitionApart }
+			guard counts.indices.allSatisfy({ $0 == twin.form || counts[$0] == 0 }) || !world.isMockWorld else { throw traced(NodeRecordRefusal.cycleVariantsPartitionApart) }
 			counts[twin.form] += 1
 			countsOnPath[twin.key] = counts
 		}
@@ -513,7 +513,7 @@ extension NodeRecords {
 						let takesNameApart = functionNames[Int(child)] != functionName && (functionNames[Int(child)] == nil || functionName == nil)
 						let takesOneOfTwoNamesApart = functionNames[Int(child)] != functionName && !takesNameApart && !variantsClosedOnAnywhere.contains(child)
 						guard functionNames[Int(child)] == functionName || takesNameApart || takesOneOfTwoNamesApart, enclosingFunctionNames[Int(child)] == childEnclosing else {
-							throw .cycleBuilderNameShared
+							throw traced(NodeRecordRefusal.cycleBuilderNameShared)
 						}
 						if takesOneOfTwoNamesApart {
 							variantsNamedApartTwoWays.insert(child)
@@ -575,7 +575,7 @@ extension NodeRecords {
 			}
 			var renamedAgain = Set<VariantID>()
 			while !variantsNamedApartByOnlySomeBodies.isEmpty, case let .some(clashing) = variantWhoseNameApartMeetsAnotherFunction() {
-				guard let child = clashing, renamedAgain.insert(child).inserted, let oldName = functionNames[Int(child)] else { throw .cycleBuilderNameShared }
+				guard let child = clashing, renamedAgain.insert(child).inserted, let oldName = functionNames[Int(child)] else { throw traced(NodeRecordRefusal.cycleBuilderNameShared) }
 				let name = nameApartNoBodyTakes(from: oldName)
 				functionNames[Int(child)] = name
 				for variant in 0..<world.variantCount where enclosingFunctionNames[variant][child] == oldName {

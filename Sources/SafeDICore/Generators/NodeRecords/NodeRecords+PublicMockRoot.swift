@@ -61,7 +61,7 @@ extension NodeRecords {
 	static func checkPublicMockSharedChildrenOfSendableFunctions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) throws(NodeRecordRefusal) {
 		guard world.mockRootNames.publicMock != nil else { return }
 		for parent in 1..<DeclarationID(world.declarationCount) where !readsConfigurationOfEnteredPlaces(parent, slots: slots) && handsSharedConfiguredChildTheLocalItCaptures(parent, in: world) {
-			throw .publicMockForm
+			throw traced(NodeRecordRefusal.publicMockForm)
 		}
 	}
 

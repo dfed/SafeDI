@@ -177,10 +177,10 @@ extension NodeRecords {
 		}
 		// Each parent binds the struct its own route reads before the shared place (`memberLevelPlacesOnEdge`), which a route
 		// that binds other names than the first route's does not: 2.4.6 places the node once for each route there.
-		guard !routesReadOtherStructs || parentRoutes.allSatisfy({ $0.names == names }) else { throw .fillHoldsCall }
+		guard !routesReadOtherStructs || parentRoutes.allSatisfy({ $0.names == names }) else { throw traced(NodeRecordRefusal.fillHoldsCall) }
 		// Every struct of one level of the `@Sendable` family is the same to the member calls made on it, whatever route
 		// reached it: its cases carry no values. A member that hands values reads them as its own route binds them.
-		guard bindings.allSatisfy({ $0.fields.isEmpty && $0.carrierUse == nil && $0.formsRunAfter == nil && !$0.isLetChild }) else { throw .fillHoldsCall }
+		guard bindings.allSatisfy({ $0.fields.isEmpty && $0.carrierUse == nil && $0.formsRunAfter == nil && !$0.isLetChild }) else { throw traced(NodeRecordRefusal.fillHoldsCall) }
 		let namesBoundHere = Set(bindings.map(\.bindingName))
 		let places = bindings.map { binding in
 			let parentName = namesBoundHere.contains(binding.memberCall.parentName) ? binding.memberCall.parentName : levelName(readBy: binding.bindingName)
@@ -687,7 +687,7 @@ extension NodeRecords {
 					payloads.placesBeforeEntry[parent, default: [:]][first.entryIndex] = bindings.flatMap { HoleSitePlaces.valuesBindingPlaces(of: $0.bindings, readingInstancesOf: $0.instances) ?? [] }
 					continue
 				}
-				guard let firstMember = first.member else { throw .builderLoopBoxed }
+				guard let firstMember = first.member else { throw traced(NodeRecordRefusal.builderLoopBoxed) }
 				let name = claimingName(parent, ReservedName.loopLevelsName(of: functionName(firstMember)))
 				let type = LoopLevelsType(holding: boxedBindings)
 				if payloads.loopLevelsTypes[type.name] == nil {
@@ -708,7 +708,7 @@ extension NodeRecords {
 					// A member whose place the bodies of two builds of its parent share reads a box each build binds of its own, under
 					// one name and the same bindings, so one place serves both.
 					let unboxingKey = [name] + boxed.flatMap { [$0.bindingName, $0.boundType.asSource] }
-					guard unboxingKeyByMember[member, default: unboxingKey] == unboxingKey else { throw .builderLoopBoxed }
+					guard unboxingKeyByMember[member, default: unboxingKey] == unboxingKey else { throw traced(NodeRecordRefusal.builderLoopBoxed) }
 					unboxingKeyByMember[member] = unboxingKey
 					payloads.unboxingPlacesByMember[member] = boxed.map { LoopLevelsType.unboxingPlace(of: $0.bindingName, boundType: $0.boundType, from: name) }
 				}

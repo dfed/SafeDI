@@ -48,7 +48,7 @@ extension TypeKeyLayout {
 			}
 			frames[frames.count - 1].next += 1
 			let body = frame.body
-			guard let record = frame.records.map({ $0[frame.next] }) ?? Self.record(of: frame.children[frame.next]) else { return false }
+			guard let record = frame.records.map({ $0[frame.next] }) ?? Self.record(of: frame.children[frame.next]) else { return tracedFalse() }
 			// A statement of the root's body whose tree holds a place the type key cannot lay out, or a root function kept in
 			// place, is the path key's: a body that holds one is refused, and its caller writes the path key's code. A closer
 			// is never one: it lays out, and its code holds no root function.
@@ -57,18 +57,18 @@ extension TypeKeyLayout {
 			let statement: Statement
 			switch record {
 			case let .built(built):
-				guard !keepsPathKeyCode else { return false }
+				guard !keepsPathKeyCode else { return tracedFalse() }
 				// A place that declares only its function, which a function after it calls (`declaresOnlyItsFunction`), is a view
 				// as any place built by its function is, but no declaration of its label (`declareChildren`) and no call of its
 				// function.
-				guard !built.declaresOnlyItsFunction || built.hasFunction else { return false }
+				guard !built.declaresOnlyItsFunction || built.hasFunction else { return tracedFalse() }
 				if built.hasFunction {
-					guard case let (domain, statementsOfBuilt)? = domainAndStatements(of: built) else { return false }
+					guard case let (domain, statementsOfBuilt)? = domainAndStatements(of: built) else { return tracedFalse() }
 					let isInSendableFamily = built.isSendable || bodies[body].isInSendableFamily
 					let isInsideDecoratedFunction = isInSendableFamily || bodies[body].isInsideDecoratedFunction
 					// A closer passes the function it calls what that function reads, which the closer's body looks up outside
 					// itself: the labels of the target's domain are this view's too.
-					guard let closed = closedOnFunctions(of: domain, from: body) else { return false }
+					guard let closed = closedOnFunctions(of: domain, from: body) else { return tracedFalse() }
 					let labels = domain.labels.union(closed.labels)
 					// A view whose closers call a function declared outside it keeps the declarations themselves, but for a member of
 					// a loop of builders whose closers call only its siblings (`KeyedDeclaration`).
@@ -132,13 +132,13 @@ extension TypeKeyLayout {
 							}
 						} else {
 							// `domainAndStatements(of:)` read them above, unless an earlier place of the node computed its domain.
-							guard let children = statementsOfBuilt ?? Self.readChildStatements(of: built) else { return false }
+							guard let children = statementsOfBuilt ?? Self.readChildStatements(of: built) else { return tracedFalse() }
 							declareChildren(children.records.lazy.map(Optional.some), ofBody: newBody)
 							frames.append((body: newBody, children: children.codes, records: children.records, next: 0))
 						}
 					}
 				} else {
-					guard built.children.isEmpty, built.cycleParameters.isEmpty else { return false }
+					guard built.children.isEmpty, built.cycleParameters.isEmpty else { return tracedFalse() }
 					statement = .inline(built)
 				}
 			case let .closer(closer):
@@ -150,7 +150,7 @@ extension TypeKeyLayout {
 					loopRebindingBodies.insert(body)
 				}
 				if let index = closer.targetVariant {
-					guard variants.indices.contains(index) else { return false }
+					guard variants.indices.contains(index) else { return tracedFalse() }
 					let variant = variants[index]
 					// A call place of the per-type plan calls its variant's one function, declared in the root's body; the walk
 					// reads the variant's body where it first reaches a call of it, so bodies are numbered as a walk of the
@@ -173,7 +173,7 @@ extension TypeKeyLayout {
 						bodies[target].isInsideDecoratedFunction = variant.isInSendableFamily || decoratedVariants?[index] == true
 						variantBodiesByIndex[index] = target
 						variantBodies.insert(target)
-						guard let children = Self.readChildStatements(of: variant.record) else { return false }
+						guard let children = Self.readChildStatements(of: variant.record) else { return tracedFalse() }
 						declareChildren(children.records.lazy.map(Optional.some), ofBody: target)
 						frames.append((body: target, children: children.codes, records: children.records, next: 0))
 					}
@@ -192,7 +192,7 @@ extension TypeKeyLayout {
 						recordCloser(closer, at: (body: body, index: position), closing: target)
 					case let .statement(declaringBody, index, _):
 						if index < bodies[declaringBody].statements.count {
-							guard case let .built(target) = bodies[declaringBody].statements[index] else { return false }
+							guard case let .built(target) = bodies[declaringBody].statements[index] else { return tracedFalse() }
 							statement = .closer(closer, target: target)
 							recordCloser(closer, at: (body: body, index: position), closing: target)
 						} else {
@@ -202,9 +202,9 @@ extension TypeKeyLayout {
 					case let .callingFunction(declaringBody, index, _):
 						// A member of a loop of builders made again in a `_received` function calls its own `_received` function,
 						// which a statement of the body declaring the function declares (`CallingFunction.rebindings`).
-						guard closer.rebindsLoopMember else { return false }
+						guard closer.rebindsLoopMember else { return tracedFalse() }
 						if index < bodies[declaringBody].statements.count {
-							guard case let .function(_, target) = bodies[declaringBody].statements[index] else { return false }
+							guard case let .function(_, target) = bodies[declaringBody].statements[index] else { return tracedFalse() }
 							statement = .closer(closer, target: target)
 							recordCloser(closer, at: (body: body, index: position), closing: target)
 						} else {
@@ -214,7 +214,7 @@ extension TypeKeyLayout {
 					case let .inPlaceCall(call):
 						// A member of a loop of builders whose sibling is a call written where its place is rebinds it around the
 						// call's function, which the call names as its record does: a statement of the name's text.
-						guard closer.rebindsLoopMember, closer.cycleArguments.isEmpty, closer.passedArguments.isEmpty, let text = Self.spelledRebinding(closer, callingInPlace: call) else { return false }
+						guard closer.rebindsLoopMember, closer.cycleArguments.isEmpty, closer.passedArguments.isEmpty, let text = Self.spelledRebinding(closer, callingInPlace: call) else { return tracedFalse() }
 						statement = .alias(AliasPlaceRecord(property: closer.boundProperty, fulfillingProperty: nil, text: text, reads: []))
 					case nil:
 						// A fill's body laid out on its own that builds the call it fills again declares the call in its place
@@ -227,7 +227,7 @@ extension TypeKeyLayout {
 							// place (`functionsDeclaredOutside`), handing its cycle parameters what the closer reads where it is, as the
 							// place's own call hands them its declarations. The reads are the statement's, so two closers alike in text
 							// that read other declarations stay apart.
-							guard !closer.rebindsLoopMember, closer.passedArguments.isEmpty, functionsDeclaredOutside.contains(closer.closedOnFunctionName) else { return false }
+							guard !closer.rebindsLoopMember, closer.passedArguments.isEmpty, functionsDeclaredOutside.contains(closer.closedOnFunctionName) else { return tracedFalse() }
 							let arguments = closer.cycleArguments.map { CallArgument(label: $0.argumentLabel, source: $0.source).spelled }
 							statement = .alias(AliasPlaceRecord(property: closer.boundProperty, fulfillingProperty: nil, text: Self.spelledCall(ofFunctionNamed: closer.closedOnFunctionName, binding: closer.property, rebindingRenameAs: closer.rebindsRenameAs, triedFirst: closer.wrapperValueTriedFirst, isErased: closer.isErased, isExtension: closer.isExtension, handing: arguments, forwarding: closer.forwardedProperties, onOneLine: true), reads: closer.cycleArguments))
 						}
@@ -236,12 +236,12 @@ extension TypeKeyLayout {
 			case let .alias(alias):
 				// A seam call built by value, or in a wrapper that forwards nothing, is a statement written as text: it is refused
 				// as a built place is.
-				guard !keepsPathKeyCode else { return false }
+				guard !keepsPathKeyCode else { return tracedFalse() }
 				// A place written as text whose reads are not listed is never laid out by the type key, nor one that calls or
 				// refers to a function it does not declare: two such places of one text can name different functions, which
 				// no read tells apart. The labels it binds besides its own are declarations of its position, as its own is
 				// (`declareChildren`).
-				guard alias.listsItsReads, alias.calledFunctionNames.isEmpty else { return false }
+				guard alias.listsItsReads, alias.calledFunctionNames.isEmpty else { return tracedFalse() }
 				namesInScope.formUnion(alias.declaredFunctionNames)
 				for name in alias.declaredFunctionNames {
 					bodies[body].positionsByDeclaredFunction[name, default: []].append(position)
@@ -250,7 +250,7 @@ extension TypeKeyLayout {
 					// The function the place declares is a body of its own, read where the statement is, as a variant's body is
 					// read where its first call is: the call it returns, its one statement. It is no view:
 					// its name is the place's, so it is declared by its statement, never shared with another body's.
-					guard alias.call == nil else { return false }
+					guard alias.call == nil else { return tracedFalse() }
 					let functionDomain = Self.domain(of: function)
 					let functionBody = bodies.count
 					bodies.append(Body(
@@ -281,13 +281,13 @@ extension TypeKeyLayout {
 			let statement = bodies[closer.declaringBody].statements[closer.index]
 			let target: Int
 			if closer.callsFunctionStatement {
-				guard case let .function(_, function) = statement else { return false }
+				guard case let .function(_, function) = statement else { return tracedFalse() }
 				target = function
 			} else {
-				guard case let .built(built) = statement else { return false }
+				guard case let .built(built) = statement else { return tracedFalse() }
 				target = built
 			}
-			guard case let .closer(record, _) = bodies[closer.body].statements[closer.position] else { return false }
+			guard case let .closer(record, _) = bodies[closer.body].statements[closer.position] else { return tracedFalse() }
 			bodies[closer.body].statements[closer.position] = .closer(record, target: target)
 			recordCloser(record, at: (body: closer.body, index: closer.position), closing: target)
 		}

@@ -85,7 +85,7 @@ extension NodeRecords {
 		// memo, a wrapper that is never optional, whose instance it reads whatever declaration outside the fill answers it.
 		let fulfillingValueIsBoundByFill = fillBinding.map { $0.typeDescription.unwrapped.lazilyInstantiatedInstanceType == nil } ?? false
 		let fulfillingWrapperIsBoundByFill = fillBinding.map { !$0.typeDescription.isOptional && $0.typeDescription.lazilyInstantiatedInstanceType != nil } ?? false
-		guard let (declaredProperty, renamedProperty, erasedToConcreteExistential, _, declarationReference) = rename(of: declaration, in: world) else { throw .renameOrHole }
+		guard let (declaredProperty, renamedProperty, erasedToConcreteExistential, _, declarationReference) = rename(of: declaration, in: world) else { throw traced(NodeRecordRefusal.renameOrHole) }
 		// A rename of a mock root's level whose label another value of the level binds is bound under the name the root gives
 		// it apart, which the root's construction reads and each receive of it beneath binds again under its label
 		// (`mockNamesReadApart(in:)`), as the walk binds it (`MockLowering.rootLevelBindingNames(of:besideNamesTaken:)`).
@@ -103,7 +103,7 @@ extension NodeRecords {
 		let fulfillingNameApart = isOnRootsLevel && !fulfillingIsBoundUnderLabel ? world.rootLevelNames.nameApart(of: renamedProperty) : nil
 		// A rename of the wrapper itself is bound from the wrapper; only one of its value reads the instance. A rename that
 		// keeps its label reads the label past its own declaration, so its key names what it renames, as any rename's does.
-		guard let fulfillingKeyIsLazyWrapper = fulfillingKeyIsLazyWrapper(declaration, variant: variant, in: world) else { throw .lazy }
+		guard let fulfillingKeyIsLazyWrapper = fulfillingKeyIsLazyWrapper(declaration, variant: variant, in: world) else { throw traced(NodeRecordRefusal.lazy) }
 		// A rename of a public mock's wrapper parameter's instance, which the root answers (`rootWrapperInstances`), reads the
 		// instance, which the rename's key, keyed as the value `mock()` stands it for, does not say
 		// (`MockLowering.RootSignature.instancesReadThroughWrapperParameters`), by the name `mock()` binds the wrapper under.
@@ -135,7 +135,7 @@ extension NodeRecords {
 			// mock root's own value of the label, which it takes as a parameter, answers it: the walk reads that value, which
 			// has no instance, and the records keep the walk. A fill handed an optional wrapper, `nil` where its caller holds
 			// none, reads it through the optional (`readsOptionalWrapper`), as 2.4.6 reads it.
-			guard readsRootWrappersInstance || readsWrapperFromOptionalParameter || fulfillingWrapperIsBoundByFill || readsOptionalWrapper || !(readsWrappersInstance && (fulfillingBindingIsOptional || !fulfillingBindingIsLazyWrapper)) else { throw .lazy }
+			guard readsRootWrappersInstance || readsWrapperFromOptionalParameter || fulfillingWrapperIsBoundByFill || readsOptionalWrapper || !(readsWrappersInstance && (fulfillingBindingIsOptional || !fulfillingBindingIsLazyWrapper)) else { throw traced(NodeRecordRefusal.lazy) }
 			var record = renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance || readsRootWrappersInstance, readsWrapperFromOptionalParameter: readsWrapperFromOptionalParameter, readsOptionalWrapper: readsOptionalWrapper && !readsRootWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: fulfillingBindingIsOptional || world.isMockWorld, declarationReference: declarationReference)
 			// A rename only if available that reads a cycle member's optional cycle parameter requires nothing of the function
 			// it is in: the type key then takes that label optionally, as the path key's function does

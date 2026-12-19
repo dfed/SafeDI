@@ -123,7 +123,7 @@ struct FillInnerScopes: Sendable {
 		// by name, so one with no enclosing call's fills declares its own. Whether a function the call names is in its reach on
 		// every route is `FilledCallRoutes`'s question, asked of the call that declares it. A call of a public mock, whose caller
 		// declares level functions, is `ofPublicMockCall(_:in:mockRootHoles:)`'s.
-		guard scope.publicMockCall == nil, !Self.reentersEnclosingCall(call, in: world) || !enclosing.names.isEmpty || world.isOnCycle(call) else { throw .fill }
+		guard scope.publicMockCall == nil, !Self.reentersEnclosingCall(call, in: world) || !enclosing.names.isEmpty || world.isOnCycle(call) else { throw traced(NodeRecordRefusal.fill) }
 		guard let seamTree, !seamTree.signature.holes.isEmpty else {
 			return Self.levelsTakingNoStruct(of: scope, enclosing: enclosing)
 		}

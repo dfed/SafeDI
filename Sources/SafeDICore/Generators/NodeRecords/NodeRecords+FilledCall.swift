@@ -269,15 +269,15 @@ struct FilledCallRecords: Sendable {
 		let madeDispatchers = innerScopes.enums.isEmpty && enclosing.functionNameByKey.isEmpty ? world.callDispatchers(ofCall: call) : nil
 		let unnamedDispatchers = madeDispatchers ?? FillDispatchers.unnamed(of: call, in: world, innerScopes: innerScopes, enclosing: enclosing)
 		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree, enclosing: enclosing, madeDispatchers: unnamedDispatchers).facts()
-		guard !FillFindingFacts.refuses(allFacts, call: call, in: world, routes: &findingRoutes) else { throw .fillFinding }
+		guard !FillFindingFacts.refuses(allFacts, call: call, in: world, routes: &findingRoutes) else { throw traced(NodeRecordRefusal.fillFinding) }
 		// In a seam's own tree, a case whose places both of the inner seam's root enums reach, and whose fill's tree builds a
 		// place or passes one up, is reported (`placeInsideFillOfCaseOfBothRootEnums`), which the world answers where it
 		// holds no cycle (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:declaredTypeNames:)`).
-		guard innerScopes.levelsOfCallingTree == nil || !allFacts.contains(where: { $0.placesComeFromBothRootEnums && callerSources.holdsPlace(beneath: $0.declaration) }) else { throw .fillFinding }
+		guard innerScopes.levelsOfCallingTree == nil || !allFacts.contains(where: { $0.placesComeFromBothRootEnums && callerSources.holdsPlace(beneath: $0.declaration) }) else { throw traced(NodeRecordRefusal.fillFinding) }
 		// A fill whose tree calls the call's seam again beneath a declaration of a label the fill reads where it is declared
 		// keeps the tree.
 		let reenteringCalls = Self.reenteringCalls(in: world, memo: &fillReferences)
-		guard !allFacts.contains(where: { callsItsSeamAgainBeneathDeclaration(of: labelsReadFromWhereDeclared(by: $0), inTreeOf: $0.declaration, call: call, in: world, reenteringCalls: reenteringCalls) }) else { throw .fillHoldsCall }
+		guard !allFacts.contains(where: { callsItsSeamAgainBeneathDeclaration(of: labelsReadFromWhereDeclared(by: $0), inTreeOf: $0.declaration, call: call, in: world, reenteringCalls: reenteringCalls) }) else { throw traced(NodeRecordRefusal.fillHoldsCall) }
 		// What the root dispatcher hands each parameter of the caller's scope a fill takes: the first fill that reads it bound.
 		var callerArguments = [Property: ArgumentSource]()
 		// A caller's value a fill reads that the caller builds after the call, which the tree's sibling order builds before
@@ -288,7 +288,7 @@ struct FilledCallRecords: Sendable {
 		for (facts, answeredAboveRoot) in zip(allFacts, readsAnsweredAboveRoot) {
 			for (read, isAnsweredAboveRoot) in zip(facts.callerReads, answeredAboveRoot) where isAnsweredAboveRoot {
 				let forms = receivedForms(ofLabel: read.label, beneath: facts.declaration, in: world)
-				guard !forms.isEmpty, forms.allSatisfy(\.isOnlyIfAvailable) else { throw .fill }
+				guard !forms.isEmpty, forms.allSatisfy(\.isOnlyIfAvailable) else { throw traced(NodeRecordRefusal.fill) }
 			}
 		}
 		for (facts, answeredAboveRoot) in zip(allFacts, readsAnsweredAboveRoot) {
@@ -462,7 +462,7 @@ struct FilledCallRecords: Sendable {
 			// label in another form would hand that call a form its own function does not take (graph fuzzer seed 1209), so
 			// node records leave the call to the tree.
 			let isDeclaredOnce = allFacts.contains { ScopeGenerator.fillCaseKey(of: $0.hole) == caseKey && decisions.rootFunctionFillKeys.contains($0.key) }
-			guard servingVariant != nil || !isDeclaredOnce || !callees.contains(where: { Self.holdsSeamCall(beneath: world.declaration(of: $0), in: world) }) else { throw .fillHoldsCall }
+			guard servingVariant != nil || !isDeclaredOnce || !callees.contains(where: { Self.holdsSeamCall(beneath: world.declaration(of: $0), in: world) }) else { throw traced(NodeRecordRefusal.fillHoldsCall) }
 			fillVariantsByCaseKey[caseKey] = servingVariant ?? callees.first
 		}
 		// The structs the seam's tree binds outside a fill that a call beneath it passes a member of up, which the fill captures.
@@ -529,7 +529,7 @@ struct FilledCallRecords: Sendable {
 				false
 			}
 		}
-		guard keysNamedOfEnclosing.isEmpty || !passesUpAPlace || (callerSources.variantsByDeclaration[call]?.count ?? 0) <= 1 else { throw .fillHoldsCall }
+		guard keysNamedOfEnclosing.isEmpty || !passesUpAPlace || (callerSources.variantsByDeclaration[call]?.count ?? 0) <= 1 else { throw traced(NodeRecordRefusal.fillHoldsCall) }
 		var namedEnclosingKeys = Set(keysNamed + levels.builtClosures.map(\.rootDispatcherKey)).filter(enclosing.declares)
 		for case let .fill(hole, _, _) in world.scope(of: call).holeArguments where enclosing.declares(ScopeGenerator.fillKey(of: hole)) {
 			namedEnclosingKeys.insert(ScopeGenerator.fillKey(of: hole))
@@ -542,7 +542,7 @@ struct FilledCallRecords: Sendable {
 			let routes = Self.routes(of: world, callerSources: callerSources, memo: &fillReferences)
 			let keysDeclared = routes.fillKeysDeclaredByCall[declaringCall] ?? []
 			let keysNamed = keysDeclared.intersection(namedEnclosingKeys)
-			guard routes.passCallDeclaring(keysNamed.isEmpty ? keysDeclared : keysNamed, beforeSendableFunctionReaches: variant) else { throw .fillHoldsCall }
+			guard routes.passCallDeclaring(keysNamed.isEmpty ? keysDeclared : keysNamed, beforeSendableFunctionReaches: variant) else { throw traced(NodeRecordRefusal.fillHoldsCall) }
 		}
 		let dispatcherByKey = Dictionary(dispatchers.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var closureArguments = [ClosureArgumentEntry]()

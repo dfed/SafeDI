@@ -176,10 +176,10 @@ enum TypeKeyBody {
 		layout.keptRootFunctionNames = hoisting.callsWriteKeptFunctions ? [] : hoisting.rootFunctionNames.subtracting(hoisting.declaredNames)
 		layout.namesInScope.formUnion(hoisting.rootFunctionNames)
 		layout.functionNamesCallsReferTo.formUnion(hoisting.rootFunctionNames)
-		guard layout.read(rootBody) else { return .failure(.placeNotRead) }
+		guard layout.read(rootBody) else { return tracedFailure(.placeNotRead) }
 		GenerationWork.record(layout.bodies.count - 1, by: .layingOutTypeKeyViews)
-		guard layout.computeReads() else { return .failure(.readsNotResolved) }
-		guard layout.variantsReadOnlyTheirCycleParameters() else { return .failure(.variantReadsLabelItTakesNoParameterOf) }
+		guard layout.computeReads() else { return tracedFailure(.readsNotResolved) }
+		guard layout.variantsReadOnlyTheirCycleParameters() else { return tracedFailure(.variantReadsLabelItTakesNoParameterOf) }
 		layout.computeClasses()
 		let rowsToWalk = layout.readLeafDescendants()
 		guard rowsToWalk.isEmpty else { return .failure(.leafDescendantMeetsReadClass(rowsToWalk: rowsToWalk)) }
@@ -189,18 +189,18 @@ enum TypeKeyBody {
 		// A body with no loop lays its loops out (`laysOutLoops()`), and nests its functions only where the path key nests a
 		// fill's.
 		layout.declaresLoopMembersAsThePathKeyDoes = declaresLoopMembersAsThePathKeyDoes && (!laysOutLoops || nestsFunctionsWhereNoLoopIs && layout.loopRebindingBodies.isEmpty || layout.nestsEveryFunctionAsThePathKeyDoes)
-		guard laysOutEveryLoop || laysOutLoops else { return .failure(.loopWrittenOnce) }
-		guard layout.computePlacement() else { return .failure(.functionNotPlaced) }
+		guard laysOutEveryLoop || laysOutLoops else { return tracedFailure(.loopWrittenOnce) }
+		guard layout.computePlacement() else { return tracedFailure(.functionNotPlaced) }
 		layout.placeLeafDescendants()
 		layout.computeOutcomes()
-		guard layout.variantsCaptureTheRootStatementsTheyRead() else { return .failure(.variantReadsLabelItTakesNoParameterOf) }
-		guard layout.keepsCapturesOfLoopMembersDeclaredAsThePathKeyDoes() else { return .failure(.loopMemberCapturesLaterBinding) }
-		guard layout.computeParameterTypes() else { return .failure(.parameterHasNoType) }
-		guard layout.checkEveryRead() else { return .failure(.readResolvesOtherwise) }
-		guard layout.checkValuePaths() else { return .failure(.valuePathResolvesOtherwise) }
+		guard layout.variantsCaptureTheRootStatementsTheyRead() else { return tracedFailure(.variantReadsLabelItTakesNoParameterOf) }
+		guard layout.keepsCapturesOfLoopMembersDeclaredAsThePathKeyDoes() else { return tracedFailure(.loopMemberCapturesLaterBinding) }
+		guard layout.computeParameterTypes() else { return tracedFailure(.parameterHasNoType) }
+		guard layout.checkEveryRead() else { return tracedFailure(.readResolvesOtherwise) }
+		guard layout.checkValuePaths() else { return tracedFailure(.valuePathResolvesOtherwise) }
 		layout.computeDecoratorsAndNames()
-		guard layout.checkSendableMarks() else { return .failure(.sendableMarkDiffers) }
-		guard let statements = layout.spelledRootStatements(indentation: indentation) else { return .failure(.statementNotSpelled) }
+		guard layout.checkSendableMarks() else { return tracedFailure(.sendableMarkDiffers) }
+		guard let statements = layout.spelledRootStatements(indentation: indentation) else { return tracedFailure(.statementNotSpelled) }
 		return .success(rootFunctionDeclarations + statements)
 	}
 

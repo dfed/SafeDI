@@ -735,7 +735,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 						labelsPassedNilByCallerByVariant[Int(variant)][fulfillingProperty.label] = callersPassingNil
 						guard pinning.pins.isEmpty || callersPassingNil != nil || (world.isMockWorld && !pinning.pins.contains(where: { pin in
 							pin.isMadeAfterMockRootsBinding && !(pinsByVariant[Int(pin.variant)][fulfillingProperty.label] ?? []).allSatisfy { $0.contains(pin) }
-						})) else { throw .onlyIfAvailableAnsweredApart }
+						})) else { throw traced(NodeRecordRefusal.onlyIfAvailableAnsweredApart) }
 						pinsOfRenameByVariant[Int(callee)] = callersPassingNil == nil ? pinning.pins : []
 						// A rename that keeps its label is no declaration of it where its own value is read.
 						let childBindings = edges.indices.compactMap { siblingEdgeIndex -> Binding? in
@@ -754,7 +754,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 						})
 						if isAboveInFormNotRead {
 							let bindingApart = fulfillingProperty.formsReadByOnlyIfAvailableReceive.lazy.compactMap { form in world.rootLevelNames.nameApart(of: form).map { Binding(property: Property(label: $0, typeDescription: form.typeDescription), state: .available) } }.first
-							guard let rootsBinding = bindingApart ?? Self.declaration(reading: fulfillingProperty, in: context) else { throw .onlyIfAvailableAnsweredApart }
+							guard let rootsBinding = bindingApart ?? Self.declaration(reading: fulfillingProperty, in: context) else { throw traced(NodeRecordRefusal.onlyIfAvailableAnsweredApart) }
 							binding = rootsBinding
 						} else {
 							var renameContext = context
@@ -938,7 +938,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			for (property, callers) in callersByProperty where siblingDeclaresReceivePassedNilByVariant[variant][property] == true {
 				// One function serves every call of the variant, and the mock root binds nothing to `nil`: a call it makes beside
 				// no such sibling, where another call sees one, is refused.
-				guard !callers.contains(world.rootVariant) else { throw .onlyIfAvailableAnsweredApart }
+				guard !callers.contains(world.rootVariant) else { throw traced(NodeRecordRefusal.onlyIfAvailableAnsweredApart) }
 				variantsPinningReceiveByVariant[variant][property, default: []].formUnion(callers)
 			}
 		}
@@ -1294,7 +1294,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			isPinnedAtEveryCall = isPinnedAtEveryCall && !pinning.isEmpty
 			pinsOnlyOncePerCall = pinsOnlyOncePerCall && pinning.count <= 1
 		}
-		guard isPinnedAtEveryCall || pinsOnlyOncePerCall else { throw .onlyIfAvailableAnsweredApart }
+		guard isPinnedAtEveryCall || pinsOnlyOncePerCall else { throw traced(NodeRecordRefusal.onlyIfAvailableAnsweredApart) }
 		return (pins, isPinnedAtEveryCall)
 	}
 
@@ -1418,7 +1418,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		/// - Throws: `lazy` where only some of the calls that see this declaration see that wrapper.
 		func readsRootWrappersInstance(_ property: Property) throws(NodeRecordRefusal) -> Bool {
 			let readsInstance = rootWrappersInstance == property.asUnwrappedProperty
-			guard !(readsInstance && readsRootWrappersInstanceAtSomeCalls) else { throw .lazy }
+			guard !(readsInstance && readsRootWrappersInstanceAtSomeCalls) else { throw traced(NodeRecordRefusal.lazy) }
 			return readsInstance
 		}
 	}

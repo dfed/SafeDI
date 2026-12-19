@@ -65,7 +65,7 @@ extension NodeRecords {
 		}
 		var reentered = [PublicMockFilledCallRecords]()
 		for caller in enclosingCalls {
-			guard let variant = filledCalls.variants(of: caller, in: world).first, case let .success(records) = filledCalls.publicMockRecords(of: caller, variant: variant, in: world), records.callerReadDeclarations.isEmpty else { throw .publicMockCallFills }
+			guard let variant = filledCalls.variants(of: caller, in: world).first, case let .success(records) = filledCalls.publicMockRecords(of: caller, variant: variant, in: world), records.callerReadDeclarations.isEmpty else { throw traced(NodeRecordRefusal.publicMockCallFills) }
 			reentered.append(records)
 		}
 		return reentered
@@ -122,7 +122,7 @@ extension NodeRecords {
 		reenteredOutsideTheirCalls: [PublicMockFilledCallRecords] = [],
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		let scope = world.scope(of: declaration)
-		guard let call = scope.publicMockCall, case let .success(records) = records else { throw NodeRecordRefusal.publicMockCallFills }
+		guard let call = scope.publicMockCall, case let .success(records) = records else { throw traced(NodeRecordRefusal.publicMockCallFills) }
 		// A call inside a fill's tree, which the fill's tree builds again, reads no override and names no guard of its own. One
 		// that declares neither a level function nor a fill of its own hands each builder a level function of the enclosing
 		// call it re-enters. Beneath the root of that call, it tries no builder `mock()` takes before it, as 2.4.6 writes such
@@ -155,7 +155,7 @@ extension NodeRecords {
 		// (`PublicMockPlan.filledCallBuildersByFamily`), whether its plan is read from its tree or from its world
 		// (`ScopeGenerator.publicMockFilledFamilies(ofWorldNames:)`). Where its names hold none, the walk writes the call,
 		// rather than the records writing it without the builder `mock()` takes.
-		guard world.mockRootNames.publicMock == nil || handsEnclosingFunctionsOnly || records.rootCallsByLabel.keys.allSatisfy({ builders[$0] != nil }) else { throw NodeRecordRefusal.publicMockCallFills }
+		guard world.mockRootNames.publicMock == nil || handsEnclosingFunctionsOnly || records.rootCallsByLabel.keys.allSatisfy({ builders[$0] != nil }) else { throw traced(NodeRecordRefusal.publicMockCallFills) }
 		let inputs = try publicMockCallInputs(
 			of: declaration,
 			variant: variant,
@@ -258,7 +258,7 @@ extension NodeRecords {
 				callerReads.append(read)
 				continue
 			}
-			guard let spelled = TypeKeyLayout.spelledRead(read, declaredAs: receive.property.typeDescription.strippingEscaping) else { throw NodeRecordRefusal.publicMockCallFills }
+			guard let spelled = TypeKeyLayout.spelledRead(read, declaredAs: receive.property.typeDescription.strippingEscaping) else { throw traced(NodeRecordRefusal.publicMockCallFills) }
 			var argumentValues = record.argumentValues
 			// The binding answers the receive whatever value the call held for it: a builder the call passes up is handed its
 			// struct made of the binding, every other argument the binding itself.
@@ -325,7 +325,7 @@ extension NodeRecords {
 		// declares (`callsReenteredBeneath(_:in:filledCalls:)`).
 		var reenteredStatements = [GeneratedCode]()
 		for reenteredCall in reenteredOutsideTheirCalls {
-			guard reenteredCall.fills.allSatisfy({ fill in childPlaces.contains { $0.declaration == fill.facts.declaration } }) else { throw NodeRecordRefusal.publicMockCallFills }
+			guard reenteredCall.fills.allSatisfy({ fill in childPlaces.contains { $0.declaration == fill.facts.declaration } }) else { throw traced(NodeRecordRefusal.publicMockCallFills) }
 			// The re-entered call's fills are cases of that call, which this call's edges do not name: each is laid out at the
 			// first place of its node.
 			reenteredStatements += try statementsBeforeGuard(of: reenteredCall, sharedBodyFillKeys: [], spelledCall: nil, namesInScope: namesInScope, childPlaces: childPlaces, fillVariantsByCaseKey: [:], reenteredCalls: reenteredCalls, variants: variants, in: world)

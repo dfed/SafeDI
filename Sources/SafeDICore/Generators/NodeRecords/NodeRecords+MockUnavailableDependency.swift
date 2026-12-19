@@ -46,7 +46,7 @@ extension NodeRecords {
 		// once ahead of its walk (`NodeRecordParentFacts.reachedInsideSendableFunctionAnswers`): a whole world, and a row's
 		// world, from the shared graph's parents (`MockWorldsRowWorld`). A world that folded none keeps the walk.
 		let reachedInsideSendableFunction = world.reachedInsideSendableFunctionAnswers
-		guard !reachedInsideSendableFunction.isEmpty else { throw .sendable }
+		guard !reachedInsideSendableFunction.isEmpty else { throw traced(NodeRecordRefusal.sendable) }
 		let textInsideSendableFunctions = world.isReachedInsideSendableFunction(declaration) ? record.text : nil
 		guard name != record.property.label else {
 			// Outside every `@Sendable` function the node reads `mock()`'s binding of the label, so its place there is empty.
