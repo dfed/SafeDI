@@ -212,7 +212,7 @@ extension TypeKeyLayout {
 		let targetVariant: Int?
 		let rebindsLoopMember: Bool
 		let rebindsRenameAs: Property?
-		let wrapperValueTriedFirst: String?
+		let wrapperValueTriedFirst: ValueTriedFirst?
 	}
 
 	/// What a place written as text records besides its text, its types also by spelling.
@@ -293,7 +293,7 @@ extension TypeKeyLayout {
 		let constructionValue: ConstructionValue?
 		let argumentValues: [Int: ValuePath]
 		let flags: [Bool]
-		let wrapperValueTriedFirst: String?
+		let wrapperValueTriedFirst: ValueTriedFirst?
 		let row: Int32?
 		let labelsCallPassesNil: Set<String>
 		let leadingLineBefore: String?
