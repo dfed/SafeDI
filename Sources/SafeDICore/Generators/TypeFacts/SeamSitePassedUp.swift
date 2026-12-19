@@ -245,8 +245,10 @@ extension SeamSiteWalk {
 					let callingType = instantiable(of: reentry.route[callStep - 1].callee).concreteInstantiable
 					let pathRoute = reentry.route[(fillPosition + 2)...]
 					guard let pathDeclarations = declarations(boundAlong: pathRoute, startsAtRoot: false) ?? typeDeclarations(along: pathRoute) else { return nil }
+					// What the call forwards is nearer the seam opened again than what the path declares.
+					let forwardedDeclarations = DependencyTreeGenerator.forwardedDeclarations(ofCalledSeam: callNode.scope.instantiable, notHandedTo: reentry.reenteredHole ?? pathHole)
 					var labelsOfThisPath = Set<String>()
-					for declaration in pathDeclarations where labelsOfThisPath.insert(declaration.property.label).inserted {
+					for declaration in forwardedDeclarations + pathDeclarations where labelsOfThisPath.insert(declaration.property.label).inserted {
 						hidden.pathDeclarations[declaration.property.label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declaration, pathHole: pathHole, callingType: callingType, callProperty: callProperty, calledSeam: calledSeam))
 					}
 				}
@@ -342,7 +344,7 @@ extension SeamSiteWalk {
 			}
 
 			passingUp.append(DependencyTreeGenerator.CallPassingUpPlaces(
-				innerSeamType: node.scope.instantiable.concreteInstantiable,
+				innerSeam: node.scope.instantiable,
 				isPublicMockCall: node.scope.publicMockCall != nil,
 				passedUpHoles: node.scope.holeArguments.compactMap(\.passedUpHole),
 				calledBuilders: node.scope.calledBuilders,

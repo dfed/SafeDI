@@ -554,8 +554,12 @@ struct SeamSiteWalk {
 				}
 				guard !ownCopies.isEmpty, let levels = places.levels(of: walk.route) else { break }
 				for hole in ownCopies {
-					let reason = SeamSignature.Hole.UncarriedDeclaration.Reason.boundByPassingUpSeam(seam: seamType, module: seamModule, place: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(hole))
-					var boundOnPath = [SeamSignature.Hole.UncarriedDeclaration]()
+					let presentedPlace = SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(hole)
+					let reason = SeamSignature.Hole.UncarriedDeclaration.Reason.boundByPassingUpSeam(seam: seamType, module: seamModule, place: presentedPlace, isForwardedToCalledSeam: false)
+					// What the call hands the seam it calls is nearer the place than what the path to the call declares.
+					var boundOnPath = DependencyTreeGenerator.forwardedDeclarations(ofCalledSeam: world.graph.nodes[Int(call)].scope.instantiable, notHandedTo: hole).map {
+						$0.with(reason: .boundByPassingUpSeam(seam: seamType, module: seamModule, place: presentedPlace, isForwardedToCalledSeam: true))
+					}
 					for (position, level) in levels.enumerated() {
 						// The seam's own forwarded properties come from its caller, which fills the builder.
 						for declaration in boundDeclarationsInDeclarationOrder(ofLevel: level, ofScopeAt: position) where !(position == 0 && declaration.isSeamParameter) {

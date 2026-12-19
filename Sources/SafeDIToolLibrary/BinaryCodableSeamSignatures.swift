@@ -1406,7 +1406,7 @@ extension SeamSignature.Hole.UncarriedDeclaration.Reason: BinarySchemaMember {
 			case .requiresOtherCarrier: [.init("type", TypeDescription.self), .init("carrier", Property.self)]
 			case .instantiatorBuildingSite: []
 			case .other: []
-			case .boundByPassingUpSeam: [.init("seam", TypeDescription.self), .init("module", ModuleIdentity.self), .init("place", SeamSignature.Hole.UncarriedDeclaration.PresentedPlace.self)]
+			case .boundByPassingUpSeam: [.init("seam", TypeDescription.self), .init("module", ModuleIdentity.self), .init("place", SeamSignature.Hole.UncarriedDeclaration.PresentedPlace.self), .init("isForwardedToCalledSeam", Bool.self)]
 			case .boundOutsideSendableFunction: [.init("functionProperty", Property.self), .init("function", SeamSignature.Hole.UncarriedDeclaration.SendableFunction.self), .init("isForwarded", Bool.self), .init("cycleParameter", SeamSignature.Hole.UncarriedDeclaration.CycleParameterOrigin?.self), .init("alias", SeamSignature.Hole.UncarriedDeclaration.AliasOrigin?.self)]
 			}
 		}
@@ -1439,7 +1439,7 @@ extension SeamSignature.Hole.UncarriedDeclaration.Reason: BinarySchemaMember {
 		case .other:
 			.other
 		case .boundByPassingUpSeam:
-			try .boundByPassingUpSeam(seam: reader.read(), module: reader.read(), place: reader.read())
+			try .boundByPassingUpSeam(seam: reader.read(), module: reader.read(), place: reader.read(), isForwardedToCalledSeam: reader.read())
 		case .boundOutsideSendableFunction:
 			try .boundOutsideSendableFunction(functionProperty: reader.read(), function: reader.read(), isForwarded: reader.read(), cycleParameter: reader.read() as SeamSignature.Hole.UncarriedDeclaration.CycleParameterOrigin?, alias: reader.read() as SeamSignature.Hole.UncarriedDeclaration.AliasOrigin?)
 		}
@@ -1458,11 +1458,12 @@ extension SeamSignature.Hole.UncarriedDeclaration.Reason: BinarySchemaMember {
 			writer.writeTag(Tag.instantiatorBuildingSite)
 		case .other:
 			writer.writeTag(Tag.other)
-		case let .boundByPassingUpSeam(seam, module, place):
+		case let .boundByPassingUpSeam(seam, module, place, isForwardedToCalledSeam):
 			writer.writeTag(Tag.boundByPassingUpSeam)
 			writer.write(seam)
 			writer.write(module)
 			writer.write(place)
+			writer.write(isForwardedToCalledSeam)
 		case let .boundOutsideSendableFunction(functionProperty, function, isForwarded, cycleParameter, alias):
 			writer.writeTag(Tag.boundOutsideSendableFunction)
 			writer.write(functionProperty)

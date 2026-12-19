@@ -661,9 +661,30 @@ extension TypeFactsGraph {
 			// scope's parent, a state visited once per first declaration of each label it is reached with.
 			// No path declaration hides anything from a fill no call inside it re-enters.
 			guard reachesReenteringCall else { continue }
+			var forwardedDeclarationsByState = [Int: [Declaration]]()
+			/// What the call of `state`, one that re-enters, forwards to the seam it calls: the call binds it, nearer the seam
+			/// opened again than what the path to the call declares.
+			func reentryForwardedDeclarations(ofCall state: Int) -> [Declaration] {
+				if let known = forwardedDeclarationsByState[state] {
+					return known
+				} else {
+					let calledSeam = scope(of: stateKeys[state].declaration).instantiable
+					let forwarded = calledSeam.dependencies.filter { $0.source == .forwarded }.map {
+						Declaration(property: $0.property, declaringType: calledSeam.concreteInstantiable, declarationLocation: $0.declarationLocation, builtAfter: nil, reason: .other)
+					}
+					work += forwarded.count
+					forwardedDeclarationsByState[state] = forwarded
+					return forwarded
+				}
+			}
 			var labels = [String]()
 			var seenLabels = Set<String>()
 			for state in visited.sorted() {
+				if !reenteringEdges(of: state).isEmpty {
+					for declaration in reentryForwardedDeclarations(ofCall: state) where seenLabels.insert(declaration.property.label).inserted {
+						labels.append(declaration.property.label)
+					}
+				}
 				for step in steps(of: state) {
 					for index in step.addedDeclarations where seenLabels.insert(declarations[index].property.label).inserted {
 						labels.append(declarations[index].property.label)
@@ -696,14 +717,16 @@ extension TypeFactsGraph {
 				var frames = [Frame(state: root, firstDeclaration: nil, parent: nil, cycleEntry: componentByState[root] == nil ? nil : root, membersOnPath: keepsMembersOnPath && isOnCycle(rootDeclaration) ? [rootDeclaration] : [])]
 				while let frame = frames.popLast() {
 					work += 1
-					if let firstDeclaration = frame.firstDeclaration, let parent = frame.parent, let property = property(of: stateKeys[frame.state].declaration) {
+					if let parent = frame.parent, let property = property(of: stateKeys[frame.state].declaration) {
 						let reenteringEdges = reenteringEdges(of: frame.state)
-						if !reenteringEdges.isEmpty {
+						if !reenteringEdges.isEmpty,
+						   let hiding = reentryForwardedDeclarations(ofCall: frame.state).first(where: { $0.property.label == label }) ?? frame.firstDeclaration.map({ declarations[$0] })
+						{
 							let callingType = scope(of: stateKeys[parent].declaration).instantiable.concreteInstantiable
 							let calledType = scope(of: stateKeys[frame.state].declaration).instantiable.concreteInstantiable
 							for fillEdge in reenteringEdges {
 								var hidden = hiddenByFillKey.removeValue(forKey: fillEdge.key) ?? DependencyTreeGenerator.FillReentryHidings()
-								hidden.pathDeclarations[label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declarations[firstDeclaration], pathHole: pathHole, callingType: callingType, callProperty: property, calledSeam: calledType))
+								hidden.pathDeclarations[label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: hiding, pathHole: pathHole, callingType: callingType, callProperty: property, calledSeam: calledType))
 								hiddenByFillKey[fillEdge.key] = hidden
 							}
 						}

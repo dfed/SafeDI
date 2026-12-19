@@ -86,7 +86,7 @@ extension SeamSignature.Places {
 						if let hidden = Self.declaration(before: index, at: position, ofLabel: label, along: route, places: places),
 						   hidden.field.property != declaration.field.property
 						{
-							let calledSeam = if case let .boundByPassingUpSeam(_, _, place) = hidden.reason {
+							let calledSeam = if case let .boundByPassingUpSeam(_, _, place, _) = hidden.reason {
 								place.seamType
 							} else {
 								hiding.calledSeam

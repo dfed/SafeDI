@@ -476,8 +476,8 @@ public struct SeamSignature: Sendable {
 				case other
 				/// `seam`, declared in `module`, binds it in its tree on a path to a call that presents `place`, whose builder
 				/// `seam` passes up: inline, a receive of its label would read it, and `seam`'s caller, which fills the builder,
-				/// does not hold it.
-				case boundByPassingUpSeam(seam: TypeDescription, module: ModuleIdentity, place: PresentedPlace)
+				/// does not hold it. `isForwardedToCalledSeam` says that the call itself binds it: the seam it calls forwards it.
+				case boundByPassingUpSeam(seam: TypeDescription, module: ModuleIdentity, place: PresentedPlace, isForwardedToCalledSeam: Bool)
 				/// It is bound outside the innermost `@Sendable` function that builds the site – `functionProperty`'s, of the kind
 				/// `function` says – and a place is handed only what that function binds. `isForwarded` says the declaring type
 				/// forwards it. Where it is a parameter of a builder function a lazy cycle closes on, `cycleParameter` says whose,
@@ -690,6 +690,12 @@ public struct SeamSignature: Sendable {
 			public let reenteredSeamModule: ModuleIdentity
 			/// The module that fills `reenteredPlace`: the module of the seam whose call the fills are.
 			public let fillingModule: ModuleIdentity
+
+			/// Whether the call itself binds the declaration, which the seam it calls forwards, rather than a type on the path to
+			/// it: no type of the path is that seam, since a call of it inside the fill is a call that re-enters.
+			public var isForwardedByCalledSeam: Bool {
+				declaringType == calledSeam
+			}
 		}
 
 		/// A field, not bound from a seam parameter, of the place whose fill makes a call that builds the filled seam again and
