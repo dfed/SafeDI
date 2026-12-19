@@ -470,8 +470,16 @@ extension DependencyTreeGenerator {
 		}
 		// One per node of the seam's graph and case: `__safeDI_<builder>_<case>`, after the label of the builder whose root enum
 		// the route starts at.
-		let memberBindingNamesByLabel = memberBindingNames(of: memberBindingNodesByLabel, reservedNames: reservedForBindings)
-		let innerScopeNames = Self.innerScopeNames(of: innerScopes, nodesByKey: innerScopeNodesByKey, reservedNames: reservedForBindings)
+		var routes = callRoutes.map { callRoute in
+			ReenteredFillLevels.Route(sitePath: callRoute.sitePath, steps: callRoute.route, members: callRoute.routeMembers, builderLabel: label(of: callRoute.rootKey.holeType, isSendable: callRoute.rootKey.isSendable), reentersEnclosingFill: callRoute.reentersEnclosingFill)
+		}
+		for (site, members) in routeMembersBySite {
+			guard let hole = holesBySite[site], let enumPlace = hole.enumPlace else { continue }
+			routes.append(ReenteredFillLevels.Route(sitePath: hole.sitePath, steps: enumPlace.route, members: members, builderLabel: label(of: hole.holeType, isSendable: enumPlace.isBuiltBySendableBuilder), reentersEnclosingFill: false))
+		}
+		let reenteredLevels = ReenteredFillLevels(routes: routes)
+		let memberBindingNamesByLabel = memberBindingNames(of: memberBindingNodesByLabel, namingAlike: reenteredLevels.levelByMemberByLabel, reservedNames: reservedForBindings)
+		let innerScopeNames = Self.innerScopeNames(of: innerScopes, namingAlike: reenteredLevels.handedLevels, nodesByKey: innerScopeNodesByKey, reservedNames: reservedForBindings)
 		func namedRoute(_ route: [SeamSignature.Hole.RouteStep], to sitePath: [Property]) -> [SeamSignature.Hole.RouteStep] {
 			route.map { step in
 				step.named(
@@ -587,6 +595,66 @@ extension DependencyTreeGenerator {
 		let enumType: TypeDescription
 	}
 
+	/// The levels of the fills that a call inside a fill of the same case re-enters. The fill's one tree reads its level's
+	/// struct whichever call opens the fill first, so every call hands the fill, or binds outside it, the struct under one
+	/// name.
+	struct ReenteredFillLevels {
+		/// The builder a call fills, and the type of the struct of the fill's own level.
+		struct HandedLevel: Hashable {
+			let innerKey: SeamSignature.ScopeEnum.Key
+			let enumType: TypeDescription
+		}
+
+		/// The cases from the root to a place or a call, and the member call each makes.
+		struct Route {
+			let sitePath: [Property]
+			let steps: [SeamSignature.Hole.RouteStep]
+			let members: [SeamSignature.Hole.RouteStep.Member?]
+			let builderLabel: String
+			let reentersEnclosingFill: Bool
+		}
+
+		/// The levels whose struct each call hands the fill.
+		let handedLevels: Set<HandedLevel>
+		/// The type of the level's struct of each member call that returns one a fill reads from outside it, by the label of
+		/// the builder whose route makes the call.
+		let levelByMemberByLabel: [String: [ValuesBindingKey: TypeDescription]]
+
+		/// Reads each step of `routes` at most twice.
+		init(routes: [Route]) {
+			var handedLevels = Set<HandedLevel>()
+			// The types of the structs a fill reads from outside it.
+			var levelsBoundOutside = Set<TypeDescription>()
+			for route in routes {
+				var handedOnRoute = Set<HandedLevel>()
+				var boundOnRoute = Set<TypeDescription>()
+				for (index, (step, member)) in zip(route.steps, route.members).enumerated() where step.leadsIntoFill {
+					// A fill is never declared inside itself, so a level that a route leads to a second time is one a call re-enters.
+					let endsReenteringRoute = route.reentersEnclosingFill && index == route.steps.count - 1
+					if let innerScope = step.innerScope {
+						let level = HandedLevel(innerKey: innerScope.innerKey, enumType: innerScope.enumType)
+						if !handedOnRoute.insert(level).inserted || endsReenteringRoute {
+							handedLevels.insert(level)
+						}
+					} else if let member, !boundOnRoute.insert(member.levelType).inserted || endsReenteringRoute {
+						levelsBoundOutside.insert(member.levelType)
+					}
+				}
+			}
+			self.handedLevels = handedLevels
+			var levelByMemberByLabel = [String: [ValuesBindingKey: TypeDescription]]()
+			if !levelsBoundOutside.isEmpty {
+				for route in routes {
+					for (step, member) in zip(route.steps, route.members) where step.leadsIntoFill && step.innerScope == nil {
+						guard let member, levelsBoundOutside.contains(member.levelType) else { continue }
+						levelByMemberByLabel[route.builderLabel, default: [:]][ValuesBindingKey(path: member.bindingPath(onRouteTo: route.sitePath), caseName: step.caseName)] = member.levelType
+					}
+				}
+			}
+			self.levelByMemberByLabel = levelByMemberByLabel
+		}
+	}
+
 	/// The names the fills of each call and builder in `innerScopes` take the scope value the inner seam handed them under:
 	/// `__safeDI_<call>_<builder>`, followed, where the call hands the fills of one builder more than one, by `_` and the label
 	/// of the builder whose route leads to each, with `_` appended while a name in `reservedNames`, or one of a call that some
@@ -596,6 +664,7 @@ extension DependencyTreeGenerator {
 	/// name depends on the order the routes are met in.
 	private static func innerScopeNames(
 		of innerScopes: [(innerScope: SeamSignature.Hole.RouteStep.InnerScope, callPath: [Property], rootBuilderLabel: String)],
+		namingAlike reenteredLevels: Set<ReenteredFillLevels.HandedLevel>,
 		nodesByKey: [InnerScopeKey: Set<BindingNode>],
 		reservedNames: Set<String>,
 	) -> [InnerScopeKey: String] {
@@ -638,12 +707,26 @@ extension DependencyTreeGenerator {
 		let orderedNodes = keyedNodes.sorted { first, second in
 			first.shortestCallPath != second.shortestCallPath ? first.shortestCallPath < second.shortestCallPath : first.sortKey < second.sortKey
 		}.map(\.node)
+		// The calls that open a fill some call re-enters hand it its struct under the name of the first of them, which is
+		// apart from every name on the path to any of them.
+		var firstNodeByLevel = [ReenteredFillLevels.HandedLevel: InnerScopeNode]()
+		if !reenteredLevels.isEmpty {
+			for node in orderedNodes {
+				let level = ReenteredFillLevels.HandedLevel(innerKey: node.innerKey, enumType: node.enumType)
+				guard reenteredLevels.contains(level) else { continue }
+				if let firstNode = firstNodeByLevel[level] {
+					callPathsByNode[firstNode, default: []].formUnion(callPathsByNode.removeValue(forKey: node) ?? [])
+				} else {
+					firstNodeByLevel[level] = node
+				}
+			}
+		}
 		// The names of the calls at each call path, and of those anywhere beneath it.
 		var namesByCallPath = [[Property]: Set<String>]()
 		var namesBeneathCallPath = [[Property]: Set<String>]()
 		var nameByNode = [InnerScopeNode: String]()
 		for node in orderedNodes {
-			let callPaths = callPathsByNode[node, default: []]
+			guard let callPaths = callPathsByNode[node] else { continue }
 			// The names are released before this node's is inserted, which would copy the sets they share otherwise.
 			let name: String = {
 				// Each name is asked of each set in turn, never of their union: a union made for every key holds every
@@ -670,7 +753,9 @@ extension DependencyTreeGenerator {
 				}
 			}
 		}
-		return nodeByKey.compactMapValues { nameByNode[$0] }
+		return nodeByKey.compactMapValues { node in
+			nameByNode[firstNodeByLevel[ReenteredFillLevels.HandedLevel(innerKey: node.innerKey, enumType: node.enumType)] ?? node]
+		}
 	}
 
 	/// The keys of the enums the enum of `key` reaches among `enumsByKey`, itself included.

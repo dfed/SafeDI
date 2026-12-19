@@ -1139,6 +1139,7 @@ struct SeamHoles: Sendable {
 		// function (`RouteStep.Member`). A route's steps lead to one place, so each step's parent is a fact of its path.
 		func bindValues(of route: [SeamSignature.Hole.RouteStep], members: [SeamSignature.Hole.RouteStep.Member?], onRouteTo sitePath: [Property], rootBuilderName: String) {
 			var parentName = rootBuilderName
+			var namesOfLevelsBoundOutside = Set<String>()
 			for (step, member) in zip(route, members) {
 				// Each scope value the call hands, once: a seam's struct of the fill's own level per hole type and family whose places
 				// the fill holds, or a public mock's one inner scope.
@@ -1146,7 +1147,11 @@ struct SeamHoles: Sendable {
 				if let innerScope = step.innerScope, let routeCall, !innerScopesByCall[routeCall, default: []].contains(where: { $0.name == innerScope.name }) {
 					innerScopesByCall[routeCall, default: []].append(innerScope)
 				}
-				if let member {
+				if let member, step.leadsIntoFill, step.innerScope == nil, !namesOfLevelsBoundOutside.insert(member.bindingName).inserted {
+					// A call that re-enters a fill whose level is bound outside it binds nothing: the fill reads the struct its first
+					// call bound, under the same name, whose cases carry no values.
+					parentName = member.bindingName
+				} else if let member {
 					valuesBindingsByName[member.bindingPath(onRouteTo: sitePath), default: [:]][member.bindingName] = ValuesBinding(member: member, parentName: parentName, caseName: step.caseName, isLetChild: isLetChild(ofCaseNamed: step.caseName, handed: member.valuesType))
 					parentName = member.bindingName
 					// A call's case for a builder it fills returns the called seam's struct, which the call's level functions are

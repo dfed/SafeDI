@@ -1265,6 +1265,7 @@ extension DependencyTreeGenerator {
 	/// all) is named by the node that sorts first.
 	static func memberBindingNames(
 		of nodesByStem: [String: [ValuesBindingKey: Set<BindingNode>]],
+		namingAlike levelByKeyByStem: [String: [ValuesBindingKey: TypeDescription]] = [:],
 		reservedNames: Set<String>,
 	) -> [String: [ValuesBindingKey: String]] {
 		struct Binding: Hashable {
@@ -1288,13 +1289,38 @@ extension DependencyTreeGenerator {
 		let orderedBindings = keyedBindings.sorted { first, second in
 			first.shortestPath != second.shortestPath ? first.shortestPath < second.shortestPath : first.sortKey < second.sortKey
 		}.map(\.binding)
+		// The calls that return the struct of a level a fill reads from outside it bind it under the name of the first of them.
+		var firstBindingByBinding = [Binding: Binding]()
+		if !levelByKeyByStem.isEmpty {
+			struct Level: Hashable {
+				let stem: String
+				let type: TypeDescription
+			}
+			var levelByBinding = [Binding: Level]()
+			for (stem, levelByKey) in levelByKeyByStem {
+				for (key, type) in levelByKey {
+					guard let binding = bindingByKeyByStem[stem]?[key] else { continue }
+					levelByBinding[binding] = Level(stem: stem, type: type)
+				}
+			}
+			var firstBindingByLevel = [Level: Binding]()
+			for binding in orderedBindings {
+				guard let level = levelByBinding[binding] else { continue }
+				if let firstBinding = firstBindingByLevel[level] {
+					firstBindingByBinding[binding] = firstBinding
+					pathsByBinding[firstBinding, default: []] += pathsByBinding.removeValue(forKey: binding) ?? []
+				} else {
+					firstBindingByLevel[level] = binding
+				}
+			}
+		}
 		// The names bound at each path, before its last property is built; in each scope; and anywhere beneath each path.
 		var namesByPath = [[Property]: Set<String>]()
 		var namesByScope = [[Property]: Set<String>]()
 		var namesBeneathPath = [[Property]: Set<String>]()
 		var nameByBinding = [Binding: String]()
 		for binding in orderedBindings {
-			let paths = pathsByBinding[binding, default: []]
+			guard let paths = pathsByBinding[binding] else { continue }
 			// The names are released before this binding's is inserted, which would copy the sets they share otherwise.
 			let name: String = {
 				// Each name is asked of each set in turn, never of their union: a union made for every binding holds every
@@ -1324,7 +1350,7 @@ extension DependencyTreeGenerator {
 		var namesByStem = [String: [ValuesBindingKey: String]]()
 		for (stem, bindingByKey) in bindingByKeyByStem {
 			for (key, binding) in bindingByKey {
-				namesByStem[stem, default: [:]][key] = nameByBinding[binding]
+				namesByStem[stem, default: [:]][key] = nameByBinding[firstBindingByBinding[binding] ?? binding]
 			}
 		}
 		return namesByStem
