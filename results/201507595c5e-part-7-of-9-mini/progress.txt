@@ -1,3 +1,4 @@
 03:09:21Z taken: waiting for the shared build of 201507595c5e29576f254bde668577aa72e62994
 03:09:21Z building
 03:09:22Z started: 40 suites
+03:10:23Z suites finished: 18 of 40
